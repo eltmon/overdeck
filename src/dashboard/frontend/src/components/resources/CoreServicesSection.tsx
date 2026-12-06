@@ -14,7 +14,7 @@ export function CoreServicesSection({ services, filter, onFocusRow }: CoreServic
 
   return (
     <section className="mb-6" aria-label="Core services">
-      <h2 className="mb-2 font-['DM_Mono'] text-xs uppercase text-muted-foreground">Core services · {rows.length}</h2>
+      <h2 className="mb-2 text-xs uppercase text-muted-foreground">Core services · {rows.length}</h2>
       <div className="divide-y divide-border border border-border">
         {rows.map((service) => (
           <div key={service.id}>
@@ -29,12 +29,12 @@ export function CoreServicesSection({ services, filter, onFocusRow }: CoreServic
                 <span className="block text-xs text-muted-foreground">{service.id === 'dashboard' ? `event-loop p99 ${service.eventLoopP99Ms ?? 0}ms` : service.id === 'deacon' ? `tick age ${service.lastTickAgeSeconds ?? 0}s` : `${service.memberCount} members`}</span>
               </span>
               <span className="text-xs text-muted-foreground">{service.status}</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{service.cpuPercent}% CPU</span>
-              <span className="font-['DM_Mono'] text-xs text-muted-foreground">{formatBytes(service.memoryBytes)}</span>
+              <span className="font-mono-ui text-xs text-muted-foreground">{service.cpuPercent}% CPU</span>
+              <span className="font-mono-ui text-xs text-muted-foreground">{formatBytes(service.memoryBytes)}</span>
               <span className="text-right text-xs text-muted-foreground">{actionsFor(service.id, expanded)}</span>
             </button>
             {service.id === 'support-fleet' && expanded && service.members && (
-              <div className="bg-muted/30 px-4 py-2 font-['DM_Mono'] text-xs text-muted-foreground">
+              <div className="bg-muted/30 px-4 py-2 font-mono-ui text-xs text-muted-foreground">
                 {service.members.map((member) => <div key={member}>{member}</div>)}
               </div>
             )}

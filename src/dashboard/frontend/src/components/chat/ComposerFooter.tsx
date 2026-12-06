@@ -11,8 +11,7 @@
  */
 
 import { memo, useState, useRef, useCallback, useEffect } from 'react';
-import { AlertCircle, Mic, MicOff, Paperclip, Scissors, SendHorizontal, Loader2 } from 'lucide-react';
-import type { ClipboardEvent, ChangeEvent, DragEvent } from 'react';
+import { AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { getHarnessBehavior } from '@overdeck/contracts';
 import { isServerWriteBlocked } from '../../lib/connectionState';
@@ -20,28 +19,35 @@ import { isNativeShell } from '../../lib/nativeShell';
 import type { LexicalEditor } from 'lexical';
 import { $createParagraphNode, $createTextNode, $getRoot } from 'lexical';
 import { ComposerPromptEditor, loadDraft } from './ComposerPromptEditor';
+import { skillContextForConversation } from './skillSlashCommands';
+import { useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
 import { clearDraft } from '../../lib/composerDraft';
 import { enqueueConversationSend } from '../../lib/composerSendQueue';
 import { deliverQueuedPrompt } from './queuedPromptSend';
 import { VoiceWidget } from './VoiceWidget';
-import { ModelPicker, MODEL_EFFORT_SUPPORT, saveStoredHarness, saveStoredModel } from './ModelPicker';
-import { pickerEffortLevels } from '../shared/ModelPicker';
+import { saveStoredHarness, saveStoredModel } from './ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { getDefaultConversationModel } from './defaultConversationModel';
-import { modelSupportsImages, findModelDef } from '../Settings/modelCatalog';
-import { EffortPicker } from './EffortPicker';
-import { DeliveryModeSelect, type DeliverAs } from './DeliveryModeSelect';
+import type { DeliverAs } from './SendModeMenu';
 import { LimitResetNotice } from './LimitResetNotice';
+import { USAGE_LIMITS_COMMAND, useUsageLimitsBanner } from './UsageLimitsBanner';
+import { useCompactAndSend } from './useCompactAndSend';
+import { useCachedUsageSettings } from '../plan-usage/useUsageSettings';
 import { useScheduledMessages } from './scheduledMessages';
 import { useComposerEffort, type EffortResolution } from './useComposerEffort';
-import { ContextWindowMeter } from './ContextWindowMeter';
+import { ComposerToolbar } from './ComposerToolbar';
 import { VaultContinueDialog } from './VaultContinueDialog';
 import { conversationMachineState, isLiveMachineState, MachineReadOnlyNotice } from './ConversationMachineBanner';
 import { VaultContinuityNotice } from './VaultContinuityNotice';
 import { HandoffNotice } from './HandoffNotice';
 import { HeldKickoffConflictError, HeldKickoffNotice, kickoffUnchanged, startHeldKickoff, useHeldKickoff, useSeedHeldKickoff } from './heldKickoff';
+import { useComposerRestoreTarget } from './useComposerRestoreTarget';
+import { sendNowQueued } from '../../lib/composerSendNow';
 import { openImageLightbox, useImageLightboxStore } from './ImageLightbox';
 import { ComposerAttachmentStrip } from './ComposerAttachmentStrip';
+import { useComposerAttachments } from './useComposerAttachments';
+import { usePendingComposerCommand } from './usePendingComposerCommand';
+import { isPortableComposerCommand } from '../../lib/composerCommandText';
 import { CitationChips } from './citations/CitationChips';
 import { consumeCitations, getConversationCitations, useConversationCitations } from '../../lib/composerCitations';
 import { composePromptWithCitations } from '../../lib/citationFormat';
@@ -52,14 +58,13 @@ import type { SubagentRoutingNotice } from '../../lib/subagentRouting';
 import {
   useComposerStore,
   useConversationSending,
-  useConversationAttachments,
   getConversationAttachments,
   sendConversationMessage,
   sendFailureDetails,
   getAttachmentAccept,
   type SendFailureDetails,
 } from '../../lib/composerStore';
-import { classifyAttachmentKind, isDotfileAttachment, isExtensionlessAttachment } from '../../lib/attachmentTypes';
+import { useConversationRewindStore } from '../../lib/conversationRewind';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // Pending-attachment state and its upload pump live in `lib/composerStore.ts` so they
@@ -84,8 +89,6 @@ interface ComposerFooterProps {
    * placement (right side, just before the send button).
    */
   contextWindowUsage?: ContextWindowSnapshot | null;
-  /** True while the runtime is mid-turn. Used to choose Pi delivery defaults. */
-  agentBusy?: boolean;
   /** Claude Code's agent selector shows a subagent, not the main agent,
    * receiving typed input (PAN-4268). */
   subagentNotice?: SubagentRoutingNotice;
@@ -122,7 +125,6 @@ function ComposerFooterInput({
   onSendFailed,
   agentId,
   contextWindowUsage = null,
-  agentBusy = false,
   subagentNotice = null,
   observedEffort = null,
   effortResolution = null,
@@ -135,9 +137,16 @@ function ComposerFooterInput({
   // call — silently rewriting the conversation's runtime. Default to
   // 'claude-code' (the safe runtime) when the conversation has no stored
   // harness; do NOT consult localStorage.
-  const [harness, setHarness] = useState<Harness>((conversation.harness === 'pi' ? 'ohmypi' : conversation.harness) ?? 'claude-code');
+  const [harness, setHarness] = useState<Harness>(conversation.harness ?? 'claude-code');
+  const usageLimitsBanner = useUsageLimitsBanner(model, harness); // PAN-6057 /usage-limits
+  const { idleCompaction } = useCachedUsageSettings();
+  const compactSend = useCompactAndSend({ conversationName: conversation.name, idleCompaction, harness, isWorking: Boolean(conversation.isWorking), usage: contextWindowUsage }); // PAN-6057
+  // Plain values for handleSubmit: a method call on the objects would make the compiler infer the whole object as a dependency.
+  const showUsageLimitsBanner = usageLimitsBanner.show;
+  const { compact: compactBeforeSend, send: compactAndSend, tokensLabel: compactTokensLabel } = compactSend;
   const [deliverAs, setDeliverAs] = useState<DeliverAs>('auto');
   const [compactPending, setCompactPending] = useState(false);
+  const fileRootId = useConversationChangesContext()?.rootId ?? null;
   // `sending`, pending attachments, and their upload pump live in the module-level
   // composerStore, keyed by conversation name (the same key drafts use). The
   // PAN-1591 Stage renders only the active pane, so switching conversations
@@ -145,11 +154,8 @@ function ComposerFooterInput({
   // Sourcing them from the store makes the "Sending…" indicator and pending
   // attachments follow their conversation and survive a switch away and back.
   const sending = useConversationSending(conversation.name);
-  const pendingAttachments = useConversationAttachments(conversation.name);
   const citationCount = useConversationCitations(conversation.name).length;
   const setSendingFor = useComposerStore((s) => s.setSending);
-  const enqueueAttachmentsForConversation = useComposerStore((s) => s.enqueueAttachments);
-  const removeAttachmentForConversation = useComposerStore((s) => s.removeAttachment);
   const consumeAttachmentsForConversation = useComposerStore((s) => s.consumeAttachments);
   const addCommandResult = useComposerStore((s) => s.addCommandResult);
   const holdSend = useComposerStore((s) => s.holdSend);
@@ -160,7 +166,6 @@ function ComposerFooterInput({
   const [voiceAutoStartToken, setVoiceAutoStartToken] = useState(0);
   const [voiceState, setVoiceState] = useState<{ isListening: boolean; error: string | null }>({ isListening: false, error: null });
   const editorRef = useRef<LexicalEditor | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previousConversationNameRef = useRef(conversation.name);
   // PAN-4493 D10: tracks which pending attachment (if any) owns the currently
   // open lightbox, so removing that attachment closes it — without closing a
@@ -171,17 +176,18 @@ function ComposerFooterInput({
   const currentConversationNameRef = useRef(conversation.name);
   currentConversationNameRef.current = conversation.name;
   useSeedHeldKickoff(editorRef.current, conversation.name, heldKickoff.held, heldKickoff.text);
+  useComposerRestoreTarget(editorRef, conversation.name);
 
   const piConversation = isPiConversation(conversation);
-  const { effort, chip: effortChip, pending: effortPending, liveChangeEnabled, title: effortTitle, onChange: handleEffortChange } =
-    useComposerEffort({ conversation, agentId, harness, model, piConversation, observedEffort, effortResolution });
+  const composerEffort = useComposerEffort({ conversation, agentId, harness, model, piConversation, observedEffort, effortResolution });
   // PAN-4292: the delivery selector follows the harness steer capability. Pi
   // steers over its control channel, which only the conversation route
   // carries; Claude Code steers with send-now keys on both routes.
   const steerKind = getHarnessBehavior(harness).steerKind;
   const showDeliverySelector = steerKind === 'send-now-keys' || (steerKind === 'control-channel' && !agentId);
-  const steerOptionLabel = navigator.platform.toLowerCase().includes('mac') ? 'Steer (⌘+Enter)' : 'Steer (Ctrl+Enter)';
   const isDisabled = !conversation.sessionAlive || sending;
+  // PAN-5852: a rewind of this conversation is in flight.
+  const rewinding = useConversationRewindStore((state) => !!state.rewinding[conversation.name]);
   // The phone app (PAN-4837): no model picker (admin reads) and no voice input (its own session mint).
   const native = isNativeShell();
   const canEditModelBeforeStart = !agentId && !conversation.sessionAlive && !conversation.claudeSessionId;
@@ -189,69 +195,23 @@ function ComposerFooterInput({
 
   // Attachments are pasted/dropped into the active composer, so conversation.name is
   // the owning conversation. The store stamps it onto each attachment for async
-  // upload attribution.
-  //
-  // Vision gating: non-vision models can't read images, but text/PDF/code files
-  // are still useful. Filter image files out client-side for those models so the
-  // user gets a clear toast instead of a server-side silent drop.
-  const enqueueAttachments = useCallback((files: File[]) => {
-    const imageFiles: File[] = [];
-    const nonImageFiles: File[] = [];
-    for (const file of files) {
-      if (classifyAttachmentKind(file) === 'image') {
-        imageFiles.push(file);
-      } else {
-        nonImageFiles.push(file);
-      }
-    }
-
-    if (imageFiles.length > 0 && !modelSupportsImages(model)) {
-      const def = findModelDef(model);
-      toast.warning(
-        `${def?.name ?? model} can't read images — image${imageFiles.length === 1 ? '' : 's'} not attached. ` +
-        `Switch to a vision-capable model to send images.`,
-      );
-    }
-
-    const filesToEnqueue = modelSupportsImages(model) ? files : nonImageFiles;
-    const { rejected } = enqueueAttachmentsForConversation(conversation.name, filesToEnqueue);
-    if (rejected.length > 0) {
-      const dotfiles = rejected.filter((file) => isDotfileAttachment(file.name));
-      const extensionless = rejected.filter((file) => isExtensionlessAttachment(file.name));
-      const other = rejected.filter(
-        (file) => !isDotfileAttachment(file.name) && !isExtensionlessAttachment(file.name),
-      );
-
-      const joinedNames = (files: File[]) => files.map((file) => file.name).join(', ');
-
-      if (dotfiles.length > 0) {
-        toast.warning(`${joinedNames(dotfiles)} not supported (dotfile).`);
-      }
-      if (extensionless.length > 0) {
-        toast.warning(`${joinedNames(extensionless)} not supported (extensionless file).`);
-      }
-      if (other.length > 0) {
-        toast.warning(`${joinedNames(other)} not supported.`);
-      }
-    }
-  }, [enqueueAttachmentsForConversation, conversation.name, model]);
-
-  const handleAttachClick = useCallback(() => {
-    fileInputRef.current?.click();
-  }, []);
-
-  const handleFileInputChange = useCallback((event: ChangeEvent<HTMLInputElement>) => {
-    const files = event.target.files ? Array.from(event.target.files) : [];
-    if (files.length > 0) {
-      enqueueAttachments(files);
-    }
-    // Reset the input so the same file can be selected again.
-    event.target.value = '';
-  }, [enqueueAttachments]);
-
-  const removePendingAttachment = useCallback((id: string) => {
-    removeAttachmentForConversation(conversation.name, id);
-  }, [removeAttachmentForConversation, conversation.name]);
+  // upload attribution (PAN-6034: the handlers live in useComposerAttachments).
+  const {
+    pendingAttachments,
+    fileInputRef,
+    handleAttachClick,
+    handleFileInputChange,
+    removePendingAttachment,
+    handlePaste,
+    handleDrop,
+    handleDragOver,
+  } = useComposerAttachments({
+    storeKey: conversation.name,
+    model,
+    pasteBlocked: sending,
+    dropBlocked: sending || !conversation.sessionAlive,
+    editorRef,
+  });
 
   // Existing sessions are model-locked. This handler is only reachable while
   // composing before a session exists, so it updates local draft defaults only.
@@ -297,107 +257,6 @@ function ComposerFooterInput({
     });
   }, [agentId, compactPending, conversation.name, piConversation]);
 
-  const handlePaste = useCallback((event: ClipboardEvent<HTMLDivElement>) => {
-    if (sending) {
-      event.preventDefault();
-      return;
-    }
-    const clipboardData = event.clipboardData;
-    if (!clipboardData) return;
-
-    // Harvest files from the canonical surface first:
-    //  - clipboardData.files: the FileList of files in this paste
-    //  - clipboardData.items (kind:'file'): per-item access; only consulted when
-    //    .files is empty (some Wayland Chromium screenshot-tool pastes).
-    const collected: File[] = [];
-    const filesFromFiles = clipboardData.files ? Array.from(clipboardData.files) : [];
-    if (filesFromFiles.length > 0) {
-      collected.push(...filesFromFiles);
-    } else if (clipboardData.items) {
-      for (const item of Array.from(clipboardData.items)) {
-        if (item.kind === 'file') {
-          const file = item.getAsFile();
-          if (file) collected.push(file);
-        }
-      }
-    }
-
-    if (collected.length > 0) {
-      event.preventDefault();
-      enqueueAttachments(collected);
-      return;
-    }
-
-    // Nothing in the synchronous DataTransfer surfaces. Decide whether to
-    // intervene further or let the paste fall through to Lexical.
-    const types = Array.from(clipboardData.types ?? []);
-    const hasImageType = types.some((t) => t.startsWith('image/'));
-    const hasFilesType = types.includes('Files'); // Chrome legacy marker for file pastes
-    const hasUriList = types.includes('text/uri-list');
-
-    // Case A: clipboard claims to carry image bytes but DataTransfer was empty.
-    // This is the Wayland Chromium screenshot-paste bug (PAN-539 regression on
-    // 2026-05-25). Recovery requires the async Clipboard API, which will
-    // trigger a permission prompt on first use — acceptable here because the
-    // alternative is silent failure.
-    if (hasImageType || hasFilesType) {
-      event.preventDefault();
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.read) {
-        void (async () => {
-          try {
-            const items = await navigator.clipboard.read();
-            const recovered: File[] = [];
-            for (const item of items) {
-              for (const type of item.types) {
-                if (!type.startsWith('image/')) continue;
-                const blob = await item.getType(type);
-                const ext = type.split('/')[1]?.split('+')[0] || 'png';
-                recovered.push(new File([blob], `paste-${Date.now()}.${ext}`, { type }));
-              }
-            }
-            if (recovered.length > 0) {
-              enqueueAttachments(recovered);
-            } else {
-              toast.error('Couldn\'t read the pasted image. Try saving it to a file and dragging it onto the composer.');
-            }
-          } catch {
-            toast.error('Clipboard read denied. Grant clipboard permission, or drag the image onto the composer instead.');
-          }
-        })();
-      } else {
-        toast.error('Couldn\'t read the pasted image. Try dragging the file onto the composer instead.');
-      }
-      return;
-    }
-
-    // Case B: file pasted from a file manager (text/uri-list). Browsers can't
-    // read file:// URIs from web origins, so async-clipboard won't help here.
-    // Tell the user to drag instead.
-    if (hasUriList) {
-      event.preventDefault();
-      toast.error('Paste-from-file-manager isn\'t supported. Drag the file onto the composer instead.');
-    }
-
-    // Otherwise this is a regular text paste — pass through unchanged.
-  }, [enqueueAttachments, sending]);
-
-  const handleDrop = useCallback((event: DragEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    if (sending || !conversation.sessionAlive) return;
-    const files = Array.from(event.dataTransfer.files);
-    if (files.length === 0) return;
-    enqueueAttachments(files);
-  }, [enqueueAttachments, sending, conversation.sessionAlive]);
-
-  const handleDragOver = useCallback((event: DragEvent<HTMLDivElement>) => {
-    const items = Array.from(event.dataTransfer.items);
-    // Accept any file-kind drag (files don't expose their MIME type during dragover —
-    // type is empty until drop on most browsers).
-    if (items.some((item) => item.kind === 'file')) {
-      event.preventDefault();
-    }
-  }, []);
-
   const { schedule: scheduleMessage, supported: scheduleSupported, limit: usageLimit } = useScheduledMessages(conversation.name, !agentId);
   const handleSubmit = useCallback(async (directMessageText?: string, deliverAsOverride?: 'steer', schedule?: boolean) => {
     const editor = editorRef.current;
@@ -409,6 +268,8 @@ function ComposerFooterInput({
       console.warn('[ComposerFooter] handleSubmit: isDisabled=true, sessionAlive=%s sending=%s', conversation.sessionAlive, sending);
       return;
     }
+    // PAN-5852 D-17: the server refuses sends while a rewind runs; do not queue one.
+    if (useConversationRewindStore.getState().rewinding[conversation.name]) return;
 
     let messageText = directMessageText?.trim() ?? '';
     if (directMessageText === undefined) {
@@ -430,6 +291,22 @@ function ComposerFooterInput({
     // `pan handoff …` falls through to the agent which runs the CLI directly
     // in its Bash tool. Any trailing text after the verb becomes the focus
     // and pre-fills the dialog's Focus textarea.
+    // PAN-6057: /usage-limits opens the limits banner; nothing is sent to the agent.
+    if (USAGE_LIMITS_COMMAND.test(messageText)) {
+      showUsageLimitsBanner();
+      editor.update(() => { $getRoot().clear(); });
+      setText('');
+      return;
+    }
+    // PAN-6057 D-16: Compact chosen on an idle large conversation — /compact first, then this message.
+    if (compactBeforeSend && messageText && !schedule && !messageText.startsWith('/') && pendingAttachments.length === 0) {
+      const failure = await compactAndSend(messageText);
+      if (failure) { toast.error(`Compact and send failed: ${failure}`); return; }
+      editor.update(() => { $getRoot().clear(); });
+      setText('');
+      toast.success(`Compacting ${compactTokensLabel} tokens; your message is sent when it finishes`);
+      return;
+    }
     const handoffMatch = messageText.match(/^\/(?:pan[\s-])?handoff(?:\s+(.+))?$/i);
     if (handoffMatch) {
       const focus = handoffMatch[1]?.trim() || undefined;
@@ -495,7 +372,7 @@ function ComposerFooterInput({
       .map((attachment) => `@${attachment.serverPath}`)
       .join('\n');
     const composedMessage = [attachmentPrefix, composePromptWithCitations(messageText, citations)].filter(Boolean).join('\n');
-    const isPortableCommand = /^\/pan(?:\s|$)/i.test(messageText);
+    const isPortableCommand = isPortableComposerCommand(messageText);
     // Attachments belong to the prompt lane. Portable commands stay in the
     // control-plane lane and leave any uploaded attachments pending.
     const submissionMessage = isPortableCommand ? messageText : composedMessage;
@@ -635,7 +512,9 @@ function ComposerFooterInput({
       // Refocus editor
       editor.focus();
     }
-  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind]);
+  }, [addCommandResult, agentId, conversation, consumeAttachmentsForConversation, deliverAs, harness, heldKickoff, holdSend, isDisabled, model, onSend, onSendAcknowledged, onSendFailed, scheduleMessage, sending, setSendingFor, showDeliverySelector, steerKind, showUsageLimitsBanner, compactBeforeSend, compactAndSend, compactTokensLabel, pendingAttachments.length]);
+  // PAN-6034 FR-2: a /pan command typed on Home waits in the draft until the session is alive.
+  usePendingComposerCommand(conversation.name, conversation.sessionAlive, () => void handleSubmit());
 
   useEffect(() => {
     const previousConversationName = previousConversationNameRef.current;
@@ -650,7 +529,7 @@ function ComposerFooterInput({
     // back. In-flight uploads attach to their owning conversation; the send's
     // own finally clears its sending flag by submitConversationName.
     setModel(conversation.model ?? getDefaultConversationModel());
-    setHarness((conversation.harness === 'pi' ? 'ohmypi' : conversation.harness) ?? 'claude-code');
+    setHarness(conversation.harness ?? 'claude-code');
     // PAN-4292: a delivery mode belongs to the conversation it was picked in.
     // A Steer or Follow-up choice must not carry over to the next conversation
     // this reused pane shows.
@@ -718,15 +597,37 @@ function ComposerFooterInput({
     (key: 'Enter' | 'SteerEnter') => {
       // PAN-4292 D5: Ctrl/Cmd+Enter steers on a steer-capable harness, busy or
       // idle (an idle steer is a plain submit); elsewhere it is Enter.
-      if (key === 'SteerEnter') void handleSubmit(undefined, showDeliverySelector ? 'steer' : undefined);
+      // PAN-5353 D7: on an empty composer it presses send-now instead (Claude Code).
+      // Read the editor itself, as handleSubmit does: the `text` state can lag a
+      // restored draft or a paste, and a stale "empty" would interrupt the turn
+      // and drop the operator's text.
+      let editorText = '';
+      editorRef.current?.read(() => { editorText = $getRoot().getTextContent(); });
+      if (key === 'SteerEnter' && steerKind === 'send-now-keys' && conversation.sessionAlive && editorRef.current
+        && editorText.trim() === '' && pendingAttachments.length === 0 && citationCount === 0) void sendNowQueued(conversation.name, agentId);
+      else if (key === 'SteerEnter') void handleSubmit(undefined, showDeliverySelector ? 'steer' : undefined);
       else void handleSubmit();
     },
-    [handleSubmit, showDeliverySelector],
+    [agentId, citationCount, conversation.name, conversation.sessionAlive, handleSubmit, pendingAttachments.length, showDeliverySelector, steerKind],
   );
 
   return (
     <div className={styles.composerFooter}>
       {heldKickoff.held && <HeldKickoffNotice />}
+      {usageLimitsBanner.node}
+      {compactSend.offer && (
+        <div className="mb-1 flex items-center gap-2 text-[12px] text-muted-foreground" data-testid="compact-send-toggle"
+          title={`Summarize ${compactSend.tokensLabel} tokens of history, then send`}>
+          <span>The prompt cache has expired.</span>
+          {([false, true] as const).map((on) => (
+            <button key={String(on)} type="button" aria-pressed={compactSend.compact === on} onClick={() => compactSend.setCompact(on)}
+              className={`rounded-[var(--radius-sm)] border px-2 py-0.5 ${compactSend.compact === on ? 'border-foreground text-foreground' : 'border-border'}`}>
+              {on ? `Compact ${compactSend.tokensLabel}` : `Keep ${compactSend.tokensLabel}`}
+            </button>
+          ))}
+          {compactSend.compact && <span className="text-foreground" data-testid="compact-send-label">Compact and send</span>}
+        </div>
+      )}
       {!agentId && scheduleSupported && <LimitResetNotice limit={usageLimit} disabled={isDisabled} onSchedule={() => void handleSubmit(undefined, undefined, true)} />}
       {/* Single unified container — T3Chat style */}
       <div className={styles.composerBox} onDrop={handleDrop} onDragOver={handleDragOver}>
@@ -774,6 +675,8 @@ function ComposerFooterInput({
         <ComposerPromptEditor
           conversationName={conversation.name}
           harness={harness}
+          skillContext={skillContextForConversation(conversation)}
+          fileRootId={fileRootId}
           disabled={isDisabled}
           onCommandKeyDown={handleCommandKey}
           editorRef={editorRef}
@@ -782,92 +685,35 @@ function ComposerFooterInput({
         />
 
         {/* Toolbar inside the box */}
-        <div className={styles.composerToolbar}>
-          {!native && (
-            <ModelPicker
-              value={model}
-              onChange={handleModelChange}
-              onComboChange={handleComboChange}
-              disabled={isDisabled || !canEditModelBeforeStart}
-              harness={harness}
-              onHarnessChange={handleHarnessChange}
-              liveConversation={conversation.sessionAlive}
-            />
-          )}
-          {/*
-            Model drift indicator. The picker holds the model that the
-            *next* message will be sent with; if the running session's last
-            assistant turn used a different model (e.g. the user ran /model
-            inside Claude Code, or Cloister auto-routed), surface it here so
-            the picker doesn't silently lie about what's actually running.
-          */}
-          {contextWindowUsage?.lastModel && contextWindowUsage.lastModel !== model && (
-            <span
-              className={styles.composerToolbarModelDrift}
-              title={`Last assistant turn ran as ${contextWindowUsage.lastModel}; the picker value applies to the next message you send.`}
-              data-testid="composer-model-drift"
-            >
-              running: {contextWindowUsage.lastModel}
-            </span>
-          )}
-          <div className={styles.composerToolbarDivider} />
-          <EffortPicker chip={effortChip} pending={effortPending} title={effortTitle} value={effort} onChange={handleEffortChange} disabled={effortPending || !liveChangeEnabled} availableLevels={pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT]} />
-
-          {showDeliverySelector && (
-            <DeliveryModeSelect value={deliverAs} onChange={setDeliverAs} steerKind={steerKind} agentBusy={agentBusy} sessionAlive={conversation.sessionAlive} steerOptionLabel={steerOptionLabel} scheduleAvailable={scheduleSupported && !agentId} />
-          )}
-          {piConversation && !agentId && (
-            <>
-              <button
-                className={styles.voiceToolbarButton}
-                onClick={handleCompact}
-                disabled={!conversation.sessionAlive || compactPending}
-                type="button"
-                title="Compact context"
-                aria-label="Compact context"
-              >
-                {compactPending ? <Loader2 size={16} className={styles.spinner} /> : <Scissors size={16} />}
-              </button>
-            </>
-          )}
-
-          <div className={styles.composerToolbarSpacer} />
-
-          <button
-            className={styles.voiceToolbarButton}
-            onClick={handleAttachClick}
-            disabled={isDisabled}
-            type="button"
-            title="Attach files"
-            aria-label="Attach files"
-          >
-            <Paperclip size={16} />
-          </button>
-
-          {!native && (
-            <button
-              className={isVoiceWidgetOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
-              onClick={() => setIsVoiceWidgetOpen((open) => !open)}
-              disabled={isDisabled}
-              type="button"
-              title={voiceState.error ? `Voice error: ${voiceState.error}` : voiceState.isListening ? 'Voice input listening' : 'Toggle voice input (Ctrl+Shift+M)'}
-            >
-              {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
-            </button>
-          )}
-
-          <ContextWindowMeter usage={contextWindowUsage} />
-
-          <button
-            className={styles.sendButton}
-            onClick={() => void handleSubmit()}
-            disabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled}
-            type="button"
-            title="Send message (Enter)"
-          >
-            <SendHorizontal size={16} />
-          </button>
-        </div>
+        <ComposerToolbar
+          conversation={conversation}
+          agentId={agentId}
+          native={native}
+          isDisabled={isDisabled}
+          canEditModelBeforeStart={canEditModelBeforeStart}
+          model={model}
+          harness={harness}
+          onModelChange={handleModelChange}
+          onComboChange={handleComboChange}
+          onHarnessChange={handleHarnessChange}
+          contextWindowUsage={contextWindowUsage}
+          effort={composerEffort}
+          showDeliverySelector={showDeliverySelector}
+          deliverAs={deliverAs}
+          setDeliverAs={setDeliverAs}
+          steerKind={steerKind}
+          scheduleSupported={scheduleSupported}
+          piConversation={piConversation}
+          compactPending={compactPending}
+          onCompact={handleCompact}
+          onAttach={handleAttachClick}
+          isVoiceWidgetOpen={isVoiceWidgetOpen}
+          setIsVoiceWidgetOpen={setIsVoiceWidgetOpen}
+          voiceState={voiceState}
+          sendDisabled={(isEmpty && pendingAttachments.filter((attachment) => !!attachment.serverPath).length === 0 && citationCount === 0) || isDisabled || rewinding}
+          sendTitle={rewinding ? 'Rewinding conversation' : compactSend.compact ? 'Compact and send' : undefined}
+          onSend={() => void handleSubmit()}
+        />
         <input
           ref={fileInputRef}
           type="file"

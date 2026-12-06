@@ -13,6 +13,7 @@ import {
   grokBotMcpJson,
   grokBuildMcpJson,
   hermesConfig,
+  isHostedApp,
   oauthIssueCommand,
   oauthLevelForScopes,
   openclawConfig,
@@ -20,12 +21,14 @@ import {
   xaiExample,
   type BotPlatform,
 } from './botSnippets';
+import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
+import formStyles from '../../shared/ModalForm.module.css';
 
 export type ConnectBotResult =
   | { kind: 'connector'; pairingString: string; expiresAt: string; message: string; copied: boolean }
   | { kind: 'token'; reach: 'tailscale' | 'this-computer'; token: string; origin: string; tailscaleSetUp: boolean }
-  | { kind: 'public'; url: string; urlUnknown: boolean; name: string; scopes: readonly string[] };
+  | { kind: 'public'; url: string; urlUnknown: boolean; viaRelay: boolean; name: string; scopes: readonly string[] };
 
 interface ConnectBotOutputProps {
   platform: BotPlatform;
@@ -103,9 +106,13 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
           )}
         </>
       )}
-      {result.kind === 'public' && (
+      {result.kind === 'public' && isHostedApp(platform) && <HostedAppSetup app={platform} result={result} />}
+      {result.kind === 'public' && !isHostedApp(platform) && (
         <>
           <CopyField label="Public MCP URL" value={result.url} />
+          {result.viaRelay && (
+            <p className="text-xs text-muted-foreground">This URL goes through the overdeck.ai relay. No Tailscale needed.</p>
+          )}
           {result.urlUnknown && (
             <p className="text-xs text-muted-foreground">Tailscale is not set up, so the public URL is unknown.</p>
           )}
@@ -130,7 +137,7 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
       <button
         type="button"
         onClick={onDone}
-        className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors"
+        className={formStyles.primaryButton}
       >
         Done
       </button>

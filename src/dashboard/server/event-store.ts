@@ -23,6 +23,7 @@ import { setActivityEventStoreProvider } from '../../lib/activity-logger.js';
 import { getOverdeckDatabasePath } from '../../lib/overdeck/paths.js';
 import { getOverdeckDatabase } from '../../lib/overdeck/infra.js';
 import { getWorkspaceForIssue } from '../../lib/workspaces/resolver.js';
+import { cachedIssueTitle, withActivityIssueTitle } from './services/cached-issue-title.js';
 import type { DomainEvent } from '@overdeck/contracts';
 
 /** Default workspace-id resolver: the real workspaces resolver against the global overdeck.db. */
@@ -90,6 +91,13 @@ export interface ReplayWindow {
 export type EventSubscriber = (event: StoredEvent) => void;
 export type Unsubscribe = () => void;
 
+/** PAN-5847: options for `EventStore.queryByTypeSince`. */
+export interface QueryByTypeSinceOptions {
+  limit?: number;
+  /** Match only events whose `json_extract(payload, path)` equals `value`. */
+  payloadEquals?: { path: string; value: string };
+}
+
 export interface EventStore {
   /** Append a domain event. Returns the assigned sequence number. */
   append(event: Omit<DomainEvent, 'sequence'>): number;
@@ -116,6 +124,13 @@ export interface EventStore {
   readFromBounded(fromSequence: number, limits?: ReplayLimits): ReplayWindow;
   /** Return events of a given type, most recent first, capped at limit. */
   queryByType(type: string, limit?: number): StoredEvent[];
+  /**
+   * PAN-5847: events of `type` with timestamp >= `sinceMs`, oldest first, at
+   * most `options.limit` (default 1000) of the newest matches. `payloadEquals`
+   * filters in SQL on `json_extract(payload, path) = value`, so the limit
+   * counts only matching rows.
+   */
+  queryByTypeSince(type: string, sinceMs: number, options?: QueryByTypeSinceOptions): StoredEvent[];
   /**
    * PAN-3092: append AT MOST ONCE for `idempotencyKey`, in one transaction.
    *
@@ -236,10 +251,13 @@ export async function openEventDb(): Promise<DbAdapter> {
 export interface CreateEventStoreOptions {
   /** Override the workspaceId lookup used by withWorkspaceId — defaults to the real resolver against the global overdeck.db. Pass a stub in unit tests to avoid touching it. */
   resolveWorkspaceId?: (issueId: string) => string | undefined;
+  /** PAN-6118: issue-title lookup for activity notifications; defaults to the registered issue-cache resolver. */
+  resolveIssueTitle?: (issueId: string) => string | null | undefined;
 }
 
 export function createEventStore(db: DbAdapter, options?: CreateEventStoreOptions): EventStore {
   const resolveWorkspaceId = options?.resolveWorkspaceId ?? defaultResolveWorkspaceId;
+  const resolveIssueTitle = options?.resolveIssueTitle ?? cachedIssueTitle;
   const emitter = new EventEmitter();
   // Allow many subscribers (one per WebSocket connection)
   emitter.setMaxListeners(0);
@@ -271,6 +289,13 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   );
   const queryByTypeStmt = db.prepare<EventRow>(
     `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? ORDER BY sequence DESC LIMIT ?`,
+  );
+  // PAN-5847: time-bounded type queries; both are served by events_type_ts_idx.
+  const queryByTypeSinceStmt = db.prepare<EventRow>(
+    `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? AND timestamp >= ? ORDER BY sequence DESC LIMIT ?`,
+  );
+  const queryByTypeSincePayloadStmt = db.prepare<EventRow>(
+    `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? AND timestamp >= ? AND json_extract(payload, ?) = ? ORDER BY sequence DESC LIMIT ?`,
   );
   const queryLatestPerIssueStmt = db.prepare<EventRow>(
     `SELECT e.sequence, e.type, e.timestamp, e.payload
@@ -384,7 +409,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function append(event: Omit<DomainEvent, 'sequence'>): number {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
 
@@ -408,7 +433,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function appendAsync(event: Omit<DomainEvent, 'sequence'>): Promise<number> {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     return new Promise((resolve) => {
       const timestamp = eventTimestampMillis(event);
       const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -427,7 +452,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
   }
 
   function emitOnly(event: Omit<DomainEvent, 'sequence'>): void {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const timestamp = eventTimestampMillis(event);
     const stored: StoredEvent = {
       sequence: -1, // sentinel: in-memory only, not persisted
@@ -499,6 +524,15 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     return rows.map(rowToStored).reverse();
   }
 
+  function queryByTypeSince(type: string, sinceMs: number, options: QueryByTypeSinceOptions = {}): StoredEvent[] {
+    const limit = options.limit ?? 1000;
+    const rows = options.payloadEquals
+      ? queryByTypeSincePayloadStmt.all([type, sinceMs, options.payloadEquals.path, options.payloadEquals.value, limit])
+      : queryByTypeSinceStmt.all([type, sinceMs, limit]);
+    // Newest `limit` rows were read (ORDER BY sequence DESC); return them oldest first.
+    return rows.map(rowToStored).reverse();
+  }
+
   function queryLatestPerIssue(type: string): StoredEvent[] {
     return queryLatestPerIssueStmt.all([type]).map(rowToStored);
   }
@@ -507,7 +541,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     event: Omit<DomainEvent, 'sequence'>,
     idempotencyKey: string,
   ): { outcome: 'appended' | 'duplicate'; sequence: number } {
-    event = withWorkspaceId(event, resolveWorkspaceId);
+    event = withActivityIssueTitle(withWorkspaceId(event, resolveWorkspaceId), resolveIssueTitle);
     const stmts = getIdempotencyStmts();
     const timestamp = eventTimestampMillis(event);
     const payload = JSON.stringify((event as Record<string, unknown>)['payload'] ?? {});
@@ -589,6 +623,7 @@ export function createEventStore(db: DbAdapter, options?: CreateEventStoreOption
     readFrom,
     readFromBounded,
     queryByType,
+    queryByTypeSince,
     queryLatestPerIssue,
     appendOnce,
     queryByTypesSince,

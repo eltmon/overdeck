@@ -48,6 +48,8 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
   // OpenAI models ([372k] long-context variants before their base ids)
   if (backingModel.includes('gpt-6-astra-law')) return 'GPT-6 Astra for Law';
   if (backingModel.includes('gpt-6-rosalind')) return 'GPT-6 Rosalind';
+  if (backingModel.includes('gpt-6.2-astra')) return 'GPT-6.2 Astra';
+  if (backingModel.includes('gpt-6.2-sol')) return 'GPT-6.2 Sol';
   if (backingModel.includes('gpt-6.1-sol')) return 'GPT-6.1 Sol';
   if (backingModel.includes('gpt-6.1-terra')) return 'GPT-6.1 Terra';
   if (backingModel.includes('gpt-6-sol')) return 'GPT-6 Sol';
@@ -78,6 +80,9 @@ export function getFriendlyModelName(fullModel: string | undefined | null): stri
 
   // Google models
   if (backingModel.includes('gemini-4-argon')) return 'Gemini 4 Argon';
+  if (backingModel.includes('gemini-4-neon')) return 'Gemini 4 Neon';
+  if (backingModel.includes('gemini-4-carbon')) return 'Gemini 4 Carbon';
+  if (backingModel.includes('gemini-4-hydrogen')) return 'Gemini 4 Hydrogen';
   if (backingModel.includes('gemini-4')) return 'Gemini 4';
   if (backingModel.includes('gemini-3.1-pro-preview') || backingModel.includes('gemini-3.1-pro')) return 'Gemini 3.1 Pro';
   if (backingModel.includes('gemini-3-flash')) return 'Gemini 3 Flash';

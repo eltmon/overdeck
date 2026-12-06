@@ -4,6 +4,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ListOrdered, GitFork, RefreshCw, Filter, Play, Trash2 } from 'lucide-react';
 import { BacklogDAG, RationaleSidePanel, type SequenceNode } from '../components/backlog/BacklogDAG';
 import { BacklogForecast } from '../components/backlog/BacklogForecast';
+import { BacklogReadyCell } from '../components/backlog/BacklogReadyCell';
+import { BacklogRowContextMenu } from '../components/backlog/BacklogRowContextMenu';
+import { SortableHeader } from '../components/backlog/SortableHeader';
+import { DEFAULT_BACKLOG_SORT, nextSort, sortBacklogNodes, type BacklogSort } from '../components/backlog/backlogTableSort';
+import { ContextMenuRoot, ContextMenuTrigger } from '../components/shared/ContextMenu';
 import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface SequenceEdge {
@@ -171,6 +176,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
       return true;
     });
   }, [allNodes, importanceFilter, conditionFilter, inPipelineOnly, readyOnly, hasPrdOnly, searchQuery]);
+
+  const [sort, setSort] = useState<BacklogSort>(DEFAULT_BACKLOG_SORT);
+  const sortedListNodes = sortBacklogNodes(filteredNodes, sort);
+  const [contextIssueId, setContextIssueId] = useState<string | null>(null);
 
   // For DAG view: top 10% by rank + neighbors + in-pipeline when too large
   const dagData = useMemo((): SequenceResponse => {
@@ -607,28 +616,97 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
           {/* List view */}
           {!isLoading && !error && allNodes.length > 0 && view === 'list' && (
             <div className="overflow-y-auto flex-1">
+              <ContextMenuRoot>
               <table className="w-full text-xs">
                 <thead className="sticky top-0 bg-card border-b border-border">
                   <tr className="text-muted-foreground">
-                    <th className="text-right px-3 py-2 font-medium w-8 cursor-help" title="Pickup rank — lower means the Flywheel works it sooner">#</th>
+                    <SortableHeader
+                      label="#"
+                      sortKey="rank"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-right px-3 py-2 font-medium w-8 cursor-help"
+                      title="Pickup rank — lower means the Flywheel works it sooner"
+                    />
                     <th className="text-left px-2 py-2 font-medium w-6 cursor-help" title="Importance — red = critical, orange = high, gray = medium, dim = low">●</th>
-                    <th className="text-left px-2 py-2 font-medium w-28 cursor-help" title="Issue ID. Markers: ▶ in pipeline · ⚠ needs refinement · P has PRD · ✓ planned (spec + tasks)">Issue</th>
-                    <th className="text-left px-2 py-2 font-medium cursor-help" title="One-line rationale for this ranking (from the sequencer)">Why</th>
-                    <th className="text-center px-2 py-2 font-medium w-14 cursor-help" title="Estimated effort: XS / S / M / L / XL">Size</th>
-                    <th className="text-center px-2 py-2 font-medium w-24 cursor-help" title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)">Condition</th>
-                    <th className="text-center px-2 py-2 font-medium w-20 cursor-help" title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)">Gate</th>
-                    <th className="text-center px-2 py-2 font-medium w-14 cursor-help" title="Impact score (0–100) the sequencer assigned">Score</th>
+                    <SortableHeader
+                      label="Issue"
+                      sortKey="issue"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-left px-2 py-2 font-medium w-28 cursor-help"
+                      title="Issue ID. Markers: ▶ in pipeline · ⚠ needs refinement · P has PRD · ✓ planned (spec + tasks)"
+                    />
+                    <SortableHeader
+                      label="Why"
+                      sortKey="why"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-left px-2 py-2 font-medium cursor-help"
+                      title="One-line rationale for this ranking (from the sequencer)"
+                    />
+                    <SortableHeader
+                      label="Size"
+                      sortKey="size"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
+                      title="Estimated effort: XS / S / M / L / XL"
+                    />
+                    <SortableHeader
+                      label="Condition"
+                      sortKey="condition"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-24 cursor-help"
+                      title="AI condition: ok · needs-refinement (vague spec) · stale (likely close)"
+                    />
+                    <SortableHeader
+                      label="Gate"
+                      sortKey="gate"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-20 cursor-help"
+                      title="Operator pickup gate: auto (normal) · promote (jump queue) · vetoed (never pick)"
+                    />
+                    <SortableHeader
+                      label="Score"
+                      sortKey="score"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-14 cursor-help"
+                      title="Impact score (0–100) the sequencer assigned"
+                    />
+                    <SortableHeader
+                      label="Ready"
+                      sortKey="ready"
+                      sort={sort}
+                      onSort={(key) => setSort((current) => nextSort(current, key))}
+                      className="text-center px-2 py-2 font-medium w-40 cursor-help"
+                      title="Pickup readiness: the ready label, plus planned · released or order book · parked · vetoed"
+                    />
                     <th className="px-2 py-2 font-medium w-28"><span className="sr-only">Order book</span></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredNodes.map((node) => {
+                <ContextMenuTrigger asChild>
+                <tbody
+                  onContextMenu={(event) => {
+                    const row = (event.target as HTMLElement).closest('tr[data-issue-id]');
+                    if (!row) {
+                      event.preventDefault();
+                      return;
+                    }
+                    setContextIssueId(row.getAttribute('data-issue-id'));
+                  }}
+                >
+                  {sortedListNodes.map((node) => {
                     const isStale = node.condition === 'stale';
                     const isRefine = node.condition === 'needs-refinement';
                     const isSelected = selectedNode?.issueId === node.issueId;
                     return (
                       <tr
                         key={node.issueId}
+                        data-issue-id={node.issueId}
                         onClick={() => setSelectedNode((p) => (p?.issueId === node.issueId ? null : node))}
                         className={`group transition-colors cursor-pointer ${isStale ? 'opacity-50' : ''} ${
                           isSelected
@@ -657,7 +735,7 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                             <span className="ml-1 text-[9px] text-[var(--info-foreground)] align-top" title="Has PRD">P</span>
                           )}
                           {node.ready && (
-                            <span className="ml-1 text-[9px] text-[var(--success-foreground)] align-top" title="Has spec — ready for work">✓</span>
+                            <span className="ml-1 text-[9px] text-[var(--success-foreground)] align-top" title="Has spec — planned">✓</span>
                           )}
                         </td>
                         <td className={`px-2 py-2 text-foreground max-w-xs truncate ${isStale ? 'line-through' : ''}`}>
@@ -684,6 +762,12 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                         </td>
                         <td className="px-2 py-2 text-center text-muted-foreground tabular-nums">
                           {node.score}
+                        </td>
+                        <td className="px-2 py-2 text-center">
+                          <BacklogReadyCell
+                            state={node.state}
+                            bookMember={bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase())}
+                          />
                         </td>
                         <td className="relative px-2 py-2 text-right" onClick={(event) => event.stopPropagation()}>
                           {bookByIssue.has(node.issueId.toUpperCase()) || promotedIssues.has(node.issueId.toUpperCase()) ? (
@@ -718,7 +802,10 @@ export function BacklogSequencerPage({ onIssueAction }: BacklogSequencerPageProp
                     );
                   })}
                 </tbody>
+                </ContextMenuTrigger>
               </table>
+              {contextIssueId ? <BacklogRowContextMenu key={contextIssueId} issueId={contextIssueId} /> : null}
+              </ContextMenuRoot>
             </div>
           )}
 

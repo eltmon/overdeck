@@ -1,10 +1,9 @@
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
 import { promisify } from 'node:util';
 
-import type { ChatMessage } from '@overdeck/contracts';
+import type { ChatMessage, ConversationChanges, WorkLogEntry } from '@overdeck/contracts';
 
 import {
   findCommitAtTime,
@@ -15,6 +14,7 @@ import {
 } from '../checkpoint/checkpoint-manager.js';
 import { diffVsDefaultBranch } from '../checkpoint/vs-default-branch.js';
 import { diffOptionArgs, type DiffOptions } from '../diffs/diff-output.js';
+import { buildOwnPatches, ownFileChanges } from './conversation-diff-own.js';
 import {
   getConversationById,
   getConversationByName,
@@ -28,12 +28,24 @@ export interface ConversationDiffResult {
 
 export interface ConversationDiffParseResult {
   messages: Array<Pick<ChatMessage, 'role' | 'id' | 'createdAt' | 'completedAt'>>;
+  /** Full work log (tool inputs and results), used by the changes API (PAN-5288). */
+  workLog: ReadonlyArray<WorkLogEntry>;
   fileEditsByAssistantId?: Map<string, Array<{ filePath: string }>>;
 }
 
 export interface ConversationDiffDependencies {
   resolveSessionFile(conv: Conversation): Promise<string | null>;
   getCachedMessages(sessionFile: string, isSpecialist: boolean): Promise<ConversationDiffParseResult>;
+}
+
+/**
+ * Dependencies of getConversationDiffFull (PAN-5408). `conversationChanges`
+ * answers GET /api/conversations/:name/changes?scope=conversation; it is
+ * injected because conversation-changes.ts imports this module, so an import
+ * back would be a cycle. Null when the changes API answered non-200.
+ */
+export interface ConversationDiffFullDependencies extends ConversationDiffDependencies {
+  conversationChanges(name: string): Promise<ConversationChanges | null>;
 }
 
 function result(body: unknown, status?: number): ConversationDiffResult {
@@ -58,21 +70,46 @@ function cacheDiffsResult(cacheKey: string, entry: DiffsCacheEntry): void {
   }
 }
 
-function lookupConversation(name: string): Conversation | null {
+export function lookupConversation(name: string): Conversation | null {
   return getConversationByName(name) ?? (/^\d+$/.test(name) ? getConversationById(parseInt(name, 10)) : null);
 }
 
-/** The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501). */
-async function repoRootForDir(dir: string): Promise<string | null> {
-  try {
-    const { stdout } = await promisify(exec)(
-      'git rev-parse --show-toplevel',
-      { cwd: dir, encoding: 'utf-8' },
-    );
-    return stdout.trim();
-  } catch {
-    return null;
-  }
+const execFileAsync = promisify(execFile);
+
+const REPO_ROOT_TTL_MS = 60_000;
+const REPO_ROOT_CACHE_MAX = 512;
+const repoRootCache = new Map<string, { root: string | null; at: number }>();
+const repoRootInFlight = new Map<string, Promise<string | null>>();
+
+/**
+ * The git top-level of `dir`, or null when `dir` is not inside a repository (PAN-4501).
+ * Memoized per dir for 60 s (≤512 entries, oldest evicted); concurrent callers share
+ * one read, and git runs without a shell (PAN-5812).
+ */
+export async function repoRootForDir(dir: string): Promise<string | null> {
+  const hit = repoRootCache.get(dir);
+  if (hit && Date.now() - hit.at < REPO_ROOT_TTL_MS) return hit.root;
+  const pending = repoRootInFlight.get(dir);
+  if (pending) return pending;
+  const read = execFileAsync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8' })
+    .then(({ stdout }) => stdout.trim(), () => null)
+    .then((root) => {
+      repoRootCache.delete(dir);
+      repoRootCache.set(dir, { root, at: Date.now() });
+      if (repoRootCache.size > REPO_ROOT_CACHE_MAX) {
+        const oldest = repoRootCache.keys().next().value;
+        if (oldest !== undefined) repoRootCache.delete(oldest);
+      }
+      return root;
+    })
+    .finally(() => repoRootInFlight.delete(dir));
+  repoRootInFlight.set(dir, read);
+  return read;
+}
+
+export function __resetRepoRootCacheForTests(): void {
+  repoRootCache.clear();
+  repoRootInFlight.clear();
 }
 
 async function repoRootForFile(filePath: string, repoRootCache: Map<string, string | null>): Promise<string | null> {
@@ -164,6 +201,22 @@ async function diffFilesSinceBase(
   return diffs;
 }
 
+async function diffPatchSinceBase(
+  repoRoot: string,
+  baseCommit: string,
+  filePaths: string[],
+  options: DiffOptions = {},
+): Promise<string> {
+  const quotedPaths = filePaths.map(p => JSON.stringify(p)).join(' ');
+  // Only constant flags from diffOptionArgs join this command string.
+  const optionFlags = diffOptionArgs(options).map(arg => ` ${arg}`).join('');
+  const { stdout } = await promisify(exec)(
+    `git diff --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
+    { cwd: repoRoot, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
+  );
+  return stdout;
+}
+
 async function diffPatchForFiles(
   repoRoot: string,
   createdAt: string,
@@ -174,15 +227,7 @@ async function diffPatchForFiles(
   if (!baseCommit) {
     return diffPatchFilesAgainstHead(repoRoot, filePaths, options);
   }
-
-  const quotedPaths = filePaths.map(p => JSON.stringify(p)).join(' ');
-  // Only constant flags from diffOptionArgs join this command string.
-  const optionFlags = diffOptionArgs(options).map(arg => ` ${arg}`).join('');
-  const { stdout } = await promisify(exec)(
-    `git diff --patch --minimal --no-color${optionFlags} ${baseCommit} -- ${quotedPaths}`,
-    { cwd: repoRoot, encoding: 'utf-8', maxBuffer: 50 * 1024 * 1024 },
-  );
-  return stdout;
+  return diffPatchSinceBase(repoRoot, baseCommit, filePaths, options);
 }
 
 export async function getConversationDiffs(
@@ -307,7 +352,7 @@ export async function getConversationDiffs(
 export async function getConversationDiffFull(
   name: string,
   fileFilter: string | undefined,
-  deps: ConversationDiffDependencies,
+  deps: ConversationDiffFullDependencies,
   options: DiffOptions = {},
 ): Promise<ConversationDiffResult> {
   try {
@@ -317,6 +362,8 @@ export async function getConversationDiffFull(
     const cwd = conv.cwd;
     const cwdRepoRoot = await repoRootForDir(cwd);
     const patches: string[] = [];
+    // PAN-5418 D8: commit sections go after every plain patch, or the patch parser absorbs a plain patch into a section.
+    const sections: string[] = [];
     const filesByPath = new Map<string, TurnDiffFileChange>();
     const addFiles = (files: TurnDiffFileChange[]): void => {
       for (const file of files) {
@@ -325,23 +372,30 @@ export async function getConversationDiffFull(
     };
 
     if (cwdRepoRoot) {
-      const baseCommit = await findCommitAtTime(cwdRepoRoot, conv.createdAt);
-      if (baseCommit) {
-        const patch = await diffPatchSinceCommit(cwdRepoRoot, baseCommit, fileFilter, options);
-        if (patch) patches.push(patch);
-        addFiles(await diffFilesSinceBase(cwdRepoRoot, baseCommit, []));
+      // PAN-5408: only the conversation's attributed files. PAN-5418: each file's patch and counts are its own changes only.
+      const changes = await deps.conversationChanges(conv.name);
+      const own = ownFileChanges(changes);
+      const paths = [...own.keys()];
+      if (paths.length > 0) {
+        const patchPaths = fileFilter === undefined ? paths : paths.filter((path) => path === fileFilter);
+        if (patchPaths.length > 0) {
+          const built = await buildOwnPatches(cwdRepoRoot, changes, patchPaths, options);
+          patches.push(...built.plain);
+          sections.push(...built.sections);
+        }
+        addFiles(paths.map((path) => own.get(path)!));
       }
     }
 
     const sessionFile = await deps.resolveSessionFile(conv);
     if (!sessionFile || !existsSync(sessionFile)) {
-      return result({ diff: patches.join('\n'), files: sortedFiles(filesByPath) });
+      return result({ diff: [...patches, ...sections].join('\n'), files: sortedFiles(filesByPath) });
     }
 
     const parsed = await deps.getCachedMessages(sessionFile, false);
     const { fileEditsByAssistantId } = parsed;
     if (!fileEditsByAssistantId || fileEditsByAssistantId.size === 0) {
-      return result({ diff: patches.join('\n'), files: sortedFiles(filesByPath) });
+      return result({ diff: [...patches, ...sections].join('\n'), files: sortedFiles(filesByPath) });
     }
 
     const repoRootCache = new Map<string, string | null>();
@@ -372,7 +426,7 @@ export async function getConversationDiffFull(
       }
     }
 
-    return result({ diff: patches.join('\n'), files: sortedFiles(filesByPath) });
+    return result({ diff: [...patches, ...sections].join('\n'), files: sortedFiles(filesByPath) });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] diff full failed:', msg);
@@ -392,7 +446,7 @@ export async function getConversationDiffTurn(
     if (!conv) return result({ error: 'Conversation not found' }, 404);
 
     const cwd = conv.cwd;
-    const cwdRepoRoot = existsSync(join(cwd, '.git')) ? cwd : null;
+    const cwdRepoRoot = await repoRootForDir(cwd);
     const patches: string[] = [];
 
     if (cwdRepoRoot) {

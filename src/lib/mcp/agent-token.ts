@@ -4,18 +4,22 @@
  *
  * Each managed agent or conversation (the owner) holds at most one active
  * `kind: 'token'` record that names it through `agentId`, `agentKind` and
- * `role`. Its plaintext lives only in `<dir>/mcp-token` (mode 0600). The
+ * `role`. Its plaintext lives only in
+ * `<OVERDECK_HOME>/agent-tokens/<kind>/<id>/mcp-token` (mode 0600, PAN-5754 D-4),
+ * outside the owner's state dir, so an isolated agent's sandbox can hide every
+ * other owner's token by denying `agent-tokens/` and re-allowing its own. The
  * scopes come from `AGENT_TOKEN_SCOPES` and never include `admin`, `forward`,
  * `read:settings` or `read:costs`.
  *
- * `ensureAgentMcpToken` is the only helper that throws. The revoke helpers run
+ * `ensureAgentMcpToken` and `ensureIsolationToken` are the only helpers that throw. The revoke helpers run
  * on stop paths, so they log one warning and resolve on any failure. Log lines
  * name the agent id and token id, never the token.
  */
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, rename, rm, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 
+import { agentCacheDir, agentTokenDir } from '../agent-isolation/paths.js';
 import {
   createAccessToken,
   listAccessTokens,
@@ -57,17 +61,28 @@ export interface AgentTokenOwner {
   agentId: string;
   agentKind: 'agent' | 'conversation';
   role: AgentTokenRole;
-  dir: string;
-}
-
-/** `<dir>/mcp-token`. W-INJ1 uses this to name the file in MCP configs. */
-export function agentMcpTokenPath(dir: string): string {
-  return join(dir, AGENT_TOKEN_FILE);
 }
 
 /** D-2: an agent owner's id is normalized (`PAN-1` → `agent-pan-1`); a conversation name is kept as is. */
 function ownerId(agentId: string, agentKind: 'agent' | 'conversation'): string {
   return agentKind === 'agent' ? normalizeAgentId(agentId) : agentId;
+}
+
+/** PAN-5754 D-4: the owner id names one directory under `agent-tokens/<kind>/`; refuse anything else. */
+function tokenDirSegment(id: string): string {
+  if (!id || id === '.' || id === '..' || /[/\\\0]/.test(id)) throw new Error(`Invalid token owner id: ${JSON.stringify(id)}`);
+  return id;
+}
+
+/** PAN-5754 D-4: `<home>/agent-tokens/<kind>/<id>/mcp-token`. W-INJ1 uses this to name the file in MCP configs. */
+export function agentMcpTokenPathFor(owner: { agentId: string; agentKind: 'agent' | 'conversation' }): string {
+  return join(agentTokenDir(owner.agentKind, tokenDirSegment(ownerId(owner.agentId, owner.agentKind))), AGENT_TOKEN_FILE);
+}
+
+async function unlinkIfPresent(path: string): Promise<void> {
+  await unlink(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
 }
 
 async function readTokenFile(tokenFile: string): Promise<string | null> {
@@ -85,8 +100,8 @@ function sameScopes(granted: readonly string[], expected: readonly AccessTokenSc
   return set.size === expected.length && expected.every((scope) => set.has(scope));
 }
 
-async function writeTokenFile(dir: string, tokenFile: string, token: string): Promise<void> {
-  await mkdir(dir, { recursive: true, mode: 0o700 });
+async function writeTokenFile(tokenFile: string, token: string): Promise<void> {
+  await mkdir(dirname(tokenFile), { recursive: true, mode: 0o700 });
   const temp = `${tokenFile}.${randomUUID()}.tmp`;
   try {
     await writeFile(temp, `${token}\n`, { mode: 0o600 });
@@ -97,12 +112,12 @@ async function writeTokenFile(dir: string, tokenFile: string, token: string): Pr
   }
 }
 
-/** D-4/D-5: reuse or mint; writes `<dir>/mcp-token` 0600. Throws on a corrupt registry or a mint that does not persist. */
+/** D-4/D-5: reuse or mint; writes the owner's `mcp-token` 0600. Throws on a corrupt registry or a mint that does not persist. */
 export async function ensureAgentMcpToken(owner: AgentTokenOwner): Promise<{ tokenFile: string; tokenId: string }> {
   const agentId = ownerId(owner.agentId, owner.agentKind);
-  const { agentKind, role, dir } = owner;
+  const { agentKind, role } = owner;
   const scopes = AGENT_TOKEN_SCOPES[role];
-  const tokenFile = agentMcpTokenPath(dir);
+  const tokenFile = agentMcpTokenPathFor({ agentId, agentKind });
 
   const existing = await readTokenFile(tokenFile);
   if (existing) {
@@ -124,27 +139,42 @@ export async function ensureAgentMcpToken(owner: AgentTokenOwner): Promise<{ tok
       agentKind,
       role,
     });
-    await writeTokenFile(dir, tokenFile, token);
+    await writeTokenFile(tokenFile, token);
     if (await readActiveAccessTokenRecord(token)) return { tokenFile, tokenId: record.id };
     console.warn(`[agent-token] token ${record.id} for ${agentId} is missing from the registry after mint`);
   }
   throw new Error(`agent token for ${agentId} did not persist in the access-token registry`);
 }
 
-/** Revoke every active token of the owner, unlink its token file, delete its `secrets/` directory (PAN-4941) and remove its PR watches (PAN-4943). Never throws; returns the count revoked. */
+/**
+ * PAN-5754 D-5: an isolated launch's token. Minted whatever the MCP switch says, because
+ * hooks and the CLI authenticate with it. Any failure rethrows naming the agent, so the
+ * launch fails closed (NFR-2) instead of starting with no credential of its own.
+ */
+export async function ensureIsolationToken(owner: AgentTokenOwner): Promise<{ tokenFile: string; tokenId: string }> {
+  try {
+    return await ensureAgentMcpToken(owner);
+  } catch (error) {
+    throw new Error(`agent isolation: token mint failed for ${owner.agentId}: ${(error as Error).message}`);
+  }
+}
+
+/** Revoke every active token of the owner, unlink its token file (and the legacy `<dir>/mcp-token`), delete its `secrets/` directory (PAN-4941) and remove its PR watches (PAN-4943). Never throws; returns the count revoked. */
 export async function revokeAgentMcpTokens(agentId: string, opts: { agentKind?: 'agent' | 'conversation'; dir?: string } = {}): Promise<number> {
   const agentKind = opts.agentKind ?? 'agent';
   const id = ownerId(agentId, agentKind);
   try {
     const revoked = await revokeAccessTokensMatching((record) => record.kind === 'token' && record.agentId === id && record.agentKind === agentKind);
+    await unlinkIfPresent(agentMcpTokenPathFor({ agentId: id, agentKind }));
     // C-1: a conversation's directory is never guessed; only the caller knows it.
     const dir = opts.dir ?? (agentKind === 'agent' ? getAgentDir(id) : undefined);
     if (dir !== undefined) {
-      await unlink(agentMcpTokenPath(dir)).catch((error: NodeJS.ErrnoException) => {
-        if (error.code !== 'ENOENT') throw error;
-      });
+      // PAN-5754 D-4: tokens minted before the move lived in the owner's state dir.
+      await unlinkIfPresent(join(dir, AGENT_TOKEN_FILE));
       await removeAgentSecretsDir(dir);
     }
+    // PAN-5754: the owner's private package cache lives exactly as long as its token.
+    await rm(agentCacheDir(agentKind, tokenDirSegment(id)), { recursive: true, force: true });
     // PAN-4943: a stopped agent watches nothing. Its own try/catch, so a
     // corrupt watch store never skips the token-file and secrets cleanup above.
     try {

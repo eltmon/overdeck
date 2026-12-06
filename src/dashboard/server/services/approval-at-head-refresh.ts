@@ -15,15 +15,40 @@
  * older than `GATE_ANSWER_REFRESH_AFTER_MS`. The gate records its answer and
  * the read model's `onApprovalAtHeadChanged` listener re-derives the issue.
  * The forge's review decision only picks the candidates; the gate's head-bound
- * rule (#3983) still decides `ready`. One attempt per issue head per refresh
- * window, so a PR whose read fails is not re-asked every tick.
+ * rule (#3983) still decides `ready`. Limits (PAN-5789 WI-6): at most one gate
+ * call per issue per tick — a polyrepo issue can list more than one candidate
+ * row, one per member repo, and they all answer the same gate — and at most
+ * one attempt per issue head per refresh window, so a PR whose read fails is
+ * not re-asked every tick.
+ *
+ * #5792: a GitLab MR's listing row carries no approval and no pipeline, so it
+ * can never look approved and green. A GitLab candidate is instead an open,
+ * non-draft, conflict-free MR whose own facts (`glab mr view` plus approvals,
+ * from the per-head cache the ready set shares, `gitlab-mr-facts-cache.ts`)
+ * show a named approver, passing checks and mergeability. The ready set reads
+ * those same MRs every tick, so the pre-filter adds almost no GitLab
+ * requests, and the gate is asked only for MRs it would approve.
  */
 import { resolve } from 'node:path';
+import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
+import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
 import type { LoadedPr } from './derived-issue-state.js';
+
+/** One open PR/MR the refresher may ask the gate about. */
+export interface RefreshRow {
+  readonly issueId: string;
+  readonly pr: LoadedPr;
+  /** The member repo it came from; GitLab rows need its path and `ciNone`. */
+  readonly repo?: { readonly repoPath: string; readonly ciNone?: boolean };
+  /** Set for a GitLab MR (#5792): the listing row its facts read needs. */
+  readonly glabRow?: GlabMrRow;
+}
 
 export interface ApprovalAtHeadRefreshDeps {
   listProjectPaths?: () => string[];
-  listOpenPullRequests?: (projectPath: string) => Promise<ReadonlyArray<{ readonly issueId: string; readonly pr: LoadedPr }>>;
+  listOpenPullRequests?: (projectPath: string) => Promise<ReadonlyArray<RefreshRow>>;
+  /** One GitLab MR's facts at its head, cached; `readCachedGitLabMrFacts` by default. */
+  gitlabMrFacts?: (repoPath: string, issueId: string, row: GlabMrRow) => Promise<PrFacts>;
   needsRefresh?: (issueId: string, headSha: string | null | undefined) => boolean;
   /** The one merge gate; it records the answer the board reads. */
   evaluateGate?: (issueId: string) => Promise<unknown>;
@@ -31,15 +56,29 @@ export interface ApprovalAtHeadRefreshDeps {
   log?: (message: string) => void;
 }
 
-const lastAttempt = new Map<string, { readonly head: string; readonly at: number }>();
+/** Keyed `${ISSUE}|${head lower-case}`: one attempt per issue head per refresh window. */
+const lastAttempt = new Map<string, { readonly at: number }>();
 
 /** Forget the per-head attempt record. Exported for tests. */
 export function resetApprovalAtHeadRefresh(): void {
   lastAttempt.clear();
 }
 
-function isCandidate(pr: LoadedPr): pr is LoadedPr & { headSha: string } {
-  return pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true && !!pr.headSha;
+/** A GitHub PR the forge reports approved, green and mergeable. */
+function isGitHubCandidate(pr: LoadedPr): boolean {
+  return pr.reviewState === 'approved' && pr.checks === 'green' && pr.mergeable === true;
+}
+
+/** #5792: a GitLab MR whose own facts show the gate would approve it. */
+async function isGitLabCandidate(
+  row: RefreshRow & { glabRow: GlabMrRow; repo: NonNullable<RefreshRow['repo']> },
+  readFacts: NonNullable<ApprovalAtHeadRefreshDeps['gitlabMrFacts']>,
+  checksPass: (facts: { checks: string; ciNone?: boolean }) => boolean,
+): Promise<boolean> {
+  if (row.glabRow.draft === true || row.glabRow.has_conflicts === true) return false;
+  const facts = await readFacts(row.repo.repoPath, row.issueId, row.glabRow);
+  return !facts.error && facts.open && !facts.draft && facts.approved && !facts.changesRequested
+    && checksPass({ checks: facts.checks, ciNone: row.repo.ciNone }) && facts.mergeable === true;
 }
 
 /** One pass over every project. Returns the issues whose gate it re-ran. */
@@ -48,29 +87,52 @@ export async function runApprovalAtHeadRefreshTick(deps: ApprovalAtHeadRefreshDe
   const projectPaths = deps.listProjectPaths
     ? deps.listProjectPaths()
     : (await import('../../../lib/projects.js')).listProjectsSync().map(({ config }) => resolve(config.path));
-  const listOpen = deps.listOpenPullRequests ?? (await import('./derived-issue-state.js')).listOpenPullRequestsForProject;
+  const listOpen = deps.listOpenPullRequests
+    ?? ((projectPath: string) => import('./derived-issue-state.js')
+      .then((m) => m.listOpenPullRequestsForProject(projectPath)));
+  const gitlabMrFacts = deps.gitlabMrFacts
+    ?? (async (repoPath: string, issueId: string, row: GlabMrRow) =>
+      (await import('../../../lib/overdeck/gitlab-mr-facts-cache.js')).readCachedGitLabMrFacts(repoPath, issueId, row));
+  const { checksPass } = await import('../../../lib/cloister/member-ci.js');
   const needsRefresh = deps.needsRefresh ?? approvalAtHeadNeedsRefresh;
   const evaluateGate = deps.evaluateGate
     ?? (async (issueId: string) => (await import('../../../lib/cloister/merge-gate.js')).evaluateIssueMergeGate(issueId));
   const now = deps.now ?? Date.now;
   const log = deps.log ?? ((message: string) => console.warn(message));
 
+  for (const [key, entry] of lastAttempt) {
+    if (now() - entry.at >= GATE_ANSWER_REFRESH_AFTER_MS) lastAttempt.delete(key);
+  }
+  const askedThisTick = new Set<string>();
+
   const refreshed: string[] = [];
   for (const projectPath of projectPaths) {
-    let open: ReadonlyArray<{ readonly issueId: string; readonly pr: LoadedPr }>;
+    let open: ReadonlyArray<RefreshRow>;
     try {
       open = await listOpen(projectPath);
     } catch (err) {
       log(`[approval-refresh] PR listing for ${projectPath} failed: ${err instanceof Error ? err.message : String(err)}`);
       continue;
     }
-    for (const { issueId, pr } of open) {
-      if (!isCandidate(pr) || !needsRefresh(issueId, pr.headSha)) continue;
+    for (const row of open) {
+      const { issueId, pr } = row;
+      if (!pr.headSha || !needsRefresh(issueId, pr.headSha)) continue;
       const key = issueId.toUpperCase();
-      const head = pr.headSha.toLowerCase();
-      const previous = lastAttempt.get(key);
-      if (previous && previous.head === head && now() - previous.at < GATE_ANSWER_REFRESH_AFTER_MS) continue;
-      lastAttempt.set(key, { head, at: now() });
+      if (askedThisTick.has(key)) continue;
+      const attemptKey = `${key}|${pr.headSha.toLowerCase()}`;
+      if (lastAttempt.has(attemptKey)) continue;
+      let candidate: boolean;
+      try {
+        candidate = row.glabRow && row.repo
+          ? await isGitLabCandidate({ ...row, glabRow: row.glabRow, repo: row.repo }, gitlabMrFacts, checksPass)
+          : isGitHubCandidate(pr);
+      } catch (err) {
+        log(`[approval-refresh] MR facts for ${key} failed: ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (!candidate) continue;
+      askedThisTick.add(key);
+      lastAttempt.set(attemptKey, { at: now() });
       try {
         await evaluateGate(key);
         refreshed.push(key);

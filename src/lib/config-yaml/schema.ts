@@ -372,7 +372,6 @@ export interface WeightedModelRef {
 export type RoleModelRef = ModelRef | WeightedModelRef[];
 export type Role = 'plan' | 'work' | 'review' | 'test' | 'ship' | 'flywheel' | 'strike' | 'sequencer' | 'knowledge' | 'worker';
 
-
 /**
  * Canonical workhorse slot list. Anything outside this set is rejected by
  * config-load validation (PAN-1048 review feedback 003 / REQ-18).
@@ -396,7 +395,7 @@ export interface RoleConfig {
   model: RoleModelRef;
   /** Explicit scalar staffing model for autonomous planning dispatch. */
   autonomousModel?: RoleModelRef;
-  harness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok';
+  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
   effort?: RoleEffort;
   mode?: ReviewMode;
   /** PAN-4433: minutes a dispatched reviewer may stay silent before recovery (review role only; default 15). */
@@ -575,6 +574,8 @@ export interface YamlConfig {
   ollama?: YamlOllamaConfig;
   jev?: import('./jev.js').YamlJevConfig;
   security?: import('./semgrep.js').YamlSecurityConfig;
+  computer_use?: import('./computer-use.js').YamlComputerUseConfig;
+  browser?: import('./browser.js').YamlBrowserConfig; // PAN-6037, global layer only
 
   /** Conversation-specific configuration */
   conversations?: ConversationsConfig;
@@ -619,6 +620,7 @@ export interface YamlConfig {
     caveman?: CavemanConfig;
     /** RTK Bash output compression configuration */
     rtk?: RtkConfig;
+    isolation?: import('./schema-agent-isolation.js').AgentIsolationConfig;
   };
 
   /** TTS configuration */
@@ -713,6 +715,8 @@ export interface YamlConfig {
   /** Dashboard access settings (PAN-4435). */
   dashboard?: DashboardYamlConfig;
   harnesses?: HarnessesYamlConfig;
+  display?: import('../currency/display-config.js').YamlDisplayConfig; // PAN-6010
+  usage?: import('../plan-usage/config.js').YamlPlanUsageConfig; // PAN-6054
 }
 
 /**
@@ -822,6 +826,8 @@ export interface NormalizedConfig {
   ollama: NormalizedOllamaConfig;
   jev: import('./jev.js').NormalizedJevConfig;
   security: import('./semgrep.js').NormalizedSecurityConfig;
+  computerUse: import('./computer-use.js').NormalizedComputerUseConfig;
+  browser?: import('./browser.js').NormalizedBrowserConfig; // PAN-6037; unset = DEFAULT_NORMALIZED_BROWSER
 
   /** Enabled providers */
   enabledProviders: Set<ModelProvider>;

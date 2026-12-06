@@ -7,9 +7,10 @@ import { join } from 'path';
 import { loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites, isolationPrerequisitesReady } from '../../lib/isolation-prereqs/step.js';
 import { isXBriefFilename, parseXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { resolveGitHubIssue } from '../../lib/tracker-utils.js';
-import { createBackup } from '../../lib/backup.js';
+import { backupBeforeSync, resolveBackupKeep } from '../../lib/backup.js';
 import {
   planSync,
   executeSync,
@@ -26,7 +27,7 @@ import {
   writeSyncManifest,
 } from '../../lib/sync.js';
 import { executeAgentSkills, planAgentSkills } from '../../lib/harness-skill-sync.js';
-import { SYNC_TARGET, SYNC_SOURCES, isDevMode, isDeploymentGenerationRoot, packageRoot } from '../../lib/paths.js';
+import { SYNC_TARGET, SYNC_SOURCES, getOverdeckHome, isDevMode, isDeploymentGenerationRoot, packageRoot } from '../../lib/paths.js';
 import { checkDevrootDeprecation } from '../../lib/config.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import { inferMissingProjectTrackers } from '../../lib/projects/infer-tracker.js';
@@ -139,11 +140,15 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
   // PAN-4578: operator memory changes on other machines are not a sync input, so pull
   // before the --if-changed shortcut. Silent when the store is not synced; never throws.
   if (!options.dryRun && !options.backupOnly) await runOperatorMemorySyncStep();
+  // PAN-5743: the Overdeck home, its agent and conversation dirs and their launchers are owner-only.
+  if (!options.dryRun && !options.backupOnly) await timeAsync('home-permissions', () => import('../../lib/home-permissions.js').then((m) => m.tightenOverdeckHome(getOverdeckHome())));
 
   // Startup-only shortcut: skip the expensive full sync when inputs are unchanged.
   if (options.ifChanged && !options.force) {
     const gate = isStartupSyncNeeded();
     if (!gate.needed) {
+      // PAN-6073: socat is not a sync input, so retry a missing or failed install here.
+      if (!(await isolationPrerequisitesReady())) await installIsolationPrerequisites('sync', ora());
       console.log(chalk.dim('[sync] skipped — inputs unchanged'));
       return;
     }
@@ -323,13 +328,16 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
       SYNC_TARGET.agents,
     ];
 
-    const backup = time('backup', () => createBackup(backupDirs));
+    const keep = resolveBackupKeep(config.sync.backup_keep);
+    const { backup, pruned, pruneError } = time('backup', () => backupBeforeSync(backupDirs, keep));
 
     if (backup.targets.length > 0) {
       backupSpinner.succeed(`Backup created: ${backup.timestamp}`);
     } else {
       backupSpinner.info('No existing content to backup');
     }
+    if (pruned > 0) console.log(chalk.dim(`Pruned ${pruned} old backup(s), keeping ${keep}.`));
+    if (pruneError) console.log(chalk.yellow(`Backup prune failed (sync continues): ${pruneError}`));
 
     if (options.backupOnly) {
       printTimings();
@@ -907,6 +915,9 @@ export async function syncCommand(options: SyncOptions): Promise<void> {
 
   // Record the input hash so a future startup sync can skip when nothing changed.
   time('write-sync-manifest', () => writeSyncManifest());
+
+  // PAN-6073: last, so a slow download cannot starve the steps above; bubblewrap is only reported.
+  await timeAsync('isolation-prereqs', () => installIsolationPrerequisites('sync', ora()));
 
   printTimings();
 }

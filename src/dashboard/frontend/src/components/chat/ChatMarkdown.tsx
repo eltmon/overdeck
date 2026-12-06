@@ -11,6 +11,7 @@
  *   - Cache skipped during streaming to show progressive text
  *   - Copy button on code blocks (hover to reveal)
  *   - Error boundary falls back to plain text on highlight failure
+ *   - Located previews (docLocation) render raw HTML through rehype-raw + rehype-sanitize (PAN-5430)
  */
 
 import React, {
@@ -26,12 +27,18 @@ import React, {
 import { useQuery } from '@tanstack/react-query';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import type { StreamdownProps } from 'streamdown';
-import { defaultSchema } from 'rehype-sanitize';
+import rehypeRaw from 'rehype-raw';
+import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import { CheckIcon, CopyIcon } from 'lucide-react';
 import type { Components, ExtraProps } from 'react-markdown';
 import { resolveMarkdownFileLinkMeta, shouldPreserveMarkdownFileLinkHref, splitMarkdownTextFileLinks, type MarkdownFileLinkMeta } from '../../markdown-links';
+import { classifyDocHref, docDirOf } from '../../lib/markdownDocLinks';
+import { DOC_PREVIEW_SANITIZE_SCHEMA } from '../../lib/markdownDocSanitize';
+import { MarkdownDocImage, MarkdownDocSource } from './MarkdownDocAssets';
+import { headingSlug, remarkHeadingSlugs } from '../../lib/remarkHeadingSlugs';
 import { MarkdownFileLink } from './MarkdownFileLink';
+import { MarkdownDocLink } from './MarkdownDocLink';
 import { useFilePathExists } from '../../hooks/useFilePathExists';
 import { useTheme } from '../../hooks/useTheme';
 import { useColorTheme } from '../../hooks/useColorTheme';
@@ -39,7 +46,11 @@ import { LRUCache } from '../../lib/lruCache';
 import { fnv1a32 } from '../../lib/diffRendering';
 import { isNativeShell } from '../../lib/nativeShell';
 import { ensureSyntaxTheme, highlight, syntaxThemeName } from '../../lib/syntaxTheme';
-import { TranscriptLink } from './TranscriptPullRequestLink';
+import { TranscriptLink, useTranscriptConversation } from './TranscriptPullRequestLink';
+import { ConversationReferenceLink } from './ConversationReferenceLink';
+import { remarkConversationReferences } from './remarkConversationReferences';
+import { useConversationReferences } from './useConversationReferences';
+import { EMPTY_CONVERSATION_REFS, parseConversationHref, type ConversationRef, type ConversationRefMap } from '../../lib/conversationReferences';
 import styles from '../CommandDeck/styles/command-deck.module.css';
 
 // ─── LRU Cache for syntax highlighting ───────────────────────────────────────
@@ -241,7 +252,12 @@ function transformMarkdownUrl(url: string): string {
 }
 
 type ReactMarkdownRemarkPlugins = React.ComponentProps<typeof ReactMarkdown>['remarkPlugins'];
+type ReactMarkdownRehypePlugins = React.ComponentProps<typeof ReactMarkdown>['rehypePlugins'];
 type StreamdownComponents = NonNullable<StreamdownProps['components']>;
+
+// PAN-5430: a located preview renders the file's raw HTML, sanitised. Chat
+// markdown gets no rehype plugins, so its raw HTML stays literal text.
+const DOC_PREVIEW_REHYPE_PLUGINS = [rehypeRaw, [rehypeSanitize, DOC_PREVIEW_SANITIZE_SCHEMA]] as ReactMarkdownRehypePlugins;
 
 interface ChatMarkdownSettings {
   experimental?: {
@@ -365,7 +381,36 @@ function remarkBareFileTextLinks(options: { cwd?: string } = {}) {
   };
 }
 
-function makeComponents(isStreaming: boolean, cwd: string | undefined, issueId: string | null | undefined): Components & StreamdownComponents {
+/** The file this markdown is, when known: document-relative links resolve against it (PAN-5337). */
+export interface ChatMarkdownDocLocation {
+  rootId: string;
+  path: string;
+}
+
+// PAN-5337: scrolls a `#slug` fragment link to its heading inside the
+// nearest preview, instead of letting the browser navigate and rewrite
+// location.hash (D7). A fragment with no matching heading does nothing.
+function scrollToHeading(slug: string) {
+  return (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    const container = event.currentTarget.closest('[data-testid="markdown-tab"]');
+    if (!container) return;
+    const bySlug = container.querySelector(`[data-heading-slug="${CSS.escape(slug)}"]`);
+    const target = bySlug ?? container.querySelector(`[data-heading-slug="${CSS.escape(headingSlug(slug))}"]`);
+    target?.scrollIntoView({ block: 'start' });
+  };
+}
+
+function makeComponents(
+  isStreaming: boolean,
+  cwd: string | undefined,
+  issueId: string | null | undefined,
+  conversationRefs: ConversationRefMap,
+  docLocation: ChatMarkdownDocLocation | undefined,
+  ownerConversation: string | undefined,
+): Components & StreamdownComponents {
+  const conversationRefsByRouteKey = new Map<string, ConversationRef>();
+  for (const ref of conversationRefs.values()) conversationRefsByRouteKey.set(ref.routeKey, ref);
   return {
     pre({ children }: React.JSX.IntrinsicElements['pre'] & ExtraProps) {
       // Extract code block contents
@@ -394,6 +439,40 @@ function makeComponents(isStreaming: boolean, cwd: string | undefined, issueId: 
       );
     },
     a({ href, children }: React.JSX.IntrinsicElements['a'] & ExtraProps) {
+      // PAN-5339 FR-7: a hand-written /conv/<key> link gets the same in-dashboard
+      // click and tooltip as a generated one, when its key resolves. A link
+      // remarkConversationReferences generated always points at
+      // /conv/<routeKey> (the numeric id) even when the original reference
+      // was name-form, so the routeKey index catches those too.
+      const conversationKey = parseConversationHref(href);
+      const conversationRef = conversationKey
+        ? conversationRefs.get(conversationKey) ?? conversationRefsByRouteKey.get(conversationKey)
+        : undefined;
+      // D9: unlike a generated reference, a hand-written link to the current
+      // conversation still renders in-app — the agent chose to link it.
+      if (conversationRef) {
+        return <ConversationReferenceLink conversationRef={conversationRef} className={styles.mdLink}>{children}</ConversationReferenceLink>;
+      }
+
+      const classified = classifyDocHref(href);
+
+      if (docLocation) {
+        if (classified.kind === 'relative') {
+          return (
+            <MarkdownDocLink rootId={docLocation.rootId} fromDir={docDirOf(docLocation.path)} target={classified}>
+              {children}
+            </MarkdownDocLink>
+          );
+        }
+        if (classified.kind === 'fragment') {
+          return (
+            <a href={`#${classified.slug}`} className={styles.mdLink} onClick={scrollToHeading(classified.slug)}>
+              {children}
+            </a>
+          );
+        }
+      }
+
       const fileLinkMeta = resolveMarkdownFileLinkMeta(href, cwd);
       if (fileLinkMeta) {
         return (
@@ -406,6 +485,12 @@ function makeComponents(isStreaming: boolean, cwd: string | undefined, issueId: 
         );
       }
 
+      // PAN-5337: a relative href nothing above resolved must never reach the
+      // browser — it would resolve against the current /conv/<id> URL and 404.
+      if (classified.kind === 'relative') {
+        return <span data-testid="markdown-inert-link">{children}</span>;
+      }
+
       // Block javascript: and data: URIs to prevent XSS from assistant markdown
       const safeHref =
         typeof href === 'string' &&
@@ -414,8 +499,14 @@ function makeComponents(isStreaming: boolean, cwd: string | undefined, issueId: 
           ? href
           : undefined;
       // PAN-3822 / PAN-4714: inside a conversation, PR/MR URLs get a link/unlink menu and issue URLs open the issue drawer.
-      return <TranscriptLink href={safeHref} className={styles.mdLink}>{children}</TranscriptLink>;
+      return <TranscriptLink href={safeHref} className={styles.mdLink} ownerConversation={ownerConversation}>{children}</TranscriptLink>;
     },
+    ...(docLocation
+      ? {
+          img: (props: React.JSX.IntrinsicElements['img'] & ExtraProps) => <MarkdownDocImage {...props} docLocation={docLocation} />,
+          source: (props: React.JSX.IntrinsicElements['source'] & ExtraProps) => <MarkdownDocSource {...props} docLocation={docLocation} />,
+        }
+      : {}),
   };
 }
 
@@ -427,6 +518,14 @@ interface ChatMarkdownProps {
   cwd?: string;
   issueId?: string | null;
   useStreamdown?: boolean;
+  /** The file this markdown is (PAN-5337): document-relative links resolve against it. */
+  docLocation?: ChatMarkdownDocLocation;
+  /** Conversation owner for links when no ConversationPullRequestProvider is mounted. */
+  ownerConversation?: string;
+}
+
+interface ChatMarkdownBodyProps extends ChatMarkdownProps {
+  conversationRefs: ConversationRefMap;
 }
 
 // Messages above this size are rendered as plain text behind a collapse instead
@@ -463,18 +562,40 @@ function LargeMessageBlock({ text }: { text: string }) {
   );
 }
 
-export const ChatMarkdown = memo(function ChatMarkdown({
+const ChatMarkdownBody = memo(function ChatMarkdownBody({
   text,
   isStreaming = false,
   cwd,
   issueId,
   useStreamdown,
-}: ChatMarkdownProps) {
-  const components = useMemo(() => makeComponents(isStreaming, cwd, issueId), [isStreaming, cwd, issueId]);
-  const remarkPlugins = useMemo(
-    () => [remarkGfm, [remarkBareFileTextLinks, { cwd }]] as ReactMarkdownRemarkPlugins,
-    [cwd],
+  conversationRefs,
+  docLocation,
+  ownerConversation,
+}: ChatMarkdownBodyProps) {
+  const components = useMemo(
+    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation, ownerConversation),
+    [isStreaming, cwd, issueId, conversationRefs, docLocation?.rootId, docLocation?.path, ownerConversation],
   );
+  // Streamdown's internal processor cache keys a plugin's options via
+  // JSON.stringify, and JSON.stringify(Map) always serializes to "{}" — so
+  // without a plain string field here, every render's conversationRefs
+  // (empty or resolved, this message's or another's) collides on the same
+  // cache key, and Streamdown keeps reusing whichever processor (and its
+  // closed-over refs) happened to be built first (PAN-5339).
+  const conversationRefsCacheBust = useMemo(
+    () => Array.from(conversationRefs, ([key, ref]) => `${key}:${ref.routeKey}:${ref.isCurrent}`).sort().join('|'),
+    [conversationRefs],
+  );
+  const remarkPlugins = useMemo(
+    () => [
+      remarkGfm,
+      [remarkConversationReferences, { refs: conversationRefs, _cacheBust: conversationRefsCacheBust }],
+      [remarkBareFileTextLinks, { cwd }],
+      ...(docLocation ? [remarkHeadingSlugs] : []),
+    ] as ReactMarkdownRemarkPlugins,
+    [cwd, conversationRefs, conversationRefsCacheBust, docLocation],
+  );
+  const rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined;
   const contextUseStreamdown = useContext(StreamdownRendererContext);
   const renderWithStreamdown = useStreamdown ?? contextUseStreamdown;
 
@@ -494,12 +615,19 @@ export const ChatMarkdown = memo(function ChatMarkdown({
         {renderWithStreamdown ? (
           <React.Suspense
             fallback={
-              <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={transformMarkdownUrl}>
+              <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
                 {text}
               </ReactMarkdown>
             }
           >
             <StreamdownRenderer
+              // PAN-5339: Streamdown's own memo() comparator on this component
+              // ignores `components`/`remarkPlugins`/`rehypePlugins` entirely —
+              // it only compares `children` (the text) and a handful of other
+              // props — so when conversationRefs resolves without the text
+              // changing, React treats props as equal and never re-renders it.
+              // Keying on the refs signature forces a fresh mount instead.
+              key={conversationRefsCacheBust}
               mode={isStreaming ? 'streaming' : 'static'}
               remarkPlugins={remarkPlugins as StreamdownProps['remarkPlugins']}
               components={components as StreamdownProps['components']}
@@ -509,11 +637,29 @@ export const ChatMarkdown = memo(function ChatMarkdown({
             </StreamdownRenderer>
           </React.Suspense>
         ) : (
-          <ReactMarkdown remarkPlugins={remarkPlugins} components={components} urlTransform={transformMarkdownUrl}>
+          <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components} urlTransform={transformMarkdownUrl}>
             {text}
           </ReactMarkdown>
         )}
       </div>
     </ChatMarkdownErrorBoundary>
   );
+});
+
+/**
+ * PAN-5339 D4: inside a transcript, resolves `text`'s conversation-reference
+ * keys and passes the map down. Messages over LARGE_MESSAGE_CHARS skip
+ * resolution entirely — they already render as plain text (see the guard in
+ * `ChatMarkdownBody`), so there's nothing to link.
+ */
+function ChatMarkdownWithConversationRefs({ text, currentConversationName, ...rest }: ChatMarkdownProps & { currentConversationName: string }) {
+  const conversationRefs = useConversationReferences(text.length > LARGE_MESSAGE_CHARS ? '' : text, currentConversationName);
+  return <ChatMarkdownBody text={text} conversationRefs={conversationRefs} {...rest} />;
+}
+
+export const ChatMarkdown = memo(function ChatMarkdown(props: ChatMarkdownProps) {
+  const transcript = useTranscriptConversation();
+  return transcript
+    ? <ChatMarkdownWithConversationRefs {...props} currentConversationName={transcript.conversationName} />
+    : <ChatMarkdownBody {...props} conversationRefs={EMPTY_CONVERSATION_REFS} />;
 });

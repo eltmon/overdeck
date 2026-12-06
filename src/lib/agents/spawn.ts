@@ -17,7 +17,7 @@ import { createConversation, getConversationByName, reactivateConversationForSpa
 import { startWork } from '../cv.js';
 import { generateFixedPointPrompt, checkHook, initHook } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
@@ -27,8 +27,10 @@ import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostDisplayName, hostTransportFor } from '../runtimes/host-transport.js';
 import { writeBridgeToken } from '../bridge-token.js';
-import { exactPaneTarget, sessionExists, setOption } from '../tmux.js';
+import { exactPaneTarget, setOption } from '../tmux.js';
 import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
+import { AgentNameTakenError } from '../terminal-backends/types.js';
+import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
 import { toPaneRole } from '../terminal-backends/tmux.js';
 import { readWorkspacePlanSync } from '../xbrief/io.js';
 import {
@@ -210,8 +212,8 @@ async function spawnRunWithoutConsentClaim(
   const harnessBehavior = getHarnessBehavior(resolvedHarness);
   const isAcp = harnessBehavior.launchCommandKind === 'acp-host';
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
-  // PAN-2285: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  assertCodexNativeAuthForSpawn(resolvedHarness, listAgentStates());
+  // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   if (
     getProviderForModel(selectedModel).name === 'openai'
@@ -238,7 +240,6 @@ async function spawnRunWithoutConsentClaim(
     ...spawnEffortFields(options.effort, options.effortSource),
     status: 'starting',
     startedAt: new Date().toISOString(),
-    ...(resolvedHarness === 'codex' ? {} : { costSoFar: 0 }),
     hostOverride: options.allowHost || undefined,
     slotIndex: options.slotIndex,
     slotItemId: options.slotItemId,
@@ -261,7 +262,7 @@ async function spawnRunWithoutConsentClaim(
   // their prompt via tmux after Claude boots (same as the orchestrator/test/
   // ship), not on stdin to a headless `claude --print`.
   const shouldDeliverPromptViaTmux = shouldRegisterConversation && resolvedHarness === 'claude-code';
-  const shouldDeliverPromptViaPi = shouldRegisterConversation && resolvedHarness === 'ohmypi';
+  const shouldDeliverPromptViaPi = shouldRegisterConversation && harnessBehavior.usesRpcFifo;
   // PAN-3920: codex reads no prompt file, so a worker's brief is delivered after launch, as its parent.
   const shouldDeliverPromptViaCodexTui = (shouldRegisterConversation || role === 'worker') && resolvedHarness === 'codex';
   const kickoffOpts = options.parentId ? { sender: { id: options.parentId } } : {};
@@ -317,11 +318,11 @@ async function spawnRunWithoutConsentClaim(
   // correct `omp --mode rpc` command instead of a malformed Claude command.
   // Without this, a config'd `roles.review.harness: ohmypi` produced a launcher
   // that silently fell back to Claude shape.
-  const piLauncherFields = resolvedHarness === 'ohmypi'
-    ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort)
+  const piLauncherFields = harnessBehavior.usesRpcFifo
+    ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort, resolvedHarness)
     : {};
   const codexLauncherFields = resolvedHarness === 'codex'
-    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId }))
+    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }))
     : {};
   const acpLauncherFields = isAcp
     ? await getAcpLauncherFields(
@@ -330,7 +331,7 @@ async function spawnRunWithoutConsentClaim(
         workspace,
         harnessLaunch.binaryPath,
         role,
-        options.effort,
+        options.effort, resolvedHarness,
       )
     : {};
   const museSavedSession = resolvedHarness === 'muse' && options.resumeSessionId
@@ -431,7 +432,7 @@ async function spawnRunWithoutConsentClaim(
     ...kimiCodeLauncherFields,
     ...museLauncherFields,
     ...(primeLaunch?.fields ?? {}),
-    ...(await prepareClaudeOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId })),
+    ...(await prepareAgentLaunchAccess({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole })), // PAN-5754
   });
 
   const launcherScript = join(getAgentDir(agentId), 'launcher.sh');
@@ -652,11 +653,13 @@ async function spawnAgentWithoutConsentClaim(
   const role: 'work' | 'strike' | 'knowledge' = options.role ?? 'work';
   const sessionPrefix = role === 'strike' ? 'strike' : 'agent';
   const agentId = options.agentId ?? `${sessionPrefix}-${options.issueId.toLowerCase()}`;
+  // PAN-5243: claim first, before any write to the agent dir; held through kickoff. Every process's start shares it.
+  const startClaim = await claimAgentStart(agentId);
+  try { return await spawnClaimedAgent(options, role, agentId, startClaim, acceptConsent); } finally { await startClaim.release(); }
+}
 
-  // Check if already running (scoped to the exact session/pane name, including slot suffix)
-  if (await agentPaneExists(agentId)) {
-    throw new Error(`Agent ${agentId} already running. Use 'pan tell' to message it.`);
-  }
+async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' | 'knowledge', agentId: string, startClaim: StartClaim, acceptConsent?: AcceptAutoSpawnConsent): Promise<AgentState> {
+  if (await agentPaneExists(agentId)) throw new AgentAlreadyRunningError(agentId, 'running'); // exact pane name, slot suffix included
 
   await prepareWorkspaceForAgentSpawn(options.issueId, role, options.allowHost, options.workspace);
 
@@ -704,8 +707,8 @@ async function spawnAgentWithoutConsentClaim(
   });
   const promptHostTransport = hostTransportFor(resolvedHarness);
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
-  // PAN-2285: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  assertCodexNativeAuthForSpawn(resolvedHarness, listAgentStates());
+  // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const state: AgentState = {
@@ -719,7 +722,6 @@ async function spawnAgentWithoutConsentClaim(
     ...spawnEffortFields(launchEffort.effort, launchEffort.effortSource),
     status: 'starting',
     startedAt: new Date().toISOString(),
-    ...(resolvedHarness === 'codex' ? {} : { costSoFar: 0 }),
     hostOverride: options.allowHost || undefined,
     sessionId: createFreshSessionIdentity(agentId, resolvedHarness, selectedModel, launchEffort.effort),
     startedBy,
@@ -879,14 +881,17 @@ async function spawnAgentWithoutConsentClaim(
   // W12: the launch itself can fail — PAN-3705: the backend created the pane and
   // never detected the harness. Uncaught, that left the state at `starting`.
   try {
+    await startClaim.assertHeld();
     if (resolvedHarness === 'kimi-code') {
       await launchAndCaptureManagedKimiSession({ agentId, workspace: options.workspace, launch: launchWorkSession });
     } else {
       await launchWorkSession();
     }
   } catch (err) {
-    await closeBackendPane(launchedPane);
-    await Effect.runPromise(stopAgent(agentId)).catch(() => undefined);
+    // PAN-5243: stop by name only once this attempt's pane holds the name; else the name is another agent's.
+    if (launchedPane) await closeBackendPane(launchedPane).then(() => Effect.runPromise(stopAgent(agentId))).catch(() => undefined);
+    if (err instanceof AgentAlreadyRunningError) throw err;
+    if (err instanceof AgentNameTakenError) throw new AgentAlreadyRunningError(agentId, 'running', err.message);
     await markSpawnFailed(agentId, `launch failed: ${err instanceof Error ? err.message : String(err)}`);
     throw err;
   }
@@ -931,7 +936,7 @@ async function spawnAgentWithoutConsentClaim(
       }
       throw new Error(`Agent ${agentId} kickoff delivery failed: ${message}`);
     }
-  } else if (prompt && resolvedHarness === 'ohmypi') {
+  } else if (prompt && getHarnessBehavior(resolvedHarness).usesRpcFifo) {
     try {
       await writeOhmypiAgentPrompt(agentId, prompt);
       if (tracksKickoffDelivery) {

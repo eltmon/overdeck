@@ -47,6 +47,7 @@ OBSERVATION
   pan show <id> --cv       Agent work history
   pan show <id> --context  Context engineering state
   pan show <id> --health   Health + heartbeat only
+  pan open <target>        Open a file, folder or issue in Overdeck
 
 REVIEW
   pan review request <id>   Request re-review after fixing feedback
@@ -66,6 +67,9 @@ SYSTEM / DAEMON
   pan status                  Running agents overview
   pan sync                    Sync skills/agents/rules to devroot
   pan doctor                  System health check
+  pan integrate file-manager  Right-click "Open in Overdeck"
+  pan semgrep ci-setup <p>    Semgrep GitHub Actions workflow PR
+  pan computer <sub>          Read and operate local desktop apps (opt-in)
 
 ADMIN (PLUMBING)
   pan admin cloister <cmd>    Lifecycle watchdog

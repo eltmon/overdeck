@@ -19,6 +19,9 @@ import {
   acquireQualityGateAdmission,
   type QualityGateAdmissionHandle,
 } from './quality-gate-admission.js';
+import { admittedAloneMessage, cpuBypassedMessage, describeMemoryWait, describeWait } from './gate-admission-run.js';
+import { startPeakRssSampler, type PeakRssSampler } from '../system-health/process-tree-rss.js';
+import { ensureGateContainerRunning } from './container-gate-readiness.js';
 
 const execAsync = promisify(exec);
 const DASHBOARD_RUNTIME_ENV_KEYS = ['API_PORT', 'PORT', 'DASHBOARD_URL'] as const;
@@ -183,6 +186,15 @@ export interface QualityGateResult {
    *  Callers must treat this as retryable infrastructure failure — never as a
    *  code failure, and never count it against verification attempt budgets. */
   infraUnavailable?: boolean;
+  /** PAN-5950: with `infraUnavailable`, the gate's workspace stack is broken
+   *  (its container is missing or would not start), so a rebuild may help. */
+  stackBroken?: boolean;
+  /** PAN-4590: the gate checked nothing (e.g. Semgrep missing or failed). Always
+   *  paired with `passed: true, required: false`; `error` carries the reason. */
+  skipped?: boolean;
+  /** PAN-4590: keep `output` in the artifact even though the gate passed
+   *  (a sast row that lists new suppressions or repos it could not scan). */
+  keepOutput?: boolean;
 }
 
 /**
@@ -383,33 +395,19 @@ export async function runQualityGates(
       }
       // PAN-2461: a missing container previously burned verification attempts as a
       // fake check failure ("frontend-lint failed" in 33ms because docker exec had
-      // no target). Pre-check and report infra-unavailable instead.
-      try {
-        const { stdout: liveCheck } = await execAsync(
-          `docker ps --filter "name=^${containerName}$" --format "{{.Names}}"`,
-          { timeout: 10_000 },
-        );
-        if (!liveCheck.split('\n').map(s => s.trim()).includes(containerName)) {
-          console.log(`[quality-gate] ⚠ "${name}" skipped: container ${containerName} is not running (infra-unavailable, does not count as a check failure)`);
-          results.push({
-            name, passed: false, required,
-            output: `container ${containerName} is not running`,
-            durationMs: Date.now() - startTime,
-            error: `container ${containerName} is not running`,
-            infraUnavailable: true,
-          });
-          opts.onGateResult?.(results[results.length - 1]!);
-          if (required) break;
-          continue;
-        }
-      } catch {
-        // docker itself unreachable — same treatment.
+      // no target). PAN-5809: a stopped container's stack is started first
+      // (`docker compose start`); one that still is not running reports
+      // infra-unavailable with the reason.
+      const readiness = await ensureGateContainerRunning(containerName, projectPath);
+      if (!readiness.ready) {
+        console.log(`[quality-gate] ⚠ "${name}" skipped: ${readiness.reason} (infra-unavailable, does not count as a check failure)`);
         results.push({
           name, passed: false, required,
-          output: 'docker daemon unreachable',
+          output: readiness.reason,
           durationMs: Date.now() - startTime,
-          error: 'docker daemon unreachable',
+          error: readiness.reason,
           infraUnavailable: true,
+          stackBroken: readiness.stackBroken,
         });
         opts.onGateResult?.(results[results.length - 1]!);
         if (required) break;
@@ -456,6 +454,7 @@ export async function runQualityGates(
       }
       let gatePgid: number | undefined;
       let admission: QualityGateAdmissionHandle | null = null;
+      let sampler: PeakRssSampler | null = null;
       try {
         if (!isRemote) {
           const identity = `${opts.issueId ?? 'unscoped'} gate="${name}" attempt=${attempt}/${maxAttempts} workspace=${cwd}`;
@@ -467,8 +466,31 @@ export async function runQualityGates(
             workspacePath: cwd,
             gateName: name,
             attempt,
+            // PAN-5248 D13: the raw command, so per-run placeholders never fragment the key.
+            footprintKey: `gate:${name}:${gate.command}`,
+            // FR-12: a container gate's memory never shows in the host tree; reserve all of it.
+            ...(gate.container && gate.container_name ? { fullReservation: true } : {}),
+          }, {
+            onWaiting: (reason) => {
+              if (reason.kind === 'memory') {
+                console.log(`[quality-gate] Waiting for memory: ${identity} ${describeMemoryWait(reason)}`);
+                opts.onLog?.(`Waiting for memory before ${name}…`);
+                return;
+              }
+              // PAN-5285: every wait reason reaches the run log, so a stalled queue is visible.
+              console.log(`[quality-gate] ${describeWait(reason)}: ${identity}`);
+              opts.onLog?.(`${name} ${describeWait(reason)}…`);
+            },
           });
           console.log(`[quality-gate] Admitted (slot ${admission.slot + 1}/${admission.slots}): ${identity}`);
+          if (admission.admittedAlone) {
+            console.log(admittedAloneMessage(identity, admission.footprintBytes));
+            opts.onLog?.(`${name} admitted alone after waiting past the bypass bound`);
+          }
+          if (admission.cpuBypassed) {
+            console.log(cpuBypassedMessage(identity));
+            opts.onLog?.(`${name} admitted alone: the admission queue has been blocked on CPU past the bypass bound`);
+          }
           if (await opts.shouldStop?.()) {
             stopped = true;
             break;
@@ -503,6 +525,8 @@ export async function runQualityGates(
           ...(process.platform !== 'win32' ? { detached: true } : {}),
         });
         gatePgid = registerGateProcessGroup(execPromise.child.pid);
+        // PAN-5248 D6: host gates measure their tree's peak RSS for the next estimate.
+        if (useHostCwd && execPromise.child.pid !== undefined) sampler = startPeakRssSampler(execPromise.child.pid);
         // PAN-2665: tee the child's output to the live-progress sink without
         // altering the buffered result promisify(exec) collects.
         if (opts.onGateOutput) {
@@ -512,13 +536,21 @@ export async function runQualityGates(
         const { stdout, stderr } = await execPromise;
         passedGate = true;
         passOutput = formatGatePreview(stdout, stderr);
+        const peak = await sampler?.stop() ?? null;
+        if (admission && peak !== null) await admission.recordPeak(peak);
       } catch (error: any) {
         lastError = error;
+        // D7: only a gate that exited on its own records a peak; timeouts and signals do not.
+        const peak = await sampler?.stop() ?? null;
+        if (admission && peak !== null && typeof error?.code === 'number' && !error.killed && !error.signal) {
+          await admission.recordPeak(peak);
+        }
         if (attempt < maxAttempts) {
           console.log(`[quality-gate] ✗ "${name}" failed attempt ${attempt}/${maxAttempts} — retrying (gate declares retry: ${gate.retry})`);
           opts.onLog?.(`↻ ${name} failed attempt ${attempt}/${maxAttempts} — retrying`);
         }
       } finally {
+        await sampler?.stop();
         killGateProcessGroup(gatePgid);
         try { await admission?.release(); } catch (error) {
           console.warn(`[quality-gate] Failed to release CPU admission for ${opts.issueId ?? 'unscoped'} gate="${name}": ${error instanceof Error ? error.message : String(error)}`);

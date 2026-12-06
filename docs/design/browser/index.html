@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="broadsheet">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Browser mockup (PAN-6036)</title>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="base.css">
+</head>
+<body>
+  <aside class="mock-controls" aria-label="Mockup controls">
+    <div class="mock-control" role="group" aria-label="Theme">
+      <span class="mock-control-name">Theme</span>
+      <button type="button" class="mock-seg" data-control="theme" data-value="light">Light</button>
+      <button type="button" class="mock-seg" data-control="theme" data-value="dark">Dark</button>
+    </div>
+    <div class="mock-control" role="group" aria-label="Browser tabs">
+      <span class="mock-control-name">Tabs</span>
+      <button type="button" class="mock-seg" data-control="tabs" data-value="inpane">In the pane</button>
+      <button type="button" class="mock-seg" data-control="tabs" data-value="stage">Stage panes</button>
+    </div>
+    <div class="mock-control" role="group" aria-label="Pane width">
+      <span class="mock-control-name">Pane width</span>
+      <button type="button" class="mock-seg" data-control="width" data-value="wide">Wide</button>
+      <button type="button" class="mock-seg" data-control="width" data-value="narrow">Narrow</button>
+    </div>
+    <div class="mock-control" role="group" aria-label="Operating system">
+      <span class="mock-control-name">OS</span>
+      <button type="button" class="mock-seg" data-control="os" data-value="linux">Linux</button>
+      <button type="button" class="mock-seg" data-control="os" data-value="mac">macOS</button>
+      <button type="button" class="mock-seg" data-control="os" data-value="win">Windows</button>
+    </div>
+    <div class="mock-control" role="group" aria-label="Browser engine">
+      <span class="mock-control-name">Engine</span>
+      <button type="button" class="mock-seg" data-control="engine" data-value="ready">Ready</button>
+      <button type="button" class="mock-seg" data-control="engine" data-value="missing">Missing</button>
+    </div>
+    <details class="mock-jump" id="mock-jump">
+      <summary class="mock-seg">Jump to a state · <code class="mono mock-current" id="mock-current">entry.conversation</code></summary>
+      <ul class="mock-jump-list" id="mock-jump-list"></ul>
+    </details>
+    <p class="mock-controls-note">Mockup: nothing here is wired; all data is sample data.</p>
+  </aside>
+
+  <div id="app"></div>
+  <div id="modal-root"></div>
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+
+  <script src="fixtures.js"></script>
+  <script src="app.js"></script>
+  <script src="page.js"></script>
+  <script src="scenes/entry.js"></script>
+  <script src="scenes/pane.js"></script>
+  <script src="scenes/pane-states.js"></script>
+  <script src="scenes/design-mode.js"></script>
+  <script src="scenes/send.js"></script>
+  <script src="scenes/profiles.js"></script>
+  <script src="scenes/cookie-import.js"></script>
+  <script src="scenes/settings.js"></script>
+  <script>Mock.start();</script>
+</body>
+</html>

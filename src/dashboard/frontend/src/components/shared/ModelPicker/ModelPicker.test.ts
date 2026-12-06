@@ -76,9 +76,15 @@ describe('ModelPicker harness policy', () => {
 });
 
 
-it('distinguishes unavailable pricing from a free model', () => {
+it('distinguishes unavailable pricing from a free model (ac1)', () => {
   expect(formatCost(null)).toBe('Pricing unavailable');
   expect(formatCost(0)).toBe('FREE');
+  expect(formatCost(0, 'dashscope')).toBe('See pricing');
+});
+
+it('formats a per-1M price through the shared money formatter (ac1)', () => {
+  expect(formatCost(0.3)).toBe('$0.30/1M');
+  expect(formatCost(24)).toBe('$24.00/1M');
 });
 
 it('lists Claude Fable 5.2 first in the offline fallback catalog, before Fable 5.1', () => {

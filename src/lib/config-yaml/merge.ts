@@ -7,7 +7,7 @@ import { mergeCpuResources } from './merge-cpu.js';
 import { mergeDiskResources } from './merge-disk.js';
 import type { ModelId } from '../settings.js';
 import { BACKGROUND_AI_FEATURES } from '../background-ai/registry.js';
-import { isTerminalBackendName } from '@overdeck/contracts';
+import { isTerminalBackendName, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { DEFAULT_TIERED_EXECUTION_CONFIG, TieredExecutionConfigError, validateTieredExecutionConfig } from '../agents/tier-table.js';
 import { DEFAULT_CONFIG } from './defaults.js';
 import { normalizeOllamaConfig } from './ollama.js';
@@ -15,6 +15,7 @@ import { normalizeJevConfig } from './jev.js';
 import { defaultPushConfig, mergePushConfig } from './push-config.js';
 import { defaultMcpConfig, mergeMcpConfig } from './mcp-config.js';
 import { normalizeSecurityConfig } from './semgrep.js';
+import { normalizeComputerUseConfig } from './computer-use.js';
 import { normalizeGovernorReserves } from './governor-reserves.js';
 import { cloneRoles, DEFAULT_ROLES, DEFAULT_WORKHORSES, mergeRoleConfig, validateRoleModelRefs } from './roles.js';
 import {
@@ -23,7 +24,7 @@ import {
   isFeatureRegistryClassificationProvider,
   mergeCavemanConfig,
   mergeDashboardConfig,
-  mergeHarnessesConfig,
+  mergeHostConfigs,
   mergeDocsConfig,
   mergeRemoteConfig,
   mergeRtkConfig,
@@ -62,8 +63,8 @@ function normalizeProviderConfig(
 }
 
 function validateProviderHarness(provider: ModelProvider, harness: RuntimeName | undefined): void {
-  if (harness !== undefined && harness !== 'claude-code' && harness !== 'ohmypi' && harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'muse' && harness !== 'prime-agent' && harness !== 'grok') {
-    throw new Error(`config.yaml: models.providers.${provider}.harness must be claude-code, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, or grok`);
+  if (harness !== undefined && !KNOWN_HARNESSES.has(harness)) {
+    throw new Error(`config.yaml: models.providers.${provider}.harness must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, or antigravity`);
   }
 }
 
@@ -163,6 +164,9 @@ function warnInvalidTerminalBackend(raw: unknown): void {
 export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: NormalizedConfig; explicitlyDisabled: Set<ModelProvider> } {
   const result: NormalizedConfig = {
     ...DEFAULT_CONFIG,
+    // PAN-5695: copies; the merge writes into these, and a shared default kept removed values.
+    apiKeys: { ...DEFAULT_CONFIG.apiKeys }, trackerKeys: { ...DEFAULT_CONFIG.trackerKeys }, providerAuth: { ...DEFAULT_CONFIG.providerAuth }, providerPlan: { ...DEFAULT_CONFIG.providerPlan },
+    conversations: { ...DEFAULT_CONFIG.conversations, enrichment: { ...DEFAULT_CONFIG.conversations.enrichment } },
     swarm: { ...DEFAULT_CONFIG.swarm },
     context: { ...DEFAULT_CONFIG.context, rules: { ...DEFAULT_CONFIG.context.rules } },
     tmux: {
@@ -174,6 +178,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     ollama: { ...DEFAULT_CONFIG.ollama },
     jev: { ...DEFAULT_CONFIG.jev },
     security: { semgrep: { ...DEFAULT_CONFIG.security.semgrep } },
+    computerUse: { ...DEFAULT_CONFIG.computerUse },
     harnesses: { ...DEFAULT_CONFIG.harnesses },
     enabledProviders: new Set(DEFAULT_CONFIG.enabledProviders),
     providerHarnesses: { ...DEFAULT_CONFIG.providerHarnesses },
@@ -269,6 +274,9 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
       governorCpuPsiRecoveryAvg60: DEFAULT_CONFIG.resources.governorCpuPsiRecoveryAvg60,
       governorCpuHoldDispatch: DEFAULT_CONFIG.resources.governorCpuHoldDispatch,
       qualityGateSlots: DEFAULT_CONFIG.resources.qualityGateSlots,
+      qualityGatePsiStartAvg10: DEFAULT_CONFIG.resources.qualityGatePsiStartAvg10,
+      qualityGateCpuBypassMinutes: DEFAULT_CONFIG.resources.qualityGateCpuBypassMinutes,
+      qualityGateStarvationMinutes: DEFAULT_CONFIG.resources.qualityGateStarvationMinutes,
       diskWarnGb: DEFAULT_CONFIG.resources.diskWarnGb,
       diskCriticalGb: DEFAULT_CONFIG.resources.diskCriticalGb,
     },
@@ -492,6 +500,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
     // Optional Jev judgment client (PAN-4369): folds like ollama, throws on bad values.
     result.jev = normalizeJevConfig(config.jev, result.jev);
     result.security = normalizeSecurityConfig(config.security, result.security); // PAN-4585
+    result.computerUse = normalizeComputerUseConfig(config.computer_use, result.computerUse); // PAN-5452
 
     // Merge conversation configuration
     if (config.conversations?.compaction_model) {
@@ -996,7 +1005,7 @@ export function mergeConfigs(...configs: (YamlConfig | null)[]): { config: Norma
 
     // Merge dashboard access settings (PAN-4435)
     mergeDashboardConfig(result, config);
-    mergeHarnessesConfig(result, config); // PAN-5108
+    mergeHostConfigs(result, config); // PAN-5108 harnesses, PAN-6037 browser
 
     // Merge conversationSearch configuration
     if (config.conversationSearch) {

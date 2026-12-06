@@ -41,6 +41,13 @@ vi.mock('../../read-model.js', () => ({
   toRole: (role: string | undefined) => role,
   toAgentResolution: () => undefined,
 }))
+// PAN-832: the poller now also runs the live-figures publisher every tick,
+// in BOTH primary and peer processes (it is always ephemeral — never
+// persisted, never replayed — so peer-vs-primary does not change its path).
+// Stub its one read so this file never touches the ledger or the network.
+vi.mock('../../../../lib/agents/agent-live-figures.js', () => ({
+  readAgentLiveFigures: vi.fn(async () => new Map()),
+}))
 
 // The service keeps a per-process set of agents it has announced, so each case
 // uses its own agent id.
@@ -104,6 +111,9 @@ describe('agent enrichment service — peer vs primary dashboard (PAN-3931)', ()
     expect(typesOf(mocks.store.emitOnly.mock.calls)).toEqual([
       'agent.created',
       'agent.enrichment_changed',
+      // PAN-832: the live-figures publisher runs after the per-agent pass,
+      // once per tick while the agent is in activeAgents (tick 2 drops it).
+      'agent.live_figures_changed',
       'agent.enrichment_changed',
     ])
     expect(mocks.saveAgentStateAndEmitEvent).not.toHaveBeenCalled()
@@ -122,7 +132,9 @@ describe('agent enrichment service — peer vs primary dashboard (PAN-3931)', ()
       'agent.enrichment_changed',
       'agent.enrichment_changed',
     ])
-    expect(mocks.store.emitOnly).not.toHaveBeenCalled()
+    // PAN-832: live figures are always emitOnly (never persisted), even on
+    // the primary — one emission on tick 1, none on tick 2 (agent dropped).
+    expect(typesOf(mocks.store.emitOnly.mock.calls as unknown[][])).toEqual(['agent.live_figures_changed'])
     expect(mocks.emitActivityTts).toHaveBeenCalledOnce()
     // Awaiting-input on tick 1, expired question on tick 2.
     expect(mocks.emitActivityEntry).toHaveBeenCalledTimes(2)

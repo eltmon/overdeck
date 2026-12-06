@@ -6,7 +6,8 @@
  *
  * Security model:
  *   - contextIsolation: true — renderer JS cannot access Node.js APIs
- *   - sandbox: false — allows contextBridge to expose typed APIs
+ *   - sandbox: true — the preload needs only electron's contextBridge and ipcRenderer (PAN-5756);
+ *     the bundle must keep requiring nothing but "electron"
  *   - All IPC channels are explicitly listed; no dynamic channel names
  *   - External URL validation happens in the main process (ipcMain.handle)
  */
@@ -32,6 +33,7 @@ const IPC = {
   CHECK_FOR_UPDATES: "pan:check-for-updates",
   DOWNLOAD_UPDATE: "pan:download-update",
   QUIT_AND_INSTALL: "pan:quit-and-install",
+  RAISE_WINDOW: "pan:raise-window",
 } as const;
 
 // ─── Types ─────────────────────────────────────────────────────────────────────
@@ -110,6 +112,9 @@ export interface OverdeckBridge {
   downloadUpdate(): Promise<UpdateSnapshot>;
   quitAndInstall(): void;
   onUpdateStatus(listener: (status: UpdateSnapshot) => void): () => void;
+
+  /** Shows and focuses this window, after it acted on a UI command (PAN-5349). */
+  raiseWindow(): void;
 }
 
 // ─── Bridge implementation ────────────────────────────────────────────────────
@@ -170,6 +175,7 @@ const bridge: OverdeckBridge = {
     ipcRenderer.on('update-status', wrapped);
     return () => ipcRenderer.removeListener('update-status', wrapped);
   },
+  raiseWindow: () => { ipcRenderer.send(IPC.RAISE_WINDOW); },
 };
 
 contextBridge.exposeInMainWorld("overdeckBridge", bridge);

@@ -21,7 +21,8 @@ describe("getHarness", () => {
     expect(getHarness({ runtime: "claude-code" })).toBe("claude-code")
     expect(getHarness({ runtime: "ohmypi" })).toBe("ohmypi")
     expect(getHarness({ runtime: "codex" })).toBe("codex")
-    expect(getHarness({ runtime: "pi" })).toBe("ohmypi")
+    // PAN-5212: pi is its own harness again.
+    expect(getHarness({ runtime: "pi" })).toBe("pi")
   })
 
   it("falls back to claude-code for unknown or missing runtime values", () => {
@@ -75,5 +76,12 @@ describe("BackendPane", () => {
     const input = { id: "w1:p1", issue: "PAN-3917", role: "work", harness: "claude-code", model: "opus", state: "working" }
     expect(decodePane(input)).toEqual(input)
     expect(() => decodePane({ ...input, state: "running" })).toThrow()
+  })
+
+  it("decodes a pane without a role", () => {
+    const input = { id: "w8G:p1", harness: "unknown", model: "unknown", state: "idle" }
+    const pane = decodePane(input)
+    expect(pane).toEqual(input)
+    expect(pane.role).toBeUndefined()
   })
 })

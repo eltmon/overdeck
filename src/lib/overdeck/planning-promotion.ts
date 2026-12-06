@@ -18,27 +18,34 @@ import { getAgentState } from '../agents.js';
 import { planningHandoffStartedBy } from '../agents/provenance.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendPipelineEntry } from '../cloister/pipeline-journal.js';
-import { recordHandoffDeferred, type DeferredHandoffReason } from '../cloister/deferred-handoff.js';
-import { isDeaconGloballyPaused } from './control-settings.js';
+import {
+  journalHandoffFailed,
+  journalHandoffRequest,
+  recordPlanningAutoHandoffDeferred,
+  type CompletePlanningAutoSpawnResult,
+} from './planning-handoff-journal.js';
 import { createInFlightGuard } from '../cloister/in-flight-guard.js';
 import { saveAgentStateAndEmitEvent } from '../../dashboard/server/services/agent-projection.js';
 import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { checkPrdGate, promoteWorkspacePrdDraft, asPanSpecDocument, findSpecByIssue, writeSpecDocument, writeSpecForIssue, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../pan-dir/types.js';
 import { applyCritiqueGateForPromotion } from '../planning/plan-critique-io.js';
+import { recordPlanningFinalized } from '../planning/planner-handoff.js';
 import { resolveAutoSpawnOnFinalize } from '../planning/spawn-planning-session.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from './plan-artifact-commit.js';
 import { pushFeatureBranch } from './feature-branch-push.js';
 import { loadRemoteAgentState } from '../remote/remote-agents.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
-import { sessionExists } from '../tmux.js';
 import { agentPaneExists, closeAgentPane } from '../terminal-backends/launch.js';
+import { isAlive, isConfirmedDead } from '../agents/liveness.js';
 import { findPlan, findWorkspaceDraftPlan, readPlan } from '../xbrief/io.js';
 import { formatPlanFinalizedTrailer, planFinalizedHash } from '../xbrief/plan-finalized.js';
 import { assertPlanQuality, PlanQualityLintError } from '../xbrief/quality-lint.js';
 import { isPreWorktreeMetadataOnlyDir } from '../workspace-manager/worktree-ops.js';
 import { resolveIssueProjectPath } from './issue-reads.js';
+
+export { recordPlanningAutoHandoffDeferred, type CompletePlanningAutoSpawnResult };
 
 const execFileAsync = promisify(execFile);
 
@@ -108,23 +115,6 @@ function getProjectPath(linearProjectId?: string, issuePrefix?: string): string 
     }
   }
   return join(homedir(), 'Projects');
-}
-
-export interface CompletePlanningAutoSpawnResult {
-  workAgentSpawned: boolean;
-  workAgentQueued?: boolean;
-  workAgentSession?: string;
-  workAgentError?: string;
-  workAgentSkipReason?: 'stack-unhealthy' | 'guardrails' | 'paused' | 'troubled' | 'unauthorized' | 'spawn-failed';
-  /**
-   * PAN-4155: a spawn guardrail refused the start (the response carried a
-   * guardrail decision). Deacon-lite retries it later, so the hand-off is
-   * deferred, not failed. Other 409s (start gate, dirty tree) stay failures.
-   */
-  workAgentDeferred?: boolean;
-  workAgentHttpStatus?: number;
-  /** PAN-4399: stamped before the `/api/agents` POST, since `pan start` writes its own `startedAt` before the route answers. */
-  workAgentRequestedAt?: string;
 }
 
 type CompletePlanningPhase = 'prdGate' | 'prdPromote' | 'critiqueGate' | 'beadsMaterialize' | 'specWrite' | 'branchPush' | 'autoSpawn' | 'terminal';
@@ -402,57 +392,6 @@ export async function recordPlanningAutoHandoffFailure(options: {
   return error;
 }
 
-/** Default `readDeaconPaused`: the retry hold is advisory, so an unreadable pause flag reads as unpaused. */
-function defaultReadDeaconPaused(): boolean {
-  try {
-    return isDeaconGloballyPaused();
-  } catch {
-    return false;
-  }
-}
-
-/**
- * PAN-4155: a guardrail or an unhealthy workspace Docker stack refused the
- * hand-off. Journal the deferral in the workspace so deacon-lite retries the
- * spawn without acknowledgement, and say so at warn level. No
- * `planning.failed`: that is recorded only if the retries give up.
- *
- * PAN-4210: deacon-lite's retry only ever runs from `runDeaconLite()`, which
- * returns immediately while the Deacon is globally frozen — so a deferral
- * recorded during a freeze is journaled but silently never retried. Say so.
- */
-export function recordPlanningAutoHandoffDeferred(options: {
-  issueId: string;
-  workspacePath: string;
-  result: CompletePlanningAutoSpawnResult;
-  emitActivity?: typeof emitActivityEntry;
-  readDeaconPaused?: () => boolean;
-}): { error: string; deaconPaused: boolean } {
-  const reason: DeferredHandoffReason = options.result.workAgentSkipReason === 'stack-unhealthy' ? 'stack-unhealthy' : 'guardrails';
-  const cause = reason === 'stack-unhealthy' ? 'the workspace docker stack is unhealthy' : 'spawn guardrails';
-  const error = options.result.workAgentError ?? `Work agent startup refused by ${cause}`;
-  const deaconPaused = (options.readDeaconPaused ?? defaultReadDeaconPaused)();
-  recordHandoffDeferred({
-    workspacePath: options.workspacePath,
-    issueId: options.issueId,
-    error,
-    reason,
-    httpStatus: options.result.workAgentHttpStatus,
-    deaconPaused,
-  });
-  console.warn(`[complete-planning] ${options.issueId} auto-handoff deferred by ${cause}: ${error}`);
-  (options.emitActivity ?? emitActivityEntry)({
-    source: 'plan',
-    level: 'warn',
-    message: deaconPaused
-      ? `${options.issueId} planning complete; work-agent start deferred by ${cause}. The retry is held while the Deacon is frozen: unfreeze it, or run pan start ${options.issueId}. ${error}`
-      : `${options.issueId} planning complete; work-agent start deferred by ${cause} and retried for up to 2 hours: ${error}`,
-    issueId: options.issueId,
-    details: JSON.stringify({ workAgentSkipReason: reason, workAgentError: error }),
-  });
-  return { error, deaconPaused };
-}
-
 export async function completePlanningAutoSpawn(options: {
   issueId: string;
   autoSpawn?: boolean;
@@ -620,12 +559,13 @@ export async function completePlanningForIssue(options: {
   // `pan plan done` propagates here as body.noPrd. The dashboard Done button
   // never sets it, so a manual Done still requires a qualifying PRD draft.
   const noPrd = (body as any)?.noPrd === true;
-  // The origin gate guards the cross-process CLI caller, which sets autoSpawn
-  // explicitly in the body and carries a trusted Origin. A flag-derived
-  // autoSpawn comes from the same dashboard finalize request the operator
-  // already initiated (the rest of complete-planning runs without an origin
-  // gate), so don't add a new gate that could 403 a browser whose Origin host
-  // lags the rename (e.g. overdeck.localhost not yet in trusted origins).
+  // The origin gate guards the cross-process CLI caller, which may set
+  // autoSpawn explicitly in the body (the pan CLI no longer does, PAN-5526)
+  // and carries a trusted Origin. A flag-derived autoSpawn comes from the
+  // same dashboard finalize request the operator already initiated (the rest
+  // of complete-planning runs without an origin gate), so don't add a new
+  // gate that could 403 a browser whose Origin host lags the rename (e.g.
+  // overdeck.localhost not yet in trusted origins).
   if (bodyAutoSpawn === true) {
     const originCheck = validateOrigin(request as never);
     if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
@@ -777,7 +717,10 @@ export async function completePlanningForIssue(options: {
     // planning finishes, but the user may have already clicked "Start Agent". Resetting the
     // issue to Planned would undo that and flash the card back to To Do.
     const workAgentSession = `agent-${issueLower}`;
-    const workAgentAlreadyRunning = await Effect.runPromise(sessionExists(workAgentSession));
+    // PAN-5652: the liveness oracle (Herdr, then a legacy tmux session of the
+    // name). A probe that cannot answer counts as running, so the reset never
+    // undoes a start it could not see.
+    const workAgentAlreadyRunning = !isConfirmedDead(await isAlive(workAgentSession));
     if (workAgentAlreadyRunning) {
       console.log(`[complete-planning] Work agent ${workAgentSession} is already running — skipping status reset to Planned`);
     }
@@ -870,6 +813,8 @@ export async function completePlanningForIssue(options: {
       timestamp: new Date().toISOString(),
       payload: { issueId: id, status: 'completed' },
     }));
+    // PAN-6144: finalize evidence for the resting planner's turn-end check.
+    if (workspacePath) recordPlanningFinalized(workspacePath, id, sessionName);
 
     const completeCanonical = newState === 'Skipped (already in progress)' ? 'in_progress' : 'todo';
     await Effect.runPromise(eventStore.append({
@@ -891,13 +836,15 @@ export async function completePlanningForIssue(options: {
     if (effectiveAutoSpawn && workspacePath) {
       await commitWorkspacePlanArtifacts(workspacePath, id);
     }
-    // PAN-4683: the branch tracks origin/main, so push it with an explicit refspec.
+    // PAN-4683: keep the planning push destination explicit and independent of local Git defaults.
     const push = workspacePath && existsSync(join(workspacePath, '.git'))
       ? await pushFeatureBranch({ cwd: workspacePath, branch: `feature/${issueLower}` })
       : { pushed: false, reason: 'no workspace git checkout' };
     emitCompletePlanningPhase(id, 'branchPush', push.pushed ? 'success' : 'failure', push.reason ?? `pushed feature/${issueLower}`);
     const gitPushed = push.pushed;
 
+    // PAN-5498: journal the request first, so one that dies with the dashboard is resumed.
+    const handoffJournaled = effectiveAutoSpawn && journalHandoffRequest(workspacePath, id);
     const autoSpawnResult = await completePlanningAutoSpawnAndKill({
       issueId: id,
       autoSpawn: effectiveAutoSpawn,
@@ -925,6 +872,8 @@ export async function completePlanningForIssue(options: {
       autoHandoffError = deferred.error;
       autoHandoffDeaconPaused = deferred.deaconPaused;
     } else if (autoHandoffFailed && autoSpawnResult) {
+      // Journal first: a rejected planning.failed append must not leave the refused request retryable.
+      if (handoffJournaled) journalHandoffFailed(workspacePath, id, autoSpawnResult);
       autoHandoffError = await recordPlanningAutoHandoffFailure({
         issueId: id,
         result: autoSpawnResult,

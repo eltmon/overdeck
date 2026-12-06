@@ -4,7 +4,6 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DialogProvider } from './components/DialogProvider';
 import App, {
-  SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY,
   buildConversationUrl,
   getCommandDeckProjectRouteFromPath,
   getConversationRouteState,
@@ -68,7 +67,11 @@ vi.mock('./components/KanbanBoard', () => ({
 vi.mock('./components/Agents/FleetAgentsView', () => ({ FleetAgentsView: () => null }));
 vi.mock('./components/HealthDashboard', () => ({ HealthDashboard: () => null }));
 vi.mock('./components/SkillsList', () => ({ SkillsList: () => null }));
-vi.mock('./components/ActivityPanel', () => ({ ActivityPanel: () => null }));
+vi.mock('./components/ActivityPanel', () => ({
+  ActivityPanel: ({ selectedProjectKey }: { selectedProjectKey?: string | null }) => (
+    <div data-testid="activity-panel">{selectedProjectKey ?? ''}</div>
+  ),
+}));
 vi.mock('./components/ConfirmationDialog', () => ({
   ConfirmationDialog: () => null,
 }));
@@ -89,7 +92,6 @@ vi.mock('./components/ChannelPermissionDialog', () => ({
 vi.mock('./components/EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('./components/MetricsSummaryRow', () => ({ MetricsSummaryRow: () => null }));
 vi.mock('./components/MetricsPage', () => ({ MetricsPage: () => null }));
-vi.mock('./components/CostsPage', () => ({ CostsPage: () => null }));
 vi.mock('./components/Settings/SettingsPage', () => ({ SettingsPage: () => null }));
 vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
   SessionFeedSidebar: ({ onClose }: { onClose: () => void }) => (
@@ -99,11 +101,26 @@ vi.mock('./components/sessionFeed/SessionFeedSidebar', () => ({
   ),
 }));
 vi.mock('./components/search/SearchModal', () => ({ SearchModal: () => null }));
-vi.mock('./components/CommandPalette', () => ({ CommandPalette: () => null }));
+vi.mock('./components/CommandPalette', () => ({
+  CommandPalette: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div data-testid="command-palette" /> : null),
+}));
 vi.mock('./components/ResourcesPanel', () => ({ ResourcesPanel: () => null }));
 vi.mock('./components/GodView', () => ({ GodViewPage: () => null }));
 vi.mock('./components/context/ContextPage', () => ({ ContextPage: () => <div data-testid="context-page" /> }));
-vi.mock('./components/Sidebar', () => ({ Sidebar: () => null }));
+// PAN-5293: the left column opens things through the deck navigation door.
+vi.mock('./components/frame/LeftColumn', async () => {
+  const { useDeckNavigation } = await vi.importActual<typeof import('./components/frame/deck/deckNavigation')>('./components/frame/deck/deckNavigation');
+  return {
+    LeftColumn: () => {
+      const navigation = useDeckNavigation();
+      return (
+        <button onClick={() => navigation.openInDeck({ projectKey: 'panopticon-cli', conversationRouteKey: '42' })}>
+          Left column conversation
+        </button>
+      );
+    },
+  };
+});
 vi.mock('./components/BootstrapGate', () => ({ BootstrapGate: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 vi.mock('./components/skeletons/KanbanSkeleton', () => ({ KanbanSkeleton: () => null }));
 vi.mock('./components/skeletons/AgentsSkeleton', () => ({ AgentsSkeleton: () => null }));
@@ -111,7 +128,13 @@ vi.mock('./components/skeletons/GodViewSkeleton', () => ({ GodViewSkeleton: () =
 vi.mock('./components/skeletons/PipelineSkeleton', () => ({ PipelineSkeleton: () => null }));
 vi.mock('./components/StandaloneTerminal', () => ({ StandaloneTerminal: () => null }));
 vi.mock('./hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => null }));
-vi.mock('./components/SystemHealthPill', () => ({ SystemHealthPill: () => null }));
+vi.mock('./components/SystemHealthPill', () => ({ SystemHealthPill: () => null, HealthSection: () => null }));
+vi.mock('./App/topbar/AgentsMenu', () => ({ AgentsMenu: () => null }));
+vi.mock('./components/flywheel/NeedsYouIndicator', () => ({ NeedsYouIndicator: () => null }));
+// PAN-5609: its hook binds directly to useDashboardStore.subscribe, which this
+// file's store mock does not implement — irrelevant to routing, so mock it out
+// like the other topbar chips above.
+vi.mock('./components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: () => null }));
 // lucide-react icons are lightweight SVG components that render fine in jsdom,
 // so we don't mock them — the enumerated mock used to drift every time the app
 // bar gained an icon (PAN-1593 added Search/Snowflake/SlidersHorizontal).
@@ -175,12 +198,7 @@ vi.mock('./components/Pipeline/PipelineView', () => ({
   PipelineView: () => <div data-testid="pipeline-view" />,
 }));
 vi.mock('./pages/HomePage', () => ({
-  HomePage: ({ onOpenWorkspaceHome }: { onOpenWorkspaceHome?: (issueId: string) => void }) => (
-    <div>
-      <div data-testid="home-page" />
-      <button onClick={() => onOpenWorkspaceHome?.('PAN-123')}>Open Home workspace</button>
-    </div>
-  ),
+  HomePage: () => <div data-testid="home-page" />,
 }));
 vi.mock('./components/drawer/IssueDrawer', () => ({
   IssueDrawer: () => null,
@@ -225,8 +243,9 @@ beforeEach(() => {
   mockToastInfo.mockClear()
   mockToastSuccess.mockClear()
   useDashboardStore.setState.mockClear()
-  window.localStorage.removeItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY)
+  window.localStorage.removeItem('overdeck.ui.sessionFeedSidebarOpen')
   window.localStorage.removeItem('overdeck:last-tab')
+  window.localStorage.removeItem('overdeck.ui.lastProjectKey')
 })
 
 describe('conversation route helpers', () => {
@@ -396,16 +415,6 @@ describe('App primary routing', () => {
     expect(screen.getByTestId('home-page')).toBeInTheDocument();
   });
 
-  it('opens a Home workspace card through the existing board drawer route', async () => {
-    window.history.replaceState(null, '', '/');
-    renderApp();
-
-    fireEvent.click(screen.getByText('Open Home workspace'));
-
-    expect(mockOpenIssue).toHaveBeenCalledWith('PAN-123');
-    await waitFor(() => expect(screen.getByText('Open issue')).toBeInTheDocument());
-  });
-
   it('renders PipelineView at /pipeline', () => {
     window.history.replaceState(null, '', '/pipeline');
     renderApp();
@@ -445,6 +454,26 @@ describe('App primary routing', () => {
     fireEvent.click(screen.getByText('Select panopticon'));
 
     expect(window.location.pathname).toBe('/command-deck/panopticon-cli');
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+  });
+
+  it('the top-bar brand navigates Home (PAN-5293 F-D14)', () => {
+    window.history.replaceState(null, '', '/pipeline');
+    renderApp();
+    fireEvent.click(screen.getByTestId('topbar-brand'));
+    expect(window.location.pathname).toBe('/');
+    expect(screen.getByTestId('home-page')).toBeInTheDocument();
+  });
+
+  it('opens a left-column conversation in the deck from another route (PAN-5293 FR-3)', () => {
+    window.history.replaceState(null, '', '/flywheel');
+    renderApp();
+    expect(screen.queryByTestId('conv-id')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Left column conversation'));
+
+    expect(window.location.pathname).toBe('/conv/42');
+    expect(screen.getByTestId('conv-id').textContent).toBe('42');
     expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
   });
 
@@ -528,7 +557,7 @@ describe('App primary routing', () => {
   });
 });
 
-describe('App session feed sidebar', () => {
+describe('App feed column removed (PAN-5293)', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/');
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
@@ -546,37 +575,135 @@ describe('App session feed sidebar', () => {
     }));
   });
 
-  it('keeps the sidebar open by default', () => {
+  // PAN-5293 F-D22: the off-deck feed column and its History toggle are gone;
+  // the feed is the Feed tab on /activity.
+  it('renders no feed column', () => {
     renderApp();
-
-    expect(screen.getByTestId('session-feed-sidebar')).toBeInTheDocument();
-  });
-
-  it('closes the sidebar from the toggle and persists the closed state', () => {
-    renderApp();
-
-    fireEvent.click(screen.getByLabelText('Toggle activity feed'));
 
     expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
-    expect(window.localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY)).toBe('false');
   });
 
-  it('restores the open sidebar from localStorage on mount', () => {
-    window.localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, 'true');
-
+  it('has no Activity-feed toggle in the top bar', () => {
     renderApp();
 
-    expect(screen.getByTestId('session-feed-sidebar')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Toggle activity feed')).toBeNull();
   });
 
-  it('closes from the in-sidebar close button and persists the closed state', () => {
-    window.localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, 'true');
-    renderApp();
+  it('ignores an old stored open state', () => {
+    window.localStorage.setItem('overdeck.ui.sessionFeedSidebarOpen', 'true');
+    window.history.replaceState(null, '', '/flywheel');
 
-    fireEvent.click(screen.getByText('Close activity feed'));
+    renderApp();
 
     expect(screen.queryByTestId('session-feed-sidebar')).toBeNull();
-    expect(window.localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY)).toBe('false');
+  });
+
+  it('reaches the feed through /activity', () => {
+    window.history.replaceState(null, '', '/activity');
+
+    renderApp();
+
+    expect(screen.getByTestId('activity-panel')).toBeInTheDocument();
+  });
+});
+
+describe('App remembers the last project (PAN-5335 WI-5)', () => {
+  function stubFetch(registeredProjects: Array<{ key: string; name: string; path: string }>) {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/version') {
+        return new Response(JSON.stringify({ version: '0.5.0' }), { status: 200 });
+      }
+      if (url === '/api/tracker-status') {
+        return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
+      }
+      if (url === '/api/confirmations') {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      if (url === '/api/registered-projects') {
+        return new Response(JSON.stringify(registeredProjects), { status: 200 });
+      }
+      return new Response(JSON.stringify([]), { status: 200 });
+    }));
+  }
+
+  it('restores a stored project on a fresh load of /activity', async () => {
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'panopticon-cli');
+    window.history.replaceState(null, '', '/activity');
+    stubFetch([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]);
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('panopticon-cli'));
+  });
+
+  it('drops an unknown stored project once the registered-projects query resolves', async () => {
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'gone');
+    window.history.replaceState(null, '', '/activity');
+    stubFetch([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]);
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent(''));
+    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBeNull();
+  });
+
+  it('stores the project key when one is picked through the deck', () => {
+    window.history.replaceState(null, '', '/command-deck');
+    stubFetch([]);
+
+    renderApp();
+    fireEvent.click(screen.getByText('Select panopticon'));
+
+    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('panopticon-cli');
+  });
+
+  // Review finding (PAN-5335): validation checks the storage-derived key, not
+  // whatever is selected when the query resolves — an operator pick made in
+  // the meantime must not be clobbered.
+  it('keeps an operator pick made before the registered-projects query resolves', async () => {
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'gone');
+    window.history.replaceState(null, '', '/flywheel');
+    let resolveRegistered!: (response: Response) => void;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/version') return new Response(JSON.stringify({ version: '0.5.0' }), { status: 200 });
+      if (url === '/api/tracker-status') return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
+      if (url === '/api/confirmations') return new Response(JSON.stringify([]), { status: 200 });
+      if (url === '/api/registered-projects') return new Promise<Response>((resolve) => { resolveRegistered = resolve; });
+      return new Response(JSON.stringify([]), { status: 200 });
+    }));
+
+    renderApp();
+    fireEvent.click(screen.getByText('Left column conversation'));
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+
+    await act(async () => {
+      resolveRegistered(new Response(JSON.stringify([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/p' }]), { status: 200 }));
+    });
+
+    expect(screen.getByTestId('selected-project')).toHaveTextContent('panopticon-cli');
+  });
+
+  // Review finding (PAN-5335): a registered-projects query error must not
+  // leave the validation pending forever, nor clear a stored selection it
+  // never got to check.
+  it('leaves a stored selection in place when the registered-projects query errors', async () => {
+    window.localStorage.setItem('overdeck.ui.lastProjectKey', 'panopticon-cli');
+    window.history.replaceState(null, '', '/activity');
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/version') return new Response(JSON.stringify({ version: '0.5.0' }), { status: 200 });
+      if (url === '/api/tracker-status') return new Response(JSON.stringify({ primary: 'github', configured: [] }), { status: 200 });
+      if (url === '/api/confirmations') return new Response(JSON.stringify([]), { status: 200 });
+      if (url === '/api/registered-projects') return new Response(JSON.stringify({ error: 'boom' }), { status: 500 });
+      return new Response(JSON.stringify([]), { status: 200 });
+    }));
+
+    renderApp();
+
+    await waitFor(() => expect(screen.getByTestId('activity-panel')).toHaveTextContent('panopticon-cli'));
+    expect(window.localStorage.getItem('overdeck.ui.lastProjectKey')).toBe('panopticon-cli');
   });
 });
 
@@ -733,6 +860,34 @@ describe('App global lens chord shortcuts', () => {
     fireEvent.keyDown(input, { key: 'p' });
     expect(window.location.pathname).toBe('/');
     document.body.removeChild(input);
+  });
+
+  it('toggles the command palette with Ctrl+K on Linux (PAN-5287)', () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64');
+    try {
+      renderApp();
+      expect(screen.queryByTestId('command-palette')).toBeNull();
+      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+      expect(screen.getByTestId('command-palette')).toBeTruthy();
+      fireEvent.keyDown(document, { key: 'k', ctrlKey: true });
+      expect(screen.queryByTestId('command-palette')).toBeNull();
+    } finally {
+      platform.mockRestore();
+    }
+  });
+
+  it('opens the keyboard shortcuts sheet with ? (PAN-5287)', () => {
+    renderApp();
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
+    fireEvent.keyDown(document, { key: '?', shiftKey: true });
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  it('leaves ? to God View on the god-view tab (PAN-5287 S-D8)', () => {
+    window.history.replaceState(null, '', '/god-view');
+    renderApp();
+    fireEvent.keyDown(document, { key: '?', shiftKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
   });
 
   it('cancels the chord on an unbound second key', () => {

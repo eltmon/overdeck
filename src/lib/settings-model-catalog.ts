@@ -1,10 +1,16 @@
-/** Model picker catalog, including installed OpenCode Go and Zen models and signed-in Grok Build models. */
+/**
+ * Model picker catalog, including installed OpenCode Go and Zen models, signed-in Grok Build
+ * models, and "— Antigravity" rows for Google models when agy is installed with a credential.
+ */
+import { getHarnessBehavior } from '@overdeck/contracts';
 import { GROK_BUILD_MODELS, type ModelId } from './settings.js';
 import type { RuntimeName } from './runtimes/types.js';
 import { MODEL_CAPABILITIES, MODEL_DEPRECATIONS } from './model-capabilities.js';
 import { discoverOpenCodeModels } from './opencode-models.js';
 import { resolveHarnessBinary } from './harness-binary.js';
 import { readGrokSignIn } from './grok-sign-in.js';
+import { readAntigravityAuthStatus } from './antigravity-auth.js';
+import { isAntigravityModel } from './antigravity-models.js';
 
 type AvailableModel = {
   id: ModelId;
@@ -102,11 +108,12 @@ export function getAvailableModelsApi(openCodeModels: readonly AvailableModel[] 
     }
   }
 
-  // Order OpenAI models with latest family first: gpt-6-astra → 6.1-sol → 6.1-terra → 6-sol → 6-luna → 5.6-sol (current default) → 5.6-terra → 5.6-luna → 6-astra-law → 6-rosalind (domain models) → 5.5 → 5.4 → 5.3-codex → 5.2 → o-series → gpt-4o legacy.
+  // Order OpenAI models with latest family first: gpt-6.2-astra → 6.2-sol → 6-astra → 6.1-sol → 6.1-terra → 6-sol → 6-luna → 5.6-sol (current default) → 5.6-terra → 5.6-luna → 6-astra-law → 6-rosalind (domain models) → 5.5 → 5.4 → 5.3-codex → 5.2 → o-series → gpt-4o legacy.
   const openaiOrder: Record<string, number> = {
-    'gpt-6-astra': 0, 'gpt-6.1-sol': 1, 'gpt-6.1-terra': 2, 'gpt-6-sol': 3, 'gpt-6-luna': 4,
-    'gpt-5.6-sol': 5, 'gpt-5.6-terra': 6, 'gpt-5.6-luna': 7, 'gpt-6-astra-law': 8, 'gpt-6-rosalind': 9,
-    'gpt-5.5': 10, 'gpt-5.5-pro': 11,
+    'gpt-6.2-astra': 0, 'gpt-6.2-sol': 1,
+    'gpt-6-astra': 2, 'gpt-6.1-sol': 3, 'gpt-6.1-terra': 4, 'gpt-6-sol': 5, 'gpt-6-luna': 6,
+    'gpt-5.6-sol': 7, 'gpt-5.6-terra': 8, 'gpt-5.6-luna': 9, 'gpt-6-astra-law': 10, 'gpt-6-rosalind': 11,
+    'gpt-5.5': 12, 'gpt-5.5-pro': 13,
     'gpt-5.4': 20, 'gpt-5.4-pro': 21, 'gpt-5.4-mini': 22,
     'gpt-5.3-codex': 30,
     'gpt-5.2': 40,
@@ -141,6 +148,29 @@ async function availableGrokModels(): Promise<AvailableModel[]> {
   });
 }
 
+/**
+ * One "— Antigravity" row per Google row agy serves, only when the agy CLI is installed and a
+ * Gemini API key or Agent Platform credential is ready (PAN-5587 D13). Plain Google rows stay.
+ */
+async function antigravityRows(google: readonly AvailableModel[]): Promise<AvailableModel[]> {
+  try {
+    if (!await resolveHarnessBinary('antigravity')) return [];
+    if (!(await readAntigravityAuthStatus()).ready) return [];
+  } catch (error) {
+    console.warn('[settings] Antigravity availability check failed:', error instanceof Error ? error.message : String(error));
+    return [];
+  }
+  const antigravityLevels: readonly string[] = getHarnessBehavior('antigravity').effortLevels ?? [];
+  return google.filter((row) => isAntigravityModel(row.id)).map((row) => ({
+    ...row,
+    name: `${row.baseName ?? row.name} — Antigravity`,
+    baseName: row.baseName ?? row.name,
+    harness: 'antigravity',
+    // A row without capability levels gets the harness levels: [] would mean "no adjustable effort".
+    effortLevels: row.effortLevels ? row.effortLevels.filter((level) => antigravityLevels.includes(level)) : [...antigravityLevels],
+  }));
+}
+
 export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableModelsApi> {
   const [models, grokModels] = await Promise.all([
     discoverOpenCodeModels().catch((error) => {
@@ -149,5 +179,7 @@ export async function getAvailableModelsWithOpenCodeApi(): Promise<AvailableMode
     }),
     availableGrokModels(),
   ]);
-  return getAvailableModelsApi(models, grokModels);
+  const result = getAvailableModelsApi(models, grokModels);
+  result.google.push(...await antigravityRows(result.google));
+  return result;
 }

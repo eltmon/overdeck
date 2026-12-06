@@ -27,8 +27,15 @@
  * | in-review         | PR open (any review state but changes-requested), or a reviewer pane live |
  * | changes-requested | latest PR review state is `CHANGES_REQUESTED`                     |
  * | ready             | PR approved, checks green, `mergeable` true                       |
- * | merged            | PR merged                                                         |
+ * | merged            | PR merged (never for an open `epic` issue — see below)            |
  * | closed            | issue closed                                                      |
+ *
+ * PAN-5279: an epic lands in slices. On an open issue labeled `epic`, a merged
+ * PR is a merged slice, not the issue shipping: the state falls through to the
+ * rows below as if there were no PR, the PR is reported as `mergedSlice`
+ * instead of `pr`, and the feature branch's ahead-of-main count is ignored —
+ * a squash merge leaves the slice's own commits looking unmerged, so only a
+ * live pane means `working`.
  *
  * The rows overlap — an open issue can have a spec, a live pane, and an
  * approved PR all at once — so they resolve in one fixed precedence, highest
@@ -65,20 +72,25 @@ import type {
   PrChecksState,
   PrReviewState,
 } from '@overdeck/contracts';
+import { isPaneStateLive } from '@overdeck/contracts';
 
+import { hasEpicLabel } from '../backlog/pickup.js';
 import { isUnsupported } from '../terminal-backends/types.js';
 import type { BackendAgentSnapshot, TerminalBackend } from '../terminal-backends/types.js';
-import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { getProjectPanPaths } from '../pan-dir/paths.js';
 import { findSpecByIssue } from '../xbrief/io.js';
 import { findProjectByPath, resolveProjectFromIssueSync } from '../projects.js';
 import { inferProjectForge } from '../project-repos.js';
 import { cachedApprovalAtHead } from '../cloister/approval-at-head.js';
 import { readOpenOperatorDecision } from '../cloister/operator-decision.js';
+import { verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
+import { readPipelineJournal } from '../cloister/pipeline-journal.js';
 import { isDeftPipelineIssue } from '../deft/issue-pipeline.js';
 import { deriveWorkStart, readWorkStartFacts, type WorkStartFacts } from './work-start-state.js';
 import { pipelineBranchFor, readPrOutsidePipeline } from './pr-outside-pipeline.js';
-import { type GhPrRow, listRepoPullRequests, PR_CACHE_TTL_MS, readOpenRepoPullRequests } from './pr-listing.js';
+import { readFeatureBranchesCached } from './feature-branch-cache.js';
+import { type LoadedPr, readMrWithGlab } from './gitlab-mr-listing.js';
+import { type GhPrRow, listRepoPullRequests, readMergedPullRequestForBranch } from './pr-listing.js';
 
 export {
   type GhPrRow,
@@ -90,6 +102,18 @@ export {
   readOpenRepoPullRequests,
   readRepoPullRequests,
 } from './pr-listing.js';
+
+export {
+  fetchRepoMergeRequests,
+  gitLabMrSources,
+  type GlabMrListingApi,
+  type GlabMrRow,
+  listRepoMergeRequests,
+  type LoadedPr,
+  mrFromGlabRow,
+  readRepoMergeRequests,
+  toChecksStateFromPipeline,
+} from './gitlab-mr-listing.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -145,6 +169,12 @@ export interface IssueStateFacts {
   readonly stuckAfterMs?: number;
   /** PAN-4383: an open operator decision in the issue's pipeline journal. */
   readonly operatorDecisionOpen?: boolean;
+  /**
+   * PAN-5762: a deferred verification the journal says needs the operator (the
+   * stack would not start `VERIFICATION_DEFERRAL_CAP` times at one head, or
+   * its retry kept being refused). See `verificationDeferralNeedsYou`.
+   */
+  readonly verificationDeferralNeedsYou?: boolean;
   /** The workspace journal's read on a post-planning auto-start (PAN-4399), when one exists. */
   readonly workStart?: DerivedWorkStart;
   /** An open PR on the pipeline branch that no pipeline workspace picked up (PAN-4605). */
@@ -155,15 +185,26 @@ export interface IssueStateFacts {
 
 // ─── the pure function ───────────────────────────────────────────────────────
 
+// PAN-5013: a `done` pane (turn finished, harness at its prompt) is live.
 function isLive(pane: BackendPane): boolean {
-  return pane.state !== 'exited' && pane.state !== 'done';
+  return isPaneStateLive(pane.state);
+}
+
+/**
+ * PAN-5279: the issue is open, labeled `epic`, and its PR merged — a slice
+ * landed, the epic did not. An unknown tracker (`issueOpen: null`) never
+ * qualifies: without the tracker there is no label to read.
+ */
+export function isOpenEpicWithMergedSlice(facts: Pick<IssueStateFacts, 'issueOpen' | 'labels' | 'prMerged'>): boolean {
+  return facts.issueOpen === true && facts.prMerged && hasEpicLabel(facts.labels);
 }
 
 function deriveState(facts: IssueStateFacts): IssueState {
   if (facts.issueOpen === false) return 'closed';
-  if (facts.prMerged) return 'merged';
+  const mergedSlice = isOpenEpicWithMergedSlice(facts);
+  if (facts.prMerged && !mergedSlice) return 'merged';
 
-  const pr = facts.pr;
+  const pr = mergedSlice ? undefined : facts.pr;
   const livePanes = facts.panes.filter(isLive);
 
   if (pr) {
@@ -187,7 +228,9 @@ function deriveState(facts: IssueStateFacts): IssueState {
   }
 
   if (livePanes.length > 0) return 'working';
-  if (facts.branch && facts.branch.aheadOfMain > 0) return 'working';
+  // A squash-merged slice leaves its own commits ahead of main, so for a
+  // merged-slice epic the branch says nothing about new work.
+  if (!mergedSlice && facts.branch && facts.branch.aheadOfMain > 0) return 'working';
 
   if (facts.labels.includes('parked') || facts.parkedListed) return 'parked';
   if (facts.specExists) return 'planned';
@@ -198,6 +241,9 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
   const livePanes = facts.panes.filter(isLive);
   // PAN-4383: the agent asked the operator with `pan ask` and waits for the answer.
   if (facts.operatorDecisionOpen === true) return 'needs-you';
+  // PAN-5762: the stack would not start, so verification cannot run. A merge
+  // or a close ends it: no later verification run will supersede the deferral.
+  if (facts.verificationDeferralNeedsYou === true && !facts.prMerged && facts.issueOpen !== false) return 'needs-you';
 
   // An unanswered AskUserQuestion or a permission prompt: the backend reports
   // the pane as `blocked`.
@@ -212,7 +258,7 @@ function deriveAttention(facts: IssueStateFacts): IssueAttention | undefined {
     && !facts.branch.pushed;
   if (!unpushedWork) return undefined;
   const idled = livePanes.some((pane) => (
-    pane.state === 'idle'
+    (pane.state === 'idle' || pane.state === 'done')
     && pane.stateSince !== undefined
     && facts.now - pane.stateSince > stuckAfterMs
   ));
@@ -228,7 +274,8 @@ export function deriveIssueState(facts: IssueStateFacts): DerivedIssueState {
   };
   if (attention) derived.attention = attention;
   if (facts.issueOpen === null) derived.trackerUnknown = true;
-  if (facts.pr) derived.pr = facts.pr;
+  if (facts.pr && isOpenEpicWithMergedSlice(facts)) derived.mergedSlice = { number: facts.pr.number, url: facts.pr.url };
+  else if (facts.pr) derived.pr = facts.pr;
   if (facts.branch) derived.branch = facts.branch;
   if (facts.prOutsidePipeline && facts.issueOpen !== false) derived.prOutsidePipeline = facts.prOutsidePipeline;
   // PAN-4399: a post-planning auto-start's journal read only means anything
@@ -279,16 +326,6 @@ export interface TrackerIssueFacts {
   readonly labels: readonly string[];
   /** The tracker's title, when the read carried one. */
   readonly title?: string;
-}
-
-/** What a forge read returns: the PR facts plus whether it merged. */
-export interface LoadedPr extends DerivedPrState {
-  readonly merged: boolean;
-  /** The PR's head commit, which the approval answer is keyed by. */
-  readonly headSha?: string | null;
-  /** The PR's head branch, exactly as the forge reports it. */
-  readonly headRef?: string;
-  readonly isDraft?: boolean;
 }
 
 /** PAN-4605: an open, non-draft PR on exactly the issue's pipeline branch. */
@@ -366,79 +403,35 @@ export function prFromGhRow(row: GhPrRow): LoadedPr | null {
   };
 }
 
+/**
+ * PAN-5279: the one PR a branch reports, for the single-issue and the batch
+ * loader alike. An epic's branch carries a PR per slice, so pick the open one
+ * (the slice in flight), else the newest merged one. A closed-unmerged row is
+ * not a candidate at all.
+ */
+export function choosePrForBranch(rows: readonly GhPrRow[], branch: string): LoadedPr | null {
+  let newestMerged: LoadedPr | null = null;
+  for (const row of rows) {
+    if (row.headRefName !== branch) continue;
+    const pr = prFromGhRow(row);
+    if (!pr) continue;
+    if (!pr.merged) return pr;
+    if (!newestMerged || pr.number > newestMerged.number) newestMerged = pr;
+  }
+  return newestMerged;
+}
+
 async function readPrWithGh(_issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
-  const rows = await listRepoPullRequests(projectPath);
-  const row = rows.find((candidate) => candidate.headRefName === branch);
+  return choosePrForBranch(await listRepoPullRequests(projectPath), branch);
+}
+
+/** PAN-5310: the per-issue merged-PR read for a backfilled issue the repo listing missed. */
+async function readMergedPrForIssue(issueId: string, projectPath: string): Promise<LoadedPr | null> {
+  const row = await readMergedPullRequestForBranch(projectPath, featureBranchFor(issueId));
   return row ? prFromGhRow(row) : null;
 }
 
 // ─── GitLab ──────────────────────────────────────────────────────────────────
-
-export interface GlabMrRow {
-  iid?: number;
-  web_url?: string;
-  state?: string;
-  source_branch?: string;
-  draft?: boolean;
-  detailed_merge_status?: string;
-  merge_status?: string;
-  has_conflicts?: boolean;
-  head_pipeline?: { status?: string } | null;
-  approvals_required?: number;
-  approved?: boolean;
-  sha?: string;
-}
-
-const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[]>(PR_CACHE_TTL_MS);
-
-/** GitLab pipeline status → the aggregate check state. */
-export function toChecksStateFromPipeline(status: string | undefined): PrChecksState {
-  switch ((status ?? '').toLowerCase()) {
-    case 'success': case 'manual': case 'skipped': return 'green';
-    case 'failed': case 'canceled': return 'red';
-    default: return 'pending';
-  }
-}
-
-export function mrFromGlabRow(row: GlabMrRow): LoadedPr | null {
-  if (typeof row.iid !== 'number') return null;
-  const state = (row.state ?? '').toLowerCase();
-  const merged = state === 'merged';
-  if (!merged && state !== 'opened') return null;
-  const glabMergeability = (row.detailed_merge_status ?? row.merge_status ?? '').toLowerCase();
-  return {
-    url: row.web_url ?? '',
-    number: row.iid,
-    reviewState: row.approved ? 'approved' : (row.approvals_required ?? 0) > 0 ? 'review-requested' : 'none',
-    checks: toChecksStateFromPipeline(row.head_pipeline?.status),
-    mergeable: row.has_conflicts === true ? false
-      : glabMergeability === 'mergeable' || glabMergeability === 'can_be_merged' ? true
-      : glabMergeability ? false : null,
-    merged,
-    headSha: row.sha ?? null,
-    ...(row.source_branch ? { headRef: row.source_branch } : {}),
-    isDraft: row.draft === true,
-  };
-}
-
-export async function listRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[]> {
-  return cachedRepoMergeRequests(projectPath, async () => {
-    try {
-      const { stdout } = await execFileAsync('glab', [
-        'api', 'projects/:id/merge_requests?state=all&per_page=100',
-      ], { cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024 });
-      return JSON.parse(stdout || '[]') as GlabMrRow[];
-    } catch {
-      return [];
-    }
-  });
-}
-
-async function readMrWithGlab(_issueId: string, projectPath: string, branch: string): Promise<LoadedPr | null> {
-  const rows = await listRepoMergeRequests(projectPath);
-  const row = rows.find((candidate) => candidate.source_branch === branch);
-  return row ? mrFromGlabRow(row) : null;
-}
 
 /**
  * GitHub or GitLab, from the project's REPO configuration — never its tracker.
@@ -474,62 +467,6 @@ async function readBranchWithGit(projectPath: string, branch: string): Promise<D
     aheadOfMain: Number.parseInt(ahead, 10) || 0,
     pushed: remote !== null && local !== null && remote === local,
   };
-}
-
-/**
- * Every local `feature/*` branch at once, for the batch door: two
- * `git for-each-ref` invocations total instead of up to three git spawns per
- * issue (PAN-3969).
- *
- * `aheadOfMain` is only ever tested as `> 0` (`deriveState`, `deriveAttention`),
- * so membership in `--no-merged=origin/main` is enough — a branch whose tip is
- * reachable from `origin/main` has zero commits ahead, and one whose tip is
- * not has at least one. Members report 1, non-members 0.
- *
- * A branch absent from the map yields `null` from the caller, exactly as
- * `readBranchWithGit` returns `null` when its `rev-list` fails. A failed
- * listing (not a git repo, no `origin/main`) degrades the same way: the empty
- * map, so every issue reads as branch-less rather than crashing the batch.
- */
-async function readFeatureBranchesWithGit(projectPath: string): Promise<Map<string, DerivedBranchState>> {
-  const run = async (args: string[]): Promise<string | null> => {
-    try {
-      const { stdout } = await execFileAsync('git', args, { cwd: projectPath, encoding: 'utf-8', timeout: 15_000 });
-      return stdout;
-    } catch {
-      return null;
-    }
-  };
-  const [refsOut, aheadOut] = await Promise.all([
-    run(['for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads/feature/', 'refs/remotes/origin/feature/']),
-    run(['for-each-ref', '--format=%(refname:short)', '--no-merged=origin/main', 'refs/heads/feature/']),
-  ]);
-  const branches = new Map<string, DerivedBranchState>();
-  // `rev-list origin/main..<branch>` fails per issue when `origin/main` is
-  // missing, so the per-issue reader reports null for every branch; mirror
-  // that here by treating a failed listing as "no branches".
-  if (refsOut === null || aheadOut === null) return branches;
-  const localSha = new Map<string, string>();
-  const remoteSha = new Map<string, string>();
-  for (const line of refsOut.split('\n')) {
-    const match = /^([0-9a-f]{40}) (\S+)$/.exec(line.trim());
-    if (!match) continue;
-    const [, sha, ref] = match as unknown as [string, string, string];
-    if (ref.startsWith('origin/')) remoteSha.set(ref.slice('origin/'.length), sha);
-    else localSha.set(ref, sha);
-  }
-  const ahead = new Set(
-    aheadOut.split('\n').map((line) => line.trim()).filter((line) => line.length > 0),
-  );
-  for (const [name, local] of localSha) {
-    const remote = remoteSha.get(name) ?? null;
-    branches.set(name, {
-      name,
-      aheadOfMain: ahead.has(name) ? 1 : 0,
-      pushed: remote !== null && remote === local,
-    });
-  }
-  return branches;
 }
 
 /**
@@ -600,7 +537,6 @@ export function paneFromBackendSnapshot(
   const tokens = snapshot.tokens;
   const pane: { -readonly [K in keyof BackendPane]: BackendPane[K] } = {
     id: snapshot.paneId,
-    role: tokens.role ?? 'work',
     harness: tokens.harness ?? 'unknown',
     model: tokens.model ?? 'unknown',
     state: snapshot.state,
@@ -610,6 +546,7 @@ export function paneFromBackendSnapshot(
     terminalId: snapshot.terminalId,
   };
   if (tokens.issue) pane.issue = tokens.issue;
+  if (tokens.role) pane.role = tokens.role;
   if (snapshot.agentId) pane.agentId = snapshot.agentId;
   if (snapshot.cwd) pane.workspace = snapshot.cwd;
   return pane;
@@ -645,8 +582,9 @@ export async function listPanesWithBackend(now: number): Promise<readonly Backen
 
 /**
  * The tracker row, from whichever configured tracker knows this issue —
- * GitHub, Linear, GitLab or Rally, in the order the config lists them. `null`
- * when none of them answered: unknown, never "open".
+ * GitHub, Linear, GitLab or Rally. A GitHub-resolved id is read from GitHub
+ * first, ahead of the configured tracker order; otherwise the config order
+ * applies. `null` when none of them answered: unknown, never "open".
  */
 export async function readIssueFromTracker(issueId: string): Promise<TrackerIssueFacts | null> {
   const { loadConfigSync } = await import('../config.js');
@@ -677,7 +615,10 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
   // configured repo would answer about a different issue entirely.
   const gh = resolveGitHubIssue(issueId);
 
-  const order = [trackers.primary, ...(trackers.secondary ? [trackers.secondary] : [])];
+  const configured = [trackers.primary, ...(trackers.secondary ? [trackers.secondary] : [])];
+  // PAN-5310: the id's prefix maps it to a GitHub repo, which outranks the
+  // global tracker order — a Linear-primary machine still reads LEX-609 from GitHub.
+  const order = gh.isGitHub ? ['github' as const, ...configured.filter((type) => type !== 'github')] : configured;
   for (const type of order) {
     try {
       if (type === 'github' && !gh.isGitHub) continue;
@@ -697,6 +638,11 @@ export async function readIssueFromTracker(issueId: string): Promise<TrackerIssu
 /** PAN-4383: the issue workspace's journal holds an open `pan ask` decision. */
 function operatorDecisionOpenFor(issueId: string, projectPath: string): boolean {
   return readOpenOperatorDecision(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)) !== null;
+}
+
+/** PAN-5762: the issue workspace's journal holds a deferred verification that needs the operator. */
+function verificationDeferralNeedsYouFor(issueId: string, projectPath: string): boolean {
+  return verificationDeferralNeedsYou(readPipelineJournal(join(projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`)));
 }
 
 /**
@@ -747,10 +693,11 @@ export async function loadIssueStateFacts(
     apiError,
     now,
     ...(branch ? { branch } : {}),
-    ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}) } } : {}),
+    ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
     ...(pr && !pr.merged ? { prApprovedAtHead: (deps.approvalAtHead ?? cachedApprovalAtHead)(issueId, pr.headSha) === true } : {}),
     ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
     ...(project ? { operatorDecisionOpen: operatorDecisionOpenFor(issueId, project.projectPath) } : {}),
+    ...(project && verificationDeferralNeedsYouFor(issueId, project.projectPath) ? { verificationDeferralNeedsYou: true } : {}),
     ...(workStart ? { workStart } : {}),
     ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
     ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),
@@ -766,14 +713,7 @@ export async function getDerivedIssueState(
   return deriveIssueState(await loadIssueStateFacts(issueId, deps));
 }
 
-// ─── the ready set (FR-9) ────────────────────────────────────────────────────
-
-/** One issue whose PR is ready to merge: approved, green, and mergeable. */
-export interface ReadyIssue {
-  readonly issueId: string;
-  readonly title: string;
-  readonly pr?: number;
-}
+// ─── issue branches ──────────────────────────────────────────────────────────
 
 /** `feature/pan-3917` → `PAN-3917`. Anything else has no issue. */
 export function issueIdFromBranch(branch: string | undefined): string | null {
@@ -781,52 +721,12 @@ export function issueIdFromBranch(branch: string | undefined): string | null {
   return match?.[1] ? match[1].toUpperCase() : null;
 }
 
-/**
- * The project's ready set, from the same cached repo listing the batch door
- * uses. Readiness is approvals plus green checks plus forge mergeability, and
- * nothing else (FR-9, D3).
- */
-export async function listReadyIssuesForProject(
-  projectPath: string,
-  deps: { readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[]> } = {},
-): Promise<ReadyIssue[]> {
-  const rows = await (deps.listPullRequests ?? (async (p) => (await readOpenRepoPullRequests(p)) ?? []))(projectPath);
-  const ready: ReadyIssue[] = [];
-  for (const row of rows) {
-    if (row.isDraft) continue;
-    const issueId = issueIdFromBranch(row.headRefName);
-    if (!issueId) continue;
-    const pr = prFromGhRow(row);
-    if (!pr || pr.merged) continue;
-    // #4066 review: this is the UAT train's candidate set, which is mostly
-    // issues held for UAT. The auto-merge scheduler never runs the gate for a
-    // held issue, so the gate's cached answer would empty the train; it keeps
-    // the forge's own decision. It merges nothing: every merge asks the gate.
-    if (pr.reviewState !== 'approved' || pr.checks !== 'green' || pr.mergeable !== true) continue;
-    ready.push({ issueId, title: row.title ?? issueId, pr: pr.number });
-  }
-  return ready;
-}
+// The ready set (`listReadyIssuesForProject`) lives in `ready-set.ts`
+// (PAN-4753 WI-4); the server adapter re-exports it.
 
-/**
- * PAN-4597: the project's open, non-draft PRs (GitHub) or MRs (GitLab) by
- * issue, from the same cached listings the board derives from, so the
- * approval refresher sees exactly the heads the board looks up.
- */
-export async function listOpenPullRequestsForProject(
-  projectPath: string,
-): Promise<Array<{ readonly issueId: string; readonly pr: LoadedPr }>> {
-  const gitlab = forgeForProject(projectPath) === 'gitlab';
-  const rows = gitlab
-    ? (await listRepoMergeRequests(projectPath)).map((row) => ({ branch: row.source_branch, draft: row.draft === true, pr: mrFromGlabRow(row) }))
-    : ((await readOpenRepoPullRequests(projectPath)) ?? []).map((row) => ({ branch: row.headRefName, draft: row.isDraft === true, pr: prFromGhRow(row) }));
-  const open: Array<{ issueId: string; pr: LoadedPr }> = [];
-  for (const row of rows) {
-    const issueId = issueIdFromBranch(row.branch);
-    if (issueId && !row.draft && row.pr && !row.pr.merged) open.push({ issueId, pr: row.pr });
-  }
-  return open;
-}
+// `listOpenPullRequestsForProject` (PAN-4597) moved to `project-pr-listing.ts`
+// (PAN-5789 WI-2): a polyrepo project's root is a wrapper directory, not a
+// git repo, so the read now goes to each writable member repo instead.
 
 // ─── the batch door ──────────────────────────────────────────────────────────
 
@@ -849,6 +749,10 @@ export async function loadIssueStatesForProject(
     readonly issues?: Readonly<Record<string, TrackerIssueFacts | null>>;
     /** The repo's PR listing; `listRepoPullRequests` when omitted. */
     readonly listPullRequests?: (projectPath: string) => Promise<readonly GhPrRow[]>;
+    /** PAN-5310: ids (upper-case) whose merged PR is read one at a time when the listing has none — backfilled issues. */
+    readonly perIssuePrIds?: ReadonlySet<string>;
+    /** The per-issue merged-PR read; `readMergedPrForIssue` when omitted. */
+    readonly readMergedPr?: (issueId: string, projectPath: string) => Promise<LoadedPr | null>;
   } = {},
 ): Promise<Map<string, DerivedIssueState>> {
   const now = (deps.now ?? Date.now)();
@@ -856,10 +760,18 @@ export async function loadIssueStatesForProject(
   const rows = gitlab ? [] : await (deps.listPullRequests ?? listRepoPullRequests)(projectPath);
   const prByIssue = new Map<string, LoadedPr>();
   if (!gitlab) {
+    // PAN-5279: the same choice the single-issue loader makes for a branch
+    // that carries several PRs (an epic's slices).
+    const rowsByBranch = new Map<string, { issueId: string; rows: GhPrRow[] }>();
     for (const row of rows) {
       const issueId = issueIdFromBranch(row.headRefName);
-      const pr = issueId ? prFromGhRow(row) : null;
-      if (issueId && pr) prByIssue.set(issueId, pr);
+      if (!issueId || !row.headRefName) continue;
+      const group = rowsByBranch.get(row.headRefName);
+      if (group) group.rows.push(row); else rowsByBranch.set(row.headRefName, { issueId, rows: [row] });
+    }
+    for (const [branch, group] of rowsByBranch) {
+      const pr = choosePrForBranch(group.rows, branch);
+      if (pr) prByIssue.set(group.issueId, pr);
     }
   }
 
@@ -872,20 +784,26 @@ export async function loadIssueStatesForProject(
   const listWorktrees = (): Promise<string> => (worktreesPromise ??= gitWorktreeList(projectPath));
   const out = new Map<string, DerivedIssueState>();
 
-  // PAN-3969: the default branch read is one batched `for-each-ref` pair for
-  // the whole project, kicked off on the first branch-less issue (a batch
-  // where every issue has a PR never touches git). The `deps.readBranch` seam
-  // keeps its per-issue behavior for the tests that inject it.
+  // PAN-3969: the default branch read is one batched `for-each-ref` listing
+  // for the whole project, kicked off on the first branch-less issue (a batch
+  // where every issue has a PR never touches git). PAN-6151: the listing is
+  // cached for 5 s per project (`feature-branch-cache.ts`). The
+  // `deps.readBranch` seam keeps its per-issue behavior for the tests that
+  // inject it.
   let branchMapPromise: Promise<Map<string, DerivedBranchState>> | null = null;
   const readBranchBatched = (_projectPath: string, branch: string): Promise<DerivedBranchState | null> => {
-    branchMapPromise ??= readFeatureBranchesWithGit(projectPath);
+    branchMapPromise ??= readFeatureBranchesCached(projectPath);
     return branchMapPromise.then((branches) => branches.get(branch) ?? null);
   };
 
   for (const raw of issueIds) {
     const issueId = raw.toUpperCase();
     const pr = prByIssue.get(issueId)
-      ?? (gitlab ? await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, featureBranchFor(issueId)) : null);
+      ?? (gitlab
+        ? await (deps.readPr ?? forgeReader(projectPath))(issueId, projectPath, featureBranchFor(issueId))
+        : deps.perIssuePrIds?.has(issueId)
+          ? await (deps.readMergedPr ?? readMergedPrForIssue)(issueId, projectPath)
+          : null);
     const branch = pr
       ? null
       : await (deps.readBranch ?? readBranchBatched)(projectPath, featureBranchFor(issueId));
@@ -907,10 +825,11 @@ export async function loadIssueStatesForProject(
       apiError: false,
       now,
       ...(branch ? { branch } : {}),
-      ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}) } } : {}),
+      ...(pr ? { pr: { url: pr.url, number: pr.number, reviewState: pr.reviewState, checks: pr.checks, mergeable: pr.mergeable, ...(pr.merged ? { merged: true } : {}), ...(pr.isDraft ? { isDraft: true } : {}) } } : {}),
       ...(pr && !pr.merged ? { prApprovedAtHead: approvalAtHead(issueId, pr.headSha) === true } : {}),
       ...(deps.stuckAfterMs !== undefined ? { stuckAfterMs: deps.stuckAfterMs } : {}),
       operatorDecisionOpen: operatorDecisionOpenFor(issueId, projectPath),
+      ...(verificationDeferralNeedsYouFor(issueId, projectPath) ? { verificationDeferralNeedsYou: true } : {}),
       ...(workStart ? { workStart } : {}),
       ...(prOutsidePipeline ? { prOutsidePipeline } : {}),
       ...((await (deps.isDeftPipeline ?? isDeftPipelineIssue)(issueId)) ? { deftPipeline: true } : {}),

@@ -9,6 +9,7 @@ import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
 import { ConversationPanel } from '../ConversationPanel';
 import { DialogProvider } from '../../DialogProvider';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
+import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
 
 const streamTransportMock = vi.hoisted(() => ({
   listeners: new Map<string, (event: unknown) => void>(),
@@ -60,7 +61,9 @@ vi.mock('../../DiffWorkerPoolProvider', () => ({
   DiffWorkerPoolProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock('../../DiffPanel', () => ({
-  DiffPanel: () => <div data-testid="diff-panel" />,
+  DiffPanel: (props: { explorerRootId?: string | null }) => (
+    <div data-testid="diff-panel" data-root={props.explorerRootId ?? ''} />
+  ),
 }));
 // PAN-1523 moved the context-usage meter into the composer footer. Capture the
 // usage snapshot ConversationPanel computes and passes down so we can assert it
@@ -112,6 +115,13 @@ vi.mock('../../CommandDeck/styles/command-deck.module.css', () => ({
   },
 }));
 
+// PAN-5291: the header keeps the favorite-editor shortcut once the picker leaves the status line.
+const keybindingsMock = vi.hoisted(() => ({ useEditorOpenFavoriteShortcut: vi.fn() }));
+vi.mock('../../../lib/keybindings', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/keybindings')>()),
+  useEditorOpenFavoriteShortcut: keybindingsMock.useEditorOpenFavoriteShortcut,
+}));
+
 // Import the mock so we can assert on it
 import { updateConversationTitle } from '../../CommandDeck/ConversationList';
 import { toast } from 'sonner';
@@ -136,13 +146,21 @@ const mockConversation: React.ComponentProps<typeof ConversationPanel>['conversa
 let queryClients: QueryClient[] = [];
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
+function emptyChanges(name: string) {
+  return {
+    conversation: name, repoRoot: '/home/user', rootId: null, branch: 'main', scope: 'conversation',
+    uncommitted: [], commits: [],
+    totals: { files: 0, additions: 0, deletions: 0, commitsPushed: 0, commitsLocal: 0, uncommittedFiles: 0 },
+  };
+}
+
 function defaultConversationResponse(method: string, url: string): Response | undefined {
   if (method === 'POST' && url === 'http://localhost:3000/api/dashboard/session') {
     return Response.json({ csrfToken: 'test-csrf-token' });
   }
-  if (method === 'GET' && /^\/api\/conversations\/(test-conv|next-conv|agent-test-stream-[ab])\/diffs$/.test(url)) {
-    return Response.json({ summaries: [] });
-  }
+  // PAN-5295: the panel's one changes query (no /diffs request any more).
+  const changes = /^\/api\/conversations\/(test-conv|next-conv|agent-test-stream-[ab])\/changes\?scope=conversation$/.exec(url);
+  if (method === 'GET' && changes) return Response.json(emptyChanges(changes[1]!));
   if (method === 'GET' && /^\/api\/agents\/agent-test-stream-[ab]\/conversation\?window=initial$/.test(url)) {
     return Response.json({ messages: [], workLog: [], streaming: false });
   }
@@ -164,6 +182,8 @@ function defaultConversationResponse(method: string, url: string): Response | un
   if (method === 'GET' && /^\/api\/conversations\/[^/]+\/scheduled-messages$/.test(url)) {
     return Response.json({ supported: true, limit: null, messages: [] });
   }
+  // PAN-5541 — PendingAgentRequestCards polls the shared agent-requests feed.
+  if (method === 'GET' && url === '/api/agent-requests') return Response.json({ requests: [] });
   return undefined;
 }
 
@@ -199,17 +219,21 @@ function renderPanel(
   conversation = mockConversation,
   props: Partial<React.ComponentProps<typeof ConversationPanel>> = {},
   messagesData?: Parameters<typeof makeClient>[0],
+  deck?: StageDeckContextValue,
 ) {
   const client = makeClient(messagesData);
+  const panel = (
+    <ConversationPanel
+      conversation={conversation}
+      viewMode="conversation"
+      onArchived={() => {}}
+      {...props}
+    />
+  );
   const view = render(
     <DialogProvider>
       <QueryClientProvider client={client}>
-        <ConversationPanel
-          conversation={conversation}
-          viewMode="conversation"
-          onArchived={() => {}}
-          {...props}
-        />
+        {deck ? <StageDeckProvider value={deck}>{panel}</StageDeckProvider> : panel}
       </QueryClientProvider>
     </DialogProvider>,
   );
@@ -243,6 +267,86 @@ describe('ConversationPanel rename flow', () => {
   it('renders the conversation title in the header', () => {
     renderPanel();
     expect(screen.getByText('My Panel Title')).toBeInTheDocument();
+  });
+
+  it('renders no Changes or Files button outside a Stage and asks only for the conversation changes (PAN-5291, PAN-5295)', async () => {
+    renderPanel();
+    expect(screen.getByText('My Panel Title')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Files' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Changes/ })).not.toBeInTheDocument();
+    // D2-3: the turn cards still need the changes outside a Stage, so the panel
+    // makes exactly one /changes?scope=conversation request and resolves no root.
+    await waitFor(() => {
+      const urls = fetchControl.fetchMock.mock.calls.map(([input]) => String(input));
+      expect(urls.filter((url) => url.includes('/changes') || url === '/api/registered-projects' || url === '/api/workspace-registry'))
+        .toEqual(['/api/conversations/test-conv/changes?scope=conversation']);
+    });
+  });
+
+  it('shows one turn card under the turn\'s last assistant message inside a Stage, with no Changed files text and no /diffs request (PAN-5295)', async () => {
+    vi.stubGlobal('navigator', { platform: 'Linux x86_64', clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (method === 'GET' && url === '/api/conversations/test-conv/changes?scope=conversation') {
+        return Response.json({
+          ...emptyChanges('test-conv'),
+          uncommitted: [{ path: 'docs/shared.md', status: 'M', additions: 6, deletions: 0, attribution: 'lines', turnIds: ['a-1'] }],
+          commits: [{
+            sha: 'abc1234', shortSha: 'abc1234', subject: 'feat: app', authoredAt: '2024-01-01T00:02:00Z', pushed: true,
+            attribution: 'trailer', turnId: 'a-2', files: [{ path: 'src/app.ts', status: 'A', additions: 3, deletions: 0 }],
+          }],
+          totals: { files: 2, additions: 9, deletions: 0, commitsPushed: 1, commitsLocal: 0, uncommittedFiles: 1 },
+        });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    const messages = [
+      { id: 'u-1', role: 'user', text: 'do it', createdAt: '2024-01-01T00:00:00Z' },
+      { id: 'a-1', role: 'assistant', text: 'editing', createdAt: '2024-01-01T00:01:00Z' },
+      { id: 'a-2', role: 'assistant', text: 'done', createdAt: '2024-01-01T00:03:00Z' },
+    ];
+    renderPanel(mockConversation, {}, { messages, workLog: [] } as unknown as Parameters<typeof makeClient>[0], {
+      deckKey: 'p', openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn(), openDock: vi.fn(), openBeside: vi.fn(() => 'pane'),
+    });
+
+    await waitFor(() => {
+      const cards = timelineMock.props.mock.lastCall?.[0]?.turnChangesByAssistantMessageId as ReadonlyMap<string, { files: number }> | undefined;
+      expect(cards ? [...cards.keys()] : []).toEqual(['a-2']);
+      expect(cards?.get('a-2')?.files).toBe(2);
+    });
+    expect(screen.queryByText(/Changed files/)).not.toBeInTheDocument();
+    const urls = fetchControl.fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls.filter((url) => url.endsWith('/diffs'))).toEqual([]);
+  });
+
+  it('shows Changes and Files inside a Stage and opens the dock from them (PAN-5291)', async () => {
+    vi.stubGlobal('navigator', {
+      platform: 'Linux x86_64',
+      clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (method === 'GET' && url === '/api/conversations/test-conv/changes?scope=conversation') {
+        return Response.json({
+          conversation: 'test-conv', repoRoot: '/home/user', rootId: null, branch: 'main', scope: 'conversation',
+          uncommitted: [], commits: [],
+          totals: { files: 2, additions: 86, deletions: 1, commitsPushed: 0, commitsLocal: 0, uncommittedFiles: 0 },
+        });
+      }
+      return defaultConversationResponse(method, url);
+    });
+    const openDock = vi.fn();
+    renderPanel(mockConversation, {}, undefined, {
+      deckKey: 'p', openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn(), openDock,
+    });
+    const changes = await screen.findByRole('button', { name: 'Changes, 86 lines added, 1 removed' });
+    expect(changes).toHaveTextContent('+86');
+    fireEvent.click(changes);
+    expect(openDock).toHaveBeenLastCalledWith({ tab: 'changes', changesScope: 'conversation' });
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+    expect(openDock).toHaveBeenLastCalledWith({ tab: 'files' });
   });
 
   it('shows the effective pull request badge beside the branch in the header (PAN-3822)', () => {
@@ -280,23 +384,73 @@ describe('ConversationPanel rename flow', () => {
     });
 
     renderPanel();
-    const toggle = screen.getByRole('button', { name: 'Show about this conversation' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    const item = screen.getByRole('menuitemcheckbox', { name: 'About this conversation' });
+    expect(item).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(toggle);
+    fireEvent.click(item);
 
-    expect(screen.getByRole('button', { name: 'Hide about this conversation' })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByText('This conversation is about tightening dashboard behavior.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'About this conversation' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('shows Hide tool calls as a visible pressed-state toggle', () => {
+    // An ended conversation with history renders the (mocked) timeline, which receives hideToolCalls.
+    renderPanel(
+      { ...mockConversation, endedAt: '2024-01-01T01:00:01Z' },
+      {},
+      { messages: [{ id: 'u1', role: 'user', text: 'hello', createdAt: '2024-01-01T00:00:00Z' }], workLog: [], streaming: false },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    const item = screen.getByRole('menuitemcheckbox', { name: /Show tool calls/ });
+    expect(item).toHaveAttribute('aria-checked', 'true');
+    expect(item).toHaveTextContent(/on$/);
+
+    expect(timelineMock.props).toHaveBeenLastCalledWith(expect.objectContaining({ hideToolCalls: false }));
+    fireEvent.click(item);
+    expect(timelineMock.props).toHaveBeenLastCalledWith(expect.objectContaining({ hideToolCalls: true }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: /Show tool calls/ })).toHaveAttribute('aria-checked', 'false');
+    expect(screen.getByRole('menuitemcheckbox', { name: /Show tool calls/ })).toHaveTextContent(/off$/);
+  });
+
+  it('registers the favorite-editor shortcut for the conversation cwd with the menu closed (PAN-5291)', () => {
     renderPanel();
-    const toggle = screen.getByRole('button', { name: 'Hide tool calls' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('menu', { name: 'Conversation actions' })).toBeNull();
+    expect(keybindingsMock.useEditorOpenFavoriteShortcut).toHaveBeenLastCalledWith(mockConversation.cwd);
+  });
 
-    fireEvent.click(toggle);
+  it('lists ⋯ → Subagents only when the conversation has subagents, and toggles the rail from it (PAN-5291)', () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.queryByRole('menuitem', { name: /^Subagents/ })).toBeNull();
+    cleanup();
 
-    expect(screen.getByRole('button', { name: 'Show tool calls' })).toHaveAttribute('aria-pressed', 'true');
+    const subagent = (agentId: string) => ({ agentId, agentType: 'Explore', description: `Task ${agentId}`, toolUseId: `toolu_${agentId}`, spawnDepth: 1, status: 'done' });
+    renderPanel(mockConversation, {}, {
+      messages: [{ id: 'm-1', role: 'user', text: 'hello', createdAt: '2026-08-04T14:00:00Z' }],
+      workLog: [],
+      streaming: false,
+      subagents: [subagent('a1'), subagent('b2')],
+    } as Parameters<typeof makeClient>[0]);
+    // PAN-5295 D2-15: with nothing stored the rail starts as the collapsed strip.
+    expect(screen.getByRole('button', { name: 'Show agents rail' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Conversation agents' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    const item = screen.getByRole('menuitem', { name: /^Subagents/ });
+    expect(item).toHaveTextContent(/Subagents\s*2/);
+    fireEvent.click(item);
+    expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toBeInTheDocument();
+  });
+
+  it('keeps About, Tools and Bookmarks out of row 1 (PAN-5291)', () => {
+    renderPanel();
+    for (const name of ['Show about this conversation', 'Hide tool calls', 'Show tool calls', 'Show bookmarks']) {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
+    expect(screen.getByRole('button', { name: 'More conversation actions' })).toHaveAttribute('aria-haspopup', 'menu');
   });
 
   it('shows a pi Stop button during a running turn and posts abort', async () => {
@@ -351,8 +505,11 @@ describe('ConversationPanel rename flow', () => {
     });
 
     const { rerender, client } = renderPanel();
-    fireEvent.click(screen.getByRole('button', { name: 'Show about this conversation' }));
-    expect(screen.getByRole('button', { name: 'Hide about this conversation' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'About this conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'About this conversation' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
 
     const nextConversation = {
       ...mockConversation,
@@ -373,34 +530,44 @@ describe('ConversationPanel rename flow', () => {
       </DialogProvider>,
     );
 
-    expect(screen.getByRole('button', { name: 'Show about this conversation' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'About this conversation' })).toHaveAttribute('aria-checked', 'false');
   });
 
-  it('does not mount the terminal when a diff deep-link opens a live terminal-mode conversation', () => {
+  it('ignores a stale ?diff=1 deep link: no inline diff panel mounts and terminal mode follows viewMode (PAN-5295)', () => {
     window.history.replaceState(null, '', '/conv/1?diff=1&diffTurnId=turn-1&diffFilePath=src%2Ffile.ts');
     const activeConversation = {
       ...mockConversation,
       sessionAlive: true,
       endedAt: null,
     };
-    const client = makeClient();
-    client.setQueryData(['conversation-diffs', 'test-conv'], {
-      summaries: [{ turnId: 'turn-1', completedAt: '2024-01-01T00:00:00Z', status: 'completed', files: [] }],
-    });
-    render(
-      <DialogProvider>
-        <QueryClientProvider client={client}>
-          <ConversationPanel
-            conversation={activeConversation}
-            viewMode="terminal"
-            onArchived={() => {}}
-          />
-        </QueryClientProvider>
-      </DialogProvider>,
-    );
+    renderPanel(activeConversation, { viewMode: 'terminal' });
 
-    expect(screen.getByTestId('diff-panel')).toBeInTheDocument();
-    expect(screen.queryByTestId('xterminal')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('diff-panel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('xterminal')).toBeInTheDocument();
+  });
+
+  it('⋯ → Full diff in a new window passes the conversation\'s explorer root inside a Stage (PAN-5338, PAN-5295)', async () => {
+    vi.stubGlobal('navigator', { platform: 'Linux x86_64', clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } });
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/registered-projects') return Response.json([]);
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      return defaultConversationResponse(method, url);
+    });
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const issueConversation = { ...mockConversation, issueId: 'PAN-1' };
+    renderPanel(issueConversation, {}, undefined, {
+      deckKey: 'p', openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn(), openDock: vi.fn(), openBeside: vi.fn(() => 'pane'),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Full diff in a new window' }));
+
+    const params = new URLSearchParams(String(openSpy.mock.calls[0]?.[0]).split('?')[1]);
+    expect(params.get('root')).toBe('issue:PAN-1');
+    expect(params.get('prefix')).toBe('/api/conversations/test-conv/diffs');
+    openSpy.mockRestore();
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.map(([input]) => String(input))).toContain('/api/conversations/test-conv/changes?scope=conversation'));
   });
 
   it('passes conversation context usage to the composer footer', () => {
@@ -595,18 +762,19 @@ describe('ConversationPanel rename flow', () => {
     expect(onViewModeChange).toHaveBeenCalledWith('conversation');
   });
 
-  // Detach affordance — a header button next to Copy link that opens the
-  // conversation in a new browser window. Same target as the ⋮ pop-out item
-  // and the drag-off-to-detach in the PaneBar. All three detach entry points
-  // land on /popout/conversation/<id>, a bare conversation view (no sidebar
-  // or awareness rail) so the detached window focuses on the one chat.
-  it('exposes a Detach button that opens /popout/conversation/<id> in a new window', () => {
+  // Open in new window (formerly the header's Detach button, PAN-5291) —
+  // ⋯ → Open in new window opens the conversation in a new browser window.
+  // Same target as the drag-off-to-detach in the PaneBar: both land on
+  // /popout/conversation/<id>, a bare conversation view (no sidebar or
+  // awareness rail) so the detached window focuses on the one chat.
+  it('exposes Open in new window, which opens /popout/conversation/<id> in a new window', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     renderPanel();
 
-    const detach = screen.getByRole('button', { name: 'Detach conversation' });
-    expect(detach).toBeInTheDocument();
-    fireEvent.click(detach);
+    expect(screen.queryByRole('button', { name: 'Detach conversation' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Copy link to conversation' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
 
     expect(openSpy).toHaveBeenCalledWith('/popout/conversation/1', '_blank', expect.stringContaining('popup=yes'));
     openSpy.mockRestore();
@@ -616,7 +784,8 @@ describe('ConversationPanel rename flow', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     renderPanel({ ...mockConversation, sessionAlive: true }, { viewMode: 'terminal' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Detach conversation' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
 
     expect(openSpy).toHaveBeenCalledWith(
       '/popout/conversation/1?view=terminal',
@@ -626,9 +795,84 @@ describe('ConversationPanel rename flow', () => {
     openSpy.mockRestore();
   });
 
-  it('hides the Detach button when the panel is embedded', () => {
+  it('⋯ → Full diff in a new window opens /popout/diff with the conversation\'s prefix (PAN-5295)', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    renderPanel();
+
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Full diff in a new window' }));
+
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    const [url, target, features] = openSpy.mock.calls[0];
+    expect(String(url)).toMatch(/^\/popout\/diff\?/);
+    const params = new URLSearchParams(String(url).split('?')[1]);
+    expect(params.get('diff')).toBe('1');
+    expect(params.get('prefix')).toBe('/api/conversations/test-conv/diffs');
+    expect(target).toBe('_blank');
+    expect(features).toBe('width=1000,height=800');
+    openSpy.mockRestore();
+  });
+
+  it('hides Full diff in a new window for a linked conversation (PAN-5295)', () => {
+    renderPanel({ ...mockConversation, origin: 'linked' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Open in new window' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Full diff in a new window' })).toBeNull();
+  });
+
+  it('hides the ⋯ menu when the panel is embedded', () => {
     renderPanel(mockConversation, { embedded: true });
+    expect(screen.queryByRole('button', { name: 'More conversation actions' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Detach conversation' })).toBeNull();
+  });
+
+  it('copies the conversation id and the link from the ⋯ menu (PAN-5291)', async () => {
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Copy conversation id/ }));
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('test-conv');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied conversation id'));
+
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy link' }));
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith(`${window.location.origin}/conv/1`);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied link'));
+  });
+
+  it('offers Copy session id only when the session file id differs from the name (PAN-5291)', async () => {
+    renderPanel({ ...mockConversation, sessionFile: '/x/abc12345-0000.jsonl' });
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    const item = screen.getByRole('menuitem', { name: /^Copy session id/ });
+    expect(item).toHaveTextContent('abc12345');
+    fireEvent.click(item);
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('abc12345-0000');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copied session id'));
+    // The status line no longer shows the session id.
+    expect(screen.queryByText('abc12345-0000')).toBeNull();
+  });
+
+  it('has no Copy session id item and no session id text without a session file (PAN-5291)', () => {
+    renderPanel();
+    // The status line used to fall back to the conversation name here.
+    expect(screen.queryByText('test-conv')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.queryByRole('menuitem', { name: /^Copy session id/ })).toBeNull();
+  });
+
+  it('offers Copy session id from claudeSessionId when the row has no session file (PAN-5334)', async () => {
+    renderPanel({ ...mockConversation, claudeSessionId: 'abc12345-0000-0000-0000-000000000000' });
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    const item = screen.getByRole('menuitem', { name: /^Copy session id/ });
+    expect(item).toHaveTextContent('abc12345');
+    fireEvent.click(item);
+    expect(navigator.clipboard.writeText).toHaveBeenLastCalledWith('abc12345-0000-0000-0000-000000000000');
+  });
+
+  it('hides Copy session id when claudeSessionId equals the name (PAN-5334)', () => {
+    renderPanel({ ...mockConversation, claudeSessionId: 'test-conv' });
+    fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
+    expect(screen.queryByRole('menuitem', { name: /^Copy session id/ })).toBeNull();
   });
 });
 
@@ -781,6 +1025,30 @@ describe('ConversationPanel citation gate (PAN-4681)', () => {
     await screen.findByTestId('composer-footer');
     expect(screen.queryByRole('button', { name: 'Resume Session' })).toBeNull();
     expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ citationsEnabled: true });
+  });
+
+  it('PAN-5852: enables Edit from here for a live conversation whose harness can rewind', async () => {
+    const active = { ...mockConversation, sessionAlive: true, status: 'active' as const, endedAt: null };
+    renderPanel(active, {}, gateMessagesData);
+
+    await screen.findByTestId('composer-footer');
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: true, forkFromHereEnabled: true });
+  });
+
+  it('PAN-5852: disables Edit from here when the harness rewind tier is none', async () => {
+    const muse = { ...mockConversation, harness: 'muse' as const, sessionAlive: true, status: 'active' as const, endedAt: null };
+    renderPanel(muse, {}, gateMessagesData);
+
+    await screen.findByTestId('composer-footer');
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false, forkFromHereEnabled: false });
+  });
+
+  it('PAN-5852: disables Edit from here for an ended conversation', async () => {
+    const dead = { ...mockConversation, status: 'ended' as const, sessionAlive: false, endedAt: '2024-01-01T01:00:01Z' };
+    renderPanel(dead, {}, gateMessagesData);
+
+    await screen.findByRole('button', { name: 'Resume Session' });
+    expect(timelineMock.props.mock.calls.at(-1)?.[0]).toMatchObject({ editFromHereEnabled: false });
   });
 });
 
@@ -1091,7 +1359,7 @@ describe('ConversationPanel subagent message target (PAN-3982)', () => {
   });
 });
 
-describe('ConversationPanel /diffs polling (PAN-4312)', () => {
+describe('ConversationPanel /changes polling (PAN-4312, PAN-5295)', () => {
   beforeEach(() => {
     queryClients = [];
     fetchControl = installStrictFetchMock(({ method, url }) => defaultConversationResponse(method, url));
@@ -1110,28 +1378,29 @@ describe('ConversationPanel /diffs polling (PAN-4312)', () => {
     localStorage.clear();
   });
 
-  function diffsCallCount(): number {
+  function changesCallCount(): number {
     return fetchControl.fetchMock.mock.calls.filter(([input]) => {
       const url = input instanceof Request ? input.url : String(input);
-      return /\/api\/conversations\/test-conv\/diffs$/.test(url);
+      return url === '/api/conversations/test-conv/changes?scope=conversation';
     }).length;
   }
 
-  it('polls /diffs exactly once for an ended conversation over 15s', async () => {
-    renderPanel({ ...mockConversation, sessionAlive: false });
+  it('asks for /changes exactly once over 15s for an idle conversation, and never for /diffs', async () => {
+    renderPanel({ ...mockConversation, sessionAlive: false, isWorking: false });
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(diffsCallCount()).toBe(1);
+    expect(changesCallCount()).toBe(1);
 
     await act(() => vi.advanceTimersByTimeAsync(15_000));
-    expect(diffsCallCount()).toBe(1);
+    expect(changesCallCount()).toBe(1);
+    expect(fetchControl.fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/diffs'))).toEqual([]);
   });
 
-  it('keeps polling /diffs for a live conversation', async () => {
-    renderPanel({ ...mockConversation, sessionAlive: true });
+  it('keeps polling /changes every 5 s while the conversation is working (NFR-1)', async () => {
+    renderPanel({ ...mockConversation, sessionAlive: true, isWorking: true });
     await act(() => vi.advanceTimersByTimeAsync(0));
 
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(diffsCallCount()).toBeGreaterThan(1);
+    expect(changesCallCount()).toBeGreaterThan(1);
   });
 });
 
@@ -1406,7 +1675,7 @@ describe('ConversationPanel archive (PAN-4584)', () => {
     renderPanel({ ...mockConversation, sessionAlive: true });
 
     fireEvent.click(screen.getByRole('button', { name: 'More conversation actions' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop the agent' }));
 
     expect(await screen.findByRole('status', { name: 'Stopping conversation' })).toHaveTextContent('Stopping…');
 

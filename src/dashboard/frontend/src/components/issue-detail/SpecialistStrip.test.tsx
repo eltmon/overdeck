@@ -18,14 +18,24 @@ const reviewer = (role: string, overrides: Partial<SessionNode> = {}): SessionNo
   ...overrides,
 } as SessionNode);
 
+/** The review agent's own session (`type: 'review'`), live by default. */
+const reviewParent = (presence: SessionNode['presence'] = 'active'): SessionNode => ({
+  type: 'review',
+  sessionId: 'agent-pan-1-review',
+  model: 'sonnet-5',
+  status: presence === 'ended' ? 'stopped' : 'running',
+  presence,
+  startedAt: '2026-07-19T00:00:00Z',
+} as SessionNode);
+
 describe('deriveSpecialistChips', () => {
-  it('emits the four canonical roles in order, session verdicts winning', () => {
+  it('emits the four canonical roles in order while the review runs, session verdicts winning', () => {
     const chips = deriveSpecialistChips(
       [
+        reviewParent(),
         reviewer('correctness', { presence: 'active' }),
         reviewer('security', { presence: 'ended', status: 'stopped', roundMetadata: { roundCount: 1, latestRound: 1, latestReviewResult: 'APPROVED', history: [] } }),
       ],
-      null,
     );
     expect(chips.map((c) => c.id)).toEqual([...REVIEW_SPECIALIST_ROLES]);
     const [security, correctness, performance, requirements] = chips;
@@ -41,19 +51,24 @@ describe('deriveSpecialistChips', () => {
   it('marks failed reviewer sessions', () => {
     const chips = deriveSpecialistChips([
       reviewer('security', { status: 'error', presence: 'ended', roundMetadata: { roundCount: 1, latestRound: 1, latestStatus: 'failed', latestReviewResult: 'CHANGES_REQUESTED', history: [] } }),
-    ], null);
+    ]);
     expect(chips[0].status).toBe('failed');
     expect(chips[0].verdict).toBe('CHANGES_REQUESTED');
   });
 
-  it("a completed convoy with no per-role node falls back to the PR's own review state", () => {
-    const pr = { url: 'https://example.test/pr/1', number: 1, checks: 'green' as const, mergeable: true };
-    const passed = deriveSpecialistChips([], { issueId: 'PAN-1', state: 'ready', pr: { ...pr, reviewState: 'approved' } });
-    expect(passed.every((c) => c.status === 'done' && c.verdict === 'APPROVED')).toBe(true);
-    const blocked = deriveSpecialistChips([], { issueId: 'PAN-1', state: 'changes-requested', pr: { ...pr, reviewState: 'changes-requested' } });
-    expect(blocked.every((c) => c.status === 'failed' && c.verdict === 'CHANGES_REQUESTED')).toBe(true);
-    const reviewing = deriveSpecialistChips([], { issueId: 'PAN-1', state: 'in-review', pr: { ...pr, reviewState: 'review-requested' } });
-    expect(reviewing.every((c) => c.status === 'queued')).toBe(true);
+  it('a quick-mode review (no per-role reviewer session) yields no chips, never phantom queued lanes', () => {
+    expect(deriveSpecialistChips([])).toEqual([]);
+    // MIN-1176: the lone quick-mode review agent is running (warm) after it approved.
+    expect(deriveSpecialistChips([reviewParent()])).toEqual([]);
+  });
+
+  it('once the review agent has ended, a lane that never started gets no queued chip', () => {
+    const chips = deriveSpecialistChips([
+      reviewParent('ended'),
+      reviewer('security', { presence: 'ended', status: 'stopped' }),
+    ]);
+    expect(chips.map((chip) => chip.id)).toEqual(['security']);
+    expect(chips.some((chip) => chip.status === 'queued')).toBe(false);
   });
 });
 

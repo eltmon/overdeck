@@ -163,12 +163,19 @@ describe.each(deployments)('JiraTracker on $deployment', ({ deployment, site, ve
       {
         method: 'GET',
         path: new RegExp(`/rest/api/${version}/issue/PROJ-7/comment$`),
-        handler: () => json({ comments: [{ id: 'c1', body: commentBody, author: { displayName: 'Ada' }, created: '2026-11-03', updated: '2026-11-03' }] }),
+        handler: () => json({ comments: [
+          { id: 'c1', body: commentBody, author: { displayName: 'Ada', name: 'ada', accountType: 'atlassian' }, created: '2026-11-03', updated: '2026-11-03' },
+          { id: 'c2', body: commentBody, author: { displayName: 'Widget' }, created: '2026-11-04', updated: '2026-11-04' },
+        ] }),
       },
     ]);
 
     const comments = await Effect.runPromise(jira.getComments('PROJ-7'));
-    expect(comments).toEqual([{ id: 'c1', issueId: 'PROJ-7', body: 'Looks *good*', author: 'Ada', createdAt: '2026-11-03', updatedAt: '2026-11-03' }]);
+    // PAN-5696: a site/directory user is a MEMBER; an author with neither an account type nor a username is not.
+    expect(comments).toEqual([
+      { id: 'c1', issueId: 'PROJ-7', body: 'Looks *good*', author: 'Ada', authorAssociation: 'MEMBER', createdAt: '2026-11-03', updatedAt: '2026-11-03' },
+      { id: 'c2', issueId: 'PROJ-7', body: 'Looks *good*', author: 'Widget', authorAssociation: 'NONE', createdAt: '2026-11-04', updatedAt: '2026-11-04' },
+    ]);
     expect(requests[0].url.searchParams.get('orderBy')).toBe('created');
   });
 

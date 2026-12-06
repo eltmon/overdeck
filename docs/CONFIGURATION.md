@@ -144,7 +144,7 @@ HUME_API_KEY=your-hume-api-key
 
 **Note**: Direct-compatible providers (Kimi, GLM, MiniMax, MiMo) route through their native Anthropic-compatible endpoints. OpenAI and Gemini route through Overdeck's built-in CLIProxy sidecar.
 
-**Note**: `HUME_API_KEY` is only needed if your project uses Hume EVI integration (see [External Service Integrations](#external-service-integrations) below).
+**Note**: `HUME_API_KEY` is only needed if your project uses Hume EVI integration (see [External Service Integrations](#external-service-integrations) below). The key is looked up, in order, in the running process's environment, the project's `workspace.env.secrets_file`, and `~/.overdeck.env`. `~/.overdeck.env` is read fresh each time, so a dashboard started before the key was added still finds it.
 
 ---
 
@@ -309,7 +309,7 @@ and it is re-dispatched once. If the re-dispatched reviewer is still silent, or
 has died without a report, one more period later, the issue surfaces as
 needs-you and the reviewer is not re-dispatched again for that run. Config load
 and the Settings API reject `0`, negative, and non-integer values. See
-"Deacon-lite: eight routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
+"Deacon-lite: nine routines" in [PIPELINE-GATES.md](PIPELINE-GATES.md).
 
 ```yaml
 roles:
@@ -575,6 +575,143 @@ automatically with the dashboard — no manual installation needed.
 - **Direct APIs** (Kimi, GLM, MiniMax, MiMo): Use `ANTHROPIC_BASE_URL` + `ANTHROPIC_AUTH_TOKEN` ← Simpler, less overhead
 - **Incompatible APIs** (OpenAI, Gemini): Use CLIProxy sidecar ← Handles auth bridging and API translation
 
+#### CLIProxy configuration (v8)
+
+Overdeck pins CLIProxy `v8.0.71` and writes `~/.overdeck/cliproxy/config.yaml` in
+the v8 layout (`config-version: 8`) on every start. Overdeck owns that file and
+keeps it at mode 0600, so put your own settings in
+`~/.overdeck/cliproxy/config.extra.yaml` instead.
+
+- **Your additions:** Overdeck parses `config.extra.yaml` as YAML and deep-merges it
+  over the generated config. Your values win on conflicts, except that Overdeck's
+  own client key always stays in `access.api-keys`. Legacy v7 keys are converted
+  in memory, and your file is never edited: `host`/`port` → `server.*`,
+  `remote-management` → `management`, a list-shaped `api-keys` → `access.api-keys`,
+  `request-retry`/`max-retry-interval` → `routing.retry.*`, `debug` →
+  `observability.logs.debug`, `proxy-url` → `requests.proxy-url`, `auth-dir`,
+  `oauth-model-alias` and `oauth-excluded-models` → `oauth.auth-dir`,
+  `oauth.model-alias` and `oauth.excluded-models`. If the file is not valid YAML,
+  or is not a mapping, Overdeck logs a warning, ignores it, and starts the proxy
+  anyway.
+- **Management API:** on, localhost only (`management.allow-remote: false`). The
+  plaintext key is in `~/.overdeck/cliproxy/management-key` (mode 0600). Overdeck
+  creates the file with a random key when it is missing. CLIProxy replaces the
+  plaintext key in `config.yaml` with a bcrypt hash when it starts, so read the
+  key from `management-key`, not from `config.yaml`.
+- **Session affinity:** on, with a 1-hour TTL (`routing.session-affinity`,
+  `routing.session-affinity-ttl`), so a conversation stays on one account.
+- **Claude accounts never serve Codex aliases:** Overdeck adds every alias under
+  `oauth.model-alias.codex` to `oauth.excluded-models.claude`, so a name such as
+  `claude-opus-4-6` that you aliased to a Codex model always goes to Codex. To let
+  a Claude account serve one of those names, remove that alias from
+  `config.extra.yaml`.
+
+**Upgrading:** run `pan restart --cliproxy` once after you update Overdeck. A
+dashboard reload does not restart a running proxy, so an older proxy keeps
+running until you do. Then list the models the proxy serves:
+
+```bash
+curl -s -H "Authorization: Bearer overdeck-local-cliproxy-key" http://127.0.0.1:8317/v1/models
+```
+
+v8 hides an alias whose upstream model is not in the account's catalog. If an
+alias you rely on is missing, point it at a listed model in `config.extra.yaml`.
+
+**Rotating the management key:** set `management.secret-key` in
+`config.extra.yaml`, or delete `~/.overdeck/cliproxy/management-key` and run
+`pan restart --cliproxy` so Overdeck generates a new key. Editing `management-key`
+by hand does not take effect while `config.yaml` holds the hash of the old key.
+
+**Adding a Claude account:** run the command below, open the printed URL in a
+browser on the same machine, and finish the sign-in.
+
+```bash
+~/.overdeck/bin/cliproxy -config ~/.overdeck/cliproxy/config.yaml -claude-login -no-browser
+```
+
+#### Account pool and reset-first routing
+
+A provider can have several accounts in CLIProxy's auth dir
+(`~/.overdeck/cliproxy/auth/`), for example two ChatGPT logins. CLIProxy picks
+from the highest-priority tier of a provider's accounts. When an account's
+weekly window resets, any quota it has not used is lost, so the host dashboard
+sets each account's `priority` so that **the account whose weekly quota resets
+soonest gets the highest priority**:
+
+- Ranking covers `codex` and `claude` accounts only, per provider, and runs
+  only when a provider has 2 or more eligible accounts (enabled, usage read
+  without error, weekly window known). With one account, nothing is written.
+- Eligible accounts that are not exhausted get priorities `n × 10` down to `10`
+  in order of the soonest weekly reset. Ties go to the lower weekly used
+  percent, then to the lower `auth_index`. Exhausted accounts get `0`, so
+  CLIProxy uses them only when nothing else is available.
+- Overdeck owns `priority` on eligible accounts. The dashboard's plan-usage
+  service (PAN-6054) reads the pool when it starts and then every
+  `usage.refresh_minutes` (5 by default) while anyone is looking or an agent
+  runs, and applies reset-first priorities from that same read; it replaced the
+  separate routing controller. Accounts it cannot read, and disabled accounts,
+  keep whatever priority they have.
+- **A pinned account ranks first (PAN-6058).** Clicking an account in the usage
+  drill-in saves it in `usage.preferred_accounts.<provider>` (an unmasked
+  account key) and re-reads the pool at once. The pinned eligible account gets
+  the top priority; the rest stay reset-first. A pinned account that is
+  exhausted still gets `0`. Pinning `codex:native` pins its CLIProxy copy
+  `codex-primary.json`; `claude:native` has no pool copy, so choosing it clears
+  the Claude pin. Routing cannot be turned off; pin an account to rank it
+  first, or choose Use automatic order.
+- **To take an account out of rotation,** set `"disabled": true` in its auth
+  file. The Codex auth bridge keeps `disabled`, `priority` and `weight` when it
+  rewrites `codex-primary.json` from `~/.codex/auth.json`.
+- Session affinity (above) still holds: a running conversation stays on its
+  account even when priorities change. Priority decides only new sessions,
+  requests without a session, and failover.
+
+Overdeck reads usage through the localhost management API (the key in
+`management-key`), sending each provider's usage request with that account's
+own token. Reset credits: Overdeck redeems a Codex reset credit only for the
+native Codex sign-in and only on the operator's confirmed click in the usage
+drill-in; it shows Claude reset credits but never redeems them. Settings → Providers → **CLIProxy
+accounts** shows each account's windows, reset times, rank and state;
+`GET /api/cliproxy/accounts` returns the same snapshot (`?refresh=1` forces a
+fresh read). The same readings feed the plan-usage widget; its server settings
+live in `config.yaml`:
+
+```yaml
+usage:
+  claude_polling: true   # false: no server poll of Anthropic for the native Claude login
+  refresh_minutes: 5     # 5 | 15: how often the plan-usage service reads every account (5 is the minimum)
+  zai_site: z.ai         # z.ai | bigmodel: the host the z.ai GLM Coding Plan reader uses (PAN-6055)
+  access:                # per-agent usage access, allowed | denied; absent = the default (PAN-6055)
+    copilot: allowed
+    kimi: denied
+  sources:               # CLIProxy hubs and HTTP quota sources (PAN-6055)
+    - id: 3f9c2a1b       # 8 hex chars, assigned when the source is added
+      kind: hub          # hub | http
+      url: https://hub.example.ts.net:8318
+      label: Home hub    # optional
+  preferred_accounts:    # PAN-6058: the pinned account per provider, written by the usage drill-in
+    codex: codex:pool:work.json   # or codex:native; remove the line for automatic order
+    claude: null
+```
+
+`zai_site` is a settings field. `access` and `sources` are written only by the
+plan-usage admin routes (`src/lib/plan-usage/config-write.ts`, inside the
+settings write queue); a settings PUT that carries them is refused. Keys and
+source secrets never go in `config.yaml`: they live in the usage credential
+store, one 0600 file per credential under `~/.overdeck/secrets/plan-usage/`.
+The z.ai and MiniMax readers also use `api_keys.zai` and `api_keys.minimax`
+read-only. See `features/usage.mdx` for the widget, the data sources and the
+backoff rules.
+
+`preferred_accounts` is not part of `GET /api/settings` (it names CLIProxy auth
+files); a Settings save keeps it.
+
+Your `routing:` and `management:` values in `config.extra.yaml` are deep-merged
+over the generated ones, so they win on conflicts. If the panel says "CLIProxy
+management API is off" after a key change, delete both `management-key` and
+`config.yaml` in `~/.overdeck/cliproxy/`, then run `pan restart --cliproxy`;
+Overdeck generates a new key and config on start.
+
 ### Important Notes
 
 - This configures **Claude Code** (the CLI tool), not Overdeck's agent routing
@@ -679,7 +816,7 @@ workspace:
 
 Automatically creates/deletes per-workspace Hume EVI configs for BYOLLM (Bring Your Own LLM). Each workspace gets its own Hume config with a workspace-specific callback URL, cloned from a production template config.
 
-**Prerequisites**: `HUME_API_KEY` in `~/.overdeck.env`
+**Prerequisites**: `HUME_API_KEY` in `~/.overdeck.env` or in the project's `workspace.env.secrets_file`
 
 **Config** (in `projects.yaml`):
 ```yaml
@@ -696,6 +833,10 @@ workspace:
 | `name_pattern` | Name for workspace configs (supports `{{FEATURE_FOLDER}}`, `{{FEATURE_NAME}}` placeholders) |
 | `byollm_url_pattern` | BYOLLM callback URL pattern (Hume calls this for LLM completions) |
 | `api_key_env` | Env var name for Hume API key (default: `HUME_API_KEY`) |
+
+**Key lookup**: the Hume step looks for the key named by `api_key_env`, in order, in the running process's environment, the project's `workspace.env.secrets_file`, and `~/.overdeck.env` (read fresh each time). The key is passed to the Hume API as a value; it is never written into the process environment, so one project's secrets do not reach another project's agents. Workspace removal uses the same lookup.
+
+**When the Hume step fails**: workspace creation fails, and the error carries the failing step line, for example `Hume EVI config setup failed: [hume] API key not found: HUME_API_KEY is not set in the process environment, /home/you/.myn/.env, /home/you/.overdeck.env`. The workspace stays marked unfinished, so the next `pan plan` or `pan start` for that issue re-runs the Hume step and writes `.hume-config`. While the Hume step keeps failing, every `pan plan`/`pan start` for that issue fails at the same step: fix the key (or the Hume config), or remove the project's `hume:` block to create workspaces without it.
 
 **Lifecycle**:
 - **Create**: Clones template config with workspace-specific BYOLLM URL, writes `.hume-config` env file (`HUME_CONFIG_ID`, `VITE_HUME_CONFIG_ID`) to workspace root

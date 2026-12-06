@@ -9,9 +9,19 @@ import { MAX_FALLBACK_BYTES, MAX_READ_BYTES } from './types.js';
  * Persists across requests so we don't re-scan the entire file each time.
  */
 const COMPACT_OFFSET_CACHE_MAX = 100;
-const compactOffsetCache = new Map<string, { boundaryOffset: number; scannedUpTo: number }>();
+interface CompactOffsetEntry {
+  /** Inode the offsets belong to: a rewritten file (new inode) is rescanned from byte 0 (PAN-5812). */
+  ino: number;
+  boundaryOffset: number;
+  scannedUpTo: number;
+}
+const compactOffsetCache = new Map<string, CompactOffsetEntry>();
 
-function setCompactOffsetCache(sessionFile: string, value: { boundaryOffset: number; scannedUpTo: number }): void {
+export function __resetCompactBoundaryCacheForTests(): void {
+  compactOffsetCache.clear();
+}
+
+function setCompactOffsetCache(sessionFile: string, value: CompactOffsetEntry): void {
   compactOffsetCache.set(sessionFile, value);
   if (compactOffsetCache.size > COMPACT_OFFSET_CACHE_MAX) {
     const firstKey = compactOffsetCache.keys().next().value;
@@ -25,20 +35,23 @@ function setCompactOffsetCache(sessionFile: string, value: { boundaryOffset: num
  * Find the byte offset of the last `compact_boundary` system entry in a JSONL file.
  *
  * Uses an in-memory cache keyed by file path. When the file grows beyond
- * the cached scan position, only the new portion is scanned. Returns 0 if no boundary found.
+ * the cached scan position, only the new portion is scanned; a shrink or a new
+ * inode (the path was rewritten) rescans the whole file. Returns 0 if no boundary found.
  */
 export async function findLastCompactBoundary(sessionFile: string): Promise<number> {
   const fileStats = await stat(sessionFile);
   const fileSize = fileStats.size;
+  const ino = fileStats.ino;
 
-  const cached = compactOffsetCache.get(sessionFile);
+  const stored = compactOffsetCache.get(sessionFile);
+  const cached = stored && stored.ino === ino ? stored : undefined;
 
   // If file hasn't grown since last scan, return cached offset without reading
   if (cached && cached.scannedUpTo === fileSize) {
     return cached.boundaryOffset;
   }
 
-  // No cache or file shrank — scan entire file in capped chunks
+  // No cache, a new inode or the file shrank — scan entire file in capped chunks
   if (!cached || fileSize < cached.scannedUpTo) {
     let lastBoundaryOffset = 0;
     let scanPos = 0;
@@ -106,7 +119,7 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
       await fh.close();
     }
 
-    setCompactOffsetCache(sessionFile, { boundaryOffset: lastBoundaryOffset, scannedUpTo: fileSize });
+    setCompactOffsetCache(sessionFile, { ino, boundaryOffset: lastBoundaryOffset, scannedUpTo: fileSize });
     return lastBoundaryOffset;
   }
 
@@ -122,7 +135,7 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
       const result = await fh.read(buf, 0, toRead, cached.scannedUpTo);
       bytesRead = result.bytesRead;
     } catch {
-      setCompactOffsetCache(sessionFile, { boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
+      setCompactOffsetCache(sessionFile, { ino, boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
       return cached.boundaryOffset;
     }
 
@@ -140,7 +153,7 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
           const result = await fh.read(fullBuf, 0, remaining, cached.scannedUpTo);
           fullBytesRead = result.bytesRead;
         } catch {
-          setCompactOffsetCache(sessionFile, { boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
+          setCompactOffsetCache(sessionFile, { ino, boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
           return cached.boundaryOffset;
         }
         const fullLastNewline = fullBuf.lastIndexOf('\n', fullBytesRead - 1);
@@ -149,12 +162,12 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
           buf = fullBuf;
         } else {
           // No newline even at EOF — don't scan partial trailing line
-          setCompactOffsetCache(sessionFile, { boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
+          setCompactOffsetCache(sessionFile, { ino, boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
           return cached.boundaryOffset;
         }
       } else {
         // At EOF with no newline — don't scan partial trailing line
-        setCompactOffsetCache(sessionFile, { boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
+        setCompactOffsetCache(sessionFile, { ino, boundaryOffset: cached.boundaryOffset, scannedUpTo: fileSize });
         return cached.boundaryOffset;
       }
     }
@@ -177,7 +190,7 @@ export async function findLastCompactBoundary(sessionFile: string): Promise<numb
       bytePos += Buffer.byteLength(line, 'utf-8') + 1; // +1 for \n
     }
 
-    setCompactOffsetCache(sessionFile, { boundaryOffset: lastBoundaryOffset, scannedUpTo: cached.scannedUpTo + scanBytes });
+    setCompactOffsetCache(sessionFile, { ino, boundaryOffset: lastBoundaryOffset, scannedUpTo: cached.scannedUpTo + scanBytes });
     return lastBoundaryOffset;
   } finally {
     await fh.close();

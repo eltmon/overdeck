@@ -6,6 +6,7 @@ import { jsonResponse } from "../http-helpers.js";
  * Implements all /api/costs/* endpoints from the Express server:
  *   GET  /api/costs/summary
  *   GET  /api/costs/by-issue
+ *   GET  /api/costs/compute
  *   POST /api/costs/rebuild
  *   POST /api/costs/deduplicate
  *   GET  /api/costs/stream
@@ -15,9 +16,10 @@ import { jsonResponse } from "../http-helpers.js";
  *   GET  /api/costs/by-agent
  *   POST /api/costs/sync-wal
  *   POST /api/costs/reconcile
+ *   GET  /api/costs/rolling
  */
 
-import { Effect, Layer, Option } from 'effect';
+import { Data, Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import {
@@ -40,11 +42,18 @@ import {
   getBackgroundCostBySource,
 } from '../../../lib/overdeck/cost-sync.js';
 import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
+import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
+import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
+import { currentReadPricing, effectiveCost } from '../../../lib/costs/read-pricing.js';
+import { ensureLiteLlmPrices } from '../../../lib/costs/litellm-prices.js';
+import { listArchivedConversations, listConversations } from '../../../lib/overdeck/conversations.js';
+import { listProjectsAsync } from '../../../lib/projects.js';
+import { conversationSessionsForProject, inProjectSpend, projectKeysForPrefix } from '../services/project-spend.js';
 import { httpHandler } from './http-handler.js';
 // PAN-1938: overdeck read door — CostResolver replaces direct DB calls for read endpoints.
 // CostWriter is deferred until CostArchiveLive is wired (write endpoints stay on legacy path).
 import { CostDoorLive, CostResolver, CostWriter } from '../../../lib/overdeck/cost.js';
-import type { CostReconcileSummary } from '../../../lib/overdeck/cost.js';
+import type { CostReconcileSummary, Window } from '../../../lib/overdeck/cost.js';
 import type { IssueId } from '../../../lib/overdeck/issues.js';
 
 // ─── Route: GET /api/costs/summary ───────────────────────────────────────────
@@ -62,41 +71,62 @@ const getCostsSummaryRoute = HttpRouter.add(
 
     return yield* Effect.tryPromise({
       try: async () => {
-        const today = new Date().toISOString().split('T')[0];
-        const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-        const monthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+        // PAN-5288 D-10: "today" starts at the server's local midnight, the same
+        // windows GET /api/fleet/usage uses.
+        const starts = usageWindowStarts(Date.now());
 
         type Entry = {
           ts?: string;
           issueId?: string;
+          agentId?: string;
           cost?: number;
           input?: number;
           output?: number;
           cacheRead?: number;
           cacheWrite?: number;
           model?: string;
+          provider?: string;
         };
-        const scope = (entries: Entry[]) =>
-          projectPrefix
-            ? entries.filter((e) => typeof e.issueId === 'string' && e.issueId.toUpperCase().startsWith(`${projectPrefix}-`))
-            : entries;
+        // PAN-5288 A-D17: a project's spend includes its conversations' events.
+        let scope = (entries: Entry[]) => entries;
+        if (projectPrefix) {
+          const projects = await listProjectsAsync();
+          const sessions = conversationSessionsForProject(
+            projectKeysForPrefix(projectPrefix, projects),
+            projects,
+            [...listConversations(), ...listArchivedConversations()],
+          );
+          scope = (entries) => entries.filter((e) => inProjectSpend(e, projectPrefix, sessions));
+        }
 
         // PAN-4543: one async scan of the month window; week and today are
         // subsets. Three sync full-log scans stalled the event loop ~4.8 s.
-        const monthEntries = scope(await readEventsSince(monthAgo));
+        const monthEntries = scope(await readEventsSince(starts.month));
         const since = (start: string) => (e: Entry) => e.ts === undefined || e.ts >= start;
-        const weekEntries = monthEntries.filter(since(weekAgo));
-        const todayEntries = weekEntries.filter(since(today));
+        const weekEntries = monthEntries.filter(since(starts.week));
+        const todayEntries = weekEntries.filter(since(starts.today));
+
+        // PAN-6056: effective cost (read-time price overrides, mappings, LiteLLM
+        // inferred prices), one pricing snapshot per request.
+        const pricing = currentReadPricing();
+        const costOf = new Map<Entry, number>();
+        let sawUnpriced = false;
+        for (const e of monthEntries) {
+          const priced = effectiveCost(e, pricing);
+          if (priced.source === 'unpriced') sawUnpriced = true;
+          costOf.set(e, priced.cost);
+        }
+        if (sawUnpriced) void ensureLiteLlmPrices(Date.now());
 
         const summarize = (entries: Entry[]) => ({
-          totalCost: entries.reduce((sum, e) => sum + (e.cost || 0), 0),
+          totalCost: entries.reduce((sum, e) => sum + (costOf.get(e) ?? 0), 0),
           totalTokens: entries.reduce(
             (sum, e) => sum + ((e.input || 0) + (e.output || 0) + (e.cacheRead || 0) + (e.cacheWrite || 0)),
             0,
           ),
           entryCount: entries.length,
           byModel: entries.reduce<Record<string, number>>((acc, e) => {
-            if (e.model) acc[e.model] = (acc[e.model] || 0) + (e.cost || 0);
+            if (e.model) acc[e.model] = (acc[e.model] || 0) + (costOf.get(e) ?? 0);
             return acc;
           }, {}),
         });
@@ -308,7 +338,7 @@ const postCostsSyncWalRoute = HttpRouter.add(
   })),
 );
 
-type OverdeckReconcileSource = 'ohmypi' | 'codex' | 'prime-agent' | 'grok';
+type OverdeckReconcileSource = 'ohmypi' | 'codex' | 'prime-agent' | 'grok' | 'antigravity';
 type ReconcileSourceRunner = (source: OverdeckReconcileSource) => Promise<CostReconcileSummary>;
 type ClaudeReconcileRunner = () => Promise<ClaudeReconcileResult>;
 
@@ -325,15 +355,16 @@ const runClaudeTranscriptReconcile: ClaudeReconcileRunner = () =>
 export async function runCostReconcileSources(
   runSource: ReconcileSourceRunner = runOverdeckCostReconcileSource,
   runClaude: ClaudeReconcileRunner = runClaudeTranscriptReconcile,
-): Promise<{ claude: ClaudeReconcileResult; ohmypi: CostReconcileSummary; codex: CostReconcileSummary; 'prime-agent': CostReconcileSummary; grok: CostReconcileSummary }> {
-  const [claude, ohmypi, codex, primeAgent, grok] = await Promise.all([
+): Promise<{ claude: ClaudeReconcileResult; ohmypi: CostReconcileSummary; codex: CostReconcileSummary; 'prime-agent': CostReconcileSummary; grok: CostReconcileSummary; antigravity: CostReconcileSummary }> {
+  const [claude, ohmypi, codex, primeAgent, grok, antigravity] = await Promise.all([
     runClaude(),
     runSource('ohmypi'),
     runSource('codex'),
     runSource('prime-agent'),
     runSource('grok'),
+    runSource('antigravity'),
   ]);
-  return { claude, ohmypi, codex, 'prime-agent': primeAgent, grok };
+  return { claude, ohmypi, codex, 'prime-agent': primeAgent, grok, antigravity };
 }
 
 type CostReconcileSourcesResult = Awaited<ReturnType<typeof runCostReconcileSources>>;
@@ -347,18 +378,21 @@ export function buildCostReconcileResponse(overdeck: CostReconcileSourcesResult)
     codex: overdeck.codex,
     'prime-agent': overdeck['prime-agent'],
     grok: overdeck.grok,
+    antigravity: overdeck.antigravity,
     overdeck,
     skipped: {
       ohmypi: overdeck.ohmypi.skipped,
       codex: overdeck.codex.skipped,
       'prime-agent': overdeck['prime-agent'].skipped,
       grok: overdeck.grok.skipped,
+      antigravity: overdeck.antigravity.skipped,
     },
     warnings: {
       ohmypi: overdeck.ohmypi.warnings,
       codex: overdeck.codex.warnings,
       'prime-agent': overdeck['prime-agent'].warnings,
       grok: overdeck.grok.warnings,
+      antigravity: overdeck.antigravity.warnings,
     },
   };
 }
@@ -373,7 +407,7 @@ const postCostsReconcileRoute = HttpRouter.add(
       catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
     });
     console.log(
-      `[reconciler] Sweep complete: claude=${overdeck.claude.eventsImported} imported, ohmypi=${overdeck.ohmypi.eventsImported} imported, codex=${overdeck.codex.eventsImported} imported, prime-agent=${overdeck['prime-agent'].eventsImported} imported, grok=${overdeck.grok.eventsImported} imported`,
+      `[reconciler] Sweep complete: claude=${overdeck.claude.eventsImported} imported, ohmypi=${overdeck.ohmypi.eventsImported} imported, codex=${overdeck.codex.eventsImported} imported, prime-agent=${overdeck['prime-agent'].eventsImported} imported, grok=${overdeck.grok.eventsImported} imported, antigravity=${overdeck.antigravity.eventsImported} imported`,
     );
     return jsonResponse(buildCostReconcileResponse(overdeck));
   })),
@@ -407,6 +441,51 @@ const getCostsBackgroundRoute = HttpRouter.add(
   ),
 );
 
+// ─── Route: GET /api/costs/compute ───────────────────────────────────────────
+// PAN-5841: estimated Fly compute cost per machine, from the compute event log and the price table. No Fly API call.
+
+class ComputeCostReadError extends Data.TaggedError('ComputeCostReadError')<{
+  readonly message: string;
+  readonly cause: unknown;
+}> {}
+
+export const getCostsComputeHandler = Effect.try({
+  try: () => jsonResponse(readComputeCostSnapshot(Date.now())),
+  catch: (cause) => new ComputeCostReadError({ message: cause instanceof Error ? cause.message : String(cause), cause }),
+});
+
+const getCostsComputeRoute = HttpRouter.add('GET', '/api/costs/compute', httpHandler(getCostsComputeHandler));
+
+// ─── Route: GET /api/costs/rolling ───────────────────────────────────────────
+// PAN-6098: rolling-window spend from cost_events (day = the last 24 hours, not
+// since midnight). Backs the Pipeline page Spend tile. Not in ROUTE_SCOPES, so
+// it needs admin (agent tokens never read it; see PAN-6093).
+
+const ROLLING_WINDOWS: ReadonlyArray<Window> = ['day', 'week', 'month'];
+
+export const getCostsRollingHandler = (windowParam: string | null) =>
+  Effect.gen(function* () {
+    const window = (windowParam ?? 'day') as Window;
+    if (!ROLLING_WINDOWS.includes(window)) {
+      return jsonResponse({ error: 'window must be day, week or month' }, { status: 400 });
+    }
+    const resolver = yield* CostResolver;
+    return jsonResponse(yield* resolver.summary(window));
+  });
+
+const getCostsRollingRoute = HttpRouter.add(
+  'GET',
+  '/api/costs/rolling',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const urlOpt = HttpServerRequest.toURL(request);
+    if (Option.isNone(urlOpt)) {
+      return jsonResponse({ error: 'Bad Request' }, { status: 400 });
+    }
+    return yield* getCostsRollingHandler(urlOpt.value.searchParams.get('window'));
+  })),
+);
+
 // ─── Compose all routes into a single Layer ───────────────────────────────────
 
 export const costsRouteLayer = Layer.mergeAll(
@@ -423,6 +502,8 @@ export const costsRouteLayer = Layer.mergeAll(
   postCostsSyncWalRoute,
   postCostsReconcileRoute,
   getCostsExperimentsRoute,
+  getCostsComputeRoute,
+  getCostsRollingRoute,
 );
 
 export default costsRouteLayer;

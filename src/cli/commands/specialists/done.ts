@@ -12,10 +12,8 @@
  */
 
 import { exitCli } from '../../exit.js';
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 
 import chalk from 'chalk';
 import { Effect } from 'effect';
@@ -35,10 +33,16 @@ import { bumpIssuePrTabCacheGeneration } from '../../../dashboard/server/service
 import { postReviewVerdict } from '../../../lib/cloister/pr-review-verdict.js';
 import { readAncestorAgentIds, reviewedHeadFromRunId, reviewVerdictRefusal, verdictCallerFromEnv } from '../../../lib/cloister/verdict-caller.js';
 import { getIssueWorkspacePath } from '../../../lib/overdeck/issue-projects.js';
+import { resolveReviewTarget } from '../../../lib/cloister/review-target.js';
 import { appendPipelineEntry } from '../../../lib/cloister/pipeline-journal.js';
+import { formatReviewedHeads, recordVerdictThroughRoute } from '../../../lib/cloister/review-verdict-record-client.js';
 import { emitActivityEntry } from '../../../lib/activity-logger.js';
-
-const execFileAsync = promisify(execFile);
+import {
+  readMemberMrFacts,
+  resolveReviewArtifactTargets,
+  type ReviewArtifactTarget,
+  type ReviewArtifactTargets,
+} from '../../../lib/cloister/review-artifact-targets.js';
 
 export type SpecialistRole = 'review' | 'test' | 'uat';
 
@@ -88,16 +92,6 @@ async function withFeedbackDeadline<T>(
   }
 }
 
-/** The forge that owns a workspace's review artifact, read from its origin remote. */
-export async function forgeForWorkspace(cwd: string): Promise<ForgeType> {
-  try {
-    const { stdout } = await execFileAsync('git', ['remote', 'get-url', 'origin'], { cwd });
-    return /gitlab/i.test(stdout) ? 'gitlab' : 'github';
-  } catch {
-    return 'github';
-  }
-}
-
 /** The verdict body posted to the PR — the durable record of a specialist run. */
 export function formatVerdictBody(
   role: SpecialistRole,
@@ -115,6 +109,68 @@ export function formatVerdictBody(
   // back from this marker, so a failure blocks only the head it was run on.
   if (uatMarker) lines.push('', formatUatMarker(uatMarker.status, uatMarker.sha));
   return lines.join('\n');
+}
+
+type PolyrepoPostOutcome =
+  | { ok: true; result: Awaited<ReturnType<typeof postReviewVerdict>> }
+  | { ok: false; url: string; reason: string };
+
+/**
+ * PAN-5614, PAN-5638: post a review verdict on every member PR/MR of a
+ * polyrepo issue. Every member's facts are read first, so nothing is posted
+ * unless all of them could be read. A member that is already approved is
+ * skipped on a pass, so a re-run or a deferred replay never approves twice.
+ * On a GitHub member PR the operator opened, GitHub refuses a self-review
+ * and `postReviewVerdict` posts an `overdeck-verdict` marker comment
+ * instead; polyrepo markers carry no `sha=` because a polyrepo run id is a
+ * composite anchor, not a commit.
+ */
+async function postPolyrepoReviewVerdict(
+  issueId: string,
+  found: ReadonlyArray<{ target: ReviewArtifactTarget; artifact: { url: string } }>,
+  input: { verdict: 'approve' | 'request-changes'; body: string; reviewedHead: string | null | undefined },
+): Promise<PolyrepoPostOutcome> {
+  const members: Array<{ url: string; facts: PrFacts }> = [];
+  for (const { target, artifact } of found) {
+    const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
+    if (facts.error) return { ok: false, url: artifact.url, reason: facts.error };
+    members.push({ url: artifact.url, facts });
+  }
+  let last: Awaited<ReturnType<typeof postReviewVerdict>> | null = null;
+  for (const { url, facts } of members) {
+    if (input.verdict === 'approve' && facts.approved) {
+      console.log(chalk.dim(`${url} is already approved; leaving it as it is.`));
+      last ??= { posted: true, forge: facts.forge === 'github' ? 'github' : 'gitlab', url, verdict: 'approve' };
+      continue;
+    }
+    const result = await postReviewVerdict({
+      issueId,
+      verdict: input.verdict,
+      body: input.body,
+      facts,
+      ...(input.reviewedHead ? { reviewedHead: input.reviewedHead } : {}),
+    });
+    if (!result.posted) return { ok: false, url, reason: result.reason };
+    last = result;
+  }
+  return { ok: true, result: last! };
+}
+
+/** The forge reports a review rejection: changes requested, or an open GitLab MR left unapproved. */
+function rejectionVisibleIn(facts: PrFacts): boolean {
+  return facts.changesRequested || (facts.forge === 'gitlab' && facts.open && !facts.approved);
+}
+
+/** PAN-5638: a polyrepo rejection is visible once any member PR/MR, read again now, reports it. */
+async function polyrepoRejectionVisible(
+  issueId: string,
+  found: ReadonlyArray<{ target: ReviewArtifactTarget; artifact: { url: string } }>,
+): Promise<boolean> {
+  for (const { target, artifact } of found) {
+    const facts = await readMemberMrFacts(issueId, target.sourceBranch, artifact.url);
+    if (!facts.error && rejectionVisibleIn(facts)) return true;
+  }
+  return false;
 }
 
 export async function doneCommand(
@@ -155,7 +211,14 @@ export async function doneCommand(
     return exitCli(1);
   }
 
-  const workspacePath = getIssueWorkspacePath(normalizedIssueId);
+  // PAN-4753 WI-5: a review reads the feature workspace, else the strike
+  // workspace (`feature-<id>-strike` on `strike/<id>`).
+  const featureWorkspace = getIssueWorkspacePath(normalizedIssueId);
+  const reviewTarget = role === 'review' && !(featureWorkspace && existsSync(featureWorkspace))
+    ? resolveReviewTarget(normalizedIssueId)
+    : null;
+  const strike = reviewTarget?.kind === 'strike';
+  const workspacePath = strike ? reviewTarget.workspacePath : featureWorkspace;
   if (!workspacePath || !existsSync(workspacePath)) {
     console.error(chalk.red(`No workspace for ${normalizedIssueId}; cannot reach its review artifact.`));
     return exitCli(1);
@@ -214,8 +277,27 @@ export async function doneCommand(
     }
   }
 
-  const forge = await forgeForWorkspace(workspacePath);
-  const sourceBranch = `feature/${normalizedIssueId.toLowerCase()}`;
+  // PAN-5614: the forge comes from the project configuration. A polyrepo
+  // workspace root has no remote; its artifacts live in the member repos.
+  let resolved: ReviewArtifactTargets;
+  try {
+    resolved = await resolveReviewArtifactTargets(normalizedIssueId, workspacePath);
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    console.error(chalk.red(`Can't tell which forge holds ${normalizedIssueId}'s review artifact: ${reason}`));
+    return exitCli(1);
+  }
+  if (resolved.targets.length === 0) {
+    console.error(chalk.red(`${normalizedIssueId}'s project configures no writable repo to hold a review artifact.`));
+    return exitCli(1);
+  }
+  const targets: ReviewArtifactTarget[] = strike
+    ? [{ ...resolved.targets[0]!, sourceBranch: reviewTarget.branch }]
+    : resolved.targets;
+  const forge: ForgeType = targets[0]!.forge;
+  const sourceBranch = targets[0]!.sourceBranch;
+  // A strike PR is read on its own branch, so a stray feature PR never stands in for it.
+  const prRead = strike ? { preferBranch: sourceBranch } : {};
   // PAN-4263: a transient forge failure on a review verdict is saved for
   // deacon-lite to replay under the same caller (`deferred-verdict-replay.ts`).
   const deferIfTransient = (reason: string): boolean => {
@@ -232,22 +314,33 @@ export async function doneCommand(
     ));
     return true;
   };
-  let artifact: CreateReviewArtifactResult | null;
-  try {
-    artifact = await Effect.runPromise(discoverArtifact(forge, { sourceBranch, cwd: workspacePath }));
-  } catch (err) {
-    // A failed lookup is not an absent PR: say which, so nobody opens a second PR.
-    const reason = err instanceof Error ? err.message : String(err);
-    console.error(chalk.red(`Couldn't reach ${forge} to find the review artifact for ${sourceBranch}: ${reason}`));
-    if (!deferIfTransient(reason)) console.error(chalk.dim('Retry this command once the forge is reachable.'));
-    return exitCli(1);
+  // A polyrepo issue has an artifact in each member repo it changed.
+  const found: Array<{ target: ReviewArtifactTarget; artifact: CreateReviewArtifactResult & { url: string } }> = [];
+  for (const target of targets) {
+    let discovered: CreateReviewArtifactResult | null;
+    try {
+      discovered = await Effect.runPromise(
+        discoverArtifact(target.forge, { sourceBranch: target.sourceBranch, cwd: target.cwd }),
+      );
+    } catch (err) {
+      // A failed lookup is not an absent PR: say which, so nobody opens a second PR.
+      const reason = err instanceof Error ? err.message : String(err);
+      const where = resolved.polyrepo ? ` in ${target.repoKey}` : '';
+      console.error(chalk.red(
+        `Couldn't reach ${target.forge} to find the review artifact for ${target.sourceBranch}${where}: ${reason}`,
+      ));
+      if (!deferIfTransient(reason)) console.error(chalk.dim('Retry this command once the forge is reachable.'));
+      return exitCli(1);
+    }
+    if (discovered?.url) found.push({ target, artifact: { ...discovered, url: discovered.url } });
   }
-  if (!artifact?.url) {
+  if (found.length === 0) {
     console.error(chalk.red(
       `No open review artifact for ${sourceBranch}; run \`pan done ${normalizedIssueId}\` to open one before recording a verdict.`,
     ));
     return exitCli(1);
   }
+  const { artifact, target: artifactTarget } = found[0]!;
 
   // PAN-4030 / #4036: a browser UAT result is observed here and nowhere else —
   // the test role's `--uat-status`, or the uat role's own status. It is
@@ -292,7 +385,7 @@ export async function doneCommand(
     // verdict only as the issue's review session, and never reverses an
     // approval proven to stand on the exact head, unless the operator asked
     // for this run. Unproven means the verdict goes through.
-    const facts = caller.kind === 'agent' ? await getPrFacts(normalizedIssueId) : undefined;
+    const facts = caller.kind === 'agent' ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined;
     let guardFacts: Pick<PrFacts, 'approved' | 'approvedAtHead' | 'headSha'> | null = facts ?? null;
     let operatorRequested = false;
     if (caller.kind === 'agent' && options.status !== 'passed' && facts?.approved === true) {
@@ -319,13 +412,63 @@ export async function doneCommand(
     });
     if (refusal) return refuseReviewVerdict(refusal, artifact.url);
     const reviewedHead = reviewedHeadFromRunId(runId, normalizedIssueId);
-    const result = await postReviewVerdict({
-      issueId: normalizedIssueId,
-      verdict: options.status === 'passed' ? 'approve' : 'request-changes',
-      body,
-      ...(facts ? { facts } : {}),
-      ...(reviewedHead ? { reviewedHead } : {}),
-    });
+    const verdictFacts = facts ?? (strike ? await getPrFacts(normalizedIssueId, {}, prRead) : undefined);
+    // A strike approval is what lets the strike auto-merge, so it must land on
+    // the commit this run reviewed. A push since then gets its own review.
+    let pinHead: string | undefined;
+    if (strike) {
+      const live = verdictFacts?.headSha?.toLowerCase();
+      if (!reviewedHead || !live?.startsWith(reviewedHead)) {
+        return refuseReviewVerdict(
+          `the strike PR is at ${live?.slice(0, 12) ?? 'an unknown head'}, not the commit this review read (${reviewedHead ?? 'no run head'}); the new head gets its own review`,
+          artifact.url,
+        );
+      }
+      pinHead = live;
+    }
+    const verdict = options.status === 'passed' ? 'approve' : 'request-changes';
+    let result: Awaited<ReturnType<typeof postReviewVerdict>>;
+    let reviewedHeads: string | undefined;
+    let reviewedHeadsUnproven: string | undefined;
+    if (resolved.polyrepo && !strike) {
+      // PAN-5782, PAN-5786: the dashboard records the verdict and, for an
+      // approval, the head of every repo, which it reads itself and proves
+      // against the run it dispatched. The merge reads only that record, so
+      // an unproven or unrecorded approval refuses there until a new review.
+      const recorded = await recordVerdictThroughRoute(normalizedIssueId, runId, options.status === 'passed' ? 'APPROVED' : 'CHANGES_REQUESTED');
+      if (options.status === 'passed') {
+        if ('anchor' in recorded) {
+          reviewedHeads = recorded.anchor;
+        } else {
+          reviewedHeadsUnproven = 'unproven' in recorded ? recorded.unproven : 'the dashboard recorded no heads';
+          console.warn(chalk.yellow(`Recording no reviewed heads: ${reviewedHeadsUnproven}. The merge refuses until a new review records them.`));
+        }
+      } else if ('unproven' in recorded) {
+        // An earlier approval of this run may still be the dashboard's newest verdict.
+        console.warn(chalk.yellow(`The dashboard did not record this rejection: ${recorded.unproven}. Re-run this command, or re-request review (\`pan review request ${normalizedIssueId}\`), so an earlier approval does not stand.`));
+      }
+      // PAN-5614: the polyrepo ready set wants every open MR approved, so the
+      // verdict goes on each member's MR, read on its own.
+      const polyBody = reviewedHeads
+        ? `${body}\n\nReviewed heads: ${formatReviewedHeads(reviewedHeads)}`
+        : body;
+      const posted = await postPolyrepoReviewVerdict(normalizedIssueId, found, { verdict, body: polyBody, reviewedHead });
+      if (!posted.ok) {
+        console.error(chalk.red(`Could not post the review verdict on ${posted.url}: ${posted.reason}`));
+        deferIfTransient(posted.reason);
+        return exitCli(1);
+      }
+      result = posted.result;
+    } else {
+      result = await postReviewVerdict({
+        issueId: normalizedIssueId,
+        verdict,
+        body,
+        ...(verdictFacts ? { facts: verdictFacts } : {}),
+        ...(pinHead ? { pinHead } : {}),
+        ...(reviewedHead ? { reviewedHead } : {}),
+      });
+    }
     if (!result.posted) {
       console.error(chalk.red(
         `Could not post the review verdict on ${artifact.url}: ${result.reason}`,
@@ -344,6 +487,13 @@ export async function doneCommand(
         subRole: role,
         ...(result.via ? { via: result.via } : {}),
         ...(options.runId ? { runId: options.runId } : {}),
+        // PAN-4753: the strike lane shows `summary` when flagged; a car shows `uatNotes`.
+        ...(reviewedHead ? { headSha: reviewedHead } : {}),
+        // PAN-5786: the heads themselves are the dashboard's record, not the journal's.
+        ...(reviewedHeadsUnproven ? { reviewedHeadsUnproven } : {}),
+        ...(reviewedHeads || reviewedHeadsUnproven ? { reviewedRunId: runId ?? null } : {}),
+        ...(options.notes ? { summary: options.notes.slice(0, 500) } : {}),
+        ...(options.uatNotes ? { uatNotes: options.uatNotes.slice(0, 1000) } : {}),
       },
     });
     const tint = options.status === 'passed' ? chalk.green : chalk.yellow;
@@ -351,11 +501,11 @@ export async function doneCommand(
       ? 'verdict comment posted (self-review refused by forge)'
       : 'review posted';
     console.log(tint(
-      `${options.status === 'passed' ? '✓' : '✗'} review ${options.status} — ${result.verdict}: ${how} on ${artifact.url}`,
+      `${options.status === 'passed' ? '✓' : '✗'} review ${options.status} — ${result.verdict}: ${how} on ${found.map((f) => f.artifact.url).join(', ')}`,
     ));
   } else {
     await Effect.runPromise(
-      commentOnArtifact(forge, { forge, url: artifact.url, body, cwd: workspacePath }),
+      commentOnArtifact(artifactTarget.forge, { forge: artifactTarget.forge, url: artifact.url, body, cwd: artifactTarget.cwd }),
     );
     if (uatOutcome) {
       // #4036: merge readiness reads this comment. The anchor lookup above
@@ -369,7 +519,10 @@ export async function doneCommand(
     console.log(tint(`${options.status === 'passed' ? '✓' : '✗'} ${role} ${options.status} — recorded on ${artifact.url}`));
   }
 
-  if (role === 'review' && (options.status === 'blocked' || options.status === 'failed')) {
+  if (strike && options.status !== 'passed') {
+    // PAN-4753 D1: a flagged strike stops; nothing reworks it automatically.
+    console.log(chalk.yellow(`${normalizedIssueId} is a strike: it stops here until the operator acts on the review.`));
+  } else if (role === 'review' && (options.status === 'blocked' || options.status === 'failed')) {
     // Drive the work agent only once the FORGE reports the rejection — a fresh
     // read, not the caller's own claim about what it just posted. GitHub says
     // so with `CHANGES_REQUESTED`; GitLab has no request-changes primitive at
@@ -378,12 +531,14 @@ export async function doneCommand(
     // `postReviewVerdict` read the forge a moment ago and both read caches
     // (pr-facts' own 60s TTL and the generation-keyed PR-tab cache) now hold
     // the PRE-verdict answer. Without dropping them this "fresh read" is a
-    // cache hit that can never see the verdict that was just posted.
+    // cache hit that can never see the verdict that was just posted. A
+    // polyrepo issue re-reads each member, because `getPrFacts` cannot see a
+    // GitHub member of a GitLab project.
     resetPrFactsCache();
     bumpIssuePrTabCacheGeneration(normalizedIssueId);
-    const facts = await getPrFacts(normalizedIssueId);
-    const rejectionVisible = facts.changesRequested
-      || (facts.forge === 'gitlab' && facts.open && !facts.approved);
+    const rejectionVisible = resolved.polyrepo && !strike
+      ? await polyrepoRejectionVisible(normalizedIssueId, found)
+      : rejectionVisibleIn(await getPrFacts(normalizedIssueId));
     if (!rejectionVisible) {
       console.warn(chalk.yellow(
         `${artifact.url} does not report the rejection yet — not driving the work agent. `

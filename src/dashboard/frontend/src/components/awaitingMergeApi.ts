@@ -7,6 +7,7 @@
  * for them. No behavior change — pure relocation.
  */
 import type { WorkspaceContainerStatus, WorkspacePendingOperation, WorkspaceStackHealth } from './CommandDeck/ZoneCOverviewTabs/queries';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 export interface WorkspaceInfo {
   exists?: boolean;
@@ -76,7 +77,7 @@ export async function forgeApprove(issueId: string): Promise<unknown> {
 export async function mergeIssue(issueId: string): Promise<unknown> {
   const res = await fetch(`/api/issues/${issueId}/merge`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: await dashboardMutationJsonHeaders(),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));

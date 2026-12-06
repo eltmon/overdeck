@@ -221,6 +221,7 @@ export const costEvents = sqliteTable("cost_events", {
   cost: real("cost"),
   requestId: text("request_id"),                                 // dedup key (NULL on ~66% — best-effort)
   sourceFile: text("source_file"),
+  accountKey: text("account_key"),                               // PAN-6056: which account served it; NULL on legacy rows
 }, (t) => [
   index("cost_issue_idx").on(t.issueId),
   index("cost_ts_idx").on(t.ts),

@@ -1,0 +1,177 @@
+/**
+ * ProjectSwitcher — the left column's project picker (PAN-5293 F-D7, F-D8).
+ * Replaces the Sidebar's Projects tree.
+ *
+ * The button shows the selected project's mark (two-letter initials), name
+ * and path. Its menu renders every registered project through the shared
+ * ProjectPickerList (PAN-6126 WI-2): owner groups (as the Sidebar did), each
+ * row with its machine count and status word, then No project, projects on
+ * other machines, Add a project and New workspace. PAN-5343 H-D2: the first
+ * menu item selects the All projects deck. A filter input appears when there
+ * are more than 8 projects.
+ */
+
+import { useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronsUpDown, FolderPlus, Plus } from 'lucide-react';
+import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY, NO_PROJECT_LABEL } from '../CommandDeck/projectsData';
+import { fetchConversations, type Conversation } from '../CommandDeck/ConversationList';
+import { MenuOverlay, MenuSeparator, PopoverSurface } from '../shared/ContextMenu';
+import { OtherMachineProjects } from '../sidebar/OtherMachineProjects';
+import { ProjectMark } from './ProjectMark';
+import { ProjectPickerList, useDeckProjectList } from './ProjectPickerList';
+
+export { projectInitials } from './ProjectMark';
+
+export interface ProjectSwitcherProps {
+  selectedProject: string | null;
+  onSelectProject: (name: string) => void;
+  onNewProject: () => void;
+  onNewWorkspace: (projectKey?: string) => void;
+  /** The collapsed column shows only the mark. */
+  collapsed: boolean;
+}
+
+/** A path with the home directory (/home/<user>, /Users/<user>) shortened to ~. */
+export function tildeHomePath(path: string): string {
+  return path.replace(/^\/(?:home|Users)\/[^/]+(?=\/|$)/, '~');
+}
+
+/** PAN-5343 H-D2: the All projects subtitle, "<N> projects · <M> active". */
+export function allProjectsSubtitle(projectCount: number, activeCount: number): string {
+  return `${projectCount} ${projectCount === 1 ? 'project' : 'projects'} · ${activeCount} active`;
+}
+
+/** Conversations with a live session, read from the shared ['conversations'] cache (no polling of its own). */
+function useActiveConversationCount(): number {
+  const { data } = useQuery({ queryKey: ['conversations'], queryFn: fetchConversations, staleTime: Infinity });
+  return useMemo(() => (data ?? []).filter((c: Conversation) => c.sessionAlive === true).length, [data]);
+}
+
+export function ProjectSwitcher({ selectedProject, onSelectProject, onNewProject, onNewWorkspace, collapsed }: ProjectSwitcherProps) {
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const projects = useDeckProjectList();
+
+  const activeCount = useActiveConversationCount();
+  const allSubtitle = allProjectsSubtitle(projects.length, activeCount);
+
+  const isNoProject = selectedProject === NO_PROJECT_KEY;
+  const isAllProjects = selectedProject === ALL_PROJECTS_KEY;
+  const selected = selectedProject && !isNoProject && !isAllProjects ? projects.find((p) => p.name === selectedProject) : undefined;
+  const label = isNoProject ? NO_PROJECT_LABEL : isAllProjects ? ALL_PROJECTS_LABEL : selected?.name ?? selectedProject ?? 'Choose a project';
+
+  const close = () => setOpen(false);
+  const pick = (name: string) => {
+    onSelectProject(name);
+    close();
+  };
+
+  return (
+    <div className="relative">
+      <button
+        ref={triggerRef}
+        type="button"
+        data-testid="project-switcher"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={collapsed ? label : undefined}
+        onClick={() => (open ? close() : setOpen(true))}
+        className={`list-row flex w-full items-center gap-2 rounded-md text-left ${collapsed ? 'justify-center p-1' : 'px-2 py-1.5'}`}
+      >
+        {selected
+          ? <ProjectMark name={selected.name} projectKey={selected.key} />
+          : <ProjectMark name={label} muted glyph={isAllProjects ? '✱' : undefined} />}
+        {!collapsed && (
+          <>
+            <span className="min-w-0 flex-1">
+              <span data-testid="project-switcher-name" className="block truncate font-display text-sm font-medium text-foreground">{label}</span>
+              {selected && (
+                <span className="block truncate font-mono text-[11px] text-muted-foreground">{tildeHomePath(selected.path)}</span>
+              )}
+              {isAllProjects && (
+                <span data-testid="project-switcher-subtitle" className="block truncate text-[11px] text-muted-foreground">{allSubtitle}</span>
+              )}
+            </span>
+            <ChevronsUpDown aria-hidden className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          </>
+        )}
+      </button>
+      {open && (
+        <>
+          <MenuOverlay onClick={close} />
+          <PopoverSurface
+            aria-label="Switch project"
+            data-testid="project-switcher-menu"
+            onClose={close}
+            returnFocusRef={triggerRef}
+            className={`absolute top-full z-[1000] mt-1 w-[280px] max-h-[70vh] overflow-y-auto ${collapsed ? 'left-full ml-1 top-0 mt-0' : 'left-0'}`}
+          >
+            <ProjectPickerList
+              projects={projects}
+              isSelected={(p) => p.name === selectedProject}
+              onPick={(p) => pick(p.name)}
+              rowTestId={(p) => `project-switcher-row-${p.name}`}
+              filterTestId="project-switcher-filter"
+              rowTitle={(p) => tildeHomePath(p.path)}
+              header={(
+                <>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => pick(ALL_PROJECTS_KEY)}
+                    data-testid="project-switcher-row-all-projects"
+                    aria-current={isAllProjects ? 'true' : undefined}
+                    className={`list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium ${isAllProjects ? 'text-foreground' : 'text-body-foreground'}`}
+                  >
+                    <ProjectMark size="sm" name={ALL_PROJECTS_LABEL} muted glyph="✱" />
+                    <span className="truncate">{ALL_PROJECTS_LABEL}</span>
+                    <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{allSubtitle}</span>
+                  </button>
+                  <MenuSeparator />
+                  {projects.length === 0 && (
+                    <p className="px-2 py-1.5 text-xs text-muted-foreground">No projects</p>
+                  )}
+                </>
+              )}
+            />
+            <MenuSeparator />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => pick(NO_PROJECT_KEY)}
+              data-testid="project-switcher-row-no-project"
+              aria-current={isNoProject ? 'true' : undefined}
+              className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium italic text-body-foreground"
+            >
+              <ProjectMark size="sm" name={NO_PROJECT_LABEL} muted />
+              {NO_PROJECT_LABEL}
+            </button>
+            <OtherMachineProjects />
+            <MenuSeparator />
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { close(); onNewProject(); }}
+              data-testid="project-switcher-add-project"
+              className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+            >
+              <Plus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              Add a project
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { close(); onNewWorkspace(selected?.key); }}
+              data-testid="project-switcher-new-workspace"
+              className="list-row flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm font-medium text-body-foreground"
+            >
+              <FolderPlus aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
+              {selected ? `New workspace in ${selected.name}…` : 'New workspace…'}
+            </button>
+          </PopoverSurface>
+        </>
+      )}
+    </div>
+  );
+}

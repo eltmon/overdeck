@@ -21,6 +21,9 @@ import {
   writeActiveDashboardBundle,
 } from '../../lib/deploy/active-dashboard-bundle.js';
 import { repointGlobalCliToDeployment } from '../../lib/deploy/global-cli-link.js';
+import { pointCurrentDeployment } from '../../lib/deploy/current-deployment.js';
+import { redeploySupervisor } from '../../lib/deploy/supervisor-redeploy.js';
+import { writePanCliShims } from '../../lib/pan-cli-shim.js';
 import { acquireReloadLock, reloadSupersedeDetail } from '../../lib/deploy/reload-supersede.js';
 import { readRunningBuildCommit, readRunningDashboardBootGates } from '../../lib/deploy/running-boot-gates.js';
 import { formatBootGateState, type BootGateState } from '../../lib/boot-gates.js';
@@ -37,6 +40,7 @@ import {
   type DashboardRestartResult,
 } from '../../lib/platform-lifecycle.js';
 import { writeRestartStatus, type RestartPhase } from '../../lib/restart-status.js';
+import { SHUTDOWN_REFUSAL, isShutdownDrainingSync } from '../../lib/shutdown/drain-record.js';
 import { restartGateRequesterId, waitForRestartApproval } from '../../lib/restart-gate-client.js';
 import {
   refuseNonPrimaryDashboardCwd,
@@ -45,13 +49,83 @@ import {
 } from './restart.js';
 
 /**
+ * Repoint the global `pan` link and the cli-bin shim at the just-activated
+ * generation and narrate the outcome. Returns an error string when either
+ * repoint failed — the caller decides whether that fails the reload.
+ */
+async function reportCliRepoint(deployRoot: string): Promise<string | null> {
+  const linkError = await reportGlobalCliRepoint(deployRoot);
+  const shimError = await reportCliShimRepoint(deployRoot);
+  return linkError ?? shimError;
+}
+
+/**
+ * Everything that follows a generation when it becomes the active deployment:
+ * the stable `current` link (PAN-5729), the CLI (PAN-3538, PAN-5225) and, when
+ * the dashboard is confirmed on it, the supervisor (PAN-5729). Returns the
+ * first error; the caller decides whether that fails the reload. Never called
+ * on a rollback or discard path, which delete the generation.
+ */
+async function promoteGeneration(
+  deployment: DashboardDeployment,
+  options: { restartSupervisor: boolean },
+): Promise<string | null> {
+  const linkError = await reportCurrentLinkRepoint(deployment.deployRoot);
+  const cliError = await reportCliRepoint(deployment.deployRoot);
+  // A failed link repoint leaves the stable path on the previous generation,
+  // so a restart would only bring the old supervisor back.
+  const supervisorError = options.restartSupervisor && !linkError
+    ? await reportSupervisorRedeploy(deployment.builtSha)
+    : null;
+  return linkError ?? cliError ?? supervisorError;
+}
+
+async function reportCurrentLinkRepoint(deployRoot: string): Promise<string | null> {
+  try {
+    await pointCurrentDeployment(deployRoot);
+    return null;
+  } catch (error) {
+    const message = `supervisor deployment link repoint failed — the supervisor's next start runs the previous generation (PAN-5729): ${(error as Error)?.message || String(error)}`;
+    console.error(chalk.red(`✗ ${message}`));
+    return message;
+  }
+}
+
+/**
+ * PAN-5729: restart the supervisor on the new build and report the build it
+ * answers with. A confirmed failure fails the reload, as a failed CLI repoint
+ * does (PAN-3538): the dashboard stays up on the new build, but a supervisor
+ * left on old code is the bug this step exists to stop.
+ */
+async function reportSupervisorRedeploy(builtSha: string | undefined): Promise<string | null> {
+  const outcome = await redeploySupervisor(builtSha);
+  switch (outcome.kind) {
+    case 'restarted':
+      console.log(chalk.green(`✓ Supervisor restarted on build ${outcome.buildCommit?.slice(0, 12) ?? 'unknown'} (${outcome.manager})`));
+      if (outcome.note) console.log(chalk.yellow(`  ⚠ Supervisor: ${outcome.note}`));
+      return null;
+    case 'not-running':
+      console.log(chalk.dim('  Supervisor not running — nothing to restart; `pan up` starts it on this build.'));
+      return null;
+    case 'skipped':
+      console.log(chalk.dim(`  Supervisor restart skipped: ${outcome.reason}`));
+      return null;
+    case 'failed': {
+      const message = `supervisor restart failed (${outcome.manager}) — the dashboard runs the new build, the supervisor may not (PAN-5729): ${outcome.error}`;
+      console.error(chalk.red(`✗ ${message}`));
+      return message;
+    }
+  }
+}
+
+/**
  * Repoint the global `pan` link at the just-activated generation and narrate
  * the outcome. Returns an error string when the repoint (or its verification)
  * failed — the caller decides whether that fails the reload. `absent` and
  * `foreign` are healthy no-ops: no global link, or an operator-managed
  * install we must not clobber.
  */
-async function reportCliRepoint(deployRoot: string): Promise<string | null> {
+async function reportGlobalCliRepoint(deployRoot: string): Promise<string | null> {
   const result = await repointGlobalCliToDeployment(deployRoot);
   switch (result.status) {
     case 'repointed':
@@ -69,6 +143,23 @@ async function reportCliRepoint(deployRoot: string): Promise<string | null> {
       return message;
     }
   }
+}
+
+/**
+ * PAN-5225: `~/.overdeck/cli-bin` comes first on PATH, so it must follow the
+ * activated generation too — `pan reload` only ever repointed the second-on-PATH
+ * npm-global link, which let the shell `pan` keep running the previous build.
+ */
+async function reportCliShimRepoint(deployRoot: string): Promise<string | null> {
+  const result = await writePanCliShims({ root: deployRoot });
+  if (result.status === 'written') {
+    console.log(chalk.dim(`  pan CLI shim → ${deployRoot}`));
+    return null;
+  }
+  const reason = result.status === 'missing-bundle' ? `CLI bundle missing at ${result.bundle}` : result.message;
+  const message = `pan CLI shim repoint failed — the shell pan still runs the previous generation (PAN-5225): ${reason}`;
+  console.error(chalk.red(`✗ ${message}`));
+  return message;
 }
 
 export interface ReloadOptions {
@@ -128,6 +219,7 @@ async function recordReloadStatus(
 }
 
 export async function reloadCommand(options: ReloadOptions): Promise<void> {
+  if (isShutdownDrainingSync()) { console.error(SHUTDOWN_REFUSAL); process.exitCode = 1; return; } // PAN-5342 D-11
   const activityId = process.env.OVERDECK_COMPOSER_RELOAD_ACTIVITY;
   const logPath = process.env.OVERDECK_COMPOSER_RELOAD_LOG;
   // Do not pass this command's activity identity into the replacement server.
@@ -379,7 +471,7 @@ async function runReload(
         // Another restart already put this build live: it is the running
         // server's code, so keep it exactly as the satisfied branch does.
         await activation?.commit();
-        const repointError = await reportCliRepoint(deployment.deployRoot);
+        const repointError = await promoteGeneration(deployment, { restartSupervisor: true });
         if (repointError) {
           await recordReloadStatus(startedAt, false, repointError);
           process.exitCode = 1;
@@ -405,7 +497,7 @@ async function runReload(
       // restarted recorded its own.
       await activation?.commit();
       if (deployment) {
-        const repointError = await reportCliRepoint(deployment.deployRoot);
+        const repointError = await promoteGeneration(deployment, { restartSupervisor: true });
         if (repointError) {
           await recordReloadStatus(startedAt, false, repointError);
           process.exitCode = 1;
@@ -469,7 +561,9 @@ async function runReload(
           // it is there to inspect) and executes from this generation, so the
           // generation stays the active deployment and the CLI follows it.
           await activation?.commit();
-          await reportCliRepoint(deployment.deployRoot);
+          // The new server is alive but unverified: move the link and the CLI
+          // with the generation, but leave the supervisor running (PAN-5729).
+          await promoteGeneration(deployment, { restartSupervisor: false });
           await sweepDashboardDeployments(repoRoot, dashboardDeploymentRoots()).catch(() => undefined);
         } else {
           // Any other failure, including a new server that exited before it
@@ -492,8 +586,9 @@ async function runReload(
     if (deployment) {
       // PAN-3538: the deploy contract includes the CLI — a healthy new server
       // with a stale global `pan` means every spawn still runs the previous
-      // build, so a failed repoint fails the reload loudly.
-      const repointError = await reportCliRepoint(deployment.deployRoot);
+      // build, so a failed repoint fails the reload loudly. PAN-5729: the
+      // supervisor follows the dashboard onto the new build the same way.
+      const repointError = await promoteGeneration(deployment, { restartSupervisor: true });
       if (repointError) {
         await recordReloadStatus(startedAt, false, repointError);
         process.exitCode = 1;

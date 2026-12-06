@@ -27,6 +27,7 @@ import { hostTerminalBackendName } from './terminal-backends/select.js';
 import type { TerminalBackendName } from './terminal-backends/types.js';
 
 const execFileAsync = promisify(execFile);
+const PI_INSTALL_COMMAND = 'npm install -g @earendil-works/pi-coding-agent';
 
 export interface PrerequisiteInstallHints {
   linux: string;
@@ -193,6 +194,19 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
     },
   },
   {
+    // PAN-5212: the default harness for non-Anthropic, non-OpenAI providers.
+    id: 'pi',
+    name: 'Pi Coding Agent',
+    required: false,
+    purpose: 'Pi harness — default for Google, xAI, MiniMax, Z.AI, MiMo, OpenRouter, Nous, DashScope, Groq, Cerebras and Mistral models',
+    versionArgs: ['--version'],
+    install: {
+      linux: PI_INSTALL_COMMAND,
+      mac: PI_INSTALL_COMMAND,
+      win: PI_INSTALL_COMMAND,
+    },
+  },
+  {
     id: 'prime-agent',
     name: 'Prime Agent',
     required: false,
@@ -226,6 +240,19 @@ export const PREREQUISITES: readonly PrerequisiteDefinition[] = [
       linux: 'curl -fsSL https://x.ai/cli/install.sh | bash',
       mac: 'curl -fsSL https://x.ai/cli/install.sh | bash',
       win: 'https://x.ai/cli',
+    },
+  },
+  {
+    // The id is the binary name: this probes the agy CLI, never the Antigravity desktop app.
+    id: 'agy',
+    name: 'Antigravity CLI',
+    required: false,
+    purpose: 'Antigravity agents (antigravity harness, ACP; Gemini models)',
+    versionArgs: ['--version'],
+    install: {
+      linux: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+      mac: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
+      win: 'irm https://antigravity.google/cli/install.ps1 | iex',
     },
   },
 ];

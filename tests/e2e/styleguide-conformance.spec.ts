@@ -5,6 +5,7 @@ import { chromium, type Browser, type BrowserContext, type Page } from 'playwrig
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { createViteCacheDir, pdfjsAssetsAlias, removeViteCacheDir } from './fixtures/vite-harness.js';
 
 type ViteDevServer = {
   listen: () => Promise<void> | void;
@@ -14,6 +15,7 @@ type ViteDevServer = {
 
 const require = createRequire(import.meta.url);
 let vite: ViteDevServer;
+let viteCacheDir: string | undefined;
 let browser: Browser;
 let baseUrl: string;
 let linkedFrontendNodeModules = false;
@@ -356,6 +358,7 @@ async function openRoute(path: string, options?: { snapshotIssues?: unknown[]; i
 
 beforeAll(async () => {
   await ensureFrontendNodeModules();
+  viteCacheDir = await createViteCacheDir(projectRoot, 'styleguide');
   const vitePath = resolvePackage('vite');
   const reactPath = resolvePackage('@vitejs/plugin-react');
   const { createServer } = await import(vitePath) as { createServer: (options: Record<string, unknown>) => Promise<ViteDevServer> };
@@ -363,6 +366,8 @@ beforeAll(async () => {
   vite = await createServer({
     root: frontendRoot,
     configFile: false,
+    cacheDir: viteCacheDir,
+    resolve: { alias: [pdfjsAssetsAlias(resolvePackage)] },
     plugins: [react(), {
       name: 'styleguide-mock-ws-transport',
       enforce: 'pre',
@@ -436,6 +441,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await browser?.close();
   await vite?.close();
+  await removeViteCacheDir(viteCacheDir);
   await Promise.all(linkedFrontendPackages.map((packagePath) => unlink(packagePath)));
   if (linkedFrontendNodeModules) {
     await unlink(join(frontendRoot, 'node_modules'));
@@ -532,8 +538,10 @@ describe('styleguide rendered surface conformance', () => {
     expect(drawerFont.split(',')[0]?.replace(/["']/g, '').trim()).toBe('Space Grotesk');
     await drawer.context.close();
 
+    // PAN-5293: the Command Deck tree head moved to the left column; the
+    // selected project's name in the project switcher carries the display font.
     const commandDeck = await openRoute('/command-deck');
-    const treeTitle = commandDeck.page.getByTestId('command-deck-tree-title').first();
+    const treeTitle = commandDeck.page.getByTestId('project-switcher-name').first();
     await expect.poll(() => treeTitle.count(), renderPoll).toBe(1);
     const treeTitleFont = await treeTitle.evaluate((node) => window.getComputedStyle(node).fontFamily);
     expect(treeTitleFont.split(',')[0]?.replace(/["']/g, '').trim()).toBe('Space Grotesk');

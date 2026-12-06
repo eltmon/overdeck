@@ -220,6 +220,8 @@ else `registry.fly.io/<app>:latest`.
 
 ## Fly machines (linked)
 
+Fly **Sprites** (PAN-5838) are a second linked-machine provider with usage-based billing; see [sprites-provider.md](sprites-provider.md).
+
 A **Fly machine** (PAN-4652) is a Fly VM that runs `pan serve` and is linked one way
 from home, so its conversations stream into home's dashboard like any linked machine's.
 Since PAN-4734 it also hosts `pan start --remote` work agents, as a conversation each. A
@@ -438,8 +440,42 @@ Every Claude API call made by a remote agent appends an event to
 receives usage via the agent's output stream). The pre-computed cache at
 `~/.overdeck/costs/by-issue.json` is updated in real time.
 
-Fly.io compute costs (machine uptime) are not tracked by Overdeck. Monitor those
-directly in the Fly.io dashboard or with `fly status -a pan-workspaces`.
+### Compute cost (PAN-5841)
+
+Overdeck estimates what each Fly machine costs to run and charges it to the issue or
+conversation that owns the machine.
+
+- **Recording.** The Fly client from `createFlyApiClient()` appends one line to
+  `~/.overdeck/costs/compute-events.jsonl` after every successful create, start, stop and
+  destroy. Any process can append (dashboard, deacon child, CLI); nothing here opens
+  `overdeck.db`. A failed write logs one `[compute-events]` line and never fails the Fly call.
+- **Observing.** Every 60 s, just before the Fly machine sweep, the deacon child's observer asks
+  Fly about each machine that is not yet destroyed and about each `fly-machines.json` record it
+  has not seen. It records state changes Overdeck did not make (a watchdog self-stop, a failure,
+  a destroy from outside Overdeck, a 404) with Fly's own event time, else `updated_at`, else the
+  time it looked. With no machine to look at it makes no Fly API call.
+- **Pricing.** Figures are estimates, priced on read from a table in
+  `src/lib/costs/compute-pricing.ts` that was checked against https://fly.io/docs/about/pricing/
+  on 2026-12-03. Monthly prices are iad prices, converted to per-second rates with a 30-day
+  month. A machine is priced from the preset row with its CPU kind and count and the largest
+  memory at or below its own, plus extra RAM per GB. Stopped time is priced as an assumed 8 GB
+  rootfs. A size with no table row is shown as unpriced, never guessed. The default legacy VM
+  (shared, 2 CPUs, 1024 MB) is one of those until you add its row.
+- **Overrides.** `[remote.fly.pricing]` in `config.toml` adds or replaces preset rows
+  (`cpu_kind`, `cpus`, `memory_mb`, `monthly_usd`) and sets `additional_ram_gb_month_usd`,
+  `rootfs_gb_month_usd`, `rootfs_gb` and `region_multipliers`. An invalid entry is skipped and
+  reported in the response's `pricing.warnings`.
+- **Attribution.** A machine's whole cost goes to the first issue recorded as its owner
+  (`pan start --remote`, or a legacy remote workspace's VM). With no owner, an
+  `overdeck-machine-*` machine goes to `CONVERSATIONS`, and anything else to `UNATTRIBUTED`.
+- **Reading it.** `GET /api/costs/compute` returns one row per machine with totals, and every
+  `GET /api/costs/by-issue` entry carries `computeCost` next to its token `totalCost`.
+- **Limits.** Volumes and snapshots are not counted. Machines Overdeck never started are not
+  found yet ([#5895](https://github.com/eltmon/overdeck/issues/5895)). There is no dashboard UI
+  yet ([#5894](https://github.com/eltmon/overdeck/issues/5894)). A machine destroyed outside
+  Overdeck while the deacon was down is charged as running until the observer next sees it.
+  Nothing reconciles the figures with your Fly invoice, because Fly has no billing API for
+  Machines.
 
 To view Claude token costs per issue:
 

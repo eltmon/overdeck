@@ -1,0 +1,89 @@
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { createRef } from 'react'
+import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
+import { HomeNeedsYou } from './HomeNeedsYou'
+
+function items(): NeedsYouItem[] {
+  return [
+    { key: 'conversation:fixture-1', kind: 'pending-input', title: 'Fixture conversation', ask: 'Which branch should I use?', open: vi.fn() },
+    { key: 'issue:WFX-2', kind: 'issue', title: 'Add the widget', ask: 'Approve the plan', open: vi.fn(), issueId: 'WFX-2' },
+    { key: 'flywheel:abc', kind: 'flywheel', title: 'Flywheel parked an item', ask: 'Decide the merge order', open: vi.fn() },
+    { key: 'decision:d1', kind: 'decision', title: 'Approve a test removal?', ask: 'Two tests were removed', open: vi.fn() },
+  ]
+}
+
+afterEach(() => {
+  cleanup()
+})
+
+describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
+  it('renders one row per item with its kind tag, ask and action', () => {
+    render(<HomeNeedsYou items={items()} />)
+
+    const rows = screen.getAllByTestId('needs-you-row')
+    expect(rows).toHaveLength(4)
+    expect(rows.map((row) => within(row).getByRole('button').textContent)).toEqual(['Answer', 'Open', 'Open Flywheel', 'Decide'])
+    expect(rows[0]).toHaveTextContent('waiting on you')
+    expect(rows[0]).toHaveTextContent('Which branch should I use?')
+    expect(rows[1]).toHaveTextContent('WFX-2')
+    expect(rows[1]).toHaveTextContent('needs you')
+    expect(rows[2]).toHaveTextContent('flywheel')
+    expect(rows[3]).toHaveTextContent('decision')
+    expect(rows[0]).not.toHaveTextContent('conversation:')
+  })
+
+  it('calls the item open() once when its button is clicked', () => {
+    const list = items()
+    render(<HomeNeedsYou items={list} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decide' }))
+    expect(list[3]!.open).toHaveBeenCalledTimes(1)
+    expect(list[0]!.open).not.toHaveBeenCalled()
+  })
+
+  it('forwards its ref to the section', () => {
+    const ref = createRef<HTMLElement>()
+    render(<HomeNeedsYou ref={ref} items={items()} />)
+    expect(ref.current).toBe(screen.getByRole('region', { name: 'Needs you' }))
+  })
+
+  it('renders nothing for an empty list', () => {
+    const { container } = render(<HomeNeedsYou items={[]} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it("shows a Flywheel item's issueId, its target as a secondary link, and an 'Open Flywheel' button", () => {
+    const open = vi.fn()
+    const list: NeedsYouItem[] = [
+      { key: 'flywheel:decide-min-1157', kind: 'flywheel', title: 'MIN-1157', ask: 'decide A', open, issueId: 'MIN-1157', target: 'https://linear.app/x/issue/MIN-1157' },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    const [row] = screen.getAllByTestId('needs-you-row')
+    expect(row).toHaveTextContent('MIN-1157')
+    expect(within(row!).getByTestId('needs-you-row-target')).toHaveAttribute('href', 'https://linear.app/x/issue/MIN-1157')
+    fireEvent.click(within(row!).getByRole('button'))
+    expect(within(row!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows 'Open Flywheel' and no link for a Flywheel item without a target", () => {
+    const list: NeedsYouItem[] = [
+      { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide B', open: vi.fn(), issueId: 'PAN-1' },
+      { key: 'flywheel:approve-the-restart', kind: 'flywheel', title: 'Flywheel', ask: 'approve the restart', open: vi.fn() },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    const rows = screen.getAllByTestId('needs-you-row')
+    expect(within(rows[0]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    expect(within(rows[0]!).queryByTestId('needs-you-row-target')).toBeNull()
+    expect(within(rows[1]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+  })
+
+  it("renders an issue item's issueId in the id column (PAN-5684)", () => {
+    const list: NeedsYouItem[] = [
+      { key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: 'Waiting on your input', open: vi.fn(), issueId: 'PAN-3' },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    expect(screen.getAllByTestId('needs-you-row')[0]).toHaveTextContent('PAN-3')
+  })
+})

@@ -1,0 +1,9 @@
+plan-digest: 6b0b64466f774d2ad19037f3d06bddb4d677b93e982fc8d13a7d328b2347d86d
+
+## blocks-the-design: Scheduled fire still confirms delivery through the assistant fallback
+
+WI-3 skips a `scheduledTaskId` record only for text matching. In `src/lib/transcript-landing.ts`, lines 263–265, every subsequent real assistant turn still increments `realAssistantTurnCount`; lines 269–272 reset `afterTaskNotification` to false for the scheduled user record before the proposed skip. `src/lib/agents/delivery.ts`, lines 854–863 and 873–878, accepts an assistant turn after three seconds (or at timeout) even when `matchedUserRecord` is false. Thus a scheduled fire and its assistant response after the pre-delivery offset can confirm an eaten `pan tell` slash command, contrary to D6. The proposed probe test checks only `matchedUserRecord` and compact count, so it misses this path. For slash-command sends, require a matching command record before reporting `kind: 'main'`, or make the probe exclude assistant turns caused by scheduled fires. Add a delivery-level regression with fake timers and a scheduled record followed by its assistant response.
+
+## blocks-the-design: Substring matching can confirm a different slash command
+
+WI-3 applies `normalizeForContentMatch(slashText).includes(needle)` to a parsed command. `src/lib/transcript-landing.ts`, lines 137 and 230, makes `needle` the first 120 normalized characters of the sent message. A landed `/help /compact` therefore confirms an eaten `/compact`; `/foobar` also confirms `/foo`. Unlike arbitrary prose, the helper reconstructs the typed slash command, so substring matching is unnecessary here. Compare the complete normalized command when it is at most 120 characters; for longer commands, require a prefix match (or compare the full normalized sent text). Add negative probe cases for `/compact` versus `/help /compact` and `/foo` versus `/foobar`.

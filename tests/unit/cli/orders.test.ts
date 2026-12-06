@@ -5,19 +5,30 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createOrdersCommand,
+  fetchDashboardOrderPhases,
   formatBook,
   formatBookList,
   runOrdersAdd,
+  runOrdersArchive,
   runOrdersCreate,
   runOrdersList,
+  runOrdersListPreferServer,
   runOrdersMove,
   runOrdersQueue,
   runOrdersRemove,
   runOrdersShow,
   runOrdersStart,
+  runOrdersUnarchive,
+  runOrdersUnqueue,
 } from '../../../src/cli/commands/orders.js';
 import { addItems, createBook } from '../../../src/lib/orders/writer.js';
 import type { ProjectConfig } from '../../../src/lib/projects.js';
+
+// Mock config so fetchDashboardOrderPhases never reads a real dashboard config file.
+vi.mock('../../../src/lib/config.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/lib/config.js')>()),
+  getDashboardApiUrl: vi.fn(() => 'http://localhost:3011'),
+}));
 
 const { mockGetProjectSync, mockGetProjectPanPaths, mockStartFlywheelRun } = vi.hoisted(() => ({
   mockGetProjectSync: vi.fn(),
@@ -108,7 +119,8 @@ describe('pan orders commands', () => {
 
     const shown = await runOrdersShow(created.id, deps);
     expect(formatBook(shown)).toContain('"issue": "PAN-2"');
-    expect(formatBookList(runOrdersList(deps))).toContain('2026-07-18-refactor-campaign');
+    const listing = runOrdersList({ ...deps, issueLookup: () => new Map() });
+    expect(formatBookList(listing.books, listing.phases)).toContain('2026-07-18-refactor-campaign');
 
     const moved = await runOrdersMove(created.id, 'PAN-3', { lane: 'A', order: 1 }, deps);
     expect(moved.items).toEqual(expect.arrayContaining([
@@ -119,7 +131,16 @@ describe('pan orders commands', () => {
     expect(removed.items.map((item) => item.issue)).toEqual(['PAN-3', 'PAN-2']);
 
     const startOrderBook = vi.fn(async () => ({ runId: 'RUN-99' }));
-    await expect(runOrdersStart(created.id, { ...deps, startOrderBook })).resolves.toEqual({ runId: 'RUN-99' });
+    // PAN-6057 preflight-orders.ac2: the headroom line prints and the start still resolves.
+    const line = 'Headroom: Codex weekly limit at 91% (resets Sat 4:00 PM). The run starts anyway.';
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await expect(runOrdersStart(created.id, { ...deps, startOrderBook, headroomWarnings: async () => [line] }))
+        .resolves.toEqual({ runId: 'RUN-99' });
+      expect(log.mock.calls.some(([text]) => String(text).includes(line))).toBe(true);
+    } finally {
+      log.mockRestore();
+    }
     expect(startOrderBook).toHaveBeenCalledWith(created.id);
   });
 
@@ -149,15 +170,57 @@ describe('pan orders commands', () => {
       'remove',
       'move',
       'queue',
+      'unqueue',
+      'archive',
+      'unarchive',
       'start',
+      'rename',
+      'set',
+      'pause',
+      'resume',
+      'item',
+      'preview',
+      'candidates',
+      'check',
     ]);
     for (const child of command.commands) {
       expect(child.options.map((option) => option.long)).toContain('--project');
     }
     const add = command.commands.find((child) => child.name() === 'add')!;
-    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--project']);
+    expect(add.options.map((option) => option.long)).toEqual(['--lane', '--after', '--reverify', '--prereqs', '--plan-at-pickup', '--project']);
     const move = command.commands.find((child) => child.name() === 'move')!;
     expect(move.options.map((option) => option.long)).toEqual(['--lane', '--order', '--project']);
+    const list = command.commands.find((child) => child.name() === 'list')!;
+    expect(list.options.map((option) => option.long)).toEqual(['--project', '--json']);
+    const show = command.commands.find((child) => child.name() === 'show')!;
+    expect(show.options.map((option) => option.long)).toEqual(['--project', '--json']);
+    const help = command.helpInformation();
+    expect(help).toContain('Move a queued order book back to draft');
+    expect(help).toContain('Archive an order book and free its issues');
+    expect(help).toContain('Restore an archived order book as a draft');
+  });
+
+  it('add --prereqs --plan-at-pickup stores both on the item', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const created = await runOrdersCreate('Prereqs Campaign', deps);
+    const added = await runOrdersAdd(created.id, ['PAN-2'], { prereqs: 'pan-1, PAN-3', planAtPickup: true }, deps);
+    expect(added.items[0]).toMatchObject({ issue: 'PAN-2', prereqs: ['PAN-1', 'PAN-3'], planAtPickup: true });
+  });
+
+  it('list --json prints the books as JSON', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at), actor: 'operator' };
+    const created = await runOrdersCreate('JSON Campaign', deps);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const command = createOrdersCommand();
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir }));
+    mockGetProjectSync.mockImplementation((key: string) => (key === 'p' ? ({ path: '/fake/p' } as ProjectConfig) : null));
+    await command.parseAsync(['list', '--project', 'p', '--json'], { from: 'user' });
+    const printed = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as Array<{ id: string }>;
+    expect(printed.map((book) => book.id)).toContain(created.id);
+    expect(exitSpy).toHaveBeenCalledWith(0);
   });
 
   it('resolves --project through the projects registry regardless of cwd', async () => {
@@ -171,7 +234,8 @@ describe('pan orders commands', () => {
       now: () => new Date(at),
     });
     expect(created.id).toBe('2026-07-18-cross-project');
-    expect(formatBookList(runOrdersList({ projectKey: 'other-project' }))).toContain('2026-07-18-cross-project');
+    const listing = runOrdersList({ projectKey: 'other-project', issueLookup: () => new Map() });
+    expect(formatBookList(listing.books, listing.phases)).toContain('2026-07-18-cross-project');
   });
 
   it('throws Unknown project for an unregistered --project key', () => {
@@ -209,6 +273,172 @@ describe('pan orders commands', () => {
       .rejects.toThrow(`Order book ${created.id} must be draft before it can be queued`);
   });
 
+  it('unqueue moves a ready book to draft and commits', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at) };
+    const created = await runOrdersCreate('Unqueueable', deps);
+    await runOrdersQueue(created.id, deps);
+
+    await expect(runOrdersUnqueue(created.id, deps)).resolves.toMatchObject({ status: 'draft' });
+    expect((await runOrdersShow(created.id, deps)).status).toBe('draft');
+    expect(git(['log', '-1', '--format=%s'], dirname(panDir))).toBe(`chore(orders): unqueue order book ${created.id}`);
+  });
+
+  it('archive refuses a book that is already archived', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at) };
+    const created = await runOrdersCreate('Archivable', deps);
+    await runOrdersArchive(created.id, deps);
+    expect(git(['log', '-1', '--format=%s'], dirname(panDir))).toBe(`chore(orders): archive order book ${created.id}`);
+    const before = await runOrdersShow(created.id, deps);
+
+    await expect(runOrdersArchive(created.id, deps))
+      .rejects.toThrow(`Order book ${created.id} must be draft or queued before it can be archived`);
+    expect(await runOrdersShow(created.id, deps)).toEqual(before);
+  });
+
+  it('unarchive restores a complete book as draft', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at) };
+    const created = await runOrdersCreate('Restorable', deps);
+    await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
+    await runOrdersArchive(created.id, deps);
+
+    await expect(runOrdersUnarchive(created.id, deps)).resolves.toMatchObject({ status: 'draft' });
+    expect(git(['log', '-1', '--format=%s'], dirname(panDir))).toBe(`chore(orders): unarchive order book ${created.id}`);
+  });
+
+  it('unarchive refuses when an issue belongs to another non-archived book', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at) };
+    const old = await runOrdersCreate('Old', deps);
+    await runOrdersAdd(old.id, ['PAN-1'], {}, deps);
+    await runOrdersArchive(old.id, deps);
+    const fresh = await runOrdersCreate('Fresh', deps);
+    await runOrdersAdd(fresh.id, ['PAN-1'], {}, deps);
+    await runOrdersQueue(fresh.id, deps);
+
+    await expect(runOrdersUnarchive(old.id, deps))
+      .rejects.toThrow(`Order book ${old.id} cannot be restored: PAN-1 already belongs to order book ${fresh.id}`);
+    expect((await runOrdersShow(old.id, deps)).status).toBe('complete');
+  });
+
+  it('list shows active, queued #2, draft and archived', async () => {
+    const panDir = gitFixture();
+    const deps = { panDir, now: () => new Date(at) };
+    const ids: string[] = [];
+    for (const [name, issue] of [['First', 'PAN-1'], ['Second', 'PAN-2'], ['Third', 'PAN-3'], ['Fourth', 'PAN-4']] as const) {
+      const created = await runOrdersCreate(name, deps);
+      await runOrdersAdd(created.id, [issue], {}, deps);
+      ids.push(created.id);
+    }
+    await runOrdersQueue(ids[0]!, deps);
+    await runOrdersQueue(ids[1]!, deps);
+    await runOrdersArchive(ids[3]!, deps);
+    const lookupWithClosed = (closed: string[]) => (requested: string[]) => new Map(requested.map((issue) => [
+      issue.toUpperCase(),
+      { issue: issue.toUpperCase(), open: !closed.includes(issue.toUpperCase()), parked: false },
+    ] as const));
+    const listLines = (closed: string[]) => {
+      const { books, phases } = runOrdersList({ ...deps, issueLookup: lookupWithClosed(closed) });
+      return formatBookList(books, phases).split('\n');
+    };
+    const phaseOf = (lines: string[], id: string) =>
+      lines.find((line) => line.startsWith(id))!.slice(id.length).trim().split(/\s{2,}/)[0];
+
+    const lines = listLines([]);
+    expect(lines[0]).toMatch(/^ID\s+Phase\s+Items\s+Name/);
+    expect(lines[0]).not.toContain('Status');
+    expect(phaseOf(lines, ids[0]!)).toBe('active');
+    expect(phaseOf(lines, ids[1]!)).toBe('queued #2');
+    expect(phaseOf(lines, ids[2]!)).toBe('draft');
+    expect(phaseOf(lines, ids[3]!)).toBe('archived');
+
+    const linesWithFirstFinished = listLines(['PAN-1']);
+    expect(phaseOf(linesWithFirstFinished, ids[0]!)).toBe('queued (finished)');
+    expect(phaseOf(linesWithFirstFinished, ids[1]!)).toBe('active');
+  });
+
+  describe('runOrdersListPreferServer', () => {
+    it('prints the server phases when the dashboard answers for the same books', async () => {
+      const otherRoot = gitFixture();
+      const otherProject = { path: '/fake/server-phases-project' } as ProjectConfig;
+      mockGetProjectSync.mockImplementation((key: string) => (key === 'server-phases-project' ? otherProject : null));
+      mockGetProjectPanPaths.mockImplementation(() => ({ panDir: otherRoot }));
+      const deps = { projectKey: 'server-phases-project', now: () => new Date(at) };
+      const ids: string[] = [];
+      for (const [name, issue] of [['First', 'PAN-1'], ['Second', 'PAN-2']] as const) {
+        const created = await runOrdersCreate(name, deps);
+        await runOrdersAdd(created.id, [issue], {}, deps);
+        ids.push(created.id);
+      }
+      const serverPhases = new Map<string, { phase: 'active' | 'queued'; queuePosition: number | null; finished: boolean }>([
+        [ids[0]!, { phase: 'queued', queuePosition: null, finished: true }],
+        [ids[1]!, { phase: 'active', queuePosition: 1, finished: false }],
+      ]);
+      const fetchServerPhases = vi.fn(async () => ({ bookIds: [...ids], phases: serverPhases }));
+
+      const { books, phases } = await runOrdersListPreferServer({ ...deps, fetchServerPhases });
+
+      expect(fetchServerPhases).toHaveBeenCalledOnce();
+      const lines = formatBookList(books, phases).split('\n');
+      expect(lines.find((line) => line.startsWith(ids[0]!))).toContain('queued (finished)');
+      expect(lines.find((line) => line.startsWith(ids[1]!))).toContain('active');
+    });
+
+    it('derives phases locally when the dashboard does not answer', async () => {
+      const panDir = gitFixture();
+      const deps = { panDir, now: () => new Date(at), issueLookup: () => new Map() };
+      const created = await runOrdersCreate('Solo', deps);
+      await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
+      await runOrdersQueue(created.id, deps);
+      const fetchServerPhases = vi.fn(async () => null);
+
+      const { phases } = await runOrdersListPreferServer({ ...deps, fetchServerPhases });
+
+      expect(phases.get(created.id)).toMatchObject({ phase: 'active' });
+    });
+
+    it('derives phases locally when the server lists different book ids', async () => {
+      const panDir = gitFixture();
+      const deps = { panDir, now: () => new Date(at), issueLookup: () => new Map() };
+      const created = await runOrdersCreate('Solo', deps);
+      await runOrdersAdd(created.id, ['PAN-1'], {}, deps);
+      await runOrdersQueue(created.id, deps);
+      const fetchServerPhases = vi.fn(async () => ({ bookIds: ['not-this-book'], phases: new Map() }));
+
+      const { phases } = await runOrdersListPreferServer({ ...deps, fetchServerPhases });
+
+      expect(phases.get(created.id)).toMatchObject({ phase: 'active' });
+    });
+  });
+
+  describe('fetchDashboardOrderPhases', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('returns null after 3000ms when the fetch never settles until aborted', async () => {
+      const fetchImpl = vi.fn((_url: string, init?: { signal?: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      })) as unknown as typeof fetch;
+
+      const resultPromise = fetchDashboardOrderPhases(undefined, { fetchImpl, timeoutMs: 3000 });
+      let settled = false;
+      resultPromise.then(() => { settled = true; });
+
+      await vi.advanceTimersByTimeAsync(2999);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(resultPromise).resolves.toBeNull();
+      expect(settled).toBe(true);
+    });
+  });
+
   it('queues a book in another registered project via --project from an unrelated cwd', async () => {
     const otherRoot = gitFixture();
     const otherProject = { path: '/fake/other-project' } as ProjectConfig;
@@ -238,7 +468,43 @@ describe('pan orders commands', () => {
 
     await expect(runOrdersStart(created.id, { projectKey: 'other-project' }))
       .resolves.toEqual({ runId: 'RUN-CLI-CROSS' });
-    expect(mockStartFlywheelRun).toHaveBeenCalledWith({ cwd: '/fake/other-project', orders: created.id });
+    expect(mockStartFlywheelRun).toHaveBeenCalledWith({ cwd: '/fake/other-project', orders: created.id, projectPath: '/fake/other-project' });
+  });
+
+  // PAN-5601: a running flywheel gets the book, and the CLI says so instead of "Flywheel started".
+  it('prints the delivery when the book went to an already-running flywheel', async () => {
+    const otherRoot = gitFixture();
+    mockGetProjectSync.mockImplementation((key: string) => (key === 'other-project' ? { path: '/fake/other-project' } as ProjectConfig : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir: otherRoot }));
+    mockStartFlywheelRun.mockResolvedValue({ runId: 'conv-flywheel', delivered: 'running-conversation' });
+    const created = await runOrdersCreate('Running Start', { projectKey: 'other-project', now: () => new Date(at) });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await createOrdersCommand().parseAsync(['start', created.id, '--project', 'other-project'], { from: 'user' });
+
+    expect(logSpy.mock.calls.map((call) => String(call[0]))).toEqual([
+      `Flywheel already running; sent order book ${created.id} to conversation conv-flywheel`,
+    ]);
+    logSpy.mockRestore();
+  });
+
+  it('exits non-zero when the book cannot be delivered to the running flywheel', async () => {
+    const otherRoot = gitFixture();
+    mockGetProjectSync.mockImplementation((key: string) => (key === 'other-project' ? { path: '/fake/other-project' } as ProjectConfig : null));
+    mockGetProjectPanPaths.mockImplementation(() => ({ panDir: otherRoot }));
+    mockStartFlywheelRun.mockRejectedValue(new Error('Flywheel message not delivered (pan orders start): pane gone'));
+    const created = await runOrdersCreate('Dropped Start', { projectKey: 'other-project', now: () => new Date(at) });
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await createOrdersCommand().parseAsync(['start', created.id, '--project', 'other-project'], { from: 'user' });
+
+    expect(process.exitCode).toBe(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('pane gone'));
+    expect(logSpy).not.toHaveBeenCalledWith(expect.stringContaining('Flywheel started'));
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+    process.exitCode = undefined;
   });
 });
 

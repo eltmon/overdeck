@@ -1,0 +1,129 @@
+{
+  "version": "1",
+  "issueId": "PAN-5828",
+  "created": "2026-12-03T03:57:22.316Z",
+  "updated": "2026-12-03T04:08:39.881Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "dashboard-refusal-messages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T03:57:22.316Z",
+      "doneAt": "2026-12-03T03:58:38.889Z"
+    },
+    "dashboard-refusal-messages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:58:38.889Z"
+    },
+    "dashboard-refusal-messages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:58:38.889Z"
+    },
+    "dashboard-refusal-messages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:58:38.889Z"
+    },
+    "share-refusal-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T03:58:44.878Z",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "share-refusal-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "share-refusal-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "share-refusal-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "share-refusal-pages.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "share-refusal-pages.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:17.343Z"
+    },
+    "cli-login-refusal-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:00:18.841Z",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "cli-login-refusal-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:01:39.699Z"
+    },
+    "connector-refusal-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:01:41.621Z",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "phone-refusal-messages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:02:44.915Z",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "connector-refusal-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "connector-refusal-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "connector-refusal-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:03:26.682Z"
+    },
+    "phone-refusal-messages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "phone-refusal-messages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "phone-refusal-messages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:07:58.210Z"
+    },
+    "runbook-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5828",
+      "claimedAt": "2026-12-03T04:08:01.286Z",
+      "doneAt": "2026-12-03T04:08:39.881Z"
+    },
+    "runbook-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:08:39.881Z"
+    },
+    "runbook-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:08:39.881Z"
+    },
+    "runbook-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:08:39.881Z"
+    }
+  }
+}

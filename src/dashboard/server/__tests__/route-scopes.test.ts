@@ -23,6 +23,13 @@ describe('route-scope table (PAN-2351)', () => {
     expect(requiredScopeFor('GET', '/api/issues/PAN-1')).toBe('read:state');
     expect(requiredScopeFor('GET', '/api/issues/resource-allocated')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/issues/PAN-1/tasks')).toBe('admin');
+    // PAN-5219: the phone issue sheet's cost and checks sections.
+    expect(requiredScopeFor('GET', '/api/issues/MIN-1141/costs')).toBe('read:costs');
+    expect(requiredScopeFor('GET', '/api/issues/PAN-1/check-runs')).toBe('read:state');
+    expect(requiredScopeFor('POST', '/api/issues/PAN-1/costs')).toBe('admin');
+    expect(requiredScopeFor('GET', '/api/issues/PAN-1/pr')).toBe('admin');
+    // PAN-6098: Pipeline Spend tile; agent tokens never read it (PAN-6093).
+    expect(requiredScopeFor('GET', '/api/costs/rolling')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/registered-projects')).toBe('read:state');
     expect(requiredScopeFor('GET', '/api/github/identities')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/registered-projects')).toBe('admin');
@@ -36,7 +43,9 @@ describe('route-scope table (PAN-2351)', () => {
     expect(requiredScopeFor('GET', '/api/agents/pan-1/tell')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/conversations/a/b/messages')).toBe('admin');
     expect(requiredScopeFor('GET', '/api/issues/')).toBe('admin');
-    expect(requiredScopeFor('GET', '/API/issues')).toBe('admin');
+    // PAN-5687: the router matches case-insensitively, so the table does too: /API/issues is /api/issues.
+    expect(requiredScopeFor('GET', '/API/issues')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/issues/RESOURCE-ALLOCATED')).toBe('admin');
     expect(requiredScopeFor('POST', '/api/agents//tell')).toBe('admin');
   });
 
@@ -53,7 +62,11 @@ describe('route-scope table (PAN-2351)', () => {
     ]) {
       expect(requiredScopeFor('POST', path), path).toBe('approve');
     }
-    expect(requiredScopeFor('POST', '/api/conversations/conv-1/archive')).toBe('admin');
+  });
+
+  it('maps conversation archive and unarchive to operate (PAN-5853 FR-4)', () => {
+    expect(requiredScopeFor('POST', '/api/conversations/conv-1/archive')).toBe('operate');
+    expect(requiredScopeFor('POST', '/api/conversations/conv-1/unarchive')).toBe('operate');
   });
 
   it('maps the routes the MCP tools proxy to (PAN-4649 FR-3)', () => {
@@ -79,6 +92,30 @@ describe('route-scope table (PAN-2351)', () => {
     for (const row of ROUTE_SCOPES) {
       expect(clientRoutes, row.path).toContain(row.path);
     }
+  });
+
+  it('gives four conversation routes their own rows ahead of the patterns (PAN-5747)', () => {
+    const idRow = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === '/api/conversations/:id');
+    const turnRow = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === '/api/conversations/:name/diffs/:turnId');
+    for (const path of ['/api/conversations/archived', '/api/conversations/auto-settle-on-merge', '/api/conversations/:name/diffs/full', '/api/conversations/:name/diffs/vs-main']) {
+      const own = ROUTE_SCOPES.findIndex((row) => row.method === 'GET' && row.path === path);
+      expect(own, path).toBeGreaterThanOrEqual(0);
+      expect(own, path).toBeLessThan(Math.min(idRow, turnRow));
+      expect(ROUTE_SCOPES[own]!.scope, path).toBe('read:conversations');
+    }
+  });
+
+  it('maps the routes isolated agents call with their own token (PAN-5754 WI-15)', () => {
+    for (const path of ['/api/agents/x/heartbeat', '/api/agents/x/work-complete', '/api/agents/x/stuck', '/api/agents/x/plan-checklist', '/api/agents/x/classify-completion']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    for (const path of ['/api/hooks/turn-complete', '/api/hooks/user-prompt-submit', '/api/hooks/permission-event', '/api/memory/inject', '/api/memory/session/start', '/api/memory/turn', '/api/internal/agents/x/permissions/request', '/api/conversations/conv-a/control-ack', '/api/specialists/review-agent/auto-complete']) {
+      expect(requiredScopeFor('POST', path), path).toBe('tell');
+    }
+    expect(requiredScopeFor('POST', '/api/issues/PAN-1/complete-planning')).toBe('operate');
+    expect(requiredScopeFor('GET', '/api/agents/x/runtime')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/agents/x/conversation')).toBe('read:conversations');
+    expect(requiredScopeFor('POST', '/api/self/cli')).toBe('read:state');
   });
 
   it('lets a read:state credential read the telemetry client config', () => {

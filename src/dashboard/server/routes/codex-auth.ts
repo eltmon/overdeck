@@ -12,6 +12,7 @@ import {
   getNativeCodexAuthPath,
   type CheckCodexAuthOptions,
 } from '../../../lib/codex-auth.js';
+import { scanCodexAuthFailures } from '../../../lib/codex/auth-failure-scan.js';
 import { FsError } from '../../../lib/errors.js';
 import { bridgeCodexAuthToCliproxy, getCliproxyAuthDir } from '../../../lib/cliproxy.js';
 import { createSession, sessionExists, listSessionNames } from '../../../lib/tmux.js';
@@ -24,6 +25,8 @@ interface ReauthSession {
   terminalToken: string;
   statusToken: string;
   createdAt: number;
+  /** PAN-6058: a plan-usage sign-in terminal; the Codex re-auth route never adopts one. */
+  purpose: 'codex-reauth' | 'plan-usage-sign-in';
 }
 
 const reauthSessions = new Map<string, ReauthSession>();
@@ -50,11 +53,13 @@ function isHeadlessHost(): boolean {
   return process.platform !== 'darwin' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY;
 }
 
-function generateReauthSession(): { sessionName: string; terminalToken: string; statusToken: string } {
+function generateReauthSession(
+  purpose: ReauthSession['purpose'] = 'codex-reauth',
+): { sessionName: string; terminalToken: string; statusToken: string } {
   const sessionName = `reauth-${randomUUID()}`;
   const terminalToken = randomUUID();
   const statusToken = randomUUID();
-  reauthSessions.set(sessionName, { terminalToken, statusToken, createdAt: Date.now() });
+  reauthSessions.set(sessionName, { terminalToken, statusToken, createdAt: Date.now(), purpose });
   return { sessionName, terminalToken, statusToken };
 }
 
@@ -153,11 +158,11 @@ const getCodexAuthRoute = HttpRouter.add(
   '/api/settings/codex-auth',
   httpHandler(
     Effect.gen(function* () {
-      // PAN-3917: the burned-agent cross-check read a `troubled` flag off the
-      // agent mirror, which is gone. Auth status now rests on the native
-      // ~/.codex/auth.json mtime check alone.
+      // PAN-5633: the burned signal is a failed turn in a live Codex session's rollout.
       yield* Effect.promise(() => rebridgeCodexAuthIfNativeNewer());
-      const status = yield* checkCodexAuth({});
+      // A failed scan (a database error) degrades to the static status instead of a 500.
+      const authFailures = yield* Effect.promise(() => scanCodexAuthFailures().catch(() => []));
+      const status = yield* checkCodexAuth({ authFailures });
       return jsonResponse(status);
     }),
   ),
@@ -169,9 +174,33 @@ async function getExistingLiveReauthSession(): Promise<{ sessionName: string; se
   cleanupExpiredReauthSessions();
   const sessions = await Effect.runPromise(listSessionNames());
   for (const [sessionName, session] of reauthSessions.entries()) {
-    if (sessions.includes(sessionName)) return { sessionName, session };
+    if (session.purpose === 'codex-reauth' && sessions.includes(sessionName)) return { sessionName, session };
   }
   return null;
+}
+
+/**
+ * PAN-6058: open a dashboard terminal running a fixed sign-in command (the
+ * CLI's own login writes its credentials; Overdeck never does). The session
+ * keeps the `reauth-` prefix, so `/ws/terminal` admits it only with the
+ * one-time cookie this returns. `command` must be built on the server from a
+ * fixed table; no request text may reach it.
+ */
+export async function startAuthTerminal(command: string): Promise<{ sessionName: string; cookie: string }> {
+  cleanupExpiredReauthSessions();
+  const { sessionName, terminalToken } = generateReauthSession('plan-usage-sign-in');
+  try {
+    await Effect.runPromise(createSession(sessionName, homedir(), command, { env: { PATH: process.env.PATH || '' } }));
+  } catch (err) {
+    reauthSessions.delete(sessionName);
+    throw err;
+  }
+  return { sessionName, cookie: buildTerminalCookie(sessionName, terminalToken) };
+}
+
+/** The same headless test the Codex re-auth route uses (PAN-6058 sign-in commands). */
+export function isHeadlessAuthHost(): boolean {
+  return isHeadlessHost();
 }
 
 const postCodexReauthRoute = HttpRouter.add(
@@ -230,6 +259,7 @@ const postCodexReauthStatusRoute = HttpRouter.add(
         return jsonResponse({ completed: true, success: false, error: 'Re-auth session expired or invalid' });
       }
 
+      // Not an agent check (PAN-5652): the re-auth login runs in its own tmux session.
       const exists = yield* sessionExists(sessionName);
       if (exists) {
         return jsonResponse({ completed: false });
@@ -245,8 +275,10 @@ const postCodexReauthStatusRoute = HttpRouter.add(
         (beforeCredential.accessToken !== null && afterCredential.accessToken !== beforeCredential.accessToken) ||
         (afterCredential.mtimeMs !== null && afterCredential.mtimeMs >= session.createdAt)
       );
+      const authFailures = yield* Effect.promise(() => scanCodexAuthFailures().catch(() => []));
       const authStatus = yield* checkCodexAuth({
         ...(refreshedCredential ? { ignoreBurnBefore: session.createdAt } : {}),
+        authFailures,
       });
       if (!refreshedCredential || authStatus.status !== 'valid') {
         return jsonResponse({

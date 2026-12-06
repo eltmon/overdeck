@@ -9,7 +9,7 @@ import { getLatestSessionId } from './activity.js';
 import { sendGracefulRestartWarning } from '../graceful-restart.js';
 import { checkHook, generateFixedPointPrompt } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { normalizeModelOverride, requireModelOverride } from '../model-validation.js';
@@ -28,6 +28,7 @@ import {
 import { toPaneRole } from '../terminal-backends/prompt-guard.js';
 import type { AgentPaneRef } from '../terminal-backends/types.js';
 import {
+  beginAgentLaunch,
   decideResumeGate,
   getAgentDir,
   getAgentResumeGateBlockReason,
@@ -143,7 +144,7 @@ export function resolveRecoveryResumeSessionId(agentId: string, harness: Runtime
   }
   // Prime Agent (PAN-3668): the host records its session id in sessions.json; the
   // resumed launch reads the session file from the pointer and verifies the id (D7).
-  if (harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'grok' && harness !== 'prime-agent') return undefined;
+  if (harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'grok' && harness !== 'antigravity' && harness !== 'prime-agent') return undefined;
   const state = getAgentState(agentId);
   const resolutionState = state
     ? { ...state, harness }
@@ -305,7 +306,7 @@ export async function restartAgent(
   logLifecycle(normalizedId, `restartAgent effort: ${relaunchEffort.effort} (${relaunchEffort.source})`);
   agentState.effort = relaunchEffort.effort;
   agentState.effortSource = relaunchEffort.source;
-  agentState.status = 'starting';
+  beginAgentLaunch(agentState);
   let freshSessionId: string | undefined;
   try {
     freshSessionId = prepareRestartSessionIdentity(
@@ -418,7 +419,7 @@ export async function restartAgent(
     // a handed-off agent (completed marker) gets a passive restore, not a
     // "pick up where you left off" that re-drives the pipeline.
     const prompt = message || buildResumeContinueMessage(agentState);
-    if (effectiveHarness === 'ohmypi') {
+    if (getHarnessBehavior(effectiveHarness).usesRpcFifo) {
       // ohmypi does not fire the Claude SessionStart hook and does not read tmux
       // input — wait for ready.json and write the continue prompt through the
       // FIFO JSONL protocol.
@@ -604,7 +605,7 @@ export async function recoverAgent(
   state.effortSource = relaunchEffort.source;
   saveAgentStateSync(state);
 
-  if (recoveryHarness === 'ohmypi') {
+  if (getHarnessBehavior(recoveryHarness).usesRpcFifo) {
     // PAN-1055: ohmypi cannot consume the recovery prompt as a positional shell
     // argument the way the Claude direct command path does — ohmypi reads JSONL
     // commands from its FIFO. Build a real ohmypi launcher (extension path,
@@ -616,7 +617,7 @@ export async function recoverAgent(
       workspace: state.workspace,
       role: recoveryRole,
       isPlanning: recoveryRole === 'plan',
-      harness: 'ohmypi',
+      harness: recoveryHarness,
       harnessBinaryPath: harnessLaunch.binaryPath,
       extraEnvExports: [harnessLaunch.pathExport],
       effort: relaunchEffort.effort,
@@ -627,7 +628,7 @@ export async function recoverAgent(
       agentId: normalizedId,
       state,
       role: recoveryRole,
-      harness: 'ohmypi',
+      harness: recoveryHarness,
       model: state.model,
       launcherScript,
       env: {
@@ -651,7 +652,7 @@ export async function recoverAgent(
     return { action: 'respawned', state };
   }
 
-  if (recoveryHarness === 'acp' || recoveryHarness === 'opencode' || recoveryHarness === 'grok' || recoveryHarness === 'muse' || recoveryHarness === 'prime-agent') {
+  if (recoveryHarness === 'acp' || recoveryHarness === 'opencode' || recoveryHarness === 'grok' || recoveryHarness === 'antigravity' || recoveryHarness === 'muse' || recoveryHarness === 'prime-agent') {
     const resumeSessionId = resolveRecoveryResumeSessionId(normalizedId, recoveryHarness);
     const { launcherContent, providerEnv: acpProviderEnv } = await buildAgentLaunchConfig({
       agentId: normalizedId,
@@ -831,7 +832,7 @@ export async function recoverAgent(
     useSupervisor: recoverySupervisorLaunch.useSupervisor,
     supervisorScriptPath: recoverySupervisorLaunch.supervisorScriptPath,
     ...recoveryCodexFields,
-    ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId })),
+    ...(await prepareAgentLaunchAccess({ agentId: normalizedId, agentKind: 'agent', role: recoveryRole, harness: recoveryHarness, cwd: state.workspace, issueId: state.issueId })), // PAN-5754
   });
   const launcherScript = join(getAgentDir(normalizedId), 'launcher.sh');
   await writeLauncherScriptAtomic(launcherScript, recoveryLauncherContent);

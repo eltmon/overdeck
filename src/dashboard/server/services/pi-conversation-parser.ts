@@ -27,8 +27,10 @@
 
 import { readFile, stat } from 'node:fs/promises';
 import type { ChatMessage, CompactBoundary, WorkLogEntry } from '@overdeck/contracts';
+import { piSkillCommandText } from '../../../lib/transcript-slash-commands.js';
 import type { ParseResult } from './conversation-service.js';
 import { summarizeToolInputForWorkLog } from './format-tool-input.js';
+import { boundToolResultText } from './conversation/tool-result-bounds.js';
 
 export function isPiSessionFile(sessionFile: string): boolean {
   const normalized = sessionFile.replace(/\\/g, '/');
@@ -248,7 +250,10 @@ export async function parsePiConversationMessages(sessionFile: string, options: 
 
     const role = entry.message.role;
     const createdAt = entry.timestamp ?? new Date().toISOString();
-    const text = extractText(entry.message.content);
+    const rawText = extractText(entry.message.content);
+    // PAN-5690: pi expands a typed `/skill:name args` into a skill block before
+    // recording the user's message; render it back as the typed command.
+    const text = role === 'user' ? (piSkillCommandText(rawText) ?? rawText) : rawText;
 
     if (role === 'toolResult') {
       // Pi surfaces tool results as their own message entries. Join each
@@ -273,7 +278,8 @@ export async function parsePiConversationMessages(sessionFile: string, options: 
           toolTitle: resolvedName,
           toolInput: input,
           detail: summarizeToolInputForWorkLog(resolvedName, input),
-          result: text,
+          // PAN-5211: long results keep their head and tail.
+          result: boundToolResultText(text).text,
           tone: isError ? 'error' : 'tool',
           sequence,
         });

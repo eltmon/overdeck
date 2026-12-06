@@ -17,6 +17,10 @@
   or `spawn`; sleep via `await new Promise(r => setTimeout(r, ms))` (PAN-70).
 - **Fake timers for any retry/backoff/delay test** — `vi.useFakeTimers()` +
   `vi.advanceTimersByTimeAsync()`; never real waits, never `maxForks: 1` masking.
+  The inverse also holds: advancing the fake clock never waits for real I/O, so a
+  test whose subject does real I/O after a faked timer fires must await that work's
+  real completion, and teardown that races real work against a faked budget timer
+  must advance the clock (`docs/TESTING.md`).
 - **Skills ↔ CLI lockstep** — changing a `pan <verb>` flag or help string requires
   updating `sync-sources/skills/pan-<verb>/SKILL.md` in the same commit; `scripts/lint-skills.sh`
   (in `npm run lint`) fails CI on drift.
@@ -24,6 +28,10 @@
   never Bun, never tsx (node-pty addon + circular ESM).
 - Do not weaken `canUseHarness` (ToS gate) or the `in-flight-guard` test
   (postMergeLifecycle idempotency).
+- **Money is formatted only through `@overdeck/contracts`** — `formatMoney` is
+  the core; the frontend uses `formatCost`/`formatPrice`/`<Money>`, the CLI uses
+  `formatDisplayCost`, and logged/persisted/agent-sent strings use `formatUsd`.
+  ESLint rejects ad-hoc patterns such as `` `$${x}` `` (PAN-6010).
 
 ## Frontend
 - Follow `pan-style-guide`: no pill badges, no decorative color, muted status
@@ -35,6 +43,14 @@
 - Dialogs opened from a menu use a zustand store plus a host mounted in
   `main.tsx` (`LinkPullRequestDialogHost`, `ContinueOnDeviceDialogHost`), so the dialog outlives
   the menu.
+- No new manual memo (`useMemo`, `useCallback`, `memo`): the React Compiler memoizes.
+  Three shrink-only ratchets guard it: `scripts/react-compiler-skip-baseline.txt`
+  (checked by `src/__tests__/reactCompilerCoverage.test.ts`), `scripts/manual-memo-baseline.txt`
+  (`npm run lint:manual-memo`) and `eslint-react-compiler-allowlist.json`. See
+  `docs/DASHBOARD-ARCHITECTURE.md` "React Compiler (PAN-4561)".
+- Every centered modal dialog renders through `components/shared/Modal.tsx`, fields styled by
+  `components/shared/ModalForm.module.css` (PAN-4756); popovers, palettes, drawers and full-screen
+  viewers do not.
 
 ## Planning artifacts (xBRIEF v0.8, PAN-1124; relocated under `.pan/` by PAN-3917)
 - PRD drafts: `<planHome>/.pan/drafts/<issue>.md` (human-mutable narrative), committed on the feature branch.
@@ -65,13 +81,18 @@
   even for keys the stylesheet lacks: import `styles` and assert `toHaveClass(styles.x)`, but prove
   a rule exists by grep, not by a test. A mutation test that needs `invalidateQueries` to wait must
   mount a `useQuery` observer on that key; with no observer it resolves at once.
+- A `document` key listener that must be live as soon as its UI renders goes in `useLayoutEffect`:
+  a render caused by a fetch flushes `useEffect` after paint, and RTL's `findBy*` can return in
+  that gap, so a key fired next is dropped (PAN-5722).
 - Playwright `getByRole(..., { name })` is a case-insensitive substring match (testing-library's is
   whole-string): use `exact: true` for short names like `Yes`, and build e2e fixture timestamps
   from `Date.now()` (PAN-4757).
 - Browser specs (`tests/e2e/*.spec.ts`: Vite dev server + Chromium) run inside the default unit
   shards. A fresh-context `page.goto` costs ~5–7 s on a loaded CI runner, so give each route its
   own `it` and keep an `it` to ≤3 page loads within its 45 s budget (PAN-4767); the serial
-  browser lane is PAN-4733.
+  browser lane is PAN-4733. Each harness passes a private `cacheDir` and the `pdfjs-dist-assets`
+  alias from `tests/e2e/fixtures/vite-harness.ts`; a shared `node_modules/.vite` lets one spec's
+  optimizer commit replace another's deps (PAN-5298).
 - Playwright specs under `src/dashboard/frontend/tests/` run in CI only when listed in the
   `test:playwright` script of `src/dashboard/frontend/package.json`. To put issues/agents in the
   store there, seed `localStorage['pan-snapshot-cache-v1']` with `addInitScript` and close
@@ -85,15 +106,22 @@
   `node:child_process` boundary. Install it in `vi.hoisted`, before the subject is imported, never
   `vi.mock` `child_process` in the same file, and `restore()` in `afterAll` (`docs/TESTING.md`,
   PAN-5176).
-- Bare-host CI: `scripts/bare-host-smoke.sh` runs in the `bare-host-linux`, `bare-host-macos` and
-  `bare-host-macos-known-bad` jobs (`ci.yml`) and gates the release (`release.yml`
-  `bare-host-macos`); macOS asserts the traced spawn cost, Linux the PID net (PAN-5176).
+- Bare-host CI: `scripts/bare-host-smoke.sh` runs in the `bare-host-linux`, `bare-host-macos`,
+  `bare-host-macos-known-bad` and `bare-host-linux-spawner-canary` jobs (`ci.yml`) and gates the
+  release (`release.yml` `bare-host-macos`); macOS asserts the single-window traced spawn cost,
+  Linux the min-of-5 PID net `min(idle) - min(baseline)` (windows 2 and 4 are structurally
+  elevated; windows 3 and 5 carry the dashboard's ~30-ID steady idle cost, so nets are bimodal
+  3-17 / 22-31; Linux budget 50 by the PAN-5836 rule, macOS 30, PAN-5176, PAN-5361).
 - Root `setupFiles` (`vitest.config.ts`) run in order: `tests/setup/overdeck-home.ts`,
   `tests/setup/no-real-home-writes.ts`, `tests/setup/no-worker-signals.ts`, `tests/setup.ts`; the
   latter two guards throw `[test-guard]` errors (PAN-4925).
 - Phone-app (`apps/mobile`) acceptance evidence goes in one file per issue,
   `apps/mobile/acceptance/PAN-<n>.md`, never a new section in `apps/mobile/ACCEPTANCE.md`;
   union cannot merge sectioned markdown safely (PAN-5054).
+- A new HTTP route needs a `no-loss-matrix.ts` row (the scanner reads only top-level files in
+  `src/dashboard/server/routes/`); a new `route-scopes.ts` row also needs its path in
+  `TELEMETRY_PROPERTY_DOMAINS.client_route` (`packages/contracts/src/telemetry.ts`) and in
+  `docs/TELEMETRY.md`, or `route-scopes.test.ts` / `telemetry-docs.test.ts` fail.
 - Changelog entries go in one file per issue, `changelog.d/<issue>.md`, never in `changelog.mdx`;
   `pan release stable` folds them and `lint:docs` rejects an Upcoming block (PAN-5137).
 - Frontend typecheck skips tests: `src/dashboard/frontend/tsconfig.json` excludes `src/**/*.test.*` and

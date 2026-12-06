@@ -53,6 +53,7 @@ import {
 import { listPushSubscriptions } from '../../../lib/push/subscription-store.js';
 import type { ProviderSendOutcome, PushProvider } from '../../../lib/push/types.js';
 import { createWebPushProvider } from '../../../lib/push/webpush-provider.js';
+import { cachedIssueTitle } from './cached-issue-title.js';
 import { getEventStore, type EventStore, type Unsubscribe } from '../event-store.js';
 import { pollEnrichmentNow } from './agent-enrichment-service.js';
 import { currentDirectoryClient } from './directory-client.js';
@@ -176,10 +177,13 @@ export function startNeedsYouPushService(deps: {
   stopRecordedBefore?: (agentId: string, sequence: number) => boolean;
   history?: PushHistory;
   now?: () => number;
+  /** PAN-6118: cached issue title for private push titles; defaults to the registered issue-cache resolver. */
+  issueTitle?: (issueId: string) => string | null | undefined;
 }): void {
   if (state !== null) return;
   const history = deps.history ?? getPushHistory();
   const now = deps.now ?? Date.now;
+  const issueTitle = deps.issueTitle ?? cachedIssueTitle;
   void history.ready();
   const dispatcher = createNeedsYouDispatcher({
     providers: deps.providers ?? defaultProviders(),
@@ -193,12 +197,13 @@ export function startNeedsYouPushService(deps: {
   const unsubscribe = store.subscribe((event) => {
     try {
       if (event.type === 'agent.enrichment_changed') {
-        const { subject, items } = pendingItemsFromEnrichment(event.payload as EnrichmentPayloadLike);
+        const { subject, items } = pendingItemsFromEnrichment(event.payload as EnrichmentPayloadLike, { issueTitle });
         dispatcher.observeSubject(subject, items);
       } else if (event.type === 'agent.heartbeat_dead' || event.type === 'pipeline.journal') {
         const isStopRecorded = deps.stopRecordedBefore ?? stopRecordedBefore;
         const edge = edgeNotificationFromEvent(event, {
           stopAlreadyRecorded: (agentId) => isStopRecorded(agentId, event.sequence),
+          issueTitle,
         });
         if (edge) dispatcher.observeEdge(edge);
       } else if (event.type === 'conversation.permission_changed') {

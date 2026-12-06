@@ -5,16 +5,29 @@
  * verdict cards, and the pre-existing work-log group collapse stays.
  */
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
 import { AssistantMessageRow, TurnBody, UserMessageRow } from './messageRows';
 import { WorkLogGroup } from './workLogRows';
 import type { ChatMessage, SubagentSummary, WorkLogEntry } from '../chat-types';
 import { addCitation, consumeCitations, resetCitationStore } from '../../../lib/composerCitations.js';
+import { useEditFromHereStore } from '../../../lib/conversationRewind';
 
 // ChatMarkdown pulls in the syntax-highlight chain; the gate asserts budget
 // behavior, not markdown fidelity.
 vi.mock('../ChatMarkdown', () => ({
   ChatMarkdown: ({ text }: { text: string }) => <div data-testid="md">{text}</div>,
+}));
+
+const sendNowQueued = vi.hoisted(() => vi.fn(async (_name: string, _agentId?: string) => {}));
+vi.mock('../../../lib/composerSendNow', () => ({ sendNowQueued }));
+// PAN-5295: the turn card has its own tests; here only the row's wiring.
+vi.mock('./ScheduledMessageRow', () => ({
+  ScheduledMessageRow: () => <div data-testid="scheduled-row" />,
+}));
+vi.mock('./TurnChangesCard', () => ({
+  TurnChangesCard: ({ turn }: { turn: { anchorId: string; files: number } }) => (
+    <div data-testid="turn-changes-card" data-anchor={turn.anchorId}>{turn.files} files changed</div>
+  ),
 }));
 
 function paragraphs(n: number, prefix = 'Paragraph'): string {
@@ -243,5 +256,238 @@ describe('PAN-4476 shared prompt author', () => {
     render(<UserMessageRow message={user({ id: 'optimistic-1', acknowledged: true })} />);
     expect(screen.queryByTestId('user-message-author')).toBeNull();
     expect(screen.getByText('Sent · waiting for transcript')).toBeTruthy();
+  });
+});
+
+describe('Sending… bubble Cancel (PAN-5237)', () => {
+  function pending(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return {
+      id: 'optimistic-c1', role: 'user', text: 'hello', createdAt: '2026-11-13T12:00:00.000Z',
+      clientMessageId: 'c1', deliveryState: 'pending', sendPhase: 'queued', ...overrides,
+    };
+  }
+  const cancelButton = () => screen.queryByRole('button', { name: 'Cancel this message' });
+
+  it('a queued bubble renders Cancel and its click calls cancelSend with the bubble id', async () => {
+    const { useComposerStore } = await import('../../../lib/composerStore');
+    const cancelSend = vi.spyOn(useComposerStore.getState(), 'cancelSend').mockResolvedValue();
+    render(<UserMessageRow message={pending()} />);
+    expect(screen.getByText(/Sending…/)).toBeInTheDocument();
+    fireEvent.click(cancelButton()!);
+    expect(cancelSend).toHaveBeenCalledWith('optimistic-c1');
+    cancelSend.mockRestore();
+  });
+
+  it('an in-flight agent-route bubble renders Sending… and no Cancel', () => {
+    render(<UserMessageRow message={pending({ sendPhase: 'in-flight', sendRoute: 'agent' })} />);
+    expect(screen.getByText(/Sending…/)).toBeInTheDocument();
+    expect(cancelButton()).toBeNull();
+  });
+
+  it('an in-flight conversation-route bubble renders Cancel', () => {
+    render(<UserMessageRow message={pending({ sendPhase: 'in-flight', sendRoute: 'conversation' })} />);
+    expect(cancelButton()).not.toBeNull();
+  });
+
+  it("cancelState too-late renders \"Already delivered, can't cancel\" with no Cancel", () => {
+    render(<UserMessageRow message={pending({ sendPhase: 'in-flight', cancelState: 'too-late' })} />);
+    expect(screen.getByText(/Already delivered, can't cancel/)).toBeInTheDocument();
+    expect(cancelButton()).toBeNull();
+  });
+
+  it("cancelState unconfirmed renders \"Couldn't confirm the cancel\" with Cancel", () => {
+    render(<UserMessageRow message={pending({ sendPhase: 'in-flight', cancelState: 'unconfirmed' })} />);
+    expect(screen.getByText(/Couldn't confirm the cancel/)).toBeInTheDocument();
+    expect(cancelButton()).not.toBeNull();
+  });
+
+  it('cancelState cancelling renders Cancelling… with no Cancel', () => {
+    render(<UserMessageRow message={pending({ sendPhase: 'in-flight', cancelState: 'cancelling' })} />);
+    expect(screen.getByText(/Cancelling…/)).toBeInTheDocument();
+    expect(cancelButton()).toBeNull();
+  });
+
+  it('a bubble without sendPhase renders no Cancel', () => {
+    render(<UserMessageRow message={pending({ sendPhase: undefined })} />);
+    expect(cancelButton()).toBeNull();
+  });
+
+  it('a held bubble renders Cancel and no Discard', () => {
+    render(<UserMessageRow message={pending({ deliveryState: 'held', heldAt: 1 })} />);
+    expect(screen.getByText(/Waiting: the agent needs a permission answer first/)).toBeInTheDocument();
+    expect(cancelButton()).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+  });
+});
+
+describe('Send now link on the queued bubble (PAN-5353)', () => {
+  function acknowledged(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return {
+      id: 'optimistic-c1', role: 'user', text: 'hello', createdAt: '2026-11-13T12:00:00.000Z',
+      acknowledged: true, ...overrides,
+    };
+  }
+  const sendNowButton = () => screen.queryByRole('button', { name: 'Send queued messages now' });
+
+  beforeEach(() => {
+    sendNowQueued.mockClear();
+  });
+
+  it('renders Send now on an acknowledged optimistic bubble with sendNowConversationName set', () => {
+    render(<UserMessageRow message={acknowledged()} sendNowConversationName="c1" />);
+    const button = sendNowButton();
+    expect(button).not.toBeNull();
+    expect(button).toHaveTextContent('Send now');
+  });
+
+  it('renders no Send now button without sendNowConversationName', () => {
+    render(<UserMessageRow message={acknowledged()} />);
+    expect(sendNowButton()).toBeNull();
+  });
+
+  it('renders no Send now button on an unacknowledged (Sending…) bubble', () => {
+    render(<UserMessageRow message={acknowledged({ acknowledged: false, clientMessageId: 'c1', sendPhase: 'queued' })} sendNowConversationName="c1" />);
+    expect(sendNowButton()).toBeNull();
+  });
+
+  it('renders no Send now button on a held bubble', () => {
+    render(<UserMessageRow message={acknowledged({ deliveryState: 'held', heldAt: 1 })} sendNowConversationName="c1" />);
+    expect(sendNowButton()).toBeNull();
+  });
+
+  it('renders no Send now button when deliveryState is unknown', () => {
+    render(<UserMessageRow message={acknowledged({ deliveryState: 'unknown' })} sendNowConversationName="c1" />);
+    expect(sendNowButton()).toBeNull();
+  });
+
+  it('renders no Send now button on a settled transcript bubble (no optimistic- prefix)', () => {
+    render(<UserMessageRow message={acknowledged({ id: 'msg-1' })} sendNowConversationName="c1" />);
+    expect(sendNowButton()).toBeNull();
+  });
+
+  it('clicking Send now calls sendNowQueued and shows Sending now… disabled until it resolves', async () => {
+    let resolveSend!: () => void;
+    sendNowQueued.mockImplementation(() => new Promise((resolve) => { resolveSend = () => resolve(undefined); }));
+    render(<UserMessageRow message={acknowledged()} sendNowConversationName="c1" sendNowAgentId="agent-pan-1" />);
+
+    fireEvent.click(sendNowButton()!);
+    expect(sendNowQueued).toHaveBeenCalledWith('c1', 'agent-pan-1');
+    const running = screen.getByRole('button', { name: 'Send queued messages now' });
+    expect(running).toHaveTextContent('Sending now…');
+    expect(running).toBeDisabled();
+
+    await act(async () => { resolveSend(); await Promise.resolve(); });
+    expect(screen.getByRole('button', { name: 'Send queued messages now' })).toHaveTextContent('Send now');
+  });
+});
+
+describe('PAN-5295 turn card on the assistant row', () => {
+  const message: ChatMessage = { id: 'a-2', role: 'assistant', text: 'Done.', createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:00:05Z' };
+  const turn = {
+    anchorId: 'a-2', assistantIds: ['a-1', 'a-2'], rows: [],
+    files: 2, additions: 86, deletions: 1, commitsPushed: 2, commitsLocal: 0, uncommittedFiles: 1,
+  };
+
+  it('renders the turn card under the turn\'s last assistant message and no Changed files card', () => {
+    render(<AssistantMessageRow message={message} durationStart="2026-11-01T00:00:00Z" isStreaming={false} turnChanges={turn} />);
+    expect(screen.getByTestId('turn-changes-card')).toHaveAttribute('data-anchor', 'a-2');
+    expect(screen.queryByText(/Changed files/)).not.toBeInTheDocument();
+  });
+
+  it('renders no turn card without turn changes', () => {
+    render(<AssistantMessageRow message={message} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    expect(screen.queryByTestId('turn-changes-card')).not.toBeInTheDocument();
+  });
+});
+
+describe('PAN-5690 normalised slash command renders as an ordinary bubble', () => {
+  const message: ChatMessage = {
+    id: 'u-1',
+    role: 'user',
+    text: '/pan-consolidate-conversations And then recontinue',
+    createdAt: '2026-11-30T00:27:16.379Z',
+  };
+
+  it('shows the normalised text in the message markdown', () => {
+    render(<UserMessageRow message={message} />);
+    expect(screen.getByTestId('md')).toHaveTextContent('/pan-consolidate-conversations And then recontinue');
+  });
+
+  it('renders no Slash command: divider', () => {
+    render(<UserMessageRow message={message} />);
+    expect(screen.queryByText(/Slash command:/)).not.toBeInTheDocument();
+  });
+});
+
+describe('PAN-5852 Edit from here button', () => {
+  function userMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return { id: 'user-1', role: 'user', text: 'My question.', createdAt: '2026-11-01T00:00:00Z', ...overrides };
+  }
+
+  beforeEach(() => { useEditFromHereStore.getState().close(); });
+
+  it('renders on a real user row and opens the dialog target on click', () => {
+    render(<UserMessageRow message={userMessage()} editFromHereConversationName="conv-a" />);
+    const button = screen.getByRole('button', { name: 'Edit from here' });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(useEditFromHereStore.getState().target).toEqual({ conversationName: 'conv-a', messageId: 'user-1' });
+  });
+
+  it('is disabled while the conversation is streaming', () => {
+    render(<UserMessageRow message={userMessage()} editFromHereConversationName="conv-a" editFromHereDisabled />);
+    expect(screen.getByRole('button', { name: 'Edit from here' })).toBeDisabled();
+  });
+
+  it('does not render without editFromHereConversationName', () => {
+    render(<UserMessageRow message={userMessage()} />);
+    expect(screen.queryByRole('button', { name: 'Edit from here' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['slash command', userMessage({ text: '<command-name>/clear</command-name>' })],
+    ['fork context', userMessage({ text: '**Do not take any action.** This is context from a prior conversation fork. Read it.' })],
+    ['reviewer context', userMessage({ text: '# Review Context\nRound 1' })],
+    ['scheduled', userMessage({ deliveryState: 'scheduled', scheduled: { id: 's1' } as unknown as ChatMessage['scheduled'] })],
+    ['held', userMessage({ deliveryState: 'held' })],
+    ['optimistic', userMessage({ id: 'optimistic-1' })],
+    ['local command', userMessage({ localCommand: true })],
+  ])('does not render on a %s row', (_label, message) => {
+    render(<UserMessageRow message={message} editFromHereConversationName="conv-a" />);
+    expect(screen.queryByRole('button', { name: 'Edit from here' })).not.toBeInTheDocument();
+  });
+});
+
+describe('PAN-5852 Fork from this response button', () => {
+  function assistantMessage(overrides: Partial<ChatMessage> = {}): ChatMessage {
+    return { id: 'asst-7', role: 'assistant', text: 'Here is my reply.', createdAt: '2026-11-01T00:00:00Z', completedAt: '2026-11-01T00:00:01Z', ...overrides };
+  }
+
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('renders only when the row is a fork anchor', () => {
+    const { rerender } = render(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} />);
+    expect(screen.queryByRole('button', { name: 'Fork from this response' })).not.toBeInTheDocument();
+    rerender(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+    expect(screen.getByRole('button', { name: 'Fork from this response' })).toBeInTheDocument();
+  });
+
+  it('is hidden while the row is still streaming', () => {
+    render(<AssistantMessageRow message={assistantMessage({ completedAt: undefined })} durationStart="2026-11-01T00:00:00Z" isStreaming forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+    expect(screen.queryByRole('button', { name: 'Fork from this response' })).not.toBeInTheDocument();
+  });
+
+  it('posts throughMessageId and expectedLastRowId, then opens the new conversation', async () => {
+    const fetchMock = vi.fn(async () => Response.json({ success: true, conversation: { id: 812, name: 'conv-fork' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    const pushState = vi.spyOn(window.history, 'pushState');
+    render(<AssistantMessageRow message={assistantMessage()} durationStart="2026-11-01T00:00:00Z" isStreaming={false} forkFromHereConversationName="conv-a" forkFromHereLastRowId="last-1" />);
+
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Fork from this response' })); });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/conversations/conv-a/summary-fork');
+    expect(JSON.parse(String(init.body))).toMatchObject({ throughMessageId: 'asst-7', expectedLastRowId: 'last-1' });
+    expect(pushState).toHaveBeenCalledWith(null, '', '/conv/conv-fork');
   });
 });

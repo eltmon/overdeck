@@ -14,11 +14,19 @@
  *
  * D8: an issue no registered project owns answers non-OK, so the field
  * refetches without the issue; if that fails too it shows "Skills unavailable".
+ *
+ * PAN-5540: after the groups, each pack group with members not yet added
+ * (such as `video`) shows a row with **Add…**, which opens the add packs
+ * dialog over this one. The add refreshes this field's skill list, so the new
+ * packs appear as groups.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Search } from 'lucide-react';
+import { packMetadataMatches, type PackSearchFields } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
+import { AddPacksDialog } from '../skills/AddPacksDialog';
+import { missingLabel, useAvailablePacks, type AvailableGroup } from '../skills/availablePacks';
 import styles from './ConversationSkillsField.module.css';
 
 interface SkillRow {
@@ -32,6 +40,8 @@ export interface SkillGroup {
   key: string;
   label: string;
   rows: SkillRow[];
+  /** A pack group's search metadata (PAN-6152): a metadata match keeps every row. */
+  pack?: PackSearchFields;
 }
 
 interface SkillOverridesResponse {
@@ -43,7 +53,14 @@ interface SkillOverridesResponse {
     description?: string;
     origin?: 'overdeck' | 'personal' | 'project';
   }>;
-  packs?: Array<{ id: string; skills?: Array<{ id: string; enabled: boolean; source: string; description?: string }> }>;
+  packs?: Array<{
+    id: string;
+    displayName?: string | null;
+    author?: string | null;
+    aliases?: string[];
+    summary?: string | null;
+    skills?: Array<{ id: string; enabled: boolean; source: string; description?: string }>;
+  }>;
 }
 
 const ORIGIN_GROUPS: ReadonlyArray<['overdeck' | 'personal' | 'project', string]> = [
@@ -95,7 +112,14 @@ async function fetchSkillGroups(projectKey?: string, issueId?: string): Promise<
   }
   for (const pack of body.packs ?? []) {
     const rows = (pack.skills ?? []).map(toRow);
-    if (rows.length) groups.push({ key: `pack:${pack.id}`, label: pack.id, rows: rows.sort((a, b) => a.id.localeCompare(b.id)) });
+    if (rows.length) {
+      groups.push({
+        key: `pack:${pack.id}`,
+        label: pack.id,
+        rows: rows.sort((a, b) => a.id.localeCompare(b.id)),
+        pack: { id: pack.id, displayName: pack.displayName, author: pack.author, aliases: pack.aliases, summary: pack.summary },
+      });
+    }
   }
   return groups;
 }
@@ -127,6 +151,8 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const query = useConversationSkillGroups(projectKey, issueId);
   const groups = query.data;
+  const available = useAvailablePacks();
+  const [addGroup, setAddGroup] = useState<AvailableGroup | null>(null);
   const rows = useMemo(() => (groups ?? []).flatMap(group => group.rows), [groups]);
 
   // Drop choices for skills the new context no longer lists.
@@ -144,12 +170,18 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
     return (groups ?? [])
       .map(group => ({
         group,
-        rows: filtering
+        // PAN-6152 FR-7: a pack group whose metadata matches keeps every row.
+        rows: filtering && !(group.pack && packMetadataMatches(group.pack, needle))
           ? group.rows.filter(row => row.id.toLowerCase().includes(needle) || row.description.toLowerCase().includes(needle))
           : group.rows,
       }))
       .filter(entry => entry.rows.length > 0);
   }, [groups, filtering, needle]);
+
+  // Loading or a failed listing shows nothing; while filtering, only groups whose name matches.
+  const notAddedGroups = (available.data?.groups ?? []).filter(
+    group => group.missing.length > 0 && (!filtering || group.name.toLowerCase().includes(needle)),
+  );
 
   const isOpen = (group: SkillGroup): boolean =>
     filtering || (opened[group.key] ?? group.rows.some(row => Object.prototype.hasOwnProperty.call(value, row.id)));
@@ -164,10 +196,31 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
     setOpened(prev => ({ ...prev, [group.key]: true }));
   };
 
-  if (query.isLoading) return <p className={styles.note}>Loading skills…</p>;
-  if (query.isError || !groups) return <p className={styles.note}>Skills unavailable</p>;
+  // The add dialog sits at a fixed place in every return below, so a refetch that fails after an add
+  // (the field then shows "Skills unavailable") does not unmount the dialog and its result.
+  const addDialog = addGroup && (
+    <AddPacksDialog title={`Add the ${addGroup.name} packs`} packIds={addGroup.missing} onClose={() => setAddGroup(null)} />
+  );
+
+  if (query.isLoading) {
+    return (
+      <>
+        <p className={styles.note}>Loading skills…</p>
+        {addDialog}
+      </>
+    );
+  }
+  if (query.isError || !groups) {
+    return (
+      <>
+        <p className={styles.note}>Skills unavailable</p>
+        {addDialog}
+      </>
+    );
+  }
 
   return (
+    <>
     <div className={styles.field}>
       <div className={styles.filterField}>
         <span className={styles.lead} aria-hidden="true"><Search size={14} /></span>
@@ -181,7 +234,7 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
         />
       </div>
       <div className={styles.list}>
-        {visible.length === 0 && <p className={styles.note}>No skills match.</p>}
+        {visible.length === 0 && notAddedGroups.length === 0 && <p className={styles.note}>No skills match.</p>}
         {visible.map(({ group, rows: groupRows }) => {
           const open = isOpen(group);
           const onCount = group.rows.filter(row =>
@@ -229,7 +282,28 @@ export function ConversationSkillsField({ projectKey, issueId, value, onChange }
             </div>
           );
         })}
+        {notAddedGroups.map(group => (
+          <div key={`not-added:${group.name}`} className={styles.notAddedGroup} data-not-added-group={group.name}>
+            <span className={styles.groupLabel}>
+              {group.name} <span className={styles.groupCount}>· {missingLabel(group)}</span>
+            </span>
+            {group.dashboardAddable ? (
+              <button
+                type="button"
+                className={styles.addButton}
+                aria-label={`Add the ${group.name} group`}
+                onClick={() => setAddGroup(group)}
+              >
+                Add…
+              </button>
+            ) : (
+              <code className={styles.addCommand}>{group.addCommand}</code>
+            )}
+          </div>
+        ))}
       </div>
     </div>
+    {addDialog}
+    </>
   );
 }

@@ -1,4 +1,6 @@
 import { Issue, Agent, DerivedIssueState, LinearProject, STATUS_LABELS } from '../../types';
+import type { DisplayCurrency } from '@overdeck/contracts';
+import { formatCost as formatMoneyCost } from '../../lib/displayCurrency';
 
 export const COLUMN_COLORS: Record<string, string> = {
   backlog: 'border-border',
@@ -16,17 +18,9 @@ export const COLUMN_TITLES: Record<string, string> = {
   done: 'Done',
 };
 
-export function formatCost(cost: number): string {
-  if (cost >= 100) {
-    return `$${cost.toFixed(0)}`;
-  } else if (cost >= 10) {
-    return `$${cost.toFixed(1)}`;
-  } else if (cost >= 1) {
-    return `$${cost.toFixed(2)}`;
-  } else if (cost > 0) {
-    return `$${cost.toFixed(2)}`;
-  }
-  return '';
+export function formatCost(cost: number, display?: DisplayCurrency): string {
+  if (cost <= 0) return '';
+  return formatMoneyCost(cost, undefined, display);
 }
 
 export function getCostColor(_cost: number): string {

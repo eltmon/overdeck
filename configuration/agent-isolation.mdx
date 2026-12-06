@@ -1,0 +1,256 @@
+---
+title: "Agent isolation: keep Claude Code pipeline agents away from your credential"
+sidebarTitle: "Agent isolation"
+description: "How Overdeck stops Claude Code work, review, test and other pipeline agents from acting as you on the dashboard, what each harness can isolate, and the agents.isolation settings."
+---
+
+# Agent isolation
+
+Every agent Overdeck launches runs as your user. Before agent isolation, any agent could act as you on the
+dashboard in one command: read `~/.overdeck/internal-token`, ask the dashboard for a root session from
+`127.0.0.1`, or type into another agent's pane through the Herdr or tmux socket. Agent isolation closes those
+paths for Claude Code pipeline agents, except for the residual risks listed below. It is on by default.
+
+## What this release covers (layer 1)
+
+Agent isolation ships in layers. Except for the residual risks listed below, this first layer stops an isolated
+Claude Code pipeline agent's **own tool calls** from reading your credentials or reaching services only you
+should reach: the internal token and other secrets, the terminal sockets, operator-only dashboard routes, and
+other agents' sessions.
+
+It does **not** yet stop Overdeck itself from running files an agent edited outside the sandbox. The
+verification gate, dependency installs in a workspace and the `pan reload` build all run workspace or
+repository content with your rights. It also does not sandbox agents on harnesses other than Claude Code: they
+get their own token, but can still read your files. Closing both is
+[epic #6004](https://github.com/eltmon/overdeck/issues/6004); until it lands, treat an isolated agent's work
+as untrusted until a review passes.
+
+## Who is isolated
+
+An agent is isolated when its token role is anything other than `conversation` or `flywheel`: work, worker,
+plan, strike, sequencer, knowledge, review, test and ship agents, and lane or worker conversations.
+
+Your own conversations and the Flywheel are not isolated. They keep the operator credential and run exactly
+as before.
+
+## What an isolated agent uses instead
+
+- **Its own token.** Each agent gets an access token of its own (`odk_…`) at
+  `~/.overdeck/agent-tokens/<kind>/<id>/mcp-token`. Its hooks and the `pan` CLI inside it send that token and
+  never read or create `internal-token`. The token never carries `admin`, and the hook routes accept it only for
+  the agent itself.
+- **A credentialed transport.** The `pan` CLI reaches the dashboard through `~/.overdeck/agent-api/dashboard.sock`,
+  where a request passes only with a credential. Inside the Claude Code sandbox no Unix socket can be opened, so
+  the CLI goes through the sandbox's HTTP proxy to `localhost` instead, with the same token.
+- **Forwarded commands.** Commands that need your rights or a terminal socket, such as `pan done`,
+  `pan task done`, `pan tell`, `pan sync-main` and `pan swarm dispatch`, run on the dashboard for the agent.
+  The dashboard checks that the agent's role may run the command, that it names the agent's own issue, and that
+  every flag and file path is allowed. Commands that only read, such as `pan status`, run inside the agent.
+- **A fenced token.** The token acts only for the agent. It cannot attach to a terminal, start a conversation,
+  or change order books, shared skills, recovery holds or Overdeck's version. A message (`pan tell`, the
+  `send_message` tool) or any other change to a conversation reaches only the agent itself, its parent, the
+  agents and lanes it started, and the agents of its own issue. The Flywheel and your own conversations are not
+  targets: an agent that needs you uses `pan ask` or comments on the issue. `--steer` is not available. Memory
+  writes go to the project's store only (no `--user`, `--machine`, `--project` or `--always`). A handoff's
+  successor is pinned to the agent's own role and issue, so it stays isolated. Workers and lanes start only
+  through the agent's own doors (`delegate_task`, `lane_start`, `pan worker run`, `pan spawn`), on this machine
+  and in its own workspace: the agent cannot pick a machine, a placement, a directory, or a harness or model
+  that runs without an OS sandbox.
+
+## What an isolated Claude Code agent cannot reach
+
+A Claude Code agent runs every Bash command in Claude Code's OS sandbox, under a policy Overdeck writes for it.
+Its file tools (Read, Edit, Write) get matching deny rules, and a write guard hook keeps Edit and Write inside the
+writable paths.
+
+- **Hidden files.** `internal-token`, `access-tokens.json`, `account.json`, `machine-key.json`,
+  `machine-links.json`, `ssh-machines.json`, Overdeck's databases (`overdeck.db`, `panopticon.db`, `cache.db`
+  and their `-wal` and `-shm` files), and the `credentials/`, `github-app/`, `cliproxy/`, `kimi-cliproxy-home/`,
+  `secrets/`, `vault/`, `certs/`, `browser-profiles/` and `agent-tokens/` directories under `~/.overdeck`. The
+  agent sees only its own token directory. In your home directory: `~/.ssh` (except `known_hosts` and
+  `config`), `~/.fly`, `~/.docker/config.json`, `~/.aws`, `~/.kube`, `~/.config/gcloud`, `~/.npmrc`,
+  `~/.config/doctl`, `~/.config/glab-cli`, `~/.wrangler` and `~/.config/.wrangler`, `~/.config/restic`,
+  `~/.config/rclone`, `~/.sentryclirc` and `~/.config/sentry`, `~/.gnupg`, `~/.codex`, and the Chrome, Chromium
+  and Firefox profiles. Inside the sandbox npm therefore reads no `~/.npmrc` (a private registry token there is
+  out of reach), and commit signing with gpg does not work. The Read tool follows a symlink to its target, so a link in the workspace does not get
+  past these rules.
+- **Blocked sockets.** Every Unix socket, unless you allow Docker. Then the Herdr and tmux sockets,
+  `~/.overdeck/sockets`, your user runtime directory (D-Bus) and X11 stay blocked.
+- **Read-only places.** Everything except the workspace, `/tmp`, `logs/` and `tmp/` and the gate admission queue
+  in `~/.overdeck`, and the agent's own package cache. Claude Code makes the repository's shared git directory
+  writable for a worktree, so Overdeck denies every entry in it by name except objects, refs, reflogs and the
+  agent's own worktree directory: git's config files (shared and per worktree), `HEAD`, `index`,
+  `packed-refs`, `hooks/`, `info/`, the worktree pointer files and other worktrees' directories are read-only.
+  The launcher first creates a `commondir` file containing `.` at the top of the shared git directory if it is
+  missing (`.` names that directory itself, so git behaves the same), so that it can be denied too. If that
+  file exists with anything other than `.` (a trailing newline is fine) in it, or is not a regular file,
+  isolated launches in the repository are refused and `pan doctor` reports it. Overdeck creates no `rr-cache`,
+  an existing one is read-only, and the agent's git runs with `rerere.enabled=false`, so git does not write
+  one; the agent could still create one by hand, like any new top-level file (R-13).
+  A plain clone's whole `.git` is read-only, because its admin files sit beside its data. The workspace's
+  `.git` pointer file, `.claude/` and `.mcp.json` are read-only too.
+- **Shared package caches.** Your caches (`~/.cache`, `~/.bun`, `~/.npm`, pnpm, yarn, Gradle, Cargo, Go) hold
+  programs that run outside the sandbox, so they are read-only. Package managers in the agent use a private
+  cache at `~/.overdeck/agent-caches/<kind>/<id>/` instead (through `XDG_CACHE_HOME`, `BUN_INSTALL_CACHE_DIR`,
+  `npm_config_cache` and similar variables). Only the agent's Bash commands get these variables
+  (`CLAUDE_ENV_FILE`); its hooks and MCP servers run outside the sandbox and keep the shared caches. The first
+  install in an agent downloads its packages again; the cache is deleted when the agent stops.
+- **Dashboard trust.** The dashboard never treats a connection from an isolated agent's processes as a local
+  browser, so the agent cannot mint a root session from `127.0.0.1` (Linux; see the risks below for macOS). If
+  the check cannot read `/proc`, the connection counts as an agent's. A request that carries an agent token is
+  judged by that token, whatever process sent it.
+- **Repository code in Overdeck's own git.** Git that the dashboard runs, including in agent workspaces, ignores
+  the repository's hooks and fsmonitor command (`core.hooksPath=/dev/null`, `core.fsmonitor=false`, set through
+  `GIT_CONFIG_COUNT`). Terminal panes and the Codex app server do not inherit this, so an agent's own commits
+  still run the project's hooks, inside its sandbox. Git the dashboard runs skips every hook, including the
+  repository's pre-push checks (in an agent workspace those are files the agent can edit, so they were never a
+  control there).
+
+## What changes inside the sandbox
+
+- **No Unix sockets.** A tool that opens one fails with `EPERM`. The `tsx` CLI is one: it opens an IPC socket,
+  so run TypeScript with `node --import tsx <file>` instead. Node's own child-process IPC still works.
+- **Packed branches.** Deleting a branch that git has packed fails, because `packed-refs` is read-only.
+- **Fetching and merging `main`.** `git fetch` works; `pan sync-main` and `pan done` run on the dashboard.
+
+## Each harness
+
+`pan doctor` prints one warning for each harness you configure that cannot fully isolate an agent.
+
+| Harness | Class | What isolation gives |
+|---|---|---|
+| Claude Code | `os-sandbox` | Everything above: its own token, the sandbox, the deny rules and the write guard. |
+| Codex | `write-sandbox` | Its own token, and writes confined to the workspace (`full-access` is clamped to `workspace`). It can still read your secret files. |
+| Muse | `harness-default` | Its own token. Muse runs in its own default sandbox, which Overdeck does not configure. |
+| pi, ohmypi, kimi-code, opencode, grok, antigravity, prime-agent, acp | `none` | Its own token only. The agent can still read your secret files. |
+
+## Settings
+
+The keys live in `~/.overdeck/config.yaml` only. A project's `.pan.yaml` cannot set them.
+
+```yaml
+agents:
+  isolation:
+    enabled: true        # default true; false runs every agent unisolated, as before
+    allow_docker: false  # default false; true lets isolated agents reach the Docker socket
+    allow_write: []      # default []; extra writable paths, absolute or ~/
+```
+
+- `enabled` (default `true`): `false` restores the old behaviour for every launch. With `false`, agents launched while isolation was on and still running are treated as local callers by the dashboard again (no peer check).
+- `allow_docker` (default `false`): see "Docker" below.
+- `allow_write` (default `[]`): extra paths an isolated agent may write. A relative path is ignored with a
+  warning, and so is a path that would let agents change Overdeck's own files: the Overdeck home
+  (`~/.overdeck`) or any directory above it, such as `~`, and anything in `~/.overdeck/bin` or
+  `~/.overdeck/isolation`.
+
+## Prerequisites on Linux: bubblewrap and socat
+
+Claude Code's sandbox needs `bwrap` and `socat`. `pan install` sets both up:
+
+- **socat:** `pan install` and `pan sync` install Overdeck's own checksum-verified build at
+  `~/.overdeck/bin/isolation/socat`, without sudo. An isolated launch installs it too when it is missing.
+- **bubblewrap:** an interactive `pan install` installs the `bubblewrap` package through your package manager,
+  and sudo asks for your password once. `pan sync`, and `pan install` without a terminal, never prompt: they
+  print the one command left.
+
+An isolated Claude Code launch first removes from the agent's `PATH` every entry the agent could change: empty and
+relative entries, and any directory in or under one the agent can write (its workspace, `/tmp`, a package
+manager's bin directory under `allow_write`), judged by the entry as written and by its real path. Claude Code,
+its hooks and its MCP servers run outside the sandbox, so none of them runs a program the agent placed. Then the
+launch puts the sandbox binaries at the front: Overdeck's socat, and a link to the first `bwrap` on `PATH` that
+neither the agent nor another user can change. A binary is refused, and so is either directory put at the front
+of `PATH`, when it or any directory above it is in a root the agent can write, is owned by another user, or is
+writable by other users. A directory writable by your own primary group is allowed: on a system where every user
+shares one primary group (such as `users`, gid 100) that lets the other members of that group write it too, so keep
+`~/.overdeck`, and the directories above the binaries, at mode 755 or stricter there. So an Overdeck home inside a
+workspace or under `/tmp` refuses every isolated Claude Code launch.
+
+Without usable binaries an isolated Claude Code launch is **refused** before any pane starts, with a message
+like this one:
+
+```
+agent isolation: Claude Code sandbox unavailable (missing: bwrap). Run pan install to set it up, or set agents.isolation.enabled: false in ~/.overdeck/config.yaml to run agents unisolated
+```
+
+Overdeck never runs an isolated agent without its sandbox. `pan doctor` reports the same condition as an error.
+To run agents unisolated instead, set `agents.isolation.enabled: false`.
+
+## Pushing from an isolated agent
+
+An isolated Claude Code agent pushes its branch over https through a git credential helper. The sandbox denies
+`~/.ssh` and every socket, so an ssh remote, the ssh agent, `libsecret` (D-Bus) and `git credential-cache` do
+not work, and neither does a `store` helper whose file is under `~/.overdeck/credentials/`. The `gh` helper
+works: run `gh auth setup-git` once. `pan doctor` warns for each registered project whose agents could not push.
+
+## Signing in on overdeck.localhost
+
+A sandboxed process can reach the managed Traefik through Claude Code's proxy, so while isolation is on the
+dashboard no longer trusts an uncredentialed request that comes through Traefik. A browser that already has its
+dashboard session (the cookie lasts 30 days) is unaffected. A new browser profile on `overdeck.localhost` signs
+in in one of two ways:
+
+- open `http://localhost:3011` on this machine once, or
+- use the `#overdeck_token=` link that `pan serve` prints.
+
+The dashboard answers such a request with `401` and the code `isolation-sign-in`.
+
+## Docker
+
+Isolated agents cannot reach the Docker socket. Access to it is root-equivalent on most hosts. If your agents
+must run `docker` themselves (for example to bring up a workspace stack from inside the agent), set
+`allow_docker: true`; `pan doctor` then warns. Claude Code's sandbox can only allow all Unix sockets or none,
+so `allow_docker: true` also lets the agent reach every socket outside the blocked directories listed above.
+
+## Residual risks
+
+Agent isolation does not cover these. Each needs its own fix.
+
+- **R-1. Code that runs outside the sandbox.** The verification gate, dependency installs in a workspace and the
+  `pan reload` build run workspace or repository content (`npm run …`, install scripts) with your rights, so
+  an agent's edits reach your rights there. This is the main gap layer 1 leaves; see
+  [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+- **R-2. Harnesses without a sandbox.** A `none`-class harness can still read your secret files, and it can reach
+  the dashboard as a local caller by detaching from its process tree (`setsid`).
+- **R-3. Docker.** `allow_docker: true` gives the agent the Docker socket, which is root-equivalent.
+- **R-4. Overdeck state.** Isolated agents cannot read or write Overdeck's databases; they reach state through the
+  dashboard with their own token. They can still write `~/.overdeck/logs/` and `~/.overdeck/tmp/`.
+- **R-5. Tools outside the sandbox.** An MCP server that you or the project configured (for example Playwright)
+  runs outside the sandbox and does what the agent asks of it.
+- **R-6. macOS.** The dashboard's process-tree check needs `/proc`, so on macOS it is off and `pan doctor` says so.
+- **R-7. Harness logins.** Credentials the agent itself needs, such as `~/.claude/.credentials.json` and the `gh`
+  token (agents push through the gh helper), stay readable. A repo-scoped push credential is tracked in
+  [#5996](https://github.com/eltmon/overdeck/issues/5996).
+- **R-8. config.yaml.** `~/.overdeck/config.yaml` stays readable, because the CLI reads it on every call. It can
+  hold provider API keys and tracker tokens.
+- **R-9. Other agents' files.** Files under `~/.overdeck/agents/<id>/` of other agents (the PTY supervisor token,
+  delivered `secrets/`) stay readable, so an agent could forge another agent's lifecycle events or read its
+  delivered secrets.
+- **R-10. Other loopback services.** The sandbox proxy filters hosts, not ports. An agent needs the dashboard
+  port, so it can also reach other services that listen on `localhost`. A port filter is tracked in
+  [#5997](https://github.com/eltmon/overdeck/issues/5997).
+- **R-11. Relayed requests.** A request with no credential that another local process relays for the agent (for
+  example a dev-server proxy) is judged by that process. Tracked in
+  [#5998](https://github.com/eltmon/overdeck/issues/5998).
+- **R-12. Shared refs.** The agent can move local and remote-tracking refs in the repository's shared git
+  directory (refs are data that git never runs). It cannot delete a ref that git has packed.
+- **R-13. The shared git directory.** Existing entries and `commondir` are denied by name, but the agent can
+  still add other new files at the top of the repository's shared git directory (a deny on a missing name would
+  make it unreadable inside the sandbox and break git there), and it can write the shared object store. Tracked
+  in [#6002](https://github.com/eltmon/overdeck/issues/6002) and [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+
+The workspace `.env` (`workspace.env.load`) is never exported by an isolated launcher, because the agent can write
+it: an isolated Claude Code agent gets its values in sandboxed Bash only, and its tools see them there. Host quality
+gates still load it outside the sandbox; that is part of [epic #6004](https://github.com/eltmon/overdeck/issues/6004).
+
+Three narrower gaps are also still open:
+
+- **Handoff authoring.** A forwarded `pan handoff` always starts an isolated work conversation for the agent's own
+  issue, but the default external authoring session that writes the handoff document reads the agent's transcript
+  and is not itself isolated.
+- **Root registration.** The process-tree check knows an agent only after its launcher records its process. If
+  that record cannot be written (no `/proc`, a full disk), the agent's connections count as local again.
+- **File paths in forwarded commands.** The dashboard checks a file path an agent passes to a forwarded command,
+  then the command opens it. An agent that swaps the file for a symlink in between could make the command read
+  something else.
+
+Developer details: `docs/AGENT-ISOLATION.md` in the repository.

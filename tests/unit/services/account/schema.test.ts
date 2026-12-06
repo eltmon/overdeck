@@ -1,16 +1,24 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyMigrations, createTestD1, dumpAllTables, listTables } from './helpers/d1.ts';
+import { applyMigrations, createTestD1, dumpAllTables, listTables, MIGRATIONS_DIR } from './helpers/d1.ts';
 
 const TABLES = [
   'admin_sessions',
   'auth_codes',
   'auth_requests',
+  'billing_events',
+  'billing_unresolved',
+  'blocked_accounts',
+  'checkouts',
   'deletion_jobs',
   'device_grants',
   'devices',
   'grants',
+  'mcp_hostnames',
   'pending_attempts',
   'rate_limits',
+  'subscriptions',
   'user_sessions',
   'users',
 ];
@@ -37,7 +45,50 @@ function deviceInsert(db: ReturnType<typeof createTestD1>, id: string, user: str
 describe('account service schema (PAN-4293 account-schema)', () => {
   it('applies the migrations on an empty database', () => {
     const { files } = migrated();
-    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql']);
+    expect(files).toEqual(['0001_init.sql', '0002_account_page.sql', '0003_device_grant_names.sql', '0004_billing.sql', '0005_device_grant_place.sql', '0006_device_environment_bound.sql', '0007_open_signup.sql', '0008_device_grant_machine.sql', '0009_mcp_hostnames.sql', '0010_device_grant_removal_confirmed.sql']);
+  });
+
+  it('0006 keeps every existing device holding its environment, and its index refuses a second active holder', async () => {
+    const db = createTestD1();
+    const files = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+    const before = files.filter((f) => f < '0006');
+    for (const file of before) db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    await seedUser(db, 'u1', 1);
+    await deviceInsert(db, 'd-old', 'u1', 'env-a', null);
+    db.raw.exec(readFileSync(join(MIGRATIONS_DIR, '0006_device_environment_bound.sql'), 'utf8'));
+
+    expect(await db.prepare('SELECT environment_bound FROM devices WHERE device_id = ?').bind('d-old').first<number>('environment_bound')).toBe(1);
+    const insert = (id: string, bound: number, revokedAt: number | null) =>
+      db
+        .prepare(
+          'INSERT INTO devices (device_id, user_id, token_hash, platform, label, environment_id, environment_bound, created_at, revoked_at, revoked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        )
+        .bind(id, 'u1', `hash-${id}`, 'linux-x64', 'Linux device', 'env-a', bound, 2, revokedAt, revokedAt === null ? null : 'user')
+        .run();
+    await expect(insert('d-second-holder', 1, null)).rejects.toThrow(/UNIQUE/);
+    await insert('d-unbound', 0, null);
+    await insert('d-revoked-holder', 1, 3);
+    expect(await db.prepare("SELECT COUNT(*) AS n FROM devices WHERE environment_id = 'env-a'").first<number>('n')).toBe(3);
+  });
+
+  it('0007 keeps existing grants and accepts open-signup (PAN-5455)', async () => {
+    const db = createTestD1();
+    const exec = (file: string) => db.raw.exec(readFileSync(join(MIGRATIONS_DIR, file), 'utf8'));
+    for (const file of readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql') && f < '0007').sort()) exec(file);
+    const before = { github_id: 7, github_login: 'kept', entitlement: 'free', storage_cap_bytes: 1024, note: 'a note', granted_at: 11, expires_at: 99, granted_via: 'admin-add' };
+    await db
+      .prepare('INSERT INTO grants (github_id, github_login, entitlement, storage_cap_bytes, note, granted_at, expires_at, granted_via) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(before.github_id, before.github_login, before.entitlement, before.storage_cap_bytes, before.note, before.granted_at, before.expires_at, before.granted_via)
+      .run();
+
+    exec('0007_open_signup.sql');
+
+    expect(await db.prepare('SELECT * FROM grants WHERE github_id = ?').bind(7).first()).toEqual(before);
+    const insert = (id: number, via: string) =>
+      db.prepare('INSERT INTO grants (github_id, github_login, entitlement, granted_at, granted_via) VALUES (?, ?, ?, ?, ?)').bind(id, `u${id}`, 'free', 1, via).run();
+    await insert(8, 'open-signup');
+    await expect(insert(9, 'bogus')).rejects.toThrow(/CHECK constraint failed/);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM grants').first<number>('n')).toBe(2);
   });
 
   it('device_grants rows inserted without client_name/target_name read both as null (PAN-5071)', async () => {
@@ -52,9 +103,50 @@ describe('account service schema (PAN-4293 account-schema)', () => {
     expect(row).toEqual({ client_name: null, target_name: null });
   });
 
-  it('creates all eleven tables', () => {
+  it('0008 adds the machine-pick columns; a row inserted without them reads pick_machine 0 and three nulls (PAN-5800)', async () => {
+    const { db } = migrated();
+    await db
+      .prepare(
+        "INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, status, created_at, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+      )
+      .bind('dch1', 'uch1', 'linux-x64', '11111111-2222-4333-8444-555555555555', 1, 2)
+      .run();
+    const row = await db
+      .prepare('SELECT pick_machine, target_environment_id, target_label, pick_token_hash FROM device_grants WHERE device_code_hash = ?')
+      .bind('dch1')
+      .first();
+    expect(row).toEqual({ pick_machine: 0, target_environment_id: null, target_label: null, pick_token_hash: null });
+  });
+
+  it('0010 adds step_token_hash and removal_confirmed_at; a row inserted without them reads two nulls (PAN-5888)', async () => {
+    const { db } = migrated();
+    await db
+      .prepare(
+        "INSERT INTO device_grants (device_code_hash, user_code_hash, platform, environment_id, status, created_at, expires_at) VALUES (?, ?, ?, ?, 'pending', ?, ?)",
+      )
+      .bind('dch1', 'uch1', 'linux-x64', '11111111-2222-4333-8444-555555555555', 1, 2)
+      .run();
+    const row = await db.prepare('SELECT step_token_hash, removal_confirmed_at FROM device_grants WHERE device_code_hash = ?').bind('dch1').first();
+    expect(row).toEqual({ step_token_hash: null, removal_confirmed_at: null });
+  });
+
+  it('creates the eleven account tables, the four billing tables, blocked_accounts (PAN-4294, PAN-5455) and mcp_hostnames (PAN-5490)', () => {
     const { db } = migrated();
     expect(listTables(db)).toEqual(TABLES);
+  });
+
+  it('0009 allows one active hostname per device but any number of released ones', async () => {
+    const { db } = migrated();
+    const insert = (label: string, deviceId: string, releasedAt: number | null) =>
+      db
+        .prepare('INSERT INTO mcp_hostnames (label, user_id, device_id, created_at, released_at) VALUES (?, ?, ?, ?, ?)')
+        .bind(label, 'u1', deviceId, 1, releasedAt)
+        .run();
+    await insert('aaaaaaaaaaaa', 'd1', null);
+    await expect(insert('bbbbbbbbbbbb', 'd1', null)).rejects.toThrow(/UNIQUE/);
+    await insert('cccccccccccc', 'd2', 5);
+    await insert('dddddddddddd', 'd2', null);
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM mcp_hostnames').first<number>('n')).toBe(3);
   });
 
   it('allows only one active device per (user_id, environment_id) but any number of revoked ones', async () => {

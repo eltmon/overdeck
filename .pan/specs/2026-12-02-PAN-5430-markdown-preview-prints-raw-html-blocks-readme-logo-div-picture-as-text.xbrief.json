@@ -1,0 +1,473 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T22:51:15Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5430: Markdown Preview prints raw HTML blocks (README logo <div>/<picture>) as text",
+    "updated": "2026-12-02T23:08:11.866Z"
+  },
+  "plan": {
+    "id": "pan-5430",
+    "title": "Markdown Preview prints raw HTML blocks (README logo <div>/<picture>) as text",
+    "status": "running",
+    "uid": "d2070bec-a7fa-4b28-bd3f-9288fc71e978",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T22:51:15Z",
+    "updated": "2026-12-02T23:08:11.866Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5430",
+        "label": "PAN-5430",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5430.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "markdown-preview",
+      "security",
+      "sanitize"
+    ],
+    "narratives": {
+      "Problem": "A located Markdown preview (MarkdownTab with docLocation: code pane, editor pane, diff window/dock Preview) renders through ReactMarkdown with no rehype plugins, so raw HTML prints as literal text. The repository README's centred <div align=center><picture> logo block shows as tags instead of the Overdeck logo; any README using <details>, <kbd>, <br> or sized <img> is affected.",
+      "Proposal": "For located previews only, pass [rehypeRaw, [rehypeSanitize, DOC_PREVIEW_SANITIZE_SCHEMA]] to ReactMarkdown. The schema is GitHub's defaultSchema (which already allows picture/source/img/details/kbd/etc.) plus dataHeadingSlug on headings (PAN-5337 scrolling), href protocol filtering disabled (keeps file.ts:12 links; javascript: still blocked by urlTransform and the a component), and an extended strip list so raw-text elements leak no text. New img/source components resolve relative src/srcset against the previewed file and load them through the explorer download route (inline), keep http(s), and drop everything else; images render inline. Chat markdown is unchanged. Docs and changelog describe the behavior.",
+      "NonGoals": "- Changing chat markdown, transcripts or the Streamdown renderer\n- Following the dashboard light/dark theme in <picture> media queries (media passes through to the browser)\n- Resolving /-rooted image paths against the root, or making footnote links scroll\n- Adding referrerPolicy or a proxy for external http(s) images\n- Rendering MDX components, import lines or {/* */} comments\n- Showing historical (diff-side) image bytes in a diff Preview; images load the working-tree file\n- Any change to GET /api/explorer/download or download-headers.ts\n- Styling kbd, details or other newly rendered tags beyond the inline image fix\n- Raising any file-size allowlist row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Import rehype-raw statically in ChatMarkdown.tsx",
+        "rationale": "The main dashboard chunk is already ~9 MB with no CI bundle budget; a React.lazy split would swap the DOM after first paint and make existing click tests act on detached nodes."
+      },
+      {
+        "summary": "Pass <source media> through unchanged",
+        "rationale": "The issue does not ask for dashboard-theme following, and GitHub also follows the browser's color scheme."
+      },
+      {
+        "summary": "Drop root-absolute, protocol-relative, non-http(s) and outside-root asset URLs",
+        "rationale": "Matches PAN-5337's classification of /-prefixed links as absolute and never lets a document fetch dashboard-origin URLs."
+      },
+      {
+        "summary": "Treat .mdx previews the same as .md",
+        "rationale": "Planning probe showed component tags unwrap and keep their text, so nothing is lost; the docs sentence that claimed components show as text is corrected."
+      },
+      {
+        "summary": "No server or route change; images use explorerDownloadUrl(..., {inline:true})",
+        "rationale": "A probe with the route's exact headers (SVG as attachment, sandbox CSP, nosniff) rendered the SVG in <img> and <picture> in Chromium and Firefox."
+      },
+      {
+        "summary": "Only wire-doc-html edits scripts/frontend-test-subset.txt",
+        "rationale": "Avoids a shared-mutation edge between otherwise parallel items; all four new test files are added there in one place."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5430-markdown-preview-prints-raw-html-blocks-readme-logo-div-picture-as-text.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "doc-sanitize-schema",
+        "title": "Add the located-preview sanitize schema module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:51:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5430",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/markdownDocSanitize.ts",
+            "src/dashboard/frontend/src/lib/__tests__/markdownDocSanitize.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/markdownDocSanitize.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "markdownDocSanitize.test.ts: all 8 named cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-8"
+          ],
+          "foundationFor": [
+            "wire-doc-html"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5430.md WI-1. Create src/dashboard/frontend/src/lib/markdownDocSanitize.ts exporting DOC_PREVIEW_SANITIZE_SCHEMA exactly as in the PRD snippet: rehype-sanitize's defaultSchema spread, plus 'dataHeadingSlug' appended to h1-h6 attribute lists (keeping h2's ['className','sr-only']), protocols.href set to undefined, and strip extended with style, iframe, noscript, noembed, noframes, template, textarea, title, xmp, svg, math. Import only from 'rehype-sanitize' (defaultSchema and type Options as SanitizeSchema). Write markdownDocSanitize.test.ts that runs rehypeSanitize(DOC_PREVIEW_SANITIZE_SCHEMA)(tree) on hand-built hast trees with the 8 named cases listed in the PRD WI-1 step 2. Do not add this test file to scripts/frontend-test-subset.txt (wire-doc-html does that)."
+        },
+        "items": [
+          {
+            "id": "doc-sanitize-schema.ac1",
+            "title": "Given an h2 hast element with dataHeadingSlug 'install' and className ['sr-only'], when sanitized with DOC_PREVIEW_SANITIZE_SCHEMA, then the output element preserves both properties",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-sanitize-schema.ac2",
+            "title": "Given an a element with href 'src/a.ts:12', when sanitized, then the output preserves the href unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-sanitize-schema.ac3",
+            "title": "Given style, iframe, svg, noscript, textarea, title and script elements each wrapping the text 'LEAK', when sanitized, then the output tree contains no text node 'LEAK'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-sanitize-schema.ac4",
+            "title": "Given an img with src 'data:image/png;base64,AAA', onError and style, when sanitized, then the output img keeps only alt, and defaultSchema.strip still equals ['script'] after the module is imported",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doc-asset-helpers",
+        "title": "Add pure asset URL classification and srcset rewrite helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:51:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/markdownDocAssets.ts",
+            "src/dashboard/frontend/src/lib/__tests__/markdownDocAssets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/markdownDocAssets.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "markdownDocAssets.test.ts: all 7 named cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create src/dashboard/frontend/src/lib/markdownDocAssets.ts with resolveDocAsset(docPath, url) returning {kind:'inside',path} | {kind:'external',url} | {kind:'drop'} and rewriteSrcSet(srcset, mapUrl), exactly as the PRD snippet: empty -> drop; /^https?:\\/\\//i -> external unchanged; classifyDocHref not 'relative' -> drop; resolveDocPath(docDirOf(docPath), path) outside or '' -> drop; else inside. rewriteSrcSet splits on ',', trims, splits url from descriptor on whitespace, maps, drops undefined, joins ', ', returns undefined when none survive. The module's only import is './markdownDocLinks'. Write markdownDocAssets.test.ts with the 7 named cases in PRD WI-2 step 2."
+        },
+        "items": [
+          {
+            "id": "doc-asset-helpers.ac1",
+            "title": "Given docPath 'docs/guide.md', when resolveDocAsset receives 'img/a.png', '../logo/x.svg' or './a.png?raw=true', then it returns inside paths 'docs/img/a.png', 'logo/x.svg' and 'docs/a.png'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-helpers.ac2",
+            "title": "Given any of '', undefined, '#x', '/logo.svg', '//cdn.example.com/a.png', 'data:image/png;base64,AAA', 'javascript:alert(1)', 'C:\\\\a.png' or '../../x.png' from docs/guide.md, when resolveDocAsset runs, then it returns {kind:'drop'}; https and HTTP URLs return external unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-helpers.ac3",
+            "title": "Given srcset 'a.png 1x, b.png 2x' and a mapper prefixing '/x/', when rewriteSrcSet runs, then it returns '/x/a.png 1x, /x/b.png 2x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-helpers.ac4",
+            "title": "Given a mapper that rejects every candidate, or an empty/undefined srcset, when rewriteSrcSet runs, then it returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doc-asset-components",
+        "title": "Add MarkdownDocImage and MarkdownDocSource renderers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:51:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/MarkdownDocAssets.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/MarkdownDocAssets.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "MarkdownDocAssets.test.tsx: all 5 named cases pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/dashboard/frontend/src/components/chat/MarkdownDocAssets.tsx exporting DocAssetLocation ({rootId, path}, declared locally; never import from ./ChatMarkdown), docAssetUrl(docLocation, url) mapping resolveDocAsset results to explorerDownloadUrl(rootId, path, {inline:true}) from '../explorer/explorer-http' / the external url / undefined, MarkdownDocImage (strips node, sets src via docAssetUrl, className cn('inline max-w-full', className)) and MarkdownDocSource (strips node, srcSet via rewriteSrcSet with docAssetUrl, other props such as media pass through). Write MarkdownDocAssets.test.tsx with the 5 named cases in PRD WI-3 step 2."
+        },
+        "items": [
+          {
+            "id": "doc-asset-components.ac1",
+            "title": "Given docLocation {rootId:'project:overdeck', path:'README.md'}, when MarkdownDocImage renders src 'logo/overdeck-light.svg', then the img src equals '/api/explorer/download?root=project%3Aoverdeck&path=logo%2Foverdeck-light.svg&inline=1' and its class list contains 'inline' and 'max-w-full'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-components.ac2",
+            "title": "Given src '../x.png' or '/api/x', when MarkdownDocImage renders, then the img has no src attribute; given an https src, it renders that src unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-components.ac3",
+            "title": "Given srcSet 'a.png 1x, b.png 2x' and media '(prefers-color-scheme: dark)', when MarkdownDocSource renders, then srcset holds both download URLs with their 1x/2x descriptors and media is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doc-asset-components.ac4",
+            "title": "Given srcSet '/abs.png', when MarkdownDocSource renders, then the source element has no srcset attribute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-doc-html",
+        "title": "Render sanitized raw HTML in located previews via ChatMarkdown",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:51:15Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/package.json",
+            "bun.lock",
+            "src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/MarkdownTab.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bun install",
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/ZoneCOverviewTabs/__tests__/MarkdownTab.test.tsx src/components/chat/__tests__/ChatMarkdown.doc-html.test.tsx src/components/chat/__tests__/ChatMarkdown.relative-links.test.tsx src/components/chat/__tests__/ChatMarkdown.test.tsx src/components/diff/__tests__/DiffMarkdownPreview.test.tsx src/components/Stage/panes/EditorPane.test.tsx src/lib/__tests__/markdownDocSanitize.test.ts src/lib/__tests__/markdownDocAssets.test.ts src/components/chat/__tests__/MarkdownDocAssets.test.tsx",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "wc -l src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "all listed vitest files pass, including the 5 new MarkdownTab raw-HTML cases and 3 ChatMarkdown.doc-html cases",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle",
+            "bun.lock lists rehype-raw ^7.0.0 in the frontend workspace dependencies",
+            "ChatMarkdown.tsx is at most 675 lines",
+            "lint:manual-memo reports no new manual memo"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 steps 1-10. Add \"rehype-raw\": \"^7.0.0\" before rehype-sanitize in src/dashboard/frontend/package.json and run bun install at the repo root (commit bun.lock). In ChatMarkdown.tsx import rehypeRaw, the rehypeSanitize default export, DOC_PREVIEW_SANITIZE_SCHEMA and MarkdownDocImage/MarkdownDocSource; add the module-level DOC_PREVIEW_REHYPE_PLUGINS constant; in makeComponents add img/source entries only when docLocation is set; in ChatMarkdownBody set rehypePlugins = docLocation ? DOC_PREVIEW_REHYPE_PLUGINS : undefined and pass it to BOTH ReactMarkdown elements (never to StreamdownRenderer). Update the MarkdownTab.tsx and ChatMarkdown.tsx header comments. Add the 5 MarkdownTab raw-HTML tests and the new ChatMarkdown.doc-html.test.tsx (3 cases) exactly as PRD WI-4 steps 7-8. Add the four new test files to scripts/frontend-test-subset.txt in sorted position. Do NOT start a second dashboard: the README.md Preview browser check (PRD step 10) is the test role's UAT. Add no useMemo/useCallback/memo; keep ChatMarkdown.tsx at or under 675 lines."
+        },
+        "items": [
+          {
+            "id": "wire-doc-html.ac1",
+            "title": "Given a MarkdownTab with docLocation {rootId:'project:overdeck', path:'README.md'} and the README logo block, when it renders, then an img named 'Overdeck' has src '/api/explorer/download?root=project%3Aoverdeck&path=logo%2Foverdeck-light.svg&inline=1', a div[align=center] picture source has the dark-logo download URL as srcset, and the tab text contains no '<div', '<picture' or '</div>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-doc-html.ac2",
+            "title": "Given a located preview body with <script>, an img onerror, <style>, <iframe>IFRAME</iframe> and an a href 'javascript:alert(3)', when it renders, then no script/style/iframe element and no [onerror] attribute exist, the text 'alert(1)', 'color:red' and 'IFRAME' is absent, and no a href starts with 'javascript:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-doc-html.ac3",
+            "title": "Given ChatMarkdown without docLocation and the same README block or '<script>alert(1)</script>', when it renders, then the text preserves the literal '<div align=\"center\">' and '<script>alert(1)</script>' and no picture or script element exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-doc-html.ac4",
+            "title": "Given a located preview with HTML plus '## Install' and '[At](fort3d.md:12)', when it renders, then the h2 has data-heading-slug 'install', the At link reaches data-doc-link-state 'file', a '```ts' fence still renders the Copy code button, and the existing ChatMarkdown.relative-links, MarkdownTab, DiffMarkdownPreview and EditorPane suites exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-doc-html.ac5",
+            "title": "UAT (test role, isolated Playwright profile, branch build): when the overdeck code tab Preview of README.md opens, then the first img in [data-testid=markdown-tab] has alt 'Overdeck' and naturalWidth > 0 and the tab text contains no '<div', '<picture>' or '</div>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-html-preview",
+        "title": "Document sanitized HTML rendering in the Markdown preview docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:51:15Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5430",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/file-explorer.mdx",
+            "docs/MARKDOWN-EDITOR-PANE.md",
+            "changelog.d/pan-5430.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'sanitised' features/file-explorer.mdx docs/MARKDOWN-EDITOR-PANE.md changelog.d/pan-5430.md",
+            "grep -c 'components still show as text' features/file-explorer.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds 'sanitised' in all three files",
+            "the last grep prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In features/file-explorer.mdx '## Markdown preview', insert the PRD's HTML paragraph after the 'In Preview, a relative link opens…' paragraph, and replace the front matter paragraph's last sentence with 'MDX `import` lines still show as text; MDX component tags are removed and their text is kept.' Add '## HTML in the Preview (PAN-5430)' to docs/MARKDOWN-EDITOR-PANE.md between the PAN-5427 front matter section and '## The open-target preference and the fallback matrix', covering every point listed in PRD WI-5 step 3. Create changelog.d/pan-5430.md with the PRD's #### Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-html-preview.ac1",
+            "title": "Given features/file-explorer.mdx, when a reader opens ## Markdown preview, then it states HTML renders after it is sanitised, names scripts, event handlers, styles, frames and javascript: links as removed, says relative image paths load from the file's folder, and says previews without a known folder (patch-only new file, standalone diff window, Docs pane, cockpit PRD tab) and chat messages still show HTML as text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-html-preview.ac2",
+            "title": "Given features/file-explorer.mdx, when grepped for 'components still show as text', then the count is 0 and the front matter paragraph says MDX component tags are removed and their text is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-html-preview.ac3",
+            "title": "Given docs/MARKDOWN-EDITOR-PANE.md, when read, then a '## HTML in the Preview (PAN-5430)' section names DOC_PREVIEW_SANITIZE_SCHEMA, rehype-raw, MarkdownDocImage/MarkdownDocSource and explorerDownloadUrl with inline: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-html-preview.ac4",
+            "title": "Given changelog.d/pan-5430.md, when npm run lint:docs runs, then it exits 0 with exactly one '#### Fixed' heading and one bullet linking #5430",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "doc-sanitize-schema",
+        "to": "wire-doc-html",
+        "type": "blocks"
+      },
+      {
+        "from": "doc-asset-helpers",
+        "to": "doc-asset-components",
+        "type": "blocks"
+      },
+      {
+        "from": "doc-asset-components",
+        "to": "wire-doc-html",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

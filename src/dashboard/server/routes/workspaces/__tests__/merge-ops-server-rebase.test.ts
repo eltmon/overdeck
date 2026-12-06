@@ -20,9 +20,12 @@ const mocks = vi.hoisted(() => ({
   rebaseFeatureBranch: vi.fn(),
   reportCommitStatus: vi.fn(async () => undefined),
   sessionExists: vi.fn(),
+  isAlive: vi.fn(),
   setMergeRun: vi.fn(),
   getMergeRun: vi.fn((): { phase: string } | null => null),
   getPendingOperation: vi.fn((): { type: string; status: string } | null => null),
+  getCiCheckRunsState: vi.fn(async (..._args: unknown[]) => ({ green: true, total: 2, successCount: 2, verdict: 'success' })),
+  agentPushRefusal: vi.fn(async (..._args: unknown[]): Promise<string | null> => null),
 }));
 
 // PAN-3917: config-yaml's defaults import lib/agents/tier-table, which still
@@ -83,7 +86,7 @@ vi.mock('../../../../../lib/github-app-installations.js', () => ({
   appCoversRepo: (...args: unknown[]) => mocks.appCoversRepo(...args),
 }));
 vi.mock('../../../../../lib/github-app.js', () => ({
-  getCiCheckRunsState: vi.fn(async () => ({ green: true, total: 2, successCount: 2, verdict: 'success' })),
+  getCiCheckRunsState: (...args: unknown[]) => mocks.getCiCheckRunsState(...args),
   getPullRequestState: (...args: unknown[]) => mocks.getPullRequestState(...args),
   isGitHubAppConfigured: vi.fn(() => true),
   isIntegrationPermissionError: vi.fn(() => false),
@@ -123,9 +126,23 @@ vi.mock('../../../../../lib/tmux.js', () => ({  // PAN-3917 (W6): the backend in
   listPaneValuesSync: () => [],
   listPaneValues: async () => [],
  sessionExists: mocks.sessionExists }));
+// PAN-5652: the rebase wait asks the liveness oracle, never tmux has-session.
+vi.mock('../../../../../lib/agents/liveness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/agents/liveness.js')>()),
+  isAlive: mocks.isAlive,
+}));
 vi.mock('../../../../../lib/forge.js', async (importOriginal) => ({
   getForgeAdapter: vi.fn(() => ({ commentOnArtifact: vi.fn(), mergeReviewArtifact: mocks.mergeReviewArtifact })),
   parseArtifactRef: (await importOriginal<typeof import('../../../../../lib/forge.js')>()).parseArtifactRef,
+}));
+// PAN-6130: ensure-pr.js now reads the plan title through a real Effect/fs
+// path (findPlan → readFile). This fixture's workspace path doesn't exist on
+// disk, and that real I/O under this file's fake timers (line ~177) hangs
+// the rebase-escalation tests to their 5000ms timeout — stub it out, since
+// PR titling is not what this file tests.
+vi.mock('../../../../../lib/review-artifact-title.js', () => ({
+  formatReviewArtifactTitle: (issueId: string) => issueId,
+  readPlanIssueTitle: async () => null,
 }));
 vi.mock('../../workspaces.js', () => ({
   completePendingOperation: mocks.completePendingOperation,
@@ -149,8 +166,12 @@ vi.mock('../../../../../lib/cloister/merge-gate.js', () => ({
 }));
 
 vi.mock('../../specialists.js', () => ({ _serverManagedMerges: new Set<string>() }));
+// PAN-5780: the push check itself runs against real repositories in merge-agent-push.test.ts.
+vi.mock('../merge-agent-push.js', () => ({ agentPushRefusal: mocks.agentPushRefusal }));
 
 import { triggerMerge } from '../merge-ops.js';
+import { WORKSPACE_REMEDY } from '../merge-target.js';
+import { findProjectByTeam } from '../../../../../lib/projects.js';
 
 function pullRequestState(overrides: Partial<GitHubPullRequestState> = {}): GitHubPullRequestState {
   return {
@@ -170,9 +191,13 @@ describe('triggerMerge server rebase escalation', () => {
     mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: HEAD_SHA }));
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
     mocks.messageAgent.mockResolvedValue({ delivered: true });
+    mocks.agentPushRefusal.mockResolvedValue(null);
     mocks.sessionExists.mockReturnValue(Effect.succeed(false));
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'no-session' });
+    // PAN-5776: a manual merge starts only where the workspace HEAD and the
+    // pushed branch are both the PR head.
     mocks.exec.mockImplementation(async (command) => ({
-      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : command.includes('git rev-parse origin/') ? 'old-head\n' : '',
+      stdout: command.includes('git rev-parse HEAD') || command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
       stderr: '',
     }));
     mocks.execFile.mockImplementation(async (file, args) => {
@@ -208,7 +233,9 @@ describe('triggerMerge server rebase escalation', () => {
     expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
   });
 
-  it('queues a retry when the local workspace is missing', async () => {
+  // PAN-5774: only the auto-merge executor retries, so a manual merge's
+  // retryable stop ends `failed`, never `queued` with nothing to retry it.
+  it('fails a manual merge whose local workspace is missing', async () => {
     mocks.existsSync.mockReturnValue(false);
 
     const result = await triggerMerge('PAN-3110');
@@ -219,11 +246,34 @@ describe('triggerMerge server rebase escalation', () => {
       error: 'Workspace does not exist',
       retryable: true,
     });
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', {
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', {
+      phase: 'failed',
       notes: 'Workspace does not exist',
     });
     expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+  });
+
+  it('fails a polyrepo merge whose workspace is missing, which nothing retries', async () => {
+    vi.mocked(findProjectByTeam).mockReturnValueOnce({ workspace: { type: 'polyrepo' }, quality_gates: {} } as never);
+    mocks.existsSync.mockReturnValue(false);
+
+    const result = await triggerMerge('PAN-3110');
+
+    expect(result).toEqual({ success: false, statusCode: 400, error: 'Workspace does not exist' });
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: 'Workspace does not exist' });
+  });
+
+  it('queues a retry when an automatic merge finds the local workspace missing', async () => {
+    mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+    mocks.existsSync.mockReturnValue(false);
+
+    const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
+
+    expect(result).toEqual(expect.objectContaining({ success: false, error: 'Workspace does not exist', retryable: true }));
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', {
+      phase: 'queued',
+      notes: 'Workspace does not exist',
+    });
   });
 
   it('uses the server-side rebase for a behind branch without engaging the stopped agent', async () => {
@@ -231,9 +281,35 @@ describe('triggerMerge server rebase escalation', () => {
     try {
       const result = await triggerMerge('PAN-3110');
       expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
-      expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', {});
+      // PAN-5776: the server rebases the reviewed PR head in its own worktree.
+      expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
       expect(mocks.messageAgent).not.toHaveBeenCalled();
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('Could not determine whether feature/pan-3110 contains origin/main'));
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  // PAN-5773 review: green CI on the pre-rebase head says nothing about the
+  // rebase. The CI check that may skip local verification reads the rebase.
+  it('reads CI on the rebased commit, never the pre-rebase PR head, after a manual server rebase', async () => {
+    const REBASED = 'c'.repeat(40);
+    mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+    const rebased = () => mocks.rebaseFeatureBranch.mock.calls.length > 0;
+    mocks.exec.mockImplementation(async (command) => ({
+      stdout: command.includes('git rev-parse HEAD') ? `${rebased() ? REBASED : HEAD_SHA}\n` : command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
+      stderr: '',
+    }));
+    mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const result = await triggerMerge('PAN-3110');
+
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.getCiCheckRunsState).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED);
+      expect(mocks.getCiCheckRunsState).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), HEAD_SHA);
+      expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/review', 'Review passed');
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: REBASED }));
     } finally {
       warnSpy.mockRestore();
     }
@@ -282,10 +358,107 @@ describe('triggerMerge server rebase escalation', () => {
     await vi.advanceTimersByTimeAsync(5000);
     const result = await resultPromise;
 
+    // PAN-5776: the server rebase is pinned to the reviewed head; a conflict still goes to the agent.
+    expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith(expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
     expect(mocks.messageAgent).toHaveBeenCalledWith('agent-pan-3110', expect.stringContaining('MERGE REQUESTED'));
     expect(result).toEqual(expect.objectContaining({ success: false }));
     expect(result).not.toHaveProperty('retryable');
     expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({ phase: 'failed' }));
+  });
+
+  // PAN-5776: a manual merge pushed the workspace HEAD, so a local commit the
+  // PR never had (a `pan sync-main` merge, a commit after the review) merged
+  // unreviewed. It now refuses before anything is pushed or sent to the agent.
+  describe('a manual merge whose workspace is ahead of the reviewed PR head', () => {
+    const AHEAD = 'e'.repeat(40);
+    const pushes = () => [
+      ...mocks.exec.mock.calls.map(([command]) => command),
+      ...mocks.execFile.mock.calls.map(([file, args]) => `${file} ${args.join(' ')}`),
+    ].filter(command => /git (push|commit)\b/.test(command));
+
+    beforeEach(() => {
+      mocks.evaluateIssueMergeGate.mockResolvedValue({ ready: true, facts: { headBranch: 'feature/pan-3110', headSha: HEAD_SHA, url: PR_URL } });
+      mocks.exec.mockImplementation(async (command) => ({
+        stdout: command.includes('git rev-parse HEAD') ? `${AHEAD}\n`
+          : command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n`
+            // The `.planning/` strip pushes the workspace HEAD on every manual path.
+            : command.includes('git ls-files -- .planning/') ? '.planning/STATE.md\n' : '',
+        stderr: '',
+      }));
+    });
+
+    it.each([
+      { path: 'the server rebase', mergeableState: 'behind' as const },
+      { path: 'the clean-direct merge and its .planning/ strip', mergeableState: 'clean' as const },
+    ])('refuses on $path, pushes nothing, engages no agent and ends the run failed', async ({ mergeableState }) => {
+      mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState }));
+
+      const result = await triggerMerge('PAN-3110');
+
+      const error = `Cannot merge: the workspace HEAD ${AHEAD.slice(0, 12)} is not the PR head ${HEAD_SHA.slice(0, 12)}, `
+        + `so the merge would push or verify commits nobody reviewed. ${WORKSPACE_REMEDY}`;
+      expect(result).toEqual({ success: false, statusCode: 409, error });
+      expect(pushes()).toEqual([]);
+      expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: error });
+      expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', error);
+    });
+
+    it('rebases and merges as before once the workspace is back at the PR head', async () => {
+      mocks.exec.mockImplementation(async (command) => ({
+        stdout: command.includes('git rev-parse HEAD') || command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
+        stderr: '',
+      }));
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const result = await triggerMerge('PAN-3110');
+
+        expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+        expect(mocks.rebaseFeatureBranch).toHaveBeenCalledWith('/workspace/feature-pan-3110', 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA });
+        expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD_SHA }));
+      } finally {
+        warnSpy.mockRestore();
+      }
+    });
+
+    // The agent's push is merged as it is, so a workspace that moved off the
+    // reviewed head after the start check never reaches the agent.
+    it('engages no agent when the workspace moved off the reviewed head during the server rebase', async () => {
+      const MOVED = 'f'.repeat(40);
+      mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail(new Error(`the worktree moved to ${MOVED.slice(0, 12)} during the rebase; nothing was pushed`)));
+      mocks.exec.mockImplementation(async (command) => ({
+        stdout: command.includes('git rev-parse HEAD') ? `${mocks.rebaseFeatureBranch.mock.calls.length > 0 ? MOVED : HEAD_SHA}\n`
+          : command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
+        stderr: '',
+      }));
+
+      const result = await triggerMerge('PAN-3110');
+
+      const error = `Cannot merge: the workspace HEAD moved to ${MOVED.slice(0, 12)} from the reviewed PR head ${HEAD_SHA.slice(0, 12)} `
+        + `during the merge, so the work agent would push commits nobody reviewed. ${WORKSPACE_REMEDY}`;
+      expect(result).toEqual({ success: false, statusCode: 500, error });
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(pushes()).toEqual([]);
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: error });
+    });
+
+    it('refuses, pushing nothing, when the pushed branch cannot be fetched', async () => {
+      mocks.exec.mockImplementation(async (command) => {
+        if (command === 'git fetch origin feature/pan-3110') throw Object.assign(new Error('network down'), { stdout: '', stderr: '' });
+        return { stdout: command.includes('git rev-parse') ? `${HEAD_SHA}\n` : '', stderr: '' };
+      });
+
+      const result = await triggerMerge('PAN-3110');
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, error: expect.stringContaining('could not read the pushed branch feature/pan-3110') }));
+      expect(pushes()).toEqual([]);
+      expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+    });
   });
 
   // #4066 review: an automatic merge rebases exactly the approved head, on
@@ -307,6 +480,8 @@ describe('triggerMerge server rebase escalation', () => {
     it('rebases the approved head on the server and pins the merge to the rebase', async () => {
       gitHeads(HEAD_SHA, HEAD_SHA);
       mocks.rebaseFeatureBranch.mockReturnValue(Effect.succeed({ success: true, newHead: REBASED }));
+      // PAN-5773: the server's rebase push moves the PR head to the rebase.
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState(mocks.rebaseFeatureBranch.mock.calls.length > 0 ? { headSha: REBASED } : {}));
 
       const result = await triggerMerge('PAN-3110', { kind: 'normal', expectedHeadSha: HEAD_SHA });
 
@@ -315,6 +490,9 @@ describe('triggerMerge server rebase escalation', () => {
         expect.any(String), 'feature/pan-3110', 'main', 'PAN-3110', { expectedHead: HEAD_SHA },
       );
       expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: REBASED }));
+      // PAN-5773 review: CI is read on the rebase, never the approved pre-rebase head.
+      expect(mocks.getCiCheckRunsState).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED);
+      expect(mocks.getCiCheckRunsState).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), HEAD_SHA);
       // PAN-5153: a covered repository gets the review and test statuses as before.
       expect(mocks.appCoversRepo).toHaveBeenCalledWith('eltmon', 'overdeck');
       expect(mocks.reportCommitStatus).toHaveBeenCalledWith('eltmon', 'overdeck', REBASED, 'success', 'overdeck/review', 'Review passed');
@@ -374,6 +552,8 @@ describe('triggerMerge server rebase escalation', () => {
 
       expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
       expect(result.error).toContain('Could not resolve host');
+      // PAN-5774: the executor retries it, so the run waits `queued`.
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'queued', notes: result.error });
       expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
       expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
     });
@@ -401,7 +581,7 @@ describe('triggerMerge server rebase escalation', () => {
     });
   });
 
-  it('queues a retry when the agent stops after a non-conflict failure', async () => {
+  it('fails a manual merge when the agent stops after a non-conflict failure (PAN-5774)', async () => {
     mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail(new Error('git fetch failed')));
 
     const resultPromise = triggerMerge('PAN-3110');
@@ -409,23 +589,23 @@ describe('triggerMerge server rebase escalation', () => {
     const result = await resultPromise;
 
     expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.objectContaining({
+      phase: 'failed',
       notes: expect.stringContaining('stopped before completing the rebase'),
     }));
   });
 
-  it('queues a retry when a non-conflict rebase times out with the agent still running', async () => {
+  it('fails a manual merge when a non-conflict rebase times out with the agent still running (PAN-5774)', async () => {
     mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail(new Error('git fetch failed')));
-    mocks.sessionExists.mockReturnValue(Effect.succeed(true));
+    mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
 
     const resultPromise = triggerMerge('PAN-3110');
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000);
     const result = await resultPromise;
 
     expect(result).toEqual(expect.objectContaining({ success: false, retryable: true }));
-    expect(mocks.setMergeRun).toHaveBeenCalledWith('PAN-3110', expect.objectContaining({
-      phase: 'queued',
+    expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', expect.objectContaining({
+      phase: 'failed',
       notes: expect.stringContaining('did not push the rebased branch within 30 minutes'),
     }));
   });
@@ -459,5 +639,84 @@ describe('triggerMerge server rebase escalation', () => {
 
     expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, refused: true }));
     expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+  });
+
+  // PAN-5780: what reaches the work agent, and what the merge lands of its push.
+  describe('a manual merge that hands its rebase to the work agent', () => {
+    const PUSHED = '9'.repeat(40);
+    let pushed = false;
+    const commands = () => [
+      ...mocks.exec.mock.calls.map(([command]) => command),
+      ...mocks.execFile.mock.calls.map(([file, args]) => `${file} ${args.join(' ')}`),
+    ];
+    const pushes = () => commands().filter(command => /git (push|commit)\b/.test(command));
+
+    beforeEach(() => {
+      pushed = false;
+      mocks.rebaseFeatureBranch.mockReturnValue(Effect.fail({ message: 'conflict', conflictedFiles: ['src/conflict.ts'] }));
+      mocks.isAlive.mockResolvedValue({ alive: true, paneAlive: true });
+      // The agent pushes its resolution by the time the wait's first poll fetches.
+      mocks.exec.mockImplementation(async (command) => {
+        if (command === 'git fetch origin' && mocks.messageAgent.mock.calls.length > 0) pushed = true;
+        return { stdout: /git rev-parse (HEAD|origin\/)/.test(command) ? `${pushed ? PUSHED : HEAD_SHA}\n` : '', stderr: '' };
+      });
+      mocks.getPullRequestState.mockImplementation(async () => pullRequestState(pushed ? { headSha: PUSHED } : {}));
+    });
+
+    it('merges a clean conflict resolution, pinned to the push', async () => {
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await resultPromise;
+
+      expect(mocks.agentPushRefusal).toHaveBeenCalledWith(expect.any(Function), { reviewedHead: HEAD_SHA, newHead: PUSHED, targetBranch: 'main' });
+      expect(result).toEqual(expect.objectContaining({ success: true, outcome: 'merged' }));
+      expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: PUSHED }));
+    });
+
+    it('refuses a push that is more than the reviewed head rebased: no stamp, no merge, the run fails', async () => {
+      const refusal = `Cannot merge: the work agent's push ${PUSHED.slice(0, 12)} is not only the reviewed PR head ${HEAD_SHA.slice(0, 12)} rebased onto main: it has 2 commit(s) where the review had 1`;
+      mocks.agentPushRefusal.mockResolvedValue(refusal);
+
+      const resultPromise = triggerMerge('PAN-3110');
+      await vi.advanceTimersByTimeAsync(5000);
+      const result = await resultPromise;
+
+      expect(result).toEqual({ success: false, statusCode: 500, error: refusal });
+      expect(mocks.reportCommitStatus).not.toHaveBeenCalled();
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+      expect(mocks.setMergeRun).toHaveBeenLastCalledWith('PAN-3110', { phase: 'failed', notes: refusal });
+      expect(mocks.completePendingOperation).toHaveBeenCalledWith('PAN-3110', refusal);
+    });
+
+    it('reads the working tree before the rebase pushes, and refuses a dirty one without rebasing', async () => {
+      const base = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation(async (command, options) => (
+        command === 'git status --porcelain' ? { stdout: ' M src/local.ts\n', stderr: '' } : base(command, options)
+      ));
+
+      const result = await triggerMerge('PAN-3110');
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, error: expect.stringContaining('the workspace has uncommitted changes (src/local.ts)') }));
+      expect(mocks.rebaseFeatureBranch).not.toHaveBeenCalled();
+      expect(mocks.messageAgent).not.toHaveBeenCalled();
+      expect(pushes()).toEqual([]);
+    });
+
+    it('refuses to strip .planning/ from a workspace with staged changes, which the strip commit would take', async () => {
+      mocks.getPullRequestState.mockResolvedValue(pullRequestState({ mergeableState: 'clean' }));
+      const base = mocks.exec.getMockImplementation()!;
+      mocks.exec.mockImplementation(async (command, options) => (
+        command === 'git status --porcelain' ? { stdout: 'M  src/staged.ts\n', stderr: '' }
+          : command.includes('git ls-files -- .planning/') ? { stdout: '.planning/STATE.md\n', stderr: '' }
+            : base(command, options)
+      ));
+
+      const result = await triggerMerge('PAN-3110');
+
+      expect(result).toEqual(expect.objectContaining({ success: false, statusCode: 409, error: expect.stringContaining('uncommitted changes (src/staged.ts)') }));
+      expect(pushes()).toEqual([]);
+      expect(commands().filter(command => command.includes('git rm'))).toEqual([]);
+      expect(mocks.mergeReviewArtifact).not.toHaveBeenCalled();
+    });
   });
 });

@@ -2,7 +2,8 @@
  * `pan mcp connector connect|login|pair|serve|status|logout` — the Overdeck connector a self-hosted
  * bot runs to reach one Overdeck machine's MCP tools (PAN-4927 W-CONN2, PAN-4950 FR-2 to FR-4, FR-9).
  * `connect` (PAN-5069) is the one resumable command a bot runs: sign in, pair, verify, and print the
- * MCP registration. See cli/mcp.mdx and configuration/mcp.mdx.
+ * MCP registration. See cli/mcp.mdx and configuration/mcp.mdx. Its pairing string is optional
+ * (PAN-5799): without it, `connect` asks the machine for access and its owner approves it in Needs you.
  *
  * `src/cli/commands/mcp.ts` registers this group at startup, so this module imports only Commander
  * types statically (NFR-5). The connector modules (werift, the directory client, the channel code
@@ -79,8 +80,8 @@ export function registerMcpConnectorCommands(mcp: Command, appVersion: () => str
   const connector = mcp.command('connector').description('Run an Overdeck connector for a self-hosted bot (see configuration/mcp.mdx)');
 
   connector
-    .command('connect <pairingString>')
-    .description('Sign in, pair, verify and print the MCP registration in one resumable command (for bots)')
+    .command('connect [pairingString]')
+    .description('Sign in, pair (or ask the machine for access), verify and print the MCP registration in one resumable command (for bots)')
     .option('--name <bot>', 'the bot name shown on the sign-in page and on the machine (default: host name)')
     .option('--platform <id>', `${CONNECT_PLATFORM_IDS.join(', ')} (default: other)`)
     .option('--wait <seconds>', 'how long a rerun waits for the sign-in approval (default 120)')
@@ -88,7 +89,7 @@ export function registerMcpConnectorCommands(mcp: Command, appVersion: () => str
     .option('--directory-url <url>', 'overdeck.ai directory URL')
     .action(
       async (
-        pairingString: string,
+        pairingString: string | undefined,
         options: { name?: string; platform?: string; wait?: string; accountUrl?: string; directoryUrl?: string },
       ) => {
         const platform = await validOrExit(parseConnectPlatform(options.platform), PLATFORM_MESSAGE);
@@ -97,7 +98,7 @@ export function registerMcpConnectorCommands(mcp: Command, appVersion: () => str
         await finish(
           await runConnectorConnect(
             {
-              pairingString,
+              ...(pairingString !== undefined ? { pairingString } : {}),
               ...(options.name !== undefined ? { name: options.name } : {}),
               platform,
               waitSeconds,

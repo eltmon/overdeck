@@ -54,10 +54,12 @@ import { generateTasksForIssue } from '../../../lib/overdeck/task-generation.js'
 import { loadWorkspaceMetadata as loadWorkspaceMetadataStatic } from '../../../lib/remote/workspace-metadata.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../../../lib/tracker-utils.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { refuseCompletePlanning } from './self-or-internal.js';
 import { validateOrigin } from './origin-validation.js';
 import { reopenWorkspaceState } from '../../../lib/reopen.js';
 import { getGitHubConfig, getRallyConfig } from '../services/tracker-config.js';
 import { getCostForIssueAggregate } from '../../../lib/overdeck/cost-sync.js';
+import { resolveIssueDailyLimit } from '../services/issue-daily-limit.js';
 import { IssueDataService } from '../services/issue-data-service.js';
 import { getSharedIssueService } from '../services/issue-service-singleton.js';
 import { CacheService } from '../services/cache-service.js';
@@ -76,7 +78,7 @@ import { LinearClient } from '../services/linear-client.js';
 import { GitHubClient, type GitHubClientError, type GitHubClientShape, type GitHubIssue } from '../services/github-client.js';
 import { RallyClient } from '../services/rally-client.js';
 import { TrackerApiError } from '../services/typed-errors.js';
-import { killSession, listSessionNames, sessionExists } from '../../../lib/tmux.js';
+import { killSession, listSessionNames } from '../../../lib/tmux.js';
 import { loadRemoteAgentState } from '../../../lib/remote/remote-agents.js';
 import { saveAgentStateAndEmitEvent, saveAgentStateAndEmitEventProgram } from '../services/agent-projection.js';
 import { countPendingAskUserQuestionsForAgent } from '../../../lib/agent-enrichment.js';
@@ -365,6 +367,8 @@ const postIssueCompletePlanningRoute = HttpRouter.add(
     if (!parseIssueId(id)) {
       return jsonResponse({ error: "Invalid issue ID" }, { status: 400 });
     }
+    const refused = refuseCompletePlanning(request, id); // PAN-5754 WI-14
+    if (refused) return refused;
     const body = yield* readJsonBody;
     const eventStore = yield* EventStoreService;
     const linear = yield* LinearClient;
@@ -386,6 +390,8 @@ const postIssueAbortRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/abort',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     if (!parseIssueId(id)) {
@@ -403,6 +409,8 @@ const postIssueResetRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/reset',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     if (!parseIssueId(id)) {
@@ -501,6 +509,8 @@ const postIssueCleanupWorkspaceRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/cleanup-workspace',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const rawId = params['id'] ?? '';
     const eventStore = yield* EventStoreService;
@@ -514,6 +524,8 @@ const postIssueDeepWipeRoute = HttpRouter.add(
   'POST',
   '/api/issues/:id/deep-wipe',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const id = params['id'] ?? '';
     const body = yield* readJsonBody;
@@ -771,6 +783,8 @@ const getIssueCostsRoute = HttpRouter.add(
 
     const issueData = getCostForIssueAggregate(id);
     const agents = yield* Effect.promise(() => getCachedRunningAgents());
+    // PAN-6057 (D-13): today's spend against cost_limits.per_issue_usd, or null when unset.
+    const dailyLimit = yield* Effect.promise(() => resolveIssueDailyLimit(id));
     const resolvedCost = resolveIssueHeadlineCost({
       issueId: id,
       aggregateCost: issueData?.totalCost,
@@ -796,6 +810,7 @@ const getIssueCostsRoute = HttpRouter.add(
         byStage: {},
         budget: undefined,
         budgetWarning: false,
+        dailyLimit,
       });
     }
 
@@ -827,6 +842,7 @@ const getIssueCostsRoute = HttpRouter.add(
       ),
       budget: undefined,
       budgetWarning: issueData.budgetWarning,
+      dailyLimit,
       lastUpdated: issueData.lastUpdated,
     });
   })),

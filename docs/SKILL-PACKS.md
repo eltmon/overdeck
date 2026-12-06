@@ -29,6 +29,11 @@ every config key, see
 | `gstack.ts` | `GSTACK_SKILL_MAP`, `classifyGstackSkill`, `GSTACK_DISCLOSURE` |
 | `deft.ts` | `DEFT_SKILL_MAP`, `DEFT_READONLY_SKILLS`, `applyDeftHostNotice` |
 | `ox-build.ts` | `buildOx`, `isOxBuildReady`, `assertGoAvailable`, `oxBuildCommands`, `oxBuildDownloads`, `oxBuildEnv`, `OX_BINARIES`, `OX_BUILD_MARKER`: the `sageox` pack's `go build` of `ox` and its two adapters (PAN-4852) |
+| `groups.ts` | `KNOWN_PACK_GROUPS`, `PackGroupError`, `resolvePackGroup`, `listPackGroups`: pack groups (built-in `video`, plus `skills.pack_groups` in `config.yaml`, which overrides built-ins by name); a group is an alias with no state (PAN-5464) |
+| `openmontage.ts` | `OPENMONTAGE_EXCLUDED_NAMES`, `OPENMONTAGE_EXCLUDE`, `OPENMONTAGE_DISCLOSURE`: the `openmontage` known pack's curation, frozen at `2e003e6` (PAN-5464) |
+| `video-use.ts` | `VIDEO_USE_NOTICE_VERSION`, `VIDEO_USE_HOST_NOTICE`, `applyVideoUseHostNotice`, `requirementsFromPyproject`: the `video-use` mount transform (PAN-5464) |
+| `known.ts` | `listAvailablePacks`, `notAddableReason`, `packAddCommand`, `formatAvailablePackLines`, `knownPackSource`, `previewKnownPack`, `addKnownPack`, `serializePackPreview`, `KnownPackError`: the known-pack listing (`pan skills pack list`, `GET /api/skills/packs/available`) and the dashboard add core, which calls `addPack` with the known url and ref; one git operation per pack id at a time in the server process (PAN-5540) |
+| `pack-metadata.ts` | `packMetadata`, `resolvePackAlias`, `resolvePackAliasFrom`: a pack's display name, author, aliases and summary from `KNOWN_PACKS`, and D-4 alias resolution (exact id first, then a registered pack's alias or author, case-insensitive; two matches are ambiguous). Leaf: imports only `adapters.ts` (PAN-6152) |
 | `atlassian.ts` | `ATLASSIAN_PACK_ID`, `ATLASSIAN_PACK_URL`, `ATLASSIAN_PACK_COMMIT`, `ATLASSIAN_MCP_HOST`, `ATLASSIAN_MCP_URL`, `ATLASSIAN_OPT_IN_SKILLS`, `ATLASSIAN_DISCLOSURE`, `atlassianBasicAuth`, `withAtlassianAuth`, `atlassianNeedsInteractiveAuth`: the `atlassian` known pack's constants and its Jira Basic auth header (PAN-5165). Leaf: imports nothing from `skill-overrides/`, `projects/` or `mcp/`. |
 
 ### `src/lib/skill-overrides/`
@@ -38,11 +43,27 @@ every config key, see
 | `resolve.ts` | `CORE_SKILLS`, `resolvePackSkill`, `resolvePackToggle`, `resolveSkillStates` |
 | `store.ts` | `setSkillOverride`, `setIssuePipeline`, `listSkillStates`, `loadSkillOverrideLayers`, `issueSkillOverridesPath` |
 | `issue-file.ts` | Reads of the issue file (`skills:`, `packs:`, `pipeline:`): `readIssueOverrides`, `readIssuePipelineField`; split from `store.ts` so `deft/issue-pipeline.ts` avoids the store's write-side imports |
-| `catalog.ts` | `listSkillCatalog`, `listPackCatalog`, `readInstalledClaudePluginNames` |
+| `catalog.ts` | `listSkillCatalog`, `listPackCatalog`, `readInstalledClaudePluginNames`; reads run concurrently through a 32-slot fs limiter, and `listPackCatalog` reuses a manifest while its extract dir keeps the same inode, mtime and ctime (PAN-5238) |
 | `launch.ts` | `resolveLaunchPackSelection`, `applyClaudePacks`, `applyCodexPacks`, `applyDeftForLaunch`, `claudeSkillSettingsJson` |
 | `launch-pack-mcp.ts` | `resolveLaunchPackMcpServers`: one launch's pack MCP servers, after consent and the collision rules against reserved names (PAN-5165) |
 | `launcher-lines.ts` | `launcherSkillOverrideLines`, `deftEnvReadLine`, `skillPackLinkPath`, `claudeSkillOverrideLaunch`, `codexSkillOverrideLines` (leaf module) |
 | `conversation-flags.ts` | `expandConversationSkillFlags`, `resolveConversationSkillFlags` |
+| `pack-group-override.ts` | `parsePackGroupOverrideUpdate`, `setPackGroupOverride`: the PUT's `group` branch, writing nothing unless every member is registered (D-11, PAN-5683) |
+| `pack-search.ts` | `searchAvailablePacks`: filters the known-pack listing by a query and joins each returned pack's skill ids from `listPackCatalog` (pure; `GET /api/skills/packs/available?q=`, PAN-6152) |
+
+### `src/lib/overdeck/` (skill pack parts)
+
+| File | Responsibility |
+|---|---|
+| `conversation-skill-apply.ts` | `applyConversationSkills`, `parseSkillApplyBody`, `readConversationSkills`: live apply, including refresh (PAN-5465, PAN-6152) |
+| `conversation-skill-hot-apply.ts` | `hotApplyPrecheck`, `hotApplyRun`, `mountedMatchesSelection` |
+| `running-skill-conversations.ts` | `listRunningSkillConversations`: running conversations in scope whose harness takes pack changes, each `hot` or `restart` (PAN-6152) |
+
+The shared search rule lives in `packages/contracts/src/skill-pack-search.ts`
+(`packSearchNeedle`, `packMetadataMatches`): a needle matches a pack's id,
+`displayName`, `author` or an alias as a lowercased substring; `summary` is
+display-only. Every search surface (Skills page, Available packs, the
+conversation skill field, `searchAvailablePacks`) uses it.
 
 ### `src/lib/deft/` — per-issue Deft pipeline (PAN-4820)
 
@@ -150,13 +171,20 @@ Fork contract and ledger: [docs/SAGEOX-FORK.md](SAGEOX-FORK.md). User guide:
 `src/cli/commands/skills.ts`, `src/cli/commands/skills-deft.ts`, `src/cli/commands/skills-deft-pipeline.ts`,
 `src/cli/commands/skills-sageox.ts`, `src/cli/commands/doctor-sageox.ts`,
 `src/dashboard/server/routes/misc/skill-overrides.ts`,
+`src/dashboard/server/routes/misc/skill-packs.ts` (`GET /api/skills/packs/available`,
+`POST /api/skills/packs/preview`, `POST /api/skills/packs`; admin-only for remote credentials),
 `src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx`,
+`src/dashboard/frontend/src/components/skills/AvailablePacksSection.tsx`,
+`src/dashboard/frontend/src/components/skills/AddPacksDialog.tsx`,
+`src/dashboard/frontend/src/components/skills/availablePacks.ts`,
 `src/lib/sageox/`, `src/lib/deft/`.
 
 ## Data flow
 
 1. `pan skills pack add <id> [url]` calls `fetchPackSource` and `resolveRef`
-   (git, CLI only).
+   (git; from the CLI or the dashboard's `POST /api/skills/packs/preview` and
+   `POST /api/skills/packs`, which call `addPack` with a confirm that compares
+   the previewed commit).
 2. `extractCommit` extracts the trusted commit into
    `~/.overdeck/packs/<id>/<commit>/`, honoring the known pack's `pluginRoot`.
 3. The adapter reads the manifest (`readPackManifest`).
@@ -244,7 +272,14 @@ applied. `mcpServerLabels(manifest)` renders each applied server as
 | `mountExtras` | Plugin-root-relative files or directories the mount copies next to `skills/` | `pstack` |
 | `skillsExclude` | Plugin-root-relative dirs the skill scan skips entirely, before the `SKILL.md` check (PAN-5165) | `atlassian` (`skills/v1`) |
 | `optIn` | Skill names that are opt-in: the pack toggle never turns them on | `mattpocock`, `sageox`, `pstack`, `atlassian` |
-| `disclosure` | One-line statement of what leaves the machine, shown on the pack row | `sageox`, `gstack`, `atlassian` |
+| `disclosure` | One-line statement of what leaves the machine, shown on the pack row | `sageox`, `gstack`, `atlassian`, the four video packs |
+| `archivePaths` | Repo-relative paths `git archive` receives; extraction adds `CAPABILITY_PROBE_PATHS` and keeps only paths that exist at the commit. Never combined with `pluginRoot` (a test asserts it) | `hyperframes`, `openmontage`, `video-use` |
+| `rootSkill` | `{ name, paths }`: a skill whose `SKILL.md` sits at the repo root; the manifest lists it first with `dir: '.'` and its `paths`, and the mount copies only those paths | `video-use` |
+| `mountTransform` | Mount transform for a pack whose adapter has none (`'video-use'`: host notice and `requirements.txt`) | `video-use` |
+| `displayName` | Human name shown on the pack row when it differs from the id; searched (PAN-6152) | all known packs |
+| `author` | Who wrote the upstream skills; shown as `by <author>` on the pack row, searched, and accepted in place of the id by `add_skills` when it has no spaces (PAN-6152) | all known packs |
+| `aliases` | Other names people search for; an alias without spaces is also accepted in place of the id. A test asserts no alias equals another pack's id or alias (PAN-6152) | all known packs |
+| `summary` | One line of what the pack holds, shown on the pack row; display-only, never searched (PAN-6152) | all known packs |
 
 `gstack` ignores the `optIn` field: `readPackManifest` takes its opt-ins from
 `GSTACK_OPT_IN_SKILLS` and `GSTACK_BROWSER_OPT_IN_SKILLS` (`gstack.ts`)
@@ -261,15 +296,16 @@ instead.
 4. Set `ref` only when a fixed commit is the right default.
 5. Set `pluginRoot`, `skillsRoot`, or `mountExtras` as needed.
 6. Add a `disclosure` if anything leaves the machine.
-7. The dashboard's empty state shows one hard-coded example command,
-   `ADD_COMMAND` in
-   `src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx`;
-   change it only if the example should name the new pack.
-8. Add tests in `src/lib/skill-packs/__tests__/adapters.test.ts` and
+7. The dashboard lists the new pack under Available packs automatically.
+   Decide whether it is dashboard-addable: it needs a default `ref` and no
+   build step (`notAddableReason` in `known.ts`).
+8. Add the id to the Known packs table in
+   `sync-sources/skills/pan-skills/SKILL.md` (a test fails otherwise).
+9. Add tests in `src/lib/skill-packs/__tests__/adapters.test.ts` and
    `sources.test.ts`.
-9. Add a catalog row and a `### <pack>` section to
+10. Add a catalog row and a `### <pack>` section to
    [features/skill-packs.mdx](../features/skill-packs.mdx).
-10. Add a row to the fork table if the pack comes from a fork.
+11. Add a row to the fork table if the pack comes from a fork.
 
 ## Writing a new adapter
 
@@ -303,6 +339,7 @@ instead.
   by `npm run lint:agent-dir-removal` (`scripts/guard-agent-dir-removal.sh`).
 - `adapters.ts`, `sources.ts`, `mount.ts`, and `deft.ts` never import
   `src/lib/skill-overrides/` (see each file's header comment).
+- Catalog and manifest reads never await one file at a time: each fs call queues on libuv's 4-thread pool, and the ~3,900-call serial chain took 66 s under synthetic pool saturation, matching a reported 37–77 s load (PAN-5238). Wrap leaf fs calls in the module's `limitFs`, never a function that itself calls it.
 - `launcher-lines.ts` is a leaf module (imports nothing from
   `src/lib/skill-overrides/store.ts`), so `src/lib/launcher-generator.ts`
   never reaches the override store through it.
@@ -314,6 +351,13 @@ instead.
   launching role's own servers, then the project's `mcp_servers`, then pack
   servers in ascending pack id order; a later source's server with an
   already-claimed name is skipped with one warning (PAN-5165 D-6).
+- Extraction never smudges Git LFS: the `git()` helper in `sources.ts` sets
+  `GIT_LFS_SKIP_SMUDGE=1`, so pointer files stay pointers and the manifest
+  counts them as `lfsObjects` (PAN-5464).
+- A root skill's consumers follow its `paths`, never `.`: the manifest lists
+  executables and LFS pointers under the paths, `updatePack` hashes each path,
+  and the mount copies only the paths. Nothing passes `.` to `treeHash` or
+  `listExecutables` (PAN-5464 D-8).
 - `atlassian.ts` is a leaf: it imports nothing from `skill-overrides/`,
   `projects/` or `mcp/` (its header comment), so `adapters.ts` can import it
   without creating a cycle.
@@ -327,6 +371,82 @@ and handled by `skillsLaunchSettingsCommand` in
 `src/cli/commands/skills.ts`. The step exits 2 for any harness except
 `claude-code` and `codex`.
 
+## Live apply (PAN-5465)
+
+A running conversation can take new pack skills without a relaunch.
+`POST /api/conversations/:name/skills` (and `POST /api/self/skills` for the
+caller's own conversation) merge the request into the `/clear` chain head's
+skill map and then apply it. The CLI (`pan skills add`), the MCP tool
+`add_skills` and the dashboard's **Add skills…** dialog all call these routes.
+
+- `src/lib/overdeck/conversation-skill-apply.ts` validates the request, writes
+  the map, and picks the path: `next-launch` for a stopped conversation,
+  `needs-restart` / `restarted` (a resume apply) for Codex and for changes a
+  hot apply cannot make, and a hot apply for a running Claude Code
+  conversation. One apply runs at a time per terminal session.
+- `src/lib/overdeck/conversation-skill-hot-apply.ts` runs the hot apply: it
+  builds the new mount, re-points the plugin link, and delivers
+  `/reload-plugins` through `deliverAgentMessage` (method `tmux`), after the
+  permission-prompt and main-input-target checks the message path uses.
+- **Empty mount (D-2).** `linkClaudeMount(link, null)` points the plugin link
+  at the fixed `~/.overdeck/packs/mounts/empty/plugins/` instead of removing
+  it, so every Claude Code launch passes `--plugin-dir <link>` and can reload
+  into it later. `gcMounts` never removes `mounts/empty`.
+- **Process-table check (D-3).** A conversation is hot-capable only when
+  `ps -eo pid=,ppid=,args=` shows a process whose args contain
+  `--plugin-dir <its link>`. Liveness is not enough: Herdr reports no runtime
+  pid. A conversation that started before the empty mount existed answers
+  `needs-restart` once.
+- **Two-reload confirmation (D-5).** A `Reloaded:` line prints whether or not
+  a new pack loaded, so an idle hot apply reloads twice: once with the old
+  link (baseline skill count), then again after the re-point. The outcome is
+  `hot` only when the count rose by exactly the mounted-skill delta, else
+  `sent`. A mid-turn conversation gets `queued`, because Claude Code runs a
+  queued slash command when the turn ends.
+- **Launch-wired packs (D-8).** A change to `deft`, `sageox`, a
+  `gstack-runtime` pack, or a pack in the selection's `mcp[]` needs
+  launch-time settings, so it always answers `needs-restart`. So does any
+  native skill name, because native skills are hidden through `--settings`.
+- **Refresh apply (PAN-6152).** `{ "refresh": true }` alone (no `skills`,
+  `packs` or `off`) runs the same paths with the row's existing skill map:
+  the mount is re-resolved from the current global, project and issue
+  settings, and the row is never written (D-2). When the rebuilt selection
+  holds exactly the skills already mounted (`mountedMatchesSelection`), it
+  answers the outcome `unchanged` without delivering `/reload-plugins`.
+- **Running conversations (PAN-6152).**
+  `GET /api/skills/running-conversations?project=<key>&issue=<id>`
+  (`read:conversations`) lists active, non-superseded, live conversations in
+  scope whose harness takes pack changes, each with `apply: "hot"` (Claude
+  Code) or `"restart"` (Codex). The Skills page's live-load notice reads it
+  after a pack save and sends a refresh to each `hot` conversation, at most
+  three at a time; it never restarts one.
+
+## Agent pack tools (PAN-5683)
+
+`src/lib/mcp/tools-skill-packs.ts` exports `SKILL_PACK_TOOLS`, four tools that
+each proxy one existing route:
+
+| Tool | Route | Scope |
+|---|---|---|
+| `list_skill_packs` | `GET /api/skills/packs/available` | `read:state` |
+| `preview_skill_pack` | `POST /api/skills/packs/preview` | `operate` |
+| `add_skill_pack` | `POST /api/skills/packs` | `operate` |
+| `set_skill_pack` | `PUT /api/skills/overrides` | `operate` |
+
+`list_skill_packs` takes an optional `query` (PAN-6152) that it passes as
+`GET /api/skills/packs/available?q=<query>`. With `q`, the route returns
+only matching packs and groups, and each returned pack carries `skills`:
+every cached skill id on a metadata match (id, name, author, alias), only
+the matching ids on a skill name or description match, and `[]` for a pack
+that is not added or not cached. Without `q` the response has no `skills`
+key. A `q` longer than 200 characters answers 400.
+
+`list_skill_packs` needs `read:state`, not `read:settings`: agent tokens never
+hold `read:settings` (`AGENT_TOKEN_SCOPES`), so a `read:settings` row would
+hide the tool from every agent. The listing carries the same class of data as
+the other `read:state` reads — pack ids, public repo urls, refs and
+disclosure text.
+
 ## Tests
 
 | Part | Test file |
@@ -334,8 +454,11 @@ and handled by `skillsLaunchSettingsCommand` in
 | Pack adapters, sources, browser sources, mount, render, browser, gstack, Deft, the `ox` build | `src/lib/skill-packs/__tests__/{adapters,sources,sources-browser,sources-sageox,mount,render,browser,gstack,deft,ox-build}.test.ts` |
 | Skill override resolution, store, launch, pack MCP server resolution, conversation flags | `src/lib/skill-overrides/__tests__/{resolve,store,launch,launch-pack-mcp,conversation-flags}.test.ts` |
 | CLI: skills, pack browser, SageOx doctor check, Atlassian MCP doctor check | `src/cli/commands/__tests__/{skills,skills-pack-browser,doctor-sageox,doctor-atlassian}.test.ts` |
+| Known-pack listing and dashboard add core | `src/lib/skill-packs/__tests__/known.test.ts` |
 | Dashboard skill-overrides route | `src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts` |
-| Dashboard skill packs UI | `src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx` |
+| Dashboard known-pack routes | `src/dashboard/server/routes/__tests__/skill-packs-route.test.ts` |
+| Dashboard skill packs UI, add dialog | `src/dashboard/frontend/src/components/skills/{SkillPacksSection,AddPacksDialog}.test.tsx` |
+| `pan-skills` skill names every known pack | `tests/unit/skills/pan-skills-skill.test.ts` |
 | SageOx (binary, binding, placement, launch, Codex hooks, link, commit, merge guard, config, probe) | `src/lib/sageox/__tests__/*.test.ts` |
 | Shared hide | `src/lib/git/__tests__/worktree-exclude.test.ts` |
 | Repo merge guards | `src/lib/cloister/__tests__/repo-merge-guards.test.ts` |

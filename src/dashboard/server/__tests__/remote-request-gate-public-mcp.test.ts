@@ -105,9 +105,10 @@ describe('remote request gate: public MCP through Funnel (PAN-4947)', () => {
     ['GET', '/.well-known/oauth-protected-resource/'],
   ])('answers 404 to %s %s from Funnel while the switch is on, with or without a credential', async (method, path) => {
     await setPublicMcp(true);
-    expect(await send(method, path)).toBe(404);
+    // PAN-5687: a path with a dot segment is refused before routing (400); every other one is 404.
+    expect([400, 404]).toContain(await send(method, path));
     const { token } = await createAccessToken({ name: 'phone', scopes: ['admin'], kind: 'device' });
-    expect(await send(method, path, { ...FUNNEL, authorization: `Bearer ${token}` })).toBe(404);
+    expect([400, 404]).toContain(await send(method, path, { ...FUNNEL, authorization: `Bearer ${token}` }));
   });
 
   it('answers 404 to a credentialed non-surface Funnel request', async () => {

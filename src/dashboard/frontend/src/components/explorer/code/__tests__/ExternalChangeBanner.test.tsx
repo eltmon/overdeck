@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ExplorerReadFileResult } from '@overdeck/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
@@ -7,6 +7,12 @@ const mocks = vi.hoisted(() => ({
   readFile: vi.fn(),
   writeFile: vi.fn(),
   listener: null as ((signal: unknown) => void) | null,
+}))
+
+// PAN-5290: the header's root label reads the shared registry queries; no QueryClient in this test.
+vi.mock('../../rootForConversation', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../rootForConversation')>()),
+  useRootLabel: (rootId: string | null) => rootId,
 }))
 
 vi.mock('../../explorer-rpc', async (importOriginal) => ({
@@ -43,6 +49,7 @@ vi.mock('@monaco-editor/react', () => ({
 
 const { ExternalChangeBanner, CHANGED_TEXT, DELETED_TEXT } = await import('../ExternalChangeBanner')
 const { CodePane } = await import('../CodePane')
+const { StageDeckProvider } = await import('../../../Stage/StageDeckContext')
 const { PanRpcError } = await import('@overdeck/contracts')
 const { draftKey, useCodeDrafts } = await import('../code-drafts')
 
@@ -178,6 +185,9 @@ describe('CodePane external-change actions', () => {
     await act(async () => {
       fireEvent.keyDown(screen.getByTestId('code-pane'), { key: 's', ctrlKey: true })
     })
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
+    // The refused save's re-read is in flight before Reload from disk.
+    await waitFor(() => expect(resolveRead).toBeTypeOf('function'))
     fireEvent.click(screen.getByRole('button', { name: 'Reload from disk' }))
     expect(screen.queryByTestId('external-change-banner')).toBeNull()
     await act(async () => {
@@ -195,5 +205,20 @@ describe('CodePane external-change actions', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Open lib/a.ts' }))
     const paths = usePanesStore.getState().panesByWorkspace[WS]!.filter((p) => p.paneType === 'code').map((p) => p.explorerPath)
     expect(paths).toEqual([PATH, 'lib/a.ts'])
+  })
+  it('inside a Stage, Open on a renamed file opens the new path beside the chat', async () => {
+    const openBeside = vi.fn(() => 'p-new')
+    mocks.readFile.mockResolvedValue(diskRead('base\n', 'sig-base'))
+    render(
+      <StageDeckProvider value={{ deckKey: WS, openOrFocusEditorPane: vi.fn(), openOrFocusAgentPane: vi.fn(), openBeside }}>
+        <CodePane pane={openPane()} ctx={ctx} />
+      </StageDeckProvider>,
+    )
+    await screen.findByTestId('monaco')
+    act(() => mocks.listener!({ kind: 'events', events: [{ kind: 'rename', path: 'lib/a.ts', oldPath: PATH }] }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open lib/a.ts' }))
+    expect(openBeside).toHaveBeenCalledWith({ rootId: ROOT, path: 'lib/a.ts' })
+    const paths = usePanesStore.getState().panesByWorkspace[WS]!.filter((p) => p.paneType === 'code').map((p) => p.explorerPath)
+    expect(paths).toEqual([PATH])
   })
 })

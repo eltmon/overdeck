@@ -4,6 +4,7 @@ import { type DomainEvent, WS_METHODS } from '@overdeck/contracts';
 import { Stream } from 'effect';
 
 import { getTransport, type PanRpcProtocolClient } from '../../lib/wsTransport';
+import { taskStatusBucket } from '../../lib/taskStatus';
 import { useDashboardStore, selectAgents, selectBackendPanes, selectDerivedIssueState } from '../../lib/store';
 import { useTasksQuery } from '../Stage/cockpit/TasksRail';
 import { useIssueRecord, type IssueRecordStatus } from '../issue-view/useIssueRecord';
@@ -182,10 +183,15 @@ function reviewSpecialists(panes: readonly BackendPane[]): DrawerReviewSpecialis
     });
 }
 
-function taskStatus(status: string | undefined): DrawerTaskStatus {
-  if (status === 'closed') return 'done';
-  if (status === 'in_progress') return 'current';
-  return 'open';
+/** PAN-5928: route both the beads and xBRIEF status vocabularies through the
+ * canonical bucket (done/working/upcoming), so a 'completed' or 'cancelled'
+ * task counts as done here the same way it does everywhere else. */
+export function taskStatus(status: string | undefined): DrawerTaskStatus {
+  switch (taskStatusBucket(status)) {
+    case 'done': return 'done';
+    case 'working': return 'current';
+    default: return 'open';
+  }
 }
 
 function parseTime(value: string | undefined) {
@@ -225,6 +231,12 @@ function normalizeTasks(tasks: TaskTask[] | undefined, issueId: string): DrawerT
       duration: formatDuration(task.startedAt ?? task.createdAt, task.closedAt ?? task.updatedAt),
     };
   });
+}
+
+/** "3/13" for the Tasks tab chip, from the tasks query alone (no store subscription). */
+export function useIssueTasksBadge(issueId: string): string {
+  const tasks = normalizeTasks(useTasksQuery(issueId).data?.tasks, issueId);
+  return tasks.length === 0 ? '0/0' : `${tasks.filter((task) => task.status === 'done').length}/${tasks.length}`;
 }
 
 function gateDetail(status: DrawerVerificationGateStatus) {

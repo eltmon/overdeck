@@ -32,8 +32,7 @@ function body() {
   return { enabled: state.enabled, funnelCommands: COMMANDS, funnelOffCommands: OFF_COMMANDS, mcpUrl: state.mcpUrl };
 }
 
-function renderPanel() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+function renderPanel(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })) {
   return render(
     <QueryClientProvider client={queryClient}>
       <PublicMcpPanel />
@@ -77,6 +76,15 @@ describe('PublicMcpPanel (PAN-4947)', () => {
       expect((put?.[1] as RequestInit).body).toBe('{"enabled":true}');
     });
     expect(await screen.findByText(COMMANDS[0] as string)).toBeInTheDocument();
+  });
+
+  it('refreshes the relay panel after the switch changes (PAN-5494)', async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    const user = userEvent.setup();
+    renderPanel(queryClient);
+    await user.click(await screen.findByRole('switch'));
+    await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['anywhere-mcp-relay'] }));
   });
 
   it('shows the three commands and the public URL while on', async () => {

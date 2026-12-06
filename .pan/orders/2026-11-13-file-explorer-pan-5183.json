@@ -1,7 +1,7 @@
 {
   "id": "2026-11-13-file-explorer-pan-5183",
   "name": "File explorer (PAN-5183)",
-  "status": "ready",
+  "status": "complete",
   "settings": {
     "laneAConcurrency": 2,
     "posture": "open"
@@ -95,5 +95,5 @@
     }
   ],
   "createdAt": "2026-11-13T14:22:29.232Z",
-  "updatedAt": "2026-11-13T17:52:15.746Z"
+  "updatedAt": "2026-12-02T22:33:51.493Z"
 }

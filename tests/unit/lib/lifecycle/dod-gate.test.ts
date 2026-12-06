@@ -292,6 +292,66 @@ describe('Definition-of-Done status rows', () => {
     expect(green).toMatchObject({ status: 'skip' });
     expect(unproved).toMatchObject({ status: 'miss' });
   });
+
+  it('both rows skip with the merge-complete note when forge landing evidence is complete (PAN-5209)', async () => {
+    const source = deps(null, null);
+    const landing = {
+      strikeLanded: false,
+      forgeMerge: async () => ({
+        repos: [
+          { repoKey: 'fe', state: 'merged' as const, url: 'https://gitlab.com/x/-/merge_requests/121', reason: '' },
+          { repoKey: 'myn-skills', state: 'no-branch-work' as const, reason: 'myn-skills: feature/pan-900 points at origin/main history' },
+        ],
+      }),
+    };
+
+    const review = await checkReviewRow(issueId, source, undefined, landing);
+    expect(review).toMatchObject({
+      status: 'skip',
+      observed: 'no pull request found on the forge for this issue; forge merge complete: fe merged (https://gitlab.com/x/-/merge_requests/121), myn-skills no branch work; skipped — merged forge artifacts are landing evidence; the forge review decision is not read',
+    });
+
+    const tests = await checkTestsRow(issueId, source, undefined, landing);
+    expect(tests).toMatchObject({
+      status: 'skip',
+      observed: 'no pull request found on the forge for this issue; forge merge complete: fe merged (https://gitlab.com/x/-/merge_requests/121), myn-skills no branch work; skipped — merged forge artifacts are landing evidence; forge check results are not read',
+    });
+  });
+
+  it('both rows miss when forge landing evidence is unverifiable, even on the strike path (PAN-5209)', async () => {
+    const source = deps(null, null);
+    const landing = {
+      strikeLanded: true,
+      forgeMerge: async () => ({
+        repos: [{ repoKey: 'fe', state: 'unverifiable' as const, reason: 'fe: merged-artifact lookup failed: glab mr list failed: 401' }],
+      }),
+    };
+
+    const review = await checkReviewRow(issueId, source, undefined, landing);
+    const tests = await checkTestsRow(issueId, source, undefined, landing);
+
+    expect(review).toMatchObject({ status: 'miss' });
+    expect(tests).toMatchObject({ status: 'miss' });
+    expect(review.observed).toContain('forge merge evidence unavailable:');
+    expect(tests.observed).toContain('forge merge evidence unavailable:');
+  });
+
+  it('both rows miss with the incomplete reason when a repo is unlanded (PAN-5209)', async () => {
+    const source = deps(null, null);
+    const landing = {
+      strikeLanded: false,
+      forgeMerge: async () => ({
+        repos: [{ repoKey: 'fe', state: 'unlanded' as const, reason: 'fe: feature/min-1 is not on origin/main and has no merged review artifact' }],
+      }),
+    };
+
+    const review = await checkReviewRow(issueId, source, undefined, landing);
+    const tests = await checkTestsRow(issueId, source, undefined, landing);
+
+    const expected = 'no pull request found on the forge for this issue; forge merge incomplete: fe: feature/min-1 is not on origin/main and has no merged review artifact';
+    expect(review).toMatchObject({ status: 'miss', observed: expected });
+    expect(tests).toMatchObject({ status: 'miss', observed: expected });
+  });
 });
 
 describe('Definition-of-Done merged row', () => {
@@ -797,6 +857,55 @@ describe('Definition-of-Done post-merge row', () => {
     expect(row).toMatchObject({ status: 'pass' });
     expect(isAliveSpy).not.toHaveBeenCalled();
   });
+
+  // PAN-5225: a non-GitHub-tracked issue has no canonical state and no PR
+  // mergedAt, so complete merged forge artifacts stand in for mergedAt.
+  const nonGitHubCtx = { issueId, projectPath: '/tmp/overdeck' };
+
+  it('passes a non-GitHub issue whose forge merge evidence is complete', async () => {
+    const row = await checkPostMergeRow(nonGitHubCtx, undefined, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: clearAgents,
+      isAlive: aliveAgent,
+    }, {
+      forgeMerge: async () => ({ repos: [{ repoKey: 'fe', state: 'merged', url: 'u', reason: '' }] }),
+    });
+
+    expect(row).toMatchObject({ status: 'pass' });
+    expect(row.observed).toContain('forge merge complete: fe merged (u)');
+    expect(row.observed).toContain('merged forge artifacts stand in for the PR mergedAt');
+  });
+
+  it('still misses when the forge merge evidence is incomplete', async () => {
+    const row = await checkPostMergeRow(nonGitHubCtx, undefined, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: clearAgents,
+      isAlive: aliveAgent,
+    }, {
+      forgeMerge: async () => ({ repos: [{ repoKey: 'openclaw-plugin', state: 'unlanded', reason: 'openclaw-plugin: feature/min-1139 is not on origin/main and has no merged review artifact' }] }),
+    });
+
+    expect(row).toMatchObject({
+      status: 'miss',
+      observed: 'canonical state unavailable; PR mergedAt: not merged; no running work/planning agents',
+    });
+  });
+
+  it('misses when a live work agent blocks despite complete forge evidence', async () => {
+    const row = await checkPostMergeRow(nonGitHubCtx, undefined, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: () => [{ id: 'agent-pan-2715', issueId, role: 'work', status: 'running' }],
+      isAlive: aliveAgent,
+    }, {
+      forgeMerge: async () => ({ repos: [{ repoKey: 'fe', state: 'merged', url: 'u', reason: '' }] }),
+    });
+
+    expect(row).toMatchObject({ status: 'miss' });
+    expect(row.observed).toContain('running agents: agent-pan-2715');
+  });
 });
 
 describe('Definition-of-Done main-verification row', () => {
@@ -1236,6 +1345,7 @@ describe('assembled Definition-of-Done gate', () => {
       return makeRow('deploy', deployStatus);
     },
     trackerClosed: async () => false,
+    openEpic: async () => false,
     now: () => '2026-07-15T13:00:00Z',
   });
 
@@ -1243,6 +1353,86 @@ describe('assembled Definition-of-Done gate', () => {
     const gate = await evaluateDodGate(ctx, {}, deps());
     expect(gate.passed).toBe(true);
     expect(gate.rows.map(row => row.id)).toEqual(DOD_ROWS.slice(0, 8).map(row => row.id));
+  });
+
+  // PAN-5279: an epic lands in slices; a merged slice PR is not the epic landing.
+  it('close-out refuses an open epic without an override', async () => {
+    const gate = await evaluateDodGate(ctx, {}, { ...deps(), openEpic: async () => true });
+    expect(gate.passed).toBe(false);
+    expect(gate.misses).toEqual(['merged']);
+    const merged = gate.rows.find(row => row.id === 'merged')!;
+    expect(merged.observed).toContain(`${issueId} is an open epic`);
+    expect(merged.observed).toContain('--accept-merged');
+    // The epic check runs after row 4 fed the other rows, so they stay green.
+    expect(gate.rows.filter(row => row.id !== 'merged').every(row => row.status === 'pass' || row.status === 'skip')).toBe(true);
+  });
+
+  it('lets an operator close an epic out with --accept-merged, but never the flywheel', async () => {
+    const accepted = await evaluateDodGate(
+      ctx,
+      { acceptedRows: ['merged'], acceptedBy: 'operator' },
+      { ...deps(), openEpic: async () => true },
+    );
+    expect(accepted).toMatchObject({ passed: true, accepted: ['merged'] });
+    await expect(evaluateDodGate(
+      ctx,
+      { acceptedRows: ['merged'], acceptedBy: 'flywheel-orchestrator' },
+      { ...deps(), openEpic: async () => true },
+    )).rejects.toThrow('flywheel orchestrator cannot accept');
+  });
+
+  it('reads repo landing evidence once for a non-GitHub issue, and never for a GitHub issue (PAN-5209)', async () => {
+    const forgeMergeSpy = vi.fn(async () => ({ repos: [] }));
+    const review = async (_issueId: string, _settlement?: unknown, landing?: { forgeMerge?: () => Promise<unknown> }) => {
+      await landing?.forgeMerge?.();
+      return makeRow('review', 'skip');
+    };
+    const tests = async (_issueId: string, _settlement?: unknown, landing?: { forgeMerge?: () => Promise<unknown> }) => {
+      await landing?.forgeMerge?.();
+      return makeRow('tests', 'skip');
+    };
+
+    await evaluateDodGate(ctx, {}, { ...deps(), review, tests, forgeMerge: forgeMergeSpy });
+    expect(forgeMergeSpy).toHaveBeenCalledTimes(1);
+
+    forgeMergeSpy.mockClear();
+    const githubCtx = { ...ctx, github: { owner: 'eltmon', repo: 'overdeck', number: 100 } };
+    await evaluateDodGate(githubCtx, {}, { ...deps(), review, tests, forgeMerge: forgeMergeSpy });
+    expect(forgeMergeSpy).not.toHaveBeenCalled();
+  });
+
+  it('evaluateDodGate reads forge landing once across rows 1, 2 and 5, through the real checkPostMergeRow wiring (PAN-5225)', async () => {
+    const forgeMergeSpy = vi.fn(async () => ({ repos: [{ repoKey: 'fe', state: 'merged' as const, url: 'u', reason: '' }] }));
+    const review = async (_issueId: string, _settlement?: unknown, landing?: { forgeMerge?: () => Promise<unknown> }) => {
+      await landing?.forgeMerge?.();
+      return makeRow('review', 'skip');
+    };
+    const tests = async (_issueId: string, _settlement?: unknown, landing?: { forgeMerge?: () => Promise<unknown> }) => {
+      await landing?.forgeMerge?.();
+      return makeRow('tests', 'skip');
+    };
+    // Real checkPostMergeRow, reached the same way defaultEvaluateDodGateDeps.postMerge
+    // calls it — stubbed deps (3rd arg), the gate's own landing threaded through (4th arg).
+    const postMerge = (
+      postMergeCtx: Parameters<typeof checkPostMergeRow>[0],
+      mergedRow: Parameters<typeof checkPostMergeRow>[1],
+      landing: Parameters<typeof checkPostMergeRow>[3],
+    ) => checkPostMergeRow(postMergeCtx, mergedRow, {
+      readCanonicalState: async () => null,
+      readMergedAt: () => undefined,
+      listAgents: () => [],
+      isAlive: async () => ({ alive: false, reason: 'no-session' }),
+    }, landing);
+
+    const nonGitHubCtx = { issueId, projectPath: '/repo/overdeck' };
+    const gate = await evaluateDodGate(nonGitHubCtx, {}, { ...deps(), review, tests, postMerge, forgeMerge: forgeMergeSpy });
+    expect(forgeMergeSpy).toHaveBeenCalledTimes(1);
+    expect(gate.rows.find(row => row.id === 'post-merge')?.observed).toContain('forge merge complete');
+
+    forgeMergeSpy.mockClear();
+    const githubCtx = { ...nonGitHubCtx, github: { owner: 'eltmon', repo: 'overdeck', number: 100 } };
+    await evaluateDodGate(githubCtx, {}, { ...deps(), review, tests, postMerge, forgeMerge: forgeMergeSpy });
+    expect(forgeMergeSpy).not.toHaveBeenCalled();
   });
 
   it('computes landed and main-verify evidence before passing terminal settlement to verdict rows', async () => {
@@ -1276,6 +1466,7 @@ describe('assembled Definition-of-Done gate', () => {
         calls.push('tracker-closed');
         return true;
       },
+      openEpic: async () => false,
       deploy: async () => makeRow('deploy'),
       now: () => '2026-07-15T13:00:00Z',
     });
@@ -1305,6 +1496,7 @@ describe('assembled Definition-of-Done gate', () => {
       mainVerify: async () => makeRow('main-verify'),
       ship: async () => makeRow('ship', 'skip'),
       deploy: async () => makeRow('deploy'),
+      openEpic: async () => false,
       now: () => '2026-07-15T13:00:00Z',
     });
 
@@ -1331,6 +1523,7 @@ describe('assembled Definition-of-Done gate', () => {
       mainVerify: async () => makeRow('main-verify', 'skip'),
       ship: async () => makeRow('ship', 'skip'),
       trackerClosed: async () => false,
+      openEpic: async () => false,
       deploy: deploySpy,
       now: () => '2026-07-15T13:00:00Z',
     });
@@ -1387,6 +1580,7 @@ describe('assembled Definition-of-Done gate', () => {
       mainVerify: async () => makeRow('main-verify', 'skip'),
       ship: async () => makeRow('ship', 'skip'),
       trackerClosed: async () => false,
+      openEpic: async () => false,
       deploy: async () => makeRow('deploy', 'skip'),
       now: () => '2026-07-15T13:00:00Z',
     });
@@ -1422,6 +1616,7 @@ describe('assembled Definition-of-Done gate', () => {
       mainVerify: async () => makeRow('main-verify'),
       ship: async () => makeRow('ship', 'skip'),
       trackerClosed: async () => false,
+      openEpic: async () => false,
       deploy: async () => makeRow('deploy'),
       now: () => '2026-07-26T23:00:00Z',
     });

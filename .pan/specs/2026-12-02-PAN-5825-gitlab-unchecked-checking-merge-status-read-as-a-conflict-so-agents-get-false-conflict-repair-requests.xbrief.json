@@ -1,0 +1,556 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T04:03:10Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5825: GitLab 'unchecked'/'checking' merge status read as a conflict, so agents get false conflict-repair requests",
+    "updated": "2026-12-02T04:35:30.039Z"
+  },
+  "plan": {
+    "id": "pan-5825",
+    "title": "GitLab 'unchecked'/'checking' merge status read as a conflict, so agents get false conflict-repair requests",
+    "status": "running",
+    "uid": "00de5c61-9c72-42c2-90ba-e5be1719025c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T04:03:10Z",
+    "updated": "2026-12-02T04:35:30.039Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5825",
+        "label": "PAN-5825",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5825.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "gitlab",
+      "merge-gate",
+      "conflict-repair",
+      "pr-facts",
+      "bug"
+    ],
+    "metadata": {
+      "sizeJustification": "Small fix: one new leaf module plus one-line call-site changes in three files, tests, and docs.",
+      "canonicalFilename": "2026-12-02-PAN-5825-gitlab-unchecked-checking-merge-status-read-as-a-conflict-so-agents-get-false-conflict-repair-requests.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "pr-facts.ts gitLabFacts (lines 501-507) and gitlab-mr-listing.ts mrFromGlabRow (lines 67, 73-75) map every GitLab detailed_merge_status other than mergeable/not_approved (listing: other than mergeable/can_be_merged) to mergeable:false. Every caller reads mergeable===false as a conflict, so transient states (unchecked, checking, preparing, approvals_syncing) and non-conflict blockers (ci_still_running, discussions_not_resolved, ...) trigger conflict repair. MIN-1203's journal shows two false conflict.repair-requested entries from the conflict-repair patrol. The second came 8 seconds after a push, while GitLab still reported unchecked.",
+      "Proposal": "Add a pure leaf module src/lib/cloister/gitlab-merge-status.ts with one classifier (kinds: clean, conflict, pending, blocked, unrecognized) over all 24 documented detailed_merge_status values and the legacy merge_status values. Map clean (mergeable, can_be_merged) to true; not_approved is a blocker, conflict (has_conflicts, conflict, need_rebase, cannot_be_merged) to false, and everything else to null. Both mappers use it. evaluateMergeReadiness names a GitLab blocker ('GitLab blocks the merge (state=X)'), and blockerReasonsFor keeps a not_mergeable row for GitLab blockers. Every conflict caller already uses strict === false, so null needs no caller change. Regression tests prove that the conflict-repair gate ignores null. Docs and a changelog entry describe the mapping.",
+      "NonGoals": "- No change to the GitHub mapping (gitHubFacts, prFromGhRow, pull-request-sync-service.ts).\n- No frontend component changes; they already use strict === false.\n- No forced GitLab recheck (with_merge_status_recheck) and no new GitLab API call.\n- Non-conflict GitLab blockers must NOT map to mergeable:true (would widen the merge-ready set).\n- No source change to conflict-gate.ts or conflict-repair.ts.\n- No change to GitLab approval judgment (approved_by, #4066).\n- No allowlist raise in scripts/file-size-allowlist.txt; pr-facts.ts must not grow."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Non-conflict GitLab blockers map to mergeable:null, not true as issue step 3 literally says; the blocker stays in mergeableState.",
+        "rationale": "Issue step 3 wants true so that no conflict repair fires, and null achieves that because every conflict caller uses strict === false. But evaluateMergeReadiness, ready-set.ts:210, merge-train-board.ts:295 and derived-issue-state.ts:215 treat mergeable===true as merge-ready. Blockers such as discussions_not_resolved, merge_request_blocked and requested_changes have no other PrFacts field that refuses them, so true would let MRs pass Overdeck's gate and fail at GitLab. null never widens the ready set."
+      },
+      {
+        "summary": "The clean set is mergeable and legacy can_be_merged only; not_approved is a blocker (null) in both mappers.",
+        "rationale": "Plan critique round 1: not_approved means GitLab's own approval rules are unmet, so GitLab refuses the merge, and Overdeck's approved_by reading can be non-empty while the rules still need approvals. Mapping it to true (today's PrFacts behavior, and the listing change first planned) lets the merge gate and the derived ready state (which needs only the gate's cached approval plus mergeable===true) accept an MR GitLab will refuse. null keeps the ready set no wider than today."
+      },
+      {
+        "summary": "has_conflicts===true and need_rebase count as a conflict (mergeable:false); unrecognized statuses such as blocked_status map to null.",
+        "rationale": "Per the GitLab docs, has_conflicts is true only when merge_status is cannot_be_merged, a settled state. need_rebase is resolved by the same pan sync-main repair. An unknown value must be neither a false repair nor merge-ready."
+      },
+      {
+        "summary": "The classifier lives in a new import-free leaf module src/lib/cloister/gitlab-merge-status.ts, and its helpers take primitive args.",
+        "rationale": "pr-facts.ts is at 991 of the 1000-line ceiling (scripts/lint-file-size.sh), and both mappers (cloister/ and overdeck/) must share one classifier without an import cycle (lint:circular)."
+      }
+    ],
+    "items": [
+      {
+        "id": "gitlab-merge-status-classifier",
+        "title": "Add the shared GitLab merge-status classifier module with table tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5825",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "pr-facts-gitlab-mapping",
+            "merge-gate-blocked-wording",
+            "listing-mapping",
+            "board-blocker-rows",
+            "conflict-repair-regression"
+          ],
+          "files_scope": [
+            "src/lib/cloister/gitlab-merge-status.ts",
+            "src/lib/cloister/__tests__/gitlab-merge-status.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/gitlab-merge-status.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "gitlab-merge-status.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/cloister/gitlab-merge-status.ts exactly as in PRD WI-1 (.pan/drafts/PAN-5825.md). It has no imports and exports: GitLabMergeStatusKind; gitLabMergeStatusKind(status), which trims and lowercases, returns pending for a missing or empty value, and otherwise classifies as clean {mergeable, can_be_merged}, conflict {conflict, need_rebase, cannot_be_merged}, pending {unchecked, checking, preparing, approvals_syncing, cannot_be_merged_recheck}, blocked (not_approved plus the 16 other documented values listed in the PRD), or unrecognized; gitLabMergeable(fields), which returns false when has_conflicts===true and otherwise classifies detailed_merge_status ?? merge_status as clean→true, conflict→false, else null; gitLabStatusBlocksMerge(status), which is true for blocked or unrecognized; and undecidedMergeabilityReason(forge, state), which returns 'GitLab blocks the merge (state=X)' for a GitLab blocked or unrecognized state and otherwise today's 'the forge has not computed mergeability yet' text, with ' (state=X)' when a state is set. Write the it.each table tests listed in PRD WI-1 (tests 1-7) over all 24 documented values. Tests must not read source files and must not use skipIf or .only."
+        },
+        "items": [
+          {
+            "id": "gitlab-merge-status-classifier.ac1",
+            "title": "Given each of the 24 documented detailed_merge_status values, when gitLabMergeable({detailed_merge_status}) runs, then it returns true only for mergeable, false for conflict and need_rebase, and null for the other 21 values including not_approved (asserted by an it.each table in gitlab-merge-status.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-merge-status-classifier.ac2",
+            "title": "Given legacy merge_status only, gitLabMergeable returns true for can_be_merged, false for cannot_be_merged, and null for unchecked, checking and cannot_be_merged_recheck; given has_conflicts:true with detailed_merge_status 'mergeable', it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-merge-status-classifier.ac3",
+            "title": "Given 'blocked_status' or 'some_future_value', gitLabMergeStatusKind returns 'unrecognized' and gitLabStatusBlocksMerge returns true; given '' or a missing status, gitLabMergeStatusKind returns 'pending'; ' Unchecked ' classifies as pending and 'MERGEABLE' as clean",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gitlab-merge-status-classifier.ac4",
+            "title": "undecidedMergeabilityReason('gitlab','discussions_not_resolved') returns 'GitLab blocks the merge (state=discussions_not_resolved)', and ('gitlab','unchecked') returns 'the forge has not computed mergeability yet (state=unchecked)'; src/lib/cloister/gitlab-merge-status.ts contains no import statement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pr-facts-gitlab-mapping",
+        "title": "Make gitLabFacts in pr-facts.ts read mergeable from the shared classifier",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/cloister/pr-facts.ts"
+          ],
+          "expected_outputs": [
+            "pr-facts-gitlab-gate.test.ts passes",
+            "typecheck completes without errors",
+            "pr-facts.ts has at most 991 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/pr-facts.ts gitLabFacts, replace the 7-line ternary at lines 501-507 (grep anchor: detailed === 'mergeable' || detailed === 'not_approved') with `const mergeable = gitLabMergeable(view ?? {});`. Add `import { gitLabMergeable } from './gitlab-merge-status.js';` next to the other './' imports. Keep `const detailed = view?.detailed_merge_status;` because mergeableState (line 530) uses it. In pr-facts-gitlab-gate.test.ts, add a describe('PAN-5825: GitLab merge status mapping') block that uses the existing deps()/MERGEABLE_VIEW helpers and calls resetPrFactsCache() before each getPrFacts. Cover with it.each: unchecked, checking, preparing, approvals_syncing, ci_still_running and discussions_not_resolved → mergeable null with mergeableState equal to the status; conflict → false; need_rebase → false; has_conflicts:true + mergeable → false; mergeable → true. Also assert not_approved → mergeable null."
+        },
+        "items": [
+          {
+            "id": "pr-facts-gitlab-mapping.ac1",
+            "title": "Given a GitLab MR view with detailed_merge_status 'unchecked', when getPrFacts reads it, then facts.mergeable is null and facts.mergeableState is 'unchecked'; the same holds for checking, preparing, approvals_syncing, ci_still_running, discussions_not_resolved and not_approved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-gitlab-mapping.ac2",
+            "title": "Given detailed_merge_status 'conflict' or 'need_rebase', or has_conflicts:true, getPrFacts returns mergeable false; given 'mergeable', it returns mergeable true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-facts-gitlab-mapping.ac3",
+            "title": "`wc -l src/lib/cloister/pr-facts.ts` prints at most 991, and a grep for \"detailed === 'mergeable' || detailed === 'not_approved'\" in pr-facts.ts returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "merge-gate-blocked-wording",
+        "title": "Name the GitLab blocker in evaluateMergeReadiness's refusal reason",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/pr-facts.ts",
+            "src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/pr-facts-gitlab-gate.test.ts src/lib/cloister/__tests__/pr-facts-readiness-order.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/cloister/pr-facts.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "pr-facts.ts has at most 991 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/pr-facts.ts evaluateMergeReadiness (lines 974-980, grep anchor: the forge has not computed mergeability yet), replace the null-branch template string with `undecidedMergeabilityReason(facts.forge, facts.mergeableState)`. Extend the gitlab-merge-status import to include undecidedMergeabilityReason. Leave the `PR is not mergeable` branch for false unchanged. The change must be line-neutral. In pr-facts-gitlab-gate.test.ts, add three tests for a green, approved GitLab MR (MERGEABLE_VIEW with head_pipeline success and the default APPROVED approvals): discussions_not_resolved → evaluateMergeReadiness equals { ready: false, reason: 'GitLab blocks the merge (state=discussions_not_resolved)' }; unchecked → reason 'the forge has not computed mergeability yet (state=unchecked)'; conflict → reason 'PR is not mergeable (state=conflict)'. Also add the named-approver case: detailed_merge_status 'not_approved' with the default APPROVED approvals (approved_by names eltmon) → facts.approved true, facts.mergeable null, and evaluateMergeReadiness returns { ready: false, reason: 'GitLab blocks the merge (state=not_approved)' }."
+        },
+        "items": [
+          {
+            "id": "merge-gate-blocked-wording.ac1",
+            "title": "Given a green, approved GitLab MR in state discussions_not_resolved, evaluateMergeReadiness returns { ready: false, reason: 'GitLab blocks the merge (state=discussions_not_resolved)' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-gate-blocked-wording.ac2",
+            "title": "Given the same MR in state unchecked, the reason is 'the forge has not computed mergeability yet (state=unchecked)'; given state conflict, the reason is 'PR is not mergeable (state=conflict)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-gate-blocked-wording.ac4",
+            "title": "Given detailed_merge_status 'not_approved' and an approvals read whose approved_by names a user, getPrFacts returns approved true and evaluateMergeReadiness refuses with reason 'GitLab blocks the merge (state=not_approved)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "merge-gate-blocked-wording.ac3",
+            "title": "The existing GitHub readiness tests in pr-facts-readiness-order.test.ts still pass unchanged, so a GitHub PR with mergeable null returns today's 'the forge has not computed mergeability yet' wording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "listing-mapping",
+        "title": "Make mrFromGlabRow in gitlab-mr-listing.ts read mergeable from the shared classifier",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/gitlab-mr-listing.ts",
+            "src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts src/dashboard/server/services/__tests__/derived-issue-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/overdeck/gitlab-mr-listing.ts mrFromGlabRow (line 62), delete the `const glabMergeability = ...` line (line 67). Replace the three-line mergeable ternary (lines 73-75, grep anchor: glabMergeability ? false : null) with `mergeable: gitLabMergeable(row),`. Add `import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';`. Create src/lib/overdeck/__tests__/gitlab-mr-listing-mergeability.test.ts, a pure test with no mocks, using it.each over mrFromGlabRow({ iid: 7, state: 'opened', detailed_merge_status: s })?.mergeable: unchecked, checking, ci_still_running and discussions_not_resolved → null; not_approved → null; conflict → false; mergeable → true; { iid: 7, state: 'opened', has_conflicts: true } → false."
+        },
+        "items": [
+          {
+            "id": "listing-mapping.ac1",
+            "title": "Given a listing row with detailed_merge_status 'unchecked', 'checking', 'ci_still_running', 'discussions_not_resolved' or 'not_approved', mrFromGlabRow returns mergeable null (not false)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listing-mapping.ac2",
+            "title": "Given 'conflict' or has_conflicts:true, mrFromGlabRow returns mergeable false; given 'mergeable', it returns mergeable true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "listing-mapping.ac3",
+            "title": "The existing mrFromGlabRow assertions in src/dashboard/server/services/__tests__/derived-issue-state.test.ts still pass unchanged, and a grep for glabMergeability in gitlab-mr-listing.ts returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "board-blocker-rows",
+        "title": "Keep a not_mergeable board blocker row for GitLab non-conflict blockers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/merge-blocker-types.ts",
+            "src/lib/cloister/__tests__/merge-blocker-types.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-blocker-types.test.ts src/lib/cloister/__tests__/merge-blockers.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/cloister/merge-blocker-types.ts blockerReasonsFor (lines 39-45, grep anchor: if (facts.mergeable === false) {), keep the false branch exactly as it is. Add `else if (facts.mergeable === null && facts.forge === 'gitlab' && gitLabStatusBlocksMerge(facts.mergeableState))`, which pushes { type: 'not_mergeable', summary: `the forge reports the PR is not mergeable (${facts.mergeableState})` }. Import gitLabStatusBlocksMerge from './gitlab-merge-status.js'. In merge-blocker-types.test.ts, add four tests with the existing facts() helper: gitlab null + discussions_not_resolved → exactly that one row; gitlab null + unchecked → []; gitlab false + conflict → types ['merge_conflict']; github null + 'unknown' → []."
+        },
+        "items": [
+          {
+            "id": "board-blocker-rows.ac1",
+            "title": "Given GitLab facts with mergeable null and mergeableState 'discussions_not_resolved', blockerReasonsFor returns [{ type: 'not_mergeable', summary: 'the forge reports the PR is not mergeable (discussions_not_resolved)' }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-blocker-rows.ac2",
+            "title": "Given GitLab facts with mergeable null and mergeableState 'unchecked', or GitHub facts with mergeable null, blockerReasonsFor returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "board-blocker-rows.ac3",
+            "title": "Given GitLab facts with mergeable false and mergeableState 'conflict', blockerReasonsFor returns types ['merge_conflict']; existing merge-blocker-types tests pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conflict-repair-regression",
+        "title": "Prove the conflict-repair gate ignores GitLab pending and blocker states",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts"
+          ],
+          "expected_outputs": [
+            "merge-gate-conflict-repair.test.ts passes including the PAN-5825 block"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Tests only; change no source. In src/lib/cloister/__tests__/merge-gate-conflict-repair.test.ts, add describe('PAN-5825: GitLab merge status'). For each status, build facts through the real mapper: `await readGitLabMrFacts('MIN-1', row, { viewGitLabMr: async () => view, readGitLabApprovals: async () => ({ approved_by: [{ user: { username: 'eltmon' } }] }) })`. Use row = { iid: 30, web_url: 'https://gitlab.com/g/infra/-/merge_requests/30', state: 'opened', source_branch: 'feature/min-1', sha: HEAD } and view = { iid: 30, state: 'opened', web_url: <same>, sha: HEAD, source_branch: 'feature/min-1', head_pipeline: { status: 'success' }, detailed_merge_status: s }. Import readGitLabMrFacts from '../pr-facts.js'. Then call evaluateConflictRepairGate('MIN-1', { getFacts: async () => facts, uatRequired: async () => false }). it.each over unchecked, checking, preparing, approvals_syncing, ci_must_pass, ci_still_running and discussions_not_resolved → conflicting false and reason 'PR is not conflicting'. 'conflict' → conflicting true."
+        },
+        "items": [
+          {
+            "id": "conflict-repair-regression.ac1",
+            "title": "Given an approved, green GitLab MR read through readGitLabMrFacts with detailed_merge_status 'unchecked' (the MIN-1203 shape), evaluateConflictRepairGate returns conflicting false with reason 'PR is not conflicting'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conflict-repair-regression.ac2",
+            "title": "The same gate returns conflicting false for checking, preparing, approvals_syncing, ci_must_pass, ci_still_running and discussions_not_resolved, and returns conflicting true for 'conflict'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the GitLab merge-status mapping and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:03:10Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5825",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/PIPELINE-GATES.md",
+            "docs/MERGE-TRAIN.md",
+            "changelog.d/pan-5825.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'GitLab blocks the merge (state=' docs/PIPELINE-GATES.md",
+            "grep -n 'gitlab-merge-status.ts' docs/MERGE-TRAIN.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep finds the phrase in PIPELINE-GATES.md",
+            "grep finds the module name in MERGE-TRAIN.md"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-7. (1) docs/PIPELINE-GATES.md, merge-gate condition 5 (grep anchor: '5. the forge reports it `mergeable`.'): add that, for GitLab, mergeable is read from detailed_merge_status by cloister/gitlab-merge-status.ts. Only mergeable and can_be_merged count; not_approved refuses like any other blocker. A blocked or unrecognised status refuses with 'GitLab blocks the merge (state=<status>)', and unchecked, checking, preparing and approvals_syncing refuse as not yet computed. (2) docs/PIPELINE-GATES.md, Conflict repair 'The predicate' paragraph (grep anchor: 'calls a PR *merge-ready but conflicting* when the forge reports'): add that on GitLab only has_conflicts, conflict and need_rebase produce mergeable:false, and that pending and non-conflict blocker statuses produce null and never trigger a repair (PAN-5825). (3) docs/MERGE-TRAIN.md, GitLab monorepo ready-set row: after 'and mergeability', add '(`detailed_merge_status` `mergeable`; see `cloister/gitlab-merge-status.ts`)'. (4) Create changelog.d/pan-5825.md with the exact '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/PIPELINE-GATES.md contains the text 'GitLab blocks the merge (state=' and states in the Conflict repair section that only has_conflicts, conflict and need_rebase produce mergeable:false on GitLab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "The GitLab monorepo row of docs/MERGE-TRAIN.md contains the module name cloister/gitlab-merge-status.ts and the status mergeable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "changelog.d/pan-5825.md exists with a '#### Fixed' heading and a bullet linking #5825, and `npm run lint:docs` exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gitlab-merge-status-classifier",
+        "to": "pr-facts-gitlab-mapping",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-merge-status-classifier",
+        "to": "merge-gate-blocked-wording",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-merge-status-classifier",
+        "to": "listing-mapping",
+        "type": "blocks"
+      },
+      {
+        "from": "gitlab-merge-status-classifier",
+        "to": "board-blocker-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-gitlab-mapping",
+        "to": "merge-gate-blocked-wording",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-facts-gitlab-mapping",
+        "to": "conflict-repair-regression",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

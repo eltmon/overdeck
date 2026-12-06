@@ -1,0 +1,327 @@
+---
+title: Browser
+description: The server-owned browser engine (Chromium through Playwright), its config, host setup, failure reasons and Memory Saver
+---
+
+# Browser
+
+Overdeck runs one Chromium browser on the machine that runs the dashboard. Its tabs belong to a
+conversation, an issue workspace, or nobody ("floating"), and they live on the server: a
+frontend reload changes nothing, and after a server restart the tabs come back unloaded and load
+on first use. This page covers the engine, its config, host setup and the reasons it can refuse
+to start. The `pan browser` verbs are listed under
+[CLI commands](/cli/core-commands#pan-browser).
+
+The dashboard's browser pane streams these tabs; see [Browser](/features/browser) for opening,
+control and page prompts.
+
+## Set up the host
+
+Run this once, as yourself:
+
+```bash
+pan browser setup
+```
+
+It downloads Playwright's Chromium (about 400 MB on disk) into Playwright's cache, `~/.cache/ms-playwright`
+on Linux, `~/Library/Caches/ms-playwright` on macOS and `%USERPROFILE%\AppData\Local\ms-playwright`
+on Windows, unless you set `PLAYWRIGHT_BROWSERS_PATH`. On macOS and Windows that is all.
+
+On Linux it also checks three things the browser needs from the system:
+
+- **Chrome's sandbox.** Ubuntu 23.10 and later block the unprivileged user namespaces the sandbox
+  uses unless an AppArmor profile allows them.
+- **Shared libraries** Chromium links against (`libnss3`, `libgbm1` and similar).
+- **System fonts.** Without them pages render no text.
+
+When something needs root, setup prints what is missing and the exact command to run, then exits
+with code 1:
+
+```text
+This needs root. Run:
+
+  sudo /usr/bin/node /home/you/.bun/install/global/node_modules/overdeck/dist/cli/index.js browser setup
+```
+
+Download Chromium first (`pan browser setup` as yourself), because the root steps need its path.
+
+**Running Overdeck as root.** That `sudo` command runs Overdeck itself as root: Node runs
+`dist/cli/index.js` from wherever Overdeck is installed. With a per-user install, such as the bun
+global directory in your home shown above, those files are writable by you, so any program running
+as you could change what root then runs. Before you run setup under `sudo`, either:
+
+- install Overdeck where only root can write (for example a global install into a root-owned prefix
+  such as `/usr/local`, with `sudo`), and run that copy with `sudo`; or
+- skip `sudo pan browser setup` and run the root steps by hand, as shown below.
+
+To do the root steps by hand, read the Chromium path from `pan browser status`, then save this
+profile as `overdeck-chromium.profile`, putting that path inside the quotes (escape any `*`, `?`, `[`, `]`, `{`, `}`, `^`, `"` or `\`
+in it with a backslash):
+
+```text
+abi <abi/4.0>,
+include <tunables/global>
+
+profile overdeck-chromium "/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome" flags=(unconfined) {
+  userns,
+
+  include if exists <local/overdeck-chromium>
+}
+```
+
+```bash
+sudo tee /etc/apparmor.d/overdeck-chromium < overdeck-chromium.profile
+sudo apparmor_parser -r /etc/apparmor.d/overdeck-chromium
+sudo apt-get update
+sudo apt-get install -y --no-install-recommends libnss3 libgbm1 libasound2t64 fontconfig fonts-liberation
+```
+
+The `apt-get` line installs the common libraries and fonts on Ubuntu 24.04 and later (older releases
+and Debian 12 name the sound library `libasound2`); `pan browser status` names any other library
+Chromium still misses.
+
+**What else runs as root.** Apart from Overdeck's own CLI, setup under `sudo` runs only fixed system
+programs as root: `getent` (to find your home), `fc-match`, `apt-cache` and `apt-get`, and
+`apparmor_parser`. It never downloads anything, and it never runs the Chromium binary or `ldd` on it
+as root, because that binary sits in your home where your own programs can replace it. The library
+check runs as you (sudo's `SUDO_UID` and `SUDO_GID`). When setup runs as root without sudo, it checks
+only a Chromium owned by root and writable by no one else.
+
+**What the AppArmor profile allows.** Setup writes `/etc/apparmor.d/overdeck-chromium` and loads it
+with `apparmor_parser -r`. The profile names one file, the Chromium binary setup found for you (for
+example `/home/you/.cache/ms-playwright/chromium-1243/chrome-linux64/chrome`), and allows only that
+file to create unprivileged user namespaces, which Chrome's sandbox needs. Anyone who can replace
+that file can use the permission, which on a normal home directory means only you. When Playwright
+downloads a new Chromium revision, the path changes: `pan browser status` reports the sandbox as
+blocked again, and running `sudo pan browser setup` once more rewrites the profile for the new path.
+A profile at that location that Overdeck did not write is left as it is and only reloaded.
+
+Setup then installs the missing libraries and `fontconfig fonts-liberation` with `apt-get`. On a
+system without `apt-get` it prints the package names for you to install.
+
+An external engine (`engine: external`) never gets a profile from Overdeck; when the sandbox is
+blocked, add a profile for it yourself.
+
+The browser's data directory, `~/.overdeck/browser`, and each profile in it are readable only by you
+(mode `700`): they hold the browser's cookies and logins.
+
+Check the result at any time:
+
+```bash
+pan browser status
+```
+
+## Config
+
+The `browser:` block lives in `~/.overdeck/config.yaml` only. Overdeck ignores it in a project's
+`.pan.yaml`, so a committed file can never choose the program the server starts. Every key is
+optional.
+
+```yaml
+browser:
+  engine: auto            # auto | bundled | external
+  executable: /usr/bin/chromium   # absolute path; required when engine: external
+  sandbox: true
+  max_tabs: 32            # 1-64
+  memory_saver:
+    enabled: true
+    idle_hours: 4         # whole hours, 1-168
+  default_profile: default        # the profile new tabs use when no rule picks another
+  profile_scope: shared           # shared | project | workspace
+  identity: standard              # standard | chrome
+  search_engine: duckduckgo       # duckduckgo | google | bing | brave | kagi | ecosia | custom
+  custom_search_url: ""            # required for custom; include %s for the query
+  open_links_in: overdeck         # overdeck | system
+  home_page: null                 # null for the new-tab page, or an absolute http(s) URL
+  default_zoom: 100               # one of Chromium's zoom steps, 25-500
+  default_appearance: system      # system | light | dark
+  default_viewport: fill          # fill | preset:<id>[:landscape] | freeform:<width>x<height>
+  downloads_dir: /home/you/Downloads
+```
+
+| Key | Default | Range | What it does |
+| --- | --- | --- | --- |
+| `engine` | `auto` | `auto`, `bundled`, `external` | `auto` uses Playwright's Chromium when it is installed, else `executable`. `bundled` and `external` force one. |
+| `executable` | unset | an absolute path | The Chromium binary for `engine: external`, or the fallback for `auto`. |
+| `sandbox` | `true` | `true`, `false` | Chrome's sandbox. Only `false` here turns it off; a launch error never does. |
+| `max_tabs` | `32` | 1 to 64 | The most tabs the server keeps, loaded or not. One more is refused with `tab_limit_reached`. |
+| `memory_saver.enabled` | `true` | `true`, `false` | Frees tabs nobody has looked at for a while. |
+| `memory_saver.idle_hours` | `4` | 1 to 168 | Awake hours a tab goes unviewed before Memory Saver frees it. Values are rounded and clamped to the range. |
+| `default_profile` | `default` | a profile id | The profile new tabs use when no binding and no scope rule picks another. A profile that no longer exists counts as `default`. See [Profiles](#profiles). |
+| `profile_scope` | `shared` | `shared`, `project`, `workspace` | "New tabs use": the default profile, one profile per project, or one per issue workspace. |
+| `identity` | `standard` | `standard`, `chrome` | What the browser tells sites it is. See [Browser identity](#browser-identity). |
+| `search_engine` | `duckduckgo` | `duckduckgo`, `google`, `bing`, `brave`, `kagi`, `ecosia`, `custom` | The address bar's search engine. |
+| `custom_search_url` | empty | an empty string or a valid URL containing `%s` | The search URL template used when `search_engine` is `custom`; `%s` receives the encoded query. |
+| `open_links_in` | `overdeck` | `overdeck`, `system` | Where conversation and terminal links open. Shift-click uses the other destination for one link. |
+| `home_page` | `null` | `null` or an absolute HTTP(S) URL up to 2048 characters | What a new tab opens. `null` shows Overdeck's new-tab page. |
+| `default_zoom` | `100` | a Chromium zoom step from 25 to 500 | The zoom for a site that has no saved per-site value. |
+| `default_appearance` | `system` | `system`, `light`, `dark` | The appearance for a site that has no saved per-site value. |
+| `default_viewport` | `fill` | `fill`, `preset:<id>[:landscape]`, `freeform:<width>x<height>` | The viewport for new tabs. Freeform sides are 240–3840 pixels and the area is at most 3840×2160. |
+| `downloads_dir` | `~/Downloads` | an absolute path | Where the dashboard host saves browser downloads. The default is the current user's Downloads directory. |
+
+An invalid value stops the config from loading with a message such as
+`config.yaml: browser.engine must be one of auto, bundled, external`.
+
+The same settings are available in **Settings → Browser**. **Engine** controls the browser binary,
+sandbox and Memory Saver. **General** controls search, link routing, the home page, default zoom,
+appearance, viewport and downloads folder. Settings writes preserve comments in `config.yaml`.
+
+## When the engine cannot start
+
+Every refusal has a reason, a message, and a fix when one exists. `pan browser status` prints the
+message, then `Fix: <command>`, and exits 1. The routes answer `503` with
+`{ error: "browser_unavailable", reason, message, fixCommand }`.
+
+| Reason | What it means | Fix |
+| --- | --- | --- |
+| `driver_missing` | Overdeck could not load `playwright-core`. The desktop app does not bundle it yet. | Run Overdeck from its npm install, or reinstall it. |
+| `engine_not_installed` | No Playwright Chromium and no usable `browser.executable`. | `pan browser setup` |
+| `executable_not_found` | `engine: external`, but `browser.executable` is missing or not executable. | Set `browser.executable` to an absolute path. |
+| `unsupported_platform` | Playwright has no Chromium for this platform (for example Linux on musl, or 32-bit Linux). | Install Chromium yourself and use `engine: external`. |
+| `sandbox_blocked` | The kernel blocks Chrome's sandbox (AppArmor on Ubuntu 23.10 and later). | `sudo pan browser setup` (the exact command is printed) |
+| `missing_libraries` | Chromium cannot load shared libraries; the response names them. | `sudo pan browser setup` |
+| `running_as_root` | The server runs as root with the sandbox on, which Chrome refuses. | Run Overdeck as a normal user, or set `browser.sandbox: false` and restart the dashboard. |
+| `profile_in_use` | Another Overdeck server on this machine owns the browser profile (`~/.overdeck/browser/host.lock`). | Stop it, or give this dashboard its own `OVERDECK_HOME`. |
+| `resource_pressure` | Starting the engine was refused because the CPU is saturated or memory is under hard pressure. | Try again later, or force it (`--force`, or `force: true`). |
+| `launch_failed` | Chromium did not start for another reason; the message has the first line of its error. | Read the message. |
+
+Opening a tab in a running engine is never refused for load; only a cold start is.
+
+## Memory Saver
+
+A tab nobody views keeps a whole Chromium renderer alive. Memory Saver frees it after
+`memory_saver.idle_hours` of **awake** time, so a night of sleep does not count. A freed tab stays
+in the list as unloaded, with its URL, back/forward history and scroll position, and loads again
+the next time anything uses it.
+
+Memory Saver never frees a tab that:
+
+- has a viewer attached,
+- shows a page reached by a form POST,
+- has had text typed into it since it loaded (form fields, editors, any editable area),
+- plays sound,
+- shows a PDF,
+- or is held by another Overdeck feature.
+
+A check that fails or takes over 2 seconds counts as "keep it".
+
+When the machine runs critically low on memory, Memory Saver also frees the tab seen least
+recently among those hidden for at least 10 minutes, one tab per minute, until memory recovers.
+
+## Viewing tabs
+
+The browser pane shows a tab over the `/ws/browser` WebSocket. Viewing needs the `admin` scope,
+the same as the tab routes, so a dashboard session can view tabs and an agent token cannot until
+agent browser access arrives. One person or agent controls a tab at a time; see
+[Browser](/features/browser#control).
+
+A tab opened from a conversation's **Browser** button or from an issue belongs to that
+conversation or issue and stays open when you close its pane. A tab opened from the Stage **+**
+menu or the project home belongs to nobody, and closing its pane closes the tab, so floating tabs
+never pile up to `browser.max_tabs`.
+
+## Tabs after crashes and restarts
+
+- **A page crashes:** a fresh page takes over the same tab and loads the crashed URL. The third
+  crash within 5 minutes stops this, and the tab shows as crashed until you load it again.
+- **The engine dies:** every tab shows as unloaded and the next use starts the engine again. After
+  three failed starts within 10 minutes the tabs show as unavailable, with the reason, until you
+  load one.
+- **The machine wakes from sleep:** each live tab is checked, and a page that no longer answers is
+  replaced.
+- **The dashboard restarts** (`pan reload`, `pan restart`): Chromium stops with it. Open tabs are
+  saved in `overdeck.db` and come back as unloaded tabs that load on first use.
+
+## Profiles
+
+A profile is a separate cookie jar with its own storage, cache and site settings. Every tab has one profile, fixed when the tab opens. Manage profiles in
+**Settings → Browser → Profiles** or with `pan browser profile`.
+
+| Kind | What it is |
+| --- | --- |
+| Persistent | A profile you create. `Default` is the built-in persistent profile. |
+| Ephemeral | The built-in `Incognito` profile. Nothing is written to disk, its tabs never come back after a restart, and its cookies are cleared when its last tab closes. |
+| Imported | A profile filled from a desktop browser (the cookie import, coming in a later release). |
+| Managed | A profile Overdeck makes for a project or an issue workspace when "New tabs use" asks for one. Overdeck deletes it when its project or workspace goes away and it has no tabs left. |
+
+You can keep up to 24 persistent and imported profiles (built-in and managed profiles do not
+count). A name has at most 48 characters, and two profiles cannot share a name (case is ignored).
+Built-in profiles cannot be renamed or deleted; managed profiles cannot be renamed.
+
+**Which profile a new tab uses.** When you open a tab without naming a profile, the first match
+wins:
+
+1. A binding for the tab's owner: its issue workspace or its conversation.
+2. A binding for the owner's project.
+3. The "New tabs use" rule (`browser.profile_scope`): `One per project` uses the project's managed
+   profile; `One per workspace` uses the issue workspace's managed profile (a conversation in a
+   project uses the project's). `Shared Default` skips this step.
+4. The default profile (`browser.default_profile`), or `Default` when that profile is gone.
+
+A binding says "new tabs in this project, workspace or conversation use this profile". Write one
+when you create a profile ("New tabs in a project"), or with
+`pan browser profile use project:<key> <profile>`; `inherit` removes it. A popup keeps its
+opener's profile. To move a tab to another profile, reopen it there:
+`pan browser reopen <tabId> --profile <id>`.
+
+Tabs on a linked machine keep a separate cookie jar for that machine.
+
+## Site settings
+
+Each profile remembers, per site:
+
+- **Permissions.** A page can ask for the camera, the microphone, your location, notifications
+  and reading the clipboard. Each has a decision per origin: Ask (no decision saved), Allow or
+  Block. Overdeck shows the page's request in the tab and asks you; answer with "Remember for
+  this profile" to save the decision, or without it to keep it until the profile's browser
+  closes. A request nobody answers is dismissed after 60 seconds. Screen sharing is not
+  available yet; a page that asks for it is refused.
+- **Zoom and appearance.** A zoom percent (Chrome's steps, 25% to 500%) and an appearance
+  (System, Light or Dark) for a site. A site is a host and its port, so `localhost:6006` and
+  `localhost:5173` keep their own settings.
+
+Change them in **Settings → Browser → Site settings** or with `pan browser site`. Changes apply to
+open tabs at once. A page you open, navigate or reload from Overdeck sees its site's settings from
+its first script. A page reached by a link to another site gets them as it loads, so a script that
+reads the color scheme once, at startup, can still see the previous site's value.
+
+## Certificates
+
+A page whose certificate fails to verify (for example a staging server signed by a private
+authority) does not load. The tab shows the error and the certificate's details: issuer, subject,
+validity, SHA-256 fingerprint and public-key (SPKI) hash. `pan browser cert trust <tabId>` prints
+the same details.
+
+Trusting a certificate is not available yet. Overdeck would have to bind the trust to the exact
+certificate the browser received, for one site and one error, and the browser engine does not yet
+offer a way to do that safely. Until it does, every certificate error is refused. Follow
+[#6138](https://github.com/eltmon/overdeck/issues/6138).
+
+## Browser identity
+
+What Overdeck's browser tells sites it is, in **Settings → Browser → Browser identity** or with
+`pan browser identity`:
+
+- **Standard** (default) presents Chromium honestly: a `Chrome/<version>` user agent and the
+  `Chromium` brand.
+- **Chrome-compatible** also claims the `Google Chrome` brand, for sites that refuse anything else.
+
+A change takes effect for new tabs. A few sites get an exception: Google sign-in pages always get
+Standard (Google refuses sign-in from a browser that claims to be another one), and in Standard
+mode Chase (in any frame) and Coupang, Danawa and SSG (top-level pages) get Chrome-compatible.
+
+## Clear cookies
+
+Clearing a profile's cookies signs every tab that uses it out of every site, agents' tabs included.
+Saved passwords, history and site settings stay. It cannot be
+undone. Use **Settings → Browser** (the Profiles table's "Clear data", or "Session & cookies") or
+`pan browser profile clear <id>`. "Clear Google cookies" (`--google`) removes only `google.com`
+cookies, which ends Google and YouTube sign-ins on Google's own pages. Clearing `Incognito` closes
+its browser.
+
+## Notes storage
+
+Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
+and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
+dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
+notes tray deletes them too. Nothing else reads or sends them in this release.

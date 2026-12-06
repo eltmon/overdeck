@@ -5,29 +5,33 @@ import {
   ensureDefaultConversationModel,
   FALLBACK_DEFAULT_CONVERSATION_MODEL,
 } from '../../chat/defaultConversationModel';
+import type { DisplayCurrency } from '@overdeck/contracts';
 import { CostWarningBadge, costWarningLevel } from '../costWarning';
 import { HarnessLogo, PROVIDER_BRANDS, ProviderLogo } from '../branding';
+import { formatPrice } from '../../../lib/displayCurrency';
 import styles from './ModelPicker.module.css';
 
 export const FALLBACK_COMPACTION_MODEL = 'claude-haiku-5-5';
 
 
-export type Harness = 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok';
+export type Harness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
 export type AuthMode = 'api-key' | 'subscription';
 
 export const HARNESS_OPTIONS: Array<{ id: Harness; label: string; description: string }> = [
   { id: 'claude-code', label: 'Claude Code', description: 'Default Claude Code CLI harness' },
+  { id: 'pi', label: 'Pi', description: 'Pi Coding Agent; default for non-Anthropic, non-OpenAI models (pi binary)' },
   { id: 'ohmypi', label: 'oh-my-pi', description: 'Alternative harness for non-Anthropic models (omp binary)' },
   { id: 'codex', label: 'Codex', description: 'OpenAI Codex CLI harness' },
   { id: 'opencode', label: 'OpenCode', description: 'OpenCode with Go and Zen providers' },
   { id: 'grok', label: 'Grok Build', description: 'xAI Grok Build CLI over ACP' },
+  { id: 'antigravity', label: 'Antigravity', description: 'Google Antigravity CLI over ACP (Gemini models)' },
   { id: 'acp', label: 'ACP', description: 'Agent Client Protocol harness' },
   { id: 'muse', label: 'Muse Code', description: 'Meta Muse Code with Wonder, Spark, Ember and Wonder Full models' },
   { id: 'kimi-code', label: 'Kimi Code', description: 'Moonshot Kimi Code CLI (native, Kimi models only)' },
   { id: 'prime-agent', label: 'Prime Agent', description: 'Prime Intellect coding agent (RPC)' },
 ];
 
-export const PI_TOS_BLOCK_REASON = 'ohmypi cannot run Anthropic models when authenticated via Claude Code subscription (Terms of Service). Switch Anthropic to API-key auth, or pick a non-Anthropic model.';
+export const PI_TOS_BLOCK_REASON = 'pi and ohmypi cannot run Anthropic models when authenticated via Claude Code subscription (Terms of Service). Switch Anthropic to API-key auth, or pick a non-Anthropic model.';
 
 export type HarnessDecision = { allowed: boolean; reason?: string };
 export type HarnessPolicyDecisions = Record<string, Partial<Record<Harness, HarnessDecision>>>;
@@ -79,25 +83,24 @@ export const FALLBACK_GROUPS: ModelGroup[] = [
     provider: 'anthropic',
     label: 'Anthropic',
     models: [
-      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: '$24/1M', costPer1MTokens: 24 },
-      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: '$30/1M', costPer1MTokens: 30 },
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: '$6/1M', costPer1MTokens: 6 },
-      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: '$6/1M', costPer1MTokens: 6 },
-      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: '$9/1M', costPer1MTokens: 9 },
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: '$12/1M', costPer1MTokens: 12 },
-      { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15 },
-      { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15 },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (1M context)', provider: 'anthropic', costDisplay: '$0.3/1M', costPer1MTokens: 0.3 },
-      { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (200K context)', provider: 'anthropic', costDisplay: '$3/1M', costPer1MTokens: 3 },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: formatCost(24), costPer1MTokens: 24 },
+      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30 },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
+      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6 },
+      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(9), costPer1MTokens: 9 },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12 },
+      { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },
+      { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15 },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(0.3), costPer1MTokens: 0.3 },
+      { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (200K context)', provider: 'anthropic', costDisplay: formatCost(3), costPer1MTokens: 3 },
     ],
   },
 ];
 
-export function formatCost(costPer1M: number | null, provider?: string): string {
+export function formatCost(costPer1M: number | null, provider?: string, display?: DisplayCurrency): string {
   if (costPer1M === null) return 'Pricing unavailable';
   if (costPer1M === 0) return provider === 'dashscope' ? 'See pricing' : 'FREE';
-  if (costPer1M < 1) return `$${costPer1M.toFixed(2)}/1M`;
-  return `$${Math.round(costPer1M)}/1M`;
+  return `${formatPrice(costPer1M, undefined, display)}/1M`;
 }
 
 function providerLabel(provider: string): string {

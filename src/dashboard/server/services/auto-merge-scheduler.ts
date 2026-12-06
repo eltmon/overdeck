@@ -12,12 +12,21 @@
  * auto-merge executor then merges it through `triggerMerge`, which consults the
  * merge gate again. An issue is scheduled only when all of these hold:
  *
- *   - its project's effective merge-train flag is on, and the executor's kill
- *     switch (`OVERDECK_DISABLE_AUTO_MERGE=1`) is off;
- *   - it has an open PR on its `feature/<id>` branch with green checks (a
- *     strike PR is the operator's to merge, PAN-3973);
- *   - the door's policy check passes, which reads no forge: the issue is opted
- *     in to auto-merge (not held for UAT) and the train is on globally;
+ *   - the executor's kill switch (`OVERDECK_DISABLE_AUTO_MERGE=1`) is off.
+ *     The merge-train flag no longer skips a project (PAN-4753 D4): with the
+ *     train off every ready PR merges on its own, and with it on the door's
+ *     policy check below refuses only the normal-priority PRs that batch;
+ *   - it has an open PR on its `feature/<id>` or `strike/<id>` branch with
+ *     green checks. PAN-4753 WI-6: a strike PR is a candidate once its
+ *     expedited review approved its head (`strike-review.ts`); strikes are
+ *     walked before features in each project, scheduled as `kind: 'strike'`,
+ *     and the executor merges due strike rows first (R5). A strike keeps the
+ *     5-minute cancel window, like every high-priority merge (D4);
+ *   - the door's policy check passes, which reads no forge: the issue is not
+ *     held for UAT, and its merge route is per-PR (train off, high priority,
+ *     or dropped from a batch; `merge-route.ts`). A strike branch is high
+ *     priority, so only a UAT hold keeps it from scheduling (R4): it then
+ *     waits for the operator's strike Merge button;
  *   - the one merge gate, `evaluateIssueMergeGate`, says the PR is ready: its
  *     approval is a GitHub review of the exact head commit or a trusted
  *     verdict marker whose `sha=` names it;
@@ -39,9 +48,10 @@
  * is still walked through the free checks above, then skipped with a reason
  * naming its head instead of vanishing from `notScheduled`.
  *
- * PAN-4772: when the gate refuses a PR whose approval is stale (approved at an
- * older head), the pass re-requests review once per head
- * (`stale-approval-rereview.ts`). Every completed pass's skip reasons are kept
+ * PAN-4772: when the gate refuses a feature PR whose approval is stale
+ * (approved at an older head), the pass re-requests review once per head
+ * (`stale-approval-rereview.ts`). A strike's new head gets its expedited
+ * review from the strike review tick instead. Every completed pass's skip reasons are kept
  * (`auto-merge-skip-reasons.ts`) and served as `notScheduled` on
  * `GET /api/merge-train/auto-merge/pending`; a reason is logged only when it
  * changes.
@@ -51,6 +61,8 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
 import type { GhPrRow } from '../../../lib/overdeck/derived-issue-state.js';
+import type { GlabMrRow } from '../../../lib/overdeck/gitlab-mr-listing.js';
+import type { ReadySetRepo } from '../../../lib/overdeck/ready-set.js';
 import { recordSchedulerOutcomes } from './auto-merge-skip-reasons.js';
 import type { StaleApprovalFacts } from './stale-approval-rereview.js';
 
@@ -59,9 +71,15 @@ type GateAnswer = MergeReadiness & { facts: Pick<PrFacts, 'url' | 'headSha'> & S
 /** The re-arm rule, asked again with the latest row inside the insert transaction. */
 type CanSchedule = (latest: PendingAutoMerge) => boolean;
 
-/** An open gate-linked PR the listing ruled out, and why (PAN-5036). */
-export interface DroppedScheduleCandidate {
+/** A PR the merge train can merge automatically (PAN-4753: a feature or a strike). */
+export interface GateCandidate {
   issueId: string;
+  kind: 'feature' | 'strike';
+  branch: string;
+}
+
+/** An open gate-linked PR the listing ruled out, and why (PAN-5036). */
+export interface DroppedScheduleCandidate extends GateCandidate {
   /** The PR head the listing judged, when it carried one. */
   head?: string;
   reason: string;
@@ -69,8 +87,8 @@ export interface DroppedScheduleCandidate {
 
 /** One project's listing, read for scheduling. */
 export interface ScheduleCandidates {
-  /** Issues with an open, green, non-conflicting PR the merge gate can link. */
-  candidates: readonly string[];
+  /** PRs that are open, green and not conflicting, on a branch the merge gate can link. */
+  candidates: readonly GateCandidate[];
   dropped: readonly DroppedScheduleCandidate[];
 }
 
@@ -80,7 +98,6 @@ export const PR_LISTING_UNAVAILABLE_REASON =
 
 export interface AutoMergeSchedulerDeps {
   listProjects?: () => Array<{ key: string; config: ProjectConfig }>;
-  isTrainEnabledForProject?: (config: ProjectConfig) => boolean;
   /** The project's forge; GitLab projects are skipped. */
   forgeOf?: (projectPath: string) => 'github' | 'gitlab';
   /**
@@ -88,14 +105,17 @@ export interface AutoMergeSchedulerDeps {
    * the listing could not be read; {@link listScheduleCandidates} by default.
    */
   listCandidates?: (projectPath: string) => Promise<ScheduleCandidates | null>;
-  /** The door's forge-free policy check; `autoMergePolicyRefusal` by default. */
-  policyRefusal?: (issueId: string) => DoorResult | null;
+  /** PAN-6070: a polyrepo project's listing, read from every member repo; {@link listMergeSetCandidates} by default. */
+  listMergeSetCandidates?: (projectPath: string) => Promise<ScheduleCandidates | null>;
+  /** The door's forge-free policy check; `autoMergePolicyRefusal` by default. A strike passes its branch. */
+  policyRefusal?: (issueId: string, options?: { branch?: string }) => DoorResult | null;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
   latestAutoMerge?: (issueId: string) => PendingAutoMerge | null;
-  mergeGate?: (issueId: string) => Promise<GateAnswer>;
+  /** A strike is gated on its own branch (`preferBranch: strike/<id>`). */
+  mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<GateAnswer>;
   /** The schedule door; `postAutoMergeSchedulePayload` with a guarded insert by default. */
-  schedule?: (issueId: string, canSchedule: CanSchedule) => Promise<DoorResult>;
+  schedule?: (issueId: string, canSchedule: CanSchedule, kind?: GateCandidate['kind']) => Promise<DoorResult>;
   /**
    * PAN-4772: asked when the gate refuses. Re-requests review once per head
    * for a stale approval and answers a clause for the skip reason, or null.
@@ -134,14 +154,18 @@ function errorMessage(error: unknown): string {
 }
 
 /**
- * The issue a PR branch belongs to, for automatic merging: `feature/<id>`, the
- * branch `triggerMerge` lands and the merge gate is bound to. A strike PR
- * (`strike/<id>`) is merged by the operator since PAN-3973, so it is never a
- * candidate; nor is a PR on any other branch.
+ * The PR a branch belongs to, for automatic merging: `feature/<id>` or, since
+ * PAN-4753, `strike/<id>` — the branches `triggerMerge` lands and the merge
+ * gate is bound to. A PR on any other branch is never a candidate.
  */
-export function issueIdFromGateBranch(branch: string | undefined): string | null {
-  const match = /^feature\/([a-z][a-z0-9]*-\d+)$/i.exec(branch ?? '');
-  return match?.[1] ? match[1].toUpperCase() : null;
+export function gateCandidateFromBranch(branch: string | undefined): GateCandidate | null {
+  const match = /^(feature|strike)\/([a-z][a-z0-9]*-\d+)$/i.exec(branch ?? '');
+  if (!match?.[1] || !match[2]) return null;
+  return { issueId: match[2].toUpperCase(), kind: match[1].toLowerCase() as GateCandidate['kind'], branch: branch! };
+}
+
+function candidateKey(candidate: GateCandidate): string {
+  return `${candidate.issueId.toUpperCase()}:${candidate.kind}`;
 }
 
 /**
@@ -163,12 +187,13 @@ export async function listScheduleCandidates(
   const { readOpenRepoPullRequests, toChecksState } = await import('./derived-issue-state.js');
   const rows = await (deps.listPullRequests ?? readOpenRepoPullRequests)(projectPath);
   if (!rows) return null;
-  const candidates = new Set<string>();
+  const candidates = new Map<string, GateCandidate>();
   const dropped = new Map<string, DroppedScheduleCandidate>();
   for (const row of rows) {
     if ((row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt || row.isDraft) continue;
-    const issueId = issueIdFromGateBranch(row.headRefName);
-    if (!issueId) continue;
+    const candidate = gateCandidateFromBranch(row.headRefName);
+    if (!candidate) continue;
+    const key = candidateKey(candidate);
     const head = row.headRefOid ?? undefined;
     const at = head ? ` at ${head.slice(0, 8)}` : '';
     const checks = toChecksState(row.statusCheckRollup);
@@ -176,13 +201,81 @@ export async function listScheduleCandidates(
       : row.mergeable === 'CONFLICTING' ? `PR conflicts with its base in the PR listing${at}`
       : null;
     if (reason) {
-      dropped.set(issueId, { issueId, ...(head ? { head } : {}), reason });
+      dropped.set(key, { ...candidate, ...(head ? { head } : {}), reason });
       continue;
     }
-    candidates.add(issueId);
+    candidates.set(key, candidate);
   }
-  for (const issueId of candidates) dropped.delete(issueId);
-  return { candidates: [...candidates], dropped: [...dropped.values()] };
+  for (const key of candidates.keys()) dropped.delete(key);
+  return { candidates: [...candidates.values()], dropped: [...dropped.values()] };
+}
+
+export interface MergeSetListingDeps {
+  repos?: (projectPath: string) => readonly ReadySetRepo[];
+  readMergeRequests?: (repoPath: string) => Promise<readonly GlabMrRow[] | null>;
+  readOpenPullRequests?: (repoPath: string) => Promise<readonly GhPrRow[] | null>;
+}
+
+/**
+ * PAN-6070: a polyrepo project's schedule candidates. Its root is not a repo,
+ * so each member repo is listed on its own forge (FR-7: one unreadable member
+ * makes the whole listing null). One feature candidate per issue with an open
+ * member PR/MR; a member row the listing rules out (draft, GitHub checks that
+ * do not pass, a conflict) drops the whole issue, naming that member.
+ * GitLab pipelines are judged by the merge-set gate: the MR listing has none.
+ * Strikes stay single-repo GitHub (D7), so none are listed here.
+ */
+export async function listMergeSetCandidates(
+  projectPath: string,
+  deps: MergeSetListingDeps = {},
+): Promise<ScheduleCandidates | null> {
+  const [{ projectListingRepos }, { readRepoMergeRequests }, { readOpenRepoPullRequests }, { toChecksState }, { checksPass }, { issueIdForBranch }] = await Promise.all([
+    import('../../../lib/overdeck/project-pr-listing.js'),
+    import('../../../lib/overdeck/gitlab-mr-listing.js'),
+    import('../../../lib/overdeck/pr-listing.js'),
+    import('../../../lib/overdeck/derived-issue-state.js'),
+    import('../../../lib/cloister/member-ci.js'),
+    import('../../../lib/overdeck/ready-set.js'),
+  ]);
+  const issues = new Set<string>();
+  const dropped = new Map<string, DroppedScheduleCandidate>();
+  const candidateOf = (issueId: string): GateCandidate => ({ issueId, kind: 'feature', branch: `feature/${issueId.toLowerCase()}` });
+  const drop = (issueId: string, repoKey: string, why: string, head: string | undefined) => {
+    if (dropped.has(issueId)) return;
+    dropped.set(issueId, { ...candidateOf(issueId), ...(head ? { head } : {}), reason: `${repoKey}: ${why}${head ? ` at ${head.slice(0, 8)}` : ''}` });
+  };
+  for (const repo of (deps.repos ?? projectListingRepos)(projectPath)) {
+    if (repo.forge === 'gitlab') {
+      const rows = await (deps.readMergeRequests ?? readRepoMergeRequests)(repo.repoPath);
+      if (!rows) return null;
+      for (const row of rows) {
+        const issueId = issueIdForBranch(row.source_branch, repo.branchPrefix);
+        if (!issueId || row.state !== 'opened') continue;
+        issues.add(issueId);
+        const head = row.sha ?? undefined;
+        if (row.draft === true) drop(issueId, repo.repoKey, 'PR is a draft', head);
+        else if (row.has_conflicts === true) drop(issueId, repo.repoKey, 'MR conflicts with its target in the MR listing', head);
+      }
+    } else {
+      const rows = await (deps.readOpenPullRequests ?? readOpenRepoPullRequests)(repo.repoPath);
+      if (!rows) return null;
+      for (const row of rows) {
+        const issueId = issueIdForBranch(row.headRefName, repo.branchPrefix);
+        if (!issueId || (row.state ?? '').toUpperCase() !== 'OPEN' || row.mergedAt) continue;
+        issues.add(issueId);
+        const head = row.headRefOid ?? undefined;
+        // The listing reads an empty rollup as pending; for a `ci: none` member, no checks is `none`, as the gate reads it.
+        const checks = repo.ciNone && (row.statusCheckRollup ?? []).length === 0 ? 'none' : toChecksState(row.statusCheckRollup);
+        if (row.isDraft) drop(issueId, repo.repoKey, 'PR is a draft', head);
+        else if (!checksPass({ checks, ...(repo.ciNone ? { ciNone: true } : {}) })) drop(issueId, repo.repoKey, `checks ${checks} in the PR listing`, head);
+        else if (row.mergeable === 'CONFLICTING') drop(issueId, repo.repoKey, 'PR conflicts with its base in the PR listing', head);
+      }
+    }
+  }
+  return {
+    candidates: [...issues].filter(issueId => !dropped.has(issueId)).map(candidateOf),
+    dropped: [...dropped.values()],
+  };
 }
 
 async function defaultForgeOf(): Promise<(projectPath: string) => 'github' | 'gitlab'> {
@@ -197,9 +290,10 @@ async function defaultForgeOf(): Promise<(projectPath: string) => 'github' | 'gi
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
 export { latestAutoMergeAllowsSchedule };
 
-async function defaultMergeGate(issueId: string): Promise<GateAnswer> {
-  const { evaluateIssueMergeGate } = await import('../../../lib/cloister/merge-gate.js');
-  return evaluateIssueMergeGate(issueId);
+/** PAN-6070: a polyrepo issue is judged by its merge-set gate; every other issue by the one-PR gate, unchanged. */
+async function defaultMergeGate(issueId: string, options?: { preferBranch?: string }): Promise<GateAnswer> {
+  const { automaticMergeGate } = await import('./merge-set-gate.js');
+  return automaticMergeGate(issueId, options);
 }
 
 async function defaultRereview(issueId: string, facts: GateAnswer['facts']): Promise<string | null> {
@@ -207,17 +301,17 @@ async function defaultRereview(issueId: string, facts: GateAnswer['facts']): Pro
   return rereviewStaleApproval(issueId, facts);
 }
 
-async function defaultPolicyRefusal(): Promise<(issueId: string) => DoorResult | null> {
+async function defaultPolicyRefusal(): Promise<(issueId: string, options?: { branch?: string }) => DoorResult | null> {
   const { autoMergePolicyRefusal } = await import('../routes/merge-train.js');
-  return (issueId) => autoMergePolicyRefusal(issueId);
+  return (issueId, options) => autoMergePolicyRefusal(issueId, {}, options);
 }
 
-async function defaultSchedule(issueId: string, canSchedule: CanSchedule): Promise<DoorResult> {
+async function defaultSchedule(issueId: string, canSchedule: CanSchedule, kind: GateCandidate['kind'] = 'feature'): Promise<DoorResult> {
   const [{ postAutoMergeSchedulePayload }, { scheduleAutoMergeWithResult }] = await Promise.all([
     import('../routes/merge-train.js'),
     import('../../../lib/overdeck/merge-sync.js'),
   ]);
-  return postAutoMergeSchedulePayload({ issueId }, {
+  return postAutoMergeSchedulePayload({ issueId, kind }, {
     schedule: (input) => scheduleAutoMergeWithResult({ ...input, canSchedule }),
   });
 }
@@ -231,7 +325,7 @@ function refusalReason(result: DoorResult): string {
   return `schedule returned ${result.status}`;
 }
 
-/** GitLab projects already reported this process, so the skip logs once. */
+/** GitLab and not-opted-in polyrepo projects already reported this process, so the skip logs once. */
 const gitlabSkipsLogged = new Set<string>();
 
 /**
@@ -244,12 +338,11 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   if ((deps.env ?? process.env).OVERDECK_DISABLE_AUTO_MERGE === '1') return [];
   const log = deps.log ?? console.log;
   const listProjects = deps.listProjects ?? (await import('../../../lib/projects.js')).listProjectsSync;
-  const isTrainEnabledForProject = deps.isTrainEnabledForProject
-    ?? (await import('../../../lib/overdeck/merge-sync.js')).isMergeTrainEnabledForProject;
   const latestAutoMerge = deps.latestAutoMerge
     ?? (await import('../../../lib/overdeck/merge-sync.js')).getLatestAutoMerge;
   const forgeOf = deps.forgeOf ?? await defaultForgeOf();
   const listCandidates = deps.listCandidates ?? ((projectPath: string) => listScheduleCandidates(projectPath));
+  const listMergeSets = deps.listMergeSetCandidates ?? ((projectPath: string) => listMergeSetCandidates(projectPath));
   const policyRefusal = deps.policyRefusal ?? await defaultPolicyRefusal();
   const deftHold = deps.deftHold ?? (await import('../../../lib/deft/policy.js')).deftAutoMergeHold;
   const mergeGate = deps.mergeGate ?? defaultMergeGate;
@@ -260,19 +353,28 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
   const outcomes: AutoMergeScheduleOutcome[] = [];
   for (const { key, config } of listProjects()) {
     if (!isCurrent()) return outcomes;
-    if (!isTrainEnabledForProject(config)) continue;
     const projectPath = resolve(config.path);
 
+    // PAN-6070: a polyrepo project lists every member repo; single-repo GitLab waits for PAN-6075 (D1).
+    const polyrepo = config.workspace?.type === 'polyrepo';
     let listing: ScheduleCandidates | null;
     try {
-      if (forgeOf(projectPath) === 'gitlab') {
+      // PAN-6070 review: a polyrepo project's merge sets are scheduled only once the operator opts in.
+      if (polyrepo && config.auto_merge_polyrepo !== true) {
+        if (!gitlabSkipsLogged.has(key)) {
+          gitlabSkipsLogged.add(key);
+          log(`[auto-merge-scheduler] ${key} is a polyrepo project without auto_merge_polyrepo: true; its merge sets are not auto-scheduled`);
+        }
+        continue;
+      }
+      if (!polyrepo && forgeOf(projectPath) === 'gitlab') {
         if (!gitlabSkipsLogged.has(key)) {
           gitlabSkipsLogged.add(key);
           log(`[auto-merge-scheduler] ${key} is a GitLab project; its merge requests are not auto-scheduled`);
         }
         continue;
       }
-      listing = await listCandidates(projectPath);
+      listing = polyrepo ? await listMergeSets(projectPath) : await listCandidates(projectPath);
     } catch (error) {
       log(`[auto-merge-scheduler] candidates for ${key} failed: ${errorMessage(error)}`);
       continue;
@@ -281,17 +383,20 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
       outcomes.push({ projectKey: key, issueId: key, scope: 'project', scheduled: false, reason: PR_LISTING_UNAVAILABLE_REASON });
       continue;
     }
-    const dropped = new Map(listing.dropped.map((entry) => [entry.issueId.toUpperCase(), entry]));
+    // PAN-4753 R5: strikes first; within a kind, listed candidates before ruled-out PRs.
+    const walk: Array<GateCandidate & { reason?: string; head?: string }> = [...listing.candidates, ...listing.dropped]
+      .sort((a, b) => (a.kind === 'strike' ? 0 : 1) - (b.kind === 'strike' ? 0 : 1));
 
-    for (const rawIssueId of [...listing.candidates, ...dropped.keys()]) {
+    for (const candidate of walk) {
       if (!isCurrent()) return outcomes;
-      const issueId = rawIssueId.toUpperCase();
+      const issueId = candidate.issueId.toUpperCase();
+      const strike = candidate.kind === 'strike';
       let head: string | undefined;
       const skip = (reason: string, extra: { alreadyScheduled?: true } = {}) =>
         outcomes.push({ projectKey: key, issueId, scheduled: false, reason, ...(head ? { head } : {}), ...extra });
       try {
         // Free checks first: a held or already-scheduled issue costs no forge read.
-        const refusal = policyRefusal(issueId);
+        const refusal = strike ? policyRefusal(issueId, { branch: candidate.branch }) : policyRefusal(issueId);
         if (refusal) {
           skip(refusalReason(refusal));
           continue;
@@ -311,19 +416,20 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           continue;
         }
         // PAN-5036: ruled out by the listing; say so with the head it judged.
-        const ruledOut = dropped.get(issueId);
-        if (ruledOut) {
-          head = ruledOut.head;
-          skip(ruledOut.reason);
+        if (candidate.reason) {
+          head = candidate.head;
+          skip(candidate.reason);
           continue;
         }
 
-        const gate = await mergeGate(issueId);
+        // A feature read keeps the 60 s PR-facts cache; a strike is read on its own branch.
+        const gate = strike ? await mergeGate(issueId, { preferBranch: candidate.branch }) : await mergeGate(issueId);
         head = gate.facts.headSha ?? undefined;
         if (!gate.ready) {
           const reason = gate.reason ?? 'merge gate says not ready';
           let stale: string | null = null;
-          if (isCurrent()) {
+          // D8: the stale-approval re-review reads one GitHub PR; a merge set has several.
+          if (isCurrent() && !strike && !polyrepo) {
             try {
               stale = await rereview(issueId, gate.facts);
             } catch (error) {
@@ -340,12 +446,13 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
         if (!isCurrent()) return outcomes;
 
         let refusedInInsert: PendingAutoMerge | null = null;
-        const result = await schedule(issueId, (fresh) => {
+        const canSchedule: CanSchedule = (fresh) => {
           // An abandoned pass writes nothing, even mid-door.
           const allowed = isCurrent() && latestAutoMergeAllowsSchedule(fresh, gate.facts);
           if (!allowed) refusedInInsert = fresh;
           return allowed;
-        });
+        };
+        const result = strike ? await schedule(issueId, canSchedule, 'strike') : await schedule(issueId, canSchedule);
         if (result.status !== 200) {
           skip(refusalReason(result));
           continue;
@@ -355,7 +462,7 @@ export async function scheduleReadyAutoMerges(deps: AutoMergeSchedulerDeps = {})
           continue;
         }
         outcomes.push({ projectKey: key, issueId, scheduled: true });
-        log(`[auto-merge-scheduler] scheduled auto-merge for ${issueId}`);
+        log(`[auto-merge-scheduler] scheduled ${strike ? 'strike ' : ''}auto-merge for ${issueId}`);
       } catch (error) {
         log(`[auto-merge-scheduler] ${issueId} failed: ${errorMessage(error)}`);
         skip(errorMessage(error));

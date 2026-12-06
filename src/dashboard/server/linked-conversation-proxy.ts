@@ -42,7 +42,7 @@ import { isOperatorConversation } from '../../lib/terminal-backends/prompt-guard
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
 import { remoteGateRejection } from './remote-request-gate.js';
-import { credentialScopes, type DashboardCredential, resolveDashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';
+import { credentialScopes, type DashboardCredential, ensurePeerIdentityFresh, resolveDashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';
 import { type HeaderMap, validateOriginHeaders } from './routes/origin-validation.js';
 
 const PREFIX = '/api/conversations/';
@@ -184,6 +184,7 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
       const chained = chainedHopRefusal(channelOfRequest(request));
       if (chained) return chained;
       // Only requests the gate admits; the gate itself answers the rest.
+      yield* Effect.promise(() => ensurePeerIdentityFresh(request));
       if (remoteGateRejection(request) !== null) return yield* httpEffect;
       const refused = crossSiteWriteRefusal(request.headers as HeaderMap, request.method);
       if (refused) return refused;

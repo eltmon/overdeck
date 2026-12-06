@@ -1,12 +1,21 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../lib/store';
 import { useNewConversationDialogStore } from './newConversation/newConversationDialogStore';
 import { installStrictFetchMock } from '../test-utils/strictFetchMock';
 import type { Agent, Issue } from '../types';
-import { CommandPalette, PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY } from './CommandPalette';
+import { CommandPalette, PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY, PALETTE_CONVERSATIONS_ORIGIN_KEY } from './CommandPalette';
+import { useActiveDock } from './dock/activeDock';
+
+// PAN-5289: the Files scope asks the explorer RPC; stubbed here, never reached without a mounted dock.
+const explorerRpc = vi.hoisted(() => ({ searchFiles: vi.fn() }));
+vi.mock('./explorer/explorer-rpc', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./explorer/explorer-rpc')>()),
+  searchFiles: explorerRpc.searchFiles,
+}));
 
 /** PAN-4651: the palette also asks `/api/fleet/search`; these tests run with no linked machines. */
 const installPaletteFetchMock: typeof installStrictFetchMock = (handler) => installStrictFetchMock((request) =>
@@ -42,6 +51,11 @@ function agent(overrides: Partial<Agent>): Agent {
   };
 }
 
+function render(ui: Parameters<typeof testingRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return testingRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+}
+
 function renderCommandPalette() {
   return render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} />);
 }
@@ -73,6 +87,7 @@ let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
 beforeEach(() => {
   localStorage.removeItem(PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY);
+  localStorage.removeItem(PALETTE_CONVERSATIONS_ORIGIN_KEY);
   fetchControl = installPaletteFetchMock(({ method, url }) => {
     if (method === 'GET' && url === '/api/palette/commands') {
       return Response.json({ commands: [] });
@@ -372,7 +387,13 @@ describe('CommandPalette conversation results', () => {
 });
 
 describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
-  const conversation = (id: string, rank: number, ts: string | null, matchTier: 'title' | 'text' | 'path' = 'text') => ({
+  const conversation = (
+    id: string,
+    rank: number,
+    ts: string | null,
+    matchTier: 'title' | 'text' | 'path' = 'text',
+    lastMatchAt?: string | null,
+  ) => ({
     sessionId: id,
     conversationId: id,
     projectId: 'overdeck',
@@ -383,6 +404,7 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     hitCount: 1,
     role: 'assistant',
     ts,
+    ...(lastMatchAt !== undefined ? { lastMatchAt } : {}),
     byteOffset: rank,
     displayContent: id,
     excerpt: id,
@@ -490,6 +512,77 @@ describe('CommandPalette newest-first conversation toggle (PAN-3704)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
     expect(actionValues()).toEqual(['start-cloister']);
   });
+
+  it('sends sort=recent by default (PAN-5677)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
+    expect(searchCalls.length).toBeGreaterThan(0);
+    expect(String(searchCalls.at(-1)?.[0])).toContain('sort=recent');
+  });
+
+  it('clicking Newest first sends a new request with sort=relevance (PAN-5677)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
+    expect(String(searchCalls.at(-1)?.[0])).toContain('sort=relevance');
+  });
+
+  it('renders rows in lastMatchAt order when it disagrees with ts (PAN-5677)', async () => {
+    installConversationResults([
+      conversation('stale-ts-but-recent-match', 1, '2026-01-01T00:00:00Z', 'text', '2026-11-24T00:00:00Z'),
+      conversation('fresh-ts-but-old-match', 2, '2026-10-01T00:00:00Z', 'text', '2026-02-01T00:00:00Z'),
+    ]);
+    renderCommandPalette();
+    await search();
+    expect(optionLabels()).toEqual(['conv-stale-ts-but-recent-match-1', 'conv-fresh-ts-but-old-match-2']);
+  });
+
+  const lastSearchUrl = () => String(fetchControl.fetchMock.mock.calls
+    .filter((call) => String(call[0]).startsWith('/api/palette/search'))
+    .at(-1)?.[0]);
+
+  it('sends origin=all by default (PAN-5849)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    expect(lastSearchUrl()).toContain('origin=all');
+  });
+
+  it('clicking Mine sends origin=mine, presses the button and stores the choice (PAN-5849)', async () => {
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    fireEvent.click(screen.getByRole('button', { name: 'Show mine' }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(120); });
+    expect(lastSearchUrl()).toContain('origin=mine');
+    expect(screen.getByRole('button', { name: 'Show mine' }).getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY)).toBe('mine');
+  });
+
+  it('honors a stored agents filter on the first request (PAN-5849)', async () => {
+    localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, 'agents');
+    installConversationResults([conversation('only', 1, '2026-01-01T00:00:00Z')]);
+    renderCommandPalette();
+    await search();
+    const searchCalls = fetchControl.fetchMock.mock.calls.filter((call) => String(call[0]).startsWith('/api/palette/search'));
+    expect(String(searchCalls[0]?.[0])).toContain('origin=agents');
+  });
+
+  it('labels rows You and Agent · from <title> (PAN-5849)', async () => {
+    installConversationResults([
+      { ...conversation('mine-row', 1, '2026-01-01T00:00:00Z'), startedBy: 'operator' as const },
+      { ...conversation('agent-row', 2, '2026-01-02T00:00:00Z'), startedBy: 'agent' as const, startedFrom: 'Flywheel' },
+    ] as ReturnType<typeof conversation>[]);
+    renderCommandPalette();
+    await search();
+    expect(screen.getByText('You')).toBeTruthy();
+    expect(screen.getByText('Agent · from Flywheel')).toBeTruthy();
+  });
 });
 
 describe('CommandPalette navigation actions', () => {
@@ -507,6 +600,21 @@ describe('CommandPalette navigation actions', () => {
     expect(option).not.toBeNull();
     await user.click(option as Element);
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
+  });
+
+  it('lists Open Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+    const user = userEvent.setup();
+    const { onNavigate } = renderPalette();
+
+    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'loop');
+
+    const option = document.querySelector('[role="option"][data-value="open-loop"]');
+    expect(option).not.toBeNull();
+    expect(option?.textContent).toContain('Open Loop');
+    const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
+    if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(option as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('loop'));
   });
 
   it('shows Context navigation and opens the Context page', async () => {
@@ -546,9 +654,9 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
   // row still present. The hiding behavior itself is covered in
   // workspace-rail-filter.test.tsx.
   const WORKSPACES = [
-    { id: 'ws-old', projectId: 'overdeck', kind: 'scratch', name: 'old-scratch', issueId: null, isFavorite: false, isArchived: false, title: null, lastAccessedAt: 100 },
-    { id: 'ws-fav', projectId: 'overdeck', kind: 'scratch', name: 'fav-scratch', issueId: null, isFavorite: true, isArchived: false, title: null, lastAccessedAt: 50 },
-    { id: 'ws-issue', projectId: 'overdeck', kind: 'issue', name: 'feature-pan-9001', issueId: 'PAN-9001', isFavorite: true, isArchived: false, title: null, lastAccessedAt: 200 },
+    { id: 'ws-old', projectId: 'overdeck', kind: 'scratch', origin: 'operator', name: 'old-scratch', issueId: null, isFavorite: false, isArchived: false, title: null, lastAccessedAt: 100 },
+    { id: 'ws-fav', projectId: 'overdeck', kind: 'scratch', origin: 'operator', name: 'fav-scratch', issueId: null, isFavorite: true, isArchived: false, title: null, lastAccessedAt: 50 },
+    { id: 'ws-issue', projectId: 'overdeck', kind: 'issue', origin: 'pipeline', name: 'feature-pan-9001', issueId: 'PAN-9001', isFavorite: true, isArchived: false, title: null, lastAccessedAt: 200 },
   ];
 
   beforeEach(() => {
@@ -650,7 +758,7 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
       if (method === 'GET' && url === '/api/workspace-registry') {
         return Response.json({
           workspaces: [
-            { id: 'ws-hidden', projectId: 'overdeck', kind: 'issue', name: 'feature-pan-9002', issueId: 'PAN-9002', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 300 },
+            { id: 'ws-hidden', projectId: 'overdeck', kind: 'issue', origin: 'pipeline', name: 'feature-pan-9002', issueId: 'PAN-9002', isFavorite: false, isArchived: false, title: null, lastAccessedAt: 300 },
           ],
         });
       }
@@ -671,8 +779,8 @@ describe('CommandPalette workspaces switcher (PAN-1990)', () => {
       if (method === 'GET' && url === '/api/workspace-registry') {
         return Response.json({
           workspaces: [
-            { id: 'ws-archived', projectId: 'overdeck', kind: 'scratch', name: 'archived-scratch', issueId: null, isFavorite: false, isArchived: true, title: null, lastAccessedAt: 900 },
-            { id: 'ws-live', projectId: 'overdeck', kind: 'scratch', name: 'live-scratch', issueId: null, isFavorite: false, isArchived: false, title: null, lastAccessedAt: 100 },
+            { id: 'ws-archived', projectId: 'overdeck', kind: 'scratch', origin: 'operator', name: 'archived-scratch', issueId: null, isFavorite: false, isArchived: true, title: null, lastAccessedAt: 900 },
+            { id: 'ws-live', projectId: 'overdeck', kind: 'scratch', origin: 'operator', name: 'live-scratch', issueId: null, isFavorite: false, isArchived: false, title: null, lastAccessedAt: 100 },
           ],
         });
       }
@@ -729,6 +837,48 @@ describe('CommandPalette new-workspace action (PAN-3330 FR-6b)', () => {
 
     expect(getOptionByValue('start-cloister')).toBeDefined();
     expect(document.querySelector('[role="option"][data-value="new-workspace"]')).toBeNull();
+  });
+});
+
+describe('CommandPalette shutdown and emergency-stop actions (PAN-5342)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useDashboardStore.setState({ issuesRaw: [], agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(['reboot', 'shutdown', 'shut down', 'power off', 'quit'])('finds "Shut down Overdeck" for the query "%s"', (query) => {
+    renderCommandPalette();
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
+    expect(getOptionByValue('shutdown')).toHaveTextContent('Shut down Overdeck');
+  });
+
+  it('opens the shutdown dialog through its window event, calling no API', () => {
+    const opened = vi.fn();
+    window.addEventListener('pan:shutdown-open', opened);
+    renderCommandPalette();
+    selectPaletteResult(getOptionByValue('shutdown'));
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.removeEventListener('pan:shutdown-open', opened);
+  });
+
+  it('opens the emergency-stop confirm instead of calling a route (D-16)', () => {
+    const opened = vi.fn();
+    window.addEventListener('pan:emergency-stop-open', opened);
+    renderCommandPalette();
+    selectPaletteResult(getOptionByValue('emergency-stop'));
+    expect(opened).toHaveBeenCalledTimes(1);
+    window.removeEventListener('pan:emergency-stop-open', opened);
+  });
+});
+
+describe('CommandPalette restart-recovery action (PAN-6011)', () => {
+  it('shows Review restart recovery… in the default list', () => {
+    renderCommandPalette();
+    expect(getOptionByValue('review-restart-recovery')).toHaveTextContent('Review restart recovery…');
   });
 });
 
@@ -1033,5 +1183,189 @@ describe('CommandPalette conversations scope chip (PAN-3705)', () => {
 
     expect(screen.getByText('Search unavailable (HTTP 401): sign in again / try again')).toBeInTheDocument();
     expect(screen.queryByText(/No results for/)).toBeNull();
+  });
+});
+
+describe('CommandPalette Files scope (PAN-5289)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, '', '/');
+    useDashboardStore.setState({
+      drawer: { issueId: null, tab: 'overview' },
+      issuesRaw: [],
+      agentsById: {},
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    explorerRpc.searchFiles.mockReset();
+    explorerRpc.searchFiles.mockResolvedValue({ paths: ['src/fuzzy-zap.ts'] });
+  });
+
+  afterEach(() => {
+    useActiveDock.setState({ current: null });
+    vi.useRealTimers();
+  });
+
+  it('shows the mounted dock files under a Files chip even when the label does not contain the query', async () => {
+    const openFile = vi.fn();
+    useActiveDock.setState({
+      current: { deckKey: 'p', activePaneId: 'a1', rootId: 'project:p', changedPaths: new Set(['src/fuzzy-zap.ts']), openFile, revealFile: vi.fn() },
+    });
+    renderCommandPalette();
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'fza' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    const row = getOptionByValue('file-src/fuzzy-zap.ts');
+    expect(row).toHaveTextContent('changed here');
+    expect(screen.getByRole('button', { name: 'Files' })).toBeInTheDocument();
+    selectPaletteResult(row);
+    expect(openFile).toHaveBeenCalledWith('src/fuzzy-zap.ts');
+  });
+
+  it('lists no files without a mounted dock', async () => {
+    renderCommandPalette();
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: 'fza' } });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    expect(document.querySelector('[role="option"][data-value^="file-"]')).toBeNull();
+    expect(explorerRpc.searchFiles).not.toHaveBeenCalled();
+  });
+});
+
+describe('CommandPalette search timeout (PAN-5447)', () => {
+  /** A palette search that never answers; it rejects with an AbortError once its signal aborts. */
+  function hangingSearch(init?: RequestInit): Promise<Response> {
+    return new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')), { once: true });
+    });
+  }
+
+  function installSearchMock(answer: (url: string, init?: RequestInit) => Promise<Response> | Response) {
+    fetchControl = installPaletteFetchMock(({ method, url, init }) => {
+      if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (method === 'GET' && url.startsWith('/api/palette/search')) return answer(url, init);
+      return undefined;
+    });
+  }
+
+  function typeQuery(value: string) {
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value } });
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useDashboardStore.setState({ issuesRaw: [], agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('shows "Search timed out after 10 s. Try again." when the search request does not settle within 10 s', async () => {
+    const searchSignals: AbortSignal[] = [];
+    installSearchMock((_url, init) => {
+      if (init?.signal) searchSignals.push(init.signal);
+      return hangingSearch(init);
+    });
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
+
+    typeQuery('needle');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    expect(screen.getByText('Searching conversations…')).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(screen.getByText('Search timed out after 10 s. Try again.')).toBeInTheDocument();
+    expect(screen.queryByText('Searching conversations…')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Search unavailable/)).not.toBeInTheDocument();
+    expect(searchSignals).toHaveLength(1);
+    expect(searchSignals[0]?.aborted).toBe(true);
+  });
+
+  it('a superseded search does not show the timeout message', async () => {
+    installSearchMock((url, init) => (url.includes('q=needle&')
+      ? hangingSearch(init)
+      : Response.json({ observations: [], conversations: [], memory: [], summaries: [] })));
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
+
+    typeQuery('needle');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    typeQuery('needles');
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(screen.queryByText('Search timed out after 10 s. Try again.')).not.toBeInTheDocument();
+    expect(screen.getByText('No results for "needles"')).toBeInTheDocument();
+  });
+
+  it('shows the timeout notice even when other rows match the query', async () => {
+    installSearchMock((_url, init) => hangingSearch(init));
+    renderCommandPalette();
+
+    typeQuery('new');
+    // Debounce first: the request (and its 10 s timer) starts only after this act flushes the effect.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    expect(screen.getByText('Search timed out after 10 s. Try again.')).toBeInTheDocument();
+    // A static action row that also matches "new" stays visible next to the notice.
+    expect(getOptionByValue('new-conversation-with-options')).toBeInTheDocument();
+  });
+});
+
+describe('CommandPalette semantic search notice (PAN-5850)', () => {
+  function answerSearch(conversationSemantic: unknown) {
+    fetchControl = installPaletteFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/palette/commands') return Response.json({ commands: [] });
+      if (method === 'GET' && url === '/api/workspace-registry') return Response.json({ workspaces: [] });
+      if (method === 'GET' && url.startsWith('/api/palette/search')) {
+        return Response.json({ observations: [], conversations: [], memory: [], summaries: [], conversationSemantic });
+      }
+      return undefined;
+    });
+  }
+
+  async function search(query: string) {
+    render(<CommandPalette isOpen onClose={vi.fn()} onNavigate={vi.fn()} initialScope="conversations" />);
+    fireEvent.change(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), { target: { value: query } });
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some((call) => String(call[0]).startsWith('/api/palette/search'))).toBe(true));
+    await waitFor(() => expect(screen.queryByText('Searching conversations…')).not.toBeInTheDocument());
+  }
+
+  beforeEach(() => {
+    useDashboardStore.setState({ issuesRaw: [], agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
+  it.each([
+    [{ state: 'dropped', reason: 'timed-out' }, 'Keyword and title matches only. Meaning-based search took too long and was skipped.'],
+    [{ state: 'dropped', reason: 'embed-failed' }, 'Keyword and title matches only. Meaning-based search failed for this query.'],
+    [{ state: 'building', progressPercent: 42 }, 'Keyword and title matches only. Meaning-based search is being prepared (42% done).'],
+  ])('shows the notice for %j', async (status, text) => {
+    answerSearch(status);
+    await search('needle');
+
+    const notice = await screen.findByTestId('palette-semantic-notice');
+    expect(notice).toHaveTextContent(text);
+    expect(notice).toHaveAttribute('role', 'status');
+  });
+
+  it.each([[{ state: 'ok' }], [{ state: 'off' }]])('shows no notice for %j', async (status) => {
+    answerSearch(status);
+    await search('needle');
+
+    expect(screen.queryByTestId('palette-semantic-notice')).not.toBeInTheDocument();
   });
 });

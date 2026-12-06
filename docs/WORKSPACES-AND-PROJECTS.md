@@ -65,6 +65,20 @@ Representative exports:
   at any existing directory (`pan workspace new`; see "Targeting a directory"
   below).
 
+`WorkspaceRow.origin` (PAN-5233) is `'operator' | 'pipeline' | 'vault' | 'agent'`
+— who caused the row to exist, not what it is. `createWorkspace()`'s D-1 rule
+resolves it from `kind` first: `kind === 'issue'` is always `'pipeline'`,
+`kind === 'main'` is always `'operator'`, whatever the caller passes. A
+`scratch` row takes the caller's value, defaulting to `'operator'`. The only
+non-default stampers are Session Vault "Continue here" (`'vault'`),
+`pan workspace new` inside a managed agent or conversation (`'agent'`, unless
+`--origin operator` overrides it), and `POST /api/workspace-registry`, which
+derives `'operator'` or `'agent'` from the request credential rather than
+trusting the body: `root-session`/`device`/`phone`/a plain `token`/a `machine`
+acting for the operator resolve to `'operator'`; an agent-scoped `token`, a
+`machine` relaying an agent, `internal-token`, and `connector` resolve to
+`'agent'`.
+
 ## Targeting a directory (PAN-3286)
 
 A workspace is a long-lived lens that *targets* a repo directory — several
@@ -159,7 +173,8 @@ intent — it resolves from the raw fields, so a doctored body cannot name an
 arbitrary path on the host. `project-targets` is registered ahead of the
 `/:id` detail route, which would otherwise capture the literal as an id.
 
-**Entry points.** The `+` in the sidebar WORKSPACES header, the
+**Entry points.** The project switcher's `New workspace in <project>…` item,
+the `+` in the left column's Workspaces section header, the
 `New workspace…` command-palette action, and the `New workspace` button on a
 project overview all navigate to `/workspaces/new`; project-scoped entry points
 add `?project=<key>` so the matching chip starts selected. The project
@@ -178,7 +193,7 @@ state. Archive keeps its pre-existing route contract for every kind — this
 feature adds the button, it does not narrow what the route allows. Writer refusals surface as the 409 message rather than a
 click that appears to do nothing. Successful mutations invalidate both
 `['workspace-registry']` and `['workspace-registry', workspaceId]` rather than
-waiting out the rail's 10s poll.
+waiting out the Workspaces section's 10s poll.
 
 **Out of scope.** The page creates `scratch` (and bootstraps `main`); `issue`
 workspaces stay pipeline-owned. Deleting a workspace and purging memory remain
@@ -315,7 +330,7 @@ that failed later during setup.
 
 ### Entry points
 
-The sidebar `+`, the command palette, the workspace-page chips ("clone repo",
+The project switcher's **Add a project** item, the command palette, the workspace-page chips ("clone repo",
 "add existing", "new project"), and the HomePage `New project` button all open
 the **Add-project dialog** as a modal (`AddProjectDialog`, mounted once in the
 app chrome and opened through the `useAddProjectDialog` store). `/projects/new`
@@ -396,14 +411,21 @@ rebuild follows. In order:
    (`memory/{projectId}/{issueId}/`, from before PAN-1990) onto their
    workspace UUID and re-points `memory_fts.workspace_id` by issue id.
 
-5. `archiveTerminalIssueWorkspaces()` (PAN-3286) — **archives, never deletes**
-   every non-archived `kind='issue'` row whose issue reached a terminal stage.
-   Terminality comes from `isTerminalIssueStage(getIssueStage(...))`, the
-   same shared helper `pan admin db gc-agents` uses, so this pass makes no
-   tracker call of its own. The rows stay because they own their memory homes;
-   they remain readable through `listWorkspaces({ includeArchived: true })` and
-   `unarchiveWorkspace()` reverses it. Rows whose issue has no recorded stage
-   are skipped rather than assumed finished.
+5. `archiveDeadIssueWorkspaces()` (PAN-5233) — **archives, never deletes**
+   every non-archived `kind='issue'` row whose worktree directory no longer
+   exists. Rows created less than 10 minutes before the scan are skipped —
+   `workspace-manager/create.ts` writes the row *before* `git worktree add`
+   runs, so a young row mid-creation is not yet "dead". The rows stay because
+   they own their memory homes; they remain readable through
+   `listWorkspaces({ includeArchived: true })` and `unarchiveWorkspace()`
+   reverses it (and `backfillIssueWorkspaces()` enrolls a fresh row if the
+   directory comes back).
+
+`reapIssueResidue()` (`src/lib/cloister/reap-issue-residue.ts`) already
+archives an issue's row the moment the closed-issue reaper removes its
+worktree, so step 5 here is a repeatable hygiene pass for whatever that
+reaper missed — a manual directory deletion, a crash, an install predating
+the fix — not the primary archival path.
 
 `--dry-run` previews step 3 (the memory-home scan) and step 5 (the archival
 pass, which writes nothing under it) — steps 1, 2, and 4 are idempotent upserts
@@ -416,9 +438,9 @@ cleaning | shipping`) synthesized by the memory rollup. It is distinct from the
 *pipeline* phase an issue moves through.
 
 `GET /api/workspace-registry` rows carry `memoryPhase: string | null`, read
-server-side per row so the sidebar needs no extra fetch. It is **always `null`
+server-side per row so the Workspaces section needs no extra fetch. It is **always `null`
 for `kind='issue'` rows** — those badge the pipeline phase instead, and the
-route skips the status read for them entirely (D-12). The sidebar renders the
+route skips the status read for them entirely (D-12). The Workspaces section renders the
 memory phase as plain muted text with no status dot, deliberately unlike the
 pipeline badge's colored dot; `WorkspaceView`'s Memory panel header shows the
 phase and its confidence.
@@ -563,8 +585,9 @@ route, `WorkspaceService.create`, the planning session, `pan swarm` and remote
 completion. `pan start` never rolls back a worktree whose setup it resumed.
 A worktree with no marker is a finished workspace, including every workspace
 created before the marker existed. Soft setup failures (port assignment,
-devcontainer render, tunnel, Hume, Docker) are reported but do not keep the
-marker, so a retry does not repeat them.
+devcontainer render, tunnel, Docker) are reported but do not keep the marker,
+so a retry does not repeat them. A failed Hume step keeps the marker, so a
+retry repeats the Hume step and writes `.hume-config` (PAN-5489).
 
 ## Disk floor and in-flight reservations (PAN-4961)
 
@@ -643,34 +666,49 @@ Planning builds no stack. A planning session creates its workspace without
 The stack is built when the work agent starts: the work-start hold is described
 in [PIPELINE-GATES.md](PIPELINE-GATES.md) ("Disk-low hold").
 
-## User-facing surfaces vs. pipeline worktrees (PAN-3286)
+## User-facing surfaces (PAN-5233)
 
 `backfillIssueWorkspaces()` enrolls *every* `feature-*` worktree as a
-`kind='issue'` row, so a mature checkout has dozens of rows the operator never
-created. The rows are correct and stay — they own the memory homes — but the
-user-facing surfaces default to what the operator made:
+`kind='issue'` row, and Session Vault / `pan workspace new` inside a managed
+session write rows the operator never asked for either. The rows are correct
+and stay — they own the memory homes — but the user-facing surfaces default to
+what the operator made:
 
-- The sidebar WORKSPACES rail and the Cmd-K `workspaces` scope list
-  `kind !== 'issue' || isFavorite`, sharing one exported predicate
-  (`isUserFacingWorkspace` in `Sidebar.tsx`) so the two cannot drift.
+- The Workspaces rail is the left column's Workspaces section
+  (`components/frame/WorkspacesSection.tsx`, PAN-5293). It is project-scoped:
+  it lists only rows whose `projectId` is the selected project's registered
+  key, active rows first (favorites, then most recent), then an
+  **Archived (N)** expander. The rules below filter the active rows only; the
+  expander lists every archived row of the project. The section renders
+  nothing when the project has no rows.
+  Other projects' workspaces stay reachable from Cmd-K and by switching
+  project.
+- The Workspaces section and the Cmd-K `workspaces` scope list
+  `origin === 'operator' || isFavorite`, sharing one exported predicate
+  (`isUserFacingWorkspace`) so the two cannot drift. The row type and the
+  helpers (`WorkspaceRegistryRow`, `isUserFacingWorkspace`, `isRailWorkspace`,
+  `sortWorkspaces`) live in `components/frame/workspaceRows.ts`. A
+  pipeline issue worktree, a Session Vault scratch row, and an agent-made
+  scratch row are all `origin !== 'operator'` and stay out unless favorited.
 - The rail additionally drops a non-favorited `main` row (`isRailWorkspace`):
-  the Projects list already represents each primary checkout, and every main
+  the project switcher already represents each primary checkout, and every main
   row is named `main`, so listing them repeated each project as an
-  indistinguishable row. Main rows are not pipeline worktrees, so they are not
-  counted in the collapsed row either. They stay in Cmd-K, labelled with the
-  row's `projectName` (a list-DTO field the route fills from the `projects`
-  table, falling back to the project key), and open from the **Main checkout**
+  indistinguishable row. They stay in Cmd-K, labelled with the row's
+  `projectName` (a list-DTO field the route fills from the `projects` table,
+  falling back to the project key), and open from the **Main checkout**
   button on the project's Home.
-- Hidden rows collapse into an expandable "N pipeline worktrees" count row in
-  **both** surfaces — the rail's row uses the same pattern as the Archived row,
-  and Cmd-K carries an equivalent entry whose keywords include the hidden
-  workspaces' own names, so typing a hidden workspace surfaces the row that
-  reveals it. Expansion state is shared: both read and write
-  `WORKSPACES_PIPELINE_EXPANDED_KEY`
-  (`overdeck.ui.sidebarWorkspacesPipelineExpanded`), so expanding in one expands
-  the other.
-- This is **presentation only** — the API still returns every kind, and issues
-  stay reachable through the Issues scope and the pipeline views.
+- There is no pipeline-worktree count row any more — a non-operator row
+  stays out of both surfaces entirely rather than collapsing behind an
+  expandable count (the PAN-3286 `WORKSPACES_PIPELINE_EXPANDED_KEY` toggle is
+  gone). Favoriting a row is the only way to pin a non-operator workspace to
+  the rail or Cmd-K.
+- This is **presentation only** — the API still returns every kind and
+  origin, and issues stay reachable through Projects, the Issues scope and
+  the pipeline views.
+
+The project's Home also shows that project's merge train card (PAN-4753),
+after the settings disclosure, at the DOM id `merge-train`; the disclosure's
+**Merge train ↓** link scrolls to it. See [MERGE-TRAIN.md](MERGE-TRAIN.md).
 
 ## Workspace-addressed memory recall (PAN-3286)
 
@@ -710,22 +748,373 @@ Because Claude Code reads a single JSON object from a SessionStart hook's
 stdout, the hook concatenates the briefing with the post-compaction note into
 one `additionalContext` rather than printing two objects.
 
+## Agent git and gh refusals (PAN-5698)
+
+The agent `git` shim refuses `rebase`, state-moving `stash` and `reset --hard`
+in the agent's worktree, and refuses `commit`, `push`, `merge` and
+`cherry-pick` from a worktree that is off its expected branch (PAN-4337). It
+also refuses destructive pushes, and the agent `gh` shim refuses merges,
+releases and deletes. The rules live in
+`src/lib/launcher-git-guard-destructive.ts`; `buildGitGuardLines` in
+`src/lib/launcher-git-guard.ts` splices them into the shims at launch.
+
+`git push` from an agent pane is refused when it:
+
+- forces: `--force`, `-f` (also in a cluster such as `-fu`) or a `+` refspec;
+- uses `--force-with-lease` with any destination other than the worktree's
+  current branch, or when that branch is the default branch. `pan done`
+  pushes a rebased feature branch this way from the agent's pane, so the lease
+  to the agent's own branch stays allowed (`pan sync-main` pushes from the
+  dashboard server, outside the shim);
+- updates the remote's default branch. The shim reads it from
+  `refs/remotes/<remote>/HEAD`, then `refs/remotes/origin/HEAD`; when neither
+  is set, both `main` and `master` count as the default branch;
+- deletes a remote branch (`--delete`, `-d`, `:<branch>`), or uses `--mirror`,
+  `--prune`, `--all`/`--branches`, a wildcard refspec or
+  `push.default=matching`;
+- names a branch without `:<dst>` (or names no refspec, which pushes the
+  current branch) that is the default branch, or that git maps to it through
+  `push.default=upstream` (the branch's upstream) or a `remote.<name>.push`
+  refspec;
+- passes an option the shim does not list exactly. Git accepts unique
+  prefixes of long options (`--forc`), so the shim trusts exact tokens only;
+- sets `remote.*`, `push.*` or `branch.*` with a global `-c`.
+
+These rules apply to a push from the agent's worktree and from any other
+checkout of the same repository (the same `git rev-parse --git-common-dir`),
+such as the primary checkout. Pushes in unrelated repositories, such as a test
+fixture's temp repository, pass through. `pushPlanArtifacts`
+(`src/lib/overdeck/plan-artifact-commit.ts`), which pushes `.pan/`-only commits
+to the plan home's default branch for `pan backlog write-sequence`, `pan
+orders` and `pan scope`, sets `OVERDECK_PAN_GIT_OP=1` on its pushes because it
+runs from agent panes too.
+
+In every role except `ship` (the merge-specialist identity; there is no
+release role), the `gh` shim refuses `gh pr merge` (also as
+`gh pr -R <repo> merge`), every `gh release` subcommand, `gh repo delete`, and
+`gh api` whose effective method is DELETE (`-X DELETE`, `-XDELETE`,
+`--method delete`, `--method=DELETE`). `OVERDECK_GH_METERED=1` does not skip
+the check. Conversations are operator sessions, so their `gh` shim refuses
+none of these.
+
+Overdeck's own merge and rebase pushes run in the dashboard server, outside
+any agent shim. Like the rest of the guard, these are PATH shims, not a
+sandbox: an absolute `/usr/bin/git` or `/usr/bin/gh`, `OVERDECK_PAN_GIT_OP=1`,
+and `--git-dir`/`GIT_DIR` bypass them. GitHub branch protection is the
+control that holds for every client, so `pan doctor` prints a
+`Branch protection` row. For each distinct `github_repo` it reads, with GET
+calls only, the default branch, that branch's `protected` flag and the
+rulesets that apply to it, and warns when neither protects the branch or when
+the repository cannot be read (`src/cli/commands/doctor-branch-protection.ts`).
+
+## Commit attribution (PAN-5281)
+
+Every `git commit` an Overdeck session makes ends with one trailer naming the
+session:
+
+- an agent commit carries `Overdeck-Agent: <agent id>` (the value exported as
+  `OVERDECK_AGENT_ID`, for example `agent-pan-5185`);
+- a conversation commit carries `Overdeck-Conversation: <conversation session
+  name>` (the value exported as `OVERDECK_CONVERSATION`, for example
+  `conv-20261113-6031`).
+
+The `git` shims on the session's PATH add the trailer, and the id is written
+into the shim at launch, so a changed environment variable cannot change the
+attribution. The agent git shim (`buildGitGuardLines` in
+`src/lib/launcher-git-guard.ts`) adds `Overdeck-Agent`. Conversations get a
+trailer-only `git` shim beside their `gh` shim (`buildConversationShimLines`)
+that adds `Overdeck-Conversation` and refuses nothing. An agent launched from
+inside a conversation drops the conversation's guard dir from PATH, so its
+commits carry only `Overdeck-Agent`. Each shim passes
+`-c trailer.<key>.ifexists=addIfDifferent` and `-c trailer.<key>.ifmissing=add`
+for that one call, so `git commit --amend` never adds a second copy and a
+configured `trailer.ifmissing=doNothing` cannot drop the trailer.
+
+Only `git commit` is stamped: `merge`, `cherry-pick`, `revert`, `rebase` and
+`am` are not changed, and a cherry-picked or rebased commit keeps the trailers
+its message already has. No git hook is used, so repository hooks
+(`core.hooksPath`, husky) are untouched.
+
+These commits are not attributed: commits made with `OVERDECK_PAN_GIT_OP=1`
+(the bypass `pan`'s own git operations use), through an absolute
+`/usr/bin/git`, through a git alias for `commit`, or with git older than 2.32
+(no `commit --trailer`; the launcher probes for it once). Remote (Fly) agents
+are not attributed either.
+
+`listAttributedCommits` in `src/lib/git/attributed-commits.ts` reads the
+trailers back: it lists a session's non-merge commits reachable from `HEAD`,
+newest first, with each commit's files, status and line counts.
+
 ## Wrapper-repo git posture (polyrepo projects)
 
-For a `workspace.type: polyrepo` project (PAN-2948), the workspace *root* is a
-one-commit wrapper repo whose `.gitignore` excludes the real code sub-repos
-(e.g. `fe/`, `api/`) — no review-path git operation may run at that root
-(`docs/REVIEW-AGENT-ARCHITECTURE.md`, "Polyrepo workspaces (PAN-2948)"). The
-wrapper's HEAD never moves, so anything that snapshots it as a review anchor
-reports "no drift" forever (`git-utils.ts`'s `snapshotWorkspaceHeads`
-doc comment; `project-repos.ts`'s `degradedPolyrepo` field). The invariant
-this domain's `workspaces.path` column must respect: **the wrapper repo's
-HEAD is workspace metadata (where the worktree lives on disk), never a
-review anchor** — anchor/drift comparisons belong to the composite sub-repo
-snapshot, not to the wrapper. `WorkspaceRow.isGitRepository`/`branchName`/
-`parentBranch` describe the workspace root as Overdeck sees it on disk; they
-are not, and must never be promoted to, a review signal for a polyrepo
-project.
+For a `workspace.type: polyrepo` project (PAN-2948), the workspace *root* is
+an Overdeck-created wrapper repo with no remote, whose `.gitignore` excludes
+the real code sub-repos (e.g. `fe/`, `api/`) — no review-path git operation
+may run at that root (`docs/REVIEW-AGENT-ARCHITECTURE.md`, "Polyrepo
+workspaces (PAN-2948)"). The wrapper tracks its `.gitignore` and any planning
+artifacts the planning commit stages there, while all code lives in the
+sub-repos. The wrapper's HEAD moves only for planning commits and the
+`.gitignore` heal commit below, never for code, so anything that snapshots it
+as a review anchor still reports "no drift" (`git-utils.ts`'s
+`snapshotWorkspaceHeads` doc comment; `project-repos.ts`'s `degradedPolyrepo`
+field). The invariant this domain's `workspaces.path` column must respect:
+**the wrapper repo's HEAD is workspace metadata (where the worktree lives on
+disk), never a review anchor** — anchor/drift comparisons belong to the
+composite sub-repo snapshot, not to the wrapper. `WorkspaceRow.isGitRepository`/
+`branchName`/`parentBranch` describe the workspace root as Overdeck sees it on
+disk; they are not, and must never be promoted to, a review signal for a
+polyrepo project.
+
+The wrapper `.gitignore` also lists Overdeck's own runtime and sync output,
+since the wrapper is a separate git repo from the sub-repos and never
+inherits their ignores: the sub-repo dirs, `.overdeck/`, `.devcontainer/`,
+`dev`, and every entry of `OVERDECK_PROJECT_GITIGNORE_ENTRIES` and
+`OVERDECK_WORKSPACE_ROOT_SYNC_ENTRIES` (`src/lib/workspace-sync-paths.ts`) —
+the skills merge, the agent template (`.mcp.json`), Hume config
+(`.hume-config`) and env (`.env`) all land at the workspace root. A wrapper
+created before PAN-5199 predates these entries; `spawnIssueAgentForRoute`
+heals it with `healPolyrepoWorkspaceGitignoreAsync` before the dirty-workspace
+check on every start, committing the missing entries into the wrapper's
+`.gitignore`. A heal whose commit cannot land (a blocked pre-commit hook, a
+race with a concurrent start) restores the original `.gitignore` from `HEAD`
+rather than leaving a half-written file. Independently of the heal, the start
+gate (`isOnlyOverdeckRuntimeWorkspaceChanges`) accepts an *untracked* sync
+path only inside a confirmed polyrepo wrapper; it still refuses a tracked or
+staged edit to one of those paths and every other untracked path. In a
+single-repo project the predicate still refuses every sync path, but such a
+workspace never shows them to it: the worktree exclude file described below
+hides them.
+
+### Sync output in single-repo workspaces (PAN-5395)
+
+Overdeck writes seven paths into every single-repo workspace's `.claude/`:
+`.claude/skills/`, `.claude/agents/pan-*.md`, `.claude/settings.json`,
+`.claude/settings.local.json`, `.claude/mcp.json`,
+`.claude/.overdeck-manifest.json` and `.claude/.caveman-variant`.
+
+`ensureWorkspaceSyncExclude` (`src/lib/workspace-manager/sync-exclude.ts`)
+hides them in a `sync` block of the worktree exclude file
+(`<gitdir>/info/overdeck-exclude`, `src/lib/git/worktree-exclude.ts`), at
+workspace creation and before the dirty-workspace check on every start.
+
+The hide covers the start gate, the `pan done` preflight and the approve
+gate, and `git add -A` skips the files.
+
+It never writes the common `info/exclude`, so the primary checkout is
+untouched. It turns on `extensions.worktreeConfig` in the repository config.
+
+Tracked sync files (a project that commits `.claude/settings.json`) and
+every other untracked path still refuse the start.
+
+A new project file at one of the seven paths (for example a first
+`.claude/settings.json`) is hidden too, and must be added with `git add -f`.
+
+## Edit workspaces (PAN-5191)
+
+The file explorer never writes a project's primary checkout. Its first save or
+file action on a `project:<key>` root creates an **edit workspace**: a
+`scratch` row on a `scratch/edit-<MMDD-HHMM>[-n]` branch, made through
+`resolveWorkspaceCreateIntent` + `performWorkspaceCreate` as an isolated
+worktree under `workspaces/scratch-edit-*`, cut from `origin/<default branch>`.
+
+**Reuse rule.** Unless the operator asks for a new one, `beginEdit` takes the
+project's edit rows newest first and reuses the first whose root still
+resolves and whose branch has no PR or an open PR. A failed PR lookup counts
+as no PR. Calls are serialized per project, so two concurrent saves share one
+workspace.
+
+**How an edit workspace ends.** It ends in one of three ways, and each removes
+it (worktree, local branch and registry row):
+
+- **Merge** squash-merges its PR, then removes it with its remote branch.
+- **Discard** force-removes it, optionally closing its PR; the remote branch
+  survives only while its PR stays open.
+- **Send through pipeline** removes it after its commit is pushed as
+  `feature/<issue>`; PR adoption then creates `workspaces/feature-<issue>`.
+
+The edit-workspace routes refuse any other scratch workspace with
+`NOT_AN_EDIT_WORKSPACE`, so a `pan workspace new` scratch row is never touched.
+
+## Idle workspace containers (PAN-5250)
+
+A workspace's Vite frontend holds about 1.3 GB whether or not anyone has the
+app open. The idle stop stops a workspace's `frontend`, `fe` and `dev`
+containers after 20 minutes unused, **even while its work agent runs**: a live
+work agent alone does not keep them running.
+
+**Where it runs.** `src/dashboard/server/services/stack-idle-stop-service.ts`,
+started and stopped by `startStackReclaimService` / `stopStackReclaimService`
+(the PAN-5623 memory reclaim service), so it runs in the primary dashboard
+only. It polls every 60 s and shares that service's pane inventory, gate queue
+and verification reads. The pure rules are in
+`src/lib/workspace/stack-idle-stop.ts`.
+
+**Candidates.** A workspace row that is not `kind: 'main'`, has an issue id, an
+existing path, a registered project with the idle stop enabled, and a compose
+project from `tryComposeProjectNameForWorkspace`. Its targets are the running
+containers with that exact `com.docker.compose.project` label whose
+`com.docker.compose.service` is an idle-stop service. Containers are never
+matched by name pattern.
+
+**In use.** A candidate is in use, and its idle clock is cleared, when any of
+these reasons holds (first match wins):
+
+| Reason | Fact |
+| --- | --- |
+| `pinned` | `<workspace>/.overdeck/stack-pin.json` exists (even unparsable) |
+| `test-agent` | a live pane for the issue has role `test` or `uat` |
+| `verification` | the verification worker is active or a dispatch is owed |
+| `gate-queue` | a gate-queue owner or waiter belongs to the issue |
+| `merge` | the issue holds its project's merge slot, or its journal's newest `merge.attempted` has no later `merge.completed`/`merge.failed` and is under 2 hours old, or its journal is unreadable (PAN-5834) |
+| `probe-unknown` | the usage probe could not read a target |
+| `exec-session` | a target has a running exec session |
+| `browser` | a target has an inbound connection |
+
+An unclosed `merge.attempted` older than 2 hours stops counting, because some
+merge exits (a deferred verification, a dropped queue head, a crash, a failed
+UAT batch promote, a strike merge) never journal a closing entry.
+
+A live `work`, `review`, `plan`, `worker`, `strike` or `conversation` pane is
+not a reason. The usage probe (`src/lib/workspace/stack-usage-probe.ts`) runs
+one `docker inspect --format '{{.Name}}\t{{.State.Pid}}\t{{len .ExecIDs}}'`
+for all targets, then reads each container's `/proc/<pid>/net/tcp` and `tcp6`
+from the host. An inbound connection is an `ESTABLISHED` row whose local port
+the container also listens on and whose peer is not loopback, so healthchecks
+and in-container tools never count. A Docker healthcheck is itself a short exec
+session: a poll that samples one resets the clock, which only delays a stop.
+The probe is Linux only; elsewhere every container reads `probe-unknown` and
+nothing is stopped.
+
+**Clock.** An in-memory map, issue id to the first poll that saw the workspace
+not in use. Any in-use poll clears it, so a new browser connection restarts the
+20 minutes. A dashboard restart clears every clock.
+
+**Stop sequence.** For a due workspace, inside the stack lock
+(`<workspace>/.overdeck/stack-reclaim.lock`, 5 s timeout; a busy lock skips the
+workspace this poll): re-list running containers and require the same ids,
+state, compose project and services; re-read pins, panes, queue, verification,
+the merge slot and journal, and the usage probe; read container memory. Then
+journal `stack.reclaimed` with `source: 'stack-idle-stop'` and
+`data.reason: 'idle'` (plus `containers`, `containerIds`, `services`,
+`composeProject`, `memoryBytes`, `idleMs`), read the journal back, and only
+then `docker stop` each target by id. One activity entry
+`stack-idle-stopped: <ISSUE>` names the containers, the minutes, the memory
+freed and the restart command. Any unreadable fact, including an unreadable
+merge queue, stops nothing.
+
+**Open reclaim is a union.** `openStackReclaim` merges every `stack.reclaimed`
+entry after the newest `stack.restored`, with their distinct reasons (an entry
+without `reason` is a memory reclaim, `gate-starvation`). The restore door
+starts the whole union. Which trigger restores which reason:
+
+| Trigger | Restores |
+| --- | --- |
+| `turn` (an agent of the issue starts a turn, PAN-5623 restore poll) | only an open reclaim that includes `gate-starvation`; then the whole union |
+| `spawn` (any role except review) | any open reclaim |
+| `verification` (verification start, polyrepo post-rebase merge verification) | any open reclaim |
+| `operator` (`pan workspace up`) | any open reclaim, then every other exited wakeable container |
+| `browser` (a waking request on the app URL, PAN-5649) | any open reclaim, then every other exited wakeable container |
+| `dashboard` (the Command Deck `start app` action, PAN-5649) | any open reclaim, then every other exited wakeable container |
+
+The restore door starts a journaled container when its service is reclaimable
+(`api`, `fe`, `frontend`, `server`) or equals the service its reclaim entry
+recorded, so an idle-stopped `dev` restarts. It never reads the current
+idle-stop config, so changing the config never strands a stopped container.
+
+**Pins.** `pan workspace pin <issue>` writes
+`<workspace>/.overdeck/stack-pin.json`; `pan workspace unpin <issue>` removes
+it. A pin holds the idle stop, the PAN-5623 memory reclaim and the old
+reaper. Pinning does not start a stopped stack.
+
+**`pan workspace up <issue>`** runs `wakeWorkspaceStack`
+(`src/lib/workspace/stack-restore.ts`): the restore door, then every exited
+container of the compose project whose service is reclaimable, a default
+idle-stop service, or a configured one. One-shot services such as `init` are
+never started.
+
+**Configuration.** Per project in `~/.overdeck/projects.yaml`:
+
+```yaml
+workspace:
+  docker:
+    idle_stop:
+      minutes: 20                    # 0 disables it for the project
+      services: [frontend, fe, dev]  # an empty list disables it
+```
+
+`OVERDECK_DISABLE_STACK_IDLE_STOP=1` disables it everywhere.
+
+**Waking from the app URL (PAN-5649).** A stopped frontend container drops
+its Traefik label router, so its `feature-<issue>.<domain>` host would answer
+Traefik's 404. A lowest-priority wake router catches that host instead and
+sends it to the dashboard, which starts the stack and serves a wake page.
+
+- **The router file.** `~/.overdeck/traefik/dynamic/workspace-wake.yml` holds
+  one router, `overdeck-workspace-wake` (`priority: 1`, rule
+  ``HostRegexp(`^feature-[a-z0-9]+-[0-9]+\..+$`)``), whose middleware sets the
+  request header `X-Overdeck-Wake-Router: 1` and whose service is the
+  dashboard API port. `pan install`, `pan up` and `pan dev` write it
+  (`generateOverdeckTraefikConfig`), and the dashboard writes it at startup
+  when its content differs, so a `pan reload` deploy carries it. The dashboard
+  never creates a missing `dynamic/` directory. The rule is domain-agnostic and
+  anchored on `^feature-`, so it never shadows `api-feature-…`, `knowledge-…`
+  or `artifacts.…` hosts, and a label router always wins while the frontend
+  runs.
+- **Dispatch.** `setupWorkspaceWakeHost` (`src/dashboard/server/routes/workspace-wake.ts`)
+  wraps the raw Node server right after `holdRequestsUntilServed`. Every
+  request that carries the marker header and a `feature-<issue>.<domain>` Host
+  goes to the wake handler and never reaches a dashboard route or WebSocket
+  handler. A request without the marker passes through unchanged whatever its
+  Host: a workspace dashboard's Vite proxy forwards `/ws` with the browser's
+  `feature-…` Host.
+- **Who may wake.** Only a trusted local caller (`isTrustedLocalCaller`: a
+  loopback peer, or the managed Traefik on a Docker bridge with a local
+  forwarded client). No credential is needed, so a bookmark, an agent's `curl`
+  or Playwright works. A Tailscale Funnel or LAN caller gets `404 Not found`
+  and causes no Docker call. A host whose domain is not `traefik.domain` or a
+  project's `workspace.dns.domain`, or whose issue resolves to no registered
+  project, gets `404`.
+- **Waking requests.** Only a request with no `Sec-Fetch-Mode` header (curl,
+  scripts, Playwright's request API) or with `Sec-Fetch-Mode: navigate` (a page
+  load) starts containers. Subresource loads and fetches get an empty `503`; a
+  WebSocket upgrade gets `503` and is closed; a Vite ping
+  (`Accept: text/x-vite-ping`) has its socket destroyed, so a stale tab never
+  reloads itself into a wake.
+- **The response.** A waking request starts the wake and is answered at once
+  with `503`, `Retry-After: 5`, `Cache-Control: no-store` and
+  `x-overdeck-wake: 1`: the wake page for `Accept: text/html`, otherwise a
+  plain-text message. `curl -f` therefore fails until the app answers, and
+  `curl --retry` retries it.
+- **Readiness.** The wake page polls `/__overdeck_wake/status` every 2 s. While
+  the wake router serves the host, the dashboard answers it with JSON
+  (`issueId`, `state`, `message`, `appUrl`) and `x-overdeck-wake: 1`. Once the
+  label router is back, the same path reaches the app; a response without that
+  header and not 502/503/504 means the app answers, and the page reloads.
+- **Label-host redirect.** The handler reads the frontend router's host from
+  the compose project's container labels. When it differs from the request host
+  (for example `projects.yaml` sets `dns.domain: pan.localhost` while the
+  compose template routes `*.overdeck.localhost`), it answers `307` to the label
+  host before waking.
+- **Coordinator.** One wake runs per issue at a time and later requests join
+  it; a finished, non-failed outcome is reused for 15 s, and label hosts are
+  cached for 60 s.
+- **Triggers.** The wake host uses trigger `browser`; the Command Deck uses
+  `dashboard`. Both behave like `operator`: they restore any open reclaim, then
+  start every other exited wakeable container.
+- **The start-app action.** `POST /api/workspaces/:issueId/wake` runs the same
+  coordinator (200 started, 404 no workspace, 409 no compose project, 500
+  failed). It has no `route-scopes.ts` row, so it needs `admin`. The Command
+  Deck issue row shows a `start app` button instead of `app ↗` while
+  `stackHealth.reclaimed` is non-empty or the stack is stopped; the click opens
+  the app URL and posts the wake.
+- **Not covered.** A project whose workspace hosts run behind its own Traefik
+  instead of the managed `overdeck-traefik` container.
+
+**The old reaper.** `src/lib/cloister/idle-stack-reaper.ts` keeps its
+no-agent tiers, name matching and grace windows, but before either tier stops
+anything it skips an issue whose workspace is pinned or whose containers show
+an inbound connection, an exec session or an unreadable probe, and restarts
+that issue's grace clock.
 
 ## No-loss discipline
 

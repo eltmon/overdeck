@@ -22,6 +22,11 @@ vi.mock('../../../../lib/cloister/auto-merge-eligibility.js', async (importOrigi
   isAutoMergeEligible: vi.fn(async () => ({ eligible: true })),
 }));
 vi.mock('../../../../lib/cloister/merge-blockers.js', () => ({ getMergeBlockersPayload: vi.fn(() => []) }));
+const queueMocks = vi.hoisted(() => ({ removeQueuedMerge: vi.fn((_issueId: string) => 0) }));
+vi.mock('../../../../lib/overdeck/merge.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/merge.js')>()),
+  removeQueuedMerge: (issueId: string) => queueMocks.removeQueuedMerge(issueId),
+}));
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
   cancelPending: vi.fn(() => true),
   countActionableAutoMerges: vi.fn(() => 0),
@@ -32,14 +37,34 @@ vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
   isMergeTrainEnabledForProject: vi.fn(() => true),
   getUatGeneration: vi.fn(() => null),
 }));
-vi.mock('../../../../lib/overdeck/control-settings.js', () => ({
-  isFlywheelAutoPickupBacklog: vi.fn(() => false),
-  isFlywheelRequireUatBeforeMerge: vi.fn(() => false),
-  isMergeTrainEnabled: vi.fn(() => true),
-  setFlywheelAutoPickupBacklog: vi.fn(),
-  setFlywheelRequireUatBeforeMerge: vi.fn(),
-  setMergeTrainEnabled: vi.fn(),
-}));
+// PAN-4753: a stateful stand-in for app_settings, so a POST then a GET shows
+// what the route persisted. The bounds and parser are the real ones.
+const settings = vi.hoisted(() => ({ mergeTrainEnabled: true, batchSize: 3, batchWaitMinutes: 30 }));
+vi.mock('../../../../lib/overdeck/control-settings.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../../lib/overdeck/control-settings.js')>();
+  return {
+    isFlywheelAutoPickupBacklog: vi.fn(() => false),
+    isFlywheelRequireUatBeforeMerge: vi.fn(() => false),
+    isMergeTrainEnabled: vi.fn(() => settings.mergeTrainEnabled),
+    setFlywheelAutoPickupBacklog: vi.fn(),
+    setFlywheelRequireUatBeforeMerge: vi.fn(),
+    setMergeTrainEnabled: vi.fn((enabled: boolean) => { settings.mergeTrainEnabled = enabled; }),
+    getMergeTrainBatchSize: vi.fn(() => settings.batchSize),
+    getMergeTrainBatchWaitMinutes: vi.fn(() => settings.batchWaitMinutes),
+    setMergeTrainBatchSize: vi.fn((n: number) => { settings.batchSize = n; }),
+    setMergeTrainBatchWaitMinutes: vi.fn((n: number) => { settings.batchWaitMinutes = n; }),
+    parseBoundedInteger: real.parseBoundedInteger,
+    MERGE_TRAIN_BATCH_SIZE_BOUNDS: real.MERGE_TRAIN_BATCH_SIZE_BOUNDS,
+    MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS: real.MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS,
+  };
+});
+
+// PAN-6070: the schedule door's defaults are the automatic-merge dispatchers;
+// spies over the real ones, so a test can answer for them once.
+vi.mock('../../services/merge-set-gate.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/merge-set-gate.js')>();
+  return { ...actual, automaticMergeGate: vi.fn(actual.automaticMergeGate), automaticMergeEligibility: vi.fn(actual.automaticMergeEligibility) };
+});
 
 const {
   deleteAutoMergePayload,
@@ -49,6 +74,7 @@ const {
   postMergeTrainConfigPayload,
 } = await import('../merge-train.js');
 const controlSettings = await import('../../../../lib/overdeck/control-settings.js');
+const mergeRuns = await import('../../services/merge-queue-service.js');
 const skipReasons = await import('../../services/auto-merge-skip-reasons.js');
 
 const READY_FACTS: PrFacts = {
@@ -83,7 +109,9 @@ function gate(facts: Partial<PrFacts> = {}, readiness: { ready: boolean; reason?
 const baseDeps = {
   now: () => new Date('2026-09-18T12:00:00Z'),
   isRequireUatBeforeMerge: () => false,
-  isMergeTrainEnabled: () => true,
+  // PAN-4753 D4: train off is the per-PR path these schedule tests exercise.
+  isTrainOn: () => false,
+  droppedFromBatch: () => false,
   isEligible: async () => ({ eligible: true }) as const,
   getProjectAutoMergeDefault: () => null,
   getIssueLabels: () => [],
@@ -110,6 +138,19 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
       forge: 'github',
       projectKey: 'overdeck',
     }));
+  });
+
+  it('defaults to the automatic-merge dispatchers (PAN-6070)', async () => {
+    const { automaticMergeEligibility, automaticMergeGate } = await import('../../services/merge-set-gate.js');
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce(gate());
+    vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1, issueId: 'PAN-3917', status: 'pending' } }));
+    const { isEligible: _injected, ...withoutEligibility } = baseDeps;
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, { ...withoutEligibility, schedule: schedule as never });
+    expect(result.status).toBe(200);
+    expect(automaticMergeGate).toHaveBeenCalledWith('PAN-3917', {});
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('PAN-3917', {});
+    expect(schedule).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an issue the merge gate says is not ready', async () => {
@@ -183,15 +224,41 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 
-  it('refuses while the merge train is disabled', async () => {
+  it('schedules while the merge train is off: off means per-PR merges (PAN-4753 D4)', async () => {
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1 } }));
     const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, {
       ...baseDeps,
-      isMergeTrainEnabled: () => false,
+      isTrainOn: () => false,
       mergeGate: async () => gate(),
-      schedule: vi.fn() as never,
+      schedule: schedule as never,
     });
-    expect(result.status).toBe(412);
-    expect(result.body).toEqual({ error: 'Merge train is disabled' });
+    expect(result.status).toBe(200);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a normal-priority PR while the merge train is on: it waits for the batch (PAN-4753 D4)', async () => {
+    const schedule = vi.fn();
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, {
+      ...baseDeps,
+      isTrainOn: () => true,
+      mergeGate: async () => gate(),
+      schedule: schedule as never,
+    });
+    expect(result).toEqual({ status: 412, body: { error: 'the merge train batches this PR; it merges with the next batch' } });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('schedules a critical PR at once while the merge train is on (PAN-4753 D4)', async () => {
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1 } }));
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, {
+      ...baseDeps,
+      isTrainOn: () => true,
+      getIssueLabels: () => ['critical'],
+      mergeGate: async () => gate(),
+      schedule: schedule as never,
+    });
+    expect(result.status).toBe(200);
+    expect(schedule).toHaveBeenCalledTimes(1);
   });
 
   it('surfaces the eligibility reason', async () => {
@@ -220,6 +287,75 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
   });
 });
 
+describe('POST /api/merge-train/auto-merge/schedule with kind strike (PAN-4753 WI-6)', () => {
+  it('gates and judges the strike branch, writes kind strike, and keeps the cooldown (D4)', async () => {
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1, issueId: 'PAN-3917', status: 'pending', kind: 'strike' } }));
+    const mergeGate = vi.fn(async () => gate({ headBranch: 'strike/pan-3917' }));
+    const isEligible = vi.fn(async () => ({ eligible: true }) as const);
+    const result = await postAutoMergeSchedulePayload({ issueId: 'pan-3917', kind: 'strike' }, {
+      ...baseDeps,
+      // Train on: a normal feature batches; the strike branch is high priority.
+      isTrainOn: () => true,
+      mergeGate,
+      isEligible,
+      schedule: schedule as never,
+    });
+    expect(result.status).toBe(200);
+    expect(mergeGate).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917' });
+    expect(isEligible).toHaveBeenCalledWith('PAN-3917', { preferBranch: 'strike/pan-3917' });
+    expect(schedule).toHaveBeenCalledWith(expect.objectContaining({
+      issueId: 'PAN-3917',
+      kind: 'strike',
+      scheduledAt: '2026-09-18T12:00:00.000Z',
+      scheduledMergeAt: '2026-09-18T12:05:00.000Z',
+    }));
+  });
+
+  it('refuses a strike request whose lookup fell back to the feature PR', async () => {
+    const schedule = vi.fn();
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917', kind: 'strike' }, {
+      ...baseDeps,
+      mergeGate: async () => gate({ headBranch: 'feature/pan-3917' }),
+      schedule: schedule as never,
+    });
+    expect(result).toEqual({ status: 422, body: { error: 'PAN-3917 has no open strike PR: the open PR is on feature/pan-3917' } });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('refuses a strike held for UAT like a feature (R4)', async () => {
+    const schedule = vi.fn();
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917', kind: 'strike' }, {
+      ...baseDeps,
+      isRequireUatBeforeMerge: () => true,
+      mergeGate: async () => gate(),
+      schedule: schedule as never,
+    });
+    expect(result).toEqual({ status: 412, body: { error: 'UAT is still required before merge' } });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('batches a normal feature with the train on, so only the branch makes a strike per-PR', async () => {
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, {
+      ...baseDeps,
+      isTrainOn: () => true,
+      mergeGate: async () => gate(),
+      schedule: vi.fn() as never,
+    });
+    expect(result.status).toBe(412);
+  });
+
+  it('rejects an unknown kind with 400', async () => {
+    const schedule = vi.fn();
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917', kind: 'hotfix' }, {
+      ...baseDeps,
+      mergeGate: async () => gate(),
+      schedule: schedule as never,
+    });
+    expect(result).toEqual({ status: 400, body: { error: "kind must be 'feature' or 'strike'" } });
+    expect(schedule).not.toHaveBeenCalled();
+  });
+});
+
 describe('DELETE /api/merge-train/auto-merge/:id', () => {
   const entry = { id: 7, issueId: 'PAN-3917', status: 'pending' as const };
 
@@ -237,6 +373,24 @@ describe('DELETE /api/merge-train/auto-merge/:id', () => {
     expect(result.body).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', remainingActionable: 0 });
     // #4066 review: the cancel also drops the issue's waiting queue entry.
     expect(removeQueued).toHaveBeenCalledWith('PAN-3917');
+  });
+
+  // PAN-5774: the dropped queue entry's waiting run goes with it.
+  it('ends the merge run that waited on the queue entry the cancel removed', () => {
+    mergeRuns._resetMergeRunsForTests();
+    mergeRuns.setMergeRun('PAN-3917', { phase: 'queued', step: 'queued' });
+    queueMocks.removeQueuedMerge.mockReturnValueOnce(1);
+
+    const result = deleteAutoMergePayload('PAN-3917', {
+      getPending: () => entry as never,
+      cancel: () => true,
+      countRemaining: () => 0,
+      announce: vi.fn(),
+    });
+
+    expect(result.status).toBe(200);
+    expect(queueMocks.removeQueuedMerge).toHaveBeenCalledWith('PAN-3917');
+    expect(mergeRuns.getMergeRun('PAN-3917')).toBeNull();
   });
 
   it('returns 409 once the entry is merging', () => {
@@ -258,12 +412,36 @@ describe('DELETE /api/merge-train/auto-merge/:id', () => {
 });
 
 describe('GET/POST /api/merge-train/config', () => {
-  it('returns the three merge-train settings', () => {
+  it('returns the merge-train settings, including the batch window (PAN-4753)', () => {
     expect(getMergeTrainConfigPayload()).toEqual({
       auto_pickup_backlog: false,
       require_uat_before_merge: false,
       merge_train_enabled: true,
+      batch_size: 3,
+      batch_wait_minutes: 30,
     });
+  });
+
+  it('persists the merge train switch: POST off, then GET reads off (PAN-4753 WI-11)', async () => {
+    const off = await postMergeTrainConfigPayload({ merge_train_enabled: false });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ merge_train_enabled: false });
+    expect(getMergeTrainConfigPayload().merge_train_enabled).toBe(false);
+    const on = await postMergeTrainConfigPayload({ merge_train_enabled: true });
+    expect(on.body).toMatchObject({ merge_train_enabled: true });
+    expect(getMergeTrainConfigPayload().merge_train_enabled).toBe(true);
+  });
+
+  it('persists the batch window keys and rejects values outside their bounds (PAN-4753)', async () => {
+    const saved = await postMergeTrainConfigPayload({ batch_size: 5, batch_wait_minutes: 45 });
+    expect(saved.status).toBe(200);
+    expect(getMergeTrainConfigPayload()).toMatchObject({ batch_size: 5, batch_wait_minutes: 45 });
+    for (const body of [{ batch_size: 0 }, { batch_size: 21 }, { batch_size: 2.5 }, { batch_size: '3' }, { batch_wait_minutes: 0 }, { batch_wait_minutes: 1441 }]) {
+      const result = await postMergeTrainConfigPayload(body);
+      expect(result.status).toBe(400);
+    }
+    expect(getMergeTrainConfigPayload()).toMatchObject({ batch_size: 5, batch_wait_minutes: 45 });
+    await postMergeTrainConfigPayload({ batch_size: 3, batch_wait_minutes: 30 });
   });
 
   it('applies only the keys the body carries', async () => {

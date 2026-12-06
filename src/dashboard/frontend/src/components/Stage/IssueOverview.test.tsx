@@ -35,17 +35,20 @@ function deferred<T>() {
 }
 
 describe('IssueOverview', () => {
-  it('opens Files on the issue explorer root (PAN-5186)', () => {
+  it('opens the work dock on Files, which follows the issue tab (PAN-5289)', () => {
+    const openPane = vi.fn()
+    const openDock = vi.fn()
+    render(<IssueOverview issueId="PAN-2773" title="Explorer" agentId="agent-pan-2773" api={api({ openPane, openDock })} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
+    expect(openDock).toHaveBeenCalledWith({ tab: 'files' })
+    expect(openPane).not.toHaveBeenCalled()
+  })
+
+  it("opens the issue's own browser pane from the Web button (PAN-6038 D-13)", () => {
     const openPane = vi.fn()
     render(<IssueOverview issueId="PAN-2773" title="Explorer" agentId="agent-pan-2773" api={api({ openPane })} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Files' }))
-    expect(openPane).toHaveBeenCalledWith({
-      paneType: 'files',
-      label: 'Files',
-      issueId: 'PAN-2773',
-      agentId: 'agent-pan-2773',
-      explorerRootId: 'issue:PAN-2773',
-    })
+    fireEvent.click(screen.getByRole('button', { name: 'Web' }))
+    expect(openPane).toHaveBeenCalledWith({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'issue', issueId: 'PAN-2773' } })
   })
 
   it('renders conversation creation errors inline without opening a pane', async () => {

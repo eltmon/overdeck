@@ -26,6 +26,7 @@ import {
 } from './remote-tmux.js';
 import type { RemoteTmuxTarget } from './remote-tmux.js';
 import { countFlyMachines } from '../anywhere/fly/machine-store.js';
+import { countSpriteMachines } from '../anywhere/sprites/machine-store.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { getClaudePermissionFlags, getClaudePermissionFlagsString, resolvePermissionMode } from '../claude-permissions.js';
 import type { ClaudePermissionMode } from '../config.js';
@@ -424,6 +425,8 @@ export interface CheckRemoteSpendCapDeps {
   listActiveRemoteAgentStates?: typeof listActiveRemoteAgentStates;
   /** Fly machines count toward the same cap (PAN-4652 FR-12). */
   countFlyMachines?: () => number;
+  /** Sprites count toward the same cap (PAN-5838 FR-8). */
+  countSpriteMachines?: () => number;
 }
 
 /**
@@ -442,10 +445,16 @@ export function checkRemoteSpendCap(
   } catch (error) {
     if (cap > 0) throw error; // fail closed only when a cap applies
   }
+  let spriteMachines = 0;
+  try {
+    spriteMachines = (deps.countSpriteMachines ?? countSpriteMachines)();
+  } catch (error) {
+    if (cap > 0) throw error; // fail closed only when a cap applies
+  }
   // A linked work agent runs on a Fly machine that is already counted (PAN-4734 FR-10).
   const legacyAgents = (deps.listActiveRemoteAgentStates ?? listActiveRemoteAgentStates)()
     .filter((state) => state.linked !== true).length;
-  const current = legacyAgents + flyMachines;
+  const current = legacyAgents + flyMachines + spriteMachines;
 
   if (!cap || cap <= 0) {
     return { allowed: true, current, cap: 0 };
@@ -456,7 +465,7 @@ export function checkRemoteSpendCap(
       allowed: false,
       current,
       cap,
-      message: `Remote agent cap reached: ${current}/${cap} active remote agents and Fly machines. Stop an existing remote agent, remove a Fly machine, or raise remote.max_concurrent_agents.`,
+      message: `Remote agent cap reached: ${current}/${cap} active remote agents, Fly machines and Sprites. Stop an existing remote agent, remove a Fly machine or Sprite, or raise remote.max_concurrent_agents.`,
     };
   }
 

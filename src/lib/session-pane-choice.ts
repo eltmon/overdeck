@@ -1,12 +1,25 @@
-import { Effect } from 'effect'
-
+/**
+ * Session-scoped pane-choice capture and answer (PAN-3228), shared by
+ * conversations, agents, `pan answer` and the MCP `answer_pane_choice` tool.
+ *
+ * Without injected deps the screen is read and keyed through the host's
+ * terminal backend (`resolveAgentPaneIo`): Herdr's `pane.read` and
+ * `pane.send_keys` on a Herdr host, tmux otherwise (PAN-5681). The answer
+ * always re-reads the screen and refuses on any signature drift before it
+ * sends a key.
+ */
 import {
   buildChoiceKeystrokes,
   paneChoiceMenuSignature,
   parsePaneChoiceMenu,
+  usageLimitOfMenu,
   type PaneChoiceConfidence,
+  type PaneChoiceUsageLimit,
 } from './pane-choice-menu.js'
-import { capturePane, sendRawKeystroke, sessionExists } from './tmux.js'
+import { Effect } from 'effect'
+
+import { resolveAgentPaneIo, type SelectorKey } from './terminal-backends/agent-pane-io.js'
+import { sessionExists } from './tmux.js'
 
 export const PANE_CAPTURE_LINES = 90
 const KEYSTROKE_GAP_MS = 60
@@ -27,6 +40,8 @@ export interface PendingPaneChoice {
   selectedIndex: number
   footerHint: string | null
   confidence: PaneChoiceConfidence
+  /** PAN-5681: set when the menu is Claude Code's usage-limit menu. */
+  usageLimit?: PaneChoiceUsageLimit
 }
 
 export interface SessionPaneChoiceDeps {
@@ -46,9 +61,14 @@ export interface SessionPaneChoiceResult {
   status?: number
 }
 
+/** The session's screen through the host's terminal backend (Herdr or tmux). */
+async function readSessionPane(sessionName: string, lines: number): Promise<string> {
+  return (await resolveAgentPaneIo(sessionName)).read(lines)
+}
+
 export async function captureSessionPaneChoice(
   sessionName: string,
-  capture: (sessionName: string, lines: number) => Promise<string> = capturePane,
+  capture: (sessionName: string, lines: number) => Promise<string> = readSessionPane,
 ): Promise<PendingPaneChoice | null> {
   let pane: string
   try {
@@ -63,6 +83,7 @@ export async function captureSessionPaneChoice(
 export function paneChoiceFromText(pane: string): PendingPaneChoice | null {
   const menu = parsePaneChoiceMenu(pane)
   if (!menu) return null
+  const usageLimit = usageLimitOfMenu(menu, pane)
   return {
     signature: paneChoiceMenuSignature(menu),
     title: menu.title,
@@ -75,6 +96,7 @@ export function paneChoiceFromText(pane: string): PendingPaneChoice | null {
     selectedIndex: menu.selectedIndex,
     footerHint: menu.footerHint,
     confidence: menu.confidence,
+    ...(usageLimit ? { usageLimit } : {}),
   }
 }
 
@@ -93,15 +115,18 @@ export async function answerSessionPaneChoice(
       return { body: { error: 'signature is required' }, status: 400 }
     }
 
+    // One backend resolution serves every read and key of this answer. A Herdr
+    // pane resolves only when Herdr holds it; otherwise (a tmux host, or a
+    // legacy tmux session on a Herdr host) the tmux session must exist.
+    const io = deps.capture && deps.sendKey ? null : await resolveAgentPaneIo(sessionName)
     const isSessionRunning = deps.sessionExists
-      ?? ((name: string) => Effect.runPromise(sessionExists(name)))
+      ?? (async (name: string) => io?.backend === 'herdr' || Effect.runPromise(sessionExists(name)))
     if (!(await isSessionRunning(sessionName))) {
       return { body: { error: 'Conversation session is not running' }, status: 409 }
     }
 
-    const capture = deps.capture ?? capturePane
-    const sendKey = deps.sendKey
-      ?? ((name: string, key: string) => Effect.runPromise(sendRawKeystroke(name, key, 'pane-choice')))
+    const capture = deps.capture ?? ((_name: string, lines: number) => io!.read(lines))
+    const sendKey = deps.sendKey ?? ((_name: string, key: string) => io!.sendKey(key as SelectorKey))
     const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
 
     const pane = await capture(sessionName, PANE_CAPTURE_LINES)

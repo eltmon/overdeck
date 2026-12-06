@@ -13,6 +13,8 @@
 
 import { AlertTriangle } from 'lucide-react';
 import type { CSSProperties } from 'react';
+import type { DisplayCurrency } from '@overdeck/contracts';
+import { formatPrice, useMoneyFormat } from '../../lib/displayCurrency';
 
 export type CostWarningLevel = 'extreme' | 'high';
 
@@ -23,8 +25,8 @@ export function costWarningLevel(costPer1MTokens?: number): CostWarningLevel | n
   return null;
 }
 
-export function costWarningTitle(level: CostWarningLevel, costPer1MTokens?: number): string {
-  const cost = costPer1MTokens != null ? ` ($${Math.round(costPer1MTokens)}/1M tokens)` : '';
+export function costWarningTitle(level: CostWarningLevel, costPer1MTokens?: number, display?: DisplayCurrency): string {
+  const cost = costPer1MTokens != null ? ` (${formatPrice(costPer1MTokens, undefined, display)}/1M tokens)` : '';
   if (level === 'extreme') {
     return `EXTREMELY EXPENSIVE${cost} — make sure you really want this model. A single agent run can burn dozens of dollars.`;
   }
@@ -45,6 +47,7 @@ interface BadgeProps {
  * coordinating CSS-module class names across three different stylesheets.
  */
 export function CostWarningBadge({ level, compact = false, costPer1MTokens }: BadgeProps) {
+  const { display } = useMoneyFormat();
   const isExtreme = level === 'extreme';
   const color = isExtreme ? '#ef4444' : '#f59e0b';
   const bg = isExtreme
@@ -79,7 +82,7 @@ export function CostWarningBadge({ level, compact = false, costPer1MTokens }: Ba
   return (
     <span
       style={baseStyle}
-      title={costWarningTitle(level, costPer1MTokens)}
+      title={costWarningTitle(level, costPer1MTokens, display)}
       role="img"
       aria-label={isExtreme ? 'Extremely expensive model' : 'Expensive model'}
     >

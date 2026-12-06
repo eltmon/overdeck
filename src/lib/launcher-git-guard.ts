@@ -28,8 +28,8 @@
  *
  * The same guard directory also holds a `gh` shim (PAN-4264) that records each
  * agent `gh` call in the GitHub quota ledger and, first, refuses writes of the
- * operator grant labels `released`, `auto-merge` and `hold-for-uat`
- * (PAN-4343). An absolute `/usr/bin/gh` bypasses it too.
+ * operator grant labels `released`, `auto-merge`, `hold-for-uat` and `vetoed`
+ * (PAN-4343, PAN-5325). An absolute `/usr/bin/gh` bypasses it too.
  *
  * Default mode also refuses `commit`, `push`, `merge` and `cherry-pick` in a
  * drifted worktree (PAN-4337): when the target's toplevel is a linked worktree
@@ -42,10 +42,28 @@
  * item's branch. Detached HEAD is refused too. Like the rest of default mode
  * this is cheap-path prevention: `--git-dir`, `GIT_DIR` and `--work-tree` are
  * not followed.
+ *
+ * PAN-5281: for `git commit`, the agent shim adds the trailer
+ * `Overdeck-Agent: <agentId>` (the id is written into the shim at launch) and
+ * passes `-c trailer.Overdeck-Agent.ifexists=addIfDifferent` so an amend never
+ * duplicates it, plus `-c trailer.Overdeck-Agent.ifmissing=add` so a repository
+ * `trailer.ifmissing=doNothing` cannot drop it. Conversations get a trailer-only `git` shim beside their `gh`
+ * shim that adds `Overdeck-Conversation: <id>` and refuses nothing. The bypass
+ * skips the trailer; an absolute `/usr/bin/git` is not attributed; git older
+ * than 2.32 (no `commit --trailer`) gets no trailer.
+ * `src/lib/git/attributed-commits.ts` reads the trailers back.
+ *
+ * PAN-5698: default mode also refuses destructive pushes (force, remote
+ * deletes, the default branch) and, in every role except `ship`, `gh pr
+ * merge`, `gh release`, `gh repo delete` and `gh api` DELETE. The push guard
+ * also covers a push from another checkout of the guarded repository. See
+ * `launcher-git-guard-destructive.ts` for the exact rules.
  */
 import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 import { getGitHubQuotaDir } from './github-quota/ledger.js';
+import type { Role } from './agents/role.js';
+import { ghApiMethodShimLines, ghDestructiveDenyShimLines, pushGuardShimLines } from './launcher-git-guard-destructive.js';
 
 function shellQuote(value: string): string {
   return `'${value.replace(/'/g, `'\\''`)}'`;
@@ -69,8 +87,7 @@ export type GitGuardMode = 'default' | 'read-only';
  *     --merged, --no-merged, --points-at, --sort=, --format=);
  *   - never `fetch`: it writes refs.
  *
- * `_overdeck_ro_common_dir` prints the canonical common git dir the
- * invocation resolves to, or nothing when it is not inside a repository.
+ * The repository scope comes from `_overdeck_common_dir` (`COMMON_DIR_SH`).
  */
 const READ_ONLY_SHIM_SH = [
   '_overdeck_ro_allowed() {',
@@ -146,7 +163,31 @@ const READ_ONLY_SHIM_SH = [
   '  esac',
   '  return 1',
   '}',
-  '_overdeck_ro_common_dir() {',
+  '_overdeck_ro_allowed "$@" && exec "$_OVERDECK_REAL_GIT" "$@"',
+  'if [ -n "$_OVERDECK_GUARD_COMMON" ]; then',
+  '  _ro_target="$(_overdeck_common_dir "$@")"',
+  '  [ "$_ro_target" = "$_OVERDECK_GUARD_COMMON" ] || exec "$_OVERDECK_REAL_GIT" "$@"',
+  'else',
+  // Not a repository at launch: fall back to the directory scope.
+  '  _ro_target="$(_overdeck_git_target_dir "$@")"',
+  '  case "$_ro_target" in',
+  '    "$_OVERDECK_GUARD_ROOT"|"$_OVERDECK_GUARD_ROOT"/*) ;;',
+  '    *) exec "$_OVERDECK_REAL_GIT" "$@" ;;',
+  '  esac',
+  'fi',
+  'echo "This worker is read-only: git $_overdeck_git_command is blocked in its repository (reads such as status, diff, log and show are allowed)." >&2',
+  'exit 1',
+];
+
+/**
+ * `_overdeck_common_dir` prints the canonical common git dir an invocation
+ * resolves to (through the cwd, `-C`, `--git-dir` and `--work-tree`), or
+ * nothing when it is not inside a repository. Read-only mode scopes every
+ * write to the guarded repository with it; default mode scopes `push`
+ * (PAN-5698), so another checkout of the same repository is still guarded.
+ */
+const COMMON_DIR_SH = [
+  '_overdeck_common_dir() {',
   '  _ro_dir="$(pwd -P 2>/dev/null || pwd)"',
   '  _ro_gitdir=""',
   '  _ro_worktree=""',
@@ -180,21 +221,12 @@ const READ_ONLY_SHIM_SH = [
   '    cd "$_ro_common" 2>/dev/null && pwd -P',
   '  )',
   '}',
-  '_overdeck_ro_allowed "$@" && exec "$_OVERDECK_REAL_GIT" "$@"',
-  'if [ -n "$_OVERDECK_GUARD_COMMON" ]; then',
-  '  _ro_target="$(_overdeck_ro_common_dir "$@")"',
-  '  [ "$_ro_target" = "$_OVERDECK_GUARD_COMMON" ] || exec "$_OVERDECK_REAL_GIT" "$@"',
-  'else',
-  // Not a repository at launch: fall back to the directory scope.
-  '  _ro_target="$(_overdeck_git_target_dir "$@")"',
-  '  case "$_ro_target" in',
-  '    "$_OVERDECK_GUARD_ROOT"|"$_OVERDECK_GUARD_ROOT"/*) ;;',
-  '    *) exec "$_OVERDECK_REAL_GIT" "$@" ;;',
-  '  esac',
-  'fi',
-  'echo "This worker is read-only: git $_overdeck_git_command is blocked in its repository (reads such as status, diff, log and show are allowed)." >&2',
-  'exit 1',
 ];
+
+/** `_overdeck_common_dir`, escaped for the launcher's unquoted heredoc. */
+function commonDirShimLines(): string[] {
+  return COMMON_DIR_SH.map((line) => line.replace(/\$/g, '\\$'));
+}
 
 /** The read-only tail of the shim, escaped for the launcher's unquoted heredoc. */
 function readOnlyShimLines(): string[] {
@@ -266,7 +298,8 @@ const BRANCH_CHECK_SH = [
   '        exit 1',
   '      fi',
   '    fi',
-  '    exec "$_OVERDECK_REAL_GIT" "$@"',
+  // PAN-5698: a push falls through to the push guard.
+  '    [ "$_overdeck_git_command" = push ] || exec "$_OVERDECK_REAL_GIT" "$@"',
   '    ;;',
   'esac',
 ];
@@ -277,10 +310,89 @@ function branchCheckShimLines(): string[] {
 }
 
 /**
- * PAN-4343: the `gh` shim's grant-label deny. `released`, `auto-merge` and
- * `hold-for-uat` carry operator decisions, so adding or removing one is
- * refused: `gh issue|pr edit|create` label flags (comma lists, `=` and
- * attached forms, any case), and `gh api` calls whose effective method is not
+ * The shim's subcommand finder: prints the first plain word after git's global
+ * options. Already escaped for the launcher's unquoted heredoc. Shared by the
+ * agent shim and the conversation shim (PAN-5281).
+ */
+const FIND_COMMAND_SHIM_LINES: readonly string[] = [
+  '_overdeck_git_find_command() {',
+  '  while [ "\\$#" -gt 0 ]; do',
+  '    case "\\$1" in',
+  '      -C|-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source)',
+  '        shift',
+  '        [ "\\$#" -gt 0 ] && shift',
+  '        ;;',
+  '      -C?*|-c?*|--git-dir=*|--work-tree=*|--namespace=*|--config-env=*|--super-prefix=*|--attr-source=*)',
+  '        shift',
+  '        ;;',
+  '      --)',
+  '        shift',
+  '        break',
+  '        ;;',
+  '      -*)',
+  '        shift',
+  '        ;;',
+  '      *)',
+  '        printf "%s\\n" "\\$1"',
+  '        return',
+  '        ;;',
+  '    esac',
+  '  done',
+  '  [ "\\$#" -gt 0 ] && printf "%s\\n" "\\$1"',
+  '}',
+];
+
+/**
+ * PAN-5281: add `--trailer "<key>: <value>"` right after the `commit`
+ * subcommand, and prepend `-c trailer.<key>.ifexists=addIfDifferent` so an
+ * amend never duplicates it and `-c trailer.<key>.ifmissing=add` so a
+ * configured `trailer.ifmissing=doNothing` cannot drop it. The option walk mirrors
+ * `_overdeck_git_find_command`. POSIX sh has no arrays, so the arguments are
+ * rotated through `set --`: each one is shifted off the front and appended
+ * to the back, and the trailer is appended right after the subcommand.
+ * Inline on purpose: `set --` inside a function cannot change the script's
+ * `"$@"`. Every `$` is a runtime expansion, escaped by `trailerShimLines`.
+ */
+const TRAILER_SH = [
+  'if [ "$_overdeck_git_command" = "commit" ] && [ "$_OVERDECK_GIT_TRAILERS" = "1" ]; then',
+  '  _ot_n=$#',
+  '  _ot_state=opts',
+  '  while [ "$_ot_n" -gt 0 ]; do',
+  '    _ot_arg="$1"',
+  '    shift',
+  '    _ot_n=$((_ot_n - 1))',
+  '    set -- "$@" "$_ot_arg"',
+  '    case "$_ot_state" in',
+  '      value) _ot_state=opts ;;',
+  '      opts)',
+  '        case "$_ot_arg" in',
+  '          -C|-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source) _ot_state=value ;;',
+  '          --) _ot_state=cmd ;;',
+  '          -*) ;;',
+  '          *) set -- "$@" --trailer "$_OVERDECK_TRAILER_KEY: $_OVERDECK_TRAILER_VALUE"; _ot_state=done ;;',
+  '        esac',
+  '        ;;',
+  '      cmd) set -- "$@" --trailer "$_OVERDECK_TRAILER_KEY: $_OVERDECK_TRAILER_VALUE"; _ot_state=done ;;',
+  '    esac',
+  '  done',
+  '  set -- -c "trailer.$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.$_OVERDECK_TRAILER_KEY.ifmissing=add" "$@"',
+  'fi',
+];
+
+/** The trailer rewrite with its key and value baked in, escaped for the unquoted heredoc. */
+function trailerShimLines(key: 'Overdeck-Agent' | 'Overdeck-Conversation', value: string): string[] {
+  return [
+    `_OVERDECK_TRAILER_KEY=${key}`,
+    `_OVERDECK_TRAILER_VALUE=${heredocShellQuote(value)}`,
+    ...TRAILER_SH.map((line) => line.replace(/\$/g, '\\$')),
+  ];
+}
+
+/**
+ * PAN-4343: the `gh` shim's grant-label deny. `released`, `auto-merge`,
+ * `hold-for-uat` and `vetoed` (PAN-5325) carry operator decisions, so adding
+ * or removing one is refused: `gh issue|pr edit|create` label flags (comma
+ * lists, `=` and attached forms, any case), and `gh api` calls whose effective method is not
  * GET with a label carrier (a `labels…=` field or an `issues/<n>/labels/<name>`
  * path) naming a grant label. The implied method follows `gh api`: POST when a
  * field or `--input` is given, else GET. A refusal exits 1 before the ledger
@@ -289,7 +401,7 @@ function branchCheckShimLines(): string[] {
  */
 const GRANT_LABEL_DENY_SH = [
   '_overdeck_gh_refuse() {',
-  '  echo "Overdeck refused gh: \'$1\' is an operator grant label (released, auto-merge, hold-for-uat). Only the operator adds or removes it. Ask the operator instead of changing it." >&2',
+  '  echo "Overdeck refused gh: \'$1\' is an operator grant label (released, auto-merge, hold-for-uat, vetoed). Only the operator adds or removes it. Ask the operator instead of changing it." >&2',
   '  exit 1',
   '}',
   '_overdeck_gh_grant_in() {',
@@ -297,7 +409,7 @@ const GRANT_LABEL_DENY_SH = [
   '  _og_ifs="$IFS"; IFS=\',\'',
   '  for _og_v in $_og_list; do',
   '    case "$_og_v" in',
-  '      released|auto-merge|hold-for-uat) IFS="$_og_ifs"; printf \'%s\\n\' "$_og_v"; return 0 ;;',
+  '      released|auto-merge|hold-for-uat|vetoed) IFS="$_og_ifs"; printf \'%s\\n\' "$_og_v"; return 0 ;;',
   '    esac',
   '  done',
   '  IFS="$_og_ifs"',
@@ -323,15 +435,8 @@ const GRANT_LABEL_DENY_SH = [
   '    done',
   '    ;;',
   '  api:*)',
-  '    _og_method=""; _og_fields=0; _og_hit=""; _og_next=0',
+  '    _og_hit=""',
   '    for _og_arg in "$@"; do',
-  '      if [ "$_og_next" = 1 ]; then _og_next=0; _og_method="$_og_arg"; continue; fi',
-  '      case "$_og_arg" in',
-  '        -X|--method) _og_next=1; continue ;;',
-  '        --method=*) _og_method="${_og_arg#--method=}" ;;',
-  '        -X?*) _og_method="${_og_arg#-X}" ;;',
-  '        -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _og_fields=1 ;;',
-  '      esac',
   '      _og_low="$(printf \'%s\' "$_og_arg" | tr \'[:upper:]\' \'[:lower:]\')"',
   '      case "$_og_low" in',
   '        *labels*=*|*issues/*/labels/*)',
@@ -339,15 +444,12 @@ const GRANT_LABEL_DENY_SH = [
   '            *released*) _og_hit=released ;;',
   '            *auto-merge*) _og_hit=auto-merge ;;',
   '            *hold-for-uat*) _og_hit=hold-for-uat ;;',
+  '            *vetoed*) _og_hit=vetoed ;;',
   '          esac',
   '          ;;',
   '      esac',
   '    done',
-  '    if [ -z "$_og_method" ]; then',
-  '      if [ "$_og_fields" = 1 ]; then _og_method=POST; else _og_method=GET; fi',
-  '    fi',
-  '    _og_method="$(printf \'%s\' "$_og_method" | tr \'[:lower:]\' \'[:upper:]\')"',
-  '    if [ -n "$_og_hit" ] && [ "$_og_method" != GET ]; then',
+  '    if [ -n "$_og_hit" ] && [ "$(_overdeck_gh_api_method "$@")" != GET ]; then',
   '      _overdeck_gh_refuse "$_og_hit"',
   '    fi',
   '    ;;',
@@ -366,8 +468,11 @@ function grantLabelDenyShimLines(): string[] {
  * @param guardRoot The agent's worktree. Only git commands targeting this
  *                  directory (or a descendant) are guarded.
  * @param mode      `read-only` refuses every non-read git subcommand in `guardRoot`.
+ * @param role      The agent's role. Every role except `ship` (the merge
+ *                  specialist) gets the destructive `gh` deny (PAN-5698); an
+ *                  omitted role gets it too.
  */
-export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default'): string[] {
+export function buildGitGuardLines(agentId: string, guardRoot: string, mode: GitGuardMode = 'default', role?: Role): string[] {
   const readOnly = mode === 'read-only';
   const guardDir = join(getOverdeckHome(), 'agents', agentId, 'git-guard');
   const guardPath = join(guardDir, 'git');
@@ -380,47 +485,28 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     // "real git" to the foreign shim and delegate every call back into it.
     ...dropInheritedGuardDirLines(),
     '_OVERDECK_REAL_GIT="$(command -v git)"',
+    // PAN-5281: `commit --trailer` needs git 2.32; probe once at launch so an
+    // older git commits without the trailer instead of failing every commit.
+    '_OVERDECK_GIT_TRAILERS=0',
+    'case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac',
     // Resolve the worktree once, at launch, so the shim compares canonical paths.
     `_OVERDECK_GUARD_ROOT="$(cd ${shellQuote(guardRoot)} 2>/dev/null && pwd -P)"`,
     `[ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT=${shellQuote(guardRoot)}`,
-    // Read-only mode guards the whole repository: resolve its common git dir once.
-    ...(readOnly
-      ? [`_OVERDECK_GUARD_COMMON="$(cd ${shellQuote(guardRoot)} 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)"`]
-      : []),
+    // Resolve the guarded repository's common git dir once: read-only mode
+    // guards the whole repository, and default mode guards its pushes. Empty,
+    // without failing a `set -e` launcher, when the root is not a repository.
+    `_OVERDECK_GUARD_COMMON="$(cd ${shellQuote(guardRoot)} 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""`,
     `mkdir -p ${shellQuote(guardDir)}`,
     `cat > ${shellQuote(guardPath)} <<EOF`,
     '#!/bin/sh',
     '_OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"',
     '_OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"',
-    ...(readOnly ? ['_OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"'] : []),
+    '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
+    '_OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"',
     'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
     '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
     'fi',
-    '_overdeck_git_find_command() {',
-    '  while [ "\\$#" -gt 0 ]; do',
-    '    case "\\$1" in',
-    '      -C|-c|--git-dir|--work-tree|--namespace|--config-env|--super-prefix|--attr-source)',
-    '        shift',
-    '        [ "\\$#" -gt 0 ] && shift',
-    '        ;;',
-    '      -C?*|-c?*|--git-dir=*|--work-tree=*|--namespace=*|--config-env=*|--super-prefix=*|--attr-source=*)',
-    '        shift',
-    '        ;;',
-    '      --)',
-    '        shift',
-    '        break',
-    '        ;;',
-    '      -*)',
-    '        shift',
-    '        ;;',
-    '      *)',
-    '        printf "%s\\n" "\\$1"',
-    '        return',
-    '        ;;',
-    '    esac',
-    '  done',
-    '  [ "\\$#" -gt 0 ] && printf "%s\\n" "\\$1"',
-    '}',
+    ...FIND_COMMAND_SHIM_LINES,
     // Which directory does this invocation actually operate on? `-C` values
     // accumulate relative to the previous one, exactly as real git resolves them.
     '_overdeck_git_target_dir() {',
@@ -468,20 +554,35 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     '    printf "%s\\n" "\\$_overdeck_dir"',
     '  fi',
     '}',
+    ...commonDirShimLines(),
     '_overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"',
+    // PAN-5281: rewrite "$@" once, before every exit site, so each `exec` of a
+    // commit carries the Overdeck-Agent trailer.
+    ...trailerShimLines('Overdeck-Agent', agentId),
     ...(readOnly ? readOnlyShimLines() : [
+      ...pushGuardShimLines(),
       'case "\\$_overdeck_git_command" in',
       '  rebase|stash|reset|commit|push|merge|cherry-pick) ;;',
       '  *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;',
       'esac',
       // Outside the agent's own worktree the guard has no business firing — that
       // is someone else's repository, most often a test fixture's temp repo.
+      // PAN-5698: except a push from another checkout of the guarded repository.
       '_overdeck_git_target="\\$(_overdeck_git_target_dir "\\$@")"',
       'case "\\$_overdeck_git_target" in',
       '  "\\$_OVERDECK_GUARD_ROOT"|"\\$_OVERDECK_GUARD_ROOT"/*) ;;',
-      '  *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;',
+      '  *)',
+      '    if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_GUARD_COMMON" ] && [ "\\$(_overdeck_common_dir "\\$@")" = "\\$_OVERDECK_GUARD_COMMON" ]; then',
+      '      _overdeck_push_check "\\$@"',
+      '    fi',
+      '    exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
+      '    ;;',
       'esac',
       ...branchCheckShimLines(),
+      'if [ "\\$_overdeck_git_command" = push ]; then',
+      '  _overdeck_push_check "\\$@"',
+      '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
+      'fi',
       'case "\\$_overdeck_git_command" in',
       '  rebase)',
       '    echo "Overdeck agents must not run git rebase directly. Use pan sync-main to sync main or pan done to submit." >&2',
@@ -525,7 +626,7 @@ export function buildGitGuardLines(agentId: string, guardRoot: string, mode: Git
     ]),
     'EOF',
     `chmod 0755 ${shellQuote(guardPath)}`,
-    ...buildGhShimLines(agentId, guardDir, true),
+    ...buildGhShimLines(agentId, guardDir, true, role !== 'ship'),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -544,19 +645,41 @@ function dropInheritedGuardDirLines(): string[] {
 }
 
 /**
- * PAN-4343: the `gh` shim alone, for conversation launchers. Conversations get
- * no git guard (they are operator sessions), but the Flywheel runs as one, so
- * it needs the grant-label deny. The directory is named `git-guard` so the
- * launcher prelude and `pan restart` strip it from inherited PATHs.
+ * PAN-4343 / PAN-5281: the conversation shims — the `gh` shim and a
+ * trailer-only `git` shim. Conversations get no git guard (they are operator
+ * sessions), so the git shim refuses nothing: it adds
+ * `Overdeck-Conversation: <id>` to `git commit` and execs the real git. The
+ * Flywheel runs as a conversation, so its `gh` shim needs the grant-label
+ * deny. The directory is named `git-guard` so the launcher prelude and
+ * `pan restart` strip it from inherited PATHs.
  */
-export function buildConversationGhShimLines(conversationId: string, denyGrantLabels: boolean): string[] {
+export function buildConversationShimLines(conversationId: string, denyGrantLabels: boolean): string[] {
   const guardDir = join(getOverdeckHome(), 'conversations', conversationId, 'git-guard');
+  const gitPath = join(guardDir, 'git');
   const pathForDoubleQuotes = guardDir.replace(/([\\"$`])/g, '\\$1');
   return [
-    // Drop inherited guard dirs first, so "real gh" is never a foreign shim.
+    // Drop inherited guard dirs first, so "real git"/"real gh" is never a foreign shim.
     ...dropInheritedGuardDirLines(),
     `mkdir -p ${shellQuote(guardDir)}`,
-    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels),
+    '_OVERDECK_REAL_GIT="$(command -v git 2>/dev/null || true)"',
+    'if [ -n "$_OVERDECK_REAL_GIT" ]; then',
+    '_OVERDECK_GIT_TRAILERS=0',
+    'case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac',
+    `cat > ${shellQuote(gitPath)} <<EOF`,
+    '#!/bin/sh',
+    '_OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"',
+    '_OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"',
+    'if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then',
+    '  exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
+    'fi',
+    ...FIND_COMMAND_SHIM_LINES,
+    '_overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"',
+    ...trailerShimLines('Overdeck-Conversation', conversationId),
+    'exec "\\$_OVERDECK_REAL_GIT" "\\$@"',
+    'EOF',
+    `chmod 0755 ${shellQuote(gitPath)}`,
+    'fi',
+    ...buildGhShimLines(conversationId, guardDir, denyGrantLabels, false),
     `export PATH="${pathForDoubleQuotes}:$PATH"`,
   ];
 }
@@ -583,7 +706,7 @@ function heredocShellQuote(value: string): string {
  * in an agent shell cannot redirect agent counts. Emitted after the inherited
  * guard dirs are dropped from PATH, so "real gh" is never another agent's shim.
  */
-function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean): string[] {
+function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: boolean, denyDestructive: boolean): string[] {
   const ghPath = join(guardDir, 'gh');
   const ledgerDir = heredocShellQuote(getGitHubQuotaDir());
   const agentArg = heredocShellQuote(agentId.replace(/["\\]/g, ''));
@@ -594,7 +717,9 @@ function buildGhShimLines(agentId: string, guardDir: string, denyGrantLabels: bo
     '#!/bin/sh',
     '_OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"',
     // Refuse before counting: a refused call never reached GitHub.
+    ...(denyGrantLabels || denyDestructive ? ghApiMethodShimLines() : []),
     ...(denyGrantLabels ? grantLabelDenyShimLines() : []),
+    ...(denyDestructive ? ghDestructiveDenyShimLines() : []),
     '_overdeck_gh_bucket=graphql',
     'if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi',
     // runGh sets OVERDECK_GH_METERED=1 on its own exec: that call is already

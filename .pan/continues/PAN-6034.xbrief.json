@@ -1,0 +1,498 @@
+{
+  "version": "1",
+  "issueId": "PAN-6034",
+  "created": "2026-12-05T20:06:45.752Z",
+  "updated": "2026-12-06T00:18:20.863Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T00:18Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T00:18:20.862Z"
+    }
+  ],
+  "items": {
+    "draft-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T20:06:45.752Z",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:32:40.219Z"
+    },
+    "draft-sweep": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T20:32:58.878Z",
+      "doneAt": "2026-12-05T20:35:44.292Z"
+    },
+    "draft-sweep.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:35:44.292Z"
+    },
+    "draft-sweep.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:35:44.292Z"
+    },
+    "draft-sweep.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:35:44.292Z"
+    },
+    "draft-sweep.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:35:44.292Z"
+    },
+    "create-attachments": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T20:36:00.807Z",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "create-attachments.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "create-attachments.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "create-attachments.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "create-attachments.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "create-attachments.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T20:55:33.249Z"
+    },
+    "schedule-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T20:56:10.366Z",
+      "doneAt": "2026-12-05T21:01:54.304Z"
+    },
+    "schedule-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:01:54.304Z"
+    },
+    "schedule-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:01:54.304Z"
+    },
+    "schedule-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:01:54.304Z"
+    },
+    "limit-fallback": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:02:05.820Z",
+      "doneAt": "2026-12-05T21:09:32.035Z"
+    },
+    "limit-fallback.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:09:32.035Z"
+    },
+    "limit-fallback.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:09:32.035Z"
+    },
+    "limit-fallback.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:09:32.035Z"
+    },
+    "limit-fallback.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:09:32.035Z"
+    },
+    "upload-endpoint": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:09:42.227Z",
+      "doneAt": "2026-12-05T21:10:59.906Z"
+    },
+    "upload-endpoint.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:10:59.906Z"
+    },
+    "upload-endpoint.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:10:59.906Z"
+    },
+    "upload-endpoint.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:10:59.906Z"
+    },
+    "attachments-hook": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:11:08.451Z",
+      "doneAt": "2026-12-05T21:15:51.198Z"
+    },
+    "attachments-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:15:51.198Z"
+    },
+    "attachments-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:15:51.198Z"
+    },
+    "attachments-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:15:51.198Z"
+    },
+    "pending-command": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:16:02.138Z",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "pending-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "pending-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "pending-command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "pending-command.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "pending-command.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:20:15.066Z"
+    },
+    "command-filter": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:20:24.319Z",
+      "doneAt": "2026-12-05T21:24:48.082Z"
+    },
+    "command-filter.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:24:48.082Z"
+    },
+    "command-filter.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:24:48.082Z"
+    },
+    "command-filter.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:24:48.082Z"
+    },
+    "send-mode-prop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:24:58.147Z",
+      "doneAt": "2026-12-05T21:28:36.541Z"
+    },
+    "send-mode-prop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:28:36.541Z"
+    },
+    "send-mode-prop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:28:36.541Z"
+    },
+    "send-mode-prop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:28:36.541Z"
+    },
+    "skill-scope-chrome": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:28:43.965Z",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-scope-chrome.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:45:08.287Z"
+    },
+    "skill-recents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:45:26.472Z",
+      "doneAt": "2026-12-05T21:57:20.294Z"
+    },
+    "skill-recents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:57:20.294Z"
+    },
+    "skill-recents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:57:20.294Z"
+    },
+    "skill-recents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:57:20.294Z"
+    },
+    "skill-recents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:57:20.294Z"
+    },
+    "home-skills-lib": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T21:57:34.852Z",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-skills-lib.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:03:18.451Z"
+    },
+    "home-send-plan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:03:32.691Z",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-send-plan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-send-plan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-send-plan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-send-plan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-send-plan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:18:23.643Z"
+    },
+    "home-attach": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:18:34.484Z",
+      "doneAt": "2026-12-05T22:26:38.377Z"
+    },
+    "home-attach.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:26:38.377Z"
+    },
+    "home-attach.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:26:38.377Z"
+    },
+    "home-attach.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:26:38.377Z"
+    },
+    "home-attach.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:26:38.377Z"
+    },
+    "home-commands": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:26:56.020Z",
+      "doneAt": "2026-12-05T22:32:45.683Z"
+    },
+    "home-commands.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:32:45.683Z"
+    },
+    "home-commands.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:32:45.683Z"
+    },
+    "home-commands.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:32:45.683Z"
+    },
+    "home-commands.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:32:45.683Z"
+    },
+    "home-skill-menus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:32:55.623Z",
+      "doneAt": "2026-12-05T22:41:59.983Z"
+    },
+    "home-skill-menus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:59.983Z"
+    },
+    "home-skill-menus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:59.983Z"
+    },
+    "home-skill-menus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:59.983Z"
+    },
+    "home-skill-menus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:59.983Z"
+    },
+    "home-picked-skills": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:42:13.408Z",
+      "doneAt": "2026-12-05T22:45:25.479Z"
+    },
+    "home-picked-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:25.479Z"
+    },
+    "home-picked-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:25.479Z"
+    },
+    "home-picked-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:25.479Z"
+    },
+    "home-picked-skills.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:25.479Z"
+    },
+    "home-skill-warning": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:45:40.866Z",
+      "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-skill-warning.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-skill-warning.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-skill-warning.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-skill-warning.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:09.620Z"
+    },
+    "home-send-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T22:59:20.327Z",
+      "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "home-send-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "home-send-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "home-send-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "home-send-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:03:58.920Z"
+    },
+    "narrow-widths": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
+    },
+    "narrow-widths.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
+    },
+    "narrow-widths.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:19:09.176Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6034",
+      "claimedAt": "2026-12-05T23:20:02.598Z",
+      "doneAt": "2026-12-05T23:21:26.962Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:21:26.962Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:21:26.962Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:21:26.962Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T00:18:20Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6034\n\nPull request: https://github.com/eltmon/overdeck/pull/6161 (head `429b6df7`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145881999306/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47586297499/job/145881999306  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(29) }, …(1) } to deeply equal { events: { …(29) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -141,12 +141,10 @@\u001b[39m\n\u001b[2m        \"/api/browser/tabs/:tabId/navigate\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/permission\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/reload\",\u001b[22m\n\u001b[2m        \"/api/browser/tabs/:tabId/reopen\",\u001b[22m\n\u001b[2m        \"/api/connectors/self\",\u001b[22m\n\u001b[32m-       \"/api/conversation-drafts/:draftId/delete-image\",\u001b[39m\n\u001b[32m-       \"/api/conversation-drafts/:draftId/upload-image\",\u001b[39m\n\u001b[2m        \"/api/conversations\",\u001b[22m\n\u001b[2m        \"/api/conversations/:id\",\u001b[22m\n\u001b[2m        \"/api/conversations/:id/codex-approval\",\u001b[22m\n\u001b[2m        \"/api/conversations/:id/pane-choice\",\u001b[22m\n\u001b[2m        \"/api/conversations/:id/permission\",\u001b[22m\n\u001b[33m@@ -353,11 +351,10 @@\u001b[39m\n\u001b[2m        \"commands\",\u001b[22m\n\u001b[2m        \"computer-use\",\u001b[22m\n\u001b[2m        \"confirmations\",\u001b[22m\n\u001b[2m        \"connectors\",\u001b[22m\n\u001b[2m        \"context\",\u001b[22m\n\u001b[32m-       \"conversation-drafts\",\u001b[39m\n\u001b[2m        \"conversations\",\u001b[22m\n\u001b[2m        \"costs\",\u001b[22m\n\u001b[2m        \"dashboard\",\u001b[22m\n\u001b[2m        \"deacon\",\u001b[22m\n\u001b[2m        \"deft\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/telemetry-docs.test.ts:\u001b[2m74:36\u001b[22m\u001b[39m\n    \u001b[90m 72|\u001b[39m\n    \u001b[90m 73|\u001b[39m   it('keeps every event, property, and allowed value domain in exact c…\n    \u001b[90m 74|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mcatalogD\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m823 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (825)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

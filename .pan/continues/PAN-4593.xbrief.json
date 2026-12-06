@@ -1,0 +1,220 @@
+{
+  "version": "1",
+  "issueId": "PAN-4593",
+  "created": "2026-12-06T10:36:38.670Z",
+  "updated": "2026-12-06T12:29:39.534Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T12:20Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T12:20:45.552Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T12:27Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-06T12:27:22.598Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T12:28:20.932Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T12:29Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-06T12:29:39.534Z"
+    }
+  ],
+  "items": {
+    "platform-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T10:36:38.670Z",
+      "doneAt": "2026-12-06T11:03:26.960Z"
+    },
+    "platform-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:03:26.960Z"
+    },
+    "platform-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:03:26.960Z"
+    },
+    "platform-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:03:26.960Z"
+    },
+    "platform-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:03:26.960Z"
+    },
+    "platform-token-isolation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:03:51.542Z",
+      "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-token-isolation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-token-isolation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-token-isolation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-token-isolation.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:07:34.058Z",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-gate.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:19:44.756Z"
+    },
+    "platform-doctor": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:19:54.277Z",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "platform-doctor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:24:21.534Z"
+    },
+    "semgrep-token-redaction": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:24:27.356Z",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "platform-settings-consent": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:28:45.787Z",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-settings-consent.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-settings-consent.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-settings-consent.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-settings-consent.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-settings-consent.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:41:38.052Z"
+    },
+    "platform-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:42:48.463Z",
+      "doneAt": "2026-12-06T11:50:19.165Z"
+    },
+    "platform-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:50:19.165Z"
+    },
+    "platform-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:50:19.165Z"
+    },
+    "platform-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:50:19.165Z"
+    },
+    "platform-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:50:19.165Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T12:20:45Z",
+      "markdownBody": "# CI Failure Feedback for PAN-4593\n\nPull request: https://github.com/eltmon/overdeck/pull/6192 (head `4c25a378`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146077326153/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47648005314/job/146077326153  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/Settings/hooks/useSemgrepSettings.ts: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\n  src/dashboard/frontend/src/components/Settings/sections/SecuritySection.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { added: [ …(2) ], raised: [], …(1) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Settings/hooks/useSemgrepSettings.ts\",\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Settings/sections/SecuritySection.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m802 passed\u001b[39m\u001b[22m\u001b[90m (803)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T12:27:22Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-4593\n\n# Review — PAN-4593\n## Verdict: CHANGES REQUESTED — every Platform scan reports to a new random Semgrep project `local_scan/scan-*` on branch `HEAD` as a full scan (spec defect); also required CI `test` is red at 4c25a378 (React Compiler skips, likely fixed by 9214207d9af)\n\n## Context\n- Run ID: agent-pan-4593-review-4c25a378\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593/.pan/review/agent-pan-4593-review-4c25a378/context.json\n- Branch / workspace: feature/pan-4593 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593\n- PR: https://github.com/eltmon/overdeck/pull/6192\n- HEAD reviewed: 4c25a3783505ded48f2d45db1f0078f831efe96c\n- Base / prior cycle SHA: merge-base 2269db58e52af0adb9b32cdd424875cec139d3b5; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] New `try/finally` blocks make React Compiler skip both Semgrep settings files; required CI `test` fails — `src/dashboard/frontend/src/components/Settings/hooks/useSemgrepSettings.ts:138`, `src/dashboard/frontend/src/components/Settings/sections/SecuritySection.tsx:189`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger and changed-code connection: `saveTierConsent` (useSemgrepSettings.ts, `try { … } catch { … } finally { setConsentSaving(false) }`) and `confirmPlatform` (SecuritySection.tsx, `try { … } catch { … } finally { setConfirmingConsent(false) }`) are new in this PR. React Compiler cannot lower a `TryStatement` with a `finally` clause, so it skips both files.\n- Expected / observed / impact: `src/dashboard/frontend/src/__tests__/reactCompilerCoverage.test.ts` must match `scripts/react-compiler-skip-baseline.txt`. CI run 47648005314, job `test-e2e` (146077326153): `1 failed | 7795 passed`; mismatch lists both files as `1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)`. The aggregate required `test` job (146079783353) then fails (`test-e2e: failure`). The PR cannot merge while this is red.\n- Evidence: `gh pr checks 6192` → `test | fail`, `test-e2e | fail`; log excerpt quoted above. The four `test-shard` jobs pass.\n- Fix: remove the `finally` clauses. Reset `consentSaving` / `confirmingConsent` at the end of both the `try` and the `catch` paths (or restructure with `.finally()` on a promise outside the component body, per docs/DASHBOARD-ARCHITECTURE.md \"React Compiler\"). Do not add the files to the skip baseline.\n- Note: while this review ran, the work agent pushed `9214207d9af fix(dashboard): preserve React Compiler coverage (PAN-4593)`, which replaces both `try/catch/finally` blocks with promise `.then/.catch/.finally` chains (10 and 11 lines in the two files only). That looks like the right fix, but it is outside the reviewed HEAD and its CI result was not checked here; verify it in the next cycle.\n\n### [requirements] Platform gate reports every run to a new random Semgrep project named after the disposable clone, on branch `HEAD`, flagged as a full scan — `src/lib/cloister/sast-run.ts:229`, `src/lib/cloister/sast-run.ts:177`\n- Severity: !\n- Classification / requirement scope: specification defect (the code follows WI-3 step 5 / Decision 6 exactly); in_pr_scope. The PRD itself lists it under \"Unresolved after two critic rounds: Disposable clone becomes the Semgrep project name\", and `.pan/drafts/PAN-4593-critique-2.md` classified it `blocks-the-design`.\n- Trigger and changed-code connection: `createSemgrepPlatformClone` makes the scan cwd `mkdtemp(<OVERDECK_HOME>/tmp/semgrep-platform/scan-XXXXXX)` and `checkout --detach <head>`. `sastScannerEnv('platform', …)` adds only `SEMGREP_APP_TOKEN` and `SEMGREP_APP_URL`; it sets no `SEMGREP_REPO_NAME`, `SEMGREP_BRANCH`, `SEMGREP_REPO_URL` or baseline, and it passes inherited `SEMGREP_*` metadata and CI-detector variables (`GITHUB_ACTIONS`, `JENKINS_URL`, …) through from the dashboard env.\n- Expected / observed / impact: PRD Decision 2 says \"The Platform tier's purpose is AppSec policy and result integration.\" In pinned Semgrep 1.180.0 (`semgrep/meta.py`), `GitMeta.repo_name` falls back to `f\"local_scan/{basename(git rev-parse --show-toplevel)}\"` (lines ~111-127), `branch` falls back to `git rev-parse --abbrev-ref HEAD`, and `is_full_scan = merge_base_ref is None`. `to_project_metadata` sends `repository=self.repo_name` (line ~259). So every verification run creates or reports to a new project `local_scan/scan-<random>` in the operator's Semgrep organization, with branch `HEAD` and `is_full_scan=true`. Findings never build history or triage state, project-scoped policy never applies, and the paid account fills with throwaway projects that must be deleted by hand. This defeats the tier's stated purpose on every run.\n- Evidence: static trace through the pinned source at `~/.cache/uv/archive-v0/JwqjLgKaqJh-d0Et-_U1A/lib/python3.13/site-packages/semgrep/meta.py` (lines 111-127, 203-212, 231-233, 239-281). Scratch probe: `git clone --no-local --no-checkout <linked worktree>` then `checkout --detach` gives `git rev-parse --abbrev-ref HEAD` = `HEAD` and toplevel basename = the clone directory name. Limit: no live Platform run (no token available to the review).\n- Fix (spec correction first, then code): amend FR-5/WI-3 so the Platform child env sets `SEMGREP_REPO_NAME` (the origin URL's `owner/repo`, falling back to the repo root's basename), `SEMGREP_BRANCH` (the live workspace branch), and optionally `SEMGREP_REPO_URL`; delete inherited `SEMGREP_*` metadata/behavior variables and CI-detector variables from that env. A stable name alone is not enough: with `is_full_scan=true` on an `--include` subset, Platform would treat findings outside the subset as gone on that branch. Decide the scan mode in the spec (for example `--baseline-commit <merge-base>` inside the disposable clone, which is now safe there, so the scan is reported as a diff scan), and add the repo name, branch, and scan type to the consent modal and egress table. Add exact-env assertions to `tests/unit/lib/cloister/sast-run.test.ts`.\n\n## Non-blocking Findings\n\n1. **~ [requirements, spec defect] App-URL precedence is the reverse of the pinned CLI** — `src/lib/semgrep/platform.ts:66`. Pinned `semgrep/env.py:78` uses `EnvFactory([\"SEMGREP_URL\", \"SEMGREP_APP_URL\"], …)`, so the CLI prefers `SEMGREP_URL`. FR-9 says `SEMGREP_APP_URL` first \"matching the CLI\". The gate sets `SEMGREP_APP_URL=<resolved>` but leaves an inherited `SEMGREP_URL` in the child env, so when both are set and differ, doctor probes one host and the scanner authenticates against the other. Fix: `SEMGREP_URL` → `SEMGREP_APP_URL` → default, everywhere (code, tests, docs).\n2. **~ [performance] Full-history clone per repo per Platform run, outside admission and timeout, no stale sweep** — `src/lib/cloister/sast-run.ts:235`. `--no-local` copies the whole object store (this repo: `du -sh .git/objects` = 1.1G) on every verification. The clone and copy run before `acquire(...)` and outside `timeout_seconds`; Node `finally` cleanup does not run if the dashboard restarts mid-scan, and nothing sweeps old `semgrep-platform/scan-*` dirs. Clone time not measured. Consider `git clone --shared --no-checkout` (critique-2 verified it isolates refs/index/worktree registry), and sweep stale scratch dirs before each Platform run. Opt-in tier, so not blocking.\n3. **~ [requirements] Nested YAML / escaped-JSON shapes never reach the blocking path** — `src/lib/secret-redaction.ts:9`. The only production callers of `findSecretMatches` (`src/lib/vault/secrets.ts:109`, `:166`) pass one line at a time, so the multi-line `api_keys:\\n  semgrep: <hex>` shape cannot match there, and a JSONL-escaped `\\\"semgrep_token\\\":\\\"<hex>\\\"` fails the `[\"']?\\s*[:=]` step. AC-6 holds at function level and for display redaction (`redactSensitiveText`); the blocking claim is weaker than the docs imply.\n4. **? [security/requirements] Token could reach non-pane dashboard children** — `src/lib/agents/provider-env.ts:112`. When the operator uses the documented environment fallback (dashboard env), `buildSpawnEnvForModel` (smart-compaction summarizer children) strips only its own `PROVIDER_ENV_KEYS`, which lacks `SEMGREP_APP_TOKEN`; a custom `api_keys.semgrep: $MY_SEMGREP_TOKEN` variable is stripped nowhere. These are one-shot summarizer processes, not agent panes, and the threat model trusts local agents, so this is a docs-accuracy note (\"never enters an agent session\") rather than a vulnerability. Adding the key to `provider-env.ts` `PROVIDER_ENV_KEYS` would close the launcher `unset` list and this path together.\n5. **~ [requirements] Docs promise more than the UI does for environment tokens** — `configuration/semgrep.mdx` (\"You can replace either source\"; settings table \"replaces either source\") vs `SecuritySection.tsx`, which shows only an \"Environment\" label with no replace control when `tokenSource === 'environment'`. Align the docs or add the control.\n6. **~ [requirements] Doctor and gate read different environments** — doctor resolves the fallback from the operator's shell; the gate and Settings read the dashboard process env. A token exported only in the shell makes doctor say OK while the gate skips \"not configured\". The docs say \"the environment that starts Overdeck\"; say explicitly that the dashboard env (e.g. `~/.overdeck.env`) is authoritative and that doctor reads its own env.\n7. **≉ [correctness] Local env is no longer byte-identical** — `sastScannerEnv` now goes through `buildChildEnv`, which additionally strips `TMUX`/`STY` and provider keys from the Local scanner env. Harmless to Semgrep; FR-4's \"exactly\" is slightly overstated.\n8. **? [security] `fs.cp` rewrites relative symlink targets as absolute** — `createSemgrepPlatformClone` copies changed targets with `cp(..., { recursive: true })` (default `verbatimSymlinks: false`). A changed symlink becomes an absolute link into the live workspace or beyond. Semgrep does not follow symlinked files by default, so impact is unconfirmed; `verbatimSymlinks: true` or skipping symlinks would remove the question.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/secret-redaction.ts | Reviewed — capture-aware ranges correct for captureIndex 0 (unchanged behavior) and 1; Advisory 3 |\n| tests/unit/lib/secret-redaction.test.ts | Reviewed |\n| src/lib/child-env.ts | Reviewed — key added to strip/blank set; `launch-env.ts:isReservedKey` derives from it |\n| tests/lib/child-env.test.ts, tests/unit/lib/projects/launch-env.test.ts | Reviewed |\n| src/lib/config-yaml/semgrep.ts | Reviewed — tier enum, default `local`, readEnum validation |\n| src/lib/config-yaml/__tests__/semgrep-config.test.ts | Reviewed |\n| src/lib/semgrep/platform.ts | Reviewed — precedence config > env; unresolved ref does not fall through; Advisory 1 |\n| src/lib/semgrep/__tests__/platform.test.ts | Reviewed |\n| src/lib/semgrep/settings.ts | Reviewed — write-only token, 64-hex validation before write, delete only file key, chmod 0600 then atomic write; generic `settings-api.ts` `setBlockMergePreserving` keeps `api_keys.semgrep` on unrelated saves |\n| src/lib/semgrep/__tests__/settings.test.ts | Reviewed |\n| src/dashboard/server/routes/semgrep.ts | Reviewed — header comment only |\n| src/lib/cloister/sast-gate.ts | Reviewed — escaped anchored include argv; JSON `errors` parse; tier in record/summary |\n| src/lib/cloister/sast-run.ts | Reviewed — Blocker 2, Advisories 2, 7, 8; no-token skip before binary/clone/admission; exit 13 mapped; redaction of tails; cleanup in `finally` |\n| tests/unit/lib/cloister/sast-run.test.ts, tests/unit/lib/cloister/sast-gate.test.ts | Reviewed — git mocked in clone test (real clone probed separately) |\n| src/cli/commands/doctor-semgrep.ts | Reviewed — 4 Platform states, 5 s AbortController, token only in header |\n| src/cli/commands/__tests__/doctor-semgrep.test.ts | Reviewed |\n| src/dashboard/frontend/.../hooks/useSemgrepSettings.ts | Reviewed — Blocker 1; consent request awaited, non-coalescing, token never cached |\n| src/dashboard/frontend/.../sections/SecuritySection.tsx | Reviewed — Blocker 1; Advisory 5; cancel/confirm/missing-token/inline error flows |\n| src/dashboard/frontend/.../__tests__/SecuritySection.test.tsx | Reviewed |\n| sync-sources/hooks/record-cost-event.js | Reviewed — regenerated bundle mirrors the tier and stripped-key changes |\n| configuration/semgrep.mdx, docs/PIPELINE-GATES.md, changelog.d/pan-4593.md | Reviewed — Advisories 1, 5, 6; egress table lacks repo name/branch/scan-type (Blocker 2) |\n| .pan/drafts/PAN-4593.md, PAN-4593-critique.md, PAN-4593-critique-2.md, .pan/continues/*.xbrief.json, .pan/specs/*.xbrief.json | Not applicable as code — plan artifacts; read for requirements and the unresolved critique items |\n\n### Dimensions\n- **Correctness:** Blocker 1 (CI red). Exit-code mapping, JSON-error handling, cleanup ordering, polyrepo records, and admission release traced; OK. Config-loader swap (`loadConfigNoMigration` → single global-file read) cannot change Local results: both read the same global file, project `.pan.yaml` never sets `security`, and a load error turns the gate off in both.\n- **Security:** No token in argv, GET view, cache, logs or error notes (redaction applied to every note path). Pane launches overlay `BLANKED_PROVIDER_ENV` on the Herdr/tmux server env (`spawn.ts:458`, `recovery.ts`); codex app-server and Prime hosts run inside those panes. Advisories 4 and 8.\n- **Performance:** Advisory 2 (full clone per run). No `execSync`; doctor/settings/gate are async.\n- **Requirements/UX:** Blocker 2 (spec defect), Advisories 1, 3, 5, 6. UI has loading/error states; consent modal stays open on server error; downgrade saves directly.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 config | Met | platform.test.ts, semgrep-config.test.ts pass; generic merge copies api_keys key by key (`merge.ts:642+`), so `semgrep` never enters `apiKeys` |\n| AC-2 token isolation | Met for agent/conversation panes; see Advisory 4 | child-env/launch-env tests pass; pane launch env traced |\n| AC-3 Platform gate | Partially met | argv/escaping verified live on Semgrep 1.180.0 (`scan --include=/index.js` → only root file; `/app/\\[id\\]/page.js` → that file; unescaped `[id]` → nothing; `/-dash.js` → that file; `ci` forwards `include` to the same run, `commands/ci.py:310,918`); clone/cleanup/exit 13/JSON errors/redaction tested. Unmet in substance: Platform result integration is broken by Blocker 2 |\n| AC-4 doctor | Met (code/tests); URL precedence is Advisory 1 | doctor-semgrep.test.ts passes, fake timers |\n| AC-5 settings/consent | Server and component behavior met; browser light/dark screenshots unverified by this review | settings.test.ts, SecuritySection.test.tsx (17) pass; CI React Compiler failure is Blocker 1 |\n| AC-6 redaction | Met at function level | secret-redaction.test.ts passes; Advisory 3 |\n| AC-7 docs | Partially met | Docs cover tiers, egress, exclusions; missing repo name/branch/scan type (Blocker 2) and env-source accuracy (Advisories 5, 6) |\n\n## Verification\n- `npx vitest run` on the 9 backend test files named in the PRD: 9 files, 183 tests passed.\n- `npx vitest run src/components/Settings/sections/__tests__/SecuritySection.test.tsx` (frontend project): 17 passed.\n- `npm run lint:effect-diagnostics`: passed (227 known findings; none new).\n- `gh pr checks 6192` at HEAD 4c25a378: `test-shard` 1-4 pass, build/lint groups pass, `overdeck/test` pass; **`test-e2e` fail and `test` fail** (React Compiler coverage, Blocker 1); `bare-host-linux` and CodeRabbit pending (unverified).\n- Isolated probes in the session scratchpad: real `git clone --no-local` from a linked worktree (works; branch `HEAD`, toplevel = clone dir); Semgrep 1.180.0 `scan --include` anchoring/escaping (behaves as designed).\n- Not run: full test suite (CI owns it); browser UAT (AC-5 screenshots) — unverified.\n\n## Scope Note\nThe workspace HEAD moved during this review from 4c25a378 to 1913bee18e3 (`9214207d9af` React Compiler fix, `cce9e5b8c3e` CI-feedback record, then a merge of origin/main). This verdict covers 4c25a378. `git diff 4c25a378350..1913bee18e3 -- src/lib/cloister src/lib/semgrep` is empty, so Blocker 2 is unchanged at the new HEAD.\n\nBlocker 2 is a specification defect that the plan's second critique flagged as `blocks-the-design` and the PRD left \"Unresolved after two critic rounds\". The work agent implemented the spec faithfully. The fix needs a spec decision on project naming, branch, and full-vs-diff scan reporting (see the Fix line), so the operator or planner should amend FR-5/WI-3/FR-13 before the next cycle.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593/.pan/review/agent-pan-4593-review-4c25a378/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-4593 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T12:29:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-4593\n\n# Review — PAN-4593\n## Verdict: CHANGES REQUESTED — every Platform scan still reports to a new random Semgrep project `local_scan/scan-*` on branch `HEAD` as a full scan (spec defect, unchanged since cycle 1)\n\n## Context\n- Run ID: agent-pan-4593-review-1913bee1\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593/.pan/review/agent-pan-4593-review-1913bee1/context.json\n- Branch / workspace: feature/pan-4593 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593\n- PR: https://github.com/eltmon/overdeck/pull/6192\n- HEAD reviewed: 1913bee18e3a66a441e8df3e91cfdbac8c5a6b12\n- Base / prior cycle SHA: merge-base 6c0ad5828e3; prior cycle 4c25a3783505 (run agent-pan-4593-review-4c25a378, CHANGES REQUESTED)\n\n## Prior-cycle verification\n- **Cycle 1 Blocker 1 (React Compiler skips; required CI `test` red) — FIXED.** `9214207d9af` replaces the `try/catch/finally` in `saveTierConsent` (`useSemgrepSettings.ts`) and `confirmPlatform` (`SecuritySection.tsx`) with promise `.then/.catch/.finally` chains. Behavior is preserved: the consent error is still set and rethrown, the modal stays open on failure, and the saving flags reset in `.finally`. Local run of `reactCompilerCoverage.test.ts` + `SecuritySection.test.tsx`: 2 files, 20 tests passed.\n- **Cycle 1 Blocker 2 (Semgrep project name/branch/full-scan) — NOT FIXED.** `git diff 4c25a378350 HEAD -- src tests configuration docs changelog.d sync-sources` touches only the two frontend files above. `src/lib/cloister/sast-run.ts`, the PRD (`.pan/drafts/PAN-4593.md`) and the docs are unchanged, and issue #4593 has no new operator decision on this point.\n- Code changes since cycle 1: only `9214207d9af` (two frontend files). `cce9e5b8c3e` and `6c0ad5828e3` are workspace/backlog records; `1913bee18e3` merges origin/main with no conflict in PR files.\n\n## Blocking Findings\n\n### [requirements] Platform gate reports every run to a new random Semgrep project named after the disposable clone, on branch `HEAD`, flagged as a full scan — `src/lib/cloister/sast-run.ts:177`, `src/lib/cloister/sast-run.ts:225`\n- Severity: !\n- Classification / requirement scope: specification defect (code follows PRD WI-3 step 5 / Decision 6 exactly); in_pr_scope. The PRD lists it under \"Unresolved after two critic rounds: Disposable clone becomes the Semgrep project name\"; `.pan/drafts/PAN-4593-critique-2.md` classified it `blocks-the-design`.\n- Trigger and changed-code connection: `createSemgrepPlatformClone` makes the scan cwd `mkdtemp(<OVERDECK_HOME>/tmp/semgrep-platform/scan-XXXXXX)` and runs `checkout --detach <head>`. `sastScannerEnv('platform', …)` adds only `SEMGREP_APP_TOKEN` and `SEMGREP_APP_URL`. It sets no `SEMGREP_REPO_NAME`, `SEMGREP_BRANCH`, `SEMGREP_REPO_URL` or baseline, and it passes inherited `SEMGREP_*` metadata variables and CI-detector variables (`GITHUB_ACTIONS`, `JENKINS_URL`, …) through from the dashboard env.\n- Expected / observed / impact: PRD Decision 2 says \"The Platform tier's purpose is AppSec policy and result integration.\" In pinned Semgrep 1.180.0 `semgrep/meta.py`, `GitMeta.repo_name` falls back to `f\"local_scan/{basename(git rev-parse --show-toplevel)}\"` (lines ~111-127). `branch` falls back to `git rev-parse --abbrev-ref HEAD` (~203-212). `is_full_scan` is `merge_base_ref is None` (~231). `to_project_metadata` sends `repository=self.repo_name`, `branch`, and `is_full_scan` (~239-281). So every verification run reports to a new project `local_scan/scan-<random>` in the operator's Semgrep organization, with branch `HEAD` and `is_full_scan=true`. Findings never build history or triage state, project-scoped policy never applies, and the account fills with throwaway projects that must be deleted by hand.\n- Evidence: static trace through the pinned source at `~/.cache/uv/archive-v0/JwqjLgKaqJh-d0Et-_U1A/lib/python3.13/site-packages/semgrep/meta.py`. Cycle 1 scratch probe: after `git clone --no-local --no-checkout <linked worktree>` and `checkout --detach`, `git rev-parse --abbrev-ref HEAD` returns `HEAD` and the toplevel basename is the clone directory name. Limit: no live Platform run (no token available to the review).\n- Fix (spec correction, then code): amend FR-5/WI-3/FR-13 so the Platform child env sets `SEMGREP_REPO_NAME` (the origin URL's `owner/repo`, falling back to the repo root's basename) and `SEMGREP_BRANCH` (the live workspace branch), and optionally `SEMGREP_REPO_URL`. Delete inherited `SEMGREP_*` metadata/behavior variables and CI-detector variables from that env. Also decide the scan mode. With a stable name, `is_full_scan=true` on an `--include` subset would let Platform treat findings outside the subset as gone on that branch, so the spec should choose a diff scan, for example `--baseline-commit <merge-base>` inside the disposable clone, where it is now safe. Add repo name, branch and scan type to the consent modal and egress table, and add exact-env assertions to `tests/unit/lib/cloister/sast-run.test.ts`.\n\n## Non-blocking Findings\nCarried over from cycle 1, still present at this HEAD (unchanged code):\n1. **~ App-URL precedence is the reverse of the pinned CLI** — `src/lib/semgrep/platform.ts:65`. Pinned `semgrep/env.py:78` prefers `SEMGREP_URL` over `SEMGREP_APP_URL`. The gate sets `SEMGREP_APP_URL` but leaves an inherited `SEMGREP_URL`, so doctor and the scanner can target different hosts when both are set.\n2. **~ Full-history clone per repo per Platform run** — `src/lib/cloister/sast-run.ts:235`. `--no-local` copies the whole object store (1.1G for this repo). The clone runs before admission and outside `timeout_seconds`, with no sweep of stale `semgrep-platform/scan-*` dirs left by a dashboard restart. Consider `--shared` plus a stale sweep. Clone time not measured.\n3. **~ Nested YAML / escaped-JSON token shapes never reach the line-wise blockers** (`src/lib/vault/secrets.ts:109`, `:166`). AC-6 holds at function level and for display redaction.\n4. **? Token can reach non-pane dashboard children** — `buildSpawnEnvForModel` (`src/lib/agents/provider-env.ts:112` key list lacks `SEMGREP_APP_TOKEN`) and custom `$VAR` names. This is a docs-accuracy note, not a vulnerability under the trusted-local-agent model.\n5. **~ Docs say an environment token can be replaced in Settings; the UI shows only an \"Environment\" label** for that source.\n6. **~ Doctor reads its own shell env while the gate and Settings read the dashboard env.** The docs should name the dashboard env (e.g. `~/.overdeck.env`) as authoritative.\n7. **≉ Local scanner env is no longer byte-identical** (`buildChildEnv` also strips `TMUX`/provider keys). Harmless.\n8. **? `fs.cp` turns relative symlink targets into absolute ones** in the clone (`verbatimSymlinks` defaults to false). Impact unconfirmed.\n\n## Coverage\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/dashboard/frontend/.../hooks/useSemgrepSettings.ts | Re-reviewed (changed this cycle): promise chain preserves error rethrow and flag reset |\n| src/dashboard/frontend/.../sections/SecuritySection.tsx | Re-reviewed (changed this cycle): validation early returns still precede the save; `void confirmPlatform()` callers unaffected |\n| src/lib/secret-redaction.ts, tests/unit/lib/secret-redaction.test.ts | Reviewed cycle 1; unchanged since; Advisory 3 |\n| src/lib/child-env.ts, tests/lib/child-env.test.ts, tests/unit/lib/projects/launch-env.test.ts | Reviewed cycle 1; unchanged |\n| src/lib/config-yaml/semgrep.ts, its test | Reviewed cycle 1; unchanged |\n| src/lib/semgrep/platform.ts, its test | Reviewed cycle 1; unchanged; Advisory 1 |\n| src/lib/semgrep/settings.ts, its test | Reviewed cycle 1; unchanged |\n| src/dashboard/server/routes/semgrep.ts | Reviewed cycle 1; comment only |\n| src/lib/cloister/sast-gate.ts, sast-run.ts, their tests | Reviewed cycle 1; unchanged; Blocker; Advisories 2, 7, 8 |\n| src/cli/commands/doctor-semgrep.ts, its test | Reviewed cycle 1; unchanged |\n| src/dashboard/frontend/.../__tests__/SecuritySection.test.tsx | Reviewed cycle 1; unchanged; passes at this HEAD |\n| sync-sources/hooks/record-cost-event.js | Reviewed cycle 1; unchanged |\n| configuration/semgrep.mdx, docs/PIPELINE-GATES.md, changelog.d/pan-4593.md | Reviewed cycle 1; unchanged; Advisories 1, 5, 6; egress table lacks repo name/branch/scan type |\n| .pan/** plan artifacts | Not applicable as code; read for requirements |\n\n### Dimensions\n- **Correctness:** Cycle-1 compiler blocker fixed; no new defects in the changed lines.\n- **Security:** No change since cycle 1; no token in argv, GET view, cache, logs or notes; pane launches blank the token.\n- **Performance:** Advisory 2 unchanged.\n- **Requirements/UX:** Blocker (spec defect) unchanged.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 config | Met | cycle-1 tests; code unchanged |\n| AC-2 token isolation | Met for agent/conversation panes; Advisory 4 | cycle-1 trace; unchanged |\n| AC-3 Platform gate | Partially met: argv/escaping verified live on Semgrep 1.180.0 in cycle 1; Platform result integration broken by the Blocker | unchanged code |\n| AC-4 doctor | Met (URL precedence is Advisory 1) | cycle-1 tests |\n| AC-5 settings/consent | Server/component behavior met; React Compiler coverage now passes; browser light/dark screenshots unverified | local tests this cycle (20 passed) |\n| AC-6 redaction | Met at function level; Advisory 3 | cycle-1 tests |\n| AC-7 docs | Partially met (missing repo name/branch/scan type; Advisories 5, 6) | unchanged |\n\n## Verification\n- `npx vitest run src/__tests__/reactCompilerCoverage.test.ts src/components/Settings/sections/__tests__/SecuritySection.test.tsx` (frontend project) at HEAD 1913bee1: 2 files, 20 tests passed.\n- `gh pr checks 6192` at HEAD 1913bee1: test shards, test-e2e, build and lint groups **pending** (unverified); `overdeck/test` (verification gate: typecheck+lint) pass; clean install/smoke, integrations, prompt-trailer, bare-host-changes pass.\n- Cycle-1 evidence reused for unchanged files: 183 backend tests passed; `npm run lint:effect-diagnostics` passed (no new findings); the TS changes since then are two frontend files that do not affect the Effect diagnostics surface.\n- Not run: full suite (CI owns it); browser UAT.\n\n## Scope Note\nThis is the second cycle carrying the same blocker. It is a specification defect that the plan's own critique marked `blocks-the-design` and the PRD left \"Unresolved after two critic rounds\". The work agent fixed only the CI blocker and cannot be expected to invent the naming and scan-mode policy without a spec decision. The operator or planner should amend FR-5/WI-3/FR-13 (repo name, branch, diff vs full scan, disclosure wording). Otherwise this review loop will repeat.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-4593/.pan/review/agent-pan-4593-review-1913bee1/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-4593 -m \"Fixed review issues\"`"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

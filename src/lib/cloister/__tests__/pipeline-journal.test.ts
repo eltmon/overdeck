@@ -17,9 +17,15 @@ vi.mock('../../pipeline-notifier.js', () => ({
 
 const {
   appendPipelineEntry,
+  isPipelineStepEntry,
   lastPipelineEntry,
+  lastPipelineStep,
+  openStackReclaim,
+  reclaimRestoresOnTurn,
+  reclaimedInEpisode,
   pipelineJournalPath,
   readPipelineJournal,
+  tryReadPipelineJournal,
 } = await import('../pipeline-journal.js');
 
 let workspace: string;
@@ -118,6 +124,20 @@ describe('readPipelineJournal', () => {
   });
 });
 
+describe('tryReadPipelineJournal (PAN-5648 journal-read-null.ac1)', () => {
+  it('returns null when the journal path is a directory, but readPipelineJournal falls back to []', () => {
+    mkdirSync(pipelineJournalPath(workspace), { recursive: true });
+
+    expect(tryReadPipelineJournal(workspace)).toBeNull();
+    expect(readPipelineJournal(workspace)).toEqual([]);
+  });
+
+  it('returns [] from both when the journal is simply missing', () => {
+    expect(tryReadPipelineJournal(workspace)).toEqual([]);
+    expect(readPipelineJournal(workspace)).toEqual([]);
+  });
+});
+
 describe('lastPipelineEntry', () => {
   it('returns the last entry overall with no prefix', () => {
     appendPipelineEntry(workspace, { type: 'review.dispatched', issueId: 'PAN-1' });
@@ -134,5 +154,170 @@ describe('lastPipelineEntry', () => {
 
   it('is null for a workspace with no journal', () => {
     expect(lastPipelineEntry(workspace)).toBeNull();
+  });
+
+  it('skips planning.finalized: review.dispatched then planning.finalized returns review.dispatched', () => {
+    appendPipelineEntry(workspace, { type: 'review.dispatched', issueId: 'PAN-1' });
+    appendPipelineEntry(workspace, { type: 'planning.finalized', issueId: 'PAN-1' });
+    expect(lastPipelineEntry(workspace)?.type).toBe('review.dispatched');
+    expect(lastPipelineStep(readPipelineJournal(workspace))?.type).toBe('review.dispatched');
+    expect(lastPipelineEntry(workspace, 'planning.')?.type).toBe('planning.finalized');
+  });
+});
+
+describe('isPipelineStepEntry (PAN-6144)', () => {
+  it('is false for stack.reclaimed and planning.finalized, true for review.dispatched', () => {
+    expect(isPipelineStepEntry({ type: 'stack.reclaimed' })).toBe(false);
+    expect(isPipelineStepEntry({ type: 'planning.finalized' })).toBe(false);
+    expect(isPipelineStepEntry({ type: 'review.dispatched' })).toBe(true);
+  });
+});
+
+describe('housekeeping entries (PAN-5623)', () => {
+  it('lastPipelineEntry without a prefix skips a trailing stack.reclaimed', () => {
+    appendPipelineEntry(workspace, { type: 'blocked.declared', issueId: 'PAN-1' });
+    appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'PAN-1' });
+    expect(lastPipelineEntry(workspace)?.type).toBe('blocked.declared');
+  });
+
+  it('lastPipelineEntry with the stack. prefix still finds the reclaim', () => {
+    appendPipelineEntry(workspace, { type: 'blocked.declared', issueId: 'PAN-1' });
+    appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'PAN-1' });
+    expect(lastPipelineEntry(workspace, 'stack.')?.type).toBe('stack.reclaimed');
+  });
+
+  it('lastPipelineEntry without a prefix is null when only stack.* entries exist', () => {
+    appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'PAN-1' });
+    appendPipelineEntry(workspace, { type: 'stack.restored', issueId: 'PAN-1' });
+    expect(lastPipelineEntry(workspace)).toBeNull();
+  });
+
+  it('lastPipelineStep returns the entry before a trailing stack.restored', () => {
+    const entries = [
+      { at: '2026-11-23T00:00:00.000Z', type: 'review.requested' as const, issueId: 'PAN-1' },
+      { at: '2026-11-23T00:00:01.000Z', type: 'stack.reclaimed' as const, issueId: 'PAN-1' },
+      { at: '2026-11-23T00:00:02.000Z', type: 'stack.restored' as const, issueId: 'PAN-1' },
+    ];
+    expect(lastPipelineStep(entries)?.type).toBe('review.requested');
+    expect(lastPipelineStep(entries.slice(1))).toBeNull();
+  });
+});
+
+describe('openStackReclaim and reclaimedInEpisode (PAN-5623)', () => {
+  const at = (n: number) => `2026-11-23T00:00:0${n}.000Z`;
+  const reclaim = (n: number, data: Record<string, unknown>) =>
+    ({ at: at(n), type: 'stack.reclaimed' as const, issueId: 'PAN-1', data });
+
+  it('returns the reclaim when a pipeline step follows it', () => {
+    const entries = [
+      reclaim(0, { containers: ['myn-feature-min-1144-api-1', 'myn-feature-min-1144-fe-1'], composeProject: 'myn-feature-min-1144' }),
+      { at: at(1), type: 'verification.started' as const, issueId: 'PAN-1' },
+    ];
+    expect(openStackReclaim(entries)).toEqual({
+      at: at(0),
+      containers: ['myn-feature-min-1144-api-1', 'myn-feature-min-1144-fe-1'],
+      composeProject: 'myn-feature-min-1144',
+      reasons: ['gate-starvation'],
+      latestAt: at(0),
+      latestContainers: ['myn-feature-min-1144-api-1', 'myn-feature-min-1144-fe-1'],
+      recordedServices: {},
+    });
+  });
+
+  it('is null when a restore follows the reclaim', () => {
+    const entries = [
+      reclaim(0, { containers: ['a-api-1'] }),
+      { at: at(1), type: 'stack.restored' as const, issueId: 'PAN-1' },
+    ];
+    expect(openStackReclaim(entries)).toBeNull();
+  });
+
+  it('returns the second reclaim when restored then reclaimed again', () => {
+    const entries = [
+      reclaim(0, { containers: ['a-api-1'] }),
+      { at: at(1), type: 'stack.restored' as const, issueId: 'PAN-1' },
+      reclaim(2, { containers: ['a-fe-1'] }),
+    ];
+    expect(openStackReclaim(entries)).toEqual({
+      at: at(2),
+      containers: ['a-fe-1'],
+      composeProject: null,
+      reasons: ['gate-starvation'],
+      latestAt: at(2),
+      latestContainers: ['a-fe-1'],
+      recordedServices: {},
+    });
+  });
+
+  it('is null for a reclaim with no usable container names', () => {
+    expect(openStackReclaim([reclaim(0, { containers: [] })])).toBeNull();
+    expect(openStackReclaim([reclaim(0, { containers: [1, '', null] })])).toBeNull();
+    expect(openStackReclaim([reclaim(0, {})])).toBeNull();
+  });
+
+  it('merges every reclaim after the newest restore, with reasons and the newest entry (PAN-5250)', () => {
+    const entries = [
+      reclaim(0, { containers: ['A'] }),
+      { at: at(1), type: 'stack.restored' as const, issueId: 'PAN-1' },
+      reclaim(2, { containers: ['B'], reason: 'idle' }),
+      reclaim(3, { containers: ['C'], composeProject: 'proj' }),
+    ];
+    const open = openStackReclaim(entries);
+    expect(open?.containers).toEqual(['B', 'C']);
+    expect(open?.reasons).toEqual(expect.arrayContaining(['idle', 'gate-starvation']));
+    expect(open?.reasons).toHaveLength(2);
+    expect(open?.latestContainers).toEqual(['C']);
+    expect(open?.latestAt).toBe(at(3));
+    expect(open?.at).toBe(at(3));
+    expect(open?.composeProject).toBe('proj');
+  });
+
+  it('is null when the newest stack entry is a restore after several reclaims (PAN-5250)', () => {
+    const entries = [
+      reclaim(0, { containers: ['A'], reason: 'idle' }),
+      reclaim(1, { containers: ['B'] }),
+      { at: at(2), type: 'stack.restored' as const, issueId: 'PAN-1' },
+    ];
+    expect(openStackReclaim(entries)).toBeNull();
+  });
+
+  it('skips a reclaim with no usable names and keeps the valid one (PAN-5250)', () => {
+    const open = openStackReclaim([reclaim(0, { containers: [] }), reclaim(1, { containers: ['a-fe-1'], reason: 'idle' })]);
+    expect(open?.containers).toEqual(['a-fe-1']);
+    expect(open?.reasons).toEqual(['idle']);
+  });
+
+  it('lists a container named by two open reclaims once (PAN-5250)', () => {
+    const open = openStackReclaim([
+      reclaim(0, { containers: ['a-fe-1', 'a-dev-1'], reason: 'idle' }),
+      reclaim(1, { containers: ['a-api-1', 'a-fe-1'] }),
+    ]);
+    expect(open?.containers).toEqual(['a-fe-1', 'a-dev-1', 'a-api-1']);
+    expect(open?.latestContainers).toEqual(['a-api-1', 'a-fe-1']);
+  });
+
+  it('reclaimRestoresOnTurn holds idle-only reclaims and restores memory reclaims (PAN-5250)', () => {
+    expect(reclaimRestoresOnTurn(openStackReclaim([reclaim(0, { containers: ['a-fe-1'], reason: 'idle' })]))).toBe(false);
+    expect(reclaimRestoresOnTurn(openStackReclaim([
+      reclaim(0, { containers: ['a-fe-1'], reason: 'idle' }),
+      reclaim(1, { containers: ['a-api-1'] }),
+    ]))).toBe(true);
+    expect(reclaimRestoresOnTurn(openStackReclaim([reclaim(0, { containers: ['a-api-1'], reason: 'gate-starvation' })]))).toBe(true);
+    expect(reclaimRestoresOnTurn(null)).toBe(false);
+  });
+
+  it('records the service each reclaim entry paired with a container name (PAN-5250)', () => {
+    const open = openStackReclaim([
+      reclaim(0, { containers: ['x-dev-1'], services: ['dev'], reason: 'idle' }),
+      reclaim(1, { containers: ['x-api-1'] }),
+    ]);
+    expect(open?.recordedServices).toEqual({ 'x-dev-1': 'dev' });
+  });
+
+  it('reclaimedInEpisode matches only the same episodeSince', () => {
+    const entries = [reclaim(0, { containers: ['a-api-1'], episodeSince: '2026-11-23T00:00:00.000Z' })];
+    expect(reclaimedInEpisode(entries, '2026-11-23T00:00:00.000Z')).toBe(true);
+    expect(reclaimedInEpisode(entries, '2026-11-23T01:00:00.000Z')).toBe(false);
+    expect(reclaimedInEpisode([], '2026-11-23T00:00:00.000Z')).toBe(false);
   });
 });

@@ -17,7 +17,8 @@ import { createFlyProviderFromConfig } from './remote/index.js';
 import { writeRemoteFile } from './remote/remote-agents.js';
 import { saveWorkspaceMetadata } from './remote/workspace-metadata.js';
 import type { RemoteWorkspaceMetadata } from './remote/interface.js';
-import type { FlyProvider } from './remote/fly-provider.js';
+import { DEFAULT_FLY_APP, type FlyProvider } from './remote/fly-provider.js';
+import { recordComputeOwner } from './costs/compute-events.js';
 import { shellQuote } from './remote/remote-tmux.js';
 import { extractTeamPrefix, findProjectByTeam, resolveProjectFromIssueSync, getIssuePrefix } from './projects.js';
 import { pushFeatureBranch } from './overdeck/feature-branch-push.js';
@@ -181,6 +182,15 @@ export async function createRemoteWorkspace(
 
   // Step 1: Create VM
   const vmInfo = await Effect.runPromise(fly.createVm(vmName));
+
+  // PAN-5841: the issue owns this VM's compute cost. A failed write never stops the workspace.
+  if (vmInfo.machineId) {
+    try {
+      await recordComputeOwner({ provider: 'fly-machine', appName: remoteConfig.fly?.app ?? DEFAULT_FLY_APP, machineId: vmInfo.machineId, issueId });
+    } catch (error) {
+      console.warn(`[compute-events] could not record the owner of ${vmName}: ${(error as Error).message}`);
+    }
+  }
 
   // Any failure once the VM exists deletes it before the error is thrown
   // (PAN-4777) — until metadata is saved, nothing else points at the VM.

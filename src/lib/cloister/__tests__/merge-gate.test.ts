@@ -151,7 +151,11 @@ describe('evaluateIssueMergeGate — mergeability not yet computed (PAN-4540)', 
         .mockResolvedValueOnce(readyFacts('PAN-4540', { mergeable: null, mergeableState: 'unknown' }))
         .mockResolvedValueOnce(readyFacts('PAN-4540'));
 
-      const verdict = evaluateIssueMergeGate('PAN-4540', { getFacts, ciTestsRequired: () => false });
+      // PAN-5238: isDeftPipeline is stubbed because the real resolver now runs
+      // an Effect fiber (resolveProjectFromIssue); under vi.useFakeTimers() its
+      // scheduling never settles within vi.advanceTimersByTimeAsync's bounded
+      // sweep, hanging a case that isn't exercising Deft pipeline behavior at all.
+      const verdict = evaluateIssueMergeGate('PAN-4540', { getFacts, ciTestsRequired: () => false, isDeftPipeline: async () => false });
       await vi.advanceTimersByTimeAsync(MERGEABILITY_REREAD_MS);
 
       expect(await verdict).toMatchObject({ ready: true });
@@ -167,7 +171,12 @@ describe('evaluateIssueMergeGate — mergeability not yet computed (PAN-4540)', 
     try {
       // The approving review is not read for an unmergeable PR, so the head is unproven.
       const unknown = readyFacts('PAN-4540', { mergeable: null, approvedAtHead: false });
-      const verdict = evaluateIssueMergeGate('PAN-4540', { getFacts: async () => unknown, ciTestsRequired: () => false });
+      // PAN-5238: see isDeftPipeline note above.
+      const verdict = evaluateIssueMergeGate('PAN-4540', {
+        getFacts: async () => unknown,
+        ciTestsRequired: () => false,
+        isDeftPipeline: async () => false,
+      });
       await vi.advanceTimersByTimeAsync(MERGEABILITY_REREAD_MS);
 
       const result = await verdict;
@@ -393,5 +402,18 @@ describe('evaluateIssueMergeGate — operator-started strike merge (PAN-4750)', 
     await evaluateIssueMergeGate('PAN-9', { getFacts, ciTestsRequired: () => false, readReviews: noReviews },
       { preferBranch: 'strike/pan-9', requireApprovalAtHead: false });
     expect(getFacts).toHaveBeenCalledWith('PAN-9', { preferBranch: 'strike/pan-9' });
+  });
+});
+
+describe('evaluateIssueMergeGate — ci: none member CI waiver (PAN-5637)', () => {
+  it('evaluateIssueMergeGate answers ready for ciNone facts with no checks', async () => {
+    const facts = readyFacts('MIN-9', { forge: 'gitlab', checks: 'none', ciNone: true });
+    const result = await evaluateIssueMergeGate('MIN-9', { getFacts: async () => facts, ciTestsRequired: () => false });
+    expect(result.ready).toBe(true);
+
+    const withoutCiNone = readyFacts('MIN-9', { forge: 'gitlab', checks: 'none' });
+    const refused = await evaluateIssueMergeGate('MIN-9', { getFacts: async () => withoutCiNone, ciTestsRequired: () => false });
+    expect(refused.ready).toBe(false);
+    expect(refused.reason).toContain('no CI checks reported');
   });
 });

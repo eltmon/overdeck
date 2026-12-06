@@ -149,6 +149,12 @@ and randomness go through a crypto port passed as an argument (`nodeCrypto` on t
   two operators authenticate the exchange by comparing the six-digit SAS. `noise-handshake@4.2.0`
   accepts the plain `XX` pattern, so the PRD's `XXpsk0` fallback was not needed.
 
+- **XX** for a connector access request (PAN-5686, see "Connector credentials"): a connector
+  with no pairing string asks a machine for access. Nothing is pinned and nothing is shared
+  beforehand. The connector prints a six-digit code, the machine's Needs-you card shows its own
+  code, and the operator approves only if the two codes match. The steps are the same as for an
+  approval: XX, then commit-then-reveal, then the SAS.
+
 The Noise prologue binds the mode and the pairing id (or approval request id): `overdeck-link/1\0<mode byte>\0<pairing id or request id hex, or empty>`.
 
 ## Wire format (D-4645-5)
@@ -159,15 +165,21 @@ runs the same file. The same bytes travel over raw TCP (`tcp://host:port`, route
 WebRTC data channel (`rtc://<environment id>`, `rtc+turn://<environment id>`; PAN-2356).
 
 1. The initiator sends the preamble `00 4F 56 44 4C <linkProtocol=01> <mode>`; mode
-   `01` is link (IK), `02` is pairing (XXpsk0), `03` is approval (XX, PAN-2356); pairing
-   appends the 16-byte pairing id and approval the 16-byte approval request id. Approval mode
-   then exchanges three more frames after message 3: A's nonce commitment, R's nonce and A's
-   nonce (see "Approval").
+   `01` is link (IK), `02` is pairing (XXpsk0), `03` is approval (XX, PAN-2356), `04` is
+   connector-request (XX, PAN-5686); pairing appends the 16-byte pairing id, and approval and
+   connector-request append the 16-byte request id. Approval and connector-request modes then
+   exchange three more frames after message 3: the initiator's nonce commitment, the
+   responder's nonce and the initiator's nonce (see "Approval").
 2. Handshake messages travel as `uint24le length` + message, at most 1024 bytes. A frame
    of length 0 followed by one code byte is a refusal: `01` unknown peer key, `02`
    unsupported link protocol (then a `uint8` responder protocol and a length-prefixed
-   UTF-8 server version), `03` unknown or expired pairing id (or, in approval mode, no live
-   approval request with that id), `04` busy (the responder has 32 handshakes pending).
+   UTF-8 server version), `03` unknown or expired pairing id (in approval mode, no live
+   approval request with that id; in connector-request mode, no room for a new request or an
+   expired request), `04` busy (the responder has 32 handshakes pending). A machine older than
+   PAN-5686 does not know mode `04` and closes without a refusal; the initiator reports that
+   close, while it waits for message 2, as `unsupported`. In link mode a responder that closes
+   before message 2 is reported as `identity-refused` with `detail.cause: 'responder-closed'`; a
+   machine holding another key and a closed or replaced connection both look like that (PAN-6156).
 3. After the last handshake message both ends build the `SecretStream` synchronously in
    the same tick; leftover bytes are handed to the stream.
 
@@ -215,12 +227,35 @@ link comes back and the machine view's stream is not live, the shell reconnects 
 (`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`, `identity-refused`,
 `unsupported`) and `busy` keep the connection. A web bundle built with
 `VITE_OVERDECK_DEBUG_ERRORS=1` appends the code to the on-screen text, for example
-"Could not open a secure channel to desk. (timeout)".
+"Could not open a secure channel to desk. (timeout)". The phone retries a `responder-closed`
+open once on a new peer connection on the same route. A responder-closed failure never shows
+"did not prove the identity"; a second one shows "Could not open a secure channel". The identity
+text is kept for a message 2 that does not decrypt (PAN-6156).
 
-Opening a machine reloads the page and a resume reconnects the directory socket, so a dial waits up
-to 10 s for an off or connecting socket before it reports "Not connected to overdeck.ai."
-(`DIRECTORY_WAIT_MS`). The shell's failure text over the machine view clears on the next dial that
-succeeds; before PAN-5018 one failed dial kept its text on screen while later dials worked.
+Opening a machine reloads the page and a resume reconnects the directory socket. `start()` reports
+state `connecting` at once, before it awaits the account token, so `off` means only "stopped" or
+"no account token". A dial waits 10 s, then reports "Not connected to overdeck.ai." only once a
+connection attempt has actually failed (re-checked on every later state notification), or 30 s
+regardless (`DIRECTORY_WAIT_MS`, `DIRECTORY_MAX_WAIT_MS`; PAN-6156 D-8). The shell's failure text
+over the machine view clears on the next dial that succeeds; before PAN-5018 one failed dial kept
+its text on screen while later dials worked.
+
+### Phone diagnostics (PAN-6156)
+
+Two closed-domain PostHog events, phone-only, current machine only: `phone_channel_open` (one
+`openLink` attempt's outcome — result, route, first or retry) and `phone_snapshot_loaded` (the
+machine view's first cached or live data — source, bucketed issue counts, bucketed wait, route).
+Session ids, raw counts and exact waits never leave the phone; they go to the console and the
+machine log only. A failed, retried or successful secure open logs the peer connection's session
+id on the phone (`secure open failed over <route> session <s8> (<code>): …`, the retry line gains
+`(closed session <s8>)`, a success logs `secure channel open over <route> session <s8> after <ms>
+ms`). The machine logs the same session ids: a replacing offer logs `rtc closing session <old8>
+for <peer8>: a new offer (session <new8>) replaced it (age <s>s, <state>, channel opened:
+<yes|no>)`, and a closed or timed-out link handshake on an RTC raw channel is logged at the
+always-on level with its session (other transports stay at debug, PAN-5018 D-3). A phone
+credential's `/ws/rpc` connection also logs `[ws-rpc] phone <tokenId8> rpc tags: <allowed>;
+omitted <n>`. To correlate a phone console session id with the machine log, match its first 8 hex
+characters against the machine's `rtc session <s8>` and `closing session <s8>` lines.
 
 ## One session per connection; the same port (D-4645-3, D-4645-4)
 
@@ -280,7 +315,9 @@ best to worst `lan < tailnet < ssh < public < direct < relay`, and a source, ran
   (`src/lib/anywhere/endpoints.ts`): `lan` for non-internal RFC 1918 IPv4 on real interfaces
   (container bridges and `tailscale*` skipped), `tailnet` for `100.64.0.0/10`, and the
   Tailscale Serve name as `wss://<name>/ws/link` when `tailscale status --json` names this
-  machine and `https://<name>/api/environment` answers with our environment id. Discovery is
+  machine and `https://<name>/api/environment` answers with our environment id — only
+  addresses the bind host accepts (`bindHostAcceptsAddress`); a loopback-only bind, the
+  desktop default, advertises none (PAN-5758). Discovery is
   cached and refreshed every 10 min; `endpointsHash` (first 16 hex of SHA-256 over the sorted
   URLs) rides in every heartbeat so a peer refetches the descriptor only when something
   changed. Advertised routes the peer no longer lists are dropped; pairing and manual routes stay.
@@ -333,7 +370,8 @@ forwarded requests carry `x-overdeck-link-actor: agent:<id>` and a scope ceiling
 
 Any remote access (a trusted remote address, a paired device, a machine link or token)
 turns `require_token_mint` on by itself; YAML `false` cannot turn it off while remote access
-exists (D-4645-12). A plain-HTTP browser on another device gets the "Use HTTPS" page (D-4645-13).
+exists (D-4645-12). The toggle distrusts forwarded requests only: a browser on the machine
+itself still signs in with no token (PAN-5344). A plain-HTTP browser on another device gets the "Use HTTPS" page (D-4645-13).
 
 ## Phone credentials (PAN-4835)
 
@@ -375,6 +413,46 @@ W-CONN1)". The facts that belong here:
   any other target, before any side effect (PAN-4950 D-5). Placement, worker
   stop, the fleet reads and the linked-conversation proxy still refuse every
   channel caller, so a connector reaches only the machine it paired with.
+- **Access requests (PAN-5686).** A connector can also connect without a pairing
+  string. It opens a connector-request channel (mode `04`) to the machine over
+  the directory's WebRTC transport and asks for access; root approves in
+  Needs-you after comparing the code the bot prints with the code the card
+  shows.
+  - The machine accepts mode `04` only on a channel that came from the
+    directory (`acceptRawChannel(raw, { viaDirectory: true })` in
+    `services/directory-rtc.ts`). Raw TCP and `/ws/link` channels refuse it with
+    code `03`.
+  - `src/dashboard/server/connector-access-requests.ts` keeps the requests in
+    memory, keyed by the channel's request id. Each one holds the bot's name,
+    platform, asked scopes (always with `read:state`), the channel-proved key
+    and the code. At most 5 requests are pending at once; the handshake refuses
+    a new request id when 5 are pending. A request expires 30 minutes after it
+    was created. A new request from the same `clientId` replaces that client's
+    earlier pending one. A dashboard restart drops every request, and the
+    connector's next run creates a new one with a new code.
+  - `POST /api/connectors/access-request` is reachable only inside a
+    connector-request channel; the request gate answers 401 to it on any other
+    socket and admits only it and `GET /api/environment` on such a channel. It
+    answers 201 when it creates the request, 202 while the request is pending,
+    403 `request-denied` after a deny, 409 `key-mismatch` for the same request id
+    from another key, 409 `link-key-in-use` when an active channel token already
+    holds the key, 429 `too-many-requests` when the store is full, and 400 for a
+    bad body.
+  - Approval does not mint anything. The connector's next POST after approval
+    (same request id, same key) mints the `connector` token bound to the
+    channel-proved key, revokes any other active connector with the same
+    `clientId`, forgets the request and answers 200 with the token. No token is
+    minted for a request root has not approved.
+  - `GET /api/connectors/access-requests`, `POST
+    /api/connectors/access-requests/:id/approve` and `POST
+    /api/connectors/access-requests/:id/deny` are root only (the internal token
+    or the root session). The list returns pending requests, oldest first, with
+    their codes. A decision answers 200, 404 for an unknown or expired id, and
+    409 for a request that was already decided. The routes live in
+    `src/dashboard/server/routes/connector-access-requests.ts`.
+  - The Needs-you card is
+    `src/dashboard/frontend/src/components/ConnectorRequestCard.tsx`, a blocking
+    decision of kind `connectorRequest` that only a root viewer sees.
 
 ## The connector process (PAN-4927 W-CONN2)
 
@@ -494,7 +572,19 @@ lines are always on, because they are bounded by real events:
 - `rtc closing session <session> for <from>: a new offer replaced it`. Many of these for one peer in a
   few minutes mean that peer kept building new connections instead of restarting ICE on the one it
   had (before PAN-5046 the phone did this after every network change).
-- `rtc session <session> <peer> connected|failed|closed`: a peer connection changed state.
+- `rtc session <session> offer to <peer> (<direct|relay>): gathered <tally>` (dialer) and
+  `rtc session <session> answer to <peer> (<direct|relay>): received <tally>, gathered <tally>`
+  (responder, also logged on an ICE restart), right after each side's local description is set.
+  `<tally>` is `CandidateTally.format()`: `<total> (host <n>, srflx <n>, relay <n>)`, counting
+  distinct candidates by kind, deduplicated by text (PAN-5242 WI-2).
+- `rtc session <session> <peer> connected|failed|closed (<direct|relay>; gathered <tally>, received
+  <tally>)`: a peer connection changed state, with that connection's running tallies.
+- A relay dial whose offer gathered a TURN URL but zero `relay`-kind candidates fails at once (no
+  offer is even sent) with `ChannelOpenError('unreachable', "relay connection: gathered no TURN
+  relay candidate from <turnUrl>; the TURN server could not be reached from this host or refused
+  the allocation", { cause: 'no-relay-candidate' })` (PAN-5242 WI-3). A relay list with no TURN URL
+  does not fail fast; `isNoRelayCandidate(error)` recognizes the cause everywhere this error can
+  surface (pairing, verify, the relay-check route).
 - `directory online (plan <plan>, <n> machines)`, `directory socket closed (<code>)`,
   `directory refused: <message>` (for example close 4011, "Another Overdeck process registered
   this machine with the directory"), `directory upgrade refused (<status>)`,
@@ -565,6 +655,25 @@ that reaches the cap broadcasts `relay-status { stopped: true }`; every machine 
 status card shows the cap message with **Add 50 GB**. Over-run is bounded by one report
 interval plus the credential TTL. Counts are self-reported by the account's own machines.
 
+`POST /api/anywhere/relay-check` (PAN-5242 WI-7, WI-8) answers whether this machine can gather a
+TURN relay candidate right now, without opening a real bot or phone connection:
+`probeRelayCandidate` (`src/lib/anywhere/channel/relay-probe.ts`) builds one relay-policy peer
+connection, one data channel and one offer, races the gather against a 12 s deadline, and always
+closes the peer. The route needs an `admin`-scoped credential (no `route-scopes.ts` row) and
+single-flights concurrent callers through one in-flight promise. Its five states:
+
+| State | Meaning |
+| --- | --- |
+| `skipped` | this machine is not online in the overdeck.ai directory |
+| `refused` | the directory answered the `ice-servers` request with an `error` frame (`relay_not_allowed`, `relay_cap_reached`, `turn_unavailable`) |
+| `unanswered` | the directory did not answer within 10 s, or the socket was not connected |
+| `ok` | one or more relay candidates gathered; carries the count, the `turnUrl` and `elapsedMs` |
+| `failed` | a TURN list with no TURN URL, zero relay candidates, or a gather timeout; carries a detail and the `turnUrl` (`null` when the list had none) |
+
+`pan doctor`'s `TURN relay` row (`src/cli/commands/doctor-anywhere-relay.ts`, WI-9) calls this
+route with a 25 s deadline and maps each state to an `ok` or `warn` row, naming the TURN
+`host:port` to allow outbound TLS to when a `turnUrl` is present.
+
 ## Webhook inbox (D-20)
 
 A trigger may have a directory inbox, `https://connect.overdeck.ai/h/<doId>.<secret>`
@@ -578,6 +687,9 @@ machine opens events with sodium-native's `crypto_box_seal_open`
 (`inbox-client.ts`, `src/lib/triggers/inbox.ts`), skips ids it already delivered
 (`inbox-delivered.json`), refuses events older than 24 h 5 min, and runs steps 2-6 of the
 trigger core (`deliverInboxEvent`; a Stripe signature is checked against `receivedAt`).
+A replayed POST to the inbox URL gets a new event id and `receivedAt`, so the trigger core
+also skips a signed body it delivered in the last 7 days (at most 10,100 per trigger and 30,000 in all;
+`src/lib/signed-delivery-replay.ts`, PAN-5701), answering it as a success so the event is acked.
 2xx and terminal 4xx answers send `inbox-ack`; `503` and `429` send `inbox-nack`, re-sent after
 `max(retryAfter, 60 s)`. The Durable Object alarm deletes events after 24 hours.
 
@@ -1222,6 +1334,9 @@ instead of this machine's path (PAN-4872). `conversations` runs
 only conversations whose provenance is its own environment; bare creates
 (`/api/conversations`, `/api/workers`, `/api/lanes`), the project door, `/ws/terminal` and
 `/ws/forward` stay refused. `POST /api/workers/:id/stop` checks `worker.json` itself.
+The gate hands the fence the path in the case the client sent (`gatePathnameCased`): the
+fence matches fixed segments case-insensitively, as the router does, and looks a
+conversation or lane up by the name the handler receives (PAN-5747).
 
 ### Delegation follower (D-4651-4/5/6/7)
 
@@ -1307,8 +1422,9 @@ unreachable (machine tokens never carry `admin`).
 `fleet-usage-cache.json` (0600). All machines subtracts, per window, every request hash an
 earlier machine already counted. `GET /api/fleet/settings-compare/:machine` compares
 `GET /api/settings/resolved` (`settings-resolved.ts`: explicitly set `config.yaml` keys,
-secrets only as set / not set) and prints `pan admin config set` lines; links never change
-settings.
+secrets only as set / not set; the ntfy topic counts as a secret, and a peer's `~` or other
+null spelling for a secret counts as not set, PAN-5739) and prints `pan admin config set` lines;
+links never change settings.
 
 ## Gauntlet lanes across machines (#4638)
 

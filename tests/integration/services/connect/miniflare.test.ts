@@ -75,10 +75,29 @@ export class AccountRpc extends WorkerEntrypoint {
     if (/^odd_7+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-phones', githubId: 4, deviceId: 'd-p' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
+    if (/^odd_4+[0-9a-f]$/.test(token)) {
+      // PAN-5701: device 'd-g…' is revoked per deviceStatus; 'd-k…' devices are pushed a revocation.
+      const digit = token.slice(-1);
+      return { ok: true, userId: 'u-revoke', githubId: 11, deviceId: (digit === '1' ? 'd-g' : 'd-k') + digit, entitlement: { plan: 'tester', maxDevices: null } };
+    }
+    if (/^odd_3+[0-9a-f]$/.test(token)) {
+      // PAN-5700: an account Worker that reports environments, but none for this device.
+      return { ok: true, userId: 'u-unbound', githubId: 10, deviceId: 'd-n' + token.slice(-1), environmentId: '', entitlement: { plan: 'tester', maxDevices: null } };
+    }
+    if (/^odd_5+[0-9a-f]$/.test(token)) {
+      // PAN-5700: a bound device, minted for environment 40 + its last hex digit.
+      const n = 0x40 + parseInt(token.slice(-1), 16);
+      return { ok: true, userId: 'u-bound', githubId: 9, deviceId: 'd-b' + token.slice(-1),
+        environmentId: '00000000-0000-4000-8000-' + n.toString(16).padStart(12, '0'), entitlement: { plan: 'tester', maxDevices: null } };
+    }
     if (/^odd_f+[0-9a-f]$/.test(token)) {
       return { ok: true, userId: 'u-free', githubId: 1, deviceId: 'd-' + token.slice(-1), entitlement: { plan: 'free', maxDevices: 3 } };
     }
     return { ok: false, error: 'invalid_token' };
+  }
+  // PAN-5701: the re-check RPC; the 'g' family's devices count as revoked.
+  async deviceStatus(deviceId) {
+    return { active: !deviceId.startsWith('d-g') };
   }
 }
 export default { fetch() { return new Response('account stub'); } };
@@ -167,6 +186,8 @@ beforeAll(async () => {
             TURN_KEY_ID: { type: 'text', value: TURN_KEY_ID },
             TURN_KEY_API_TOKEN: { type: 'text', value: 'turn-api-token-test' }, // a Worker secret in production
             RELAY_CAP_BYTES: { type: 'text', value: String(RELAY_CAP) },
+            // PAN-5701: every frame re-checks its device, so the wiring is exercised without waiting.
+            DEVICE_RECHECK_MS: { type: 'text', value: '0' },
             // Worker secrets in production (PAN-4830).
             APNS_KEY_P8: { type: 'text', value: apnsKeyP8 },
             APNS_KEY_ID: { type: 'text', value: 'KEYID12345' },
@@ -316,7 +337,7 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configured, turn, apns and fcm all true', async () => {
     const res = await req('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true, linear: false });
   }, SLOW);
 
   it('answers 401 to a directory socket the account service rejects', async () => {
@@ -353,9 +374,14 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
     const replacement = await register(freeToken(1), 1);
     expect((await peers[0]!.waitClose()).code).toBe(4011);
 
-    // forget frees a slot: the forgotten machine is closed with 4012 and the fourth machine fits.
-    const before = peers[1]!.frames.length;
+    // PAN-5888: a machine cannot forget another machine; the directory answers an error and keeps it.
+    const refusedAt = replacement.frames.length;
     replacement.send({ type: 'forget', environmentId: envId(3) });
+    expect(await replacement.waitFor(isType('error'), refusedAt)).toMatchObject({ type: 'error', code: 'bad_frame' });
+
+    // A machine forgetting itself frees a slot: it is closed with 4012 and the fourth machine fits.
+    const before = peers[1]!.frames.length;
+    peers[2]!.send({ type: 'forget', environmentId: envId(3) });
     expect((await peers[2]!.waitClose()).code).toBe(4012);
     const directory = (await peers[1]!.waitFor(isType('directory'), before)) as { machines: Array<{ environmentId: string }> };
     expect(directory.machines.map((m) => m.environmentId)).toEqual([envId(1), envId(2)]);
@@ -562,6 +588,55 @@ const helloClient = (n: number): Frame => ({
   publicKeyHex: (0xa0 + n).toString(16).repeat(32),
   appVersion: '1.0.0',
   platform: 'ios',
+});
+
+describe('device revocation on real workerd (PAN-5701)', () => {
+  const revokeToken = (digit: string) => 'odd_' + '4'.repeat(63) + digit;
+
+  it('closes the open sockets of a device the account Worker pushes a revocation for', async () => {
+    const kept = await register(revokeToken('2'), 0x52);
+    const pushed = await register(revokeToken('3'), 0x53);
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-revoke')).fetch('https://directory/revoke-device', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ deviceId: 'd-k3' }),
+    });
+    expect(await res.json()).toEqual({ closed: 1 });
+    expect(await pushed.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
+    expect(kept.closed).toBeNull();
+    kept.close();
+  }, SLOW);
+
+  it('closes a revoked device on its next frame through the deviceStatus re-check', async () => {
+    const revoked = await openSocket(revokeToken('1'));
+    revoked.send(hello(0x51));
+    expect(await revoked.waitClose()).toEqual({ code: 4001, reason: 'device revoked' });
+  }, SLOW);
+});
+
+describe('directory registration bound to the device environment (PAN-5700)', () => {
+  const boundToken = (digit: string) => 'odd_' + '5'.repeat(63) + digit;
+
+  it("registers a bound device's own machine and refuses a second device's takeover", async () => {
+    const owner = await register(boundToken('1'), 0x41);
+    const attacker = await openSocket(boundToken('2'));
+    attacker.send(hello(0x41, 'takeover', 'ee'.repeat(32)));
+    expect(await attacker.waitClose()).toEqual({ code: 4001, reason: 'not this machine' });
+    // The owner keeps its socket and its row, with its own label and key.
+    expect(owner.closed).toBeNull();
+    const ns = await mf.getDurableObjectNamespace('DIRECTORY');
+    const res = await ns.get(ns.idFromName('u-bound')).fetch('https://directory/account-view');
+    const view = (await res.json()) as { machines: Frame[] };
+    expect(view.machines).toEqual([expect.objectContaining({ environmentId: envId(0x41), label: 'machine-65', online: true, deviceId: 'd-b1' })]);
+    owner.close();
+  });
+
+  it('refuses a device the account Worker reports as unbound, with no flag set', async () => {
+    const unbound = await openSocket('odd_' + '3'.repeat(63) + '1');
+    unbound.send(hello(0x31));
+    expect(await unbound.waitClose()).toEqual({ code: 4001, reason: 'not this machine' });
+  }, SLOW);
 });
 
 /** Registers phone `n` on a fresh bearer-subprotocol socket and waits for its welcome-client. */

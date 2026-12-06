@@ -177,6 +177,36 @@ describe('ConnectorLink', () => {
     directRefused.link.stop();
   });
 
+  it('reports no WebRTC egress when the relay probe gathered no relay candidate (PAN-5242)', async () => {
+    const { link } = setup({
+      probe: async (url) => {
+        if (url.startsWith('rtc://')) throw new ChannelOpenError('timeout', 'D');
+        throw new ChannelOpenError('unreachable', 'R', { cause: 'no-relay-candidate' });
+      },
+    });
+    await link.connect();
+    expect(link.noWebrtcEgress()).toBe(true);
+    expect(link.lastError()).toBe('relay: R; direct: D');
+    link.stop();
+  });
+
+  it('clears no WebRTC egress once a later round succeeds', async () => {
+    let succeed = false;
+    const { link } = setup({
+      probe: async (url) => {
+        if (succeed) return fakeSocket();
+        if (url.startsWith('rtc://')) throw new ChannelOpenError('timeout', 'D');
+        throw new ChannelOpenError('unreachable', 'R', { cause: 'no-relay-candidate' });
+      },
+    });
+    await link.connect();
+    expect(link.noWebrtcEgress()).toBe(true);
+    succeed = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(link.noWebrtcEgress()).toBe(false);
+    link.stop();
+  });
+
   it('clears the code after a later successful probe', async () => {
     let refuse = true;
     const { link } = setup({
@@ -306,6 +336,14 @@ describe('createConnectorDashboardApi', () => {
       ['env-1', 'GET', 'none'],
     ]);
     expect(calls[0]?.init.routeSource).toBe(link);
+    link.stop();
+  });
+
+  it('sends DELETE with a given body as that body, and with no body sends none', async () => {
+    const { api, calls, link } = apiWith(async () => ({ status: 200, json: { ok: true } }));
+    await api.request('DELETE', '/api/orders/b/items/PAN-1', {});
+    await api.request('DELETE', '/api/connectors/self');
+    expect(calls.map((call) => ['body' in call.init ? call.init.body : 'none'])).toEqual([[{}], ['none']]);
     link.stop();
   });
 

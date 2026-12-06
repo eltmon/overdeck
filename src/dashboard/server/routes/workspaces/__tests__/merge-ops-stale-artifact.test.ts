@@ -245,7 +245,8 @@ describe('triggerMerge with a stale stored merge-set artifact (PAN-4263)', () =>
     mocks.mergeReviewArtifact.mockResolvedValue(undefined);
     mocks.ensureAgentReadyForMerge.mockRejectedValue(new Error('rebase flow reached'));
     mocks.exec.mockImplementation(async (command) => ({
-      stdout: command.includes('git rev-parse HEAD') ? `${HEAD_SHA}\n` : '',
+      // PAN-5776: the workspace and the pushed branch are both at the PR head.
+      stdout: command.includes('git rev-parse HEAD') || command.includes('git rev-parse origin/') ? `${HEAD_SHA}\n` : '',
       stderr: '',
     }));
     mocks.execFile.mockImplementation(async (file, args) => {

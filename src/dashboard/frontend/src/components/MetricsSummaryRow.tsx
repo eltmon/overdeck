@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { DollarSign, Users, AlertTriangle } from 'lucide-react';
+import { Money } from './shared/Money';
 
 interface MetricsSummaryData {
   today: {
@@ -24,7 +25,7 @@ async function fetchMetricsSummary(): Promise<MetricsSummaryData> {
 interface MetricTileProps {
   icon: React.ReactNode;
   label: string;
-  value: string | number;
+  value: React.ReactNode;
   subtext?: string;
   valueClass?: string;
   pulse?: boolean;
@@ -70,7 +71,7 @@ export function MetricsSummaryRow() {
       <MetricTile
         icon={<DollarSign className="w-4 h-4" />}
         label="Cost Today"
-        value={`$${metrics.today.totalCost.toFixed(2)}`}
+        value={<Money usd={metrics.today.totalCost} />}
         valueClass="text-success"
       />
       <MetricTile

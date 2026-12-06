@@ -36,8 +36,16 @@ describe('POST /api/fleet/conversations (D-4651-12)', () => {
     const d = deps(SELF);
     const answer = readJsonResponse(await handleFleetConversation({ message: 'hi', projectKey: 'overdeck', model: 'claude-opus-5-5' }, { actor: 'operator' }, d));
     expect(answer).toEqual({ status: 201, body: { conversation: 'conv-local', machine: { environmentId: 'env-laptop', label: 'laptop', self: true }, reason: null } });
-    expect(d.createLocal).toHaveBeenCalledWith({ message: 'hi', model: 'claude-opus-5-5', projectKey: 'overdeck' });
+    expect(d.createLocal).toHaveBeenCalledWith({ message: 'hi', model: 'claude-opus-5-5', projectKey: 'overdeck' }, undefined);
     expect(d.fetchPeer).not.toHaveBeenCalled();
+  });
+
+  it('PAN-5849: a self target passes the caller start origin to createLocal', async () => {
+    const d = deps(SELF);
+    const startOrigin = { startedBy: 'agent' as const, callerName: 'c1' };
+    const answer = readJsonResponse(await handleFleetConversation({ message: 'hi' }, { actor: 'operator', startOrigin }, d));
+    expect(answer.status).toBe(201);
+    expect(d.createLocal).toHaveBeenCalledWith({ message: 'hi' }, startOrigin);
   });
 
   it('ac10: a remote target posts the work door with the slug, answers @<env>/<name> and lists it at once', async () => {

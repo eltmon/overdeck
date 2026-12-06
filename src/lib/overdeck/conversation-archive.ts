@@ -4,6 +4,7 @@ import { isSupersededConversation } from './conversation-clear-chain.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import {
   archiveConversation,
+  getConversationById,
   getConversationByName,
   markConversationEnded,
   normalizeHarness,
@@ -15,6 +16,7 @@ import {
 } from './conversations.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
 import { getOverdeckDatabase } from './infra.js';
+import { KNOWN_HARNESSES } from '@overdeck/contracts';
 
 // PAN-4645 WI-8: the archived-conversation listing lives here, its only
 // production consumer, so `conversations.ts` stays under the file-size ceiling.
@@ -87,9 +89,6 @@ export function listArchivedConversationsWithEnrichment(options: ArchivedConvers
   if (options.harness === 'claude-code') {
     conditions.push('(c.harness = ? OR c.harness IS NULL)');
     params.push(options.harness);
-  } else if (options.harness === 'ohmypi') {
-    conditions.push('(c.harness = ? OR c.harness = ?)');
-    params.push(options.harness, 'pi');
   } else if (options.harness !== undefined) {
     conditions.push('c.harness = ?');
     params.push(options.harness);
@@ -327,7 +326,7 @@ export function parseArchivedConversationListOptions(params: URLSearchParams): A
   const rawOffset = parseOptionalNumberParam(params, 'offset');
 
   if (workspacePath) options.workspacePath = workspacePath;
-  if (harness === 'claude-code' || harness === 'ohmypi' || harness === 'codex' || harness === 'acp' || harness === 'kimi-code' || harness === 'opencode' || harness === 'muse' || harness === 'prime-agent' || harness === 'grok') options.harness = harness;
+  if (harness && KNOWN_HARNESSES.has(harness)) options.harness = harness as RuntimeName;
   if (primaryModel) options.primaryModel = primaryModel;
   if (since) options.since = parseRelativeTime(since);
   if (params.get('enriched') === 'true') options.enriched = true;
@@ -355,13 +354,22 @@ export async function handleArchivedConversationsList(
   }
 }
 
+/** A conversation by numeric id, stored name, or `conv-` session name, as the stop and resume routes resolve it (PAN-5853). */
+function findConversation(key: string): Conversation | null {
+  if (/^\d+$/.test(key)) return getConversationById(Number(key));
+  // `conv-<name>` is the session name; strip it here because the session lookup
+  // skips archived rows, which unarchive must find.
+  return getConversationByName(key) ?? (key.startsWith('conv-') ? getConversationByName(key.slice('conv-'.length)) : null);
+}
+
 export async function archiveConversationByName(
-  name: string,
+  key: string,
   deps: ConversationArchiveDependencies,
 ): Promise<ConversationArchiveResult> {
   try {
-    const conv = getConversationByName(name);
+    const conv = findConversation(key);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
+    const name = conv.name;
     if (conv.archivedAt) return result({ error: 'Conversation is already archived' }, 400);
 
     // PAN-4485: a superseded /clear row owns no runtime; archiving it must
@@ -381,13 +389,13 @@ export async function archiveConversationByName(
   }
 }
 
-export async function unarchiveConversationByName(name: string): Promise<ConversationArchiveResult> {
+export async function unarchiveConversationByName(key: string): Promise<ConversationArchiveResult> {
   try {
-    const conv = getConversationByName(name);
+    const conv = findConversation(key);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
     if (!conv.archivedAt) return result({ error: 'Conversation is not archived' }, 400);
 
-    unarchiveConversation(name);
+    unarchiveConversation(conv.name);
     return result({ success: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

@@ -24,7 +24,7 @@ export const DOD_ROWS: readonly DodRowDef[] = [
     id: 'review',
     num: 1,
     title: 'Review passed',
-    expected: 'review passed, or tracker-closed with landed work and no negative review verdict',
+    expected: 'review passed (forge approval, or a trusted Overdeck verdict comment approving the PR head), or tracker-closed with landed work and no negative review verdict',
     overridable: true,
   },
   {
@@ -79,6 +79,17 @@ export const DOD_ROWS: readonly DodRowDef[] = [
     overridable: false,
   },
 ];
+
+export function dodRowDefinition(id: DodRowId): DodRowDef {
+  const row = DOD_ROWS.find(candidate => candidate.id === id);
+  if (!row) throw new Error(`Unknown DoD row: ${id}`);
+  return row;
+}
+
+export function dodRowResult(id: DodRowId, status: DodRowResult['status'], observed: string): DodRowResult {
+  const row = dodRowDefinition(id);
+  return { id, num: row.num, title: row.title, expected: row.expected, observed, status };
+}
 
 /**
  * Row 9's `observed` text. A kept workspace/branch is not a miss — the row stays

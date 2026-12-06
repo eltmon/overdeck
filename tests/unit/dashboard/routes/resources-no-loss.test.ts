@@ -26,6 +26,7 @@ vi.mock('../../../../src/lib/runtime-census.js', () => ({
     sessionNames: new Set(mockListSessions().map((session: { name: string }) => session.name)),
     processesByPid: new Map(),
   }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: () => [],
 }));
 
@@ -50,11 +51,12 @@ const RESOURCE_ROUTE_SURFACE_FILES = [
   join(WORKSPACE_ROOT, 'src', 'dashboard', 'server', 'routes', 'resources', 'reclaim.ts'),
   join(WORKSPACE_ROOT, 'src', 'dashboard', 'server', 'routes', 'resources', 'stack-verbs.ts'),
   join(WORKSPACE_ROOT, 'src', 'dashboard', 'server', 'routes', 'resources', 'teardown.ts'),
+  join(WORKSPACE_ROOT, 'src', 'dashboard', 'server', 'routes', 'resources', 'actions.ts'),
 ] as const;
 
 const EXPECTED_RESOURCE_ROUTES = [
   'GET /api/resources',
-  'GET /api/resources/history/24h',
+  'GET /api/resources/history/:range',
   'GET /api/resources/:containerId/history',
   'GET /api/resources/:containerId/details',
   'GET /api/resources/docker/container/:id/logs',
@@ -69,6 +71,8 @@ const EXPECTED_RESOURCE_ROUTES = [
   'POST /api/resources/stacks/:issueId/start',
   'POST /api/resources/stacks/:issueId/stop',
   'POST /api/resources/stacks/:issueId/teardown',
+  'POST /api/resources/actions/preview',
+  'POST /api/resources/actions/execute',
   'POST /api/resources/docker/prune-containers',
   'POST /api/resources/docker/prune-volumes',
   'DELETE /api/resources/docker/container/:id',
@@ -105,7 +109,7 @@ describe('PAN-2464 resources route no-loss audit', () => {
     expect(resourcesRouteLayer).toBeDefined();
   });
 
-  it('keeps all 21 resources method/path registrations', () => {
+  it('keeps all 23 resources method/path registrations', () => {
     const liveRoutes = enumerateResourceRoutes();
     const expectedRoutes = new Set(EXPECTED_RESOURCE_ROUTES);
 
@@ -126,7 +130,7 @@ describe('PAN-2464 resources route no-loss audit', () => {
       ...unexpected.map((route) => `  unexpected: ${route}`),
     ].join('\n')).toEqual([]);
 
-    expect(liveRoutes).toHaveLength(21);
+    expect(liveRoutes).toHaveLength(23);
   });
 
   it('keeps the GET /api/resources payload field set stable', async () => {
@@ -140,10 +144,13 @@ describe('PAN-2464 resources route no-loss audit', () => {
       'agents',
       'containers',
       'coreServices',
+      'diskBreakdown',
       'forecast',
+      'held',
       'hostProcesses',
       'hostVitals',
       'networks',
+      'paid',
       'reclaimCandidates',
       'reclaimThresholdBytes',
       'reclaimTotals',

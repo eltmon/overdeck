@@ -6,8 +6,9 @@
  * it to dotted keys exactly as written (`resources.quality_gate_slots`), which
  * is what `pan admin config set` takes. Arrays and empty maps are leaves.
  * Each value is its YAML flow form (`3`, `true`, `[a, b]`, `hello`). A key is
- * secret when any segment looks like a secret name (`isSecretKeyName`) or it
- * starts with `api_keys.`: a secret is reported only as set or not set, never
+ * secret when any segment looks like a secret name (`isSecretKeyName`), it
+ * starts with `api_keys.`, it is a `tracker_keys.` token (not `jira_email`
+ * or `jira_base_url`), or it is `push.ntfy.topic`: a secret is reported only as set or not set, never
  * its value. Only explicitly set keys appear; defaults never do. A missing or
  * unparsable file reads as no settings.
  */
@@ -16,14 +17,13 @@ import { join } from 'node:path';
 
 import { parse, stringify } from 'yaml';
 
-import { isSecretKeyName } from './diagnostics/redact.js';
+import { isSecretSettingKey } from './diagnostics/redact.js';
 import { getOverdeckHome } from './paths.js';
 
 export type ResolvedSetting = { value: string } | { secret: true; set: boolean };
 
-export function isSecretSettingKey(key: string): boolean {
-  return key.startsWith('api_keys.') || key.split('.').some((segment) => isSecretKeyName(segment));
-}
+/** The secret-key rule lives with the diagnostics redactor, which applies it too (PAN-5687). */
+export { isSecretSettingKey };
 
 /** A leaf value in YAML flow form, one line. */
 export function yamlFlowValue(value: unknown): string {

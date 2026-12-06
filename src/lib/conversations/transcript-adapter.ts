@@ -582,11 +582,13 @@ const primeAgentAdapter: ConversationTranscriptAdapter = {
 
 const REGISTRY: Partial<Record<RuntimeName, ConversationTranscriptAdapter>> = {
   'claude-code': claudeCodeAdapter,
+  pi: piAdapter,
   'ohmypi': piAdapter,
   'codex': codexAdapter,
   'acp': acpAdapter,
   'opencode': acpAdapter,
   'grok': acpAdapter,
+  'antigravity': acpAdapter,
   'kimi-code': kimiCodeAdapter,
   muse: museAdapter,
   'prime-agent': primeAgentAdapter,

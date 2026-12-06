@@ -7,6 +7,7 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { formatDisplayCost } from './currency/display.js';
 import { COSTS_DIR } from './paths.js';
 
 // ============== Types ==============
@@ -129,6 +130,10 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   // OpenAI — prices per developers.openai.com/api/docs/pricing (May 2026);
   // gpt-6-astra per developers.openai.com/api/docs/models/gpt-6-astra (Sept 2026)
   { provider: 'openai', model: 'gpt-6-astra', inputPer1k: 0.010, outputPer1k: 0.050, cacheReadPer1k: 0.001, currency: 'USD' },
+  // gpt-6.2-astra / gpt-6.2-sol per developers.openai.com/api/docs/pricing (checked 2026-11-18).
+  // Their >272K tier (astra $16/$0.80/$60, sol $4/$0.20/$15) is not modeled, same as the GPT-5.6/6 rows.
+  { provider: 'openai', model: 'gpt-6.2-astra', inputPer1k: 0.008, outputPer1k: 0.040, cacheReadPer1k: 0.0004, currency: 'USD' },
+  { provider: 'openai', model: 'gpt-6.2-sol', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, currency: 'USD' },
   // gpt-6.1-sol per developers.openai.com/api/docs/models/gpt-6.1-sol (2026-09-29)
   { provider: 'openai', model: 'gpt-6.1-sol', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, currency: 'USD' },
   // gpt-6.1-terra per developers.openai.com/api/docs/models/gpt-6.1-terra (2026-10-26)
@@ -157,8 +162,12 @@ export const DEFAULT_PRICING: ModelPricing[] = [
   { provider: 'openai', model: 'gpt-5.2', inputPer1k: 0.00175, outputPer1k: 0.014, cacheReadPer1k: 0.000175, currency: 'USD' }, // developers.openai.com/api/docs/pricing (2026-11-02)
   { provider: 'openai', model: 'o3', inputPer1k: 0.002, outputPer1k: 0.008, currency: 'USD' },
   { provider: 'openai', model: 'o4-mini', inputPer1k: 0.004, outputPer1k: 0.016, cacheReadPer1k: 0.001, currency: 'USD' },
-  // Google — Gemini 4 Argon introductory rates through 2026-11-30; from 2026-12-01 $4/$20/$0.20 per MTok
+  // Google — Gemini 4 Argon and Carbon introductory rates through 2026-11-30; from 2026-12-01 $4/$20/$0.20 per MTok (PAN-4555)
   { provider: 'google', model: 'gemini-4-argon', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, currency: 'USD' },
+  { provider: 'google', model: 'gemini-4-carbon', inputPer1k: 0.002, outputPer1k: 0.010, cacheReadPer1k: 0.0001, currency: 'USD' },
+  // Gemini 4 Neon $3/$15/$0.15 and Hydrogen $1.50/$7.50/$0.075 per MTok (aistudio.google.com/docs/pricing, 2026-11-21)
+  { provider: 'google', model: 'gemini-4-neon', inputPer1k: 0.003, outputPer1k: 0.015, cacheReadPer1k: 0.00015, currency: 'USD' },
+  { provider: 'google', model: 'gemini-4-hydrogen', inputPer1k: 0.0015, outputPer1k: 0.0075, cacheReadPer1k: 0.000075, currency: 'USD' },
   // Gemini 3.8 / 3.6 Flash: $0.75/$3.75/$0.075 per MTok through 2026-12-31; from 2027-01-01 $1.50/$7.50/$0.15.
   { provider: 'google', model: 'gemini-3.8-flash', inputPer1k: 0.00075, outputPer1k: 0.00375, cacheReadPer1k: 0.000075, currency: 'USD' },
   { provider: 'google', model: 'gemini-3.6-flash', inputPer1k: 0.00075, outputPer1k: 0.00375, cacheReadPer1k: 0.000075, currency: 'USD' },
@@ -624,7 +633,7 @@ export function generateReport(startDate: string, endDate: string): string {
     '',
     '## Summary',
     '',
-    `- **Total Cost:** $${summary.totalCost.toFixed(2)}`,
+    `- **Total Cost:** ${formatDisplayCost(summary.totalCost)}`,
     `- **Total Entries:** ${summary.entryCount}`,
     `- **Total Tokens:** ${summary.totalTokens.total.toLocaleString()}`,
     `  - Input: ${summary.totalTokens.input.toLocaleString()}`,
@@ -635,7 +644,7 @@ export function generateReport(startDate: string, endDate: string): string {
   ];
 
   for (const [provider, cost] of Object.entries(summary.byProvider)) {
-    lines.push(`- **${provider}:** $${cost.toFixed(2)}`);
+    lines.push(`- **${provider}:** ${formatDisplayCost(cost)}`);
   }
 
   lines.push('');
@@ -643,7 +652,7 @@ export function generateReport(startDate: string, endDate: string): string {
   lines.push('');
 
   for (const [model, cost] of Object.entries(summary.byModel)) {
-    lines.push(`- **${model}:** $${cost.toFixed(2)}`);
+    lines.push(`- **${model}:** ${formatDisplayCost(cost)}`);
   }
 
   if (Object.keys(summary.byIssue).length > 0) {
@@ -655,19 +664,9 @@ export function generateReport(startDate: string, endDate: string): string {
       .sort(([, a], [, b]) => b - a);
 
     for (const [issue, cost] of sortedIssues.slice(0, 10)) {
-      lines.push(`- **${issue}:** $${cost.toFixed(2)}`);
+      lines.push(`- **${issue}:** ${formatDisplayCost(cost)}`);
     }
   }
 
   return lines.join('\n');
-}
-
-/**
- * Format cost for display
- */
-export function formatCost(cost: number, currency: string = 'USD'): string {
-  if (currency === 'USD') {
-    return `$${cost.toFixed(4)}`;
-  }
-  return `${cost.toFixed(4)} ${currency}`;
 }

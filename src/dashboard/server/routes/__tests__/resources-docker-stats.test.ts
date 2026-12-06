@@ -33,6 +33,7 @@ vi.mock('../../../../lib/runtime-census.js', () => ({
     sessionNames: new Set(mockListSessions().map((session: { name: string }) => session.name)),
     processesByPid: new Map(),
   }),
+  getRuntimeCensusSnapshot: () => null,
   panePidsForSession: (_census: unknown, sessionName: string) => mockListPaneValues(sessionName),
 }));
 
@@ -44,6 +45,10 @@ vi.mock('../../../../lib/docker-stats.js', () => ({
 
     getStats() {
       return mockGetStats();
+    }
+
+    isStale() {
+      return false;
     }
   },
 }));

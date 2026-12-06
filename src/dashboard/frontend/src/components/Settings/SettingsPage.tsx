@@ -19,11 +19,16 @@ import { ConversationSearchSection } from './sections/ConversationSearchSection'
 import { ConversationSettingsSection } from './sections/ConversationSettingsSection';
 import { PROVIDER_ROW_ID_PREFIX, ProviderManagementSection, type ProviderFocusRequest } from './sections/ProviderManagementSection';
 import { PermissionsSection } from './sections/PermissionsSection';
+import { SecuritySection } from './sections/SecuritySection';
+import { ComputerUseSection } from './sections/ComputerUseSection';
 import { HarnessesSection } from './sections/HarnessesSection';
+import { CurrencySection } from './sections/CurrencySection';
+import { UsageSection } from './sections/UsageSection';
 import { TieredExecutionSection } from './sections/TieredExecutionSection';
 import { SwarmSettingsSection } from './sections/SwarmSettingsSection';
 import { CloisterSection } from './sections/CloisterSection';
 import { CloseOutSection } from './sections/CloseOutSection';
+import { MergeTrainBatchingSection } from './sections/MergeTrainBatchingSection';
 import { SessionVaultSection } from './sections/SessionVaultSection';
 import { AnywhereSection } from './sections/AnywhereSection';
 import { RemoteSection } from './sections/RemoteSection';
@@ -31,6 +36,7 @@ import { AccessTokensSection } from './sections/AccessTokensSection';
 import { MemorySection } from './sections/MemorySection';
 import { BackgroundAiSection } from './sections/BackgroundAiSection';
 import { TerminalSection } from './sections/TerminalSection';
+import { BrowserSection } from './sections/BrowserSection';
 import { TtsConfigurationSection } from './sections/TtsConfigurationSection';
 import { TrackerKeysSection } from './sections/TrackerKeysSection';
 import { GitHubIdentitiesSection } from './sections/GitHubIdentitiesSection';
@@ -538,6 +544,9 @@ export function SettingsPage() {
         onCodexPermissionModeChange={handleCodexPermissionModeChange}
       />
 
+      <SecuritySection />
+      <ComputerUseSection />
+
       <HarnessesSection formData={formData} onSettingsChange={applySettings} />
 
       <TieredExecutionSection
@@ -563,6 +572,8 @@ export function SettingsPage() {
         markSaved={markSaved}
         setSaveStatus={setSaveStatus}
       />
+
+      <MergeTrainBatchingSection />
 
       <SessionVaultSection />
 
@@ -640,6 +651,8 @@ export function SettingsPage() {
         onSettingsChange={applySettings}
       />
 
+      <BrowserSection />
+
       <TtsConfigurationSection
         formData={formData}
         onSettingsChange={applySettings}
@@ -651,6 +664,9 @@ export function SettingsPage() {
       />
 
       <GitHubIdentitiesSection />
+
+      <UsageSection formData={formData} onSettingsChange={applySettings} />
+      <CurrencySection formData={formData} onSettingsChange={applySettings} />
 
       <AppearanceSection
         uiPrefs={uiPrefs}

@@ -9,6 +9,12 @@
  * code when the machine refuses it (HTTP 401/403, or the link handshake refused with
  * `unknown-peer`/`identity-refused`, which is what a removed connector sees). At most one pairing
  * per run: a code is single use. Nothing here prints a token, and nothing reads `~/.overdeck`.
+ *
+ * Without a pairing string (PAN-5799) the run takes the stringless path instead: sign in asking
+ * overdeck.ai to let the user pick the machine, reuse a pairing that still verifies, and otherwise
+ * ask the chosen machine for access (`connect-request.ts`). The machine's owner approves that
+ * request in Needs you after checking the code; the stringless path never writes `pairing.json`
+ * without that approval. Both paths end in the same ready block.
  */
 import { parseConnectorPairLink } from '@overdeck/contracts';
 
@@ -25,6 +31,7 @@ import {
   registrationFor,
   registrationLines,
 } from './connect-output.js';
+import { requestMachineAccess } from './connect-request.js';
 import { ensureSignedIn } from './connect-signin.js';
 import { machineInDirectory, waitDirectoryOnline } from './directory.js';
 import { type ConnectorAccount, type ConnectorPairing, readIdentity, readPairing } from './home.js';
@@ -34,7 +41,8 @@ export const VERIFY_CONNECT_TIMEOUT_MS = 30_000;
 export const VERIFY_REQUEST_TIMEOUT_MS = 15_000;
 
 export interface ConnectOptions {
-  pairingString: string;
+  /** Absent: the stringless flow (PAN-5799). Any string, `''` included, takes the pairing path. */
+  pairingString?: string;
   /** The bot's name: the sign-in page claim and the label the directory and machine show. */
   name?: string;
   platform: ConnectPlatform;
@@ -52,10 +60,14 @@ export type ConnectDeps = ConnectorDeps & {
   nowMs?: () => number;
   /** Tests inject it. */
   pairWithMachine?: typeof pairWithMachine;
+  /** Tests inject it. */
+  requestMachineAccess?: typeof requestMachineAccess;
 };
 
+type VerifiedOk = { ok: true; machine: string; environmentId: string; scopes: string[]; route: 'direct' | 'relay' };
+
 type Verified =
-  | { ok: true; machine: string; environmentId: string; scopes: string[]; route: 'direct' | 'relay' }
+  | VerifiedOk
   | { ok: false; repair: true; detail: string }
   | { ok: false; repair: false; status: ConnectStatus };
 
@@ -123,6 +135,7 @@ async function verify(
       const detail = link.lastError() ?? `no route to ${pairing.machineLabel}`;
       if (code === 'unknown-peer' || code === 'identity-refused') return { ok: false, repair: true, detail };
       if (rtc.relayRefusal() !== null) return stopped(failureStatus('relay-plan-needed', detail));
+      if (link.noWebrtcEgress()) return stopped(failureStatus('no-webrtc-egress', detail));
       return stopped(failureStatus('verify-failed', detail));
     }
 
@@ -158,8 +171,72 @@ async function readPairingFor(home: string, environmentId: string, machineKeyHex
   return pairing && pairing.environmentId === environmentId && pairing.machineKeyHex === machineKeyHex ? pairing : null;
 }
 
+/** The `ready` status both paths end with, after printing the connection and registration lines. */
+function readyStatus(verified: VerifiedOk, opts: ConnectOptions, io: ConnectorIo): ConnectStatus {
+  io.out(`Connected to ${verified.machine} over ${verified.route} with ${verified.scopes.join(', ')}.`);
+  const registration = registrationFor({ version: opts.appVersion, env: opts.env });
+  for (const line of registrationLines(opts.platform, registration)) io.out(line);
+  return {
+    v: 1,
+    status: 'ready',
+    machine: verified.machine,
+    environmentId: verified.environmentId,
+    route: verified.route,
+    scopes: verified.scopes,
+    registration,
+    next: READY_NEXT,
+  };
+}
+
+/** The stringless path (PAN-5799): sign in with a machine pick, reuse or repair, or ask the machine. */
+async function connectWithoutString(opts: ConnectOptions, io: ConnectorIo, deps: ConnectDeps): Promise<ConnectStatus> {
+  const signedIn = await ensureSignedIn(
+    {
+      home: opts.home,
+      env: opts.env,
+      accountUrl: opts.accountUrl,
+      directoryUrl: opts.directoryUrl,
+      clientName: opts.name,
+      pickMachine: true,
+      waitSeconds: opts.waitSeconds,
+    },
+    io,
+    { fetch: deps.fetch, now: deps.nowMs },
+  );
+  if (!signedIn.ok) return signedIn.status;
+  const verifyWith = (pairing: ConnectorPairing) =>
+    verify({ account: signedIn.account, pairing, home: opts.home, name: opts.name, appVersion: opts.appVersion }, deps);
+
+  let existing: ConnectorPairing | null;
+  try {
+    existing = await readPairing(opts.home);
+  } catch (error) {
+    return failureStatus('home-unreadable', errorText(error));
+  }
+  let repairTarget: { environmentId: string; label: string } | null = null;
+  if (existing) {
+    const verified = await verifyWith(existing);
+    if (verified.ok) return readyStatus(verified, opts, io);
+    if (!verified.repair) return verified.status;
+    io.out(`The machine no longer accepts this connector (${verified.detail}); asking it for access again.`);
+    repairTarget = { environmentId: existing.environmentId, label: existing.machineLabel };
+  }
+
+  const outcome = await (deps.requestMachineAccess ?? requestMachineAccess)(
+    { home: opts.home, name: opts.name, platform: opts.platform, appVersion: opts.appVersion, account: signedIn.account, repairTarget },
+    io,
+    deps,
+  );
+  if (outcome.kind === 'stopped') return outcome.status;
+  const verified = await verifyWith(outcome.pairing);
+  if (!verified.ok) return verified.repair ? failureStatus('machine-request-failed', verified.detail) : verified.status;
+  return readyStatus(verified, opts, io);
+}
+
 async function connect(opts: ConnectOptions, io: ConnectorIo, deps: ConnectDeps): Promise<ConnectStatus> {
-  const link = parseConnectorPairLink(opts.pairingString);
+  if (opts.pairingString === undefined) return connectWithoutString(opts, io, deps);
+  const pairingString = opts.pairingString;
+  const link = parseConnectorPairLink(pairingString);
   if (!link) return failureStatus('bad-pairing-string');
 
   const signedIn = await ensureSignedIn(
@@ -195,7 +272,7 @@ async function connect(opts: ConnectOptions, io: ConnectorIo, deps: ConnectDeps)
   if (!verified?.ok) {
     io.out('Pairing with the machine…');
     const paired = await (deps.pairWithMachine ?? pairWithMachine)(
-      { pairingString: opts.pairingString, label: opts.name, home: opts.home, appVersion: opts.appVersion },
+      { pairingString, label: opts.name, home: opts.home, appVersion: opts.appVersion },
       deps,
     );
     if (!paired.ok) return failureStatus(paired.code === 'not-signed-in' ? 'pairing-failed' : paired.code, paired.message);
@@ -211,19 +288,7 @@ async function connect(opts: ConnectOptions, io: ConnectorIo, deps: ConnectDeps)
     if (!verified.ok) return verified.repair ? failureStatus('pairing-failed', verified.detail) : verified.status;
   }
 
-  io.out(`Connected to ${verified.machine} over ${verified.route} with ${verified.scopes.join(', ')}.`);
-  const registration = registrationFor({ version: opts.appVersion, env: opts.env });
-  for (const line of registrationLines(opts.platform, registration)) io.out(line);
-  return {
-    v: 1,
-    status: 'ready',
-    machine: verified.machine,
-    environmentId: verified.environmentId,
-    route: verified.route,
-    scopes: verified.scopes,
-    registration,
-    next: READY_NEXT,
-  };
+  return readyStatus(verified, opts, io);
 }
 
 /** Run every stage that is not done yet; the last stdout line is the status line. Returns its exit code. */
@@ -232,7 +297,7 @@ export async function runConnectorConnect(opts: ConnectOptions, io: ConnectorIo,
   try {
     status = await connect(opts, io, deps);
   } catch (error) {
-    status = failureStatus('pairing-failed', errorText(error));
+    status = failureStatus(opts.pairingString === undefined ? 'machine-request-failed' : 'pairing-failed', errorText(error));
   }
   io.out(formatStatusLine(status));
   return exitCodeFor(status);

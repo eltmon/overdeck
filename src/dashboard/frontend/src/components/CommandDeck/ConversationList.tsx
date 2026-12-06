@@ -4,17 +4,20 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ForkModal } from './ForkModal';
 import { ConversationRow } from './ConversationRow';
 import { HiddenMachinesFooter } from './LinkedConversationRow';
-import { buildConversationTree, groupSummary, isConversationActive, type ConversationTreeNode } from './conversation-tree';
+import { buildConversationTree, groupSummary, type ConversationTreeNode } from './conversation-tree';
 import { partitionConversationSections, SECTION_ORDER, snoozePresets, type ConversationSectionId } from './conversation-triage';
 import { useConversationMutations, type ConversationMutations } from './useConversationMutations';
 import { useDashboardStore } from '../../lib/store';
+import { useConversationPendingInputRows, usePendingAgentRequestDecisions, withPendingAgentRequests, withPendingPaneChoices } from '../../lib/useDecisions';
 import { useNow } from '../../hooks/useNow';
+import { conversationListPollMs } from '../chat/sessionStartSignal';
 import type { ContextUsage } from '../chat/chat-types';
 import styles from './styles/command-deck.module.css';
 import { fetchWithTimeout } from '../../lib/apiFetch';
 import { fetchRegisteredProjects } from './UnknownProjectState';
 import { MenuItemButton, MenuOverlay, MenuSurface } from '../shared/ContextMenu';
-import type { LinkedConversationFields, PullRequestLink } from '@overdeck/contracts';
+import { groupNodesByProject, ProjectGroupHeader, type ConversationProjectRef } from './conversationProjectGroups';
+import type { ConversationChangeTotals, LinkedConversationFields, PullRequestLink } from '@overdeck/contracts';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -66,7 +69,7 @@ export interface Conversation extends LinkedRowFields {
   /** Model used for this conversation. Null until backfilled from session file. */
   model?: string | null;
   /** Harness used to spawn this conversation. */
-  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | null;
+  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity' | null;
   /** Effort level used when spawning this conversation. */
   effort?: string | null;
   /** Async fork provisioning status. Null = not a fork or completed. */
@@ -88,6 +91,8 @@ export interface Conversation extends LinkedRowFields {
   forkFallbackReason?: string | null;
   /** PAN-1458: if this conv was cleared via Claude Code's /clear, the sibling conv that continues it. */
   clearedToConvId?: number | null;
+  /** PAN-5293 F-D15: the last 24 h's file-change totals (absent when nothing changed). */
+  changeTotals?: ConversationChangeTotals;
   /** PAN-1523: current git branch at cwd, null when cwd is not a git repo. */
   branch?: string | null;
   /** PAN-1523: true when cwd is a secondary git worktree (not the primary checkout). */
@@ -249,7 +254,27 @@ interface ConversationListProps {
   /** When provided, show only conversations whose id is in this set (PAN-1561
    * project scope). Applied after `excludeIds`. */
   includeIds?: Set<number>;
+  /** PAN-5293 F-D13: 'active' shows only Needs you and Inbox; default 'all' shows all four sections. */
+  scope?: 'active' | 'all';
+  /**
+   * PAN-5343 H-D3: the All projects list. Inbox rows render under one header
+   * per project; rows in the other sections carry their project's mark.
+   */
+  groupByProject?: (conv: Conversation) => ConversationProjectRef;
+  /** PAN-5343 H-D18: conversation name → 1-based split leaf, while the deck is split. */
+  paneSlots?: ReadonlyMap<string, number>;
+  /** PAN-5343 H-D5: Ctrl/Cmd+Click, the Beside control and the Open beside menu item. When absent, Ctrl/Cmd+Click toggles the multi-selection. */
+  onOpenBeside?: (name: string) => void;
+  /** PAN-5343 H-D5: the Open in its project menu item. */
+  onOpenInProject?: (name: string) => void;
+  /** PAN-5883: a grouped Inbox project header was activated; called with the registry key. Absent: headers are inert. */
+  onOpenProject?: (projectKey: string) => void;
+  /** PAN-5343 H-D8: a conversation's own project deck; when given, rows drag onto Stage panes. */
+  deckKeyOf?: (conv: Conversation) => string;
 }
+
+/** The sections the 'active' scope shows. */
+const ACTIVE_SECTION_ORDER: readonly ConversationSectionId[] = ['needsYou', 'inbox'];
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
@@ -339,6 +364,14 @@ interface ConversationListItemProps {
   onToggleGroup: (node: ConversationTreeNode<Conversation>) => void;
   mutations: ConversationMutations;
   registeredProjects: RegisteredProject;
+  /** PAN-5343 H-D3: the project mark shown before the title, outside the grouped Inbox. */
+  markProjectKey?: string;
+  markName?: string;
+  /** PAN-5343 H-D18: the split leaf showing this row's conversation. */
+  paneSlot?: number;
+  onOpenBeside?: (name: string) => void;
+  onOpenInProject?: (name: string) => void;
+  dragDeckKey?: string;
 }
 
 /** The non-zero group counts, in the order the PRD fixes (WI-10 step 3). */
@@ -364,6 +397,12 @@ function ConversationListItemImpl({
   onToggleGroup,
   mutations,
   registeredProjects,
+  markProjectKey,
+  markName,
+  paneSlot,
+  onOpenBeside,
+  onOpenInProject,
+  dragDeckKey,
 }: ConversationListItemProps) {
   return (
     <motion.div
@@ -383,6 +422,12 @@ function ConversationListItemImpl({
         mutations={mutations}
         registeredProjects={registeredProjects}
         orphanOf={node.orphanOf}
+        markProjectKey={markProjectKey}
+        markName={markName}
+        paneSlot={paneSlot}
+        onOpenBeside={onOpenBeside}
+        onOpenInProject={onOpenInProject}
+        dragDeckKey={dragDeckKey}
       />
       {node.descendants.length > 0 && (
         <button
@@ -394,7 +439,10 @@ function ConversationListItemImpl({
           {`${collapsed ? '▸' : '▾'} ${groupSummaryText(node)}`}
         </button>
       )}
-      {!collapsed && node.descendants.map((child) => (
+      {(collapsed
+        ? node.descendants.filter((child) => child.conv.name === selectedConversation)
+        : node.descendants
+      ).map((child) => (
         <div
           key={child.conv.id}
           className={child.depth === 2 ? styles.convTreeDepth2 : styles.convTreeDepth1}
@@ -420,6 +468,9 @@ function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemPro
   if (a.section !== b.section) return false;
   if (a.collapsed !== b.collapsed) return false;
   if (a.isMultiSelected !== b.isMultiSelected) return false;
+  if (a.markProjectKey !== b.markProjectKey || a.markName !== b.markName) return false;
+  if (a.paneSlot !== b.paneSlot) return false;
+  if (a.dragDeckKey !== b.dragDeckKey) return false;
   if ((a.selectedConversation === a.node.conv.name) !== (b.selectedConversation === b.node.conv.name)) return false;
   if (a.node.descendants.length !== b.node.descendants.length) return false;
   for (let i = 0; i < a.node.descendants.length; i += 1) {
@@ -435,12 +486,15 @@ function itemPropsEqual(a: ConversationListItemProps, b: ConversationListItemPro
     && Object.is(a.onToggleGroup, b.onToggleGroup)
     && Object.is(a.mutations, b.mutations)
     && Object.is(a.registeredProjects, b.registeredProjects)
+    && Object.is(a.onOpenBeside, b.onOpenBeside)
+    && Object.is(a.onOpenInProject, b.onOpenInProject)
   );
 }
 
 const ConversationListItem = memo(ConversationListItemImpl, itemPropsEqual);
 
-export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds }: ConversationListProps) {
+export function ConversationList({ selectedConversation, onSelectConversation, excludeIds, includeIds, scope = 'all', groupByProject, paneSlots, onOpenBeside, onOpenInProject, onOpenProject, deckKeyOf }: ConversationListProps) {
+  const shownSections = scope === 'active' ? ACTIVE_SECTION_ORDER : SECTION_ORDER;
   const [sort, setSort] = useState<SortOption>(loadSort);
   const [tab, setTab] = useState<ListTab>(loadTab);
 
@@ -450,12 +504,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const { data: conversations = [], isLoading } = useQuery({
     queryKey: ['conversations'],
     queryFn: fetchConversations,
-    refetchInterval: (query) => {
-      const data = query.state.data ?? [];
-      const pendingFork = data.some((c: Conversation) => c.forkStatus && c.forkStatus !== 'failed');
-      const pendingSpawn = data.some((c: Conversation) => !c.sessionAlive && !c.endedAt && !c.spawnError);
-      return (pendingFork || pendingSpawn) ? 2000 : 10000;
-    },
+    refetchInterval: (query) => conversationListPollMs(query.state.data ?? []),
   });
 
   // Registered projects for each row's Move submenu (PAN-1577) — one shared
@@ -491,9 +540,16 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   // timer, no server job, no write.
   const now = useNow(30_000);
 
+  // PAN-5541 D9: pending agent requests, folded into the owning conversation's
+  // pendingInputKinds locally so it sorts into Needs you (no server change).
+  const { decisions: agentRequests } = usePendingAgentRequestDecisions();
+  // PAN-5681: pane choice menus (the usage-limit menu included) from the shared
+  // pending-input feed, folded in the same way.
+  const pendingInputRows = useConversationPendingInputRows();
+
   // ── Sorted, grouped, sectioned list ──────────────────────────────────────────
   const sections = useMemo(() => {
-    let filtered = conversations;
+    let filtered = withPendingPaneChoices(withPendingAgentRequests(conversations, agentRequests), pendingInputRows);
 
     if (excludeIds && excludeIds.size > 0) {
       filtered = filtered.filter((c) => !excludeIds.has(c.id));
@@ -519,7 +575,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
 
     const tree = buildConversationTree([...active, ...inactive]);
     return partitionConversationSections(tree, now.getTime());
-  }, [conversations, sort, tab, excludeIds, includeIds, now]);
+  }, [conversations, agentRequests, pendingInputRows, sort, tab, excludeIds, includeIds, now]);
 
   // PAN-4223 D18: per-viewer group collapse. Persisted: names the viewer
   // collapsed. Session-only: names the viewer expanded against the default.
@@ -528,7 +584,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   const isGroupCollapsed = useCallback((node: ConversationTreeNode<Conversation>) => {
     if (collapsedGroups.has(node.conv.name)) return true;
     if (expandedGroups.has(node.conv.name)) return false;
-    return !node.descendants.some((child) => isConversationActive(child.conv));
+    return !node.descendants.some((child) => (child.conv.pendingInputCount ?? 0) > 0);
   }, [collapsedGroups, expandedGroups]);
   const toggleGroup = useCallback((node: ConversationTreeNode<Conversation>) => {
     const name = node.conv.name;
@@ -599,6 +655,11 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
         return;
       }
     }
+    // PAN-5343 H-D5: with an opener, Ctrl/Cmd+Click opens beside and selects nothing.
+    if (onOpenBeside && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+      onOpenBeside(name);
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.shiftKey) {
       setSelected((previous) => {
         const next = new Set(previous);
@@ -612,7 +673,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
     setSelected(new Set());
     anchorRef.current = null;
     onSelectConversation(name);
-  }, [onSelectConversation]);
+  }, [onSelectConversation, onOpenBeside]);
 
   const clearSelection = useCallback(() => {
     setSelected(new Set());
@@ -664,12 +725,44 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
   // of the generic "No conversations yet" message, which would be misleading.
   const showInboxClear = needsYouCount === 0 && inboxCount === 0 && (snoozedCount > 0 || settledCount > 0);
 
+  // PAN-5343 H-D3: in the All projects list the Inbox renders grouped by project.
+  const inboxGroups = groupByProject
+    ? groupNodesByProject(sectionsById.get('inbox')?.nodes ?? [], groupByProject)
+    : null;
+  const sectionNodes = (id: ConversationSectionId) =>
+    id === 'inbox' && inboxGroups ? inboxGroups.flatMap((group) => group.nodes) : sectionsById.get(id)?.nodes ?? [];
+
   // D14: the visible top-level rows in render order, collapsed sections
   // excluded — Shift-click ranges over exactly this list.
-  visibleTopLevelNamesRef.current = SECTION_ORDER.flatMap((id) => {
+  visibleTopLevelNamesRef.current = shownSections.flatMap((id) => {
     if (COLLAPSIBLE_SECTIONS.has(id) && !expandedSections.has(id)) return [];
-    return (sectionsById.get(id)?.nodes ?? []).map((node) => node.conv.name);
+    return sectionNodes(id).map((node) => node.conv.name);
   });
+
+  const renderItem = (node: ConversationTreeNode<Conversation>, id: ConversationSectionId, withMark: boolean) => {
+    const mark = withMark && groupByProject ? groupByProject(node.conv) : undefined;
+    return (
+      <ConversationListItem
+        key={node.conv.id}
+        node={node}
+        section={id}
+        collapsed={node.descendants.length > 0 && isGroupCollapsed(node)}
+        selectedConversation={selectedConversation}
+        onSelectConversation={onSelectConversation}
+        onRowClick={handleRowClick}
+        isMultiSelected={selected.has(node.conv.name)}
+        onToggleGroup={toggleGroup}
+        mutations={mutations}
+        registeredProjects={registeredProjects}
+        markProjectKey={mark?.key}
+        markName={mark?.label}
+        paneSlot={paneSlots?.get(node.conv.name)}
+        onOpenBeside={onOpenBeside}
+        onOpenInProject={onOpenInProject}
+        dragDeckKey={deckKeyOf?.(node.conv)}
+      />
+    );
+  };
 
   return (
     <div className={styles.conversationListWrapper} onKeyDown={handleKeyDown}>
@@ -749,7 +842,7 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
       ) : (
         <div className={styles.conversationList}>
           <AnimatePresence initial={false}>
-            {SECTION_ORDER.flatMap((id) => {
+            {shownSections.flatMap((id) => {
               const nodes = sectionsById.get(id)?.nodes ?? [];
               const rendered: React.ReactNode[] = [];
 
@@ -794,23 +887,17 @@ export function ConversationList({ selectedConversation, onSelectConversation, e
                 if (!expanded) return rendered;
               }
 
-              for (const node of nodes) {
-                rendered.push(
-                  <ConversationListItem
-                    key={node.conv.id}
-                    node={node}
-                    section={id}
-                    collapsed={node.descendants.length > 0 && isGroupCollapsed(node)}
-                    selectedConversation={selectedConversation}
-                    onSelectConversation={onSelectConversation}
-                    onRowClick={handleRowClick}
-                    isMultiSelected={selected.has(node.conv.name)}
-                    onToggleGroup={toggleGroup}
-                    mutations={mutations}
-                    registeredProjects={registeredProjects}
-                  />,
-                );
+              if (id === 'inbox' && inboxGroups) {
+                for (const group of inboxGroups) {
+                  rendered.push(
+                    <ProjectGroupHeader key={`project-group-${group.key}`} projectKey={group.key} label={group.label} working={group.working} onOpenProject={onOpenProject} />,
+                  );
+                  for (const node of group.nodes) rendered.push(renderItem(node, id, false));
+                }
+                return rendered;
               }
+
+              for (const node of nodes) rendered.push(renderItem(node, id, true));
               return rendered;
             })}
           </AnimatePresence>

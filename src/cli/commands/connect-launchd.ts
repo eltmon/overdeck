@@ -12,6 +12,7 @@ import {
   SUPERVISOR_AGENT_LABEL,
   type RenderSupervisorPlistOptions,
 } from '../../lib/launchd.js';
+import { ensureCurrentDeployment } from '../../lib/deploy/current-deployment.js';
 import { getSupervisorPort, resolveSupervisorBundle, resolveSupervisorPrimaryRepoRoot } from '../../lib/supervisor.js';
 import { withoutGitGuard } from '../../lib/systemd-user-session.js';
 import type { ServiceContext, ServiceOutcome } from './connect-service.js';
@@ -21,7 +22,7 @@ const FALLBACK_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 
 export interface MacServiceDeps {
   execPath: string;
-  supervisorBundle: () => string;
+  supervisorBundle: () => string | Promise<string>;
   workingDirectory: () => string;
   supervisorPort: () => number;
   installSupervisorAgent: (options: RenderSupervisorPlistOptions) => Promise<unknown>;
@@ -29,7 +30,12 @@ export interface MacServiceDeps {
 
 const defaultDeps: MacServiceDeps = {
   execPath: process.execPath,
-  supervisorBundle: resolveSupervisorBundle,
+  // PAN-5729: create the stable deployment link first, so the plist names it
+  // rather than a generation `pan reload` rebuilds.
+  supervisorBundle: async () => {
+    await ensureCurrentDeployment().catch(() => undefined);
+    return resolveSupervisorBundle();
+  },
   workingDirectory: resolveSupervisorPrimaryRepoRoot,
   supervisorPort: getSupervisorPort,
   installSupervisorAgent: (options) => installSupervisorAgent(options),
@@ -39,7 +45,7 @@ export async function installMacService(ctx: ServiceContext, deps: Partial<MacSe
   const d = { ...defaultDeps, ...deps };
   await d.installSupervisorAgent({
     nodePath: d.execPath,
-    supervisorBundle: d.supervisorBundle(),
+    supervisorBundle: await d.supervisorBundle(),
     workingDirectory: d.workingDirectory(),
     supervisorPort: d.supervisorPort(),
     overdeckHome: ctx.overdeckHome,

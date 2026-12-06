@@ -253,6 +253,7 @@ describe('agents auth routing', () => {
         'unset MINIMAX_API_KEY',
         'unset ZAI_API_KEY',
         'unset MIMO_API_KEY',
+        'unset XIAOMI_TOKEN_PLAN_SGP_API_KEY',
         'unset OPENROUTER_API_KEY',
         'unset NOUS_API_KEY',
         'unset DASHSCOPE_API_KEY',
@@ -268,8 +269,8 @@ describe('agents auth routing', () => {
 
     const result = await getProviderExportsForModel('gpt-5.4');
     expect(result).toContain('unset ANTHROPIC_API_KEY');
-    expect(result).toContain('export ANTHROPIC_BASE_URL="http://127.0.0.1:8317"');
-    expect(result).toContain('export ANTHROPIC_AUTH_TOKEN="overdeck-local-cliproxy-key"');
+    expect(result).toContain("export ANTHROPIC_BASE_URL='http://127.0.0.1:8317'");
+    expect(result).toContain("export ANTHROPIC_AUTH_TOKEN='overdeck-local-cliproxy-key'");
   });
 
   // PAN-3388: bare ids pin to the 272K billing tier; [372k] variants opt into

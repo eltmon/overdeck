@@ -164,7 +164,9 @@ export const ExplorerGitStageInput = Schema.Struct({
 })
 export type ExplorerGitStageInput = typeof ExplorerGitStageInput.Type
 
-export const ExplorerGitStageResult = Schema.Struct({})
+export const ExplorerGitStageResult = Schema.Struct({
+  trashIds: Schema.Array(Schema.String),
+})
 export type ExplorerGitStageResult = typeof ExplorerGitStageResult.Type
 
 // ─── Search ───────────────────────────────────────────────────────────────────
@@ -244,6 +246,79 @@ export const ExplorerBeginEditResult = Schema.Struct({
   created: Schema.Boolean,
 })
 export type ExplorerBeginEditResult = typeof ExplorerBeginEditResult.Type
+
+/** An explorer edit workspace, as GET /api/explorer/edit-workspaces/:workspaceId reports it (PAN-5191). */
+export interface EditWorkspaceInfo {
+  id: string
+  /** 'workspace:<id>' */
+  rootId: string
+  /** 'edit-1113-1405' */
+  name: string
+  /** 'scratch/edit-1113-1405' */
+  branch: string
+  projectKey: string
+  defaultBranch: string
+  path: string
+}
+
+/** Whether an edit workspace can open a PR or use the pipeline, and why not (PAN-5191). */
+export interface EditWorkspaceSupport { available: boolean; reason: string | null }
+
+/** An edit workspace's PR with its merge verdict (PAN-5191 D-F7). */
+export interface EditWorkspacePr {
+  url: string
+  number: number
+  state: 'OPEN' | 'MERGED' | 'CLOSED'
+  isDraft: boolean
+  /** MERGEABLE | CONFLICTING | UNKNOWN */
+  mergeable: string
+  /** CLEAN | DIRTY | BLOCKED | ... */
+  mergeStateStatus: string
+  headSha: string
+  canMerge: boolean
+  /** D-F7 text; null when canMerge. */
+  reason: string | null
+  /**
+   * True when canMerge and GitHub reports CLEAN or HAS_HOOKS. False for UNSTABLE
+   * (a pending or failing non-required check) and whenever canMerge is false (PAN-5391).
+   */
+  checksPassing: boolean
+}
+
+export interface EditWorkspaceStatus {
+  workspace: EditWorkspaceInfo
+  pr: EditWorkspacePr | null
+  /** True when the PR is open and the edit branch's HEAD is not its head commit. */
+  unpushedCommits: boolean
+  prSupport: EditWorkspaceSupport
+  pipelineSupport: EditWorkspaceSupport
+}
+
+export interface EditWorkspaceCreatePrInput { mode: 'direct' | 'pipeline'; title: string; body: string; draft: boolean }
+
+export type EditWorkspaceCreatePrResult =
+  | { mode: 'direct'; url: string; number: number; created: boolean }
+  | { mode: 'pipeline'; issueId: string; issueUrl: string; prUrl: string; prNumber: number }
+
+/** One file of what an edit workspace will land (PAN-5290 C-D5). Binary files count 0/0 with binary: true. */
+export interface EditWorkspaceChangedFile {
+  path: string
+  status: 'A' | 'M' | 'D'
+  additions: number
+  deletions: number
+  binary: boolean
+}
+
+/** GET /api/explorer/edit-workspaces/:workspaceId/changes (PAN-5290 C-D5). */
+export interface EditWorkspaceChanges {
+  /** The merge base with origin/<default branch>, or 'HEAD' when there is none. */
+  base: string
+  files: EditWorkspaceChangedFile[]
+  additions: number
+  deletions: number
+  /** Paths with uncommitted changes (untracked included). */
+  uncommittedPaths: string[]
+}
 
 // ─── Errors ───────────────────────────────────────────────────────────────────
 

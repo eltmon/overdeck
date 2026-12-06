@@ -1,0 +1,1000 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T09:37:08Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5845: Resources page actions: stop/release agents, close leftover panes, kill host process trees, per-issue release-all, bulk select",
+    "updated": "2026-12-03T09:47:23.329Z"
+  },
+  "plan": {
+    "id": "pan-5845",
+    "title": "Resources page actions: stop/release agents, close leftover panes, kill host process trees, per-issue release-all, bulk select",
+    "status": "running",
+    "uid": "a5207a5c-1f98-418d-95b3-9d930f92ff77",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T09:37:08Z",
+    "updated": "2026-12-03T09:47:23.329Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5845",
+        "label": "PAN-5845",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5848",
+        "label": "PAN-5848 epic",
+        "type": "issue"
+      },
+      {
+        "uri": "docs/design/resources-page/SPEC.md",
+        "label": "Approved Resources page layout (PAN-5857)",
+        "type": "doc"
+      }
+    ],
+    "tags": [
+      "resources-page",
+      "dashboard",
+      "actions",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "The Resources page lists live agents, conversations and finished (warm) sessions but offers no way to stop or release them, and the only confirmed resource action is stack teardown. The existing operator stop route stops the issue's whole Docker stack on any stop and has no merge-run guard, so reusing it as is would stop a live work agent's stack when releasing a finished reviewer and could act mid-merge (the PAN-5834 failure).",
+      "Proposal": "Build one resource action door (POST /api/resources/actions/preview and /execute): targets resolved only from the page's own held snapshot, a central deny-by-default merge-run refusal, a single-use 5-minute confirm token that binds the exact item list, and per-item outcomes. Extract operatorStopAgentProgram(id, { stopDocker }) from the agent stop route. Ship three actions on it (agent-stop with pan kill's Docker sibling rule, agent-release that never touches Docker, finished-release-all), a shared ResourceActionDialog, RESOURCE_ACTIONS registry entries, a shared catalog in @overdeck/contracts, `pan resources stop|release|release-finished`, admin scope rows, telemetry and no-loss rows, and docs. The rest of the SPEC.md action catalog moved to siblings #5903-#5907, which add handlers to this door.",
+      "NonGoals": "- Pane close and close-all-idle (#5903)\n- Host process Kill / Kill tree and the System section (#5904)\n- Fly Machine and Sprite Stop / Destroy (#5905, #5838)\n- Release everything, stack actions in the detail row, the merge guard on the existing stack and container routes, the merging badge, and the bulk select bar (#5906)\n- The Needs attention section (#5907)\n- Any change to POST /api/agents/:id/stop behavior, pan kill, or the issue-scope stopAgent registry entry\n- Stop for remote work agents (no local pane)\n- New navigation actions or routes for Open issue / Open conversation / Terminal\n- Checkboxes or selection state\n- Any deep-wipe entry point, catalog id or handler on this page\n- Deleting any file, transcripts included (~/.claude/projects/**/*.jsonl and other harness transcripts)\n- UAT confirming any action against real agents\n- Treating warm reviewers or any agent of an open issue as finished, or listing them under Release all finished\n- Changing the Vitals strip Agents cell wording (#5897)\n- A per-route origin check on the door routes"
+    },
+    "metadata": {
+      "sizeJustification": "34 files across 9 two-segment path prefixes, after splitting the issue's action catalog into five siblings (#5903-#5907). Five of the nine prefixes are single files the repo rules require for any new route, verb, frontend test or user-facing change: changelog.d/pan-5845.md, scripts/frontend-test-subset.txt, docs/TELEMETRY.md (required by route-scopes.test.ts for each new scope row), features/dashboard-views.mdx and sync-sources/skills/pan-resources/SKILL.md. The substantive surface is src/dashboard, src/cli, packages/contracts and tests/unit. The issue's own rule requires every action to land with its pan verb, registry entry, scope row and no-loss row together, and splitting the door from its first consumer would ship a confirm-token protocol that no UI or CLI exercises. The finished-rule item (4 files) is required for correctness: without it Release all finished would stop live work agents and conversations.",
+      "canonicalFilename": "2026-12-03-PAN-5845-resources-page-actions-stop-release-agents-close-leftover-panes-kill-host-process-trees-per-issue-release-all-bulk-select.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the SPEC.md action catalog into five sibling issues (#5903 panes, #5904 kill/System, #5905 Fly, #5906 release-everything/stack guard/bulk, #5907 Needs attention); PAN-5845 keeps the shared door and the three agent actions.",
+        "rationale": "The full catalog is roughly 50 files and far over the plan size limit; PAN-5840 set the precedent by splitting out PAN-5897. Every sibling builds on this door, so the door ships first."
+      },
+      {
+        "summary": "The merge guard on the existing stack stop/teardown and container routes moves to #5906.",
+        "rationale": "#5906 owns the stack-stop and stack-teardown actions and their refusal in the detail row; keeping it there avoids two issues editing stack-verbs.ts and teardown.ts."
+      },
+      {
+        "summary": "One preview/execute route pair for every resource action instead of a route pair per action.",
+        "rationale": "One guard, one token store and one scope/no-loss row pair; the multi-item token is what #5906's bulk bar and Release everything need."
+      },
+      {
+        "summary": "agent-stop stops the issue's Docker stack only when no other live agent of the issue remains; agent-release never touches Docker.",
+        "rationale": "The issue says Stop is 'same as pan kill', and pan kill skips the Docker stop while live siblings remain; releasing a finished reviewer must not stop a live work agent's stack."
+      },
+      {
+        "summary": "Merge refusal is deny-by-default: an unreadable merge queue, project or pipeline journal refuses the item; an issue with no workspace directory reads as an empty journal.",
+        "rationale": "PAN-5834 NFR-1 denies by default; the journal lives in the workspace, so a missing workspace cannot hold an open merge attempt, and refusing it would block releasing sessions of reaped issues."
+      },
+      {
+        "summary": "Explicit admin rows in route-scopes.ts for both door routes, with the telemetry client_route and docs/TELEMETRY.md entries route-scopes.test.ts requires.",
+        "rationale": "The issue requires a scope row per route; unlisted routes already default to admin, so the rows document rather than change access."
+      },
+      {
+        "summary": "Finished means the issue is merged or closed and the pane waits at its prompt; conversations and every agent of an open issue are live.",
+        "rationale": "Herdr done only means a turn ended; the live payload on 2026-12-03 had 10 work agents and 14 conversations in the Finished group, and the review synthesis parent waits idle in STANDBY, so a broader rule would let Release all finished stop active work."
+      },
+      {
+        "summary": "No per-route validateOrigin on the door routes.",
+        "rationale": "validateOrigin rejects POSTs with no Origin and no odk_ bearer, which is what the CLI's internal-token callDashboard sends; teardown.ts and stack-verbs.ts follow the same pattern, and execute needs a confirm token a cross-site page cannot read."
+      },
+      {
+        "summary": "CLI verbs preview by default and act only with --yes.",
+        "rationale": "Mirrors the page's confirmation step without an interactive prompt, so the verbs stay scriptable and safe by default."
+      }
+    ],
+    "items": [
+      {
+        "id": "catalog",
+        "title": "Add the resource action catalog and wire types to @overdeck/contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5845",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/resource-actions.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-1",
+            "FR-2"
+          ],
+          "foundationFor": [
+            "door",
+            "agent-actions",
+            "dialog",
+            "ui-groups",
+            "ui-held",
+            "cli"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create packages/contracts/src/resource-actions.ts exactly as the PRD's code block: RESOURCE_ACTION_PREVIEW_ENDPOINT, RESOURCE_ACTION_EXECUTE_ENDPOINT, RESOURCE_ACTION_IDS = ['agent-stop','agent-release','finished-release-all'], ResourceActionId, RESOURCE_ACTION_CATALOG (panVerb 'resources stop' / 'resources release' / 'resources release-finished'; takesTarget true/true/false), isResourceActionId, and the request/preview/execute types (ResourceActionPreviewItem includes `lastActivity: string | null`, PRD D22). Add `export * from \"./resource-actions\"` to packages/contracts/src/index.ts next to the backend-pane export (line 31)."
+        },
+        "items": [
+          {
+            "id": "catalog.ac1",
+            "title": "Given the new module, when `npm run typecheck` runs, then it exits 0 and `RESOURCE_ACTION_IDS` equals ['agent-stop','agent-release','finished-release-all']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog.ac2",
+            "title": "Given `@overdeck/contracts`, when a server, frontend or CLI module imports `RESOURCE_ACTION_CATALOG`, then it resolves through the package index and each entry's `panVerb` starts with `resources `",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog.ac3",
+            "title": "Given `isResourceActionId('deep-wipe')`, when called, then it returns false (no deep-wipe id exists in the catalog)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stop-program",
+        "title": "Extract operatorStopAgentProgram with a stopDocker option from the agent stop route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/agents/lifecycle-stop.ts",
+            "src/dashboard/server/routes/__tests__/agents-operator-stop.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner src/dashboard/server/routes/__tests__/agents-operator-stop.test.ts src/dashboard/server/routes/__tests__/agents-lifecycle-event.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D5. Move the body of createAgentStopHandler (from `const stateBeforeStop = getAgentState(id)` through `invalidateAgentsCache()`) into an exported `operatorStopAgentProgram(id, { lifecycleEvent, stopDocker })` Effect that returns the CloseAgentPaneResult from `yield* stopAgent(id, 'operator')`, and guard the PAN-1316/PAN-1326 Docker block with `options.stopDocker`. createAgentStopHandler keeps its origin check and calls the program with `stopDocker: true`, so POST /api/agents/:id/stop behaves exactly as before. Add src/dashboard/server/routes/__tests__/agents-operator-stop.test.ts with the mocks the PRD lists."
+        },
+        "items": [
+          {
+            "id": "stop-program.ac1",
+            "title": "Given `operatorStopAgentProgram(id, { lifecycleEvent: 'agent.stop_requested', stopDocker: false })`, when it runs, then `stopAgent(id, 'operator')` is called and `stopWorkspaceDocker` is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-program.ac2",
+            "title": "Given `stopDocker: true` and an agent with an issue whose workspace resolves, when the program runs, then `stopWorkspaceDocker` is called exactly once with that workspace path and the lowercase issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-program.ac3",
+            "title": "Given `stopAgent` resolves `{ outcome: 'failed', reason: 'x' }`, when the program runs, then it resolves that same result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stop-program.ac4",
+            "title": "Given the unchanged route, when `src/dashboard/server/routes/__tests__/agents-lifecycle-event.test.ts` runs, then it passes without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "finished-rule",
+        "title": "Narrow the Finished group to sessions of merged or closed issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/held-by-issue.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "tests/unit/dashboard/routes/resources-held-by-issue.test.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-held.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/dashboard/routes/resources-held-by-issue.test.ts tests/unit/dashboard/routes/resources-snapshot-held.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and D20. Herdr `done` only means a turn ended; the live payload had 10 work agents and 14 conversations in Finished. Add `closedIssueIds: ReadonlySet<string>` to HeldInput; in buildHeldResources an issue pane is finished only when its issue is in closedIssueIds and its state is idle or done, else it is in its row's liveAgents; a pane with no issue always goes to conversations. In snapshot.ts compute the set with loadClosedIssueIds(<issue ids of agent panes>) before buildHeldResources. Update the builder tests as the PRD lists; touch resources-snapshot-held.test.ts only if it fails or would read real issue state (implementation checkpoint)."
+        },
+        "items": [
+          {
+            "id": "finished-rule.ac1",
+            "title": "Given a done work pane of an open issue, when buildHeldResources runs, then the pane is in its issue row's liveAgents and not in finished",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-rule.ac2",
+            "title": "Given done and idle panes of an issue in closedIssueIds, when buildHeldResources runs, then both are in finished and counted in the row's finishedCount",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-rule.ac3",
+            "title": "Given a done conversation pane with no issue, when buildHeldResources runs, then it is in conversations and never in finished; and a working pane of a closed issue stays live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "finished-rule.ac4",
+            "title": "Given the snapshot refresh, when it builds held, then it passes the closed set from loadClosedIssueIds and resources-snapshot-held.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "door",
+        "title": "Build the resource action door: preview and execute routes, confirm tokens, merge refusal, page-snapshot targets",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/action-door.ts",
+            "src/dashboard/server/routes/resources/actions.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources/index.ts",
+            "tests/unit/dashboard/routes/resources-action-door.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/dashboard/routes/resources-action-door.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "resources-action-door.test.ts passes",
+            "typecheck completes without errors",
+            "lint (including lint:circular) passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "agent-actions",
+            "route-surface"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 with D1-D4, D8, D9, D16, D18, D19, D21. snapshot.ts: keep `latestHeld` from each refresh and export getLatestHeldResources(); clear it in resetResourcesSnapshotForTests. action-door.ts: ResolvedActionItem, TargetNotShownError, ResourceActionHandler, ResourceActionHandlers, ActionDoorDeps, mergeRefusal (the five D4 messages, deny-by-default), previewResourceActions (400 bad body/unknown action/missing target, 503 no snapshot, 404 target not on page, grouping titles, token only when an item can run), executeResourceActions (422 bad/expired/reused token, token deleted before running, per-item done/refused/gone/failed; re-check presence, the item's targetClass against getLatestHeldResources(), a finished item's live pane state still idle/done, and the merge refusal), RESOURCE_ACTION_TOKEN_TTL_MS = 5 min. actions.ts: POST /api/resources/actions/preview and /execute with NO per-route validateOrigin (D19: it would refuse the CLI's internal-token POSTs; the confirm token blocks cross-site use), teardown-style JSON body reading, default deps, an EMPTY handler table `{}` and test seams. index.ts: register both routes. The handler interface must stay in action-door.ts (lint:circular counts import type edges). Use fake timers for expiry."
+        },
+        "items": [
+          {
+            "id": "door.ac1",
+            "title": "Given a preview body with action 'deep-wipe', when POST /api/resources/actions/preview runs, then it returns 400 with error 'Unknown resource action: deep-wipe'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac2",
+            "title": "Given a target absent from the page's held snapshot, when preview runs, then it returns 404 and the error names the target",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac3",
+            "title": "Given an item whose issue holds its merge slot, or whose merge queue or pipeline journal cannot be read, when preview runs, then the item's refusal is the matching D4 message and confirmToken is null when no other item can run",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac4",
+            "title": "Given a valid token, when execute runs twice, then the second call returns 422; and given fake timers advanced 5 minutes plus 1 ms, when execute runs, then it returns 422",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "door.ac5",
+            "title": "Given a merge run that starts, a pane that disappears, or a finished item whose pane now reads working between preview and execute, when execute runs, then that item's outcome is refused or gone, its handler is not called, and a failed item does not stop the next one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-actions",
+        "title": "Add the agent-stop, agent-release and finished-release-all handlers to the door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/agent-actions.ts",
+            "src/dashboard/server/routes/resources/actions.ts",
+            "tests/unit/dashboard/routes/resources-agent-actions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/dashboard/routes/resources-agent-actions.test.ts tests/unit/dashboard/routes/resources-action-door.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-11",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 with D3, D5, D6, D7, D10, D11. agent-actions.ts exports AGENT_ACTION_HANDLERS: resolution order paneId → agentId → conversation name; wrong-kind refusals ('already finished; use Release session', 'still live; use Stop'); 'no conversation record matches this pane'; labels, titles, confirm labels and What happens lines exactly as the PRD tables; every resolved item sets targetClass and lastActivity; RAM line with a server-local copy of formatDecimalBytes. Execute: issue agent stop → operatorStopAgentProgram with stopDocker true only when no other agent of the issue still has a pane (liveAgents minus this pane, plus finishedCount, plus remoteAgents; pan kill's PAN-3728 rule); release → stopDocker false; conversations → handleConversationStop(name, { resolveSessionFileForCleanup }). Export setAgentActionDepsForTests/resetAgentActionDepsForTests. In actions.ts change the table to `{ ...AGENT_ACTION_HANDLERS }`."
+        },
+        "items": [
+          {
+            "id": "agent-actions.ac1",
+            "title": "Given the only agent with a pane on an issue with a Docker stack, when agent-stop is previewed and executed, then whatHappens contains 'Also stops the Docker stack' and the stop seam receives stopDocker: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-actions.ac2",
+            "title": "Given a review agent while the issue's work agent is live, when agent-stop is previewed and executed, then whatHappens contains 'keeps running' and the stop seam receives stopDocker: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-actions.ac3",
+            "title": "Given a finished issue agent, when agent-release executes, then the stop seam receives stopDocker: false and whatHappens contains 'The Docker stack is not touched'; and given a conversation pane, when agent-stop executes, then the conversation seam receives its name and the agent stop seam is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-actions.ac4",
+            "title": "Given three finished sessions, one of a slot-holder issue, when finished-release-all is previewed and executed, then the preview lists three items with one refused and execute releases exactly two",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-actions.ac5",
+            "title": "Given RESOURCE_ACTION_IDS, when the test reads the route's handler table, then every id has a handler",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-surface",
+        "title": "Give the door routes admin scope rows, telemetry client_route entries and no-loss rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "tests/unit/dashboard/routes/resources-no-loss.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run --configLoader runner src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts"
+          ],
+          "expected_outputs": [
+            "all four test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, D14, D15. Add explicit `scope: 'admin'` rows for POST /api/resources/actions/preview and /execute to route-scopes.ts; add both paths in sorted position to TELEMETRY_PROPERTY_DOMAINS.client_route and to the client_route row of docs/TELEMETRY.md; add two OUT_OF_SCOPE rows under the resources.ts block of no-loss-matrix.ts with the PRD's door strings; in resources-no-loss.test.ts add actions.ts to RESOURCE_ROUTE_SURFACE_FILES, both routes to EXPECTED_RESOURCE_ROUTES, and change 21 to 23 in the test name and toHaveLength."
+        },
+        "items": [
+          {
+            "id": "route-surface.ac1",
+            "title": "Given the new rows, when `requiredScopeFor('POST', '/api/resources/actions/execute')` is called, then it returns 'admin'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-surface.ac2",
+            "title": "Given route-scopes.test.ts and telemetry-docs.test.ts, when they run, then both pass with the two new paths listed in client_route and docs/TELEMETRY.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-surface.ac3",
+            "title": "Given resources-no-loss.test.ts, when it runs, then it finds exactly 23 resources routes including both door routes, and no-loss-matrix.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dialog",
+        "title": "Add ResourceActionDialog and the RESOURCE_ACTIONS registry entries",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/ResourceActionDialog.tsx",
+            "src/dashboard/frontend/src/components/resources/ResourceActionDialog.test.tsx",
+            "src/dashboard/frontend/src/lib/issueActions.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/ResourceActionDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ResourceActionDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D11, D17. issueActions.ts: ResourceActionEntry and RESOURCE_ACTIONS (three entries with the PRD's labels and descriptions, kind 'dialog', scope 'resource', panVerb from RESOURCE_ACTION_CATALOG, endpoint RESOURCE_ACTION_PREVIEW_ENDPOINT), outside the ActionEntry union. ResourceActionDialog({ items, onClose, onDone }) built on shared Modal (size narrow): preview on mount ('Checking what this will do…' while loading), targets with refusals, What happens list, each item's lastActivity rendered with relativeTime ('finished … ago' for release items, 'last active … ago' for stop items), Cancel autoFocus, neutral confirm button labeled preview.confirmLabel, Close-only when confirmToken is null, execute once with { confirmToken }, keep open and list non-done items on ok:false, show 422 errors. Add the test file to scripts/frontend-test-subset.txt between PaidResourcesSection.test.tsx and Sections.test.tsx."
+        },
+        "items": [
+          {
+            "id": "dialog.ac1",
+            "title": "Given a mocked preview, when the dialog mounts, then it renders the preview title, every item label, a 'finished … ago' line for a release item with lastActivity, and every What happens line, and the Cancel button has focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog.ac2",
+            "title": "Given a preview with confirmToken null, when it renders, then the refusal text and a Close button render and no confirm button renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog.ac3",
+            "title": "Given a loaded preview, when the confirm button is clicked, then exactly one POST to /api/resources/actions/execute carries { confirmToken } and onDone and onClose are called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog.ac4",
+            "title": "Given an execute result with one failed item, when it returns, then the dialog stays open and shows that item's label and error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dialog.ac5",
+            "title": "Given RESOURCE_ACTIONS, when the test compares it to RESOURCE_ACTION_IDS, then there is exactly one entry per id with the catalog's panVerb",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-groups",
+        "title": "Add Stop, Release session and Release all finished to the Conversations and Finished groups",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/AgentGroupsSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "AgentGroupsSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add `onAction?: (items: ResourceActionRequestItem[]) => void` to AgentGroupsSectionProps. ConversationRow: a Stop button (data-action='agent-stop') after Terminal. FinishedRow: a Release session button (data-action='agent-release'). Group: optional headerAction rendered at the right of the list-group-bar whether open or collapsed; the Finished group passes Release all finished (data-action='finished-release-all', items [{ action: 'finished-release-all' }]). Buttons use the row's neutral text-button classes. Update the module header sentence as the PRD says. Pane rows get no action button (#5903)."
+        },
+        "items": [
+          {
+            "id": "ui-groups.ac1",
+            "title": "Given a conversation row with paneId 'w2:p1', when Stop is clicked, then onAction receives [{ action: 'agent-stop', target: 'w2:p1' }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-groups.ac2",
+            "title": "Given a finished row, when Release session is clicked, then onAction receives [{ action: 'agent-release', target: <its paneId> }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-groups.ac3",
+            "title": "Given the Finished group collapsed, when Release all finished is clicked, then onAction receives [{ action: 'finished-release-all' }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-groups.ac4",
+            "title": "Given a terminal pane row, when it renders, then it renders no Stop, Release or Close button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-held",
+        "title": "Add Stop to each live agent line of an expanded Held by issue row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/HeldByIssueSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "HeldByIssueSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add `onAction?: (items: ResourceActionRequestItem[]) => void` to HeldByIssueSectionProps and thread it through IssueRows to IssueDetail. Each row.liveAgents line gets a Stop button (data-action='agent-stop', target agent.paneId) after Terminal. Remote agent lines get no Stop. No Release everything button (#5906)."
+        },
+        "items": [
+          {
+            "id": "ui-held.ac1",
+            "title": "Given an expanded issue row with a live review agent, when its Stop button is clicked, then onAction receives [{ action: 'agent-stop', target: <that paneId> }]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-held.ac2",
+            "title": "Given an issue row with a remote work agent, when the row is expanded, then the remote agent line renders no Stop button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ui-host",
+        "title": "Host ResourceActionDialog in MachineRoom and route the sections' onAction to it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add actionItems state; pass onAction={setActionItems} to HeldByIssueSection and AgentGroupsSection; render <ResourceActionDialog items={actionItems} onClose={() => setActionItems(null)} onDone={onRefresh} /> next to the TeardownModal block. Browser UAT (isolated Playwright profile) opens the dialog and cancels it; UAT never confirms an action."
+        },
+        "items": [
+          {
+            "id": "ui-host.ac1",
+            "title": "Given the Resources page in an isolated Playwright browser (with page.route fixtures for /api/resources and /api/resources/actions/preview when the host shows no live agent), when any Stop or Release session button is clicked, then a dialog opens whose title starts with 'Stop' or 'Release' and the Cancel button has focus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-host.ac2",
+            "title": "Given that open dialog, when Escape is pressed, then the dialog closes and no request was sent to /api/resources/actions/execute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ui-host.ac3",
+            "title": "Given the change, when `npm run typecheck` runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli",
+        "title": "Add pan resources stop, release and release-finished through the action door",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/resources-actions.ts",
+            "src/cli/commands/resources.ts",
+            "tests/unit/cli/resources-actions.test.ts",
+            "sync-sources/skills/pan-resources/SKILL.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run --configLoader runner tests/unit/cli/resources-actions.test.ts",
+            "npm run typecheck",
+            "npm run build && node dist/cli/index.js resources --help"
+          ],
+          "expected_outputs": [
+            "resources-actions.test.ts passes",
+            "typecheck completes without errors",
+            "help output lists stop, release and release-finished"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, D12. resources-actions.ts: registerResourceActionCommands(resources) adding 'stop <target>', 'release <target>', 'release-finished', each with --yes and --json; runResourceAction(items, opts, deps = { callDashboard }) doing preview → print (labels, refusals, What happens) → without --yes print 'Nothing was changed. Run again with --yes to <confirmLabel lowercased>.' exit 0 → with --yes and null token print 'Nothing to do: every target was refused.' exit 1 → else execute and print per-item outcomes, exit 0 when ok else 1; DashboardUnreachableError → 'The dashboard is not running. Start it with pan up.' exit 1; exits through exitCli. resources.ts: keep the parent action and call registerResourceActionCommands(resources). Implementation checkpoint: `pan resources --json` must still print the RAM report after the change (fix the Commander wiring, never rename the verbs). SKILL.md: add an 'Act on agents' section for the three verbs."
+        },
+        "items": [
+          {
+            "id": "cli.ac1",
+            "title": "Given `pan resources stop agent-pan-1-review` without --yes, when it runs against a fake dashboard, then it posts one preview with [{ action: 'agent-stop', target: 'agent-pan-1-review' }], posts no execute, and prints 'Nothing was changed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac2",
+            "title": "Given --yes and an ok execute result, when it runs, then it posts execute with the preview's confirmToken and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac3",
+            "title": "Given --yes and a preview with confirmToken null, when it runs, then it exits 1 without posting execute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli.ac4",
+            "title": "Given registerResourceCommands(new Command()), when the test lists subcommands, then 'resources <name>' equals RESOURCE_ACTION_CATALOG[id].panVerb for every id, and the parent `resources` command keeps its --json report action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Resources page agent actions and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T09:37:08Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5845",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-5845.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'pan resources release-finished' features/dashboard-views.mdx",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "grep prints a matching line",
+            "lint passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In features/dashboard-views.mdx ## Resources, replace the sentence 'Stopping, releasing and closing from this page come with #5845.' with the paragraph the PRD specifies (where each button is; the confirmation; Stop keeps workspace and branch like pan kill and stops the Docker stack only when no other live agent of the issue remains; Release never touches a stack; transcripts kept; Stop and Release refuse agents of merging issues (scoped: stack/container guards are #5906); Finished = sessions of merged or closed issues; the three CLI verbs and --yes; sibling issues #5903-#5906). Add changelog.d/pan-5845.md in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/dashboard-views.mdx, when grepped, then it contains 'pan resources release-finished', states that Stop and Release refuse an agent of an issue whose merge run is in progress, and states that Finished lists only sessions of merged or closed issues",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given changelog.d/pan-5845.md, when `npm run lint` runs, then it passes and the entry names the page actions and the `pan resources` verbs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "catalog",
+        "to": "door",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog",
+        "to": "agent-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog",
+        "to": "dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog",
+        "to": "ui-groups",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog",
+        "to": "ui-held",
+        "type": "blocks"
+      },
+      {
+        "from": "catalog",
+        "to": "cli",
+        "type": "blocks"
+      },
+      {
+        "from": "finished-rule",
+        "to": "door",
+        "type": "blocks"
+      },
+      {
+        "from": "door",
+        "to": "agent-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "stop-program",
+        "to": "agent-actions",
+        "type": "blocks"
+      },
+      {
+        "from": "door",
+        "to": "route-surface",
+        "type": "blocks"
+      },
+      {
+        "from": "dialog",
+        "to": "ui-host",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-groups",
+        "to": "ui-host",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-held",
+        "to": "ui-host",
+        "type": "blocks"
+      },
+      {
+        "from": "ui-host",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-actions",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "finished-rule",
+        "to": "docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

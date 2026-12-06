@@ -34,8 +34,11 @@ import {
   FlywheelOrphanSession,
   FlywheelPausedExists,
 } from '../../../lib/flywheel/errors.js';
+import { FLYWHEEL_CONVERSATION_SESSION } from '../../../lib/flywheel/constants.js';
 import { readFlywheelReportFile, readFlywheelStateFile } from '../../../lib/flywheel/files.js';
+import { deriveFlywheelHealth, type FlywheelHealthResult } from '../../../lib/flywheel/health.js';
 import { computeSubstrateStats } from '../../../lib/flywheel/substrate-stats.js';
+import { conversationStoppedSince } from '../../../lib/overdeck/conversation-stop-marks.js';
 import type { TrackerIssueFacts } from '../../../lib/overdeck/derived-issue-state.js';
 import { jsonResponse } from '../http-helpers.js';
 import { getBackendPanes } from '../services/backend-inventory.js';
@@ -115,8 +118,47 @@ export function serverFlywheelStatusDeps(): DeriveFlywheelStatusDeps {
   };
 }
 
-export function getFlywheelStatusPayload(deps: DeriveFlywheelStatusDeps = serverFlywheelStatusDeps()): Promise<RouteResult> {
-  return guarded(() => deriveFlywheelStatus({ deps }));
+/** The health strip and shipped-today read the route merges into the status (PAN-5283 D7). */
+export type FlywheelHealthReader = (projectRoot: string) => Promise<FlywheelHealthResult>;
+
+/** Server health read: titles come from the shared issue cache, never a tracker call. */
+export function readServerFlywheelHealth(projectRoot: string): Promise<FlywheelHealthResult> {
+  return deriveFlywheelHealth({
+    projectRoot,
+    deps: {
+      trackerTitle: (issueId) => {
+        try {
+          return getSharedIssueService().getTrackerIssue(issueId.toUpperCase())?.title ?? null;
+        } catch {
+          return null;
+        }
+      },
+    },
+  });
+}
+
+const loggedHealthFailures = new Set<string>();
+
+export function getFlywheelStatusPayload(
+  deps: DeriveFlywheelStatusDeps = serverFlywheelStatusDeps(),
+  readHealth: FlywheelHealthReader = readServerFlywheelHealth,
+): Promise<RouteResult> {
+  return guarded(async () => {
+    const status = await deriveFlywheelStatus({ deps });
+    if (typeof status?.projectRoot !== 'string') return status;
+    try {
+      const { health, shipped } = await readHealth(status.projectRoot);
+      return { ...status, health, shipped };
+    } catch (error) {
+      // The status stands without the strip; say why once, not every 5 s poll.
+      const message = error instanceof Error ? error.message : String(error);
+      if (!loggedHealthFailures.has(message)) {
+        loggedHealthFailures.add(message);
+        console.warn('[flywheel] health strip unavailable:', message);
+      }
+      return status;
+    }
+  });
 }
 
 export function getFlywheelStatePayload(): Promise<RouteResult> {
@@ -153,10 +195,59 @@ export function parseStartBody(body: Record<string, unknown>): { ok: true; optio
   return { ok: true, options };
 }
 
-export async function postFlywheelStartPayload(body: Record<string, unknown>): Promise<RouteResult> {
+/**
+ * PAN-6057 (D-11): near-limit lines for the providers a Flywheel run routes to
+ * (its own model, or the one the start names, and the work model). Warn-only;
+ * no snapshot means no lines. Also used by the orders start route.
+ */
+export async function flywheelHeadroomWarnings(model?: string): Promise<string[]> {
+  // Loaded on demand: the plan-usage service's module graph is large, and this
+  // route module is imported on every dashboard boot and by the CLI no-loss tests.
+  const [{ getPlanUsageSnapshot }, { headroomWarnings, routedModels }, { readPlanUsageConfig }] = await Promise.all([
+    import('../services/plan-usage-service.js'),
+    import('../../../lib/plan-usage/headroom.js'),
+    import('../../../lib/plan-usage/config.js'),
+  ]);
+  const snapshot = getPlanUsageSnapshot();
+  if (!snapshot) return [];
+  const models = await routedModels('flywheel');
+  return headroomWarnings(snapshot, model ? [model, ...models.slice(1)] : models, readPlanUsageConfig().warnPercent);
+}
+
+export async function postFlywheelStartPayload(
+  body: Record<string, unknown>,
+  headroom: (model?: string) => Promise<string[]> = flywheelHeadroomWarnings,
+): Promise<RouteResult> {
   const parsed = parseStartBody(body);
   if (!parsed.ok) return { status: 400, body: { error: parsed.error } };
-  return guarded(() => startFlywheel(parsed.options));
+  const result = await guarded(() => startFlywheel(parsed.options));
+  if (result.status !== 200) return result;
+  const headroomLines = await headroom(parsed.options.model).catch(() => []);
+  return { ...result, body: { ...(result.body as Record<string, unknown>), headroomWarnings: headroomLines } };
+}
+
+/**
+ * `unlessStoppedSince` (epoch ms, PAN-5667) is the deacon's reboot resume: it
+ * asks this route to refuse when the conversation was stopped on purpose at or
+ * after that time. The stop mark is on the conversation row
+ * (`conversation-stop-marks.ts`, PAN-5673); the deacon child asks here because
+ * the resume itself runs in the dashboard.
+ */
+export async function postFlywheelResumePayload(
+  body: Record<string, unknown>,
+  stoppedSince: (name: string, sinceMs: number) => boolean = conversationStoppedSince,
+): Promise<RouteResult> {
+  const since = body['unlessStoppedSince'];
+  if (since !== undefined && (typeof since !== 'number' || !Number.isFinite(since))) {
+    return { status: 400, body: { error: 'unlessStoppedSince must be a number' } };
+  }
+  if (typeof since === 'number' && stoppedSince(FLYWHEEL_CONVERSATION_SESSION, since)) {
+    return {
+      status: 409,
+      body: { error: 'The flywheel was stopped on purpose after that time', code: 'FlywheelStoppedOnPurpose' },
+    };
+  }
+  return guarded(() => resumeFlywheel());
 }
 
 /**
@@ -243,7 +334,7 @@ const postFlywheelPauseRoute = HttpRouter.add(
 const postFlywheelResumeRoute = HttpRouter.add(
   'POST',
   '/api/flywheel/resume',
-  mutation(() => guarded(() => resumeFlywheel())),
+  mutation((body) => postFlywheelResumePayload(body)),
 );
 
 const postFlywheelStopRoute = HttpRouter.add(

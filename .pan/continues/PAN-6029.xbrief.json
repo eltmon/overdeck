@@ -1,0 +1,173 @@
+{
+  "version": "1",
+  "issueId": "PAN-6029",
+  "created": "2026-12-04T19:53:37.232Z",
+  "updated": "2026-12-04T20:49:43.955Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-04T20:34Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-04T20:34:52.672Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-04T20:39:53.997Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-04T20:45Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-04T20:45:20.954Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-04T20:49:43.954Z"
+    }
+  ],
+  "items": {
+    "atomic-copy-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:53:37.232Z",
+      "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "atomic-copy-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "atomic-copy-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "atomic-copy-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "atomic-copy-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:55:48.453Z"
+    },
+    "sync-hooks-atomic": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:55:58.392Z",
+      "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "sync-hooks-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "sync-hooks-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:58:16.116Z"
+    },
+    "provision-atomic": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:58:20.441Z",
+      "doneAt": "2026-12-04T19:59:46.311Z"
+    },
+    "provision-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:59:46.311Z"
+    },
+    "provision-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T19:59:46.311Z"
+    },
+    "setup-hooks-atomic": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T19:59:50.458Z",
+      "doneAt": "2026-12-04T20:01:39.935Z"
+    },
+    "setup-hooks-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:01:39.935Z"
+    },
+    "setup-hooks-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:01:39.935Z"
+    },
+    "postinstall-atomic": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T20:01:44.739Z",
+      "doneAt": "2026-12-04T20:03:26.273Z"
+    },
+    "postinstall-atomic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:03:26.273Z"
+    },
+    "postinstall-atomic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:03:26.273Z"
+    },
+    "postinstall-atomic.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:03:26.273Z"
+    },
+    "postinstall-checkout-guard": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T20:03:35.152Z",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "postinstall-checkout-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:07:30.662Z"
+    },
+    "docs-shared-hooks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6029",
+      "claimedAt": "2026-12-04T20:07:35.979Z",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    },
+    "docs-shared-hooks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T20:08:56.190Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-04T20:34:52Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6029 (PR #6031)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4805623844 · scripts/postinstall.mjs:61 [Minor]: Do not classify a dangling `.git` symlink as an installed package.\n  https://github.com/eltmon/overdeck/pull/6031#discussion_r4805623844\n- Thread 4805623860 · tests/unit/scripts/postinstall-hooks.test.ts:68 [Minor]: Windows test runs can overwrite the real `~/.overdeck/bin` hooks.\n  https://github.com/eltmon/overdeck/pull/6031#discussion_r4805623860\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6031/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6029 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6031 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-04T20:45:20Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6029\n\nPull request: https://github.com/eltmon/overdeck/pull/6031 (head `b9f3f9b4`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145347371424/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47420478688/job/145347371424  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/meta/no-real-overdeck-home.test.ts\u001b[2m > \u001b[22mreal OVERDECK_HOME test guard\u001b[2m > \u001b[22mhas no direct homedir .overdeck write patterns in tests\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ Array(1) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"/home/runner/work/overdeck/overdeck/tests/unit/scripts/postinstall-hooks.test.ts\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/meta/no-real-overdeck-home.test.ts:\u001b[2m85:23\u001b[22m\u001b[39m\n    \u001b[90m 83|\u001b[39m     \u001b[35mconst\u001b[39m offenders\u001b[33m:\u001b[39m string[] \u001b[33m=\u001b[39m []\u001b[33m;\u001b[39m\n    \u001b[90m 84|\u001b[39m     \u001b[34mscanTests\u001b[39m(\u001b[34mjoin\u001b[39m(process\u001b[33m.\u001b[39m\u001b[34mcwd\u001b[39m()\u001b[33m,\u001b[39m \u001b[32m'tests'\u001b[39m)\u001b[33m,\u001b[39m offenders)\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m     \u001b[34mexpect\u001b[39m(offenders)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m([])\u001b[33m;\u001b[39m\n    \u001b[90m   |\u001b[39m                       \u001b[31m^\u001b[39m\n    \u001b[90m 86|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 87|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m775 passed\u001b[39m\u001b[22m\u001b[90m (776)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

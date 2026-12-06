@@ -1,4 +1,4 @@
-import type { IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
+import type { AgentState as BackendPaneStateName, DiskBreakdownSnapshot, IssuePipelineMembership, IssueState as DerivedIssueStateName } from '@overdeck/contracts';
 
 export type {
   AgentHealthSnapshot as AgentHealth,
@@ -94,7 +94,7 @@ export interface Agent {
   id: string;
   issueId?: string;
   runtime: string;
-  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | null;
+  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity' | null;
   model: string;
   status: 'healthy' | 'warning' | 'stuck' | 'stalled' | 'dead' | 'stopped' | 'starting' | 'running' | 'failed' | 'error' | 'unknown';
   error?: string;
@@ -173,11 +173,13 @@ export interface Agent {
 
 export interface AgentResourceStats {
   id: string;
+  /** PAN-5843: the agent key cost is tracked by; shown as the row's name instead of the pane id. */
+  agentId?: string;
   issueId: string;
   role: string;
   model: string;
   status: string;
-  statusChip: { state: 'working' | 'idle'; idleMinutes: number; fanOut: boolean };
+  statusChip: { state: 'working' | 'idle'; idleMinutes: number | null; fanOut: boolean };
   rootPid: number | null;
   processCount: number;
   cpuPercent: number;
@@ -306,8 +308,8 @@ export type ResourceGroupBy = 'issue' | 'type' | 'status';
 export interface HostVitalsSnapshot {
   stale: boolean;
   cpu: {
-    percent: number;
-    load: [number, number, number];
+    percent: number | null;
+    load: [number | null, number | null, number | null];
     spark: number[];
   };
   mem: {
@@ -330,9 +332,11 @@ export interface HostVitalsSnapshot {
     stale: boolean;
   };
   agents: {
-    sessions: number;
-    active: number;
-    idleOver15m: number;
+    live: number;
+    working: number;
+    blocked: number;
+    idle: number;
+    finished: number;
     burnUsdPerHour: number;
     hypotheticalUsdPerHour: number;
     totalUsd: number;
@@ -385,9 +389,26 @@ export interface CapacityForecastSnapshot {
   };
 }
 
+/** PAN-5847: the metrics `GET /api/resources/history/:range` returns a series for. */
+export type ResourceHistoryMetric = 'cpu' | 'mem' | 'swap' | 'disk' | 'agents' | 'containers' | 'cpuPsi' | 'cost';
+export type ResourceHistoryRange = '1h' | '24h' | '7d';
+
 export interface ResourceHistoryPoint {
+  /** Slot start, ISO, UTC. */
   ts: string;
+  /** Mean of the samples in the slot. */
   value: number;
+  /** PAN-5847: largest sample in the slot; older servers omit it. */
+  max?: number;
+}
+
+/** PAN-5847: the structured owner of an annotation, resolved on the server. */
+export interface ResourceHistoryAnnotationTarget {
+  issueId: string | null;
+  agentId: string | null;
+  conversationName: string | null;
+  processLabel: string | null;
+  pids: number[];
 }
 
 export interface ResourceHistoryAnnotation {
@@ -395,10 +416,23 @@ export interface ResourceHistoryAnnotation {
   label: string;
   targetKind: string;
   targetId: string;
+  /** PAN-5847: older servers omit it. */
+  target?: ResourceHistoryAnnotationTarget;
 }
 
+/**
+ * The wire shape of `GET /api/resources/history/:range`. The PAN-5847 fields
+ * are optional so the pre-PAN-5847 shape `{ startedAt, cpu, mem, annotations }`
+ * still fits; `normalizeHistory` (history/historyModel.ts) turns either into
+ * the strict `NormalizedHistory` the chart reads.
+ */
 export interface ResourceHistorySnapshot {
+  range?: ResourceHistoryRange;
+  resolutionMs?: number;
   startedAt: string;
+  endsAt?: string;
+  bootedAt?: string | null;
+  series?: Partial<Record<ResourceHistoryMetric, ResourceHistoryPoint[]>>;
   cpu: ResourceHistoryPoint[];
   mem: ResourceHistoryPoint[];
   annotations: ResourceHistoryAnnotation[];
@@ -424,10 +458,94 @@ export interface ResourcesSnapshot {
   reclaimCandidates?: ReclaimCandidate[];
   reclaimTotals?: { ramBytes: number; diskBytes: number };
   reclaimThresholdBytes?: number;
+  /** PAN-5846: the disk breakdown; null while the collector warms up and in a peer dashboard. */
+  diskBreakdown?: DiskBreakdownSnapshot | null;
   stale?: boolean;
   stacks?: ResourceStack[];
   coreServices?: CoreServiceResource[];
   hostProcesses?: HostProcessResource[];
+  /** PAN-5840: Fly machines this host started; null when it started none. */
+  paid?: PaidResourcesSnapshot | null;
+  /** PAN-5840: issue rows and the Conversations / Finished / no-agent pane groups. */
+  held?: HeldResources;
+}
+
+// PAN-5840: copies of the server's paid-resources.ts and held-by-issue.ts shapes.
+export type PaidOwner =
+  | { kind: 'issue'; id: string }
+  | { kind: 'linked-machine'; id: string };
+
+export interface PaidMachine {
+  provider: 'fly-machine';
+  id: string;
+  name: string;
+  appName: string;
+  /** Fly's own state: 'started', 'stopped', 'suspended', 'created', … */
+  state: string;
+  /** e.g. 'shared-cpu-2x'; null when Fly sent no guest. */
+  size: string | null;
+  memoryMb: number | null;
+  region: string;
+  createdAt: string | null;
+  owner: PaidOwner;
+  remoteAgentLive: boolean;
+  ownerHasLiveAgent: boolean;
+  usdPerHour: number | null;
+  usdMonthToDate: number | null;
+}
+
+export interface PaidResourcesSnapshot {
+  machines: PaidMachine[];
+  /** Where prices came from; null while prices are not measured (PAN-5841). */
+  priceSource: string | null;
+  error: string | null;
+  refreshedAt: string | null;
+  remoteAgents: Array<{ agentId: string; issueId: string; model: string; status: 'starting' | 'running'; flyMachineId: string | null }>;
+}
+
+export interface HeldAgent {
+  paneId: string;
+  agentId: string;
+  issueId: string | null;
+  role: string;
+  state: BackendPaneStateName;
+  model: string;
+  harness: string;
+  workspace: string | null;
+  lastActivity: string | null;
+  memoryBytes: number | null;
+  conversation: { id: number; name: string; title: string | null } | null;
+}
+
+export interface HeldIssue {
+  issueId: string;
+  title: string | null;
+  liveAgents: HeldAgent[];
+  finishedCount: number;
+  finishedMemoryBytes: number;
+  paneCount: number;
+  stack: { composeProject: string; running: number; total: number } | null;
+  flyMachine: { id: string; region: string; state: string; usdPerHour: number | null } | null;
+  workspacePath: string | null;
+  remoteAgents: Array<{ agentId: string; model: string; status: 'starting' | 'running' }>;
+  memoryBytes: number;
+  usdPerHour: number | null;
+}
+
+export interface UnmanagedPane {
+  paneId: string;
+  terminalId: string | null;
+  cwd: string | null;
+  state: BackendPaneStateName;
+  issueId: string | null;
+}
+
+export interface HeldResources {
+  issues: HeldIssue[];
+  conversations: HeldAgent[];
+  finished: HeldAgent[];
+  unmanagedPanes: UnmanagedPane[];
+  liveAgentCount: number;
 }
 
 export interface CoreServiceResource {
@@ -454,6 +572,8 @@ export interface HostProcessResource {
   peakMemoryBytes: number;
   note?: string;
   retainedUntil?: string;
+  /** PAN-5847: the row's process ids, so an annotation can match its row by pid. */
+  pids?: number[];
 }
 
 export interface StartAgentGuardrailWarning {

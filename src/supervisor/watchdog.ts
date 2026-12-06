@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
+import { assessCpuPressure, type CpuPressureVerdict } from '../lib/cloister/cpu-pressure.js';
 import { acquireRestartLock, readRestartLockHolder } from '../lib/restart-lock.js';
 import { writeRestartStatus } from '../lib/restart-status.js';
 import { getOverdeckHome } from '../lib/paths.js';
@@ -21,6 +22,10 @@ export interface SupervisorWatchdogConfig {
    *  gates, review convoys), so these streaks get a much longer leash than
    *  hard failures (connection refused / non-OK status). */
   busyFailThreshold: number;
+  /** PAN-5974: while host CPU is saturated, a timeout streak that reached
+   *  busyFailThreshold restarts only once it has lasted this long. A restart
+   *  cannot fix host contention, and the new server's boot work adds to it. */
+  starvedMaxMs: number;
   maxRestarts: number;
   windowMs: number;
   requestTimeoutMs: number;
@@ -63,6 +68,7 @@ interface SupervisorWatchdogDeps {
   setIntervalFn?: typeof setInterval;
   clearIntervalFn?: typeof clearInterval;
   evictPortHoldersFn?: (port: number) => Promise<PortEvictionResult>;
+  assessCpuPressureFn?: () => Promise<CpuPressureVerdict>;
 }
 
 class ForeignDashboardIdentityError extends Error {}
@@ -75,6 +81,15 @@ interface InternalState {
   patrolUnhealthySince: number | null;
   hasBecomeHealthy: boolean;
   bootGraceStartedAt: number;
+  /** PAN-5974: start of the timeout-restart grace window — supervisor start,
+   *  or the moment a restarted successor was spawned. Unlike
+   *  `bootGraceStartedAt` it is not ended by a first healthy answer, because
+   *  a fresh server's boot work (the conversation rescan) starts after it. */
+  successorGraceStartedAt: number;
+  /** When the current health-failure streak began; null while healthy. */
+  failureStreakStartedAt: number | null;
+  /** Which timeout hold was last logged, so a hold logs once, not per poll. */
+  loggedTimeoutHold: 'grace' | 'cpu' | null;
   restartAttempts: number[];
   gaveUp: boolean;
   lastError: string | null;
@@ -136,6 +151,7 @@ export function readWatchdogConfig(
     pollMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_POLL_MS, 10_000),
     failThreshold: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_FAIL_THRESHOLD, 3),
     busyFailThreshold: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_BUSY_FAIL_THRESHOLD, 12),
+    starvedMaxMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_STARVED_MAX_MS, 15 * 60_000),
     maxRestarts: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_MAX_RESTARTS, 3),
     windowMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_WINDOW_MS, 5 * 60_000),
     requestTimeoutMs: parsePositiveIntEnv(env.OVERDECK_SUPERVISOR_TIMEOUT_MS, 10_000),
@@ -159,6 +175,7 @@ export class SupervisorWatchdog {
   private readonly setIntervalFn: typeof setInterval;
   private readonly clearIntervalFn: typeof clearInterval;
   private readonly evictPortHoldersFn: (port: number) => Promise<PortEvictionResult>;
+  private readonly assessCpuPressureFn: () => Promise<CpuPressureVerdict>;
   private timer: ReturnType<typeof setInterval> | null = null;
   private runningCheck: Promise<void> | null = null;
   private readonly state: InternalState;
@@ -173,6 +190,8 @@ export class SupervisorWatchdog {
     this.setIntervalFn = deps.setIntervalFn ?? setInterval;
     this.clearIntervalFn = deps.clearIntervalFn ?? clearInterval;
     this.evictPortHoldersFn = deps.evictPortHoldersFn ?? evictPortHolders;
+    this.assessCpuPressureFn = deps.assessCpuPressureFn ?? assessCpuPressure;
+    const constructedAt = this.now();
     this.state = {
       healthy: true,
       lastCheck: null,
@@ -180,7 +199,10 @@ export class SupervisorWatchdog {
       consecutiveHardFailures: 0,
       patrolUnhealthySince: null,
       hasBecomeHealthy: false,
-      bootGraceStartedAt: this.now(),
+      bootGraceStartedAt: constructedAt,
+      successorGraceStartedAt: constructedAt,
+      failureStreakStartedAt: null,
+      loggedTimeoutHold: null,
       restartAttempts: persistedState.restartAttempts,
       gaveUp: persistedState.gaveUp,
       lastError: null,
@@ -284,6 +306,8 @@ export class SupervisorWatchdog {
         this.state.lastCheck = checkedAt;
         this.state.consecutiveFailures = 0;
         this.state.consecutiveHardFailures = 0;
+        this.state.failureStreakStartedAt = null;
+        this.state.loggedTimeoutHold = null;
         this.state.restartAttempts = [];
         this.state.gaveUp = false;
         this.state.lastError = null;
@@ -299,6 +323,7 @@ export class SupervisorWatchdog {
       this.state.healthy = false;
       this.state.lastCheck = checkedAt;
       this.state.consecutiveFailures += 1;
+      this.state.failureStreakStartedAt ??= startedAt;
       this.state.consecutiveHardFailures = isTimeoutError(error) ? 0 : this.state.consecutiveHardFailures + 1;
       this.state.lastError = message;
       foreignDashboard = error instanceof ForeignDashboardIdentityError;
@@ -320,6 +345,7 @@ export class SupervisorWatchdog {
         }
         return;
       }
+      if (!hardDown && !this.state.gaveUp && await this.holdTimeoutRestart(startedAt)) return;
       restartReason = hardDown
         ? `dashboard unreachable: ${this.state.lastError ?? 'health check failed'}`
         : `sustained health-probe timeouts: ${this.state.lastError ?? 'health check timed out'}`;
@@ -443,11 +469,13 @@ export class SupervisorWatchdog {
     );
 
     let restartError: string | null = null;
+    let successorSpawned = false;
     try {
       const result = await this.spawnRestart({ restartLockHeld: true });
       if (result.error) {
         restartError = result.error;
       } else {
+        successorSpawned = true;
         await this.log(`watchdog spawned pan restart --dashboard${result.pid ? ` (pid ${result.pid})` : ''}`);
         if (result.done) {
           await result.done;
@@ -458,6 +486,20 @@ export class SupervisorWatchdog {
     } finally {
       this.state.restartInProgress = false;
       await lock.release();
+    }
+
+    // PAN-5974: once a successor was spawned, the predecessor's failure streak
+    // no longer describes the server on the port, and the successor gets a full
+    // grace window before a timeout streak can restart it. This holds even when
+    // `pan restart` then failed its own health wait: it leaves the new server
+    // running. Before this, the streak stayed at 12 and the very next timeout
+    // restarted the successor 20 s later.
+    if (successorSpawned) {
+      this.state.consecutiveFailures = 0;
+      this.state.consecutiveHardFailures = 0;
+      this.state.failureStreakStartedAt = null;
+      this.state.loggedTimeoutHold = null;
+      this.state.successorGraceStartedAt = this.now();
     }
 
     // PAN-2219: a successful restart gives the new server a fresh patrol-grace
@@ -483,6 +525,46 @@ export class SupervisorWatchdog {
       this.state.restartBlockedReason = `previous restart failed: ${restartError}`;
       await this.log(`watchdog restart failed: ${restartError}`);
     }
+  }
+
+  /**
+   * PAN-5974: decide whether a timeout streak that reached busyFailThreshold
+   * must still wait. Returns true (and records why) when the server is inside
+   * its grace window, or when host CPU is saturated and the streak is shorter
+   * than starvedMaxMs. Hard failures (refused, reset, non-OK) never come here.
+   */
+  private async holdTimeoutRestart(startedAt: number): Promise<boolean> {
+    const graceEndsAt = this.state.successorGraceStartedAt + this.config.bootGraceMs;
+    if (startedAt < graceEndsAt) {
+      this.state.restartBlockedReason = 'boot grace active for the restarted dashboard: sustained timeouts';
+      this.state.restartBlockedUntil = graceEndsAt;
+      if (this.state.loggedTimeoutHold !== 'grace') {
+        this.state.loggedTimeoutHold = 'grace';
+        await this.log(
+          `watchdog: dashboard timing out inside its boot grace (${this.state.consecutiveFailures} consecutive timeouts); `
+          + `holding restart for ${graceEndsAt - startedAt}ms`,
+        );
+      }
+      return true;
+    }
+
+    const verdict = await this.assessCpuPressureFn().catch(() => null);
+    const streakStartedAt = this.state.failureStreakStartedAt ?? startedAt;
+    const starvedUntil = streakStartedAt + this.config.starvedMaxMs;
+    if (!verdict?.saturated || startedAt >= starvedUntil) return false;
+
+    const pressure = `${verdict.signal} ${verdict.reading} >= ${verdict.threshold}`;
+    this.state.restartBlockedReason = `host CPU saturated (${pressure}): dashboard starved, not dead`;
+    this.state.restartBlockedUntil = starvedUntil;
+    if (this.state.loggedTimeoutHold !== 'cpu') {
+      this.state.loggedTimeoutHold = 'cpu';
+      await this.log(
+        `watchdog: dashboard starved — host CPU saturated (${pressure}); not restarting after `
+        + `${this.state.consecutiveFailures} consecutive timeouts; it restarts if the timeouts last until `
+        + `${new Date(starvedUntil).toISOString()}, or at once if the dashboard stops accepting connections`,
+      );
+    }
+    return true;
   }
 
   private pruneRestartAttempts(now: number): void {

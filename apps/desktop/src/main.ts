@@ -6,7 +6,10 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
   protocol,
+  session,
   shell,
 } from "electron";
 
@@ -19,6 +22,8 @@ import { handleAutoStartNag } from "./autostart.js";
 import { registerDesktopProtocol } from "./protocol.js";
 import { initializeAutoUpdater, checkForUpdates, downloadUpdate, quitAndInstall, getUpdateStatus, onUpdateStatusChange } from "./updater.js";
 import { planBoot } from "./boot.js";
+import { guardNavigation, installDashboardCsp, installPermissionHandlers, isTrustedSender } from "./window-security.js";
+import { servedFileEtag } from "./csp-policy.js";
 import {
   type MachineRecord,
   deleteMachineRecord,
@@ -37,7 +42,6 @@ import {
 import {
   dashboardFetch,
   getActiveDashboard,
-  isSameOrigin,
   prepareRemoteSession,
   setLocalDashboard,
   setRemoteDashboard,
@@ -75,6 +79,7 @@ export const IPC = {
   DOWNLOAD_UPDATE: "pan:download-update",
   QUIT_AND_INSTALL: "pan:quit-and-install",
   RESTART_DASHBOARD: "pan:restart-dashboard",
+  RAISE_WINDOW: "pan:raise-window",
 } as const;
 
 // ─── State ────────────────────────────────────────────────────────────────────
@@ -104,7 +109,26 @@ if (!app.requestSingleInstanceLock()) {
   app.exit(0);
 }
 
-app.on("second-instance", () => showOrCreateWindow());
+// `pan open` and the file-manager entry may launch the app with `--open <path>`
+// (PAN-5349 O-D11): the running instance loads the `/open` link for it.
+app.on("second-instance", (_event: unknown, argv: readonly string[] = []) => handleSecondInstance(argv));
+
+/** The value after `--open`, or null when the flag is absent or has no value. */
+export function parseOpenArg(argv: readonly string[]): string | null {
+  const index = argv.indexOf("--open");
+  if (index < 0) return null;
+  const value = argv[index + 1];
+  return value && !value.startsWith("--") ? value : null;
+}
+
+export function handleSecondInstance(argv: readonly string[]): void {
+  showOrCreateWindow();
+  const path = parseOpenArg(argv);
+  // A remote window shows another machine's files, so a local path means nothing there.
+  if (!path || getActiveDashboard().kind === "remote") return;
+  const win = BrowserWindow.getFocusedWindow() ?? mainWindow ?? BrowserWindow.getAllWindows()[0];
+  if (win && !win.isDestroyed()) void win.loadURL(`${resolveWindowUrl()}/open?path=${encodeURIComponent(path)}`);
+}
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -152,6 +176,29 @@ export function resolveServerStaticDir(): string | null {
   return null;
 }
 
+/** PAN-5759: the local dashboard origin the script policy protects; null in remote mode or before the server is up. */
+function localDashboardUrlForCsp(): string | null {
+  const active = getActiveDashboard();
+  return active.kind === "local" && active.baseUrl ? active.baseUrl : null;
+}
+
+/** PAN-5759 FR-3: the served index.html and its ETag, read from one handle so they describe the same bytes. */
+async function readServedIndexHtml(): Promise<{ html: string; etag: string } | null> {
+  const dir = resolveServerStaticDir();
+  if (!dir) return null;
+  const handle = await FS.promises.open(Path.join(dir, "index.html"), "r").catch(() => null);
+  if (!handle) return null;
+  try {
+    const stat = await handle.stat();
+    const html = await handle.readFile("utf8");
+    return { html, etag: servedFileEtag(stat.size, stat.mtime.getTime()) };
+  } catch {
+    return null;
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
 export function resolveWindowUrl(): string {
   if (isDevelopment) {
     return process.env.VITE_DEV_SERVER_URL!;
@@ -182,13 +229,13 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
       preload: Path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // PAN-5756: the preload needs only electron's contextBridge and ipcRenderer
       ...remotePartitionPreference(),
     },
     show: false,
   });
 
-  guardRemoteNavigation(win);
+  hardenDashboardWindow(win);
   win.once("ready-to-show", () => win.show());
   void win.loadURL(`${resolveWindowUrl()}?terminal=${encodeURIComponent(sessionName)}&title=${encodeURIComponent(title)}`);
   return win;
@@ -197,28 +244,29 @@ function createTerminalWindow(sessionName: string, title: string): BrowserWindow
 // ─── IPC: basic handlers ──────────────────────────────────────────────────────
 
 function registerIpcHandlers(): void {
-  ipcMain.on(IPC.GET_SERVER_URL, (event) => {
+  onTrusted(IPC.GET_SERVER_URL, (event) => {
     event.returnValue = serverUrl;
-  });
+  }, "");
 
-  ipcMain.on(IPC.GET_WS_URL, (event) => {
+  onTrusted(IPC.GET_WS_URL, (event) => {
     event.returnValue = serverWsUrl;
-  });
+  }, "");
 
-  ipcMain.handle(IPC.PICK_FOLDER, async () => {
+  handleTrusted(IPC.PICK_FOLDER, async () => {
     const { dialog } = await import("electron");
-    const result = await dialog.showOpenDialog({ properties: ["openDirectory"] });
+    // PAN-5702: since Electron 43 a dialog with no defaultPath opens in Downloads; start at home.
+    const result = await dialog.showOpenDialog({ properties: ["openDirectory"], defaultPath: OS.homedir() });
     return result.canceled ? null : (result.filePaths[0] ?? null);
   });
 
-  ipcMain.handle(IPC.OPEN_EXTERNAL, async (_event, url: unknown) => {
+  handleTrusted(IPC.OPEN_EXTERNAL, async (_event, url: unknown) => {
     if (typeof url !== "string") return;
     await openExternalSafe(url);
   });
 
-  ipcMain.handle(IPC.GET_DESKTOP_SETTINGS, () => getDesktopSettings());
+  handleTrusted(IPC.GET_DESKTOP_SETTINGS, () => getDesktopSettings());
 
-  ipcMain.on(IPC.OPEN_TERMINAL_WINDOW, (_event, sessionName: unknown, title: unknown) => {
+  onTrusted(IPC.OPEN_TERMINAL_WINDOW, (_event, sessionName: unknown, title: unknown) => {
     if (typeof sessionName !== "string" || typeof title !== "string") return;
 
     const existing = terminalWindows.get(sessionName);
@@ -233,14 +281,22 @@ function registerIpcHandlers(): void {
     win.on("closed", () => terminalWindows.delete(sessionName));
   });
 
-  ipcMain.on(IPC.SET_ALWAYS_ON_TOP, (_event, value: unknown) => {
+  // A tab that acted on a UI command raises its own window (PAN-5349).
+  onTrusted(IPC.RAISE_WINDOW, (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (!win || win.isDestroyed()) return;
+    win.show();
+    win.focus();
+  });
+
+  onTrusted(IPC.SET_ALWAYS_ON_TOP, (_event, value: unknown) => {
     const focused = BrowserWindow.getFocusedWindow();
     if (focused) {
       focused.setAlwaysOnTop(value === true);
     }
   });
 
-  ipcMain.handle(IPC.UPDATE_DESKTOP_SETTING, (_event, key: unknown, value: unknown) => {
+  handleTrusted(IPC.UPDATE_DESKTOP_SETTING, (_event, key: unknown, value: unknown) => {
     if (typeof key !== "string") return;
     const updated = updateDesktopSetting(key, value);
     // Apply auto-start setting immediately
@@ -250,9 +306,9 @@ function registerIpcHandlers(): void {
   });
 
   // Update IPC handlers
-  ipcMain.handle(IPC.GET_UPDATE_STATUS, () => getUpdateStatus());
+  handleTrusted(IPC.GET_UPDATE_STATUS, () => getUpdateStatus());
 
-  ipcMain.handle(IPC.CHECK_FOR_UPDATES, async () => {
+  handleTrusted(IPC.CHECK_FOR_UPDATES, async () => {
     try {
       await checkForUpdates();
     } catch (err) {
@@ -261,7 +317,7 @@ function registerIpcHandlers(): void {
     return getUpdateStatus();
   });
 
-  ipcMain.handle(IPC.DOWNLOAD_UPDATE, async () => {
+  handleTrusted(IPC.DOWNLOAD_UPDATE, async () => {
     try {
       await downloadUpdate();
     } catch (err) {
@@ -270,11 +326,11 @@ function registerIpcHandlers(): void {
     return getUpdateStatus();
   });
 
-  ipcMain.on(IPC.QUIT_AND_INSTALL, () => {
+  onTrusted(IPC.QUIT_AND_INSTALL, () => {
     quitAndInstall();
   });
 
-  ipcMain.handle(IPC.RESTART_DASHBOARD, async () => {
+  handleTrusted(IPC.RESTART_DASHBOARD, async () => {
     const active = getActiveDashboard();
     if (active.kind === "remote") {
       throw new Error(`This window shows ${active.label}. Restart its dashboard on that machine.`);
@@ -325,7 +381,8 @@ async function openExternalSafe(url: string): Promise<void> {
   } catch {
     return;
   }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return;
+  // PAN-5756: mailto: links (the office viewers' email links) open in the mail client.
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:" && parsed.protocol !== "mailto:") return;
   await shell.openExternal(parsed.toString());
 }
 
@@ -334,24 +391,63 @@ function remotePartitionPreference(): { partition?: string } {
   return active.kind === "remote" ? { partition: active.partition } : {};
 }
 
-/** D-9: a remote window stays on the chosen machine; other origins open in the browser. */
-function guardRemoteNavigation(win: BrowserWindow): void {
-  const active = getActiveDashboard();
-  if (active.kind !== "remote") return;
-  const base = active.baseUrl;
-  const keepOnMachine = (event: { url: string; preventDefault(): void }) => {
-    if (isSameOrigin(event.url, base)) return;
-    event.preventDefault();
-    void openExternalSafe(event.url);
-  };
-  win.webContents.on("will-navigate", keepOnMachine);
-  win.webContents.on("will-redirect", keepOnMachine);
-  win.webContents.on("did-create-window", (child) => guardRemoteNavigation(child));
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isSameOrigin(url, base)) return { action: "allow" };
-    void openExternalSafe(url);
-    return { action: "deny" };
+/**
+ * PAN-5756 (D-9 widened to local mode): every dashboard and terminal window stays on the
+ * dashboard it shows (other http(s) URLs open in the browser), its session grants only the
+ * permissions the dashboard uses, and a preload or renderer failure is logged with its cause.
+ */
+function hardenDashboardWindow(win: BrowserWindow): void {
+  guardNavigation(win, resolveWindowUrl, (url) => void openExternalSafe(url));
+  installPermissionHandlers(win.webContents.session, resolveWindowUrl);
+  win.webContents.on("preload-error", (_event, preloadPath, error) => {
+    console.error(`[desktop] preload ${preloadPath} failed:`, error);
   });
+  win.webContents.on("render-process-gone", (_event, details) => {
+    console.error(`[desktop] renderer gone: ${details.reason} (exit code ${details.exitCode})`);
+  });
+}
+
+/** PAN-5756: the bridge channels answer only a main frame showing the dashboard. */
+function fromDashboard(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  return isTrustedSender(event.senderFrame, resolveWindowUrl());
+}
+
+function handleTrusted(channel: string, listener: (event: IpcMainInvokeEvent, ...args: any[]) => unknown): void {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (!fromDashboard(event)) throw new Error(`${channel}: refused a sender that is not the dashboard`);
+    return listener(event, ...args);
+  });
+}
+
+/** `refusedReturnValue` answers a refused `sendSync` caller, which would otherwise hang. */
+function onTrusted(channel: string, listener: (event: IpcMainEvent, ...args: any[]) => void, refusedReturnValue?: unknown): void {
+  ipcMain.on(channel, (event, ...args) => {
+    if (!fromDashboard(event)) {
+      if (refusedReturnValue !== undefined) event.returnValue = refusedReturnValue;
+      return;
+    }
+    listener(event, ...args);
+  });
+}
+
+/**
+ * PAN-5756: a crash restart moves the embedded server to the next port. A terminal window
+ * still on the old origin would have its bridge refused, so move it to the new one, keeping
+ * its path and query (the session it shows).
+ */
+function repointTerminalWindows(dashboardUrl: string): void {
+  const origin = new URL(dashboardUrl).origin;
+  for (const win of terminalWindows.values()) {
+    if (win.isDestroyed()) continue;
+    let current: URL;
+    try {
+      current = new URL(win.webContents.getURL());
+    } catch {
+      continue;
+    }
+    if (current.origin === origin || (current.protocol !== "http:" && current.protocol !== "https:")) continue;
+    void win.loadURL(`${origin}${current.pathname}${current.search}${current.hash}`);
+  }
 }
 
 /** A window's partition cannot change, so a mode switch recreates every dashboard window (H-4). */
@@ -395,6 +491,7 @@ function onLocalServerReady(port: number, wsUrl: string): void {
   // The ready callback fires again after every server crash-restart. One
   // window per callback multiplied windows under a crash loop (PAN-2570) —
   // reuse the existing window and repoint it at the current server URL.
+  repointTerminalWindows(serverUrl);
   if (mainWindow && !mainWindow.isDestroyed()) {
     void mainWindow.loadURL(resolveWindowUrl());
     return;
@@ -504,13 +601,13 @@ export function createWindow(): BrowserWindow {
       preload: Path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // PAN-5756: the preload needs only electron's contextBridge and ipcRenderer
       ...remotePartitionPreference(),
     },
     show: false,
   });
 
-  guardRemoteNavigation(win);
+  hardenDashboardWindow(win);
   win.once("ready-to-show", () => win.show());
 
   win.on("close", (event) => {
@@ -591,6 +688,14 @@ app.on("ready", () => {
   initializeNotifications();
   configureApplicationMenu();
   registerDesktopProtocol();
+  // PAN-5759: local windows use the default session; remote windows have their own partition.
+  if (!isDevelopment) {
+    installDashboardCsp(session.defaultSession, {
+      localDashboardUrl: localDashboardUrlForCsp,
+      readIndexHtml: readServedIndexHtml,
+      log: (message) => console.warn(message),
+    });
+  }
   const updateChannel = app.getVersion().includes("-canary") ? "beta" : "latest";
   initializeAutoUpdater(updateChannel);
 

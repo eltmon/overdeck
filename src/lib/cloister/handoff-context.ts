@@ -9,6 +9,7 @@ import { join } from 'path';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
+import { formatUsd } from '@overdeck/contracts';
 import type { TokenUsage, RuntimeName } from '../runtimes/types.js';
 import type { XBriefDifficulty } from '../xbrief/types.js';
 import type { AgentState } from '../agents.js';
@@ -206,7 +207,7 @@ function serializeHandoffContext(context: HandoffContext): string {
   lines.push(`**To:** ${context.targetModel}`);
   lines.push(`**Handoff Count:** ${context.handoffCount}`);
   if (context.costSoFar) {
-    lines.push(`**Cost So Far:** $${context.costSoFar.toFixed(4)}`);
+    lines.push(`**Cost So Far:** ${formatUsd(context.costSoFar)}`);
   }
   lines.push('');
 

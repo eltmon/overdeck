@@ -13,7 +13,6 @@ import { jsonResponse } from "../http-helpers.js";
  *   PUT  /api/settings/design-language
  */
 
-import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
@@ -31,6 +30,8 @@ import {
   updateProviderApiKey,
 } from '../../../lib/settings-api.js';
 import { getClaudeAuthStatus } from '../../../lib/claude-auth.js';
+import { rawSecretReferences } from '../../../lib/config-yaml.js';
+import { editedSecretMaskErrors, isEditedSecretMask, maskSecret, maskSettingsSecrets, resolveSecretInput, unknownTrackerKeyErrors } from '@overdeck/contracts';
 import { setUiTheme } from '../../../lib/ui-theme.js';
 import { getCodexAuthPath, getOpenAIAuthStatus } from '../../../lib/openai-auth.js';
 import { FsError } from '../../../lib/errors.js';
@@ -43,53 +44,13 @@ import { buildHarnessPolicyDecisions, parseHarnessPolicyModels } from '../../../
 import {
   detectProviderEnvConflicts,
 } from '../../../lib/claude-settings-overlay.js';
-import { stopConversationSearchWatcher, syncConversationSearchWatcher } from '../services/conversation-search-watcher.js';
 import { applySavedSettings } from '../services/settings-saved.js';
 import { rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { validateOrigin } from './origin-validation.js';
-import { getConversationSearchConfig } from '../../../lib/config-yaml.js';
 import { getConversationSearchStatus } from '../services/conversation-search-status.js';
-import { recordConversationSearchFailure, recordConversationSearchSuccess } from '../../../lib/conversation-search/health.js';
-import { estimateFullReindexConversationSearchCost, fullReindexConversationSearch } from '../../../lib/conversation-search/indexer.js';
+import { conversationSearchReindexRouteLayer } from './conversation-search-reindex.js';
 
 // ─── Local helpers ────────────────────────────────────────────────────────────
-
-const REINDEX_CONFIRM_THRESHOLD_USD = 1;
-const REINDEX_CONFIRM_TTL_MS = 10 * 60 * 1000;
-const reindexConfirmationNonces = new Map<string, { estimatedUsd: number; expiresAt: number }>();
-let activeConversationSearchReindex: Promise<unknown> | null = null;
-
-interface ConversationReindexProgress {
-  active: boolean;
-  filesScanned: number;
-  filesIndexed: number;
-  chunksIndexed: number;
-  currentFile?: string;
-  startedAt?: number;
-}
-let conversationReindexProgress: ConversationReindexProgress = {
-  active: false,
-  filesScanned: 0,
-  filesIndexed: 0,
-  chunksIndexed: 0,
-};
-
-function createReindexConfirmationNonce(estimatedUsd: number): string {
-  const nonce = randomBytes(24).toString('base64url');
-  const now = Date.now();
-  for (const [key, entry] of reindexConfirmationNonces) {
-    if (entry.expiresAt <= now) reindexConfirmationNonces.delete(key);
-  }
-  reindexConfirmationNonces.set(nonce, { estimatedUsd, expiresAt: now + REINDEX_CONFIRM_TTL_MS });
-  return nonce;
-}
-
-function consumeReindexConfirmationNonce(nonce: unknown, estimatedUsd: number): boolean {
-  if (typeof nonce !== 'string') return false;
-  const entry = reindexConfirmationNonces.get(nonce);
-  reindexConfirmationNonces.delete(nonce);
-  return !!entry && entry.expiresAt > Date.now() && Math.abs(entry.estimatedUsd - estimatedUsd) < 0.000001;
-}
 
 // Read the request body as unknown JSON
 const readJsonBody = Effect.gen(function* () {
@@ -105,6 +66,7 @@ const readJsonBody = Effect.gen(function* () {
 /** Model ID to API model ID mapping */
 export const MODEL_API_IDS: Record<string, { apiModel: string; endpoint?: string }> = {
   // OpenAI models: real OpenAI ids (identity map). Codex sign-in routes through CLIProxy; API key direct.
+  'gpt-6.2-astra': { apiModel: 'gpt-6.2-astra' }, 'gpt-6.2-sol': { apiModel: 'gpt-6.2-sol' },
   'gpt-6-sol': { apiModel: 'gpt-6-sol' }, 'gpt-6-luna': { apiModel: 'gpt-6-luna' }, 'gpt-6.1-sol': { apiModel: 'gpt-6.1-sol' }, 'gpt-6.1-terra': { apiModel: 'gpt-6.1-terra' }, 'gpt-6-rosalind': { apiModel: 'gpt-6-rosalind' }, 'gpt-6-astra-law': { apiModel: 'gpt-6-astra-law' },
   'gpt-5.6-sol': { apiModel: 'gpt-5.6-sol' },
   'gpt-5.6-terra': { apiModel: 'gpt-5.6-terra' },
@@ -130,8 +92,8 @@ export const MODEL_API_IDS: Record<string, { apiModel: string; endpoint?: string
   // Google models
   'gemini-3-pro-preview': { apiModel: 'gemini-3.1-pro-preview' },
   'gemini-3-flash-preview': { apiModel: 'gemini-3-flash-preview' },
-  'gemini-2.5-pro': { apiModel: 'gemini-3.1-pro-preview' },
-  'gemini-2.5-flash': { apiModel: 'gemini-3-flash-preview' },
+  'gemini-2.5-pro': { apiModel: 'gemini-3.8-flash' },
+  'gemini-2.5-flash': { apiModel: 'gemini-3.5-flash-lite' },
   // Kimi models
   'kimi-k2': { apiModel: 'moonshot-v1-8k' },
   'kimi-k2.5': { apiModel: 'moonshot-v1-32k' },
@@ -165,7 +127,9 @@ const getSettingsRoute = HttpRouter.add(
   'GET',
   '/api/settings',
   httpHandler(Effect.try({
-    try: () => jsonResponse(loadSettingsApi()),
+    // PAN-5695: provider API keys and tracker tokens leave masked; saves restore them.
+    // PAN-5738: a $VAR reference in config.yaml shows as written, not as its resolved value.
+    try: () => jsonResponse(maskSettingsSecrets(loadSettingsApi(), rawSecretReferences())),
     catch: (err) => new Error(err instanceof Error ? err.message : String(err)),
   })),
 );
@@ -235,10 +199,16 @@ const postTestApiKeyRoute = HttpRouter.add(
   '/api/settings/test-api-key',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
-    const { provider, apiKey, model } = body as Record<string, string | undefined>;
+    const { provider, apiKey: sentKey, model } = body as Record<string, string | undefined>;
 
-    if (!provider || !apiKey) {
+    if (!provider || !sentKey) {
       return jsonResponse({ error: 'Provider and apiKey are required' }, { status: 400 });
+    }
+    // PAN-5695: the Settings page holds the masked key; test the stored one for that provider.
+    const storedKeys = loadSettingsApi().api_keys as Partial<Record<string, string>>;
+    const apiKey = resolveSecretInput(sentKey, Object.hasOwn(storedKeys, provider) ? storedKeys[provider] : undefined);
+    if (!apiKey) {
+      return jsonResponse({ error: 'Enter the whole API key to test it' }, { status: 400 });
     }
 
     // Test the API key by sending a minimal prompt. Errors are returned as
@@ -585,7 +555,7 @@ const postValidateApiKeyRoute = HttpRouter.add(
             });
             if (resp.ok || resp.status === 400) {
               valid = true;
-              models = ['gemini-4-argon', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'];
+              models = ['gemini-4-argon', 'gemini-4-neon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'];
             } else if (resp.status === 401 || resp.status === 403) {
               error = 'Invalid API key';
             } else if (resp.status === 429) {
@@ -754,103 +724,6 @@ const getConversationSearchStatusRoute = HttpRouter.add(
   })),
 );
 
-const getConversationSearchReindexEstimateRoute = HttpRouter.add(
-  'GET',
-  '/api/settings/conversation-search/reindex-estimate',
-  httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    return yield* Effect.try({
-      try: async () => {
-        // Optional ?model= lets the UI price a *prospective* model switch before saving it.
-        const modelOverride = new URL(request.url, 'http://localhost').searchParams.get('model')?.trim();
-        const baseConfig = getConversationSearchConfig();
-        const config = modelOverride ? { ...baseConfig, model: modelOverride } : baseConfig;
-        const estimate = await estimateFullReindexConversationSearchCost({ config });
-        const confirmationNonce = estimate.estimatedUsd > REINDEX_CONFIRM_THRESHOLD_USD
-          ? createReindexConfirmationNonce(estimate.estimatedUsd)
-          : undefined;
-        return jsonResponse({ ...estimate, confirmationNonce });
-      },
-      catch: (err) => {
-        const message = err instanceof Error ? `${err.message}\n${err.stack}` : String(err);
-        console.error(`[conversation-search] reindex estimate failed: ${message}`);
-        return jsonResponse({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
-      },
-    });
-  })),
-);
-
-const postConversationSearchReindexRoute = HttpRouter.add(
-  'POST',
-  '/api/settings/conversation-search/reindex',
-  httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const authError = rejectUnsafeDashboardMutationRequest(request);
-    if (authError) return authError;
-    const body = yield* readJsonBody;
-
-    return yield* Effect.promise(async () => {
-      if (activeConversationSearchReindex) {
-        return jsonResponse({ error: 'Conversation search reindex already in progress' }, { status: 409 });
-      }
-
-      const job = (async () => {
-        const estimate = await estimateFullReindexConversationSearchCost();
-        if (estimate.disabled) return jsonResponse(estimate);
-        if (estimate.estimatedUsd > REINDEX_CONFIRM_THRESHOLD_USD) {
-          const nonce = (body as { confirmationNonce?: unknown }).confirmationNonce;
-          if (!consumeReindexConfirmationNonce(nonce, estimate.estimatedUsd)) {
-            return jsonResponse({
-              error: 'Reindex confirmation required',
-              requiresConfirmation: true,
-              estimate,
-            }, { status: 409 });
-          }
-        }
-
-        await stopConversationSearchWatcher();
-        conversationReindexProgress = { active: true, filesScanned: 0, filesIndexed: 0, chunksIndexed: 0, startedAt: Date.now() };
-        try {
-          const result = await fullReindexConversationSearch({
-            onProgress: (p) => {
-              conversationReindexProgress = { active: true, startedAt: conversationReindexProgress.startedAt, ...p };
-            },
-          });
-          // PAN-3771: feed reindex outcomes into the banner health state.
-          const firstError = result.errors[0];
-          if (firstError) {
-            recordConversationSearchFailure(firstError.message);
-          } else if (!result.disabled) {
-            recordConversationSearchSuccess();
-          }
-          return jsonResponse(result);
-        } catch (error) {
-          recordConversationSearchFailure(error);
-          throw error;
-        } finally {
-          conversationReindexProgress = { ...conversationReindexProgress, active: false };
-          await syncConversationSearchWatcher();
-        }
-      })();
-      activeConversationSearchReindex = job;
-      try {
-        return await job;
-      } finally {
-        if (activeConversationSearchReindex === job) activeConversationSearchReindex = null;
-      }
-    });
-  })),
-);
-
-// Read-only progress for the live reindex bar. Public (same rationale as the status route).
-const getConversationSearchReindexProgressRoute = HttpRouter.add(
-  'GET',
-  '/api/settings/conversation-search/reindex-progress',
-  httpHandler(Effect.gen(function* () {
-    return jsonResponse(conversationReindexProgress);
-  })),
-);
-
 // ─── Route: PUT /api/settings ─────────────────────────────────────────────────
 
 const putSettingsRoute = HttpRouter.add(
@@ -863,8 +736,11 @@ const putSettingsRoute = HttpRouter.add(
       try {
         const newSettings = body as Parameters<typeof validateSettingsApi>[0];
         const validation = validateSettingsApi(newSettings);
-        if (!validation.valid) {
-          return jsonResponse({ error: validation.errors.join('; ') }, { status: 400 });
+        // PAN-5695: a value with the mask character that is not an unchanged mask was typed after
+        // the mask; refuse it instead of keeping the old key and reporting success.
+        const maskErrors = [...editedSecretMaskErrors(newSettings), ...unknownTrackerKeyErrors(newSettings)];
+        if (!validation.valid || maskErrors.length > 0) {
+          return jsonResponse({ error: [...maskErrors, ...validation.errors].join('; ') }, { status: 400 });
         }
         await saveSettingsApi(newSettings);
         await applySavedSettings();
@@ -981,13 +857,17 @@ const putOpenRouterApiKeyRoute = HttpRouter.add(
     if (apiKey !== undefined && typeof apiKey !== 'string') {
       return jsonResponse({ error: 'apiKey must be a string when provided' }, { status: 400 });
     }
+    // PAN-5695: an unchanged mask keeps the stored key (the save restores it); an edited one is refused.
+    if (isEditedSecretMask(apiKey)) {
+      return jsonResponse({ error: 'Clear the field and enter the whole API key' }, { status: 400 });
+    }
 
     return yield* Effect.promise(async () => {
       try {
         const settings = await updateProviderApiKey('openrouter', apiKey?.trim() || undefined);
         return jsonResponse({
           success: true,
-          apiKey: settings.api_keys.openrouter,
+          apiKey: maskSecret(settings.api_keys.openrouter),
           message: 'OpenRouter API key saved',
         });
       } catch (err) {
@@ -1004,10 +884,15 @@ const postOpenRouterTestKeyRoute = HttpRouter.add(
   '/api/settings/openrouter/test-key',
   httpHandler(Effect.gen(function* () {
     const body = yield* readJsonBody;
-    const { apiKey } = body as { apiKey?: string };
+    const { apiKey: sentKey } = body as { apiKey?: string };
 
-    if (!apiKey) {
+    if (!sentKey) {
       return jsonResponse({ error: 'apiKey is required' }, { status: 400 });
+    }
+    // PAN-5695: a masked key means the stored OpenRouter key.
+    const apiKey = resolveSecretInput(sentKey, loadSettingsApi().api_keys.openrouter);
+    if (!apiKey) {
+      return jsonResponse({ error: 'Enter the whole API key to test it' }, { status: 400 });
     }
 
     const orService = yield* OpenRouterService;
@@ -1062,7 +947,8 @@ const getProviderEnvConflictsRoute = HttpRouter.add(
       try {
         const providerEnv = await getProviderEnvForModel(model);
         const conflicts = await Effect.runPromise(detectProviderEnvConflicts(providerEnv));
-        return jsonResponse({ conflicts });
+        // PAN-5695: the values are provider keys and tokens; report them masked.
+        return jsonResponse({ conflicts: conflicts.map((c) => ({ ...c, userValue: maskSecret(c.userValue), proposedValue: maskSecret(c.proposedValue) })) });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         return jsonResponse({ error: msg }, { status: 500 });
@@ -1084,9 +970,7 @@ export const settingsRouteLayer = Layer.mergeAll(
   postTestApiKeyRoute,
   postValidateApiKeyRoute,
   getConversationSearchStatusRoute,
-  getConversationSearchReindexEstimateRoute,
-  postConversationSearchReindexRoute,
-  getConversationSearchReindexProgressRoute,
+  conversationSearchReindexRouteLayer,
   putSettingsRoute,
   putUiThemeRoute,
   putDesignLanguageRoute,

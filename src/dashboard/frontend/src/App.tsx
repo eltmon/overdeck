@@ -1,26 +1,27 @@
-import { lazy, Suspense, useState, useCallback, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { capture } from './lib/telemetry';
+import { useVisualViewportVars } from './lib/visualViewport';
 import { fetchWithTimeout } from './lib/apiFetch';
 import { dashboardMutationJsonHeaders } from './lib/wsTransport';
 import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
+import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
 import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
+import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
-import { ConversationDock } from './components/dock/ConversationDock';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
-import { SessionFeedSidebar } from './components/sessionFeed/SessionFeedSidebar';
 import type { CreatedProject } from './components/project/new/useProjectCreateIntent';
 import { takeAddProjectReturnTo, useAddProjectDialog } from './components/project/new/addProjectDialogStore';
 import { requestLauncherFocusAfterCreate } from './components/Stage/launcherFocusStore';
 import { Tab } from './components/Header';
-import { Sidebar } from './components/Sidebar';
+import { LeftColumn } from './components/frame/LeftColumn';
 import { UpdateDialog } from './components/UpdateDialog';
 import { TasksDialog } from './components/TasksDialog';
 import { PrdViewer } from './components/PrdViewer';
@@ -51,6 +52,7 @@ import {
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
+  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -66,7 +68,13 @@ import {
   StandaloneTerminalRoute,
 } from './App/StandaloneRoutes';
 import { AppRoutes, type PendingConversationTarget } from './App/AppRoutes';
+import { useAppShortcuts } from './App/hooks/useAppShortcuts';
+import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
 import { AppChrome } from './App/AppChrome';
+import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
+import { UiCommandsHost } from './components/open/UiCommandsHost';
+import { OpenPathHost } from './components/open/OpenPathHost';
+import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
 
@@ -89,14 +97,6 @@ export type { ConversationViewModeMap } from './App/routes';
 // carries only this lazy import.
 const MobileApp = lazy(() => import('./components/mobile/MobileApp'));
 
-export const SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY = 'overdeck.ui.sessionFeedSidebarOpen';
-
-function readSessionFeedSidebarOpen(): boolean {
-  if (typeof window === 'undefined') return true;
-  const value = window.localStorage.getItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY);
-  return value === null ? true : value === 'true';
-}
-
 function TasksViewerHost() {
   const issueId = useDashboardStore((state) => state.tasksViewerIssueId);
   const closeTasksViewer = useDashboardStore((state) => state.closeTasksViewer);
@@ -112,6 +112,7 @@ function PrdViewerHost() {
 }
 
 export default function App() {
+  useVisualViewportVars();
   useEffect(() => {
     normalizeCurrentRoute();
     // PAN-4475: the shared-conversation route is chosen on load; a same-tab hash change into it reloads.
@@ -184,9 +185,28 @@ export default function App() {
   const [selectedConvId, setSelectedConvIdState] = useState<string | null>(() => initialConversationRoute.convId);
   // PAN-1561: the project whose deck is shown in the Command Deck, driven by the
   // sidebar's Projects rail.
+  // PAN-5335 WI-5: a fresh load of a non-project route (e.g. /activity) restores
+  // the last project selected, until the registered-projects query confirms it
+  // still exists. Computed once (not per render, which would re-read
+  // localStorage on every App render) in this lazy initializer.
+  const [initialProjectSelection] = useState(() => initialProjectKey({
+    routeProject: initialCockpitRoute?.project ?? initialProjectRoute,
+    pathname: window.location.pathname,
+    stored: readLastProjectKey(),
+    allProjectsDeck: readAllProjectsDeck(),
+  }));
   const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
-    () => initialCockpitRoute?.project ?? initialProjectRoute,
+    () => initialProjectSelection.key,
   );
+  // The storage-derived key still pending validation, or null once validated
+  // (or there was nothing to validate). Captured so the effect below checks
+  // that exact key, not whatever the operator may have since picked.
+  const pendingStorageProjectKeyRef = useRef<string | null>(
+    initialProjectSelection.fromStorage ? initialProjectSelection.key : null,
+  );
+  useEffect(() => {
+    if (selectedProjectKey !== null) rememberDeckSelection(selectedProjectKey);
+  }, [selectedProjectKey]);
   const [conversationViewMode, setConversationViewModeState] = useState<ConversationViewMode>(
     () => initialConversationRoute.viewMode,
   );
@@ -265,7 +285,6 @@ export default function App() {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
   const [paletteInitialScope, setPaletteInitialScope] = useState<'all' | 'conversations'>('all');
   const [pendingConversationTarget, setPendingConversationTarget] = useState<PendingConversationTarget | null>(null);
-  const [isSessionFeedSidebarOpen, setIsSessionFeedSidebarOpen] = useState(readSessionFeedSidebarOpen);
   const [trackerBannerDismissed, setTrackerBannerDismissed] = useState(false);
 
   const drawerIssueId = useDashboardStore((state) => state.drawer.issueId);
@@ -372,8 +391,16 @@ export default function App() {
       if (!supervisorUrl) {
         throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
       }
+      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
+      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
+      let headerTimer: ReturnType<typeof setTimeout> | undefined;
+      const headers = await Promise.race([
+        dashboardMutationJsonHeaders(),
+        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
+      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
       const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
         method: 'POST',
+        headers,
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);
@@ -393,7 +420,9 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    capture('dashboard_tab_viewed', { tab: nextTab });
+    // PAN-6143: 'loop' is not in the telemetry contract's dashboard_tab list,
+    // and that issue changes nothing under packages/ (AC-4); its views go uncounted.
+    if (nextTab !== 'loop') capture('dashboard_tab_viewed', { tab: nextTab });
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
@@ -419,10 +448,14 @@ export default function App() {
 
   // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
   // PAN-2908: in simple mode the same URL opens the simple issue page instead.
+  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
+  // permission row opens): that is the agent's conversation view, the drawer's
+  // Conversation | Terminal session, in either mode — the simple page has no
+  // terminal and could not answer the prompt.
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (useUiMode.getState().mode === 'simple') {
+    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
       if (activeTab !== 'home') {
         setActiveTabState('home');
       }
@@ -431,7 +464,8 @@ export default function App() {
     }
     // Ensure the parent surface is active (initial load may resolve it from
     // getTabFromPath, but popstate can arrive with any tab).
-    const targetTab = getLastTab() ?? 'pipeline';
+    // In simple mode the agent session opens over the simple home it came from.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
     if (activeTab !== targetTab) {
       setActiveTabState(targetTab);
     }
@@ -549,10 +583,13 @@ export default function App() {
     }
   }, [setActiveTab, setConversationRoute]);
 
-  const setSessionFeedSidebarOpen = useCallback((open: boolean) => {
-    setIsSessionFeedSidebarOpen(open);
-    window.localStorage.setItem(SESSION_FEED_SIDEBAR_OPEN_STORAGE_KEY, String(open));
-  }, []);
+  // PAN-5239: a Flywheel needs-you jump opens the conversation's own Command Deck
+  // pane at the message; CommandDeck's /conv deep-link effect consumes the target.
+  const handleOpenConversationMessage = useCallback((conversationName: string, messageId: string) => {
+    setPendingConversationTarget({ conversationName, messageId, nonce: Date.now(), label: 'Flywheel' });
+    setActiveTab('command-deck');
+    setConversationRoute(conversationName, 'conversation');
+  }, [setActiveTab, setConversationRoute]);
 
   // PAN-1561: open a project's deck from the sidebar rail. Land on the project's
   // HOME pane (the S4 cockpit) rather than whatever tab the deck last had active
@@ -591,6 +628,24 @@ export default function App() {
     }
   }, [setConversationRoute]);
 
+  // PAN-5293 F-D2: the one door into the deck. Callers open the pane through
+  // panesStore first; this switches the project, shows the deck and writes the URL.
+  const openInDeck = useCallback((target: DeckTarget) => {
+    for (const action of deckNavigationActions({ activeTab, selectedProjectKey }, target)) {
+      if (action.kind === 'select-project') setSelectedProjectKey(action.projectKey);
+      else if (action.kind === 'show-deck') setActiveTab('command-deck');
+      else if (action.kind === 'conversation-route') setSelectedConvId(action.routeKey);
+      else if (action.kind === 'cockpit-route') {
+        setCockpitRouteState({ project: action.projectKey, issue: action.issueId });
+        onCockpitChange(action.projectKey, action.issueId);
+      } else onCockpitChange(action.projectKey, null);
+    }
+  }, [activeTab, selectedProjectKey, setActiveTab, setSelectedConvId, onCockpitChange]);
+  const deckNavigation = useMemo<DeckNavigation>(
+    () => ({ openInDeck, selectProject: handleSelectProject }),
+    [openInDeck, handleSelectProject],
+  );
+
   // Handle browser back/forward
   useEffect(() => {
     const onPopState = () => {
@@ -624,74 +679,14 @@ export default function App() {
   }, [syncDrawerFromUrl, applyIssueRoute]);
 
   // PAN-4560: App subscribes to no agent, issue or activity slice — those
-  // consumers live in AppLiveStoreHost. The running count is a number.
+  // consumers live in AppLiveStoreHost. The running count is a number, and it
+  // feeds only UpdateDialog (PAN-5292 E-D2); the top bar counts in its leaves.
   const runningAgentCount = useDashboardStore((s) => countRunningAgents(s.agentsById));
 
-  // PAN-1234: global 'g' chord state for lens navigation (g p, g b, g a, g c).
-  const chordRef = useRef<{ prefix: string | null; timer: ReturnType<typeof setTimeout> | null }>({ prefix: null, timer: null });
-
-  // Global keyboard shortcuts: / for search, Cmd+K for command palette
-  useEffect(() => {
-    const CHORD_TIMEOUT_MS = 1500;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const isMac = navigator.platform.includes('Mac');
-      const isCmdOrCtrl = isMac ? e.metaKey : e.ctrlKey;
-      const target = e.target as HTMLElement;
-      const inInput = target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
-
-      // PAN-1234: lens-navigation chord (e.g. g p → Pipeline). Disabled inside
-      // inputs/textareas/contentEditable or while the command palette is open.
-      if (!inInput && !isPaletteOpen) {
-        if (e.key === 'g') {
-          e.preventDefault();
-          chordRef.current.prefix = 'g';
-          if (chordRef.current.timer) clearTimeout(chordRef.current.timer);
-          chordRef.current.timer = setTimeout(() => {
-            chordRef.current.prefix = null;
-            chordRef.current.timer = null;
-          }, CHORD_TIMEOUT_MS);
-          return;
-        }
-
-        if (chordRef.current.prefix === 'g') {
-          if (chordRef.current.timer) clearTimeout(chordRef.current.timer);
-          chordRef.current.timer = null;
-          chordRef.current.prefix = null;
-
-          const lens = e.key === 'p' ? 'pipeline'
-            : e.key === 'b' ? 'kanban'
-            : e.key === 'a' ? 'agents'
-            : e.key === 'c' ? 'command-deck'
-            : null;
-          if (lens) {
-            e.preventDefault();
-            setActiveTab(lens);
-          }
-          return;
-        }
-      }
-
-      if (e.key === '/' && !inInput) {
-        e.preventDefault();
-        setIsSearchOpen(true);
-      } else if (e.key === 'k' && isCmdOrCtrl && !e.shiftKey) {
-        e.preventDefault();
-        setPaletteInitialScope('all');
-        setIsPaletteOpen((prev) => !prev);
-      } else if (e.key === 'j' && isCmdOrCtrl && !e.shiftKey) {
-        // PAN-2908 C-CONVO: ⌘J jumps straight to conversations.
-        e.preventDefault();
-        setPaletteInitialScope('conversations');
-        setIsPaletteOpen(true);
-      }
-    };
-
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('keydown', handleKeyDown);
-      if (chordRef.current.timer) clearTimeout(chordRef.current.timer);
-    };
-  }, [isPaletteOpen, setActiveTab, setIsSearchOpen, setIsPaletteOpen]);
+  // App-level shortcuts go through the shortcut registry (PAN-5287).
+  const [shortcutsSheetOpen, setShortcutsSheetOpen] = useState(false);
+  const openShortcutsSheet = useCallback(() => setShortcutsSheetOpen(true), []);
+  useAppShortcuts({ isPaletteOpen, activeTab, openShortcutsSheet, setActiveTab, setIsSearchOpen, setIsPaletteOpen, setPaletteInitialScope });
 
   // Listen for menu actions from desktop app (open-settings, etc.)
   useEffect(() => {
@@ -748,7 +743,7 @@ export default function App() {
   // issue's tracker repo (e.g. "eltmon/panopticon-cli") to the dashboard deck key
   // (e.g. "panopticon-cli") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
-  const { data: registeredProjects = [] } = useQuery<Array<{ key: string; name: string; path: string }>>({
+  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
     queryKey: ['registered-projects'],
     queryFn: async () => {
       const r = await fetch('/api/registered-projects');
@@ -757,6 +752,23 @@ export default function App() {
     },
     staleTime: 60_000,
   });
+  // PAN-5335 WI-5: validate a storage-restored project selection exactly once,
+  // as soon as the registered-projects list is in. Checks the captured
+  // storage-derived key, not whatever is currently selected, and only acts on
+  // it while it is still the live selection (an operator pick in the meantime
+  // wins). A query error gives up on validating rather than leaving the ref
+  // pending forever.
+  useEffect(() => {
+    const pendingKey = pendingStorageProjectKeyRef.current;
+    if (pendingKey === null) return;
+    if (!registeredProjectsLoaded && !registeredProjectsErrored) return;
+    pendingStorageProjectKeyRef.current = null;
+    if (registeredProjectsErrored) return;
+    if (selectedProjectKey === pendingKey && !isKnownProjectKey(pendingKey, registeredProjects)) {
+      clearLastProjectKey();
+      setSelectedProjectKey(null);
+    }
+  }, [registeredProjectsLoaded, registeredProjectsErrored, registeredProjects, selectedProjectKey]);
   const resolveDeckKey = useCallback((issueId: string): string | null => {
     const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
     const repo = issue?.sourceRepo || issue?.project?.name || '';
@@ -801,61 +813,52 @@ export default function App() {
     onCockpitChange(projectKey, issueId);
   }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
 
-  const handleOpenWorkspaceHome = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
-  }, [openIssue, setActiveTab]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
-    <div className="h-screen flex flex-row overflow-hidden bg-background">
+    <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
 
       {/* Mounts @keyframes for the pulsing extreme-tier cost warning badge */}
       <CostWarningStyles />
 
-      {/* Collapsible sidebar navigation */}
-      <Sidebar
+      {/* PAN-5293 §6.3: the top bar spans the full width; below it, the left
+          column then the routed page. */}
+      <AppChrome
         activeTab={activeTab}
-        onTabChange={setActiveTab}
-        onSearchOpen={() => setIsSearchOpen(true)}
-        selectedProject={selectedProjectKey}
-        onSelectProject={handleSelectProject}
-        onNewProject={handleNewProject}
-        onNewWorkspace={() => onNewWorkspace(selectedProjectKey ?? undefined)}
-        onOpenUpdater={() => setIsUpdateDialogOpen(true)}
-        onSelectWorkspace={onSelectWorkspace}
+        selectedProjectKey={selectedProjectKey}
+        dashboardLifecycle={dashboardLifecycle}
+        missingKeyTrackers={missingKeyTrackers}
+        trackerBannerDismissed={trackerBannerDismissed}
+        showCliproxyBanner={showCliproxyBanner}
+        isRestartBackendPending={restartBackendMutation.isPending}
+        isRestartCliproxyPending={restartCliproxyMutation.isPending}
+        onPaletteOpen={() => { setPaletteInitialScope('all'); setIsPaletteOpen(true); }}
+        onOpenSettings={() => setActiveTab('settings')}
+        onDismissTrackerBanner={() => setTrackerBannerDismissed(true)}
+        onRestartBackend={() => restartBackendMutation.mutate()}
+        onRestartCliproxy={() => restartCliproxyMutation.mutate()}
+        onProjectCreated={handleProjectCreated}
+        onGoHome={() => setActiveTab('home')}
       />
 
-      {/* Main content area */}
-      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
-        <AppChrome
+      <div className="min-h-0 flex flex-1 overflow-hidden">
+        <DeckNavigationProvider value={deckNavigation}>
+        <LeftColumn
           activeTab={activeTab}
-          selectedProjectKey={selectedProjectKey}
-          runningAgentCount={runningAgentCount}
-          dashboardLifecycle={dashboardLifecycle}
-          missingKeyTrackers={missingKeyTrackers}
-          trackerBannerDismissed={trackerBannerDismissed}
-          showCliproxyBanner={showCliproxyBanner}
-          isRestartBackendPending={restartBackendMutation.isPending}
-          isRestartCliproxyPending={restartCliproxyMutation.isPending}
-          isSessionFeedSidebarOpen={isSessionFeedSidebarOpen}
-          onSearchOpen={() => setIsSearchOpen(true)}
-          onOpenSettings={() => setActiveTab('settings')}
-          onDismissTrackerBanner={() => setTrackerBannerDismissed(true)}
-          onRestartBackend={() => restartBackendMutation.mutate()}
-          onRestartCliproxy={() => restartCliproxyMutation.mutate()}
-          onToggleSessionFeedSidebar={() => setSessionFeedSidebarOpen(!isSessionFeedSidebarOpen)}
-          onNavigateNeedsYou={() => setActiveTab('flywheel')}
-          onProjectCreated={handleProjectCreated}
+          selectedProject={selectedProjectKey}
+          onTabChange={setActiveTab}
+          onNewProject={handleNewProject}
+          onNewWorkspace={onNewWorkspace}
+          onOpenUpdater={() => setIsUpdateDialogOpen(true)}
+          onSelectWorkspace={onSelectWorkspace}
+          onOpenShortcuts={openShortcutsSheet}
         />
-
-        <div className="min-h-0 flex flex-1 overflow-hidden">
         <main
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
+          <ConversationLinkOpenerProvider>
           <AppRoutes
             activeTab={activeTab}
             selectedConvId={selectedConvId}
@@ -867,7 +870,6 @@ export default function App() {
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
-            onOpenWorkspaceHome={handleOpenWorkspaceHome}
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
@@ -883,22 +885,19 @@ export default function App() {
             onSelectAgent={setSelectedAgent}
             onBacklogIssueAction={handleBacklogIssueAction}
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
+            onOpenConversationMessage={handleOpenConversationMessage}
           />
+          </ConversationLinkOpenerProvider>
         </main>
-        {/* PAN-1591: in the Command Deck the merged Awareness rail already covers
-            this global feed, so don't double it up there. */}
-        {isSessionFeedSidebarOpen && !['command-deck', 'backlog', 'god-view'].includes(activeTab) && (
-          <SessionFeedSidebar onClose={() => setSessionFeedSidebarOpen(false)} />
-        )}
-        </div>
+        <UiCommandsHost />
+        <OpenPathHost />
+        </DeckNavigationProvider>
       </div>
 
       <IssueDrawer />
       <XBriefFullscreen />
       <TasksViewerHost />
       <PrdViewerHost />
-      {/* PAN-2908 C-CONVO: persistent conversation dock (level 2 · talk). */}
-      <ConversationDock />
       {/* Resume-session recovery: the 409 "has a resumable session" becomes a
           real dialog (Resume / Start fresh) instead of a CLI-text alert. */}
       <ResumableSessionDialog />
@@ -937,6 +936,8 @@ export default function App() {
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
+      <ShutdownDialog />
+      {shortcutsSheetOpen && <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />}
 
       {/* Toast Notifications */}
       <Toaster />

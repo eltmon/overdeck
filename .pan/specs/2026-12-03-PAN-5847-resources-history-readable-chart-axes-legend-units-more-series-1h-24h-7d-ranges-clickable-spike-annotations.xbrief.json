@@ -1,0 +1,1153 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:40:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5847: Resources history: readable chart (axes, legend, units), more series, 1h/24h/7d ranges, clickable spike annotations",
+    "updated": "2026-12-03T13:55:58.279Z"
+  },
+  "plan": {
+    "id": "pan-5847",
+    "title": "Resources history: readable chart (axes, legend, units), more series, 1h/24h/7d ranges, clickable spike annotations",
+    "status": "running",
+    "uid": "450d3420-1705-45a6-a915-ecfb15197f55",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T13:40:25Z",
+    "updated": "2026-12-03T13:55:58.279Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5847",
+        "label": "PAN-5847",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5847.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": "docs/design/resources-page/SPEC.md",
+        "label": "Approved Resources page layout (PAN-5857)",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "resources",
+      "chart",
+      "history",
+      "frontend",
+      "backend"
+    ],
+    "narratives": {
+      "Problem": "The Resources page's 'Last 24h' chart (HistorySection.tsx) draws two unlabeled lines and an unexplained dashed line, with no axes, units, legend or ticks. History.ts keeps only CPU and memory, only 24 h, only in memory (wiped on every dashboard reload), re-sorting ~28,800 samples per push. The Annotations list is the most useful part of the page, but its click handler queries a data-resource-target attribute no row has, stored targets are raw agent ids or process names, and the 1,000-event query reaches back only about 1.2 days.",
+      "Proposal": "Aggregate samples on ingest into per-metric 5-minute buckets (mean, max, count) plus a 60-minute raw ring, persist closed buckets to <OVERDECK_HOME>/metrics/resources-history.jsonl for 7 days, record eight metrics (CPU, memory, swap, disk, running agents, Docker containers, CPU PSI, cost $/h = billable token burn + Fly compute) with unknown as null, and serve GET /api/resources/history/:range for 1h/24h/7d with annotation targets resolved on the server (issue, agent, conversation, pids) from a time-bounded event-store query. On the frontend, port the approved PAN-5857 mockup chart to React inline SVG: percent, count and dollars-per-hour panels on one UTC axis, legend toggles, range buttons, hover readout with peak, gap bands, numbered (clustered) annotation markers, a newest-first annotation list whose 'Show on page' highlights (revealing if hidden) the matching Held by issue, agent group or host process row and whose 'Open <issue>' / 'Open conversation' links navigate, and a table view. PRD: .pan/drafts/PAN-5847.md.",
+      "NonGoals": "- Reordering the Resources page into the SPEC's seven sections (epic #5848 and its other issues)\n- Wiring real disk numbers or starting the Docker collector (#5839)\n- Fixing the Claude Code cost gap (#5879) or Fly per-machine pricing in priceFlyMachine\n- Changing what the spike sampler or runaway patrol emit, or their thresholds\n- Any history for linked machines or remote read of another machine's history\n- Charting cpuPsi (it stays in the response only)\n- Revealing a row hidden by the page filter (the entry says 'Not on this page now')\n- New npm dependencies; chart.js, visx and d3 are not used for this chart\n- Changing the Playwright e2e specs (default title 'Last 24h' and the 'Resource history chart' accessible-name prefix keep them passing)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Port the approved mockup's hand-written inline SVG chart instead of using chart.js",
+        "rationale": "SPEC.md section 3 specifies inline SVG with stacked panels and the operator approved that drawing on 2026-12-02; chart.js (HealthHistoryChart) would diverge from it."
+      },
+      {
+        "summary": "Cost $/h gets its own third panel, off by default, colored --signal-cost",
+        "rationale": "The SPEC rejects dual axes and allows only cyan for money; a third unit therefore needs its own panel."
+      },
+      {
+        "summary": "Persist closed 5-minute buckets as JSONL under <OVERDECK_HOME>/metrics and derive hourly 7d points at read time",
+        "rationale": "In-memory history is wiped by every pan reload, so 7 days would rarely exist; push-history.ts is the established fs/promises JSONL pattern, and metrics are not derivable from git, tracker or PR."
+      },
+      {
+        "summary": "Keep max alongside mean in every bucket and show the peak in the hover readout",
+        "rationale": "A 5-minute or hourly mean hides the spike that its own annotation names."
+      },
+      {
+        "summary": "Resolve annotation targets on the server; match process rows only by pid, never by name",
+        "rationale": "Stored targets are raw agent ids or process names; precise rules avoid highlighting the wrong row."
+      },
+      {
+        "summary": "Record disk and Docker as null (unknown) until their collectors report, with no dependency edge on #5839",
+        "rationale": "Unknown must never read as 0; the history work is independent of when #5839 lands, and disk fills in automatically after it."
+      },
+      {
+        "summary": "Route is GET /api/resources/history/:range; /24h keeps a superset of today's shape",
+        "rationale": "Existing unit and e2e mocks pin /api/resources/history/24h and today's cpu/mem keys."
+      },
+      {
+        "summary": "Annotation list is newest first while marker numbers stay chronological",
+        "rationale": "At 7d there are about 200 annotations a week; the oldest three, which the mockup listed first, are the least useful."
+      },
+      {
+        "summary": "Markers within 16 px merge into one cluster marker showing the count",
+        "rationale": "215 resource annotations were recorded in 7 days locally; the mockup's 18 px push-apart cannot place that many."
+      },
+      {
+        "summary": "The history section stays at its current position on the page",
+        "rationale": "Reordering the page into the SPEC's seven sections belongs to the epic, not this issue."
+      },
+      {
+        "summary": "Token cost may read $0 for Claude Code work; document, do not fix",
+        "rationale": "#5879 owns the cost_events gap."
+      },
+      {
+        "summary": "The Cost series uses billable token burn (burnUsdPerHour) plus Fly compute, not the hypothetical subscription-equivalent cost",
+        "rationale": "The chart answers what this host is spending per hour; subscription-covered usage costs nothing extra, so it would overstate spend. The legend label and docs say 'billable'. Hypothetical cost stays on the Costs pages."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-03-PAN-5847-resources-history-readable-chart-axes-legend-units-more-series-1h-24h-7d-ranges-clickable-spike-annotations.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "history-store",
+        "title": "Aggregate resource history samples into per-metric buckets on ingest",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "foundationFor": [
+            "history-persist",
+            "history-route",
+            "history-sample-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/resources/history-store.ts",
+            "tests/unit/dashboard/routes/resources-history-store.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-history-store.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "resources-history-store.test.ts passes",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/routes/resources/history-store.ts exactly as PRD .pan/drafts/PAN-5847.md §5.1 and §5.2 specify: HISTORY_METRICS (cpu, mem, swap, disk, agents, containers, cpuPsi, cost), HistoryRange, ResourceHistorySample, HistoryBucket {t, n, avg, max}, HistoryPoint {ts, value, max}, and createResourceHistoryStore({ onBucketClosed }) with record, loadBuckets, closedBuckets, series(range, nowMs), bootedAt, reset. Raw ring keeps 60 minutes of samples (shift from the front); 5-minute buckets close when a later slot's first sample arrives, are kept 7 days, and call onBucketClosed inside try/catch. series('1h') = 1-minute slots from the raw ring (max 60), series('24h') = 5-minute buckets (max 288), series('7d') = hourly groups of 5-minute buckets, value = unweighted mean of member avgs, max = max of member maxes (max 168). A null/undefined metric adds nothing; a slot with no value for a metric yields no point (never 0). A sample older than the newest raw sample is dropped (no sort anywhere). Write tests in tests/unit/dashboard/routes/resources-history-store.test.ts using vi.useFakeTimers()/vi.setSystemTime and explicit nowMs."
+        },
+        "items": [
+          {
+            "id": "history-store.ac1",
+            "title": "Given 3,600 samples one second apart, series('1h') returns at most 60 points per metric whose ts values are 1-minute slot starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac2",
+            "title": "Given 25 hours of samples, series('24h') returns at most 288 five-minute points, and given 8 days series('7d') returns at most 168 hourly points with value = mean of member bucket averages and max = largest member max",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac3",
+            "title": "Given a sample with memoryPercent null, series('24h') returns no mem point for that slot while the cpu point for the slot is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac4",
+            "title": "When a sample with a timestamp older than the newest recorded sample is recorded, the store drops it and series output is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-store.ac5",
+            "title": "When the first sample of a later 5-minute slot arrives, onBucketClosed is called exactly once with the closed bucket's t, n, avg and max",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-persist",
+        "title": "Persist closed 5-minute history buckets to a JSONL file and load them back",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/history-persist.ts",
+            "tests/unit/dashboard/routes/resources-history-store.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-history-store.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "resources-history-store.test.ts passes including the persistence cases",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/server/routes/resources/history-persist.ts per PRD §5.3: RESOURCE_HISTORY_FILE = 'resources-history.jsonl'; resourceHistoryPath() = join(getOverdeckHome(), 'metrics', RESOURCE_HISTORY_FILE) resolved per call; loadPersistedBuckets(nowMs, filePath?) reads with fs/promises readFile (ENOENT -> []), skips blank/unparseable/v!==1 lines and lines with non-finite t or n, drops t < now - 7 days, dedupes by t with the last line winning, sorts ascending, and returns { buckets, ok, needsCompaction } where ok is false only when reading failed for a reason other than ENOENT and needsCompaction is true when any line was dropped or deduped; createHistoryPersister(filePath?) returns append(bucket) (mkdir -p + appendFile on one serialized promise chain), compact(buckets) (write `${filePath}.tmp` then rename over filePath) and flush(). Line format {\"v\":1,\"t\":ms,\"n\":int,\"avg\":{..},\"max\":{..}} with absent metrics omitted. Every error is logged with console.warn('[resources-history] ...') and never thrown. Only node:fs/promises and node:path; no sync fs. Add cases to tests/unit/dashboard/routes/resources-history-store.test.ts using a mkdtemp directory and explicit filePath (never the real home); await flush() with real timers for I/O."
+        },
+        "items": [
+          {
+            "id": "history-persist.ac1",
+            "title": "Given a file with one unparseable line, one line older than 7 days and two lines with the same t, loadPersistedBuckets returns the remaining buckets sorted ascending with the later duplicate kept and needsCompaction true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-persist.ac2",
+            "title": "Given no file at the path, loadPersistedBuckets returns ok true with an empty bucket list and logs no error; given a path that is a directory, it returns ok false and logs a [resources-history] warning",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-persist.ac3",
+            "title": "When append is called for two buckets and flush resolves, the temp file contains exactly two JSON lines with v 1 and the buckets' t values",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-persist.ac4",
+            "title": "When the target directory is not writable, append logs a warning starting with [resources-history] and flush resolves without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-store-since",
+        "title": "Add a time-bounded queryByTypeSince to the event store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/event-store.ts",
+            "src/dashboard/server/services/domain-services.ts",
+            "tests/dashboard/event-store.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/dashboard/event-store.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "event-store.test.ts passes",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/event-store.ts add to the EventStore interface and implementation `queryByTypeSince(type: string, sinceMs: number, options: { limit?: number; payloadEquals?: { path: string; value: string } } = {}): StoredEvent[]` next to queryByType (line ~496), limit defaulting to 1000, backed by two prepared statements: `SELECT sequence, type, timestamp, payload FROM events WHERE type = ? AND timestamp >= ? ORDER BY sequence DESC LIMIT ?` and, when payloadEquals is given, `... WHERE type = ? AND timestamp >= ? AND json_extract(payload, ?) = ? ORDER BY sequence DESC LIMIT ?` (both use events_type_ts_idx; the limit then counts only matching rows), returning rows oldest first via rowToStored + reverse, exactly like queryByType. In src/dashboard/server/services/domain-services.ts add `readonly queryByTypeSince: (type: string, sinceMs: number, options?: { limit?: number; payloadEquals?: { path: string; value: string } }) => Effect.Effect<StoredEvent[]>` to EventStoreServiceShape (after queryByType, line 35) and `queryByTypeSince: (type, sinceMs, options) => Effect.sync(() => store.queryByTypeSince(type, sinceMs, options))` in its layer (line ~320). Add a case to tests/dashboard/event-store.test.ts."
+        },
+        "items": [
+          {
+            "id": "event-store-since.ac1",
+            "title": "Given activity.entry events at t-3d, t-1d and t-1h and one event of another type, queryByTypeSince('activity.entry', t-2d) returns only the t-1d and t-1h activity events, oldest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-since.ac2",
+            "title": "Given 5 matching events, queryByTypeSince with limit 2 returns the newest 2 in ascending order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-since.ac3",
+            "title": "Given one resources activity entry 6 days old and 2,100 newer activity entries of another category, queryByTypeSince('activity.entry', t-7d, { limit: 500, payloadEquals: { path: '$.details.category', value: 'resources' } }) returns the 6-day-old entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-store-since.ac4",
+            "title": "The EventStoreService layer exposes queryByTypeSince and it returns the same events as the store method",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-route",
+        "title": "Serve GET /api/resources/history/:range for 1h, 24h and 7d from the persisted store",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "api",
+          "foundationFor": [
+            "annotation-targets",
+            "history-sample-wiring"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/resources/history.ts",
+            "tests/unit/dashboard/routes/resources-history.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-history.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "resources-history.test.ts passes",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Rewrite src/dashboard/server/routes/resources/history.ts per PRD §5.5: a module singleton store (createResourceHistoryStore) whose onBucketClosed appends through createHistoryPersister and compacts with store.closedBuckets() after every 288 appends; keep exported recordResourceHistorySample(sample) (delegates to the store) and resetResourceHistorySamples() (store.reset(), no disk); add startResourceHistory(): Promise<void> that loads persisted buckets into the store and compacts when the load dropped or deduped lines. Compaction (at load and the daily one after 288 appends) runs only after a load in this process succeeded (a missing file counts as success); after a failed read the persister appends but never rewrites the file, so a read error cannot truncate 7 days of history. Change the route to HttpRouter.add('GET', '/api/resources/history/:range', ...) reading HttpRouter.params as routes/resources/teardown.ts:67 does; any range other than 1h, 24h, 7d answers jsonResponse({ error: 'range must be 1h, 24h or 7d' }, 400). The response is ResourceHistoryResponse: range, resolutionMs, startedAt (earliest point or now), endsAt (now), bootedAt (ISO or null), series {cpu, mem, swap, disk, agents, containers, cpuPsi, cost}, compatibility aliases cpu/mem/cpuPsi (same arrays as series), annotations. Annotations come from queryByTypeSince('activity.entry', now - rangeMs, { limit: 500, payloadEquals: { path: '$.details.category', value: 'resources' } }) and are still filtered in code exactly as today (category, targetKind and targetId strings, inside the range), sorted ascending. buildResourceHistoryResponse(range, events, now) stays pure for tests. Update tests/unit/dashboard/routes/resources-history.test.ts: store/response cases use vi.useFakeTimers() with explicit now; the startResourceHistory case does real file I/O, so it runs with real timers (vi.useRealTimers() in that case) against a mkdtemp OVERDECK_HOME and awaits the persister flush."
+        },
+        "items": [
+          {
+            "id": "history-route.ac1",
+            "title": "Given recorded samples, the 7d response returns range '7d', resolutionMs 3600000 and a series object with exactly the keys cpu, mem, swap, disk, agents, containers, cpuPsi, cost",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-route.ac2",
+            "title": "The 1h response returns resolutionMs 60000, and the 24h response still carries top-level cpu, mem and cpuPsi arrays equal to series.cpu, series.mem and series.cpuPsi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-route.ac3",
+            "title": "A request for range 2d returns HTTP 400 with error 'range must be 1h, 24h or 7d'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-route.ac4",
+            "title": "Given a resources annotation 3 days old, the 7d response includes it and the 24h response excludes it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-route.ac5",
+            "title": "When startResourceHistory runs against a file holding persisted buckets, the next 24h response includes those buckets' points",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "annotation-targets",
+        "title": "Resolve each history annotation to an issue, agent, conversation or process target",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/history.ts",
+            "tests/unit/dashboard/routes/resources-history.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-history.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "resources-history.test.ts passes including the target cases",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/server/routes/resources/history.ts add ResourceHistoryAnnotationTarget {issueId, agentId, conversationName, processLabel, pids} and resolveAnnotationTarget(details, conversationNameFor) with the exact rules of PRD §5.4 (AGENT_ID_RE /^(?:conv|agent|planning|review|test|uat)-[a-z0-9][a-z0-9-]*$/i for runaway targetIds; ISSUE_ID_RE /^[A-Z][A-Z0-9]*-\\d+$/; issue from agent id via /^(?:agent|planning|review|test|uat)-([a-z][a-z0-9]*-\\d+)(?:-|$)/i upper-cased; conversationName for conv- agents = conversationNameFor(agentId) ?? agentId.slice(5), default conversationNameFor = getSupervisedConversationByTmuxSession(agentId)?.name in try/catch, memoized per response; host-process spikes take processLabel and pids from processGroups[0]; runaway takes pids [pgid]). Every annotation in the response carries target. buildResourceHistoryResponse accepts an optional conversationNameFor for tests. Add cases to tests/unit/dashboard/routes/resources-history.test.ts."
+        },
+        "items": [
+          {
+            "id": "annotation-targets.ac1",
+            "title": "Given a spike with attributedAgentId 'agent-min-1169', the annotation target returns issueId 'MIN-1169' and agentId 'agent-min-1169'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-targets.ac2",
+            "title": "Given a runaway annotation with targetId 'conv-20261128-8041' and no stored conversation, the target returns agentId 'conv-20261128-8041', conversationName '20261128-8041' and issueId null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-targets.ac3",
+            "title": "Given a spike with no attribution whose top process group is chrome-headless with pids [11, 12], the target returns issueId, agentId and conversationName null, processLabel 'chrome-headless' and pids [11, 12]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-targets.ac4",
+            "title": "Given attributedAgentId 'agent-pan-5448-slot-1', the target returns issueId 'PAN-5448'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-sample-wiring",
+        "title": "Record swap, disk, agents, containers and cost in every history sample",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "backend",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "src/dashboard/server/routes/resources/shared.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-history.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-snapshot-history.test.ts tests/unit/dashboard/routes/resources-snapshot-held.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts",
+            "npm run typecheck:dashboard"
+          ],
+          "expected_outputs": [
+            "the three resources snapshot test files pass",
+            "typecheck:dashboard completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD §5.6. In src/dashboard/server/routes/resources/snapshot.ts recordHistorySample: memoryPercent falls back to null (not 0); add swapPercent (null unless swapUsedBytes is known and swapTotalBytes > 0), diskPercent (used/(used+free)*100 when used+free > 0, else null), runningAgents = hostVitals.agents.live, dockerContainers = hostVitals.docker.running only when isDockerStatsCollectorStarted() && !hostVitals.docker.stale (else null), costUsdPerHour = round2(hostVitals.agents.burnUsdPerHour + computeUsd) or null when computeUsd is null. Add readComputeUsdPerHourThrottled(now) in snapshot.ts that calls readComputeCostSnapshot(now).totals.hourlyRunningUsd (src/lib/costs/compute-cost.ts) at most once per 60 s, try/catch -> null, plus resetComputeCostCacheForTests() called from resetResourcesSnapshotForTests(). startResourcesSnapshotService() calls void startResourceHistory().catch(warn) once before the first refresh. snapshot.ts keeps importing recordResourceHistorySample from './history.js' so existing vi.mock('…/history.js') mocks keep intercepting. In src/dashboard/server/routes/resources/shared.ts add isDockerStatsCollectorStarted(): boolean { return dockerStatsCollector !== null || currentDockerStatsReader !== null; }. Update tests/unit/dashboard/routes/resources-snapshot-history.test.ts to the new argument object."
+        },
+        "items": [
+          {
+            "id": "history-sample-wiring.ac1",
+            "title": "When a snapshot refresh runs, recordResourceHistorySample is called once with swapPercent, diskPercent, runningAgents, dockerContainers and costUsdPerHour keys alongside cpuPercent and memoryPercent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-sample-wiring.ac2",
+            "title": "Given host vitals with disk usedBytes 0 and freeBytes 0, the recorded diskPercent is null; given unreadable memory, memoryPercent is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-sample-wiring.ac3",
+            "title": "Given two refreshes 3 s apart, readComputeCostSnapshot is called once and both samples carry the same compute part",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-sample-wiring.ac4",
+            "title": "Given the Docker collector was never started, the recorded dockerContainers is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-model",
+        "title": "Add the frontend history types and pure chart model functions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "foundationFor": [
+            "history-targets",
+            "history-chart",
+            "history-section",
+            "annotation-list"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/resources/history/historyModel.ts",
+            "src/dashboard/frontend/src/components/resources/history/historyModel.test.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/history/historyModel.test.ts",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "historyModel.test.ts passes",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/types.ts replace the ResourceHistory* types with the new shape (ResourceHistoryPoint {ts, value, max}; ResourceHistoryAnnotation with target {issueId, agentId, conversationName, processLabel, pids}; ResourceHistorySnapshot {range, resolutionMs, startedAt, endsAt, bootedAt, series: Record<'cpu'|'mem'|'swap'|'disk'|'agents'|'containers'|'cpuPsi'|'cost', ResourceHistoryPoint[]>, annotations}) and add pids?: number[] to HostProcessResource. On the wire type ResourceHistorySnapshot keep startedAt, cpu, mem and annotations required and make every new field optional (range?, resolutionMs?, endsAt?, bootedAt?, series?, point max?, annotation target?), so today's HistorySection.tsx (whose emptyHistory/normalizeHistory build { startedAt, cpu, mem, annotations } literals) still typechecks until history-section rewrites it. historyModel.ts exports the strict NormalizedHistory type (all fields required) that normalizeHistory returns and that HistoryChart and HistorySection consume. Create src/dashboard/frontend/src/components/resources/history/historyModel.ts with SERIES, DEFAULT_VISIBLE, RANGES, normalizeHistory, timeTicks, formatTick, niceMax, segments, findGaps, clusterMarkers, nearestPoint, formatValue exactly as PRD §5.7 lists them (series colors: cpu --info, mem --foreground, swap --body-foreground dash '6 4', disk --muted-foreground dash '1.5 3.5', agents --foreground, containers --muted-foreground dash '6 4', cost --signal-cost). All times UTC. Test in history/historyModel.test.ts. Load the dataviz and pan-style-guide skills first."
+        },
+        "items": [
+          {
+            "id": "history-model.ac1",
+            "title": "Given today's response shape { startedAt, cpu, mem, annotations }, normalizeHistory returns series.cpu and series.mem with those points, every other series empty, and every annotation's target defaulted to null ids and empty pids",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-model.ac2",
+            "title": "Given points with a 40-minute hole at 5-minute resolution, segments returns two runs and findGaps returns one gap; when the gap ends within one resolution of bootedAt its label reads 'No data: the dashboard restarted at HH:MM'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-model.ac3",
+            "title": "Given three annotations whose x positions are 0, 10 and 40 px, clusterMarkers returns two markers with numbers [1, 2] and [3]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-model.ac4",
+            "title": "formatTick returns 'HH:MM' in UTC for 24h and 'Ddd D' (for example 'Thu 3') for 7d, and formatValue returns '12.5%', '7' and '$1.23/h' for a percent, count and cost value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-targets",
+        "title": "Map annotations to page rows and links, and highlight rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/history/historyTargets.ts",
+            "src/dashboard/frontend/src/components/resources/history/historyTargets.test.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/history/historyTargets.test.ts",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "historyTargets.test.ts passes",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/resources/history/historyTargets.ts per PRD §5.8: REVEAL_ROW_EVENT = 'resources:reveal-row'; resolveAnnotationRow(annotation, held, hostProcesses) (agentId in held.issues[].liveAgents -> 'issue:<issueId>', in held.conversations -> 'conversation:<paneId>', in held.finished -> 'finished:<paneId>'; then conversationName equal to a held.conversations[].conversation.name -> 'conversation:<paneId>' (the live payload names conv-flywheel's conversation 'conv-flywheel', not 'flywheel'); then issueId in held.issues -> 'issue:<issueId>'; then pids intersecting hostProcesses[].pids -> 'process:<id>'; else null); annotationLink(annotation) (issueId -> issue link, else conversationName -> conversation link, else null); openAnnotationLink(link) via navigateToIssue / openConversationRoute; highlightRow(rowId) dispatches the reveal event on window, queries [data-row-id=\"...\"] (escape \" and \\), and when found calls scrollIntoView({ block: 'center', behavior: reduced-motion ? 'auto' : 'smooth' }), re-adds the anim-row-flash class (remove, force reflow, add) and returns true, else false. Test in history/historyTargets.test.ts (happy-dom; stub scrollIntoView)."
+        },
+        "items": [
+          {
+            "id": "history-targets.ac1",
+            "title": "Given a live agent of PAN-1 with agentId 'agent-pan-1', resolveAnnotationRow returns 'issue:PAN-1'; given a conversation agent, it returns 'conversation:<paneId>'; given only a conversationName equal to a held conversation's name, it returns that conversation row; given only pids that match a host process row, it returns 'process:<id>'; given nothing matching, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-targets.ac2",
+            "title": "Given a target with both issueId and conversationName, annotationLink returns the issue link; given only conversationName, it returns the conversation link; given neither, it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-targets.ac3",
+            "title": "Given a present row, highlightRow returns true, calls scrollIntoView on it and leaves the anim-row-flash class on it; given an absent row id, it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-chart",
+        "title": "Render the history chart SVG with panels, axes, gaps, markers and hover readout",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/history/HistoryChart.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/HistorySection.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "HistorySection.test.tsx passes including the HistoryChart block",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/dashboard/frontend/src/components/resources/history/HistoryChart.tsx per PRD §5.7 (port of docs/design/resources-page/sections/history.js draw()): props { history, range, visible, onMarkerActivate(numbers) }; width from a ResizeObserver with a 720 fallback when the measured width is 0; svg role='img' with aria-label starting 'Resource history chart, <range>, ending HH:MM UTC'; percent panel always (grid and labels 0%..100%, title 'Percent of capacity'); counts panel only when agents or containers is visible (title 'Count', niceMax floor 10); cost panel only when cost is visible (title 'Dollars per hour', '$x.xx' labels, niceMax floor 1); time ticks via timeTicks/formatTick and the title 'UTC'; rect.history-gap per visible panel with the findGaps label when wider than 150 px; one path[data-series=<id>] per visible series with data (M/L per segment, stroke var(<color>), dash); direct end labels unless narrow; g.history-marker per clusterMarkers entry (role button, tabIndex 0, data-annotation-numbers, aria-label 'Annotation N: <label>', dashed outline and the suffix 'from the process log; no samples then' when in a gap) calling onMarkerActivate on click, Enter and Space; hover rule plus div[data-testid='history-readout'] showing the time and each visible series' formatValue(avg) and '· peak <max>' when max > value. Follow the Broadsheet rules in PRD §6 (markers neutral, money only cyan, no --faint-foreground text). Write its tests in src/dashboard/frontend/src/components/resources/HistorySection.test.tsx in a new describe('HistoryChart') block that renders <HistoryChart> directly (the old HistorySection cases stay until history-section rewrites them; history-section and annotation-list must keep this block)."
+        },
+        "items": [
+          {
+            "id": "history-chart.ac1",
+            "title": "Given CPU and memory visible with data, the chart renders y-axis labels '0%' and '100%', at least two time-tick labels, the 'UTC' title and exactly two path[data-series] elements",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-chart.ac2",
+            "title": "Given agents visible, the chart renders the 'Count' axis title; given cost visible, it renders the 'Dollars per hour' axis title; with neither, it renders neither",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-chart.ac3",
+            "title": "Given four annotations of which two fall within 16 px, the chart renders three g.history-marker elements and activating the cluster calls onMarkerActivate with both numbers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-chart.ac4",
+            "title": "When the pointer moves over the plot, the history-readout element appears with one row per visible series label, and it hides on pointerleave",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "process-row-ids",
+        "title": "Give Host processes rows a data-row-id so annotations can highlight them",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx",
+            "src/dashboard/frontend/src/components/resources/history/historyTargets.test.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/history/historyTargets.test.ts",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "historyTargets.test.ts passes including the host process case",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/dashboard/frontend/src/components/resources/HostProcessesSection.tsx add data-row-id={`process:${process.id}`} to each row <button> (the same id it already passes to onFocusRow at line 24). Add a case to history/historyTargets.test.ts that renders HostProcessesSection and asserts highlightRow('process:<id>') returns true."
+        },
+        "items": [
+          {
+            "id": "process-row-ids.ac1",
+            "title": "Given two host process rows, each rendered row button carries data-row-id 'process:<its id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "process-row-ids.ac2",
+            "title": "When highlightRow('process:<id>') runs against the rendered section, it returns true and that row gains the anim-row-flash class",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reveal-listeners",
+        "title": "Reveal hidden Held by issue and agent group rows on the reveal event",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx",
+            "src/dashboard/frontend/src/components/resources/AgentGroupsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/history/historyTargets.test.ts"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/history/historyTargets.test.ts src/components/resources/HeldByIssueSection.test.tsx src/components/resources/AgentGroupsSection.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "historyTargets, HeldByIssueSection and AgentGroupsSection tests pass",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD §5.8: in src/dashboard/frontend/src/components/resources/HeldByIssueSection.tsx add a window listener for REVEAL_ROW_EVENT (useEffect, removed on unmount) that, for rowId 'issue:<ID>' where <ID> is among the filtered rows at index >= TOP_ROWS and showAll is false, calls flushSync(() => setShowAll(true)). In src/dashboard/frontend/src/components/resources/AgentGroupsSection.tsx give Group a rowIdOf: (row: T) => string prop (Conversations 'conversation:' + paneId, Finished 'finished:' + paneId, panes 'pane:' + paneId) and a listener that, when the event's rowId matches one of its rows, calls flushSync to set open true and, when that row's index >= TOP_ROWS, showAll true. Implementation checkpoint: if flushSync logs 'flushSync was called from inside a lifecycle method' in tests, switch highlightRow to query inside requestAnimationFrame and return Promise<boolean> (update history-targets callers/tests accordingly). Add cases to history/historyTargets.test.ts."
+        },
+        "items": [
+          {
+            "id": "reveal-listeners.ac1",
+            "title": "Given 11 held issues sorted so PAN-11 is 11th, highlightRow('issue:PAN-11') returns true and the PAN-11 row is rendered although 'Show all 11' had not been clicked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reveal-listeners.ac2",
+            "title": "Given a collapsed Finished group, highlightRow('finished:<paneId>') opens the group and returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reveal-listeners.ac3",
+            "title": "Given a row id that no section holds, highlightRow returns false and no group changes its open state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "history-section",
+        "title": "Rebuild the history section with range buttons, series toggles, chart and table",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
+            "src/dashboard/frontend/src/components/resources/MachineRoom.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/HistorySection.test.tsx src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "HistorySection.test.tsx and MachineRoom.test.tsx pass",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Rewrite the shell of src/dashboard/frontend/src/components/resources/HistorySection.tsx per PRD §5.9: props { forecast?, history?, held?, hostProcesses? } (onHighlightTarget removed); state range '24h', visible DEFAULT_VISIBLE; when history is passed never fetch, otherwise fetch('/api/resources/history/' + range) on mount and on range change and every RANGES[range].refreshMs (interval cleared on change/unmount), keeping last data on failure; normalizeHistory the result. Header: eyebrow 'Capacity', h2 with RANGES[range].title (default 'Last 24h'), legend group (role group, aria-label 'Series') of seven aria-pressed toggles with line swatches (title 'No data in this range' when empty), range group (aria-label 'Time range') with 1h/24h/7d aria-pressed buttons; then HistoryChart; then a details disclosure 'Show the last N points as a table' (last 12 points of the first visible series, one column per visible series); the existing ForecastBar block stays. In src/dashboard/frontend/src/components/resources/MachineRoom.tsx line 146 pass held={snapshot.held} hostProcesses={snapshot.hostProcesses ?? []}. Rewrite the HistorySection cases in src/dashboard/frontend/src/components/resources/HistorySection.test.tsx: series toggles, range toggles (mock fetch), table; keep the describe('HistoryChart') block from history-chart and the two ForecastBar cases."
+        },
+        "items": [
+          {
+            "id": "history-section.ac1",
+            "title": "When the 'Running agents' legend toggle is clicked, it sets aria-pressed 'true' and the chart renders path[data-series='agents'] and the 'Count' axis title; clicking it again removes both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-section.ac2",
+            "title": "When the '7d' range button is clicked, the section fetches /api/resources/history/7d and the heading reads 'Last 7 days'; on first render it fetches /api/resources/history/24h and the heading reads 'Last 24h'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-section.ac3",
+            "title": "Given 20 points, opening the table disclosure renders at most 12 data rows with one column per visible series",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "history-section.ac4",
+            "title": "Given a history prop, the section renders without calling fetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "annotation-list",
+        "title": "List annotations and connect markers to page rows and issue or conversation links",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/resources/HistorySection.tsx",
+            "src/dashboard/frontend/src/components/resources/HistorySection.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/HistorySection.test.tsx src/components/resources/MachineRoom.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "HistorySection.test.tsx and MachineRoom.test.tsx pass",
+            "typecheck:frontend completes without errors"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Complete src/dashboard/frontend/src/components/resources/HistorySection.tsx per PRD §5.9: state showAllNotes, selected (number[]), missing (Set<number>); activate(numbers) sets selected, resolves the newest numbered annotation with resolveAnnotationRow(held, hostProcesses), calls highlightRow, adds the number to missing when the row is null or highlightRow returns false, and sets showAllNotes when a selected entry is not among the first 3; pass activate as HistoryChart onMarkerActivate. List: heading 'Annotations · N'; entries newest first (marker numbers stay chronological); first 3, then a 'Show all N annotations' / 'Show the newest 3' toggle; each entry shows number, time (HH:MM UTC, or 'Ddd D HH:MM' for 7d), label (plus '· from the process log; no samples then' in a gap), a 'Show on page' button calling activate([number]), and the annotationLink button ('Open <ISSUE>' or 'Open conversation') calling openAnnotationLink; entries in missing show 'Not on this page now'; selected entries carry aria-current='true'; no annotations -> 'No annotations in this range'. Add the marker-link tests to HistorySection.test.tsx (vi.mock navigateToIssue and openConversationRoute as AgentGroupsSection.test.tsx does)."
+        },
+        "items": [
+          {
+            "id": "annotation-list.ac1",
+            "title": "Given a PAN-1 agent spike annotation and a held PAN-1 row in the document, clicking its marker calls scrollIntoView on [data-row-id='issue:PAN-1'] and adds anim-row-flash to it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-list.ac2",
+            "title": "Given that annotation, clicking 'Open PAN-1' in its list entry navigates to /issues/PAN-1; given a conversation annotation, 'Open conversation' navigates to /conv/<name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-list.ac3",
+            "title": "Given an annotation whose target matches no row, clicking 'Show on page' renders 'Not on this page now' in that entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "annotation-list.ac4",
+            "title": "Given 5 annotations, the list renders 3 entries newest first and a 'Show all 5 annotations' button that renders all 5 when clicked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the history chart in the Resources docs and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:40:25Z",
+        "metadata": {
+          "issueLabel": "pan-5847",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-5847.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD §7 WI-13. In features/dashboard-views.mdx (Resources section, lines 137-206): replace 'the 24-hour chart' (line 140) with 'the history chart'; add one paragraph after the Vitals strip paragraph covering the 1h/24h/7d ranges and their resolutions (1 minute, 5 minutes, 1 hour), the seven series with CPU and memory on by default, the percent, count and dollars-per-hour panels, unknown values drawn as gaps never 0 and disk showing no data until #5839, the hover readout with peak, the numbered annotation markers with 'Show on page' (scrolls to and flashes the row) and 'Open <issue>' / 'Open conversation', history kept across a dashboard restart because closed 5-minute buckets are stored for 7 days in ~/.overdeck/metrics/resources-history.jsonl, and Cost = billable token burn plus Fly compute, reading &#36;0 for Claude Code work until #5879; change 'under the 24-hour chart' (line 205) to 'under the history chart'. Create changelog.d/pan-5847.md with one '#### Improved' bullet as the PRD gives it. Write &#36; for dollar signs."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/dashboard-views.mdx names the 1h, 24h and 7d ranges, the seven series, the path ~/.overdeck/metrics/resources-history.jsonl and the 'Show on page' action, and no longer contains the phrase '24-hour chart'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "changelog.d/pan-5847.md contains exactly one '#### Improved' heading and one bullet linking issue #5847",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "npm run lint:docs exits 0 with the new files in place",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "history-store",
+        "to": "history-persist",
+        "type": "blocks"
+      },
+      {
+        "from": "history-store",
+        "to": "history-route",
+        "type": "blocks"
+      },
+      {
+        "from": "history-persist",
+        "to": "history-route",
+        "type": "blocks"
+      },
+      {
+        "from": "event-store-since",
+        "to": "history-route",
+        "type": "blocks"
+      },
+      {
+        "from": "history-route",
+        "to": "annotation-targets",
+        "type": "blocks"
+      },
+      {
+        "from": "history-route",
+        "to": "history-sample-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "history-model",
+        "to": "history-targets",
+        "type": "blocks"
+      },
+      {
+        "from": "history-model",
+        "to": "history-chart",
+        "type": "blocks"
+      },
+      {
+        "from": "history-model",
+        "to": "history-section",
+        "type": "blocks"
+      },
+      {
+        "from": "history-chart",
+        "to": "history-section",
+        "type": "blocks"
+      },
+      {
+        "from": "history-targets",
+        "to": "process-row-ids",
+        "type": "blocks"
+      },
+      {
+        "from": "history-targets",
+        "to": "reveal-listeners",
+        "type": "blocks"
+      },
+      {
+        "from": "process-row-ids",
+        "to": "reveal-listeners",
+        "type": "blocks"
+      },
+      {
+        "from": "history-section",
+        "to": "annotation-list",
+        "type": "blocks"
+      },
+      {
+        "from": "history-targets",
+        "to": "annotation-list",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -25,6 +25,15 @@ function entry(
 }
 
 describe('summarizePipelineEntry', () => {
+  it('summarizes advisory follow-up entries (PAN-5218)', () => {
+    expect(summarizePipelineEntry(entry('feedback.undelivered', { kind: 'coderabbit', reason: 'no agent' })))
+      .toBe('coderabbit feedback not delivered — no agent');
+    expect(summarizePipelineEntry(entry('feedback.followup_filed', { kind: 'coderabbit', issueNumber: 12 })))
+      .toBe('coderabbit follow-up filed: #12');
+    expect(summarizePipelineEntry(entry('feedback.followup_failed', { kind: 'coderabbit', reason: 'no App' })))
+      .toBe('coderabbit follow-up not filed — no App');
+  });
+
   it('shows the verified head, truncated', () => {
     expect(summarizePipelineEntry(entry('verification.passed', { head: 'a7b64f7c0000' })))
       .toBe('head=a7b64f7c');
@@ -37,11 +46,28 @@ describe('summarizePipelineEntry', () => {
       .toBe('lint (attempt 2)');
   });
 
+  it('says which gate could not run for a deferred verification (PAN-5760)', () => {
+    expect(summarizePipelineEntry(entry('verification.deferred', { failedCheck: 'api-build', reason: 'container myn-api-1 is not running' })))
+      .toBe('api-build could not run — container myn-api-1 is not running');
+  });
+
+  it('says why verification was refused and how to fix it (PAN-5932)', () => {
+    expect(summarizePipelineEntry(entry('verification.refused', { detail: '/ws is not its own worktree', fix: 'run `pan workspace create PAN-1`' })))
+      .toBe('/ws is not its own worktree — run `pan workspace create PAN-1`');
+  });
+
   it('names the head and outcome of a conflict repair (PAN-4384)', () => {
     expect(summarizePipelineEntry(entry('conflict.repair-requested', { head: 'aaaa1111', agentId: 'agent-pan-1166' })))
       .toBe('head=aaaa1111 sync-main repair to agent-pan-1166');
     expect(summarizePipelineEntry(entry('conflict.repair-escalated', { head: 'aaaa1111', reason: 'unreachable' })))
       .toBe('head=aaaa1111 needs you — unreachable');
+  });
+
+  it('says why a deferred verification needs you (PAN-5762)', () => {
+    expect(summarizePipelineEntry(entry('verification.deferral-escalated', { cause: 'cap', failedCheck: 'api-build', deferrals: 3 })))
+      .toBe('needs you — api-build could not run 3 times at one head');
+    expect(summarizePipelineEntry(entry('verification.deferral-escalated', { cause: 'retry-refused', refusal: 'Circuit breaker triggered' })))
+      .toBe('needs you — the retry was refused (Circuit breaker triggered)');
   });
 
   it('names the silent reviewer, how long, and its pane (PAN-4433)', () => {
@@ -130,6 +156,13 @@ describe('pendingHandoffHold', () => {
     const journal = [entry('handoff.deferred', { attempt: 0, reason: 'guardrails' })];
     expect(pendingHandoffHold(journal, true, 'PAN-3705'))
       .toBe('Deferred work-agent start is held: the Deacon is frozen. Unfreeze it or run pan start PAN-3705.');
+  });
+
+  it('for a pending start request, says only the automatic retry is held (PAN-5498)', () => {
+    const journal = [entry('handoff.requested', { attempt: 0, reason: 'interrupted' })];
+    const hold = pendingHandoffHold(journal, true, 'PAN-3705');
+    expect(hold).toBe('Work-agent start was requested. If it never answers, its automatic retry is held while the Deacon is frozen; unfreeze the Deacon to keep that retry.');
+    expect(hold).not.toContain('pan start');
   });
 
   it('says nothing when the Deacon is not frozen', () => {

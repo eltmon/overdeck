@@ -7,14 +7,17 @@ import {
   KIMI_CODE_CAPABILITIES,
   MUSE_CAPABILITIES,
   OHMYPI_CAPABILITIES,
+  PI_CAPABILITIES,
   GROK_CAPABILITIES,
+  ANTIGRAVITY_CAPABILITIES,
   OPENCODE_CAPABILITIES,
   PRIME_AGENT_CAPABILITIES,
   type HarnessCapabilities,
 } from "./harness-capabilities"
 
 export type RuntimeName = Harness
-export type HarnessName = RuntimeName | "pi"
+/** Kept as an alias: `pi` became a RuntimeName in PAN-5212. */
+export type HarnessName = RuntimeName
 
 export type HarnessLaunchCommandKind = "claude-code" | "ohmypi-rpc" | "codex-work-tui" | "codex-app-server" | "acp-host" | "kimi-code-tui" | "muse-tui" | "prime-agent-host"
 export type HarnessDeliveryKind =
@@ -36,7 +39,7 @@ export type HarnessReadinessKind =
   | "prime-agent-host-ready"
 export type HarnessTranscriptKind = "claude-jsonl" | "ohmypi-jsonl" | "codex-rollout-jsonl" | "acp-jsonl" | "kimi-wire-jsonl" | "muse-jsonl" | "prime-agent-jsonl"
 export type HarnessSessionIdSource = "launcher-session-id" | "transcript-jsonl" | "codex-thread-id" | "acp-session-id" | "kimi-session-newest" | "muse-session-log" | "prime-agent-session-id"
-export type HarnessContextLayerKind = "claude" | "pi" | "codex" | "acp" | "kimi-code" | "opencode" | "muse" | "prime-agent" | "grok"
+export type HarnessContextLayerKind = "claude" | "pi" | "codex" | "acp" | "kimi-code" | "opencode" | "muse" | "prime-agent" | "grok" | "antigravity"
 /** How Overdeck can steer a running turn (PAN-4292): Claude Code send-now keys, the Pi control channel, or null = no steer. */
 export type HarnessSteerKind = "send-now-keys" | "control-channel" | null
 export type HarnessFeedKind = "claude_code" | "pi" | "codex" | "acp" | "kimi_code" | "muse" | "prime_agent"
@@ -116,7 +119,7 @@ export const CLAUDE_CODE_BEHAVIOR: HarnessBehavior = {
 }
 
 export const OHMYPI_BEHAVIOR: HarnessBehavior = {
-  displayName: "Pi",
+  displayName: "Oh My Pi",
   capabilities: OHMYPI_CAPABILITIES,
   // omp 16.3.11 does not expose a machine-readable native slash-command inventory (checked 2026-07-24).
   nativeCommands: [],
@@ -140,6 +143,27 @@ export const OHMYPI_BEHAVIOR: HarnessBehavior = {
   readyTimeoutSeconds: 120,
   steerKind: "control-channel",
   effortLevels: ["low", "medium", "high", "xhigh"],
+}
+
+/**
+ * Pi Coding Agent (`pi`, PAN-5212). pi is omp's upstream: same `--mode rpc`
+ * JSONL protocol, same ready.json extension handshake, same v3 session JSONL
+ * and `<agentDir>/sessions` layout, so it shares omp's launch, delivery,
+ * readiness and transcript kinds. The launch differences (binary, resume flag,
+ * models.json, extension bundle) live in `src/lib/runtimes/pi-family.ts`.
+ * See .pan/pi-vs-omp.md.
+ */
+export const PI_BEHAVIOR: HarnessBehavior = {
+  ...OHMYPI_BEHAVIOR,
+  displayName: "Pi",
+  capabilities: PI_CAPABILITIES,
+  // pi 0.85.0 exposes get_commands only for extension/skill/prompt commands; none are Overdeck-relevant.
+  nativeCommands: [],
+  executableName: "pi",
+  // pi sets process.title = "pi" (dist/bundle/cli.js).
+  processNames: ["pi"],
+  // effortLevels: inherited low..xhigh. pi 0.85 parses `max`, but the Pi rows
+  // stop at xhigh by decision (PAN-4260, configuration/harnesses.mdx).
 }
 
 export const CODEX_BEHAVIOR: HarnessBehavior = {
@@ -238,6 +262,16 @@ export const GROK_BEHAVIOR: HarnessBehavior = {
   effortLevels: ["low", "medium", "high", "xhigh"],
 }
 
+export const ANTIGRAVITY_BEHAVIOR: HarnessBehavior = {
+  ...ACP_BEHAVIOR,
+  displayName: "Antigravity",
+  capabilities: ANTIGRAVITY_CAPABILITIES,
+  contextLayerKind: "antigravity",
+  executableName: "agy",
+  processNames: ["acp-host", "agy"],
+  effortLevels: ["low", "medium", "high", "xhigh"],
+}
+
 export const MUSE_BEHAVIOR: HarnessBehavior = {
   displayName: "Muse Code",
   capabilities: MUSE_CAPABILITIES,
@@ -292,6 +326,7 @@ export const PRIME_AGENT_BEHAVIOR: HarnessBehavior = {
 const BEHAVIORS: Record<RuntimeName, HarnessBehavior> = {
   "opencode": OPENCODE_BEHAVIOR,
   "claude-code": CLAUDE_CODE_BEHAVIOR,
+  pi: PI_BEHAVIOR,
   ohmypi: OHMYPI_BEHAVIOR,
   codex: CODEX_BEHAVIOR,
   acp: ACP_BEHAVIOR,
@@ -299,18 +334,11 @@ const BEHAVIORS: Record<RuntimeName, HarnessBehavior> = {
   muse: MUSE_BEHAVIOR,
   "prime-agent": PRIME_AGENT_BEHAVIOR,
   grok: GROK_BEHAVIOR,
+  antigravity: ANTIGRAVITY_BEHAVIOR,
 }
 
-const LEGACY_PI_HARNESS = "pi"
-
-/** True for the legacy stored harness alias `pi` (PAN-1989), which now means ohmypi. */
-export function isLegacyPiHarnessName(raw: unknown): boolean {
-  return raw === LEGACY_PI_HARNESS
-}
-
-/** Map a stored or requested harness string to a RuntimeName; legacy `pi` → `ohmypi`; anything else → null. */
+/** Map a stored or requested harness string to a RuntimeName; anything unknown → null. */
 export function normalizeHarnessName(raw: unknown): RuntimeName | null {
-  if (isLegacyPiHarnessName(raw)) return "ohmypi"
   return typeof raw === "string" && KNOWN_HARNESSES.has(raw) ? (raw as RuntimeName) : null
 }
 

@@ -15,6 +15,8 @@ import { EMBEDDING_MODELS_BY_PROVIDER } from '../embeddingModels';
 import { formatRelativeTime } from '../../../lib/formatRelativeTime';
 import { BG_FEATURE_COST_SOURCE } from '../settingsPageConstants';
 import { JevSettingsPanel } from './JevSettingsPanel';
+import { Money } from '../../shared/Money';
+import { nextSecretInput } from '@overdeck/contracts';
 
 const JEV_FEATURE_KEYS = ['jevTurnEndAssessment', 'jevAcceptanceCriteriaReview', 'jevMemoryRelevance'] as const;
 
@@ -245,7 +247,7 @@ export function BackgroundAiSection({
                   className="font-mono tabular-nums text-[11px] text-muted-foreground w-16 text-right"
                   title="Spend over the last 24 hours"
                 >
-                  {typeof cost24h === 'number' ? `$${cost24h.toFixed(2)}` : '—'}
+                  {typeof cost24h === 'number' ? <Money usd={cost24h} /> : '—'}
                   <span className="block text-[9px] uppercase tracking-wide text-muted-foreground/60">24h</span>
                 </span>
                 <button
@@ -294,7 +296,8 @@ export function BackgroundAiSection({
             value={formData.api_keys?.typesafe ?? ''}
             onChange={(e) =>
               onSettingsChange(
-                { ...formData, api_keys: { ...formData.api_keys, typesafe: e.target.value || undefined } },
+                // PAN-5695: a saved key arrives masked; the first edit replaces the mask.
+                { ...formData, api_keys: { ...formData.api_keys, typesafe: nextSecretInput(formData.api_keys?.typesafe, e.target.value) || undefined } },
                 { debounce: true },
               )
             }

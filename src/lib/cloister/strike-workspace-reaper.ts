@@ -21,13 +21,15 @@
  * reflog guard prevents reaping a workspace before the agent has committed.
  */
 
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { emitActivityEntry } from '../activity-logger.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { isStrikeBranchMerged, parseWorktreePorcelain } from './strike-completion.js';
 
 const execAsync = promisify(exec);
+// PAN-5702 (F-15): branch names and paths go to git as argv, never through a shell.
+const execFileAsync = promisify(execFile);
 
 export async function reapMergedStrikeWorkspaces(projectRoot: string = process.cwd()): Promise<string[]> {
   const actions: string[] = [];
@@ -63,10 +65,7 @@ export async function reapMergedStrikeWorkspaces(projectRoot: string = process.c
     // branches that actually authored commits and are now fully merged.
     let reflogCount: number;
     try {
-      const { stdout } = await execAsync(
-        `git rev-list --walk-reflogs --count ${JSON.stringify(branch)}`,
-        { cwd: projectRoot, encoding: 'utf-8' },
-      );
+      const { stdout } = await execFileAsync('git', ['rev-list', '--walk-reflogs', '--count', branch, '--'], { cwd: projectRoot, encoding: 'utf-8' });
       reflogCount = Number(stdout.trim());
       if (Number.isNaN(reflogCount)) continue;
     } catch {
@@ -75,9 +74,9 @@ export async function reapMergedStrikeWorkspaces(projectRoot: string = process.c
     if (reflogCount <= 1) continue; // never-committed branch (fresh strike) — don't reap
 
     try {
-      await execAsync(`git worktree remove ${JSON.stringify(path)} --force`, { cwd: projectRoot });
+      await execFileAsync('git', ['worktree', 'remove', '--force', '--', path], { cwd: projectRoot });
       // Branch content is on origin/main (verified above) — safe to delete.
-      await execAsync(`git branch -D ${JSON.stringify(branch)}`, { cwd: projectRoot }).catch(() => {});
+      await execFileAsync('git', ['branch', '-D', branch], { cwd: projectRoot }).catch(() => {});
       const action = `Reaped merged strike workspace ${path} (branch ${branch}; ${merged.reason}) — `
         + 'strike completion (finishStrike) should have cleaned this up when the PR merged';
       actions.push(action);

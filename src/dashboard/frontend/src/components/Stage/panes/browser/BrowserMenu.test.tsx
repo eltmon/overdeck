@@ -1,0 +1,98 @@
+import { fireEvent, screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+
+import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
+import { BrowserMenu, DEVTOOLS_NOTE } from './BrowserMenu'
+import { BrowserReloadMenu } from './BrowserReloadMenu'
+
+// PAN-6039 (WI-22, FR-10, FR-5): the ⋯ menu and the reload menu.
+
+const openMenu = () => fireEvent.click(screen.getByRole('button', { name: 'Browser menu' }))
+
+describe('BrowserMenu', () => {
+  it('lists every pane action in order', () => {
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome())
+    openMenu()
+    const menu = screen.getByRole('menu', { name: 'Browser menu' })
+    const labels = [...menu.querySelectorAll('[role="menuitem"], [role="group"]')]
+      .filter((node) => !node.closest('[role="group"]') || node.getAttribute('role') === 'group')
+      .map((node) => node.getAttribute('aria-label') ?? node.textContent)
+    expect(labels).toEqual([
+      'Find on page',
+      'History',
+      'Zoom',
+      'Appearance',
+      'Viewport size…',
+      'Downloads',
+      'Mute tab',
+      'Picture in picture',
+      'Float over the Stage',
+      'Dictate into page',
+      'Hard reload',
+      'Open in system browser',
+      'Open DevTools',
+      'Browser settings…',
+    ])
+  })
+
+  it('runs one action per item', () => {
+    const chrome = fakeBrowserChrome({ snapshot: browserTestSnapshot({ zoomPercent: 125, appearance: 'dark' }) })
+    renderWithBrowserChrome(<BrowserMenu />, chrome)
+    const pick = (name: string) => {
+      openMenu()
+      fireEvent.click(screen.getByRole('menuitem', { name }))
+    }
+    pick('Find on page')
+    expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('find')
+    pick('History')
+    expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('history')
+    pick('Viewport size…')
+    expect(chrome.actions.openPanel).toHaveBeenLastCalledWith('device')
+    pick('Downloads')
+    expect(chrome.actions.toggleDownloads).toHaveBeenCalled()
+    pick('Mute tab')
+    expect(chrome.actions.setMuted).toHaveBeenCalledWith('tab-1', true)
+    pick('Picture in picture')
+    expect(chrome.actions.pictureInPicture).toHaveBeenCalled()
+    pick('Float over the Stage')
+    expect(chrome.actions.floatTab).toHaveBeenCalled()
+    pick('Dictate into page')
+    expect(chrome.actions.toggleDictation).toHaveBeenCalled()
+    pick('Hard reload')
+    expect(chrome.actions.reload).toHaveBeenCalledWith(true)
+    pick('Open in system browser')
+    expect(chrome.actions.openInSystemBrowser).toHaveBeenCalled()
+    pick('Browser settings…')
+    expect(chrome.actions.openBrowserSettings).toHaveBeenCalled()
+    openMenu()
+    expect(screen.getByText('125%')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom in' }))
+    expect(chrome.actions.zoom).toHaveBeenCalledWith('in')
+    expect(screen.getByRole('menuitemradio', { name: 'Dark' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Light' }))
+    expect(chrome.actions.setAppearance).toHaveBeenCalledWith('light')
+  })
+
+  it('shows Open DevTools disabled until P13', () => {
+    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome())
+    openMenu()
+    const devtools = screen.getByRole('menuitem', { name: 'Open DevTools' }) as HTMLButtonElement
+    expect(devtools.disabled).toBe(true)
+    expect(devtools.title).toBe(DEVTOOLS_NOTE)
+  })
+})
+
+describe('BrowserReloadMenu', () => {
+  it('offers Hard reload on right-click', () => {
+    const chrome = fakeBrowserChrome()
+    renderWithBrowserChrome(
+      <BrowserReloadMenu>
+        <button type="button">Reload page</button>
+      </BrowserReloadMenu>,
+      chrome,
+    )
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Reload page' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Hard reload' }))
+    expect(chrome.actions.reload).toHaveBeenCalledWith(true)
+  })
+})

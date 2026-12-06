@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
-import { FlywheelDerivedStatus, TickMarker, decodeFlywheelDerivedStatus } from "./flywheel-derived"
+import {
+  FlywheelDerivedStatus,
+  TickMarker,
+  decodeFlywheelDerivedStatus,
+  needsYouItemKey,
+  needsYouTick,
+  parseNeedsYouTarget,
+  splitNeedsYouItems,
+} from "./flywheel-derived"
 
 const running = {
   run: "running",
@@ -77,5 +85,119 @@ describe("FlywheelDerivedStatus (PAN-3964 FR-1)", () => {
 
   it("exports the schema", () => {
     expect(FlywheelDerivedStatus).toBeDefined()
+  })
+})
+
+describe("splitNeedsYouItems (PAN-5198)", () => {
+  it("splits on ';', trims, and drops empty pieces", () => {
+    expect(splitNeedsYouItems("a; b ;; c")).toEqual(["a", "b", "c"])
+  })
+
+  it("returns [] for null, undefined and ''", () => {
+    expect(splitNeedsYouItems(null)).toEqual([])
+    expect(splitNeedsYouItems(undefined)).toEqual([])
+    expect(splitNeedsYouItems("")).toEqual([])
+  })
+
+  it("collapses duplicates by key to the first spelling", () => {
+    expect(splitNeedsYouItems("Merge PR #7; merge pr #7 ")).toEqual(["Merge PR #7"])
+  })
+
+  it("needsYouItemKey trims and lower-cases", () => {
+    expect(needsYouItemKey("  PR #7 Merge ")).toBe("pr #7 merge")
+  })
+
+  it("decodeFlywheelDerivedStatus accepts a status with and without needsYouItems", () => {
+    const withItems = {
+      ...running,
+      lastTick: {
+        ...running.lastTick,
+        needsYouItems: [{ text: "merge PR #7", firstRaisedTick: 2, firstRaisedAt: "2026-09-23T09:00:00.000Z" }],
+      },
+    }
+    expect(() => decodeFlywheelDerivedStatus(withItems)).not.toThrow()
+    expect(() => decodeFlywheelDerivedStatus(running)).not.toThrow()
+  })
+})
+
+describe("parseNeedsYouTarget (PAN-5239)", () => {
+  it("parses a trailing <https://…> target off the label", () => {
+    expect(parseNeedsYouTarget("upload AAB <https://play.google.com/console/x>")).toEqual({
+      label: "upload AAB",
+      target: "https://play.google.com/console/x",
+    })
+  })
+
+  it("returns no target key when there is nothing in angle brackets", () => {
+    expect(parseNeedsYouTarget("upload AAB")).toEqual({ label: "upload AAB" })
+  })
+
+  it("treats a non-http(s) scheme in angle brackets as plain text", () => {
+    expect(parseNeedsYouTarget("run it <javascript:alert(1)>")).toEqual({
+      label: "run it <javascript:alert(1)>",
+    })
+    expect(parseNeedsYouTarget("<ftp://x>")).toEqual({ label: "<ftp://x>" })
+  })
+
+  it("treats an empty label as no target", () => {
+    expect(parseNeedsYouTarget("<https://x.test>")).toEqual({ label: "<https://x.test>" })
+  })
+
+  it("needsYouItemKey ignores the target", () => {
+    expect(needsYouItemKey("Upload AAB <https://a.test>")).toBe(needsYouItemKey("upload aab"))
+  })
+
+  it("documents that ';' inside a URL is unsupported: it splits the item first", () => {
+    const items = splitNeedsYouItems("open <https://x.test/a;b>")
+    expect(items).toEqual(["open <https://x.test/a", "b>"])
+    for (const item of items) {
+      expect(parseNeedsYouTarget(item).target).toBeUndefined()
+    }
+  })
+})
+
+describe("needsYouTick (PAN-5666)", () => {
+  const previousRun = {
+    conversation: { name: "conv-flywheel~aaaaaaaa", id: 41, createdAt: "2026-09-22T08:00:00.000Z", endedAt: null },
+    lastTick: {
+      tick: 131,
+      pick: null,
+      phase: "watch" as const,
+      inFlight: ["PAN-5649"],
+      needsYou: "rotate the leaked secrets",
+      at: "2026-09-23T07:00:00.000Z",
+      messageId: "old-msg",
+      needsYouItems: [{
+        text: "rotate the leaked secrets",
+        firstRaisedTick: 120,
+        firstRaisedAt: "2026-09-23T05:00:00.000Z",
+        firstRaisedMessageId: "old-raise",
+        context: "MIN-1157 leaked data.",
+      }],
+    },
+    stoppedCleanly: false,
+  }
+
+  it("decodes a status carrying previousRun", () => {
+    expect(decodeFlywheelDerivedStatus({ ...running, previousRun }).previousRun?.lastTick.tick).toBe(131)
+  })
+
+  it("shows the previous run's items, without message ids, until the current run ticks", () => {
+    const tick = needsYouTick({ lastTick: null, previousRun })
+    expect(tick?.tick).toBe(131)
+    expect(tick).not.toHaveProperty("messageId")
+    expect(tick?.needsYouItems).toEqual([
+      { text: "rotate the leaked secrets", firstRaisedTick: 120, firstRaisedAt: "2026-09-23T05:00:00.000Z", context: "MIN-1157 leaked data." },
+    ])
+  })
+
+  it("takes the current run's tick once it exists", () => {
+    const current = decodeFlywheelDerivedStatus(running).lastTick
+    expect(needsYouTick({ lastTick: current, previousRun })).toBe(current)
+  })
+
+  it("is null with no tick in either run", () => {
+    expect(needsYouTick({ lastTick: null })).toBeNull()
+    expect(needsYouTick({ lastTick: null, previousRun: null })).toBeNull()
   })
 })

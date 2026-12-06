@@ -3,26 +3,70 @@
  * project a conversation or terminal will start in and lets the user change
  * it, including "Add a project…", which opens the Add-project dialog over Home
  * (PAN-4281; it navigated to /projects/new before the dialog existed).
+ *
+ * PAN-6126 (WI-3): the menu renders through the shared ProjectPickerList
+ * (frame/ProjectPickerList.tsx) — the same rows, owner groups, filter and
+ * status word as the project switcher, over registered projects only — then
+ * "Not in a project" and "Add a project…" below a separator. The trigger
+ * avoids any `pickerBtn` class: Playwright takes the first
+ * `[class*="pickerBtn"]` on Home as the model picker.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, Folder, FolderPlus, House } from 'lucide-react';
 
-import type { RegisteredProject } from '../CommandDeck/UnknownProjectState';
-import type { UiMode } from '../../lib/simple/uiMode';
+import type { RegisteredProjectLite, ProjectData } from '../CommandDeck/projectsData';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
+import { useFloatingPickerPosition } from '../chat/useFloatingPickerPosition';
+import { PROJECT_ROW_CLASS, ProjectPickerList, useDeckProjectList } from '../frame/ProjectPickerList';
+
+const NO_PROJECT_SUB = "Good for questions that don't touch code";
 
 export interface HomeComposerProjectChipProps {
-  mode: UiMode;
-  projects: RegisteredProject[];
+  projects: RegisteredProjectLite[];
   value: string | undefined;
   onChange: (key: string | undefined) => void;
   disabled?: boolean;
 }
 
-export function HomeComposerProjectChip({ mode, projects, value, onChange, disabled }: HomeComposerProjectChipProps) {
+/**
+ * D-3: registered projects only, each merged with the deck row of the same
+ * key (for its status-word features), or a fallback with no features when
+ * the deck list has not loaded or has no matching row. Issue-only deck
+ * groups are excluded because their key is not a registered project. Sorted
+ * by display name.
+ */
+export function pickerProjects(registered: RegisteredProjectLite[], deck: ProjectData[]): ProjectData[] {
+  const deckByKey = new Map(deck.map((project) => [project.key, project]));
+  return registered
+    .map((project): ProjectData => deckByKey.get(project.key) ?? {
+      key: project.key,
+      name: project.name ?? project.key,
+      path: project.path,
+      githubRepo: project.githubRepo,
+      gitlabRepo: project.gitlabRepo,
+      owner: project.owner,
+      features: [],
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function projectLabel(project: RegisteredProjectLite): string {
+  return project.name ?? project.key;
+}
+
+export function HomeComposerProjectChip({ projects, value, onChange, disabled }: HomeComposerProjectChipProps) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu is portaled to <body> with fixed positioning so the Home card's
+  // overflow and the app header cannot clip it; it opens up or down to fit.
+  const { style: menuStyle } = useFloatingPickerPosition(open, triggerRef, menuRef, { preferredHeight: 360 });
+
+  const deck = useDeckProjectList();
+  const rows = pickerProjects(projects, deck);
 
   const close = useCallback(() => {
     setOpen(false);
@@ -31,8 +75,11 @@ export function HomeComposerProjectChip({ mode, projects, value, onChange, disab
 
   useEffect(() => {
     if (!open) return;
+    menuRef.current?.querySelector<HTMLElement>('input, [role="menuitem"]')?.focus();
     const onPointerDown = (event: PointerEvent) => {
-      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) close();
+      const target = event.target as Node;
+      if (wrapperRef.current?.contains(target) || menuRef.current?.contains(target)) return;
+      close();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') close();
@@ -46,10 +93,7 @@ export function HomeComposerProjectChip({ mode, projects, value, onChange, disab
   }, [close, open]);
 
   const selected = value ? projects.find((p) => p.key === value) : undefined;
-  const noProjectLabel = mode === 'simple' ? SIMPLE_STRINGS.home.chipNoProject : 'No project (home folder)';
-  const inPrefix = mode === 'simple' ? SIMPLE_STRINGS.home.chipIn : 'In: ';
-  const addProjectLabel = mode === 'simple' ? SIMPLE_STRINGS.home.chipAddProject : 'Add a project…';
-  const chipLabel = selected ? `${inPrefix}${selected.name ?? selected.key}` : noProjectLabel;
+  const chipLabel = selected ? `In ${projectLabel(selected)}` : SIMPLE_STRINGS.home.chipNoProject;
 
   const choose = (key: string | undefined) => {
     onChange(key);
@@ -57,44 +101,52 @@ export function HomeComposerProjectChip({ mode, projects, value, onChange, disab
   };
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div ref={wrapperRef} className="relative min-w-0">
       <button
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        onClick={() => setOpen((v) => !v)}
-        className="h-11 max-w-[180px] truncate rounded-xl border border-input bg-card px-3 text-xs text-muted-foreground outline-none hover:bg-accent focus:border-ring disabled:opacity-50"
+        onClick={() => (open ? close() : setOpen(true))}
+        className="inline-flex h-7 min-w-0 max-w-[220px] items-center max-sm:w-full max-sm:max-w-none gap-1.5 rounded-md border border-border bg-foreground/[0.03] px-2 text-xs text-foreground outline-none hover:bg-foreground/[0.06] focus-visible:border-ring disabled:opacity-50 aria-expanded:bg-foreground/[0.06]"
         data-testid="home-composer-project"
         aria-haspopup="menu"
         aria-expanded={open}
+        title="Where the work runs"
       >
-        {chipLabel}
+        <Folder size={14} className="shrink-0" />
+        <span className="min-w-0 truncate max-sm:flex-1 max-sm:text-left">{chipLabel}</span>
+        <ChevronDown size={12} className="shrink-0 text-muted-foreground" />
       </button>
 
-      {open && (
+      {open && createPortal(
         <div
+          ref={menuRef}
           role="menu"
           aria-label="Choose a project"
-          className="absolute bottom-full z-20 mb-1 max-h-64 min-w-[200px] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-floating"
+          style={menuStyle}
+          className="z-[9999] w-[300px] max-w-[calc(100vw-16px)] overflow-y-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-floating"
         >
-          {projects.map((project) => (
-            <button
-              key={project.key}
-              type="button"
-              role="menuitem"
-              onClick={() => choose(project.key)}
-              className="flex w-full cursor-pointer select-none items-center rounded px-3 py-1.5 text-left text-xs text-foreground outline-none hover:bg-accent"
-            >
-              {project.name ?? project.key}
-            </button>
-          ))}
+          <ProjectPickerList
+            projects={rows}
+            isSelected={(p) => p.key === value}
+            onPick={(p) => choose(p.key)}
+            rowTestId={(p) => `home-project-row-${p.key}`}
+            filterTestId="home-project-filter"
+            showCheck
+          />
+          <hr className="my-1 border-0 border-t border-border" />
           <button
             type="button"
             role="menuitem"
             onClick={() => choose(undefined)}
-            className="flex w-full cursor-pointer select-none items-center rounded px-3 py-1.5 text-left text-xs text-foreground outline-none hover:bg-accent"
+            className={`${PROJECT_ROW_CLASS} text-body-foreground`}
           >
-            {noProjectLabel}
+            <House size={14} className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1">
+              <span className="block">{SIMPLE_STRINGS.home.chipNoProject}</span>
+              <span className="block text-[11px] text-muted-foreground">{NO_PROJECT_SUB}</span>
+            </span>
+            {!value && <Check aria-hidden size={14} className="shrink-0" />}
           </button>
           <button
             type="button"
@@ -103,11 +155,13 @@ export function HomeComposerProjectChip({ mode, projects, value, onChange, disab
               close();
               useAddProjectDialog.getState().show();
             }}
-            className="flex w-full cursor-pointer select-none items-center rounded px-3 py-1.5 text-left text-xs text-muted-foreground outline-none hover:bg-accent"
+            className={`${PROJECT_ROW_CLASS} text-body-foreground`}
           >
-            {addProjectLabel}
+            <FolderPlus size={14} className="shrink-0" />
+            {SIMPLE_STRINGS.home.chipAddProject}
           </button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

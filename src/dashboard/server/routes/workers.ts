@@ -35,9 +35,10 @@ import { jsonResponse } from '../http-helpers.js';
 import { AGENT_FENCED } from '../link-fence.js';
 import { type DashboardCredential, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { isWorkerId } from '../../../lib/agents/worker/ids.js';
 
 /** The `pan worker run --harness` set (`src/cli/commands/worker.ts`). */
-const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok'];
+const HARNESSES: readonly RuntimeName[] = ['claude-code', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 export type ParsedStartWorkerBody = { ok: true; value: StartWorkerOptions } | { ok: false; error: string };
 
@@ -150,6 +151,7 @@ const unknownWorker = (): HttpServerResponse.HttpServerResponse => jsonResponse(
 
 /** `GET /api/workers/:id/status?after=<seq>`. */
 export async function handleWorkerStatus(id: string, after: number, deps: WorkerFollowDeps = defaultFollowDeps): Promise<HttpServerResponse.HttpServerResponse> {
+  if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
   if (!(await deps.readFacts(id))) return unknownWorker();
   const verdict = await deps.isAlive(id);
   const confirmedDead = isConfirmedDead(verdict);
@@ -170,6 +172,7 @@ export async function handleWorkerStop(
   credential: DashboardCredential | null,
   deps: WorkerFollowDeps = defaultFollowDeps,
 ): Promise<HttpServerResponse.HttpServerResponse> {
+  if (!isWorkerId(id)) return unknownWorker(); // PAN-5687: the id names a directory; nothing else gets that far
   const facts = await deps.readFacts(id);
   if (!facts) return unknownWorker();
   if (credential?.kind === 'machine' && credential.actor !== 'operator' && facts.startedBy?.environmentId !== credential.environmentId) {

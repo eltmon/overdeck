@@ -6,6 +6,7 @@ import {
   HOLD_FOR_UAT_LABEL,
   autoMergeFromLabels,
   isAutoMergeEligible,
+  issueWaitsForBatch,
   issueHoldsForUat,
 } from '../auto-merge-eligibility.js';
 import { emptyPrFacts, type PrFacts } from '../pr-facts.js';
@@ -38,6 +39,9 @@ function deps(facts: PrFacts, labels: string[] = [], globalUat = false) {
     isGlobalUatRequired: () => globalUat,
     ciTestsRequired: () => false,
     readReviews: vi.fn(async () => ({ headRefOid: facts.headSha, reviews: [] })),
+    // PAN-4753 D4: train off (the per-PR path) unless a test turns it on.
+    isTrainOn: () => false,
+    droppedFromBatch: () => false,
   };
 }
 
@@ -153,6 +157,16 @@ describe('auto-merge eligibility', () => {
       .resolves.toEqual({ eligible: false, reason: 'held for UAT (auto-merge toggled off)' });
   });
 
+  it('blocks a normal-priority PR while the merge train is on: it waits for the batch (PAN-4753 D4)', async () => {
+    await expect(isAutoMergeEligible('PAN-1486', { ...deps(readyFacts()), isTrainOn: () => true }))
+      .resolves.toEqual({ eligible: false, reason: 'the merge train batches this PR; it merges with the next batch' });
+  });
+
+  it('keeps a critical PR eligible while the merge train is on (PAN-4753 D4)', async () => {
+    await expect(isAutoMergeEligible('PAN-1486', { ...deps(readyFacts(), ['critical']), isTrainOn: () => true }))
+      .resolves.toEqual({ eligible: true });
+  });
+
   it('accepts a mergeable, approved GitLab MR', async () => {
     const facts = readyFacts({
       issueId: 'MIN-831',
@@ -161,6 +175,44 @@ describe('auto-merge eligibility', () => {
       number: 62,
     });
     await expect(isAutoMergeEligible('MIN-831', deps(facts))).resolves.toEqual({ eligible: true });
+  });
+});
+
+describe('auto-merge eligibility when labels cannot be read (PAN-6070 review)', () => {
+  it('holds instead of treating the labels as empty', async () => {
+    const d = { ...deps(readyFacts()), getIssueLabels: vi.fn(async () => { throw new Error('tracker down'); }) };
+    await expect(isAutoMergeEligible('PAN-1486', d)).resolves.toEqual({
+      eligible: false,
+      reason: "held: PAN-1486's labels could not be read (tracker down), so a hold-for-uat or blocker label cannot be ruled out",
+    });
+  });
+});
+
+describe('auto-merge eligibility with an injected readiness (PAN-6070: a polyrepo merge set)', () => {
+  it('uses the readiness reason and never reads single-PR facts', async () => {
+    const d = { ...deps(readyFacts()), readiness: vi.fn(async () => ({ ready: false, reason: 'x' })) };
+    await expect(isAutoMergeEligible('MIN-1200', d)).resolves.toEqual({ eligible: false, reason: 'x' });
+    expect(d.getFacts).not.toHaveBeenCalled();
+    expect(d.readReviews).not.toHaveBeenCalled();
+    expect(d.getIssueLabels).not.toHaveBeenCalled();
+  });
+
+  it('still refuses a ready merge set whose issue carries a blocker label', async () => {
+    const d = { ...deps(readyFacts(), ['do-not-merge']), readiness: vi.fn(async () => ({ ready: true })) };
+    await expect(isAutoMergeEligible('MIN-1200', d))
+      .resolves.toEqual({ eligible: false, reason: 'issue carries blocker label: do-not-merge' });
+    expect(d.getFacts).not.toHaveBeenCalled();
+  });
+
+  it('still holds a ready merge set for UAT', async () => {
+    const d = { ...deps(readyFacts(), [HOLD_FOR_UAT_LABEL]), readiness: async () => ({ ready: true }) };
+    await expect(isAutoMergeEligible('MIN-1200', d))
+      .resolves.toEqual({ eligible: false, reason: 'held for UAT (auto-merge toggled off)' });
+  });
+
+  it('is eligible when the merge set is ready and no policy holds it', async () => {
+    const d = { ...deps(readyFacts()), readiness: async () => ({ ready: true }) };
+    await expect(isAutoMergeEligible('MIN-1200', d)).resolves.toEqual({ eligible: true });
   });
 });
 
@@ -193,5 +245,30 @@ describe('issueHoldsForUat (review of #3993: the per-issue tier the merge train 
   it('strict: a label read failure throws instead of guessing (the #4036 merge gate)', async () => {
     const failing = { getIssueLabels: async () => { throw new Error('gh: rate limited'); }, strict: true };
     await expect(issueHoldsForUat('PAN-1', { auto_merge_default: 'auto' }, false, failing)).rejects.toThrow('rate limited');
+  });
+});
+
+describe('issueWaitsForBatch (PAN-4753: the roll leaves batch-waiting features alone)', () => {
+  const base = {
+    getIssueLabels: async () => [] as string[],
+    getProjectDefault: () => undefined,
+    isGlobalUatRequired: () => false,
+    isTrainOn: () => true,
+    droppedFromBatch: () => false,
+  };
+
+  it('is true for a normal-priority feature while the train is on', async () => {
+    await expect(issueWaitsForBatch('PAN-1', base)).resolves.toBe(true);
+  });
+
+  it('is false with the train off, for high priority, for a held feature, and for a dropped one', async () => {
+    await expect(issueWaitsForBatch('PAN-1', { ...base, isTrainOn: () => false })).resolves.toBe(false);
+    await expect(issueWaitsForBatch('PAN-1', { ...base, getIssueLabels: async () => ['critical'] })).resolves.toBe(false);
+    await expect(issueWaitsForBatch('PAN-1', { ...base, getIssueLabels: async () => ['hold-for-uat'] })).resolves.toBe(false);
+    await expect(issueWaitsForBatch('PAN-1', { ...base, droppedFromBatch: () => true })).resolves.toBe(false);
+  });
+
+  it('is false when the labels cannot be read, so the roll keeps rebasing', async () => {
+    await expect(issueWaitsForBatch('PAN-1', { ...base, getIssueLabels: async () => { throw new Error('tracker down'); } })).resolves.toBe(false);
   });
 });

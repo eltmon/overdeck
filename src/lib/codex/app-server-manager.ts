@@ -15,6 +15,7 @@ import {
   type AppServerTransport,
 } from './app-server-transport.js';
 import { compareVersions } from './model-floors.js';
+import { withoutGitRepoExecGuard } from '../git-repo-exec-guard.js';
 
 // Re-exported so existing callers of these pure pieces need no import
 // change; the definitions live in the `ws`-free leaf module model-floors.ts
@@ -241,6 +242,22 @@ export class CodexAppServerManager extends EventEmitter {
   }
 
   /**
+   * PAN-5852 D-22: open this client's owner thread as a fork of `source.threadId`
+   * through `source.lastTurnId` (inclusive). The source rollout must be readable from
+   * this app-server's CODEX_HOME; the host stages it there first.
+   */
+  async forkThread(options: ThreadOptions, source: { threadId: string; lastTurnId: string }): Promise<unknown> {
+    this.startingOwnThread = !this.sessionState.threadId;
+    try {
+      const result = await this.request('thread/fork', { ...this.buildThreadParams(options), threadId: source.threadId, lastTurnId: source.lastTurnId });
+      this.applyThreadResult(result);
+      return result;
+    } finally {
+      this.startingOwnThread = false;
+    }
+  }
+
+  /**
    * Resume `threadId`. `strict` never substitutes a fresh thread: the native
    * terminal must attach to the conversation's own thread or not at all.
    */
@@ -289,6 +306,13 @@ export class CodexAppServerManager extends EventEmitter {
   readThread(threadId = this.sessionState.threadId): Promise<unknown> {
     if (!threadId) throw new Error('Cannot read a thread before a thread is active.');
     return this.request('thread/read', { threadId, includeTurns: true });
+  }
+
+  /** PAN-5852 D-10: replace the owner thread's history with the prefix before one turn (files are untouched). */
+  revertThread(beforeTurnId: string): Promise<unknown> {
+    const threadId = this.sessionState.threadId;
+    if (!threadId) throw new Error('Cannot revert a thread before a thread is active.');
+    return this.request('thread/revert', { threadId, beforeTurnId });
   }
 
   /**
@@ -376,7 +400,8 @@ export class CodexAppServerManager extends EventEmitter {
     const binary = this.options.codexBinary ?? 'codex';
     const child = this.options.spawnProcess?.(args) ?? spawn(binary, args, {
       cwd: this.options.cwd,
-      env: { ...process.env, ...(this.options.codexHome ? { CODEX_HOME: this.options.codexHome } : {}) },
+      // PAN-5754: the agent's own git runs the repository's hooks; only the dashboard's git skips them.
+      env: withoutGitRepoExecGuard({ ...process.env, ...(this.options.codexHome ? { CODEX_HOME: this.options.codexHome } : {}) }),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     this.child = child;

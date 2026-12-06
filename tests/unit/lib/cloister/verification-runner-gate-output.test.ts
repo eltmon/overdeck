@@ -9,9 +9,10 @@
  * feedback points at, and the test-skip gate's per-repo aggregation.
  */
 import { Effect } from 'effect';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 const {
+  mockAppendPipelineEntry,
   mockGetPrFacts,
   mockEmitActivity,
   mockPostCheckRun,
@@ -22,6 +23,7 @@ const {
   mockResolveWorkspaceRepoRootsSync,
   mockRunTestSkipGate,
 } = vi.hoisted(() => ({
+  mockAppendPipelineEntry: vi.fn(),
   mockGetPrFacts: vi.fn(),
   mockEmitActivity: vi.fn(),
   mockPostCheckRun: vi.fn(async () => null),
@@ -44,6 +46,32 @@ vi.mock('../../../../src/lib/cloister/verification-check-run.js', () => ({
 
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: mockEmitActivity,
+}));
+
+const escalation = vi.hoisted(() => ({
+  deliver: vi.fn(),
+  escalateStuck: vi.fn(),
+  shouldEscalate: vi.fn(),
+  realShouldEscalate: undefined as unknown as (...args: never[]) => boolean,
+}));
+
+vi.mock('../../../../src/lib/cloister/verification-escalation.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/cloister/verification-escalation.js')>();
+  escalation.deliver.mockImplementation(actual.deliverVerificationFeedback);
+  escalation.escalateStuck.mockImplementation(actual.escalateVerificationStuck);
+  escalation.shouldEscalate.mockImplementation(actual.shouldEscalateVerificationFailure);
+  escalation.realShouldEscalate = actual.shouldEscalateVerificationFailure;
+  return {
+    ...actual,
+    deliverVerificationFeedback: escalation.deliver,
+    escalateVerificationStuck: escalation.escalateStuck,
+    shouldEscalateVerificationFailure: escalation.shouldEscalate,
+  };
+});
+
+vi.mock('../../../../src/lib/cloister/pipeline-journal.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/pipeline-journal.js')>()),
+  appendPipelineEntry: mockAppendPipelineEntry,
 }));
 
 vi.mock('../../../../src/lib/agents.js', () => ({
@@ -137,7 +165,9 @@ vi.mock('../../../../src/lib/cloister/workspace-pr-head-sync.js', () => ({
   syncSingleRepo: mockSyncSingleRepo,
 }));
 
-import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
+import { JOURNAL_SUMMARY_MAX_CHARS, runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
+import { checkIncompletePlanItems } from '../../../../src/lib/work/done-preflight.js';
+import { writeFeedbackFile } from '../../../../src/lib/cloister/feedback-writer.js';
 
 const issueId = 'PAN-3847';
 const workspacePath = '/tmp/feature-pan-3847';
@@ -190,16 +220,68 @@ describe('verification runner gate output (PAN-3847, re-pointed PAN-3917)', () =
     const result = await run();
 
     expect(result.outcome).toBe('failed');
-    // PAN-3917: the announcement replaces the `verificationNotes` row write and
-    // carries the same evidence path.
-    expect(mockEmitActivity).toHaveBeenCalledWith(expect.objectContaining({
+    // PAN-3917: the failure replaces the `verificationNotes` row write and
+    // carries the same evidence path. PAN-5766: on the journal entry, for
+    // deacon-lite to announce; this worker has no activity store.
+    expect(mockAppendPipelineEntry).toHaveBeenCalledWith(workspacePath, expect.objectContaining({
+      type: 'verification.failed',
       issueId,
-      level: 'warn',
-      details: expect.stringContaining(perRunPath),
+      data: expect.objectContaining({ failedCheck: 'test', summary: expect.stringContaining(perRunPath) }),
     }));
+    expect(mockEmitActivity).not.toHaveBeenCalled();
     expect(mockPostCheckRun).toHaveBeenCalledWith(
       expect.objectContaining({ conclusion: 'failure', summary: expect.stringContaining(perRunPath) }),
     );
+  });
+
+  it('journals the stuck reason and an undelivered-feedback reason on the one failure entry, and emits nothing (PAN-5766)', async () => {
+    mockRunQualityGates.mockResolvedValue([
+      { name: 'lint', passed: false, required: true, durationMs: 5, output: 'boom' },
+    ]);
+    vi.mocked(writeFeedbackFile).mockResolvedValueOnce({ success: true, filePath: '/tmp/feedback.md' } as never);
+    escalation.shouldEscalate.mockReturnValue(true);
+    onTestFinished(() => { escalation.shouldEscalate.mockImplementation(escalation.realShouldEscalate); });
+    escalation.escalateStuck.mockResolvedValueOnce('needs-you: verification stuck after 3/3 attempts (lint)');
+    escalation.deliver.mockImplementationOnce(async (id: string, _message: string, details: Record<string, unknown>, _prefix: string, surface: (i: string, r: string, d: Record<string, unknown>) => Promise<void>) => {
+      await surface(id, 'Feedback delivery to agent-pan-3847 failed: pane is gone', details);
+      return false;
+    });
+
+    const result = await run();
+
+    expect(result.outcome).toBe('failed');
+    const failures = mockAppendPipelineEntry.mock.calls.filter(([, entry]) => entry.type === 'verification.failed');
+    expect(failures).toEqual([[workspacePath, expect.objectContaining({
+      data: expect.objectContaining({
+        failedCheck: 'lint',
+        stuck: 'needs-you: verification stuck after 3/3 attempts (lint)',
+        undelivered: 'Feedback delivery to agent-pan-3847 failed: pane is gone',
+      }),
+    })]]);
+    expect(mockEmitActivity).not.toHaveBeenCalled();
+  });
+
+  it('caps the journaled summary at JOURNAL_SUMMARY_MAX_CHARS; the feedback keeps the full list (PAN-5766)', async () => {
+    const blockers = Array.from({ length: 200 }, (_, i) => `  - item-${i} ${'x'.repeat(40)}`);
+    vi.mocked(checkIncompletePlanItems).mockResolvedValueOnce(blockers);
+
+    const result = await runVerificationForIssueInProcess(issueId, workspacePath, { isRemote: false }, 'test', { syncTargetBranch: false });
+
+    expect(result).toMatchObject({ outcome: 'failed', failedCheck: 'incomplete-plan-items' });
+    const [[, entry]] = mockAppendPipelineEntry.mock.calls.filter(([, e]) => e.type === 'verification.failed');
+    const summary = entry.data.summary as string;
+    expect(summary).toHaveLength(JOURNAL_SUMMARY_MAX_CHARS);
+    expect(summary.endsWith('…')).toBe(true);
+    expect(summary.startsWith('Checklist completion check FAILED — 200 incomplete item(s) remain')).toBe(true);
+  });
+
+  it('journals a short summary whole', async () => {
+    vi.mocked(checkIncompletePlanItems).mockResolvedValueOnce(['  - item-1 one']);
+
+    await runVerificationForIssueInProcess(issueId, workspacePath, { isRemote: false }, 'test', { syncTargetBranch: false });
+
+    const [[, entry]] = mockAppendPipelineEntry.mock.calls.filter(([, e]) => e.type === 'verification.failed');
+    expect(entry.data.summary).toBe('Checklist completion check FAILED — 1 incomplete item(s) remain:\n\n  - item-1 one');
   });
 
   it('runs the test-skip gate once per repo root and aggregates violations (PR #3872 finding 6)', async () => {

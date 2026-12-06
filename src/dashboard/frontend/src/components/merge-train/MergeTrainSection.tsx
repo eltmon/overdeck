@@ -1,4 +1,4 @@
-import { MergeTrainView } from './MergeTrainView';
+import { MergeTrain } from './train/MergeTrain';
 import { useMergeTrainConfig, useMergeTrainConfigMutation } from './config';
 
 /**
@@ -13,7 +13,7 @@ import { useMergeTrainConfig, useMergeTrainConfigMutation } from './config';
  * key on /api/merge-train/config; the server writes merge_train.enabled.
  * A project can override the global default in its cockpit settings.
  */
-export function MergeTrainSection() {
+export function MergeTrainSection({ onOpenProject }: { onOpenProject?: (deckKey: string) => void } = {}) {
   const { data: config } = useMergeTrainConfig();
   const configMutation = useMergeTrainConfigMutation();
   const enabled = config?.merge_train_enabled ?? false;
@@ -49,7 +49,7 @@ export function MergeTrainSection() {
           {enabled ? 'On' : 'Off'}
         </button>
       </div>
-      <MergeTrainView active />
+      <MergeTrain placement="all-projects" active onOpenProject={onOpenProject} />
     </section>
   );
 }

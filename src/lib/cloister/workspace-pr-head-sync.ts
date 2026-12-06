@@ -16,6 +16,8 @@
  *   - Its only local-only commits are machine merges (no non-merge commit
  *     outside `origin/<source>` and `origin/<target>`): reset to the PR head.
  *     A dirty tracked tree refuses instead, because a reset would destroy it.
+ *     A fast-forward refuses a dirty tree too, except when the only change is
+ *     the issue's own continue file, which Overdeck writes (PAN-5925).
  *   - Both sides have real commits: refuse. The refusal becomes a failed
  *     `sync-target-branch` check routed to the agent; nothing verifies silently.
  *
@@ -30,6 +32,7 @@ import { basename } from 'path';
 import { promisify } from 'util';
 
 import { resolveWorkspaceRepoRoots, type WorkspaceRepoRoot } from '../project-repos.js';
+import { hasChangesBeyondContinueFile } from './bookkeeping-paths.js';
 import { appendPipelineEntry } from './pipeline-journal.js';
 
 const execAsync = promisify(exec);
@@ -97,12 +100,31 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-/** Bring one repo root to its PR head (`origin/<source>`), or say why not. Never throws. */
+/**
+ * PAN-5925: whether the only uncommitted tracked change, staged or not, is the
+ * issue's own continue file, which Overdeck writes itself. Reads
+ * `git status --porcelain` untrimmed (the trimmed `PrHeadGit` output would lose
+ * the leading status space of the first line) and judges it with
+ * `hasChangesBeyondContinueFile`, which sees index and worktree changes alike.
+ */
+async function onlyContinueFileDirty(dir: string, issueId: string): Promise<boolean> {
+  const { stdout } = await execFileAsync('git', ['status', '--porcelain', '--untracked-files=no'], { cwd: dir, encoding: 'utf-8', timeout: 60_000 });
+  return stdout.trim().length > 0 && !hasChangesBeyondContinueFile(stdout, issueId);
+}
+
+/**
+ * Bring one repo root to its PR head (`origin/<source>`), or say why not. Never throws.
+ * `issueId` (PAN-5925) lets a fast-forward proceed past the issue's own
+ * uncommitted continue file: `merge --ff-only` keeps it, and refuses by
+ * itself if the incoming commits touch it. A reset would discard it, so a
+ * reset still refuses any dirt.
+ */
 export async function syncWorkspaceToPrHead(
   dir: string,
   source: string,
   target: string,
   git: PrHeadGit = defaultGit,
+  issueId?: string,
 ): Promise<PrHeadSync> {
   try {
     const current = await git(dir, ['branch', '--show-current']);
@@ -136,7 +158,8 @@ export async function syncWorkspaceToPrHead(
         };
       }
     }
-    if (await git(dir, ['status', '--porcelain', '--untracked-files=no'])) {
+    const dirty = Boolean(await git(dir, ['status', '--porcelain', '--untracked-files=no']));
+    if (dirty && !(behind && issueId && await onlyContinueFileDirty(dir, issueId))) {
       return {
         kind: 'refused',
         reason: 'dirty-workspace',
@@ -172,7 +195,7 @@ export async function syncWorkspaceRootsToPrHead(
   const journal = deps.journal ?? appendPipelineEntry;
   const failures: SyncResult[] = [];
   for (const root of roots) {
-    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, deps.git);
+    const outcome = await syncWorkspaceToPrHead(root.dir, root.sourceBranch, root.targetBranch, deps.git, issueId);
     const repoName = root.isPolyrepo ? root.repoKey : basename(root.dir);
     if (outcome.kind === 'moved') {
       console.log(`[${logPrefix}] ${repoName}: moved ${outcome.from.slice(0, 12)} → PR head ${outcome.to.slice(0, 12)} (${outcome.mode})`);
@@ -194,4 +217,36 @@ export async function syncWorkspaceRootsToPrHead(
     }
   }
   return failures;
+}
+
+/**
+ * PAN-5760: the PR head of every repo root as one short identity
+ * (`<repoKey>@<sha8>` per root in a polyrepo, the bare sha8 otherwise). Only
+ * the agent's pushes move it. Verification's own merge of `origin/<target>`
+ * does not, and neither does the unpushed merge commit a deferred run leaves
+ * in the workspace. Reads the remote-tracking refs `syncWorkspaceRootsToPrHead`
+ * fetched. Undefined for a degraded polyrepo (its wrapper is not the code,
+ * PAN-3254) or when no root has a PR branch. Never throws.
+ */
+export async function readPrHeadIdentity(
+  issueId: string,
+  workspacePath: string,
+  deps: { roots?: WorkspaceRepoRoot[]; git?: PrHeadGit } = {},
+): Promise<string | undefined> {
+  let roots: WorkspaceRepoRoot[];
+  try {
+    roots = deps.roots ?? resolveWorkspaceRepoRoots(issueId, workspacePath);
+  } catch {
+    return undefined;
+  }
+  if (roots.some((root) => root.degradedPolyrepo)) return undefined;
+  const git = deps.git ?? defaultGit;
+  const heads: string[] = [];
+  for (const root of roots) {
+    try {
+      const sha = (await git(root.dir, ['rev-parse', '--verify', `refs/remotes/origin/${root.sourceBranch}`])).slice(0, 8);
+      if (sha) heads.push(root.isPolyrepo ? `${root.repoKey}@${sha}` : sha);
+    } catch { /* no PR branch for this root — omit it */ }
+  }
+  return heads.length > 0 ? heads.join(' ') : undefined;
 }

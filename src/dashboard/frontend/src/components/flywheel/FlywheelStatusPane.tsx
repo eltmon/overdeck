@@ -1,11 +1,17 @@
 /**
- * Status tab of the Flywheel rail (PAN-3964 FR-9). Renders the derived status
- * only — the last tick the loop printed, its freshness, the needs-you line,
- * and one row per feature workspace in the flywheel's project.
+ * Status tab of the Flywheel rail (PAN-3964 FR-9, PAN-5283 WI-16). Renders
+ * the derived status only, top to bottom: the health strip, the last tick the
+ * loop printed and its freshness, the Needs-you action cards, the lane board
+ * of in-flight and shipped-today cards, and the shipped-today timeline.
  */
 import type { FlywheelDerivedStatus, FlywheelFreshness } from '@overdeck/contracts';
+import { needsYouTick, shippedCardCount } from '@overdeck/contracts';
 
 import { formatAge } from '../../lib/flywheelApi';
+import { FlywheelHealthStrip } from './FlywheelHealthStrip';
+import { FlywheelLaneBoard } from './FlywheelLaneBoard';
+import { FlywheelNeedsYouCards } from './FlywheelNeedsYouCards';
+import { FlywheelShippedToday } from './FlywheelShippedToday';
 import { EmptyState, StatusBadge, type Tone } from './primitives';
 
 const FRESHNESS_TONE: Record<FlywheelFreshness, Tone> = {
@@ -31,20 +37,13 @@ export function FreshnessBadge({ freshness, at, nowMs }: { freshness: FlywheelFr
   );
 }
 
-const ATTENTION_TONE: Record<string, Tone> = { 'needs-you': 'warning', stuck: 'destructive', 'api-error': 'destructive' };
-
-/** A pane state is the machine's, not the operator's: only `blocked` is on them. */
-const PANE_STATE_TONE: Record<string, Tone> = { working: 'info', blocked: 'warning' };
-
 /**
- * What the board is counting. A running loop's own tick list is the authority
- * on what it picked up; with no tick, the rows are just the workspace census
- * and the heading says so rather than implying the loop chose them.
+ * The board heading and the page header (D17): every in-flight card, then the
+ * Deploy and Done-today cards. The owner chip on each card says which ones the
+ * loop drives.
  */
-export function inFlightCountLabel(status: FlywheelDerivedStatus): string {
-  return status.inFlightSource === 'tick'
-    ? `${status.inFlight.filter((row) => row.inTick).length} in flight (loop)`
-    : `${status.inFlight.length} feature workspaces`;
+export function inFlightCountLabel(status: Pick<FlywheelDerivedStatus, 'inFlight' | 'shipped'>): string {
+  return `${status.inFlight.length} in flight · ${shippedCardCount(status)} shipped today`;
 }
 
 interface FlywheelStatusPaneProps {
@@ -52,7 +51,7 @@ interface FlywheelStatusPaneProps {
   unreachable: boolean;
   nowMs: number;
   onNavigateIssue?: (issueId: string) => void;
-  onNeedsYouClick?: () => void;
+  onNeedsYouClick?: (messageId: string) => void;
 }
 
 export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue, onNeedsYouClick }: FlywheelStatusPaneProps) {
@@ -71,6 +70,8 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
       {unreachable && (
         <p className="text-xs text-destructive" role="status">Can&apos;t reach the server — retrying. Showing the last status.</p>
       )}
+
+      {status.health && <FlywheelHealthStrip health={status.health} nowMs={nowMs} />}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
         <dt className="text-muted-foreground">Run</dt>
@@ -116,136 +117,36 @@ export function FlywheelStatusPane({ status, unreachable, nowMs, onNavigateIssue
             <span className="text-xs text-muted-foreground" title={tick.at}>{formatAge(tick.at, nowMs)}</span>
             {status.freshness && status.run === 'running' && <FreshnessBadge freshness={status.freshness} at={tick.at} nowMs={nowMs} />}
           </div>
-          {tick.needsYou && (
-            <button
-              type="button"
-              className="block w-full border-l-2 border-warning bg-warning/[0.08] px-3 py-2 text-left text-sm text-foreground hover:bg-warning/[0.14]"
-              data-testid="flywheel-needs-you"
-              title="Open the question the flywheel is waiting on, or the message that raised this"
-              onClick={() => onNeedsYouClick?.()}
-            >
-              <span className="mr-2 text-[11px] font-medium uppercase tracking-wider text-warning-foreground">Needs you</span>
-              {tick.needsYou}
-            </button>
-          )}
         </section>
       )}
 
+      {!tick && status.previousRun && (
+        <p className="text-xs text-muted-foreground" data-testid="flywheel-previous-run">
+          Previous run ended at tick {status.previousRun.lastTick.tick}
+          {status.previousRun.stoppedCleanly ? ' after a clean stop' : ' without a clean stop'} ({formatAge(status.previousRun.lastTick.at, nowMs)}).
+          {' '}Its open needs-you items stay listed until this run&apos;s first tick.
+        </p>
+      )}
+
+      <FlywheelNeedsYouCards
+        tick={needsYouTick(status)}
+        inFlight={status.inFlight}
+        nowMs={nowMs}
+        onNavigateIssue={onNavigateIssue}
+        onNeedsYouClick={onNeedsYouClick}
+      />
+
       <section aria-label="In-flight issues">
-        <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground" data-testid="flywheel-board-count">
           {inFlightCountLabel(status)}
         </h3>
-        {status.inFlight.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No feature workspaces in this project.</p>
-        ) : (
-          <table className="w-full text-xs">
-            <thead className="text-left text-muted-foreground">
-              <tr>
-                <th className="py-1 pr-2 font-medium">Issue</th>
-                <th className="py-1 pr-2 font-medium">State</th>
-                <th className="py-1 pr-2 font-medium">PR</th>
-                <th className="py-1 font-medium">Last journal</th>
-              </tr>
-            </thead>
-            <tbody>
-              {status.inFlight.map((row) => (
-                <tr
-                  key={row.issueId}
-                  className="border-t border-border/60 align-top"
-                  data-testid={`flywheel-inflight-${row.issueId}`}
-                  data-attention={row.attention}
-                >
-                  <td className="py-1.5 pr-2">
-                    <button
-                      type="button"
-                      className="whitespace-nowrap font-mono text-foreground hover:underline"
-                      onClick={() => onNavigateIssue?.(row.issueId)}
-                    >
-                      {row.issueId}
-                    </button>
-                    {row.title && (
-                      <span
-                        className="block max-w-[18rem] truncate text-muted-foreground"
-                        title={row.title}
-                        data-testid={`flywheel-title-${row.issueId}`}
-                      >
-                        {row.title}
-                      </span>
-                    )}
-                    {row.trackerUnknown && (
-                      <span className="mt-0.5 block">
-                        <StatusBadge tone="neutral" testId={`flywheel-tracker-unknown-${row.issueId}`}>tracker unknown</StatusBadge>
-                      </span>
-                    )}
-                    {row.strike && (
-                      <span className="mt-0.5 block">
-                        <StatusBadge tone="neutral" testId={`flywheel-strike-${row.issueId}`}>strike</StatusBadge>
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-1.5 pr-2">
-                    <span className="text-muted-foreground">{row.state}</span>
-                    {row.attention && (
-                      <span className="ml-1.5"><StatusBadge tone={ATTENTION_TONE[row.attention] ?? 'neutral'}>{row.attention}</StatusBadge></span>
-                    )}
-                    {/* `working` with no live pane is what a stalled issue looks like. */}
-                    {row.state === 'working' && row.liveAgents === 0 && (
-                      <span className="ml-1.5"><StatusBadge tone="neutral" testId={`flywheel-no-agent-${row.issueId}`}>no agent</StatusBadge></span>
-                    )}
-                    {row.inTick && (
-                      <span className="ml-1.5"><StatusBadge tone="info" testId={`flywheel-in-tick-${row.issueId}`}>flywheel</StatusBadge></span>
-                    )}
-                  </td>
-                  <td className="py-1.5 pr-2 text-muted-foreground">
-                    {row.pr ? (
-                      <a href={row.pr.url} target="_blank" rel="noreferrer" className="hover:underline">
-                        <span className="font-mono">#{row.pr.number}</span> · {row.pr.reviewState} · {row.pr.checks}
-                      </a>
-                    ) : '—'}
-                  </td>
-                  <td className="py-1.5 text-muted-foreground">
-                    {row.lastJournal ? (
-                      <span title={row.lastJournal.at}>
-                        <span className="font-mono">{row.lastJournal.type}</span> · {formatAge(row.lastJournal.at, nowMs)}
-                      </span>
-                    ) : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        {status.inFlight.length === 0 && !status.shipped?.merges.length && (
+          <p className="mb-2 text-xs text-muted-foreground">No feature workspaces in this project.</p>
         )}
+        <FlywheelLaneBoard status={status} nowMs={nowMs} onNavigateIssue={onNavigateIssue} />
       </section>
 
-      <section aria-label="Live agents">
-        <h3 className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-          Agents · {status.agents.length}
-        </h3>
-        {status.agents.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No agent panes are live for these issues.</p>
-        ) : (
-          <ul className="space-y-1 text-xs">
-            {status.agents.map((agent) => (
-              <li
-                key={`${agent.issueId}-${agent.role}-${agent.agentId ?? ''}`}
-                className="flex items-baseline gap-2"
-                data-testid={`flywheel-agent-${agent.issueId}-${agent.role}`}
-              >
-                <button
-                  type="button"
-                  className="whitespace-nowrap font-mono text-foreground hover:underline"
-                  onClick={() => onNavigateIssue?.(agent.issueId)}
-                >
-                  {agent.issueId}
-                </button>
-                <span className="text-muted-foreground">{agent.role}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-muted-foreground">{agent.model}</span>
-                <StatusBadge tone={PANE_STATE_TONE[agent.state] ?? 'neutral'}>{agent.state}</StatusBadge>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {status.shipped && <FlywheelShippedToday events={status.shipped.events} />}
     </div>
   );
 }

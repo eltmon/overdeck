@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BacklogIssueActions } from '../../components/backlog/BacklogIssueActions';
+import { BacklogRowContextMenu } from '../../components/backlog/BacklogRowContextMenu';
 import { ZoneBActionStrip } from '../../components/CommandDeck/ZoneBActionStrip';
 import { DialogProvider } from '../../components/DialogProvider';
 import DrawerActionBar from '../../components/drawer/DrawerActionBar';
@@ -80,7 +82,6 @@ vi.mock('../../components/CommandDeck/ZoneCOverviewTabs/PrDiffTab', () => ({
   statusColor: () => ({ bg: 'transparent', fg: 'currentColor', label: 'pass' }),
 }));
 vi.mock('../../components/CommandDeck/SessionView/SessionPanel', () => ({ SessionPanel: () => <div>Session</div> }));
-vi.mock('../../components/Stage/cockpit/AgentsLane', () => ({ AgentsLane: () => <div>Agents</div> }));
 vi.mock('../../components/Stage/cockpit/ChangedFilesView', () => ({ ChangedFilesView: () => <div>Changed files</div> }));
 vi.mock('../../components/Stage/cockpit/IssueBlockerSpotlight', () => ({ IssueBlockerSpotlight: () => <div>Blocker</div> }));
 vi.mock('../../components/Stage/cockpit/PickupGateCard', () => ({ PickupGateCard: () => <div>Pickup gate</div> }));
@@ -95,7 +96,7 @@ vi.mock('../../components/Stage/cockpit/TasksRail', () => ({
   useTasksQuery: () => ({ data: { tasks: [] }, isLoading: false, error: null }),
 }));
 
-type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b';
+type Surface = 'cockpit' | 'rail' | 'board' | 'drawer' | 'pipeline' | 'zone-b' | 'backlog-panel' | 'backlog-row';
 type FixtureName = 'unplanned' | 'planned' | 'working' | 'paused' | 'ready_to_merge' | 'merged';
 type ActionRegistry = {
   issue: readonly IssueActionEntry[];
@@ -232,7 +233,7 @@ const STATE_FIXTURES: readonly StateFixture[] = [
   },
 ];
 
-const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b'];
+const SURFACES: readonly Surface[] = ['cockpit', 'rail', 'board', 'drawer', 'pipeline', 'zone-b', 'backlog-panel', 'backlog-row'];
 
 function issueId(key: string) {
   return `issue:${key}`;
@@ -327,7 +328,7 @@ export function expectedActions(
   }
 
   const layout = layoutForState(registry.issue, state);
-  const enabledPinKeys = surface === 'drawer'
+  const enabledPinKeys = surface === 'drawer' || surface === 'cockpit'
     ? new Set(layout.all.filter((view) => view.action.key === 'viewPr' && view.enabled).map((view) => view.action.key))
     : new Set<string>();
   // PAN-4198 (FR-1): the grouped body lists the enabled, menu-placed entries.
@@ -459,7 +460,21 @@ function renderSurface(surface: Surface, fixture: StateFixture, context: Surface
   hookState.current = actions;
   const { issue, agent } = prepareStore(fixture);
 
-  if (surface === 'rail') {
+  if (surface === 'backlog-panel' || surface === 'backlog-row') {
+    hookState.current = { ...actions, issue };
+  }
+
+  if (surface === 'backlog-panel') {
+    renderWithProviders(<BacklogIssueActions issueId="PAN-1610" />);
+  } else if (surface === 'backlog-row') {
+    renderWithProviders(
+      <ContextMenuRoot>
+        <ContextMenuTrigger>Open backlog row actions</ContextMenuTrigger>
+        <BacklogRowContextMenu issueId="PAN-1610" />
+      </ContextMenuRoot>,
+    );
+    fireEvent.contextMenu(screen.getByText('Open backlog row actions'));
+  } else if (surface === 'rail') {
     const nonIssueActions = PROJECT_TREE_CONTEXT_ACTIONS
       .filter((action) => action.ownerSurface === 'FeatureItem' && action.scope === 'session-artifact')
       .filter((action) => action.enabledWhen(context.rail))
@@ -552,7 +567,7 @@ function renderSurface(surface: Surface, fixture: StateFixture, context: Surface
     // session utilities moved behind Debug (D13).
     const debug = screen.queryByTestId('issue-action-debug-toggle');
     if (debug) fireEvent.click(debug);
-    const danger = screen.queryByRole('menuitem', { name: 'Danger' });
+    const danger = screen.queryByRole('menuitem', { name: 'Danger' }) ?? screen.queryByRole('button', { name: 'Danger' });
     if (danger) fireEvent.click(danger);
   }
 }
@@ -564,6 +579,7 @@ const CONTROL_TEST_IDS = new Set([
   'issue-action-pin-spacer',
   'issue-action-explain-toggle',
   'issue-action-debug-toggle',
+  'issue-action-inline-body',
 ]);
 
 function observeSurface(surface: Surface): SurfaceExpectation {

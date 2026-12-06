@@ -526,7 +526,7 @@ describe('SessionFeedSidebar', () => {
   it('Needs you shows waiting <elapsed> and puts the oldest permission first', async () => {
     const permission = (agentLabel: string, since: string) => ({
       signature: `sig-${since}`, answerable: true, agentLabel, agentKey: null, toolName: 'Bash', header: 'Bash command',
-      detailLines: [], reason: null, options: [], since,
+      detailLines: ['ls'], reason: null, options: [], since,
     });
     fetchControl = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/conversations/pending-input') {

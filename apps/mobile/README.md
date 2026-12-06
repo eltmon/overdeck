@@ -13,7 +13,7 @@ Design: [PAN-4837 PRD](../../.pan/drafts/PAN-4837.md) (this app) and the epic
 | Path | What lives there |
 | --- | --- |
 | `src/main.tsx` | Entry. Sets `__OVERDECK_NATIVE__`, installs the channel shims, then loads the shell (D-3). |
-| `src/shell/` | The app's own screens and logic: sign-in (`signIn.ts`), the directory and dial policy (`directory.ts`, `connection.ts`, `relayMeter.ts`), pairing (`pairing.ts`), the machine list, pair, settings, removed-machine and machine views, sign-out, account deletion (`accountDeletion.ts`, PAN-5107), the foreground resume path (`lifecycle.ts`), and the System/Light/Dark appearance setting and controller (`appearance.ts`, PAN-5041). |
+| `src/shell/` | The app's own screens and logic: sign-in (`signIn.ts`), the directory and dial policy (`directory.ts`, `connection.ts`, `relayMeter.ts`), pairing (`pairing.ts`), the machine list, pair, settings, removed-machine and machine views, sign-out, account deletion (`accountDeletion.ts`, PAN-5107), the foreground resume path (`lifecycle.ts`), and the System/Light/Dark appearance controller (`appearance.ts`, PAN-5041). The appearance store itself lives in `src/dashboard/frontend/src/lib/appearance.ts`, shared with the `/m` web shell (PAN-5208); `src/shell/appearance.ts` re-exports it and keeps the native side effects. |
 | `src/native/` | The `OverdeckKeys` plugin bridge (`keys.ts`), its `localStorage` stand-in for a desktop browser (`keys-web.ts`), push registration (`push.ts`), the `OverdeckLiveActivity` bridge (`liveActivity.ts`, PAN-4839), and the `OverdeckAppearance` bridge (`appearance.ts`, PAN-5041). |
 | `android/` | The Capacitor Android project. App code is in `app/src/main/java/ai/overdeck/app/` (`OverdeckKeysPlugin`, `SecureStore`, `OverdeckAppearancePlugin`, and the push path: `OverdeckMessagingService`, `PushHandler`, `PushNotice`, `PushNotifier`, `SealedBox`, `OverdeckPushPlugin`). |
 | `ios/` | The Capacitor iOS project (Swift Package Manager). App code is in `ios/App/App/` (`OverdeckKeysPlugin.swift`, `OverdeckLiveActivityPlugin.swift`, `OverdeckAppearancePlugin.swift`, `MainViewController.swift`, `App.entitlements`). |
@@ -216,13 +216,22 @@ you"; a push after sign-out posts nothing. A tap opens `ai.overdeck.app:/open#v=
   `tests/fixtures/phone-push/sealed-question.json` (beside the iOS `sealed-push.json`), a payload
   sealed by `sodium-native`. `SealedBoxTest` opens it with `lazysodium-java`.
 - **JVM tests.** `cd apps/mobile/android && ./gradlew testDebugUnitTest` runs `SealedBoxTest` (plain
-  JUnit) and `PushNoticeTest` and `PushHandlerTest` (Robolectric).
+  JUnit) and `PushNoticeTest` and `PushHandlerTest` (Robolectric). Robolectric runs offline
+  (`robolectric.offline=true`). Gradle fetches its SDK 35 `android-all-instrumented` jar through
+  the `robolectricRuntime` configuration, and the `fetchRobolectricRuntime` task copies it into
+  `app/build/robolectric-runtime/`. This setup fetches one SDK's jar, so every Robolectric test
+  must pin the same SDK (today `@Config(sdk = 35)`). When you bump Robolectric or move the tests
+  to another SDK, update `robolectricAndroidAllVersion` in `app/build.gradle` to the matching
+  `android-all-instrumented` version; to use a second SDK, add a second `robolectricRuntime`
+  coordinate. A missing jar fails with `Unable to locate dependency` / `Path is not a file:`.
 
 ## Appearance
 
 The System/Light/Dark setting (PAN-5041, Settings → Appearance) is held in `localStorage` as
-`overdeck.appearance` and owned by `src/shell/appearance.ts`, which resolves it against the OS
-preference and applies it to the dashboard theme, the status bar (`SystemBars`) and native chrome.
+`overdeck.appearance`. The store (read, write, subscribe, resolve) lives in
+`src/dashboard/frontend/src/lib/appearance.ts`, shared with the `/m` web shell (PAN-5208), and
+`src/shell/appearance.ts` resolves it against the OS preference and applies it to the dashboard
+theme, the status bar (`SystemBars`) and native chrome.
 An inline script in `index.html` applies the `.dark` class before first paint, ahead of any JS
 module load. The native plugin (`OverdeckAppearance`, `src/native/appearance.ts`) keeps its own
 copy — UserDefaults on iOS, SharedPreferences on Android — used only at launch (`storedStyle()`
@@ -233,11 +242,14 @@ WebView's own write runs. On the iOS Simulator, change the system appearance liv
 ## Account deletion
 
 Settings → Delete account (PAN-5107, `src/shell/accountDeletion.ts`) sends `DELETE /v1/account`
-with the device token, then runs the normal sign-out cleanup. A 202 or a 401 `account_deleted`
+with the device token, then runs the normal sign-out cleanup. Since PAN-5888 the account service
+answers a device token with 403 and deletes nothing, so every attempt ends in finish-on-web; the
+account is deleted on the account page. #5892 tracks making the button open the account page. A 202 or a 401 `account_deleted`
 answer maps to the deletion-started outcome; any other 401 or 403 maps to finish-on-web, telling
 the user to delete it at account.overdeck.ai instead; the sign-out that follows either outcome
 skips the revoke-device step. After a 202, the server has already revoked every device; after
-finish-on-web, this phone's token is already refused. The outcome
+finish-on-web, this phone's token stays active on the server until the account is deleted or the
+device is revoked on the account page. The outcome
 survives the sign-out reload as `overdeck.signedOutNotice` in `sessionStorage`, read once by
 `ShellApp` for the sign-in screen. Its two copy strings are pinned equal to the account service's
 by `tests/unit/services/account/phone-delete-copy.test.ts`.
@@ -252,7 +264,10 @@ cd apps/mobile/android && ./gradlew testDebugUnitTest assembleDebug
 
 The root `npm test` does not run these tests. The CI job `mobile-android` runs the app tests, the
 web build, the Capacitor sync, `testDebugUnitTest` and `assembleDebug`, and uploads the `app-debug` APK. The `test`
-check requires it.
+check requires it. Before `testDebugUnitTest`, the job fetches the Robolectric runtime through
+Gradle (`./gradlew :app:fetchRobolectricRuntime`), retrying once on failure; after the unit tests,
+it fails the job if Robolectric wrote `~/.m2/repository/org/robolectric`, which would mean it fell
+back to its own network download instead of running offline.
 
 Device and emulator acceptance evidence goes in one file per issue, `acceptance/PAN-<n>.md`, with
 its screenshots beside it as `acceptance/pan-<n>-<step>.png`. `ACCEPTANCE.md` holds the evidence

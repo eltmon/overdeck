@@ -1,5 +1,6 @@
 ---
-title: pan mcp
+title: "pan mcp: serve MCP, manage OAuth sign-ins and run the connector"
+sidebarTitle: pan mcp
 description: Serve Overdeck's MCP tools over stdio, manage OAuth sign-ins, and run the Overdeck connector for a bot
 ---
 
@@ -38,7 +39,7 @@ It exits 1 and prints one of these lines when it refuses to start:
 | The file is empty | `OVERDECK_MCP_TOKEN_FILE is empty: <path>` |
 | The file cannot be opened | `OVERDECK_MCP_TOKEN_FILE could not be read: <error>` |
 | The token is unknown or revoked | `OVERDECK_MCP_TOKEN is refused: the token is unknown or revoked. Create a token with: pan token create mcp --scopes read:state,read:conversations,operate` |
-| The token is a paired device credential | `OVERDECK_MCP_TOKEN is refused: a paired device credential cannot drive MCP.` |
+| The token is not an API token (a paired device, linked machine, phone or connector credential) | `OVERDECK_MCP_TOKEN is refused: a paired device credential cannot drive MCP.` |
 | The token carries `admin` | `OVERDECK_MCP_TOKEN is refused: MCP tokens cannot carry admin. Create a token with: pan token create mcp --scopes read:state,read:conversations,operate` |
 
 Create the token with [`pan token create`](/cli/token#create). A client configured in the
@@ -60,7 +61,8 @@ Claude Desktop style points at a token file, so the token never appears in the c
 
 Manage OAuth sign-ins to `/mcp`. Every subcommand calls the dashboard on this machine, so the
 dashboard must be running. When it is not, the command prints
-`The dashboard is not running. Start it with pan up.` and exits 1. See
+`The dashboard is not running. Start it with pan up.` and exits 1. An error answer other
+than 404 prints the dashboard's error text and exits 1. See
 [Sign in with OAuth](/configuration/mcp#sign-in-with-oauth) for the browser flow.
 
 A sign-in has one of four access levels:
@@ -178,24 +180,31 @@ exact version.
 | Variable | Effect |
 | --- | --- |
 | `OVERDECK_CONNECTOR_HOME` | The connector home. Default `~/.overdeck-connector`. |
-| `OVERDECK_CONNECTOR_DIRECTORY_URL` | The overdeck.ai directory URL when `login` has no `--directory-url`. Default `https://connect.overdeck.ai`. |
-| `OVERDECK_ACCOUNT_URL` | The overdeck.ai account service URL when `login` has no `--account-url`. Default `https://account.overdeck.ai`. |
+| `OVERDECK_CONNECTOR_DIRECTORY_URL` | The overdeck.ai directory URL when `login` or `connect` has no `--directory-url`. Default `https://connect.overdeck.ai`. |
+| `OVERDECK_ACCOUNT_URL` | The overdeck.ai account service URL when `login` or `connect` has no `--account-url`. Default `https://account.overdeck.ai`. |
 
-The connector home is mode 0700 and holds up to five files, each mode 0600: `account.json`,
-`identity.json`, `pairing.json`, `local-token`, and `pending-signin.json`, which exists only
-while a sign-in that `connect` started waits for approval. The connector never reads or writes
+The connector home is mode 0700 and holds up to six files, each mode 0600: `account.json`,
+`identity.json`, `pairing.json`, `local-token`, `pending-signin.json`, which exists only
+while a sign-in that `connect` started waits for approval, and `pending-request.json`, which
+exists only while an access request that `connect` sent without a pairing string waits for the
+machine. The connector never reads or writes
 `~/.overdeck`.
 
 ### connect
 
 ```bash
-pan mcp connector connect <pairingString> [--name <bot>] [--platform <id>] [--wait <seconds>] \
+pan mcp connector connect [pairingString] [--name <bot>] [--platform <id>] [--wait <seconds>] \
   [--account-url <url>] [--directory-url <url>]
 ```
 
 Sign in, pair, verify the route, and print the MCP registration, in one command a bot can run
 again after any result. Each run continues from the stage the last run reached. Put the pairing
 string in single quotes.
+
+The pairing string is optional. Without it, `connect` signs in and asks overdeck.ai to let the
+user pick the machine, then asks that machine for access. The machine shows the request in
+Needs you with a six-digit code, and the user approves it there after checking that the code
+matches the one the bot shows.
 
 | Flag | Effect |
 | --- | --- |
@@ -225,6 +234,28 @@ The stages, in order:
 6. **Report.** Print `Connected to <machine> over <route> with <scopes>.`, the registration in
    the platform's config shape, and the `ready` line.
 
+Without a pairing string, the stages are:
+
+1. **Sign in** as above. The device-code request also asks overdeck.ai to let the user pick
+   the machine (`pick_machine`). An overdeck.ai that has no machine picker ignores it.
+2. **Check the existing pairing.** A `pairing.json` that still verifies ends the run with
+   `ready`. When the machine no longer accepts this connector, the run asks that machine for
+   access again.
+3. **Choose the machine.** In order: the machine of a request that is already waiting
+   (`pending-request.json`), the machine the user picked at sign-in, the machine of a pairing
+   that needs repair, and the only machine in the account's directory. An account with two or
+   more machines and no pick stops with `machine-choice-needed`; one with none stops with
+   `machine-not-in-account`.
+4. **Ask the machine.** Open a connector-request channel to the machine and send one access
+   request. The run prints `Asked <machine> for access. Code: <code>.` and stops with `retry`
+   `machine-approval-pending`. Its `detail` holds the code the Needs-you card shows. A run never
+   waits for the approval: the next run sends the request again and gets the answer.
+5. **Collect and verify.** Once the user approved the request, the next run receives the
+   connector token, writes `pairing.json`, deletes `pending-request.json`, and verifies as in
+   stage 5 above. If the machine proves a different key than it did earlier in the request, the
+   run stops with `machine-key-changed` and writes nothing.
+6. **Report** as above.
+
 **Registration lines by platform.** Before the `ready` line, `connect` prints the registration
 in the shape the bot's platform reads:
 
@@ -232,8 +263,8 @@ in the shape the bot's platform reads:
 | --- | --- |
 | `grok-bot` | The `mcpServers` block for the Grok Bot plugin's `mcp.json`. |
 | `grok-build` | A note that the Overdeck plugin's `scripts/run-mcp.sh` starts the connector on its own, then the generic stdio JSON for use without the plugin. |
-| `hermes` | The `mcp_servers.overdeck` entry (`command`, `args`) for Hermes's `config.yaml`, then a reminder to run `/reload-mcp` and that the Overdeck Hermes plugin needs `mcp_allowlist: ["overdeck"]`. |
-| `openclaw` | The command `openclaw mcp set overdeck '<json>'`, which OpenClaw applies without a restart, then a note that the Overdeck OpenClaw plugin's summary and chat tools still need the connector's HTTP route. |
+| `hermes` | The `mcp_servers.overdeck` entry (`command`, `args`) for Hermes's `config.yaml`, then a reminder to run `/reload-mcp` and that the Overdeck Hermes plugin needs `plugins.entries.overdeck.mcp_allowlist: ["overdeck"]` in the same file. |
+| `openclaw` | The command `openclaw mcp set overdeck '<json>'`, which OpenClaw applies without a restart, then a note that the Overdeck OpenClaw plugin's summary and its `overdeck_pending` and `overdeck_answer` tools still need the connector's HTTP route (`serve` and its local token). |
 | `other` | The generic stdio JSON `{ "command": "npx", "args": [...] }`. |
 
 The last line of stdout is always one status line: `OVERDECK_CONNECT ` and then one line of
@@ -243,6 +274,7 @@ device code. Examples, one for each status:
 ```text
 OVERDECK_CONNECT {"v":1,"status":"ready","machine":"studio","environmentId":"0f1e2d3c-4b5a-4978-8695-a4b3c2d1e0f9","route":"relay","scopes":["read:state","tell"],"registration":{"name":"overdeck","transport":"stdio","command":"npx","args":["-y","@overdeck/core@0.75.0","mcp","connector","serve","--stdio"]},"next":"Register the MCP server shown above, then call list_conversations once and tell the user the result."}
 OVERDECK_CONNECT {"v":1,"status":"authorize","url":"https://account.overdeck.ai/activate?user_code=ABCDEFGH","expiresAt":"2026-11-05T12:15:00.000Z","next":"Show the user this link and ask them to open it and click Authorize. When they say they did, run the same command again."}
+OVERDECK_CONNECT {"v":1,"status":"retry","code":"machine-approval-pending","detail":"Approve \"grok-bot\" on studio in Needs you only if it shows code 123 456.","next":"Show the user detail. They approve this bot in Needs you on that machine, only if it shows the same code. When they say they approved, run the same command again."}
 OVERDECK_CONNECT {"v":1,"status":"retry","code":"machine-offline","detail":"studio is offline in the overdeck.ai directory.","next":"The machine is offline. Ask the user to start Overdeck there, then run the same command again."}
 OVERDECK_CONNECT {"v":1,"status":"error","code":"pairing-code-refused","detail":"The machine refused the pairing code (it may have expired); ask for a new one in Connect a bot.","next":"The pairing code expired, was cancelled or was already used. Ask the user to click Copy again in Overdeck (Settings → Anywhere → Bots) and paste the new message."}
 ```
@@ -268,17 +300,25 @@ the same command again.
 | `bad-pairing-string` | error | Copy again. |
 | `unsupported-platform` | error | This computer's OS or CPU cannot run the connector; tell the user. |
 | `home-unreadable` | error | Show the user `detail`; the connector home has a bad file. |
-| `signin-denied` | error | The sign-in was cancelled or this GitHub account is not invited. Tell the user, then run the same command again for a new link. |
+| `signin-denied` | error | overdeck.ai refused the sign-in: the GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The sign-in page told the user which. Tell the user, then run the same command again for a new link once they have resolved it. |
 | `network` | retry | overdeck.ai could not be reached. Run the same command again in a minute. |
 | `directory-refused` | error | Show the user `detail`. If it says the sign-in is not valid, log out and rerun. |
 | `machine-not-in-account` | error | You signed in with an account that does not own this machine. Log out and rerun, and ask the user to authorize with the account their Overdeck uses. |
 | `machine-offline` | retry | The machine is offline. Ask the user to start Overdeck there, then run the same command again. |
 | `relay-plan-needed` | error | This network blocks direct connections and the account has no relay plan. Tell the user. |
+| `no-webrtc-egress` | error | This computer got no TURN relay connection, usually because it cannot reach TLS on turn.cloudflare.com:443 or send UDP; running again will not help then. Tell the user to run `pan doctor` on their machine: if its TURN relay row is ok, use Public MCP or a host with WebRTC egress; if that row warns too, the relay is down, so run the command again once it passes. See [no-webrtc-egress](/configuration/bots#no-webrtc-egress). |
 | `machine-unreachable` | retry | The machine could not be reached. Run the same command again in a minute. |
 | `pairing-code-refused` | error | The pairing code expired, was cancelled or was already used. Copy again. |
 | `key-mismatch` | error | The machine's key does not match the message. Copy again. |
 | `pairing-failed` | error | Copy again, and show the user `detail`. |
 | `verify-failed` | retry | Paired, but the test call failed. Run the same command again. |
+| `machine-approval-pending` | retry | Show the user detail. They approve this bot in Needs you on that machine, only if it shows the same code. When they say they approved, run the same command again. |
+| `machine-busy` | retry | The machine has too many waiting bot requests. Ask the user to approve or deny them in Needs you on that machine, then run the same command again. |
+| `machine-denied` | error | The machine owner denied this bot. Tell the user. If they want to try again, run the same command again to send a new request. |
+| `machine-update-needed` | error | Overdeck on that machine is too old to accept a bot without a pairing message. Ask the user to update Overdeck there, or to click Copy in Overdeck on the machine the bot should use (Settings → Anywhere → Bots → Connect a bot) and paste that message here. |
+| `machine-choice-needed` | error | This overdeck.ai account has more than one machine and the sign-in did not pick one. Ask the user to click Copy in Overdeck on the machine the bot should use (Settings → Anywhere → Bots → Connect a bot) and paste that message here. |
+| `machine-key-changed` | error | The machine proved a different key than it did earlier in this request, so the connector stopped. Tell the user. To start over, log out and rerun. |
+| `machine-request-failed` | error | The request to the machine failed. Show the user detail. To start over, log out and rerun. |
 
 ### login
 
@@ -344,4 +384,9 @@ pan mcp connector logout
 ```
 
 Remove this connector from its machine and overdeck.ai, then delete its files, including a
-waiting `pending-signin.json`.
+waiting `pending-signin.json` or `pending-request.json`.
+
+## Get help
+
+Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a
+[GitHub Issue](https://github.com/eltmon/overdeck/issues).

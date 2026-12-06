@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import type { IncomingHttpHeaders } from 'node:http';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 
 import { Option } from 'effect';
@@ -7,10 +7,14 @@ import { HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { CONNECTOR_SCOPE_CHOICES, scopeSatisfies, verifyAccessToken, type AccessTokenScope, type MachineAccess } from '../../../lib/access-tokens.js';
 import { effectiveScopes, LINK_ACTOR_HEADER, LINK_CEILING_HEADER, type LinkActor, parseLinkActor } from '../../../lib/anywhere/link-actor.js';
-import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
+import { dashboardCsrfTokenFor, getInternalToken, INTERNAL_TOKEN_HEADER } from '../../../lib/internal-token.js';
 import { readRemoteAccessConfig } from '../../../lib/remote-access/config.js';
 import { type ChannelMarker, channelOfRequest } from '../channel-peer.js';
 import { jsonResponse } from '../http-helpers.js';
+import { dashboardRunsInContainer, ensureManagedTraefikIdentity, managedTraefikIdentity, type ManagedTraefikIdentity } from '../managed-traefik-identity.js';
+import { publicIngressOf, publicIngressOfIncoming, socketOfRequest } from '../public-ingress.js';
+import { isIsolatedPeerSelfAuthRoute, isPeerRuleFreeSurface, isSocketMarkedIsolated, markIsolatedPeer, type PeerSocket } from '../isolated-peer.js';
+import { agentIsolationEnabled } from '../../../lib/agent-isolation/config.js';
 import { gatePathname, requiredScopeFor } from '../route-scopes.js';
 import { getHeaderFromMap, getTrustedOrigins, normalizeOrigin, type HeaderMap } from './origin-validation.js';
 
@@ -66,11 +70,9 @@ export function dashboardCsrfToken(): string {
   // random-per-process value 403'd every mutation from open tabs after each
   // dashboard restart — and the flywheel restarts the dashboard on every
   // post-merge deploy. Distinct context string keeps it independent of the
-  // session token.
+  // session token. The supervisor derives the same value (PAN-5714).
   const internal = getInternalToken();
-  browserCsrfToken = internal
-    ? createHmac('sha256', internal).update('overdeck-dashboard-csrf-v1').digest('base64url')
-    : randomBytes(32).toString('base64url');
+  browserCsrfToken = internal ? dashboardCsrfTokenFor(internal) : randomBytes(32).toString('base64url');
   return browserCsrfToken;
 }
 
@@ -331,45 +333,13 @@ function isRfc1918(ip: number): boolean {
 }
 
 /**
- * True when `addr` is the IP of a container on one of THIS host's Docker bridge
- * interfaces (docker0 / br-*). Such a peer can only be a process running on this
- * machine — our own host-local Traefik fronting overdeck.localhost, or another
- * Overdeck container — never a LAN client (a direct LAN hit to the 0.0.0.0
- * API port arrives with a LAN peer that is not inside any Docker bridge subnet).
- *
- * Pure for testability: the interface map is injected. We only ever trust
- * RFC1918 bridge subnets, so a misconfigured public-range br-* cannot widen
- * trust beyond the local Docker fabric.
- */
-export function peerIsHostLocalDockerBridge(
-  addr: string,
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-): boolean {
-  const peer = ipv4ToInt(addr);
-  if (peer === null) return false;
-  for (const [name, addrs] of Object.entries(interfaces)) {
-    if (name !== 'docker0' && !name.startsWith('br-')) continue;
-    for (const info of addrs ?? []) {
-      if (info.family !== 'IPv4') continue;
-      const ifaceIp = ipv4ToInt(info.address);
-      const mask = ipv4ToInt(info.netmask);
-      if (ifaceIp === null || mask === null) continue;
-      const network = (ifaceIp & mask) >>> 0;
-      if (!isRfc1918(network)) continue;
-      if (((peer & mask) >>> 0) === network) return true;
-    }
-  }
-  return false;
-}
-
-/**
  * True when `addr` shares an RFC1918 subnet with one of THIS process's own
- * network interfaces. This is the in-container counterpart of
- * peerIsHostLocalDockerBridge: inside a container the Docker bridge is
- * invisible — the container sees only its veth endpoints (eth0/eth1), so the
- * docker0/br-* name filter never matches and the host-local Traefik fronting
- * the stack 401'd every session mint (first hit live on the PAN-1737 UAT
- * stack). A peer inside one of the container's attached Docker-network
+ * network interfaces. Used only when the dashboard itself runs inside a
+ * container (an Overdeck dev or UAT stack): there the host Docker bridge is
+ * invisible, and two peers legitimately mint — the host-local Traefik fronting
+ * the stack (first hit live on the PAN-1737 UAT stack) and the stack's own Vite
+ * frontend, whose `/api` proxy carries the page-host session mint. PAN-5697
+ * narrowed only the host dashboard; this stays as wide as before. A peer inside one of the container's attached Docker-network
  * subnets can only be another container on those networks — the server
  * publishes no host port (Traefik labels only), so no LAN client can ever
  * present such an address. Only consulted when running inside a container.
@@ -394,62 +364,196 @@ export function peerIsLocalContainerNetwork(
   return false;
 }
 
-/**
- * PAN-4299: Traefik appends the IP it accepted the connection from to
- * X-Forwarded-For, so the LAST entry is the client Traefik saw — a caller can
- * prepend fake entries but never replace that one. A local browser reaches
- * Traefik via docker-proxy and shows up as the bridge gateway, so "local" is
- * loopback or a host Docker-bridge IP. No header = a host-local container
- * calling the API directly (unchanged trust).
- */
-export function forwardedClientIsLocal(
-  headers: HeaderMap,
-  interfaces: NodeJS.Dict<NetworkInterfaceInfo[]>,
-): boolean {
-  const forwardedFor = getHeaderFromMap(headers, 'x-forwarded-for');
-  if (forwardedFor === undefined) return true;
-  const last = forwardedFor.split(',').pop()?.trim() ?? '';
-  const client = last.startsWith('::ffff:') ? last.slice('::ffff:'.length) : last;
-  if (client === '127.0.0.1' || client === '::1') return true;
-  return peerIsHostLocalDockerBridge(client, interfaces);
+function stripMappedPrefix(value: string): string {
+  return value.startsWith('::ffff:') ? value.slice('::ffff:'.length) : value;
 }
 
-/** Docker creates /.dockerenv in every container — stable in-container signal. */
-const runningInContainer = existsSync('/.dockerenv');
-
 /**
- * A request we trust to mint a session because it originated from this machine —
- * the local browser hitting the dashboard directly (127.0.0.1), or the
- * host-local Traefik that fronts overdeck.localhost. In Docker, that Traefik reaches
- * the host server from a Docker-bridge IP (e.g. 172.18.0.2), NOT 127.0.0.1, so
- * a literal-loopback check alone silently breaks the zero-step bootstrap for
- * every overdeck.localhost user — their session mint 401s and no cookie is ever set.
+ * PAN-5697: true only when the TCP peer IS the managed Traefik container and
+ * the client Traefik accepted is on this machine. Pure for testability: the
+ * identity ({@link managedTraefikIdentity}) is injected; `null` (Docker
+ * unreadable) trusts nobody.
  *
- * This is the auto-bootstrap that removes the manual one-time #overdeck_token
- * step: any browser on overdeck.localhost gets a session with no user action. It is
- * NOT a security downgrade for the LAN — the raw API ports bind 0.0.0.0, but a
- * direct LAN hit has a non-loopback, non-Docker-bridge peer and is rejected. The
- * peer is read from the TCP socket (request.remoteAddress). For a Docker-bridge
- * peer only, the rightmost X-Forwarded-For entry must also be local
- * ({@link forwardedClientIsLocal}, PAN-4299): Traefik forwards LAN clients from
- * a bridge IP too, and the entry Traefik appends is the one a caller cannot spoof.
+ * Peer: one of Traefik's own addresses as Docker reports them. Any other
+ * container on a Docker network — a workspace dev stack running a project's
+ * code — is a stranger like a LAN peer and needs a credential, whatever
+ * headers it sends.
+ *
+ * Forwarded client (PAN-4299): Traefik appends the IP it accepted the
+ * connection from to X-Forwarded-For, so the LAST entry is the one a caller
+ * cannot spoof. A local browser reaches Traefik through docker-proxy and shows
+ * up as a gateway of one of Traefik's networks (the host's own address on that
+ * bridge); a process inside Traefik's container would show as loopback. That
+ * entry must EQUAL such an address — a container calling Traefik directly
+ * shows up as its own bridge IP, which sits inside a bridge subnet but is no
+ * gateway. Traefik always sets the header, so a peer without it is refused.
  */
-export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): boolean {
+export function peerIsManagedTraefikForLocalClient(
+  peer: string,
+  headers: HeaderMap,
+  identity: ManagedTraefikIdentity | null,
+): boolean {
+  if (identity === null || !identity.addresses.has(stripMappedPrefix(peer))) return false;
+  const forwardedFor = getHeaderFromMap(headers, 'x-forwarded-for');
+  if (forwardedFor === undefined) return false;
+  const client = stripMappedPrefix(forwardedFor.split(',').pop()?.trim() ?? '');
+  return client === '127.0.0.1' || client === '::1' || identity.gateways.has(client);
+}
+
+/** The request's TCP peer address, or '' when the transport did not report one. */
+function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): string {
   const remoteAddress = (request as { remoteAddress?: unknown }).remoteAddress;
-  const raw = remoteAddress && typeof remoteAddress === 'object' && '_tag' in remoteAddress
+  return remoteAddress && typeof remoteAddress === 'object' && '_tag' in remoteAddress
     ? Option.getOrElse(remoteAddress as Option.Option<string>, () => '')
     : typeof remoteAddress === 'string'
       ? remoteAddress
       : '';
-  if (!raw) return false;
-  // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
-  const addr = raw.startsWith('::ffff:') ? raw.slice('::ffff:'.length) : raw;
-  if (addr === '127.0.0.1' || addr === '::1') return true;
-  const interfaces = networkInterfaces();
-  if (peerIsHostLocalDockerBridge(addr, interfaces)) {
-    return forwardedClientIsLocal(request.headers as HeaderMap, interfaces);
+}
+
+/**
+ * Refresh the managed Traefik identity this request's trust check will read.
+ * Await it before {@link isTrustedLocalCaller} or {@link isLoopbackPeer} on any
+ * path that runs ahead of the remote request gate middleware (which awaits it).
+ */
+export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  // PAN-6136 D-3/D-5: a peer-rule-free surface decides nothing from the mark, so it is not resolved (and not recorded).
+  const isolated = isPeerRuleFreeSurface(request.method, request.url) ? Promise.resolve() : resolveIsolatedLoopbackPeer(request);
+  return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), isolated]).then(() => undefined);
+}
+
+function requestPathname(request: { url?: string }): string {
+  try {
+    return new URL(request.url ?? '/', 'http://local').pathname;
+  } catch {
+    return '';
   }
-  return runningInContainer && peerIsLocalContainerNetwork(addr, interfaces);
+}
+
+/** PAN-5754 D-10: a peer-rule exception route (its handler checks its own non-dashboard secret). */
+function isPeerRuleExempt(request: HttpServerRequest.HttpServerRequest): boolean {
+  return isIsolatedPeerSelfAuthRoute(request.method, requestPathname(request), request.headers as HeaderMap);
+}
+
+/**
+ * PAN-5754 D-10: for a literal-loopback peer with no credential, resolve (once per connection)
+ * whether an isolated agent's process tree owns the connection; localPeerKind reads the mark.
+ * The rule runs only while `agents.isolation.enabled` is on (PAN-6136 D-1): with the switch off
+ * nothing is isolated, so it records no mark and reads neither the roots nor /proc.
+ */
+async function resolveIsolatedLoopbackPeer(request: HttpServerRequest.HttpServerRequest): Promise<void> {
+  // PAN-6136 D-1: with the switch off nothing is isolated, so the rule decides nothing.
+  if (!agentIsolationEnabled()) return;
+  const socket = socketOfRequest(request);
+  if (typeof socket !== 'object' || socket === null) return;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  if (addr !== '127.0.0.1' && addr !== '::1') return;
+  if (isPeerRuleExempt(request) || resolveRequestCredential(request) !== null) return;
+  await markIsolatedPeer(socket as object & PeerSocket);
+}
+
+/**
+ * A request we trust to mint a session because it originated from this machine —
+ * the local browser hitting the dashboard directly (127.0.0.1), or a local
+ * browser on overdeck.localhost through the managed Traefik. In Docker, that
+ * Traefik reaches the host server from a Docker-bridge IP (e.g. 172.23.0.2), NOT
+ * 127.0.0.1, so a literal-loopback check alone silently breaks the zero-step
+ * bootstrap for every overdeck.localhost user — their session mint 401s and no
+ * cookie is ever set.
+ *
+ * This is the auto-bootstrap that removes the manual one-time #overdeck_token
+ * step: any browser on overdeck.localhost gets a session with no user action. It is
+ * NOT a security downgrade for the LAN or for other containers: the raw API
+ * ports bind 0.0.0.0, but a direct LAN hit has a non-loopback peer, and any
+ * container other than the managed Traefik is not that Traefik (PAN-5697). The
+ * peer is read from the TCP socket (request.remoteAddress); a Traefik peer must
+ * also carry a local forwarded client ({@link peerIsManagedTraefikForLocalClient}).
+ */
+export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): boolean {
+  return localPeerKind(request) !== null;
+}
+
+/**
+ * How a local peer reached the server, or `null` for a non-local peer:
+ * `loopback` (a literal 127.0.0.1/::1 socket), `traefik` (the managed Traefik
+ * forwarding a client on this machine to the host dashboard), or `container`
+ * (a peer on the attached networks of a dashboard that runs in a container).
+ */
+function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
+  // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
+  if (publicIngressOf(request) === 'relay') return null;
+  // PAN-5754: a request carrying an agent token is judged by that token, whatever its peer
+  // (a local process that relays an agent's request is not a local caller).
+  if (carriesAgentToken(request)) return null;
+  const raw = requestPeerAddress(request);
+  if (!raw) return null;
+  // Node reports dual-stack IPv4 peers as IPv4-mapped IPv6 (::ffff:a.b.c.d).
+  const addr = stripMappedPrefix(raw);
+  // PAN-5754 D-10: a connection owned by an isolated agent's process tree is not local.
+  if (addr === '127.0.0.1' || addr === '::1') return isSocketMarkedIsolated(socketOfRequest(request)) && !isPeerRuleExempt(request) ? null : 'loopback';
+  if (dashboardRunsInContainer()) return peerIsLocalContainerNetwork(addr, networkInterfaces()) ? 'container' : null;
+  if (!peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())) return null;
+  // PAN-5754 D-11: an isolated agent reaches Traefik through the sandbox proxy at a bridge
+  // gateway, so while isolation is on an uncredentialed Traefik-forwarded request is not local.
+  return agentIsolationEnabled() ? null : 'traefik';
+}
+
+function carriesAgentToken(request: HttpServerRequest.HttpServerRequest): boolean {
+  const credential = resolveRequestCredential(request);
+  return credential?.kind === 'token' && typeof credential.agentId === 'string' && credential.agentId !== '';
+}
+
+/** PAN-5754 D-11: a Traefik-forwarded local client that isolation no longer trusts without a credential. */
+function traefikTrustWithheld(request: HttpServerRequest.HttpServerRequest): boolean {
+  if (dashboardRunsInContainer() || publicIngressOf(request) !== null) return false;
+  const addr = stripMappedPrefix(requestPeerAddress(request));
+  return addr !== '127.0.0.1' && addr !== '::1'
+    && peerIsManagedTraefikForLocalClient(addr, request.headers as HeaderMap, managedTraefikIdentity())
+    && agentIsolationEnabled();
+}
+
+export const ISOLATION_SIGN_IN = {
+  error: 'sign in: open http://localhost:<port> on this machine, or use a #overdeck_token= link from `pan serve`',
+  code: 'isolation-sign-in',
+} as const;
+
+/**
+ * THE answer to "is this a browser or process on this machine?" — used by the
+ * session mint and the remote request gate, so they never disagree (PAN-5344).
+ *
+ * `dashboard.require_token_mint` (set by hand, or on by itself with remote
+ * access, D-4645-12) distrusts *forwarded* requests, never local ones: a
+ * host-local reverse proxy (Tailscale Serve and cloudflared target
+ * `http://127.0.0.1:<port>`) makes a remote visitor a loopback peer carrying
+ * `X-Forwarded-For`, so under the toggle that shape is refused. Everything
+ * else that is verifiably local stays trusted whatever the toggle says:
+ *   - a loopback peer with no forwarding header (a browser on localhost:3011);
+ *   - the managed Traefik container whose rightmost `X-Forwarded-For` is local
+ *     (a browser on overdeck.localhost; Traefik strips client-sent forwarding
+ *     headers and appends the peer it accepted).
+ * A public request (Tailscale Funnel or the overdeck.ai relay, PAN-5492) is never local. No other
+ * Docker container is local (PAN-5697): it needs a credential.
+ */
+export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerRequest): boolean {
+  const headers = request.headers as HeaderMap;
+  if (publicIngressOf(request) !== null) return false;
+  const kind = localPeerKind(request);
+  if (kind === null) return false;
+  if (!hasProxyForwardingHeader(headers)) return true;
+  if (!readRemoteAccessConfig().requireTokenMint) return true;
+  return kind === 'traefik';
+}
+
+/** PAN-5649: isTrustedLocalCaller for a raw Node request (host-dispatched handlers that run before the Effect app). */
+export function isTrustedLocalNodeRequest(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string } }): boolean {
+  // PAN-5492: the substitute request below has no socket, so the relay tag is read here.
+  if (publicIngressOfIncoming(request) !== null) return false;
+  return isTrustedLocalCaller({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket } } as unknown as HttpServerRequest.HttpServerRequest);
+}
+
+/** PAN-5754: {@link isTrustedLocalNodeRequest} after resolving the peer rule for the raw request's connection. */
+export async function isTrustedLocalNodeRequestAsync(request: { headers: IncomingHttpHeaders; socket: object & { remoteAddress?: string }; method?: string; url?: string }): Promise<boolean> {
+  await resolveIsolatedLoopbackPeer({ headers: request.headers, remoteAddress: request.socket.remoteAddress ?? '', source: { socket: request.socket }, method: request.method ?? 'GET', url: request.url ?? '/' } as unknown as HttpServerRequest.HttpServerRequest);
+  return isTrustedLocalNodeRequest(request);
 }
 
 /**
@@ -459,11 +563,6 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
  */
 export function hasProxyForwardingHeader(headers: HeaderMap): boolean {
   return ['x-forwarded-for', 'x-forwarded-host', 'forwarded'].some((name) => getHeaderFromMap(headers, name) !== undefined);
-}
-
-/** True for a request Tailscale Funnel proxied from the public internet. tailscaled deletes any client-sent copy and sets `?1` (ipn/ipnlocal/serve.go). */
-export function isTailscaleFunnelRequest(headers: HeaderMap): boolean {
-  return getHeaderFromMap(headers, 'tailscale-funnel-request') !== undefined;
 }
 
 export function rejectUnauthorizedDashboardSessionMintRequest(
@@ -477,13 +576,11 @@ export function rejectUnauthorizedDashboardSessionMintRequest(
   // PAN-4645 NFR-2: no root credential is minted or honoured over a machine
   // channel, whatever headers it carries (H3).
   if (channel !== null) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
-  // With dashboard.require_token_mint, a loopback peer is not enough: a local
-  // reverse proxy makes every remote visitor look like one (PAN-3762 D-3762-9).
-  // A Tailscale Funnel request is a public visitor, never a trusted peer (PAN-4648).
-  const peerTrusted =
-    !readRemoteAccessConfig().requireTokenMint && isLoopbackPeer(request) && !isTailscaleFunnelRequest(request.headers as HeaderMap);
-  if (!hasDashboardInternalToken(request) && !peerTrusted) {
-    return jsonResponse({ error: 'unauthorized' }, { status: 401 });
+  // A browser on this machine always mints. With dashboard.require_token_mint
+  // a forwarded loopback request is not local: a local reverse proxy makes a
+  // remote visitor look like one (PAN-3762 D-3762-9, PAN-5344).
+  if (!hasDashboardInternalToken(request) && !isTrustedLocalCaller(request)) {
+    return jsonResponse(traefikTrustWithheld(request) ? ISOLATION_SIGN_IN : { error: 'unauthorized' }, { status: 401 });
   }
   return null;
 }

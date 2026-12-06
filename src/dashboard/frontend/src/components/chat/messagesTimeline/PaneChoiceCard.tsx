@@ -10,6 +10,11 @@
  * the signature-checked endpoint, so a slightly-off parse cannot send
  * keystrokes into a different prompt.
  *
+ * Claude Code's usage-limit menu (PAN-5681) renders as its own variant: the
+ * limit message, the reset time, and one button per option that answers in a
+ * single click. No option is pre-flagged; "Switch to usage credits" spends
+ * money, so the operator picks with nothing suggested.
+ *
  * Answering flips the card to the emerald "Answered" outcome state and the
  * parent records it, so the timeline keeps an answered row after the
  * pending-input feed stops reporting the menu.
@@ -17,6 +22,10 @@
 import { memo, useCallback, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Terminal as TerminalIcon } from 'lucide-react';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
+import { useConversationUsageLimitEntry } from '../../../lib/useUsageLimitHoldEntry';
+import { useNow } from '../../plan-usage/useNow';
+import { UsageLimitActions } from '../UsageLimitActions';
 import {
   answerConversationPaneChoice,
   type AnsweredPaneChoice,
@@ -69,6 +78,8 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
   const [error, setError] = useState<string | null>(null);
   const [answeredLabel, setAnsweredLabel] = useState('');
   const queryClient = useQueryClient();
+  // PAN-6057: the hold's entry for this conversation, for the actions row under the menu card.
+  const holdEntry = useConversationUsageLimitEntry(choice.usageLimit ? conversationName : null);
 
   const send = useCallback(async (index: number) => {
     if (!conversationName || phase === 'sending' || phase === 'answered') return;
@@ -94,6 +105,21 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
   }
 
   const busy = phase === 'sending';
+
+  if (choice.usageLimit) {
+    return (
+      <UsageLimitCard
+        choice={choice}
+        usageLimit={choice.usageLimit}
+        busy={busy}
+        error={phase === 'error' ? error : null}
+        canAnswer={Boolean(conversationName)}
+        onPick={(index) => void send(index)}
+        onOpenTerminal={onOpenTerminal}
+        holdEntry={holdEntry}
+      />
+    );
+  }
 
   return (
     <div style={styles.card(false)} data-component="pane-choice-card" data-confidence={choice.confidence}>
@@ -319,6 +345,116 @@ export const PaneChoiceCard = memo(function PaneChoiceCard({
     </div>
   );
 });
+
+/** "You've hit your weekly limit · resets Dec 3, 2pm" → "You've hit your weekly limit". */
+function usageLimitTitle(headline: string): string {
+  return headline.replace(/\s*·\s*resets\b.*$/i, '').trim() || headline;
+}
+
+interface UsageLimitCardProps {
+  choice: PendingPaneChoice;
+  usageLimit: NonNullable<PendingPaneChoice['usageLimit']>;
+  busy: boolean;
+  error: string | null;
+  canAnswer: boolean;
+  onPick: (index: number) => void;
+  onOpenTerminal?: () => void;
+  /** PAN-6057: the usage-limit hold's entry, when the hold has seen this menu. */
+  holdEntry?: UsageLimitHoldEntry | null;
+}
+
+/** PAN-5681 — the usage-limit menu: message, reset time, one button per option. */
+function UsageLimitCard({ choice, usageLimit, busy, error, canAnswer, onPick, onOpenTerminal, holdEntry }: UsageLimitCardProps) {
+  const disabled = busy || !canAnswer;
+  const nowMs = useNow();
+  return (
+    <div style={styles.card(false)} data-component="usage-limit-card">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px 0' }}>
+        <span style={styles.badge('warning')}>Usage limit</span>
+        <span style={{ fontSize: 14.5 }}>{usageLimitTitle(usageLimit.headline)}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11.5, color: 'var(--muted-foreground)', whiteSpace: 'nowrap' }}>
+          from the agent's pane
+        </span>
+      </div>
+      <div style={{ padding: '6px 16px 0', color: 'var(--muted-foreground)', fontSize: 13.5 }}>
+        {usageLimit.resetsAt ? (
+          <>Resets <span data-testid="usage-limit-resets" style={{ color: 'var(--foreground)' }}>{usageLimit.resetsAt}</span>. </>
+        ) : null}
+        The session is paused until you pick what to do.
+      </div>
+      <div style={{ padding: '10px 16px 4px', display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+        {choice.options.map((option, index) => (
+          <button
+            key={option.number}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(index)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              font: 'inherit',
+              fontSize: 13.5,
+              borderRadius: 8,
+              padding: '6px 12px',
+              cursor: disabled ? 'default' : 'pointer',
+              background: 'transparent',
+              border: '1px solid var(--border)',
+              color: 'var(--foreground)',
+              opacity: busy ? 0.7 : 1,
+              textAlign: 'left',
+            }}
+          >
+            <span style={{ fontFamily: MONO, fontSize: 12, color: 'var(--muted-foreground)', flex: 'none' }}>
+              {option.number}
+            </span>
+            <span>{option.label}</span>
+          </button>
+        ))}
+      </div>
+      {holdEntry && (
+        <div style={{ padding: '6px 16px 0' }}>
+          <UsageLimitActions entry={holdEntry} nowMs={nowMs} showResume={false} />
+        </div>
+      )}
+      {error && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 16px 0', color: 'var(--destructive)', fontSize: 12.5 }}>
+          <AlertTriangle size={13} style={{ flex: 'none' }} />
+          <span>{error}</span>
+        </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 16px 14px' }}>
+        <span style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
+          {busy ? 'Sending…' : 'A button sends that choice to the agent\'s pane — no terminal needed.'}
+        </span>
+        {onOpenTerminal && (
+          <button
+            type="button"
+            onClick={onOpenTerminal}
+            disabled={busy}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              font: 'inherit',
+              fontSize: 12.5,
+              borderRadius: 8,
+              padding: '4px 10px',
+              cursor: 'pointer',
+              background: 'transparent',
+              border: '1px solid var(--border)',
+              color: 'var(--foreground)',
+              marginLeft: 'auto',
+            }}
+          >
+            <TerminalIcon size={13} />
+            Open terminal
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Emerald outcome row shown after a choice is answered from the dashboard. */
 export const PaneChoiceAnsweredRow = memo(function PaneChoiceAnsweredRow({ answered }: { answered: AnsweredPaneChoice }) {

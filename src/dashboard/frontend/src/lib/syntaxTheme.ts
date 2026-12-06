@@ -4,7 +4,7 @@
  * `github-light`, or `github-dark` for a dark theme: light-theme token colors
  * on a dark code block were nearly invisible (PAN-4906).
  */
-import type { DiffsThemeNames } from '@pierre/diffs';
+import type { DiffsThemeNames, SupportedLanguages } from '@pierre/diffs';
 import type { ColorTheme } from '@overdeck/contracts';
 import { fnv1a32 } from './diffRendering.js';
 
@@ -46,11 +46,20 @@ export function ensureSyntaxTheme(theme: ColorTheme): Promise<string> {
   return pending;
 }
 
-/** Highlights `code` with the given (already-registered) theme name. */
+/**
+ * Highlights `code` with the given (already-registered) theme name. The
+ * shared highlighter starts with only `text`, so the block's language is
+ * loaded here; an unknown language rejects and the caller keeps plain text
+ * (PAN-5759).
+ */
 export async function highlight(code: string, lang: string, themeName: string): Promise<string> {
+  const language = lang || 'text';
   const { getSharedHighlighter } = await import('@pierre/diffs');
-  const highlighter = await getSharedHighlighter({ themes: [themeName as DiffsThemeNames], langs: [] }) as {
+  const highlighter = await getSharedHighlighter({
+    themes: [themeName as DiffsThemeNames],
+    langs: [language as SupportedLanguages],
+  }) as {
     codeToHtml: (code: string, options: { lang: string; theme: string }) => string;
   };
-  return highlighter.codeToHtml(code, { lang: lang || 'text', theme: themeName });
+  return highlighter.codeToHtml(code, { lang: language, theme: themeName });
 }

@@ -20,6 +20,8 @@ import {
 } from './app-server-manager.js';
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
+import { parseArgs } from './app-server-host-args.js';
+import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
 import { codexHome } from '../runtimes/storage/codex.js';
@@ -27,6 +29,8 @@ import { calculateCost, getPricing } from '../cost.js';
 import { recordAgentActivity } from '../agents/agent-state.js';
 import { appendSessionIdToHistory } from '../session-history.js';
 import { isEffortLevel } from '@overdeck/contracts';
+import { applyCodexPromptMemory, type CodexPromptMemoryInput, type CodexPromptMemoryResult } from './prompt-memory.js';
+import { codexLiveDropName, liveDropDir, writeLiveDrop } from '../plan-usage/live-drop.js';
 
 type JsonRecord = Record<string, unknown>;
 
@@ -48,6 +52,11 @@ interface AppServerHostManager extends EventEmitter {
   resumeThread(threadId: string, options: ThreadOptions, resumeOptions?: { strict?: boolean }): Promise<unknown>;
   startTurn(text: string, options?: TurnOptions): Promise<unknown>;
   interruptTurn(): Promise<unknown>;
+  /** PAN-5852: read the owner thread with its turns; revert it before one turn (Edit from here). */
+  readThread?(threadId?: string): Promise<unknown>;
+  revertThread?(beforeTurnId: string): Promise<unknown>;
+  /** PAN-5852 D-22: open the owner thread as a fork of another thread, through one turn. */
+  forkThread?(options: ThreadOptions, source: { threadId: string; lastTurnId: string }): Promise<unknown>;
   readSubagentInput?(threadId: string): Promise<{ direct: boolean; activeTurnId?: string }>;
   sendSubagentMessage?(threadId: string, text: string): Promise<unknown>;
   answerApproval(id: string | number, decision: string): void;
@@ -74,6 +83,8 @@ export interface CodexAppServerHostOptions {
   stdin?: Readable;
   stdout?: Writable;
   recordActivity?: (agentId: string, activity: { at?: string; costSoFar?: number }) => boolean;
+  /** PAN-5359: per-turn memory (test seam; defaults to applyCodexPromptMemory). */
+  promptMemory?: (input: CodexPromptMemoryInput) => Promise<CodexPromptMemoryResult>;
 }
 
 interface HostOpResult {
@@ -256,6 +267,7 @@ export class CodexAppServerHost {
       if (name === 'message') return await this.handleMessageOp(body);
       if (name === 'prepare-terminal') return await this.handlePrepareTerminalOp();
       if (name === 'interrupt') return await this.handleInterruptOp();
+      if (name === 'revert' || name === 'turn-id') return await handleRewindHostOp(name, body, this.manager, (data) => this.appendEvent('op/revert', data));
       if (name === 'approval') return this.handleApprovalOp(body);
       if (name === 'user-input') return this.handleUserInputOp(body);
       return { status: 400, body: { error: `unsupported app-server op: ${name || '<missing>'}` } };
@@ -283,14 +295,22 @@ export class CodexAppServerHost {
     const state = this.manager.getState();
     await this.ensureThread(model, { strict: false });
 
+    const memory = await (this.options.promptMemory ?? applyCodexPromptMemory)({
+      prompt: content,
+      agentId: this.options.agentId,
+      sessionId: this.manager.getState().threadId ?? this.options.agentId,
+      conversation: process.env.OVERDECK_CONVERSATION,
+    });
+
     await this.appendEvent('op/message', {
       contentLength: content.length,
       model: requestedModel,
       effort: requestedEffort,
       hasExistingThread: Boolean(state.threadId),
+      memoryContextChars: memory.contextChars,
     });
     this.writePaneLine(`[user] ${content}`);
-    await this.manager.startTurn(content, {
+    await this.manager.startTurn(memory.text, {
       ...(requestedModel ? { model: requestedModel } : {}),
       ...(requestedEffort ? { effort: requestedEffort } : {}),
     });
@@ -337,9 +357,13 @@ export class CodexAppServerHost {
 
   private async openOwnerThread(model: string, options: { strict: boolean }): Promise<void> {
     const resumeThreadId = this.options.resumeThreadId;
+    const { forkThread } = this.manager;
+    const forkFrom = !resumeThreadId && forkThread ? await readForkFromRequest(this.agentDir()) : null;
     const result = resumeThreadId
       ? await this.manager.resumeThread(resumeThreadId, this.threadOptions(model), { strict: options.strict })
-      : await this.manager.startThread(this.threadOptions(model));
+      : forkFrom && forkThread
+        ? await openForkedOwnerThread({ forkThread: forkThread.bind(this.manager) }, this.threadOptions(model), forkFrom, this.agentDir(), this.options.codexHome ?? codexHome())
+        : await this.manager.startThread(this.threadOptions(model));
     this.threadModel = model;
     const threadId = this.manager.getState().threadId;
     if (!threadId) return;
@@ -462,6 +486,8 @@ export class CodexAppServerHost {
       this.spawns.observe(message);
       this.renderNotification(message);
       this.recordObservedActivity(message);
+      // PAN-6054: plan-usage live drop for the dashboard's usage widget.
+      if (message.method === 'account/rateLimits/updated') void writeLiveDrop(codexLiveDropName(this.options.agentId), asRecord(message.params).rateLimits, liveDropDir(this.overdeckHome));
       void this.appendEvent('notification', message as JsonRecord);
     });
     this.manager.on('request', (message: AppServerMessage) => {
@@ -874,32 +900,7 @@ async function waitForPath(path: string, timeoutMs: number): Promise<boolean> {
   }
 }
 
-interface HostArgs {
-  resumeThreadId?: string;
-  model?: string;
-  effort?: string;
-  developerInstructionFiles: string[];
-  nativeEndpoint: boolean;
-}
-
-export function parseArgs(argv: string[]): HostArgs {
-  const parsed: HostArgs = {
-    developerInstructionFiles: [],
-    nativeEndpoint: false,
-  };
-  for (let index = 0; index < argv.length; index += 1) {
-    const arg = argv[index];
-    if (arg === '--native-endpoint') parsed.nativeEndpoint = true;
-    else if (arg === '--resume') parsed.resumeThreadId = argv[++index];
-    else if (arg === '--model') parsed.model = argv[++index];
-    else if (arg === '--developer-instructions-file') {
-      const file = argv[++index];
-      if (file) parsed.developerInstructionFiles.push(file);
-    }
-    else if (arg === '--effort') parsed.effort = argv[++index];
-  }
-  return parsed;
-}
+export { parseArgs } from './app-server-host-args.js';
 
 /** Default companion close for an app-server that died under a live pane (loaded lazily). */
 async function closeCompanionForOwner(ownerSession: string): Promise<void> {

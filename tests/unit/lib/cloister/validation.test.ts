@@ -6,8 +6,10 @@ import { tmpdir } from 'os';
 
 const admissionMocks = vi.hoisted(() => ({
   release: vi.fn(async () => undefined),
-  acquire: vi.fn(async () => ({
+  recordPeak: vi.fn(async (_bytes: number) => undefined),
+  acquire: vi.fn(async (_request: Record<string, unknown>, _deps?: { onWaiting?: (reason: unknown) => void }) => ({
     admittedAt: '2026-07-19T00:00:00.000Z',
+    recordPeak: admissionMocks.recordPeak,
     release: async () => admissionMocks.release(),
   })),
 }));
@@ -16,10 +18,23 @@ vi.mock('../../../../src/lib/cloister/quality-gate-admission.js', () => ({
   acquireQualityGateAdmission: admissionMocks.acquire,
 }));
 
+// PAN-5248: host gates sample their tree; a fixed 1 GiB peak keeps runs deterministic.
+vi.mock('../../../../src/lib/system-health/process-tree-rss.js', () => ({
+  startPeakRssSampler: vi.fn(() => ({ stop: async () => 1024 ** 3 })),
+}));
+
 vi.mock('../../../../src/lib/projects/launch-env.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/lib/projects/launch-env.js')>();
   return { ...actual, projectLaunchEnv: vi.fn(actual.projectLaunchEnv) };
 });
+
+// PAN-5809: container gates ask the readiness door; tests decide its answer.
+const readinessMocks = vi.hoisted(() => ({
+  ensure: vi.fn(async (_name: string, _workspacePath: string): Promise<{ ready: true } | { ready: false; reason: string }> => ({ ready: true })),
+}));
+vi.mock('../../../../src/lib/cloister/container-gate-readiness.js', () => ({
+  ensureGateContainerRunning: readinessMocks.ensure,
+}));
 
 import { autoRevertMerge, runQualityGates } from '../../../../src/lib/cloister/validation.js';
 import { projectLaunchEnv } from '../../../../src/lib/projects/launch-env.js';
@@ -100,6 +115,23 @@ echo "pass stderr diagnostic" >&2
     });
   });
 
+  describe('runQualityGates container gates (PAN-5809)', () => {
+    it('reports a workspace container that could not be started as infra-unavailable, with the reason', async () => {
+      const reason = 'workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom';
+      readinessMocks.ensure.mockResolvedValueOnce({ ready: false, reason });
+
+      const results = await runQualityGates({
+        'api-build': { command: './mvnw compile', container: true, container_name: '{{COMPOSE_PROJECT}}-api-1' },
+        later: { command: 'true' },
+      }, testDir, 'pre_push', { placeholders: { COMPOSE_PROJECT: 'myn-ws' } as never });
+
+      expect(readinessMocks.ensure).toHaveBeenCalledExactlyOnceWith('myn-ws-api-1', testDir);
+      expect(results).toEqual([expect.objectContaining({
+        name: 'api-build', passed: false, infraUnavailable: true, error: reason, output: reason,
+      })]);
+    });
+  });
+
   describe('runQualityGates shouldStop (PAN-4531)', () => {
     it('a run decided after the first gate never asks for CPU admission again', async () => {
       admissionMocks.acquire.mockClear();
@@ -145,6 +177,43 @@ echo "pass stderr diagnostic" >&2
 
       expect(results).toEqual([]);
       expect(admissionMocks.acquire).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('runQualityGates memory footprint (PAN-5248)', () => {
+    it('keys the footprint by the raw gate command and records the peak', async () => {
+      admissionMocks.acquire.mockClear();
+      admissionMocks.recordPeak.mockClear();
+      const [result] = await runQualityGates({
+        test: { command: 'true {{CHANGED_BASE}}' },
+      }, testDir, 'pre_push', { placeholders: { CHANGED_BASE: 'origin/main' } as never });
+
+      expect(result.passed).toBe(true);
+      const [request] = admissionMocks.acquire.mock.calls[0]!;
+      expect(request.footprintKey).toBe('gate:test:true {{CHANGED_BASE}}');
+      expect(request.fullReservation).toBeUndefined();
+      expect(admissionMocks.recordPeak).toHaveBeenCalledWith(1024 ** 3);
+    });
+
+    it('logs a memory wait reported by admission', async () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const onLog = vi.fn();
+      admissionMocks.acquire.mockImplementationOnce(async (_request, deps) => {
+        deps?.onWaiting?.({ kind: 'cpu', sample: {} });
+        deps?.onWaiting?.({
+          kind: 'memory', memAvailableBytes: 13 * 1024 ** 3, reservationsBytes: 0, footprintBytes: 2.5 * 1024 ** 3, softReserveBytes: 12 * 1024 ** 3,
+        });
+        return { admittedAt: '2026-07-19T00:00:00.000Z', recordPeak: admissionMocks.recordPeak, release: async () => admissionMocks.release() };
+      });
+      try {
+        await runQualityGates({ lint: { command: 'true' } }, testDir, 'pre_push', { onLog });
+        const lines = log.mock.calls.map(([line]) => String(line)).filter((line) => line.startsWith('[quality-gate] Waiting for memory:'));
+        expect(lines).toHaveLength(1);
+        expect(lines[0]).toContain('available 13.0 GiB, reserved 0.0 GiB, needs 2.5 GiB, soft reserve 12.0 GiB');
+        expect(onLog).toHaveBeenCalledWith('Waiting for memory before lint…');
+      } finally {
+        log.mockRestore();
+      }
     });
   });
 

@@ -3,15 +3,19 @@ import type {
   OrderBookItem,
   OrderBookLane,
   OrderBookSettings,
+  OrderBookStatus,
 } from '@overdeck/contracts';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
-import { backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId } from '../../../lib/orders/resolver.js';
+import { previewBrief } from '../../../lib/orders/brief.js';
+import { backfillUnknownOrderIssues, backlogCandidates, computeBookProgress, getBookAsync, listBooks, liveOrderIssueLookup, normalizeOrderIssueId } from '../../../lib/orders/resolver.js';
+import { deriveBookPhases, type OrderBookPhaseView } from '../../../lib/orders/phase.js';
 import type { OrderIssueLookup, OrderIssueState } from '../../../lib/orders/types.js';
 import { createOrderPrdLookup, hasOrderIssuePrd, validateBookForStart } from '../../../lib/orders/validate.js';
 import {
   addItems,
+  assertRestorable,
   createBook,
   moveItem,
   removeItem,
@@ -26,6 +30,7 @@ import { getProjectPanPaths } from '../../../lib/pan-dir/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
+import { flywheelHeadroomWarnings } from './flywheel.js';
 
 interface RouteResult {
   status: number;
@@ -34,6 +39,8 @@ interface RouteResult {
 
 interface StartOrderBookResult {
   runId: string;
+  /** PAN-5601: whether the book opened a new flywheel or went to the running one. */
+  delivered?: 'started' | 'running-conversation';
 }
 
 export interface OrdersRouteDeps {
@@ -43,6 +50,9 @@ export interface OrdersRouteDeps {
   now?: () => Date;
   actor?: () => string;
   startOrderBook?: (book: OrderBook) => Promise<StartOrderBookResult>;
+  backfillIssues?: (books: readonly OrderBook[]) => Promise<void>;
+  /** PAN-6057: near-limit lines for the providers the Flywheel routes to. */
+  headroomWarnings?: () => Promise<string[]>;
 }
 
 interface OrdersReadSnapshot {
@@ -224,16 +234,47 @@ function buildOrdersReadSnapshot(deps: OrdersRouteDeps, projectKey?: string): Or
   };
 }
 
-function enrichedBook(book: OrderBook, deps: OrdersRouteDeps, snapshot?: OrdersReadSnapshot, projectKey?: string) {
+/** Phase, queue position and finished for every book in the project, from the same rule dispatch uses. */
+function bookPhases(books: readonly OrderBook[], issueLookup?: OrderIssueLookup): Map<string, OrderBookPhaseView> {
+  return deriveBookPhases(books, (candidate) => computeBookProgress(candidate, issueLookup));
+}
+
+/**
+ * Ask the tracker for ready/running books' uncached issues before phases are derived (PAN-5599 D5),
+ * so a book whose issues closed outside the closed window still reads as finished. A test that
+ * injects `issueLookup` gets its own evidence and no live backfill.
+ */
+function backfillFor(deps: OrdersRouteDeps): (books: readonly OrderBook[]) => Promise<void> {
+  return deps.backfillIssues ?? (deps.issueLookup ? async () => {} : backfillUnknownOrderIssues);
+}
+
+/** Used only when the book is missing from the list it was derived from (a concurrent write raced the read). */
+function fallbackPhase(book: OrderBook): OrderBookPhaseView {
+  return {
+    phase: book.status === 'complete' ? 'archived' : book.status === 'draft' ? 'draft' : 'queued',
+    queuePosition: null,
+    finished: false,
+  };
+}
+
+function enrichedBook(
+  book: OrderBook,
+  deps: OrdersRouteDeps,
+  snapshot?: OrdersReadSnapshot,
+  projectKey?: string,
+  phases?: Map<string, OrderBookPhaseView>,
+) {
   const resolved = snapshot ?? resolveOrdersStateRoot(deps, projectKey);
   const stateRoot = resolved.stateRoot;
   const hasPrd = snapshot?.hasPrd ?? deps.hasPrd ?? ((issueId: string) => hasOrderIssuePrd(stateRoot, issueId));
   const issueLookup = snapshot?.issueLookup ?? deps.issueLookup;
   const prerequisiteIds = [...new Set(book.items.flatMap((item) => item.prereqs.map((prereq) => prereq.toUpperCase())))];
   const prerequisiteState = snapshot?.issueState ?? issueLookup?.(prerequisiteIds) ?? new Map();
+  const phaseMap = phases ?? bookPhases(snapshot?.books ?? listBooks(stateRoot), issueLookup);
   return {
     ...book,
     ...(resolved.project !== undefined ? { project: resolved.project } : {}),
+    ...(phaseMap.get(book.id) ?? fallbackPhase(book)),
     progress: computeBookProgress(book, issueLookup),
     validation: validateBookForStart(stateRoot, book, {
       issueLookup,
@@ -273,47 +314,20 @@ function parseItems(book: OrderBook, value: unknown): NewOrderBookItem[] {
   });
 }
 
-function previewBrief(book: OrderBook): string {
-  const lines = [
-    `# Special orders: ${book.name}`,
-    '',
-    `Order book: ${book.id}`,
-    `Posture: ${book.settings.posture.toUpperCase()}`,
-    '',
-    'This order book defines the operator-released scope. Standard flywheel doctrine and the standard brief remain in force.',
-  ];
-  for (const laneName of ['A', 'B'] as const) {
-    lines.push('', `## Lane ${laneName}`);
-    const items = book.items
-      .filter((item) => item.lane === laneName)
-      .sort((left, right) => left.order - right.order);
-    if (items.length === 0) {
-      lines.push('- Empty');
-      continue;
-    }
-    for (const item of items) {
-      const flags = [
-        item.prereqs.length > 0 ? `after ${item.prereqs.join(', ')}` : '',
-        item.reVerify ? 're-verify PRD' : '',
-        item.planAtPickup ? 'plan at pickup' : '',
-      ].filter(Boolean);
-      lines.push(`- ${laneName}${item.order} ${item.issue}${flags.length ? ` — ${flags.join('; ')}` : ''}`);
-    }
-  }
-  return `${lines.join('\n')}\n`;
-}
-
 async function defaultStartOrderBook(book: OrderBook, project: ProjectConfig): Promise<StartOrderBookResult> {
   const { startFlywheelRun } = await import('../../../cli/commands/flywheel.js');
-  return startFlywheelRun({ cwd: resolveProjectPath(project), orders: book.id });
+  return startFlywheelRun({ cwd: resolveProjectPath(project), orders: book.id, projectPath: project.path });
 }
 
 export async function getOrdersPayload(deps: OrdersRouteDeps = {}, projectKey?: string): Promise<RouteResult> {
   return routeResult(async () => {
+    const { stateRoot } = resolveOrdersStateRoot(deps, projectKey);
+    await backfillFor(deps)(listBooks(stateRoot));
     const snapshot = buildOrdersReadSnapshot(deps, projectKey);
+    const phases = bookPhases(snapshot.books, snapshot.issueLookup);
     return {
       ...(snapshot.project !== undefined ? { project: snapshot.project } : {}),
-      books: snapshot.books.map((book) => enrichedBook(book, deps, snapshot)),
+      books: snapshot.books.map((book) => enrichedBook(book, deps, snapshot, undefined, phases)),
     };
   });
 }
@@ -342,7 +356,10 @@ export async function getOrderPayload(
   return routeResult(async () => {
     const primary = resolveOrdersStateRoot(deps, projectKey);
     const book = await getBookAsync(primary.stateRoot, bookId);
-    if (book) return enrichedBook(book, deps, undefined, projectKey);
+    if (book) {
+      await backfillFor(deps)(listBooks(primary.stateRoot));
+      return enrichedBook(book, deps, undefined, projectKey);
+    }
     if (deps.stateRoot || projectKey !== undefined) {
       throw new Error(`Order book not found: ${bookId}`);
     }
@@ -359,6 +376,24 @@ export async function getOrderPayload(
   });
 }
 
+/**
+ * The status moves PATCH /api/orders/:id accepts: queue a draft, move a queued or archived book
+ * back to draft (unqueue / restore), and archive a draft or queued book. `running` and `drained`
+ * are never written through this route.
+ */
+type PatchableStatus = Extract<OrderBookStatus, 'ready' | 'draft' | 'complete'>;
+
+const STATUS_TRANSITIONS: Record<PatchableStatus, { from: readonly OrderBookStatus[]; refusal: string }> = {
+  ready: { from: ['draft'], refusal: 'must be draft before it can be queued' },
+  draft: { from: ['ready', 'complete'], refusal: 'must be queued or archived before it can be moved back to draft' },
+  complete: { from: ['draft', 'ready'], refusal: 'must be draft or queued before it can be archived' },
+};
+
+function statusTransition(value: unknown): PatchableStatus {
+  if (value === 'ready' || value === 'draft' || value === 'complete') return value;
+  throw new Error('status may only transition to ready, draft, or complete through this route');
+}
+
 export async function patchOrderPayload(
   bookId: string,
   body: Record<string, unknown>,
@@ -372,11 +407,13 @@ export async function patchOrderPayload(
       patch.postureSetAt = (deps.now ?? (() => new Date()))().toISOString();
       patch.postureSetBy = (deps.actor ?? (() => 'dashboard'))();
     }
-    if (body['status'] !== undefined) {
-      if (body['status'] !== 'ready') throw new Error('status may only transition to ready through this route');
+    const targetStatus = body['status'] === undefined ? undefined : statusTransition(body['status']);
+    if (targetStatus !== undefined) {
       if (body['runId'] !== undefined) throw new Error('runId is server-controlled');
       const book = await requireBook(stateRoot, bookId);
-      if (book.status !== 'draft') throw new Error(`Order book ${bookId} must be draft before it can be queued`);
+      const transition = STATUS_TRANSITIONS[targetStatus];
+      if (!transition.from.includes(book.status)) throw new Error(`Order book ${bookId} ${transition.refusal}`);
+      if (book.status === 'complete' && targetStatus === 'draft') assertRestorable(stateRoot, book);
     }
 
     let changed = false;
@@ -388,8 +425,8 @@ export async function patchOrderPayload(
       await setSettings(stateRoot, bookId, patch);
       changed = true;
     }
-    if (body['status'] !== undefined) {
-      await setStatus(stateRoot, bookId, 'ready');
+    if (targetStatus !== undefined) {
+      await setStatus(stateRoot, bookId, targetStatus);
       changed = true;
     }
     if (!changed) throw new Error('name, settings, or status is required');
@@ -503,7 +540,13 @@ export async function postOrderStartPayload(
       if (!resolved.projectConfig) throw new Error(`No configured project contains ${process.cwd()}`);
       result = await defaultStartOrderBook(book, resolved.projectConfig);
     }
-    return { ok: true, runId: result.runId, warnings: validation.warns };
+    const headroom = await (deps.headroomWarnings ?? (() => flywheelHeadroomWarnings()))().catch(() => []);
+    return {
+      ok: true,
+      runId: result.runId,
+      ...(result.delivered ? { delivered: result.delivered } : {}),
+      warnings: [...validation.warns, ...headroom.map((message) => ({ code: 'headroom' as const, issue: '', message }))],
+    };
   }).then((result) => {
     if (
       result.status === 200

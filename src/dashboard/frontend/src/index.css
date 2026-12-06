@@ -901,16 +901,28 @@
     margin: 0;
     padding: 0;
     min-height: 100vh;
+    min-height: var(--app-height, 100dvh);
   }
 
   #root {
     height: 100vh;
+    height: var(--app-height, 100dvh);
     /* 100%, not 100vw: on a phone 100vw can exceed the page width, so the
        browser zooms out and the /m shell pans (PAN-2355). */
     width: 100%;
     overflow-y: hidden;
     overflow-x: hidden;
     overscroll-behavior-y: none;
+  }
+
+  /* PAN-5585: a phone shell pinned to the visual viewport, so the iOS keyboard never pushes its header under the status bar. */
+  .app-viewport-shell {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--app-offset-top, 0px);
+    height: 100vh;
+    height: var(--app-height, 100dvh);
   }
 }
 
@@ -1230,6 +1242,15 @@ body::after {
     background-color: color-mix(in srgb, var(--muted) 30%, transparent);
   }
 
+  /* Go to file / quick-open match highlight: a legible tint instead of the
+     browser-default yellow <mark> with near-white text. */
+  .match-mark {
+    background-color: color-mix(in srgb, var(--state-needs-you) 30%, transparent);
+    color: inherit;
+    border-radius: 2px;
+    padding: 0 1px;
+  }
+
   /* Switch tracks for role="switch" buttons: on, and on-but-locked. */
   .switch-track-on {
     background-color: color-mix(in srgb, var(--foreground) 62%, transparent);
@@ -1410,3 +1431,10 @@ body::after {
 
 /* PAN-4642: highlights a pending citation's quoted text in its message row. */
 ::highlight(overdeck-citation) { background-color: color-mix(in srgb, var(--primary) 22%, transparent); }
+
+/* PAN-5290 FR-6: a 3 px bar left of each line the conversation beside the file changed. */
+.monaco-editor .code-changed-line { background: var(--primary); width: 3px !important; margin-left: 3px; }
+
+/* PAN-6058: the Usage popover (z-index 200) opens dialogs (reset credits, native swap) that are
+   portaled at the modal layer (100). While any modal is up, the popover drops under its scrim. */
+body:has([data-component="modal-scrim"]) #plan-usage-popover { z-index: 90; }

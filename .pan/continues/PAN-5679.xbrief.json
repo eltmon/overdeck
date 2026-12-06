@@ -1,0 +1,92 @@
+{
+  "version": "1",
+  "issueId": "PAN-5679",
+  "created": "2026-11-29T23:23:20.034Z",
+  "updated": "2026-11-30T02:01:37.264Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-sonnet-5",
+      "timestamp": "2026-11-30T00:34:14.649Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-11-30T01:39Z] verification-gate → FAILED — seq 1",
+      "timestamp": "2026-11-30T01:39:56.031Z"
+    }
+  ],
+  "items": {
+    "card-project-link": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-29T23:23:20.034Z",
+      "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "card-project-link.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "card-project-link.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "card-project-link.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "card-project-link.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-29T23:31:23.200Z"
+    },
+    "host-wiring": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-29T23:31:51.725Z",
+      "doneAt": "2026-11-30T00:51:30.699Z"
+    },
+    "host-wiring.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:51:30.699Z"
+    },
+    "host-wiring.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:51:30.699Z"
+    },
+    "host-wiring.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:51:30.699Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5679",
+      "claimedAt": "2026-11-30T00:51:42.525Z",
+      "doneAt": "2026-11-30T00:52:39.285Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:52:39.285Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T00:52:39.285Z"
+    },
+    "host-wiring.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T02:01:37.264Z"
+    }
+  },
+  "agentModel": "claude-sonnet-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-11-30T01:39:56Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-5679 (attempt 1/3):\n\nFailed check: vbrief-ac\n\nAcceptance criteria check FAILED — 1/10 AC incomplete:\n\n### Pass AppRoutes.onSelectProject to the Flywheel rail and Awaiting Merge merge-train hosts as onOpenProject (1/4 incomplete)\n  - [ ] Browser UAT in an isolated browser: on /flywheel and on /awaiting-merge, clicking a project name in a Merge train card changes the URL to /command-deck/<project name> and renders that project's Home pane\n\n## REQUIRED: Complete all acceptance criteria BEFORE resubmitting\n\n1. Review the incomplete AC above\n2. Implement the missing requirements and write tests\n3. Close every completed task with `pan task close` — the canonical writer publishes the close and AC statuses sync automatically; never hand-edit spec files\n4. Commit and push ALL changes\n5. ONLY THEN resubmit: pan review request PAN-5679 -m \"Completed acceptance criteria\"\n\nDo NOT resubmit until all AC are completed."
+    }
+  ]
+}

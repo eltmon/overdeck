@@ -1,11 +1,10 @@
 ---
-title: Core Concepts
-description: Understanding the key concepts behind Overdeck's architecture
+title: "Overdeck concepts: Command Deck, agents, workspaces and the pipeline"
+sidebarTitle: "Concepts"
+description: "The core ideas behind Overdeck: Command Deck, agents, workspaces, the issue pipeline, model routing, skills and issue trackers."
 ---
 
 import { ThemedImage } from "/snippets/themed-image.mdx";
-
-# Core Concepts
 
 Learn the fundamental concepts that power Overdeck.
 
@@ -13,70 +12,80 @@ Learn the fundamental concepts that power Overdeck.
 
 The live development surface where you and your agents work together. A full-height **project sidebar** on the left owns project selection; everything to its right is scoped to the project you pick and updates in real time:
 
-- **App bar** — the project crumb, a project-scoped search, and status pills at a glance (Deacon health, running-agent count, stopped agents). No more persistent banners — attention items surface as compact pills.
-- **Tab strip** — every issue, agent, and conversation you open becomes a tab. Scroll on overflow, middle-click to close, right-click to pop out to a window or close others, and **split the view** (drag a tab to a pane's edge) to watch two panes side by side.
-- **Pane body** — the working area. A project's **Home cockpit** (issue swimlanes, recent spend, a stuck count), an **issue cockpit** (blocker spotlight → phase timeline → single-source metric strip → scan cards → dig tabs), or an agent's live conversation and terminal.
-- **Awareness rail** — one right-hand rail with **Needs-you / Project / Global** scopes, so anything waiting on your input is always a glance away. Inside Project and Global, the **All / Chats / Activity** tabs: All lists what changed (created, ended, reported, merged) rather than every busy conversation, Chats lists the conversations active in the last day, and a gauntlet run appears as one card. Collapse the rail when you want the extra width.
+- **App bar**: the project crumb, a search box that opens the command palette (Ctrl+K, or ⌘K on a Mac), an **N agents working** menu, **Needs you**, chips that appear only when something is wrong (Deacon frozen, stopped agents, low-cost mode, a stale build), and a system health menu.
+- **Tab strip**: every issue, agent, and conversation you open becomes a tab. Scroll on overflow, middle-click to close, right-click a tab to split it right or down, close it, or close all tabs; drag a conversation's tab off the bar, or use **Pop out to window** in its ⋮ menu, to open it in its own window, and **split the view** (drag a tab to a pane's edge) to watch two panes side by side.
+- **Pane body**: the working area. A project's **Home** (facts for agents working, needs you, in review, landed this week and spend this week, then the pipeline lanes, the merge train and recent changes), an **issue view** (a title row with the issue's state, cost and next actions; a pipeline strip; a needs-you banner when you must act; and tabs led by the agent's conversation (Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft projects only), Discussion, Skills, Details). It is the same view the issue drawer shows), or an agent's live conversation and terminal.
+- **Activity feed**: the **Feed** tab on `/activity`, with **Needs you / Project / Global** scopes (Project appears when a project is selected), so anything waiting on your input is one page away; the top bar's **Needs you** menu lists the same items. Inside Project and Global, the **All / Chats / Activity** tabs: All lists activity events and the conversations that started or ended in the last day, Chats lists the conversations active in the last day, and a gauntlet run appears as one card.
 
 <ThemedImage
   light="/images/dashboard/command-deck-hero-light.png"
   dark="/images/dashboard/command-deck-hero-dark.png"
-  alt="Command Deck — project and conversation sidebar, issue tree, an agent's turn-by-turn tool calls and reasoning, and the Needs-you / Project / Global awareness rail"
+  alt="Command Deck: the left column with the project's conversations and issues, and the project's Home with agents working and needs-you items"
 />
 
-Command Deck is where you *manage the conversation*, not just watch a workflow run. The center pane streams the agent's turn-by-turn reasoning and tool calls as they happen, the sidebar keeps every project, issue, and conversation one click away, and the awareness rail on the right collects anything that needs your attention.
+Command Deck is where you *manage the conversation*, not just watch a workflow run. The center pane streams the agent's turn-by-turn reasoning and tool calls as they happen, the left column keeps the project's conversations, issues and workspaces one click away on every page, and the top bar's Needs you menu and the Activity feed on `/activity` collect anything that needs your attention.
 
-Everything is alive — no refresh buttons. Domain events trigger small, informative UI motion: cost increments animate, tool names fade in and out, status dots pulse.
+Views update live from domain events, so you rarely need to refresh. Domain events trigger small, informative UI motion: cost increments animate, tool names fade in and out, status dots pulse.
 
 <ThemedImage
   light="/images/command-deck/issue-cockpit-light.png"
   dark="/images/command-deck/issue-cockpit-dark.png"
-  alt="The issue cockpit — blocker spotlight, phase timeline, and single-source metric strip"
+  alt="The issue view in a Command Deck tab: title row with state, cost and actions, the pipeline strip, the tab strip led by Conversation, and the work agent's conversation"
 />
 
-The **issue cockpit** above leads with a *blocker spotlight* (why the issue is stuck and the actions to unblock it, or "ready to merge"), then a phase timeline and a single-source metric strip (cost · diff · PR · sessions · last activity), with scan cards and dig tabs below.
+The **issue view** above is the same view the issue drawer shows. It has a title row with the issue's state, cost and next actions; a pipeline strip with the checks and pickup controls; a needs-you banner when you must act; and tabs led by the agent's conversation: Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft projects only), Discussion, Skills and Details. Details holds the status, the pipeline with per-agent cost, the ship progress, the workspace, and (in the Command Deck tab) the launcher and agent dock.
 
 ### What You Can Do From Command Deck
 
-- **Review diffs as they land** — every file change appears inline as the agent works. Open the diff panel for a turn-by-turn view, or hit "vs main" to see the full picture.
-- **Talk to agents** — type in the composer to steer an agent mid-task. Point it at the right file, correct its approach, or tell it to rethink.
-- **Hot-swap models** — open the model picker and switch from Sonnet to Opus (or Kimi, GPT, Gemini) without losing the conversation.
-- **Branch to explore** — fork any conversation to try a different approach. Keep the original intact, compare both.
-- **Roll back with checkpoints** — Command Deck snapshots agent state as work progresses. Go sideways? Roll back instead of starting over.
-- **See the plan** — xBRIEF work plans render as interactive DAGs with dependencies, acceptance criteria, and live status tracking.
+- **Review diffs as they land**: every file change appears inline as the agent works. Open the diff panel for a turn-by-turn view, or hit "vs main" to see the full picture.
+- **Talk to agents**: type in the composer to steer an agent mid-task. Point it at the right file, correct its approach, or tell it to rethink.
+- **Fork or hand off**: fork a conversation into a new one that starts from a summary of the work, or hand off to a new conversation on a different model. On most harnesses a conversation's model is fixed once it starts; Pi conversations can switch model in place.
+- **See the plan**: xBRIEF work plans render as interactive DAGs with dependencies, acceptance criteria, and live status tracking.
 
 ## Agents
 
-Agents are AI coding assistants that work on the tasks you assign. You direct them from Command Deck — watch them code in real time, send messages to steer their approach, swap their model when the task shifts, fork the conversation to try something different, and review their diffs inline as they go.
+Agents are AI coding assistants that work on the tasks you assign. You direct them from Command Deck: watch them code in real time, send messages to steer their approach, fork or hand off the conversation, and review their diffs inline as they go.
 
 Agent types:
-- **Implementation agents** — Work on features, bugs, refactoring in isolated worktrees
-- **Planning agents** — Explore codebases and create PRDs with Opus
-- **Specialist agents** — Dedicated review, test, inspect, UAT, and merge agents triggered by Cloister
+- **Implementation (work) agents**: work on features, bugs, and refactoring in isolated worktrees
+- **Planning agents**: write a PRD and an xBRIEF plan before work starts
+- **Review agents**: review the pull request. The project's tests run as a check on the PR, on CI for most projects.
 
 You can manage agents via Command Deck, the CLI, or the REST API.
 
 ## Cloister
 
-The lifecycle manager. Cloister routes tasks to models based on capabilities, detects stuck agents, triggers specialist handoffs, and tracks costs. It runs a patrol loop that checks agent health and manages the specialist queue. Supports multi-provider routing across Anthropic, OpenAI, Google, Kimi, MiniMax, and OpenRouter.
+Cloister is the agent watchdog. It checks each running agent's health, pokes or nudges stuck agents, restarts crashed ones, and recovers stalled reviews. See [Cloister](/features/cloister).
 
-## PRD-Driven Workflow
+## Planning
 
-Opus writes a PRD before implementation starts. Agents are blocked from starting without a PRD — this ensures strategic decisions are made by the strongest model, not cheaper ones. PRDs are auto-committed to the workspace after planning.
+`pan start <issue>` plans the issue before work starts: a planning agent writes a PRD and an xBRIEF plan, and they are committed under `.pan/` in your repo. `pan start <issue> --plan skip` skips the planning agent and builds a minimal xBRIEF from the issue body. See [Planning](/features/planning).
 
 ## Workspaces
 
-**Workspaces are git worktrees** — isolated working directories for each issue. Each workspace:
+**Workspaces are git worktrees**: isolated working directories for each issue. Each workspace:
 
 - Has its own feature branch (e.g., `feature/pan-123`)
 - Shares git history with the main repo (no separate clone)
 - Can include Docker containers for full development environments
 - Is located at `{project}/workspaces/feature-{issue-id}/`
-- Contains a `.planning/` directory with PRD, STATE.md, beads, and feedback
+- Keeps runtime files in `.overdeck/`; planning files live in `.pan/` (see [State model](/reference/state-model))
 
 This allows multiple agents to work on different features simultaneously without conflicts.
 
-Workspaces support both local execution and remote execution via Fly.io for cloud-hosted agent environments.
+### Remote workspaces (Fly.io)
+
+`pan start <id> --remote` (or `--machine fly`) runs the issue's work agent on a new Fly Machine instead of this machine. To turn it on:
+
+- Add `enabled = true` under `[remote]` in `~/.overdeck/config.toml`. Only that file holds the setting, so `pan admin config set remote.enabled` refuses. Settings → Anywhere → Machines → **Add a Fly machine** has a **Turn on remote** button that writes the line for you.
+- Sign in to Fly with `fly auth login`, or export `FLY_API_TOKEN`.
+
+Only the work agent runs on Fly. Planning, review, test and merge stay on this machine, and the work agent is Claude Code with an Anthropic model. Two settings in `~/.overdeck/config.yaml` (Settings → **Remote**) apply:
+
+- `remote.resiliency_tier`: `ephemeral` (the default) machines stop themselves about 5 minutes after this machine stops sending its heartbeat; `durable` machines keep a Fly volume at `/workspace`. `pan start --remote` refuses `durable`.
+- `remote.max_concurrent_agents`: the most remote work agents, Fly machines and Sprites that may run at once; `0` means no cap.
+
+While the agent runs, its machine and price appear under **What you're paying for** on the [Resources](/features/dashboard-views#resources) page. For the full setup, including the one-time public IPs per Fly app, see [Work agents on Fly](/configuration/linked-machines#work-agents-on-fly).
 
 ### Main Project Branch Convention
 
@@ -84,42 +93,28 @@ The main project directory should **always** stay on the `main` branch. All feat
 
 ### Docker Integration
 
-Workspaces can include Docker containers for full development environments. Supports both local execution and remote execution via Fly.io.
+Workspaces can include Docker containers for full development environments.
 
 ## Specialists
 
-When you want to go hands-off, the specialist pipeline takes over. Five dedicated agents handle the quality lifecycle automatically:
-
-1. **Review Agent** — Comprehensive code review (correctness, security, performance)
-2. **Test Agent** — Runs tests and validates functionality
-3. **Inspect Agent** — Per-step verification after each bead, ensuring implementation matches the spec
-4. **UAT Agent** — Browser-based requirement verification using Playwright after tests pass
-5. **Merge Agent** — Handles PR/MR creation and merging
-
-The only manual step is clicking **MERGE** when you're satisfied with the results.
+When a work agent finishes, the verification gate runs the project's checks on its pull request and a review agent reviews it. When the PR is approved and its checks are green, you click **Merge**, or let [auto-merge](/configuration/auto-merge) ship it. See [Specialists](/features/specialists).
+See [Issue pipeline](/features/issue-pipeline) for every stage from start to close-out.
 
 <ThemedImage
   light="/images/dashboard/pipeline-light.png"
   dark="/images/dashboard/pipeline-dark.png"
-  alt="Pipeline page — a metric strip (Active issues, Work running, Review queue, Ship, Spend) above phase-grouped issue rows for Ship, Review, and Verifying, with an activity feed on the right"
+  alt="Pipeline page: a metric strip (Active issues, Work running, Review running, Ship, Spend) above issue rows grouped by phase: Ship, Review, Work, Plan and Ready"
 />
 
-The **Pipeline** page is the at-a-glance view of this lifecycle: a metric strip across the top (Active issues, Work running, Review queue, Ship, Spend) sits over issue rows grouped by phase — Ship, Review, Verifying — with a live activity feed alongside. It shows where every issue sits as specialists hand it forward.
+The **Pipeline** page is the at-a-glance view of this lifecycle: a metric strip across the top (Active issues, Work running, Review running, Ship, Spend) sits over issue rows grouped by phase: Ship, Review, Work, Plan and Ready. It shows where every issue sits as specialists hand it forward. Review running counts issues with a running reviewer; a Review-lane row with no running reviewer says what it is waiting on (for example AWAITING REVIEW or DRAFT PR). A Work-lane row reads WORK RUNNING only while a work agent's pane is working; otherwise it reads PLANNING (a planner is working), AGENT IDLE (an agent is alive at its prompt), WORK STARTING, WORK STOPPED, PLAN READY or NO AGENT. A Plan-lane row reads PLAN READY when planning has finished, or PLAN RELEASED once the issue carries the `released` label for the Flywheel. Work running counts issues with a working work agent.
 
-## Multi-Model Routing
+## Model routing
 
-Overdeck routes tasks to the right model automatically based on task type, capability, and budget:
-
-- **Planning** — Opus-class models for strategic decisions
-- **Implementation** — Cost-effective models (Kimi, Sonnet, GPT) for writing code
-- **Review** — Strong models for code review judgment
-- **Helpers** — Fast models (Haiku) for quick commands
-
-Override any routing decision from Command Deck's model picker or the Settings page.
+Each role runs on a model you choose, usually through one of three workhorse slots. Planned work can also be staffed by difficulty with tiered execution. See [Model routing](/configuration/model-routing) for how roles, workhorse slots, harnesses and tiered execution fit together.
 
 ## Skills
 
-Universal SKILL.md format works across Claude Code, Codex, Cursor, Gemini CLI, and Google Antigravity. 70+ skills ship out of the box covering:
+Overdeck ships more than 120 skills in the SKILL.md format. `pan sync` installs them for Claude Code and for the harnesses that read `~/.agents/skills`, such as Codex and Pi.
 
 - Development workflows (feature work, bug fixing, refactoring)
 - Code review (correctness, security, performance)
@@ -127,27 +122,24 @@ Universal SKILL.md format works across Claude Code, Codex, Cursor, Gemini CLI, a
 - Codebase onboarding
 - Project-specific knowledge capture
 
-Sync skills to all your AI tools with `pan sync`.
-
-## Beads
-
-Git-backed task tracking that survives context compaction and works offline. Beads give agents persistent memory across sessions — when a conversation gets compressed, the agent can recover its task state from beads.
+See [Skills](/features/skills).
 
 ## Convoys
 
-Run parallel agents on related issues. Useful for security audits, performance reviews, or breaking an epic into concurrent work streams. Results are auto-synthesized by a dedicated synthesis agent.
+A convoy is the full review mode: four reviewers (security, correctness, performance and requirements) check one pull request in parallel, and a review parent writes the verdict. Turn it on with `roles.review.mode: full`; the default, `quick`, runs one review agent. See [Convoys](/features/convoys).
 
 ## Issue Tracker Integration
 
-Overdeck integrates with 5 issue trackers:
+Overdeck integrates with 4 issue trackers:
 
-- **GitHub Issues** — Full integration with PRs and status updates
-- **Linear** — Full integration with cycles, labels, and status updates
-- **GitLab Issues** — Issue tracking and MR management
-- **Rally (CA Agile Central)** — Enterprise issue tracking
-- **Jira (Cloud and Data Center)** — Atlassian issue tracking
+- **GitHub Issues**: Full integration with PRs and status updates
+- **Linear**: Full integration with cycles, labels, and status updates
+- **Rally (CA Agile Central)**: Enterprise issue tracking
+- **Jira (Cloud and Data Center)**: Atlassian issue tracking
 
-The dashboard displays issues from all configured trackers in a unified kanban board with cost badges, agent status indicators, and workspace controls.
+GitLab issue tracking is not supported yet; GitLab works as a code host, and Overdeck opens and merges its merge requests. See [Issue trackers](/configuration/issue-trackers).
+
+The dashboard displays issues from all configured trackers in one kanban board, the **Board**, with cost badges, agent status indicators, and workspace controls.
 
 ## Cost Tracking
 
@@ -155,16 +147,13 @@ Per-issue, per-stage token costs with dashboard analytics. Every agent session i
 
 - Model and provider attribution
 - Token counts (input/output)
-- Dollar costs per stage (planning, work, review, test, merge)
-- Daily cost summaries on the Board view
-
-## Shadow Engineering
-
-Monitor existing workflows before transitioning to AI-driven development. Upload transcripts, sync discussions, and generate inference documents to build institutional knowledge before handing off to agents.
+- Dollar costs per stage (planning, implementation, review, testing, merge, and interactive conversations)
+- Daily cost and token trends on the [Usage page](/features/usage#the-usage-page)
 
 ## Next Steps
 
-- [CLI Commands](/cli/overview) - Learn about available commands
-- [Mission Control](/features/mission-control) - Deep dive into the dashboard
-- [Cloister](/features/cloister) - Understand the AI lifecycle manager
-- [Specialists](/features/specialists) - Learn about the automated quality pipeline
+- [Issue pipeline](/features/issue-pipeline): Follow an issue from start to merge
+- [CLI Commands](/cli/overview): Learn about available commands
+- [Command Deck](/features/mission-control): Deep dive into the dashboard
+- [Cloister](/features/cloister): How the agent watchdog keeps agents moving
+- [Specialists](/features/specialists): Learn about the automated quality pipeline

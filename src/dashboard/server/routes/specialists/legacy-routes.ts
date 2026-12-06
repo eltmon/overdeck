@@ -14,6 +14,7 @@ import { jsonResponse } from '../../http-helpers.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { validateAgentRuntimeEventAuth } from '../agents.js';
+import { refuseAgentAutoComplete } from '../self-or-internal.js';
 import { httpHandler } from '../http-handler.js';
 import { killSession } from '../../../../lib/tmux.js';
 import {
@@ -26,6 +27,7 @@ import {
   type SpecialistAgentName,
   type SpecialistAutoCompleteBody,
 } from './shared.js';
+import { parseIssueId } from '../../../../lib/issue-id.js';
 
 /**
  * Append a specialist verdict to the issue's pipeline journal, where the
@@ -370,10 +372,13 @@ const postSpecialistsDoneRoute = HttpRouter.add(
         yield* Effect.promise(async () => {
           try {
             const workAgentId = `agent-${normalizedIssueId.toLowerCase()}`;
-            const { sessionExists } = await import('../../../../lib/tmux.js');
+            const { isAlive, isConfirmedDead } = await import('../../../../lib/agents/liveness.js');
             const { messageAgent, spawnAgent, getAgentState } = await import('../../../../lib/agents.js');
 
-            if (await Effect.runPromise(sessionExists(workAgentId))) {
+            // PAN-5652: the liveness oracle; tmux has-session misses every Herdr agent.
+            // An unanswered probe still gets the feedback; a stopped agent does not,
+            // because messageAgent would resume it.
+            if (!isConfirmedDead(await isAlive(workAgentId)) && getAgentState(workAgentId)?.status !== 'stopped') {
               // Agent is running — send rebase instructions directly
               const rebaseMsg = `MERGE CONFLICT: The merge-agent could not rebase your branch onto main due to conflicts. Please fix this now:\n\n1. git fetch origin main\n2. git rebase origin/main\n3. Resolve any conflicts (git add <file> && git rebase --continue)\n4. git push --force-with-lease\n5. Resubmit: curl -s -X POST http://localhost:3011/api/review/${normalizedIssueId}/request -H "Content-Type: application/json" -d "{}"\n\nConflict details: ${notes}`;
               await messageAgent(workAgentId, rebaseMsg);
@@ -531,6 +536,10 @@ const postSpecialistReportStatusRoute = HttpRouter.add(
         { status: 400 },
       );
     }
+    // PAN-5687: both name a path under ~/.overdeck/specialists; refuse anything else.
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(name) || !parseIssueId(issueId)) {
+      return jsonResponse({ error: 'invalid specialist name or issue id' }, { status: 400 });
+    }
 
     if (!['passed', 'blocked', 'failed', 'in-progress'].includes(status)) {
       return jsonResponse(
@@ -593,12 +602,17 @@ const postSpecialistAutoCompleteRoute = HttpRouter.add(
   '/api/specialists/:name/auto-complete',
   httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
-    if (!auth.ok) return auth.response;
-
     const params = yield* HttpRouter.params;
     const name = params['name'] as string;
     const body = (yield* readJsonBody) as SpecialistAutoCompleteBody;
+    // PAN-5754 WI-27: a review/test agent's own token for its own issue, else the internal token.
+    const agentRefusal = refuseAgentAutoComplete(request, body.issueId);
+    if (agentRefusal === 'not-an-agent-token') {
+      const auth = yield* Effect.promise(() => validateAgentRuntimeEventAuth(request));
+      if (!auth.ok) return auth.response;
+    } else if (agentRefusal !== null) {
+      return agentRefusal;
+    }
     const eventStore = yield* EventStoreService;
     const { issueId: requestIssueId, status: requestStatus, agentId } = body;
 

@@ -1,0 +1,353 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { DiskMeasurer, DockerRead, WorktreeRecord } from '../../../../src/lib/disk-breakdown/measure.js';
+import type { MeasuredSource } from '../../../../src/lib/disk-breakdown/build.js';
+import {
+  getLatestDiskBreakdown,
+  nextWorktreeSlot,
+  requestDiskBreakdownResample,
+  resetDiskBreakdownForTests,
+  settleDiskBreakdownForTests,
+  startDiskBreakdownCollector,
+  type DiskBreakdownCollectorDeps,
+} from '../../../../src/dashboard/server/routes/resources/disk-breakdown-service.js';
+
+/**
+ * PAN-5846 WI-5: the disk breakdown collector — per-source cadences (D5),
+ * the 2-wide du limit (NFR-2), stale-on-failure (D6) and resample (D15).
+ * Fake timers and a fake measurer: no command runs, no real path is read.
+ */
+
+const MINUTE = 60_000;
+const OVERDECK_HOME = '/home/u/.overdeck';
+
+function dockerSource(id: string, bytes: number, candidateAction: MeasuredSource['candidateAction'] = null): MeasuredSource {
+  return { id, kind: 'docker', label: id, path: null, bytes, newestChange: null, measuredAt: new Date().toISOString(), stale: false, count: 1, candidateAction };
+}
+
+interface Harness {
+  deps: DiskBreakdownCollectorDeps;
+  calls: { docker: number; worktree: string[]; dir: string[] };
+  dockerFails: { value: boolean };
+  du: { inFlight: number; max: number; delayMs: number };
+}
+
+function harness(worktrees: WorktreeRecord[]): Harness {
+  const calls = { docker: 0, worktree: [] as string[], dir: [] as string[] };
+  const dockerFails = { value: false };
+  const du = { inFlight: 0, max: 0, delayMs: 0 };
+
+  async function duWork<T>(result: T): Promise<T> {
+    du.inFlight += 1;
+    du.max = Math.max(du.max, du.inFlight);
+    if (du.delayMs > 0) await new Promise((resolve) => setTimeout(resolve, du.delayMs));
+    du.inFlight -= 1;
+    return result;
+  }
+
+  const measurer: DiskMeasurer = {
+    readFilesystem: async (path) => ({
+      path, mount: '/', totalBytes: 1000e9, usedBytes: 900e9, freeBytes: 100e9, usedPercent: 90, measuredAt: new Date().toISOString(),
+    }),
+    measureDir: async (path) => {
+      calls.dir.push(path);
+      return duWork({ bytes: 1e9, newestChange: null });
+    },
+    measureWorktree: async (path) => {
+      calls.worktree.push(path);
+      return duWork({ bytes: 2e9, newestChange: null, nodeModulesBytes: 1e9, venvBytes: null, venvNewestChange: null });
+    },
+    listWorktrees: async () => worktrees,
+    readDocker: async (): Promise<DockerRead> => {
+      calls.docker += 1;
+      if (dockerFails.value) throw new Error('Cannot connect to the Docker daemon');
+      return {
+        serverMajor: 29,
+        rootDir: '/var/lib/docker',
+        sources: [dockerSource('docker:volumes-anonymous', 43e9, 'reclaim-docker-volumes'), dockerSource('docker:images-in-use', 5e9)],
+      };
+    },
+    measureUnshared: async () => 0.4e9,
+    probeTool: async () => true,
+    sameDevice: async () => true,
+    realPath: async (path) => path,
+    duSupportsTime: () => true,
+  };
+
+  return {
+    calls,
+    dockerFails,
+    du,
+    deps: {
+      measurer,
+      home: () => '/home/u',
+      env: () => ({}),
+      overdeckHome: () => OVERDECK_HOME,
+      listProjects: async () => [{ key: 'overdeck', path: '/home/u/Projects/overdeck' }],
+      loadClosedIssueIds: async () => new Set(['PAN-1']),
+      now: () => new Date(),
+      warn: () => undefined,
+    },
+  };
+}
+
+const WORKTREES: WorktreeRecord[] = [
+  { path: '/home/u/Projects/overdeck/workspaces/feature-pan-1', branch: null, issueId: 'PAN-1' },
+  { path: '/home/u/Projects/overdeck/workspaces/feature-pan-2', branch: null, issueId: 'PAN-2' },
+];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-12-03T12:00:00.000Z'));
+});
+
+afterEach(() => {
+  resetDiskBreakdownForTests();
+  vi.useRealTimers();
+});
+
+describe('nextWorktreeSlot (PAN-6174)', () => {
+  const CYCLE = 15 * MINUTE;
+
+  it('returns a time after tickStart, at most one cycle later, and aligned to the slot', () => {
+    for (const t of [0, 1_234_567, 900_000]) {
+      for (const s of [0, 1, 14]) {
+        const due = nextWorktreeSlot(t, s);
+        expect(due).toBeGreaterThan(t);
+        expect(due).toBeLessThanOrEqual(t + CYCLE);
+        expect(((due - s * MINUTE) % CYCLE + CYCLE) % CYCLE).toBe(0);
+      }
+    }
+  });
+});
+
+describe('disk breakdown collector', () => {
+  it('publishes the filesystem and one entry per measured source after the first tick', async () => {
+    const h = harness(WORKTREES);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    const snapshot = getLatestDiskBreakdown();
+    expect(snapshot?.filesystem).toMatchObject({ mount: '/', usedBytes: 900e9 });
+    const ids = snapshot?.entries.map((entry) => entry.id) ?? [];
+    expect(ids).toEqual(expect.arrayContaining([
+      'workspace:/home/u/Projects/overdeck/workspaces/feature-pan-1',
+      'workspace:/home/u/Projects/overdeck/workspaces/feature-pan-2',
+      'docker:volumes-anonymous',
+      'docker:images-in-use',
+      'cache:bun',
+      'overdeck:logs',
+      'protected:claude-projects',
+      'protected:pan:overdeck',
+    ]));
+    expect(new Set(ids).size).toBe(ids.length);
+    // One worktree, one Docker read, one du per defined source.
+    expect(h.calls.worktree).toHaveLength(2);
+    expect(h.calls.docker).toBe(1);
+    expect(snapshot?.entries.find((entry) => entry.id === 'protected:claude-projects')).toMatchObject({ protected: true, actionId: null });
+    expect(snapshot?.entries.find((entry) => entry.id === 'cache:bun')).toMatchObject({ actionId: 'reclaim-cache-bun', reclaimBytes: 0.4e9 });
+    expect(snapshot?.entries.find((entry) => entry.id === 'workspace:/home/u/Projects/overdeck/workspaces/feature-pan-1'))
+      .toMatchObject({ label: 'PAN-1 workspace', closedIssue: true, nodeModulesBytes: 1e9 });
+  });
+
+  it('re-reads Docker at 5 minutes, and re-measures each worktree exactly once within 15 minutes, no longer together (PAN-6174)', async () => {
+    const h = harness(WORKTREES);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    const dirCallsAfterFirst = h.calls.dir.length;
+    expect(h.calls.worktree).toHaveLength(2);
+
+    // With the test's fixed system time, the second worktree's slot comes due
+    // at minute 1 and the first worktree's at minute 15 — the two no longer
+    // land on the same tick.
+    await vi.advanceTimersByTimeAsync(1 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-2'))).toHaveLength(2);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(3 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(1);
+
+    await vi.advanceTimersByTimeAsync(1 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(2);
+
+    await vi.advanceTimersByTimeAsync(10 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(4);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(2);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-2'))).toHaveLength(2);
+    // Caches, Overdeck data and protected roots wait for their 30/60-minute cadence.
+    expect(h.calls.dir).toHaveLength(dirCallsAfterFirst);
+  });
+
+  it('spreads 30 worktrees over the 15-minute cycle: one-fifteenth per minute, each measured exactly once, Docker still at minute 5', async () => {
+    const thirty = Array.from({ length: 30 }, (_, index): WorktreeRecord => ({
+      path: `/w/feature-w${index}`, branch: null, issueId: `W-${index}`,
+    }));
+    const h = harness(thirty);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree).toHaveLength(30);
+
+    const seenThisCycle = new Map<string, number>();
+    for (let tick = 0; tick < 15; tick += 1) {
+      const before = h.calls.worktree.length;
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await settleDiskBreakdownForTests();
+      const thisTick = h.calls.worktree.slice(before);
+      expect(thisTick).toHaveLength(2);
+      for (const path of thisTick) seenThisCycle.set(path, (seenThisCycle.get(path) ?? 0) + 1);
+      if (tick === 4) expect(h.calls.docker).toBe(2); // minute 5 (first tick + this one, 0-indexed)
+    }
+    expect(seenThisCycle.size).toBe(30);
+    expect([...seenThisCycle.values()].every((count) => count === 1)).toBe(true);
+  });
+
+  it('a worktree keeps its slot across a listing refresh; an inserted path takes the freed slot and a removed one is never measured again', async () => {
+    const paths = Array.from({ length: 30 }, (_, index) => `/w/feature-w1${index}`);
+    const worktrees = paths.map((path, index): WorktreeRecord => ({ path, branch: null, issueId: `W1${index}` }));
+    const h = harness(worktrees);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree).toHaveLength(30);
+
+    // First full cycle: everyone measures exactly once more.
+    for (let tick = 0; tick < 15; tick += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await settleDiskBreakdownForTests();
+    }
+    expect(h.calls.worktree).toHaveLength(60);
+
+    // Mutate the listing in place: the next refreshListing() (due at minute 15
+    // from when it last ran, i.e. minute 30 overall) reads this same array.
+    const w20Path = '/w/feature-w120';
+    const w20Index = worktrees.findIndex((w) => w.path === w20Path);
+    worktrees.splice(w20Index, 1);
+    const w00: WorktreeRecord = { path: '/w/feature-w100-new', branch: null, issueId: 'W1-NEW' };
+    worktrees.unshift(w00);
+
+    const countsBeforeRefresh = new Map(paths.map((path) => [path, h.calls.worktree.filter((p) => p === path).length]));
+    const w20CountBeforeRemoval = countsBeforeRefresh.get(w20Path) ?? 0;
+    for (let tick = 0; tick < 15; tick += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await settleDiskBreakdownForTests();
+    }
+
+    // Every still-listed original path (all but w20) measured exactly once more.
+    for (const path of paths) {
+      if (path === w20Path) continue;
+      const before = countsBeforeRefresh.get(path) ?? 0;
+      const after = h.calls.worktree.filter((p) => p === path).length;
+      expect(after - before).toBe(1);
+    }
+    // w20's own slot comes due once more before the listing refresh (at the
+    // last of these 15 ticks) actually drops it from current.worktrees; from
+    // that refresh on, it is gone and never measured again.
+    const w20CountAfterRefresh = h.calls.worktree.filter((p) => p === w20Path).length;
+    expect(w20CountAfterRefresh).toBe(w20CountBeforeRemoval + 1);
+    // The new path appeared once, right when the listing refresh picked it up.
+    const w00CountAfterFirstRefresh = h.calls.worktree.filter((p) => p === w00.path).length;
+    expect(w00CountAfterFirstRefresh).toBe(1);
+
+    // Over the next 15 ticks, w00's reused slot comes due again exactly once
+    // (possibly sooner than 15 minutes after it first appeared, since it
+    // inherited a slot already partway through its cycle); w20 stays gone.
+    for (let tick = 0; tick < 15; tick += 1) {
+      await vi.advanceTimersByTimeAsync(MINUTE);
+      await settleDiskBreakdownForTests();
+    }
+    expect(h.calls.worktree.filter((p) => p === w00.path)).toHaveLength(w00CountAfterFirstRefresh + 1);
+    expect(h.calls.worktree.filter((p) => p === w20Path)).toHaveLength(w20CountAfterRefresh);
+  });
+
+  it('runs at most 2 du calls at once when 6 worktrees are due', async () => {
+    const six = Array.from({ length: 6 }, (_, index): WorktreeRecord => ({ path: `/w/feature-pan-${index + 1}`, branch: null, issueId: `PAN-${index + 1}` }));
+    const h = harness(six);
+    h.du.delayMs = 1000;
+    startDiskBreakdownCollector(h.deps);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settleDiskBreakdownForTests();
+
+    expect(h.calls.worktree).toHaveLength(6);
+    expect(h.du.max).toBe(2);
+  });
+
+  it('keeps the last Docker entries stale, with no prune, when a later Docker read fails', async () => {
+    const h = harness([]);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    expect(getLatestDiskBreakdown()?.entries.find((entry) => entry.id === 'docker:volumes-anonymous')?.actionId).toBe('reclaim-docker-volumes');
+
+    h.dockerFails.value = true;
+    await vi.advanceTimersByTimeAsync(5 * MINUTE);
+    await settleDiskBreakdownForTests();
+
+    const snapshot = getLatestDiskBreakdown();
+    const docker = snapshot?.entries.filter((entry) => entry.kind === 'docker') ?? [];
+    expect(docker.map((entry) => [entry.id, entry.bytes, entry.stale])).toEqual([
+      ['docker:volumes-anonymous', 43e9, true],
+      ['docker:images-in-use', 5e9, true],
+    ]);
+    expect(docker.every((entry) => entry.actionId === null)).toBe(true);
+    expect(snapshot?.collectors.docker).toMatchObject({ ok: false, error: 'Cannot connect to the Docker daemon' });
+  });
+
+  it('re-reads Docker before the 5-minute mark when a resample names a Docker entry', async () => {
+    const h = harness([]);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+    await vi.advanceTimersByTimeAsync(1 * MINUTE);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(1);
+
+    requestDiskBreakdownResample(['docker:volumes-anonymous']);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(2);
+  });
+
+  it('maps a venv: resample to its worktree', async () => {
+    const h = harness(WORKTREES);
+    startDiskBreakdownCollector(h.deps);
+    await settleDiskBreakdownForTests();
+
+    requestDiskBreakdownResample(['venv:/home/u/Projects/overdeck/workspaces/feature-pan-1/.venv']);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-1'))).toHaveLength(2);
+    expect(h.calls.worktree.filter((path) => path.endsWith('feature-pan-2'))).toHaveLength(1);
+  });
+
+  it('never overlaps ticks: a resample during a running tick runs after it', async () => {
+    const h = harness(WORKTREES);
+    // Only the two worktrees are on the measured filesystem, so each tick's du work is two 90 s calls.
+    h.deps.measurer.sameDevice = async (path) => path.includes('/workspaces/');
+    h.du.delayMs = 90_000;
+    startDiskBreakdownCollector(h.deps);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(h.du.inFlight).toBe(2);
+
+    // The resample and the 60 s interval both arrive while the first tick still waits on du.
+    requestDiskBreakdownResample(['docker:volumes-anonymous']);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.calls.docker).toBe(1);
+    expect(h.calls.worktree).toHaveLength(2);
+
+    // The first tick ends at 90 s; exactly one queued tick follows and reads Docker again.
+    // The second worktree's slot (PAN-6174) is already due by then, so it measures
+    // once more; the first worktree's slot is not due yet.
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.calls.docker).toBe(2);
+    expect(h.calls.worktree).toHaveLength(3);
+    expect(h.du.max).toBe(2);
+  });
+
+  it('is idempotent and publishes nothing before it starts', async () => {
+    expect(getLatestDiskBreakdown()).toBeNull();
+    const h = harness([]);
+    const stop = startDiskBreakdownCollector(h.deps);
+    expect(startDiskBreakdownCollector(h.deps)).toBe(stop);
+    await settleDiskBreakdownForTests();
+    expect(h.calls.docker).toBe(1);
+  });
+});

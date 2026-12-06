@@ -130,6 +130,12 @@ vi.mock('../../services/derived-issue-state.js', async (importOriginal) => {
 });
 vi.mock('../../../../lib/flywheel-merge-order.js', () => mergeOrderMocks);
 vi.mock('../../services/merge-path-owner.js', () => mergePathOwnerMocks);
+// PAN-3657 (PAN-4753 WI-4): a polyrepo project orders per member repo.
+const polyrepoQueueMocks = vi.hoisted(() => {
+  class PolyrepoRefsUnavailableError extends Error {}
+  return { PolyrepoRefsUnavailableError, orderPolyrepoQueue: vi.fn(async () => [] as unknown[]) };
+});
+vi.mock('../../services/polyrepo-queue.js', () => polyrepoQueueMocks);
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => mergeSyncMocks);
 vi.mock('../../services/uat-train.js', () => uatTrainMocks);
 vi.mock('../../../../lib/cloister/merge-batch.js', () => mergeBatchMocks);
@@ -296,6 +302,47 @@ describe('PAN-1696 merge-train-routes', () => {
       expect(entries.find((e) => e.projectKey === 'overdeck')?.queue).toEqual([]);
     });
 
+    it('orders a polyrepo project per member repo and a monorepo one at its root (PAN-3657)', async () => {
+      const POLY_MYN = { ...MYN as object, workspace: { type: 'polyrepo' } } as never;
+      projectsMocks.listProjectsSync.mockReturnValue([
+        { key: 'overdeck', config: PAN },
+        { key: 'myn', config: POLY_MYN },
+      ]);
+      mergeOrderMocks.listReadyIssuesForProject.mockImplementation((path: string) =>
+        path === '/repos/myn' ? [{ issueId: 'MIN-831', title: 'MIN-831' }] : [{ issueId: 'PAN-1', title: 'PAN-1' }],
+      );
+      mergeOrderMocks.computeMergeQueueFromCandidates.mockImplementation((candidates: readonly { issueId: string }[]) =>
+        Effect.succeed(candidates.map((c, i) => ({ issueId: c.issueId, title: c.issueId, mergeOrder: i }))),
+      );
+      polyrepoQueueMocks.orderPolyrepoQueue.mockResolvedValue([
+        { issueId: 'MIN-831', title: 'MIN-831', branchName: 'feature/min-831', mergeOrder: 0, conflictsWith: [], repoContributions: [] },
+      ]);
+
+      const entries = await getMergeTrainQueuesPayload();
+
+      expect(polyrepoQueueMocks.orderPolyrepoQueue).toHaveBeenCalledWith('/repos/myn', [{ issueId: 'MIN-831', title: 'MIN-831' }]);
+      expect(mergeOrderMocks.computeMergeQueueFromCandidates).toHaveBeenCalledTimes(1);
+      expect(mergeOrderMocks.computeMergeQueueFromCandidates).toHaveBeenCalledWith([{ issueId: 'PAN-1', title: 'PAN-1' }], '/repos/overdeck');
+      expect(entries.find((e) => e.projectKey === 'myn')?.queue.map((item) => item.issueId)).toEqual(['MIN-831']);
+      expect(entries.find((e) => e.projectKey === 'overdeck')?.queue.map((item) => item.issueId)).toEqual(['PAN-1']);
+    });
+
+    it('a polyrepo refs outage fails that project, never an empty-queue success (PAN-3657)', async () => {
+      projectsMocks.listProjectsSync.mockReturnValue([
+        { key: 'myn', config: { ...MYN as object, workspace: { type: 'polyrepo' } } as never },
+      ]);
+      mergeOrderMocks.listReadyIssuesForProject.mockImplementation(() => [{ issueId: 'MIN-831', title: 'MIN-831' }]);
+      polyrepoQueueMocks.orderPolyrepoQueue.mockRejectedValue(new Error('could not refresh refs in /repos/myn/api'));
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const entries = await getMergeTrainQueuesPayload();
+
+      expect(entries).toMatchObject([{ projectKey: 'myn', queue: [] }]);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not refresh refs in /repos/myn/api'));
+      expect(mergePathOwnerMocks.mergePathOwner).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+
     // queue-owner-flag.ac1
     it('marks each queue item with mergePathOwner\'s answer (PAN-4970)', async () => {
       mergeOrderMocks.listReadyIssuesForProject.mockImplementation(() => [
@@ -380,6 +427,7 @@ describe('PAN-1696 merge-train-routes', () => {
         'uat/pan-otter-0610',
         expect.any(Function),
         '48.8.0',
+        undefined,
       );
 
       uatTrainMocks.postUatGenerationPromotePayload.mockClear();
@@ -389,6 +437,40 @@ describe('PAN-1696 merge-train-routes', () => {
       );
       expect(invalid).toEqual({ status: 400, body: { error: 'shipVersion must look like 48.8.0' } });
       expect(uatTrainMocks.postUatGenerationPromotePayload).not.toHaveBeenCalled();
+    });
+
+    // PAN-4753 WI-9 (#3176): merge anyway past an unhealthy UAT stack.
+    it('forwards a stack-health override with its trimmed reason', async () => {
+      const result = await requestMergeTrainRoute(
+        '/api/merge-train/generations/pan-otter-0610/promote',
+        authedInit({ overrideStackHealth: true, overrideReason: '  tested by hand  ' }),
+      );
+      expect(result.status).toBe(200);
+      expect(uatTrainMocks.postUatGenerationPromotePayload).toHaveBeenCalledWith(
+        'uat/pan-otter-0610',
+        expect.any(Function),
+        undefined,
+        { reason: 'tested by hand' },
+      );
+    });
+
+    it.each([
+      [{ overrideStackHealth: true }, 'overrideReason is required when overrideStackHealth is true'],
+      [{ overrideStackHealth: true, overrideReason: '   ' }, 'overrideReason is required when overrideStackHealth is true'],
+      [{ overrideStackHealth: 'yes', overrideReason: 'x' }, 'overrideStackHealth must be a boolean'],
+    ])('rejects override body %j with 400 without promoting', async (body, error) => {
+      const result = await requestMergeTrainRoute('/api/merge-train/generations/pan-otter-0610/promote', authedInit(body));
+      expect(result).toEqual({ status: 400, body: { error } });
+      expect(uatTrainMocks.postUatGenerationPromotePayload).not.toHaveBeenCalled();
+    });
+
+    it('maps a stack-unhealthy refusal to 409 with its reason', async () => {
+      uatTrainMocks.postUatGenerationPromotePayload.mockResolvedValueOnce({
+        success: false, reason: 'stack-unhealthy', message: 'UAT stack is degraded; start it and test, or merge anyway with a reason',
+      } as never);
+      const result = await requestMergeTrainRoute('/api/merge-train/generations/pan-otter-0610/promote', authedInit());
+      expect(result.status).toBe(409);
+      expect(result.body).toMatchObject({ reason: 'stack-unhealthy' });
     });
 
     it('ships a deferred version for a promoted batch', async () => {

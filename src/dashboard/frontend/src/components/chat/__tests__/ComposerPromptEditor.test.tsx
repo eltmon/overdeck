@@ -76,10 +76,14 @@ vi.mock('@lexical/react/LexicalPlainTextPlugin', () => ({
   ),
 }));
 
+// Records each ContentEditable's props so PAN-6032 can check data-testid pass-through.
+const contentEditableProps = vi.hoisted(() => vi.fn());
+
 vi.mock('@lexical/react/LexicalContentEditable', () => ({
-  ContentEditable: ({ className, 'aria-placeholder': ariaPlaceholder }: any) => (
+  ContentEditable: ({ className, 'aria-placeholder': ariaPlaceholder, ...rest }: any) => (
+    contentEditableProps(rest),
     <div
-      data-testid="contenteditable"
+      data-testid={rest['data-testid'] ?? 'contenteditable'}
       className={className}
       contentEditable
       aria-placeholder={ariaPlaceholder}
@@ -115,6 +119,9 @@ vi.mock('lexical', () => ({
     append: () => {},
   }),
   $createTextNode: (text: string) => ({ text }),
+  $getSelection: () => null,
+  $isRangeSelection: () => false,
+  $isTextNode: () => false,
   KEY_ENTER_COMMAND: 'enter',
   COMMAND_PRIORITY_HIGH: 1,
   LexicalEditor: class {},
@@ -190,6 +197,37 @@ describe('ComposerPromptEditor', () => {
       expect(getSlashCommands(harness).some(command => command.label === '/model')).toBe(false);
     },
   );
+
+  it('offers a /pan entry that inserts bare /pan', () => {
+    const commands = getSlashCommands('claude-code');
+    const helpIndex = commands.findIndex(command => command.id === 'pan-help');
+    const initIndex = commands.findIndex(command => command.id === 'pan-init');
+
+    expect(helpIndex).toBeGreaterThanOrEqual(0);
+    expect(commands[helpIndex]).toMatchObject({
+      id: 'pan-help',
+      label: '/pan',
+      insert: '/pan',
+      category: 'Overdeck',
+    });
+    expect(helpIndex).toBeLessThan(initIndex);
+  });
+
+  it('filters /pan with a trailing space to Overdeck entries only', () => {
+    render(
+      <SlashMenu
+        commands={getSlashCommands('claude-code')}
+        filter="pan "
+        selectedIndex={0}
+        onSelect={noop}
+        onClose={noop}
+        anchorRect={null}
+      />,
+    );
+
+    expect(screen.queryByText('Claude Code native')).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /pan\s*start/i })).toBeInTheDocument();
+  });
 
   afterEach(() => {
     vi.restoreAllMocks();
@@ -663,6 +701,88 @@ describe('SlashMenu filter', () => {
     expect(match?.textContent?.toLowerCase()).toContain('file');
     expect(match).toHaveClass('slashMenuMatch');
   });
+
+  it('ranks the /pan entry first for the filter pan', () => {
+    render(
+      <SlashMenu
+        commands={getSlashCommands('claude-code')}
+        filter="pan"
+        selectedIndex={0}
+        onSelect={noop}
+        onClose={noop}
+        anchorRect={null}
+      />,
+    );
+
+    const selected = document.querySelector('[aria-selected="true"]');
+    expect(selected?.querySelector('.slashMenuLabel')?.textContent).toBe('/pan');
+    const firstHeading = document.querySelector('.slashMenu > div > div');
+    expect(firstHeading?.textContent).toBe('Overdeck');
+  });
+
+  it('keeps description-only matches after label matches', () => {
+    const commands: SlashCommand[] = [
+      ...TEST_COMMANDS,
+      { id: 'x', label: '/zzz', description: 'model helper', insert: '/zzz' },
+    ];
+    render(
+      <SlashMenu
+        commands={commands}
+        filter="model"
+        selectedIndex={0}
+        onSelect={noop}
+        onClose={noop}
+        anchorRect={null}
+      />,
+    );
+
+    const options = screen.getAllByRole('option');
+    expect(options[0].textContent).toContain('/model');
+  });
+
+  it('keeps the highlighted row in on-screen order for a mixed filter', () => {
+    const commands = getSlashCommands('claude-code');
+    for (const selectedIndex of [0, 1]) {
+      const { unmount } = render(
+        <SlashMenu
+          commands={commands}
+          filter="co"
+          selectedIndex={selectedIndex}
+          onSelect={noop}
+          onClose={noop}
+          anchorRect={null}
+        />,
+      );
+      const options = screen.getAllByRole('option');
+      expect(options[selectedIndex]).toHaveAttribute('aria-selected', 'true');
+      unmount();
+    }
+
+    const { unmount } = render(
+      <SlashMenu
+        commands={commands}
+        filter="co"
+        selectedIndex={0}
+        onSelect={noop}
+        onClose={noop}
+        anchorRect={null}
+      />,
+    );
+    const lastIndex = screen.getAllByRole('option').length - 1;
+    unmount();
+    render(
+      <SlashMenu
+        commands={commands}
+        filter="co"
+        selectedIndex={lastIndex}
+        onSelect={noop}
+        onClose={noop}
+        anchorRect={null}
+      />,
+    );
+    const options = screen.getAllByRole('option');
+    expect(options[lastIndex]).toHaveAttribute('aria-selected', 'true');
+  });
 });
 
 describe('ComposerPromptEditor Enter keys (PAN-4292)', () => {
@@ -700,5 +820,50 @@ describe('ComposerPromptEditor Enter keys (PAN-4292)', () => {
   it('leaves Shift+Enter to insert a newline', () => {
     expect(enterHandler()(keyEvent({ shiftKey: true }))).toBe(false);
     expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('calls onShiftCommandEnter on Ctrl+Shift+Enter and Cmd+Shift+Enter (PAN-6032)', () => {
+    const onShiftCommandEnter = vi.fn();
+    render(
+      <ComposerPromptEditor
+        conversationName="test-conversation"
+        onCommandKeyDown={onCommandKeyDown}
+        onShiftCommandEnter={onShiftCommandEnter}
+      />,
+    );
+    const calls = mockEditor.registerCommand.mock.calls as unknown as Array<[string, (event: Partial<KeyboardEvent> | null) => boolean]>;
+    const handler = calls.filter(([command]) => command === 'enter').at(-1)?.[1];
+    if (!handler) throw new Error('no Enter command registered');
+    const ctrl = keyEvent({ shiftKey: true, ctrlKey: true });
+    const meta = keyEvent({ shiftKey: true, metaKey: true });
+    expect(handler(ctrl)).toBe(true);
+    expect(handler(meta)).toBe(true);
+    expect(onShiftCommandEnter).toHaveBeenCalledTimes(2);
+    expect(ctrl.preventDefault).toHaveBeenCalled();
+    expect(meta.preventDefault).toHaveBeenCalled();
+    expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('leaves Ctrl+Shift+Enter to insert a newline without onShiftCommandEnter (PAN-6032)', () => {
+    expect(enterHandler()(keyEvent({ shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+});
+
+describe('ComposerPromptEditor contentEditableTestId (PAN-6032)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorageMock.getItem.mockReturnValue(null);
+  });
+
+  it('renders data-testid on the content-editable element when given', () => {
+    render(<ComposerPromptEditor conversationName="test-conversation" onCommandKeyDown={vi.fn()} contentEditableTestId="x" />);
+    expect(screen.getByTestId('x')).toHaveAttribute('contenteditable');
+    expect(contentEditableProps).toHaveBeenLastCalledWith(expect.objectContaining({ 'data-testid': 'x' }));
+  });
+
+  it('passes no data-testid when the prop is absent', () => {
+    render(<ComposerPromptEditor conversationName="test-conversation" onCommandKeyDown={vi.fn()} />);
+    expect(contentEditableProps.mock.lastCall?.[0]['data-testid']).toBeUndefined();
   });
 });

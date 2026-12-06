@@ -36,9 +36,21 @@ identify, not a dead one. Only `exited` (or no pane at all) ends a session.
 `presenceForPaneState` in `packages/contracts/src/backend-pane.ts` is the one
 place this mapping lives. Its consumers: `deriveSessionPresence`
 (`src/dashboard/server/services/session-presence.ts`), `nodeStatusFor`
-(`src/dashboard/server/routes/command-deck.ts`), `IssueTreeLane.paneStatus`
-(`src/dashboard/frontend/src/components/Stage/cockpit/IssueTreeLane.tsx`), and
-`buildSpecialistSessionNodes` (`src/dashboard/server/routes/session-tree-specialists.ts`).
+(`src/dashboard/server/routes/command-deck.ts`),
+`buildSpecialistSessionNodes` (`src/dashboard/server/routes/session-tree-specialists.ts`),
+`IssuePipelineStrip` (`src/dashboard/frontend/src/components/issue-view/IssuePipelineStrip.tsx`),
+and `IssueDrawerDetails` (`src/dashboard/frontend/src/components/issue-detail/IssueDrawerDetails.tsx`).
+
+The pipeline reads the same table for liveness (PAN-5013): `isPaneStateLive`,
+beside `presenceForPaneState` in `packages/contracts/src/backend-pane.ts`, is
+true for every state except `exited`. The
+derived issue state (`src/lib/overdeck/derived-issue-state.ts`), the parked
+route's zombie-session rows (`src/dashboard/server/routes/parked.ts`) and the
+read model's runtime seed (`seedRuntimeFromPanes` in
+`src/dashboard/server/services/agent-state-service.ts`) all use it. A `done`
+pane therefore keeps its issue `working` (or `in-review` for a reviewer pane),
+counts as idle for the `stuck` attention, and seeds read-model activity `idle`,
+never `stopped`. Only `exited` seeds `stopped`.
 
 ## The contract
 
@@ -98,6 +110,22 @@ with the missing import when nothing registered it.
 `src/lib/terminal-backends/launch.ts` is the one launch path: it resolves the backend, finds or
 creates the issue workspace, starts the pane, and stamps the tokens. Every launcher goes through
 it, so none of them can forget a token — see "Spawn paths" below for the full list.
+
+**Claude Code folder trust (PAN-3905, PAN-4242).** Before it starts a Claude Code pane,
+`launchAgentPane` marks trusted in `~/.claude.json` the cwd as given, its real path (a trailing
+slash or a symlink otherwise writes a key Claude Code never reads) and, inside a git working tree,
+the repository root (the main checkout; `claudeTrustTargets` in
+`src/lib/workspace-manager/worktree-ops.ts`). Home and `/` are never trusted. The repository root
+is needed because Claude Code 2.1.x shows its folder-trust dialog ("This folder pre-approves N tool
+permissions … No, continue without these permissions / Yes, I trust this folder") for a worktree
+whose `.claude/settings.json` carries `permissions.allow` rules until the root is trusted, even when
+the worktree itself is. Workspace settings sync no longer copies the operator's user-level
+`permissions` block into workspaces, since those rules already apply to every session. If a Claude
+Code agent still has written no transcript 180 s after launch and its pane shows a blocking menu,
+its enrichment reports `pendingInputKinds: ['paneQuestion']` (reason `startup_blocked`,
+`src/lib/agents/startup-stall.ts`) with the menu and the command to answer it. `pan answer
+<agent-or-conv> [n]` lists and answers such a menu, the folder-trust dialog included, through the
+host's backend (`resolveAgentPaneIo`), so it works on Herdr as well as tmux.
 
 ### Session naming and isolation
 
@@ -162,7 +190,9 @@ A Herdr session server can still go down: a crash, an OOM stop on a unit without
 `resume_agents_on_restore = false`, no harness comes back, and every agent and conversation pane is
 gone. Overdeck never resumes them automatically: relaunching about 40 harnesses into a host that just
 ran out of memory can cause the same OOM again. It offers a supervised resume of the conversations
-instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary dashboard only):
+and work agents instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary
+dashboard only). The same offer serves a safe shutdown (`pan shutdown`, PAN-5342) and an unclean
+restart of Overdeck itself (step 5):
 
 1. **Lost.** `backend-inventory.ts` fires `lost` (`onBackendConnectionChange`) when an event stream
    that was open ends. The service records the operator conversations this machine owns (`conv-`
@@ -171,7 +201,11 @@ instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary da
    died moments before the server went down, whose row the conversation lifecycle poll ended in
    between: on a unit still on the default `OOMPolicy=stop`, the kernel OOM-kills one pane process and
    then systemd stops the whole unit. The poll ends no row while the backend is unreadable, so the
-   rows still say which conversations were live.
+   rows still say which conversations were live. The incident opens even when no conversation was
+   live: the service also scans, in the background, for work agents (`agent-*` sessions whose
+   `state.json` has `role: 'work'`) whose activity time falls in the 10 minutes before the loss
+   (step 5 defines activity time). Those agents join the offer when the scan ends; one whose pane is
+   live after the restore drops out.
 2. **Restored.** `restored` fires once per `lost`, on the first fresh, non-degraded snapshot taken
    while a stream is open again: at the re-open, or at a later refresh when the re-open's snapshot was
    degraded. The service keeps only the recorded conversations whose harness
@@ -183,27 +217,81 @@ instead (`src/dashboard/server/services/backend-restart-recovery.ts`, primary da
 3. **Offer.** `GET /api/backend-restart-recovery` (`read:conversations`) serves the list as one
    Needs-you row (`BackendRestartCard`). Each read drops conversations that are live again, archived,
    released to another machine, paused (`pan pause`), holding a `--hold` kickoff, or stopped on
-   purpose. Stopped on purpose is either a stop door in the dashboard process since a minute
-   before the loss (`handleConversationStop`, lane stop and lane reap write `conversation-stop-marks.ts`)
-   or a row ended again after the offer first saw it ended: a stop from any process, such as
-   `pan flywheel pause` in a CLI process, rewrites `ended_at`. A failed resume's own later `ended_at`
-   change is not a stop. Two gaps remain: a CLI-process stop in the minute before the loss, and one
-   in the seconds between the lifecycle poll ending the row and the offer's first read of it.
+   purpose. Stopped on purpose is either a deliberate stop recorded since a minute before the loss
+   (`handleConversationStop`, lane stop and lane reap write `conversations.stopped_on_purpose_at`
+   through `conversation-stop-marks.ts`, from any process, including `pan flywheel pause` in a CLI
+   process; a dashboard restart keeps it) or a row ended again after the offer first saw it ended.
+   A failed resume's own later `ended_at` change is not a stop. A successful resume or restart
+   clears the stop mark.
 4. **Resume all.** `POST /api/backend-restart-recovery/resume-all` (`operate`) resumes them one at a
    time through `handleConversationResume` with resume cause `system`, so the resume contract says the
    process ended unexpectedly, and each harness takes a turn to re-arm its timers and loops.
    `conv-flywheel` goes through `resumeFlywheel` instead, as `pan flywheel resume` does: no resume
    contract, then `/pan-flywheel` re-sent. Before each one it waits while `assessMemoryPressure`
    (MemAvailable, PSI and CPU saturation) is not `ok` or cannot answer (`PRESSURE_WAIT_MS`, 15 s
-   between checks) and re-checks the skip rules. The run is reserved before the offer is read, so a
-   second request answers 409. `POST
+   between checks) and re-checks the skip rules. This service only starts in a peer
+   (`OVERDECK_DISABLE_DEACON=1`) when `OVERDECK_RESTART_RECOVERY_IN_PEER=1` also opts it in
+   (`main.ts`); a peer test server started with both of those plus
+   `OVERDECK_RESTART_RECOVERY_ADMIT_ALL=1` also skips that wait, so its Playwright test does not
+   depend on the runner's load. A primary dashboard ignores the admit-all switch and logs a
+   warning (PAN-5836). The run is reserved before the offer is read, so a
+   second request answers 409. Agents resume after the conversations, through `resumeAgent`, with
+   resume cause `system` (`operator` after a shutdown).
+   An optional JSON body `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
+   offered items it names; the rest stay offered, and a malformed body answers 400
+   `invalid-selection`. `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803) stops a
+   running Resume all before its next item and keeps the offer (200, or 409 `not-running`). `POST
    /api/backend-restart-recovery/dismiss` drops the offer and stops a running Resume all before its
-   next conversation; the one in flight finishes.
+   next item; the one in flight finishes.
+5. **Unclean restart (PAN-5803).** The primary dashboard keeps a run marker,
+   `<OVERDECK_HOME>/dashboard-run.json` (`services/restart-recovery/run-marker.ts`): its pid, start
+   time, the host boot time, `aliveAt` (refreshed by a 60 s heartbeat) and `cleanExitAt`, stamped as
+   the first step of the SIGTERM/SIGINT/SIGHUP handler, before anything that could outlast the 5 s
+   grace `pan down` allows. At the next boot the marker the last run left gives one of four verdicts:
+   - `no-marker`: no file (also the first boot after upgrading). No offer.
+   - `clean-exit`: the same host boot and a clean stamp (`pan reload`, `pan restart`, `pan down`), or
+     a host reboot more than 10 minutes after a clean stamp. No offer.
+   - `host-rebooted`: the host booted again since the marker, with no clean stamp or a clean stamp at
+     most 10 minutes before the new boot (an OS shutdown stops the dashboard moments before it reboots).
+   - `no-clean-exit`: the same host boot and no clean stamp (the dashboard was SIGKILLed, OOM-killed or
+     crashed).
 
-The state is in memory only: a dashboard restart forgets the offer. tmux hosts never fire the edges,
-because the tmux adapter has no event stream. Work agents are out of scope; `pan resume <id>` resumes
-one. A single conversation resumes with `pan conversations resume <name>` or the MCP
-`resume_conversation` tool, over `POST /api/conversations/:name/resume`.
+   After `host-rebooted` or `no-clean-exit`, and with no `shutdown.json` (a shutdown seeds its own
+   offer, so a `pan shutdown --reboot` is never offered twice), the boot scans in the background,
+   never before the HTTP bind (`services/restart-recovery/candidates.ts`). A session's **activity
+   time** is the newer of the mtime of `~/.overdeck/agents/<session>/sessions.json` and the mtime of
+   the transcript that index names last; the scan reads only the index's last 64 KiB, at most 8 at a
+   time. A local conversation or work agent is a candidate when its activity time falls in the
+   10 minutes before the run ended (30 minutes for `conv-flywheel`, whose loop sleeps between ticks)
+   and not after the run's end: activity after it means the session was resumed since. Candidates
+   that are live once the backend answers drop out (the Flywheel watchdog may already have resumed
+   `conv-flywheel`). The rest form an offer with cause `reboot`, resumed with cause `system`. An
+   in-window session that is paused, held, stopped on purpose, or ended more than 60 s before the run
+   ended is **not listed**: the dialog shows it, with the reason, under "N not listed". An unclean
+   boot that finds nothing the offer does not already hold changes nothing, so the saved offer keeps
+   its loss time.
+
+The offer (never the run) is saved to `<OVERDECK_HOME>/restart-recovery-offer.json` on every change
+and loaded at primary boot, so a dashboard restart such as the Flywheel's `pan reload` keeps it. A
+restart ends a run in progress; its unstarted items stay offered. Dismiss deletes the file. tmux hosts
+never fire the edges, because the tmux adapter has no event stream, but the unclean-restart offer
+works on every backend.
+
+**The dialog.** The Needs-you row (`BackendRestartCard`) shows the cause (Unclean restart, Herdr
+restarted, pan shutdown), the time and the first stopped names, with one **Review…** button. It
+opens `RestartRecoveryDialog`, and the top bar's **Resume N** control (shown while the offer stands
+or a run is in progress) and the command palette's **Review restart recovery…** action also open it.
+It also opens by itself once per incident (`cause:lostAt`,
+remembered in `localStorage['overdeck.restartRecovery.seenIncident']`). The dialog groups the items by
+project, every item checked to start. **Resume N selected** (Enter) posts the selection, **Resume
+all** posts no body, **Later** (or X, Escape, a scrim click) closes the dialog, keeps the Needs-you
+row and the top-bar control, and keeps the operator's unchecked items for the next open until a
+resume or Resume none acts on them, and **Resume none** dismisses the offer. During a run it offers
+**Stop after current** and **Hide, keep running**; after a run, **Retry failed** and **Close**.
+Nothing resumes by itself.
+
+A single agent resumes with `pan resume <id>`. A single conversation resumes with `pan conversations
+resume <name>` or the MCP `resume_conversation` tool, over `POST /api/conversations/:name/resume`.
 
 ## Detection policy per harness (PAN-3917 W12)
 
@@ -389,6 +477,11 @@ the Overdeck agent id. `role` is one of
 carries role `conversation` and **no** `issue` token — that absence is also how the prompt guard
 recognizes an operator sender. Overdeck's own `ship` role maps to the `uat` token role (`toPaneRole`).
 
+A pane with no `role` token (a restored shell, a workspace's root shell) has no `role` in
+`BackendPane`; UI text shows `terminal` for it. It is not an agent: `isAgentPane` (a pane with an
+`agentId`, `packages/contracts/src/backend-pane.ts`) is false for it, so it is left out of agent
+counts, the work-agent ceiling and the Resources agent list (PAN-5842).
+
 **Conversations and handoffs (PAN-3921).** Every conversation — dashboard, `pan fork`,
 `pan handoff`, `pan flywheel start` — launches through `launchAgentPane` with the live agent name
 `conv-<name>` and role `conversation` by default; an issue-scoped conversation also carries the
@@ -413,15 +506,33 @@ token first, then the label of a workspace that carries no `issue` token, and re
 the workspace it re-adopts (`herdr-workspaces.ts`, #4096). A token-only lookup created a duplicate
 workspace on every launch after a restore.
 
-A restore also strands the panes it dropped tokens from: with no `agentId` token and never
-detected, they come back as plain shells nothing else closes. The hygiene scheduler's residue
-reaper (`herdr-residue-reaper.ts`, PAN-4582) closes them: a candidate (no `agentId` token, not
-detected, process back at its shell prompt) is closed only once it has been seen on two
-consecutive sweeps — a pane mid-launch looks identical to a residue shell for the few seconds
-before Overdeck stamps its tokens, and a single sweep cannot tell them apart. The workspace's last
-pane is never closed even if it is residue, since it is the workspace's root shell and closing it
-would close the workspace. The reaper runs from `hygiene-scheduler.ts` every 10 minutes and honors
-the global Deacon pause/freeze like every other hygiene routine.
+A restore also strands the panes it dropped tokens from. Herdr recreates every saved pane as a
+fresh shell with no tokens, a few seconds after its session server starts, and nothing else closes
+them. The hygiene scheduler's residue reaper (`herdr-residue-reaper.ts`, PAN-4582, PAN-5842) closes
+them. A candidate (no `agentId` token, not detected, process back at its shell prompt) is closed
+only once it has been seen on two consecutive sweeps — a pane mid-launch looks identical to a
+residue shell for the few seconds before Overdeck stamps its tokens, and a single sweep cannot tell
+them apart. A pane whose shell has a child process is never a candidate.
+
+The reaper treats a pane as **restored** when its shell started within 120 s
+(`RESTORE_WINDOW_MS`) of its parent, the Herdr session server. `readPaneShellOrigin`
+(`herdr-pane-shell.ts`) reads both start times from `/proc/<pid>/stat`, and the shell's children
+from `/proc/<pid>/task/<pid>/children`; any read failure answers "unknown", and an unknown pane is
+never closed by this rule (so the rule does nothing on macOS). A restored pane with no tokens at
+all, no detected agent, its shell at the prompt and no child process is closed in **any**
+workspace, and a workspace of only such panes closes whole — a restore also drops the workspace's
+`issue` token. Any other residue pane is closed only in an owned workspace (one with an `issue`
+token), and that workspace's last pane is kept as its root shell, since closing it would close the
+workspace. When a sweep first sights a restored pane, it schedules one confirm sweep 60 s later, so
+the restored shells close about a minute after the sweep that found them. The reaper runs from
+`hygiene-scheduler.ts` at Deacon startup and every 10 minutes, and honors the global Deacon
+pause/freeze like every other hygiene routine.
+
+Because the reaper can close a restored workspace between `workspaceFor` adopting it by label and
+the agent starting, `launchAgentPane` places an agent again once when Herdr answers
+`workspace_not_found`. herdr 0.9.1 has no setting that skips the layout restore (its only
+`[session]` key is `resume_agents_on_restore`), so Overdeck restores and then closes, and
+`pan doctor` checks only `resume_agents_on_restore`.
 
 `BackendPane.agentId` (PAN-3920) carries the Overdeck agent id into the dashboard's pane
 inventory: on Herdr it is the pane's `agentId` token, else Herdr's live agent name — but only on
@@ -544,6 +655,16 @@ read-model `AgentSnapshot`, the `agent.status_changed` payload and the work-agen
 object. The shared reducer fills whichever name an event omits, so stored events that carry only
 `hasLiveTmuxSession` still set `hasLivePane`. Readers use `hasLivePane`.
 
+**No new agent check asks tmux `sessionExists`** (PAN-5652). `sessionExists` and
+`sessionExistsSync` in `src/lib/tmux.ts` run `tmux has-session`, which is false for every Herdr
+agent. Ask agent liveness with `isAlive` (`src/lib/agents/liveness.ts`) and pane presence with
+`agentPaneExists` or `probeAgentPane` (`src/lib/terminal-backends/`). `scripts/lint-liveness.sh`
+counts each `src/` file that imports the tmux probe against
+`scripts/tmux-session-exists-baseline.txt`; a new file or a higher count fails, and raising a row
+needs an issue reference. The remaining rows are tmux-only sessions (upgrade, login, Run and
+terminal attach), the tmux backend adapter, and known agent-check debt (`overdeck/agents.ts`,
+`agents/termination.ts`, `agents/pending-decision-gate.ts`).
+
 **No reader filters on `tmuxActive`** (#4109). `listRunningAgents()` still returns the flag, but it
 is tmux session presence only, so it is `false` for every Herdr agent. The former readers now read
 the selected backend's live inventory (`listLiveAgentIds` / `listLiveAgentPanes` in
@@ -604,9 +725,10 @@ stored status, and restart-all refuses rather than restarting nothing.
 The lifecycle poller (`pollConversations`) reads `listHerdrAgents` once per tick on a Herdr host,
 with a 90 s spawn grace (Herdr's 60 s detection window plus the 30 s tmux grace), and consults the
 tmux census only for a conversation Herdr does not hold. When Herdr does not answer it marks
-nothing. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
+nothing. This loop sees conversation rows only; agent rows (`agent-`, `planning-`, `specialist-`)
+are ended and revived by the agent pass, described in the next section. Readiness reads the pane through `readAgentPaneText` (Herdr `pane.read` with
 `source: visible`, or tmux `capture-pane`): `recent` is empty while a full-screen TUI (omp, kimi,
-muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. The numbered-menu capture in `conversation-pane-choice.ts` stays tmux-only, and a Herdr host skips it (PAN-5169).
+muse, the codex TUI) draws on the alternate screen, so the agent TUI waiters read `visible` too. Numbered choice menus (PAN-3113) are parsed from the screen the polled permission read already took, on either backend, and answered through `resolveAgentPaneIo` (Herdr `pane.send_keys`, or tmux `send-keys`) after the signature check (PAN-5681). Agent pane detection (`detectAwaitingInputForAgent`) still reads tmux only (PAN-5685).
 
 The polled conversation pane reads — the input target, the needs-terminal check and the pane
 permission prompt — call `resolveAgentPaneIo` with `legacyTmuxFallback: false` (PAN-5169). On a
@@ -649,6 +771,54 @@ harness on the same transcript.
 
 Messages cannot reach a Herdr-hosted Claude Code conversation from a tmux host (it has no PTY
 supervisor), which is why step 2 comes before the flip rather than after it.
+
+### Ending conversation and agent rows (PAN-5804)
+
+Every row in the `conversations` table ends when its session ends. Before PAN-5804, agent rows
+had no writer that ended them, and a Herdr host's conversation poll could not end anything, so
+thousands of rows read `active` for sessions that died weeks ago. Each poll tick now runs three
+steps on one liveness view (`src/dashboard/server/services/conversation-liveness-view.ts`).
+
+**A zero-session tmux server is an empty census.** On a running tmux server with no sessions,
+`tmux list-panes -a` exits 1 with `no current target`. `listHostTmuxPanes`
+(`src/lib/runtime-census.ts`) answers no panes for that error, so the census stays available. A
+timeout or a connect failure keeps it unavailable. The view also reports `legacyKnown`: whether
+it can vouch for legacy tmux sessions. It can when the census answered, or when tmux is provably
+absent: no server on the socket, a missing or refused socket, or no tmux binary on PATH
+(`spawn tmux ENOENT`). Any other census failure, such as `Permission denied`, makes a name Herdr
+does not list unknown, and an unknown name is never ended.
+
+**Revival needs positive evidence.** The view's `listedAlive(name)` names the backend whose
+inventory this tick lists the session alive. The conversation poll flips an `ended` row back to
+`active` only when `listedAlive` is not null and the conversation-liveness door agrees. A name the
+view cannot vouch for, plus a Herdr probe that timed out, no longer revives a dead row.
+
+**The boot repair runs once per dashboard process** (`conversation-row-repair.ts`), at the first
+tick whose backend reads succeed. It ends every unarchived active row, agent or conversation,
+whose session or harness is gone in a fresh view, all in one SQLite transaction. It dates
+`ended_at` from the transcript's last write (the newest mtime of the transcripts the row's
+`sessions.json` names), clamped to `[created_at, now]`. Without a transcript it uses
+`max(created_at, last_attached_at)`, never `now`, so the activity feed's 24 h window does not
+fill with old rows. It skips rows inside the 90 s spawn grace (agent rows also by their
+`state.json` `startedAt`/`lastResumeAt`), rows mid-respawn, rows with an in-flight fork, rows
+released to another machine, and Session Vault rows. It also skips `conv-flywheel`: the Flywheel
+watchdog reads an `ended_at` before boot as "stopped before the reboot" and refuses to resume, so
+the conversation poll ends that row in the same tick with `ended_at = now`. When the view is null
+or does not vouch for legacy tmux, the repair ends nothing and the tick ends and revives nothing;
+the next tick retries and the poller logs `skipped tick` at most once per 5 minutes with the
+census error. The repair is idempotent, so after the first run a boot finds only the rows the
+last shutdown killed.
+
+**The agent pass runs every tick after the repair** (`agent-row-lifecycle.ts`). It ends an active
+agent row that the view does not list alive, that is past the spawn grace, and that the liveness
+oracle confirms dead: `isConfirmedDead(await isAlive(id))`, so `runtime-indeterminate` never ends
+a row. It closes the row's companion terminal first. It revives an `ended` agent row the view
+lists alive once `isAlive(id, { backend })` on the listing backend confirms it, so an agent still
+running in a Herdr pane after a switch to tmux is confirmed on Herdr. Both halves share a budget
+of 50 `isAlive` probes per tick, oldest rows first. Steady-state endings use `ended_at = now`.
+
+**Relaunching revives the row at once.** `reactivateConversationForSpawn` sets `status = 'active'`
+and `ended_at = NULL`, and a successful `resumeAgent` calls `markConversationRunning`.
 
 ## CPU classes and priority (PAN-4311)
 
@@ -767,6 +937,37 @@ Spawn guards are backend-aware too: "is this agent already running" is `agentPan
 tmux session or a live Herdr agent of that name, and the tmux-only session options
 (`destroy-unattached`, `remain-on-exit`) are applied only when the pane really is a tmux session.
 
+### One start per agent at a time (PAN-5243)
+
+`agentPaneExists` cannot see a launch that is still in progress: a Herdr pane takes its agent name
+(`agent.rename`) and its `agentId` token only at the end of `startAgent`, after the harness is
+detected. Two starts inside that window both passed the guard, and the loser's failure cleanup then
+stopped the agent by name and closed the winner's pane. Three rules close this:
+
+- **A shared start claim.** `spawnAgent` takes `<agent dir>/start.claim` (`src/lib/agents/start-claim.ts`)
+  before it checks for a pane or writes anything into the agent dir. The file is created with
+  O_EXCL and records the claiming pid, the time and a per-attempt token. Every `spawnAgent` call takes it:
+  a CLI `pan start`, the dashboard route's `pan start --local` child, and the in-process callers
+  (`pan strike`, merge preparation, model handoff). A second start that finds a live
+  claim throws `AgentAlreadyRunningError` at once, without waiting. A claim whose pid is dead, or that
+  is older than 30 minutes, is reclaimed. The claim is held until the spawn returns, kickoff
+  included, so a second start during kickoff still reads "starting" while the first agent's record
+  is not yet `running`. The dashboard's in-memory `claimAgentStart` set still answers its own
+  concurrent requests with `AGENT_START_IN_FLIGHT`.
+- **Cleanup owns only its own pane.** A failed launch stops the agent by name only when this attempt's
+  pane already holds the name. When `HerdrBackend.startAgent` fails to rename or stamp its new pane,
+  it closes that pane itself, as it already did after a detection timeout. A name collision
+  (`agent_name_taken` on Herdr, `duplicate session` on tmux) reaches `spawnAgent` as
+  `AgentNameTakenError`, which becomes `AgentAlreadyRunningError`. Nothing is stopped and no spawn
+  failure is recorded.
+- **"Already running" is a success for `pan start`.** When the claim is held, or the pane's agent
+  record is `starting` or `running`, `pan start` reports the live pane, how to message it and how to
+  attach, and exits 0. The dashboard's planning auto-handoff and the Flywheel therefore read a lost
+  race as "agent is live", never as `spawn-failed`. A leftover pane on a `stopped` record is still
+  refused with exit 1.
+
+Resume, restart and crash recovery do not take the claim yet; they keep their own pane checks.
+
 ### Submit verification on Claude Code panes (PAN-4492)
 
 For a Herdr-detected agent whose `agent` is `claude` (and any steer), `prompt` does not call
@@ -794,6 +995,11 @@ and sends the message at once. Every spelling of the chord lives in
 | tmux (`sendKeys`) | paste, then `send-keys C-x C-s` (also for the resend chaser) |
 | Herdr | Goes through the same paste-verify-submit routine as a plain Claude Code submit (`pasteAndSubmitHerdrPane`, PAN-4492): `pane.send_text` with the text in bracketed-paste markers, a 600 ms–3 s settle (not a fixed 300 ms), then `pane.send_keys ctrl+x ctrl+s`. `agent.prompt` always ends with Enter, so a steer bypasses it; a `blocked` agent is refused before anything is typed. If the chord doesn't clear the composer within 2 s, it resubmits once with `ctrl+x ctrl+s` — never Enter. |
 | PTY supervisor | writes `\x18\x13` instead of `\r` and answers `{"ok":true,"submit":"steer"}` |
+
+`AgentPaneIo.pressSendNow()` / `pressSendNowChord(agentId)` (`agent-pane-io.ts`, PAN-5353) presses
+the chord with no text — tmux one `send-keys C-x C-s`, Herdr one `pane.send_keys ctrl+x ctrl+s` —
+for the dashboard's Send now action (`POST /api/conversations/:name/send-now`,
+`POST /api/agents/:id/send-now`).
 
 Claude Code also binds Ctrl+Enter to send-now, but no multiplexer carries it. A byte probe showed
 that tmux `send-keys C-Enter` emits no bytes, and Herdr `send-keys ctrl+enter` emits `\r` (a plain
@@ -1014,6 +1220,31 @@ Verified live on 2026-09-18 against the running `overdeck` session.
   `invalid_request: … unexpected end of hex escape` (PAN-4506) — the kickoff never lands.
   `herdr-api.ts` replaces every lone surrogate with U+FFFD (`src/lib/well-formed-text.ts`,
   `toWellFormedText`) before writing `call` and `stream` requests to the wire.
+- **`call()` returns `result` unchanged, so readers must use the per-method key.** `pane.read`
+  answers `{"type":"pane_read","read":{…,"text":…}}`, so the text is `result.read.text`. Every
+  reader goes through `herdrPaneReadText` (`src/lib/terminal-backends/herdr-pane-read.ts`), which
+  also accepts a legacy `{text}` and returns `''` with one warning for anything else. Until
+  PAN-5232, three readers took `result.text` and every Herdr pane read was empty.
+
+  Audit of every `api.call` in `herdr*.ts`, `herdr-residue-reaper.ts`, `herdr-host.ts` and
+  `agent-pane-io.ts` (verified live and against the schema fixture, 2026-11-14):
+
+  | Method | Key the code reads | Schema variant (`result.type`) → key | Verified |
+  |--------|--------------------|----------------------|----------|
+  | `pane.read` | `result.read.text` (via `herdrPaneReadText`) | `pane_read` → `read.text` | live + schema |
+  | `agent.get` | `agent` | `agent_info` → `agent` | live + schema |
+  | `agent.list` | `agents` | `agent_list` → `agents` | live + schema |
+  | `agent.wait` | `agent` | `agent_info` → `agent` | live + schema |
+  | `agent.prompt` | `agent` | `agent_prompted` → `agent` | schema only (mutating) |
+  | `pane.get` | `pane` | `pane_info` → `pane` | live + schema |
+  | `pane.process_info` | `process_info.{shell_pid,foreground_processes}` | `pane_process_info` → `process_info` | live + schema |
+  | `pane.layout` | `layout.panes` | `pane_layout` → `layout.panes` | live + schema |
+  | `session.snapshot` | `snapshot.panes` | `session_snapshot` → `snapshot.panes` | live + schema |
+  | `workspace.list` | `workspaces` | `workspace_list` → `workspaces` | live + schema |
+  | `workspace.create` | `workspace` | `workspace_created` → `workspace` | schema only (mutating) |
+  | `tab.create` | `root_pane` | `tab_created` → `root_pane` | schema only (mutating) |
+  | `ping` | `version`, `protocol` | `pong` → `version`, `protocol` | live + schema |
+  | `pane.send_*`, `pane.close`, `pane.report_metadata`, `agent.rename`, `workspace.report_metadata`, `workspace.close` | result not read | — | — |
 
 ### Why `startAgent` does not call `agent.start`
 
@@ -1371,3 +1602,50 @@ server and its headless Herdr server were killed and the scratch `OVERDECK_HOME`
 directory were deleted. The real host dashboard (`:3011`) and its Herdr session were never
 restarted, stopped, or otherwise touched; `GET /api/health` against it before and after this check
 shows the same long-running `pid`.
+
+## Live verification record — Herdr pane reads (PAN-5232)
+
+**Part 1, read-only, against the live `overdeck` session (2026-11-14).** A one-off
+`npx tsx` script (session scratchpad, not committed) called the real `readHerdrPaneText`,
+`findHerdrAgentPane` and `waitForClaudeReady` against the same idle Claude conversation
+(`conv-20261111-2742`, pane `w2:p94`) the planning agent probed against the unfixed code. No
+`pane.send_text`, `pane.send_keys` or `agent.prompt` call was made — every call in the script is a
+read (`pane.read`, `agent.get`).
+
+| | Before (unfixed, 2026-11-14) | After (this fix) |
+|---|---|---|
+| `readHerdrPaneText(pane, 3, 'recent')` | len 0 | len 117, last line `"  ⏵⏵ bypass permissions on (shift+tab to cycle) · ← 1 agent"` |
+| `readHerdrPaneText(pane, 200, 'visible')` | len 0, has `❯` false | len 640, has `❯` true |
+| `waitForClaudeReady(conv-20261111-2742)` | 30251 ms (timed out; logged "Timed out waiting for Claude Code prompt … harness probe: alive") | 751 ms (logged `[conversations] Claude Code ready in conv-20261111-2742`) |
+
+**Part 2, isolated launch (2026-11-14).** Built this branch (`npm run build:dashboard`), started a
+second, throwaway Herdr session (`herdr --session overdeck-156a1092 server`) and a second dashboard
+instance against it (`API_PORT=3091 HOST=127.0.0.1 OVERDECK_HOME=<scratch home> node
+dist/dashboard/server.js`) — entirely separate from the real `overdeck` session and the host
+dashboard on `:3011`. Created two throwaway Claude conversations through `POST /api/conversations`
+(harness defaults to `claude-code`); both reached readiness from a cold start:
+
+```
+conv-20261114-8234  → "[conversations] Claude Code ready in conv-20261114-8234"
+conv-20261114-8961  → POST at 1794630814373 ms, ready at 1794630820197 ms → 5824 ms to ready
+```
+
+Both are well under the 30 s deadline `waitForClaudeReady` enforces. Both conversations were
+stopped (`POST /api/conversations/<name>/stop`), then the scratch dashboard process, the scratch
+`herdr --session overdeck-156a1092 server` process and its tmux helper were killed, and the scratch
+`OVERDECK_HOME` directory and `~/.config/herdr/sessions/overdeck-156a1092` were deleted. The real
+host dashboard (`:3011`) kept the same `pid` in `GET /api/health` before and after. **No
+`pane.send_text`, `pane.send_keys` or `agent.prompt` call was made against any operator pane** —
+every call against the live `overdeck` session in Part 1 was read-only, and Part 2's conversations
+ran on their own isolated Herdr session.
+
+### Degraded behaviour while Herdr pane reads returned `''` (now fixed)
+
+| Caller | With `''` (before PAN-5232) | With real text (after) |
+|--------|-------------------------------|----------------------------|
+| `waitForClaudeReady` (`src/lib/overdeck/claude-readiness.ts`) | Never saw `❯`, waited the full 30 s, then logged a timeout and continued. The startup-dialog error and the early-exit throw could never fire. | Returns as soon as the prompt shows (751 ms and 5824 ms, above). A blocking startup dialog or an early harness exit now throws a spawn error. |
+| `pasteAndSubmitHerdrPane` (`src/lib/terminal-backends/herdr-submit.ts`) | Composer never parsed; every delivery polled, pressed Enter, polled again, and returned `unconfirmed`. The menu guard was blind; only `agent_status === 'blocked'` protected it, and a visible paste used to skip even that check. | Returns `submitted` once the composer clears, and never presses a keystroke while the agent is `blocked` or a menu is on screen, paste seen or not. |
+| `prepareAutonomousAgentResumePane` (`src/lib/agents/resume-pane-choice.ts`) | `paneChoiceFromText('')` found no menu and returned `{ready: true, action: 'clear'}`, typing the continuation into whatever screen was there, including the resume-summary gate. A permission menu the card parser drops was invisible. | Detects the resume-summary gate and selects it; a guard-mode menu (permission, multi-select) the card parser drops now returns `ready: false` instead of being typed into. |
+| `ensureMainInputTarget` (`src/lib/agents/input-target.ts`) | Empty state, `rows.length === 0`, returned `{ok: true, check: 'no-selector'}`. The selector check never ran. | Parses Claude Code's agent selector and may press keys to move input back to `main`, or refuse delivery when the prompt holds unsent text. |
+| `progressFingerprint` (`src/lib/cloister/service-crash.ts`) | `!pane.trim()` → `null` (unknown) on every check; pane-based progress detection never contributed. | A real fingerprint; an unchanged pane can now count toward the stall tiers. |
+| `checkApiErrorAgents` (`src/lib/cloister/deacon-api-recovery.ts`) | Skipped every Herdr agent (`!paneOutput?.trim()`). | Nudges an idle agent whose pane shows an API-error pattern at the prompt. |

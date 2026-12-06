@@ -13,7 +13,13 @@ const {
   mockWriteVerificationArtifact,
   mockRebuildWorkspaceStack,
   mockMarkRunningSkipped,
+  mockSnapshotWorkspaceHeads,
+  mockReadPrHeadIdentity,
+  mockSurfaceNeedsYou,
 } = vi.hoisted(() => ({
+  mockReadPrHeadIdentity: vi.fn(async (): Promise<string | undefined> => undefined),
+  mockSurfaceNeedsYou: vi.fn(async () => {}),
+  mockSnapshotWorkspaceHeads: vi.fn(async (): Promise<string | undefined> => undefined),
   mockGetPrFacts: vi.fn(),
   mockEmitActivity: vi.fn(),
   mockPostCheckRun: vi.fn(async () => null),
@@ -59,6 +65,21 @@ vi.mock('../../../../src/lib/cloister/verification-artifact.js', () => ({
   markRunningVerificationArtifactSkipped: mockMarkRunningSkipped,
 }));
 
+vi.mock('../../../../src/lib/git-utils.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/git-utils.js')>()),
+  snapshotWorkspaceHeads: mockSnapshotWorkspaceHeads,
+}));
+
+vi.mock('../../../../src/lib/cloister/workspace-pr-head-sync.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/workspace-pr-head-sync.js')>()),
+  readPrHeadIdentity: mockReadPrHeadIdentity,
+}));
+
+vi.mock('../../../../src/lib/cloister/feedback-target.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/feedback-target.js')>()),
+  surfaceIssueFeedbackNeedsYou: mockSurfaceNeedsYou,
+}));
+
 vi.mock('../../../../src/lib/workspace/rebuild-stack.js', () => ({
   rebuildWorkspaceStack: mockRebuildWorkspaceStack,
 }));
@@ -87,6 +108,8 @@ vi.mock('../../../../src/lib/work/done-preflight.js', () => ({
 
 import { MERGED_VERIFICATION_REASON } from '../../../../src/lib/cloister/verification-escalation.js';
 import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
+import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { verificationDeferralNeedsYou } from '../../../../src/lib/cloister/deferred-verification.js';
 
 const workspacePath = '/tmp/feature-pan-2901-verification-test';
 const workspaceInfo = { isRemote: false };
@@ -105,6 +128,8 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     mockGetPrFacts.mockResolvedValue(prFacts());
     mockWriteFeedbackFile.mockResolvedValue({ success: false, error: 'not written' });
     mockRebuildWorkspaceStack.mockReturnValue(Effect.succeed({ success: true }));
+    mockSnapshotWorkspaceHeads.mockResolvedValue(undefined);
+    mockReadPrHeadIdentity.mockResolvedValue(undefined);
     mkdirSync(`${workspacePath}/repo/.git`, { recursive: true });
   });
 
@@ -126,6 +151,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'The pull request already merged; pre-merge verification no longer applies.',
+      merged: true,
     });
     expect(mockRunQualityGates).not.toHaveBeenCalled();
     // PAN-4543: an early merged skip runs before this run writes anything, so the
@@ -139,6 +165,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       passed: false,
       required: true,
       infraUnavailable: true,
+      stackBroken: true,
       error: 'frontend container is stuck Created',
       output: '',
       durationMs: 10,
@@ -166,12 +193,78 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(settled).toBe(false);
 
     finishRebuild({ success: true });
+    // PAN-5760: a gate that could not run is a deferral, not a failure.
     await expect(verification).resolves.toEqual({
-      outcome: 'failed',
-      failedCheck: 'frontend-lint',
-      cycleCount: 0,
-      maxCycles: 3,
+      outcome: 'deferred',
+      reason: 'Verification deferred: frontend-lint could not run (frontend container is stuck Created)',
     });
+    const types = readPipelineJournal(workspacePath).map((entry) => entry.type);
+    expect(types).toContain('verification.deferred');
+    expect(types).not.toContain('verification.failed');
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'verification.deferred',
+      source: 'test',
+      data: { failedCheck: 'frontend-lint', reason: 'frontend container is stuck Created', stackRebuild: 'rebuilding' },
+    });
+    // The Test/Lint node shows a run with no verdict, not a failed one.
+    expect(mockWriteVerificationArtifact).toHaveBeenCalledWith(
+      workspacePath, 'PAN-2901', expect.any(Array),
+      { skipReason: 'Verification deferred: frontend container is stuck Created' },
+    );
+    expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
+  });
+
+  it('does not rebuild the stack when the gate only had to start a stopped container (PAN-5950)', async () => {
+    mockRunQualityGates.mockReturnValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true, stackBroken: false,
+      error: 'workspace container myn-api-1 was stopped; it has been started; re-run the merge', output: '', durationMs: 25,
+    }]);
+
+    await expect(runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'test', { syncTargetBranch: false }))
+      .resolves.toMatchObject({ outcome: 'deferred' });
+
+    expect(mockRebuildWorkspaceStack).not.toHaveBeenCalled();
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'verification.deferred',
+      data: { failedCheck: 'api-build', stackRebuild: 'not-needed' },
+    });
+  });
+
+  it('counts deferrals at the PR head, so the cap trips on the third even as the workspace head moves; the worker only journals (PAN-5760, PAN-5762)', async () => {
+    // Each deferred run leaves its unpushed merge of main in the workspace, so the
+    // local head differs every round; only the agent's pushes move the PR head.
+    mockReadPrHeadIdentity.mockResolvedValue('api@aaaaaaaa frontend@bbbbbbbb');
+    mockRunQualityGates.mockReturnValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true,
+      error: 'container myn-api-1 is not running', output: '', durationMs: 25,
+    }]);
+
+    for (let round = 1; round <= 3; round += 1) {
+      mockSnapshotWorkspaceHeads.mockResolvedValue(`api@${String(round).repeat(40)} frontend@${'b'.repeat(40)}`);
+      await runVerificationForIssueInProcess('PAN-2901', workspacePath, workspaceInfo, 'request-review', { syncTargetBranch: false });
+    }
+    const journal = readPipelineJournal(workspacePath);
+    expect(journal.at(-1)?.data).toMatchObject({ head: 'api@aaaaaaaa frontend@bbbbbbbb' });
+    // The cap is reached: deacon-lite escalates it from the journal.
+    expect(verificationDeferralNeedsYou(journal)).toBe(true);
+    // PAN-5762: the worker has no activity store, so it raises nothing itself.
+    expect(mockSurfaceNeedsYou).not.toHaveBeenCalled();
+  });
+
+  it('journals a merge-door deferral as deferred but still fails the merge (PAN-5760)', async () => {
+    mockRunQualityGates.mockReturnValue([{
+      name: 'api-build', passed: false, required: true, infraUnavailable: true,
+      error: 'container myn-api-1 is not running', output: '', durationMs: 25,
+    }]);
+
+    const result = await runVerificationForIssueInProcess(
+      'PAN-2901', workspacePath, workspaceInfo, 'merge-verify', { syncTargetBranch: false },
+    );
+
+    expect(result).toEqual({ outcome: 'failed', failedCheck: 'api-build', cycleCount: 0, maxCycles: 3 });
+    const types = readPipelineJournal(workspacePath).map((entry) => entry.type);
+    expect(types.at(-1)).toBe('verification.deferred');
+    expect(types).not.toContain('verification.failed');
   });
 
   it('points failed-gate feedback at the complete verification artifact', async () => {
@@ -201,11 +294,14 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
       expect.arrayContaining([expect.objectContaining({ name: 'test', passed: false })]),
       expect.objectContaining({ ranAt: expect.any(String) }),
     );
-    // PAN-3917: the failure announcement carries the artifact path; no status row.
-    expect(mockEmitActivity).toHaveBeenCalledWith(expect.objectContaining({
-      issueId: 'PAN-2901',
-      details: expect.stringContaining(fullOutputPath),
-    }));
+    // PAN-3917: the failure carries the artifact path; no status row.
+    // PAN-5766: on the journal entry deacon-lite announces, never from this
+    // worker, which has no activity store.
+    expect(readPipelineJournal(workspacePath).at(-1)).toMatchObject({
+      type: 'verification.failed',
+      data: { failedCheck: 'test', summary: expect.stringContaining(fullOutputPath) },
+    });
+    expect(mockEmitActivity).not.toHaveBeenCalled();
     expect(mockWriteFeedbackFile).toHaveBeenCalledWith(expect.objectContaining({
       markdownBody: expect.stringContaining(`Read the complete gate output at \`${fullOutputPath}\``),
     }));
@@ -235,6 +331,7 @@ describe('runVerificationForIssueInProcess merged issue guard', () => {
     expect(result).toEqual({
       outcome: 'skipped',
       reason: 'The pull request already merged; pre-merge verification no longer applies.',
+      merged: true,
     });
     expect(mockWriteFeedbackFile).not.toHaveBeenCalled();
     // PAN-4543: the post-gate merged skip finalizes this run's own 'running' write.

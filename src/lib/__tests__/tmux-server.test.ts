@@ -393,6 +393,27 @@ describe('createSession', () => {
     const argv = newSessionCall![1] as string[];
     expect(argv).toEqual(expect.arrayContaining(['new-session', '-x', '120', '-y', '30']));
   });
+
+  it('PAN-5720: reports a failed new-session without the -e env values, keeping duplicate-session detection', async () => {
+    const token = ['sk', 'ant', 'SENTINEL', '0123456789abcdef'].join('-');
+    mockedExecFile.mockImplementation((_cmd: unknown, args?: unknown, optionsOrCallback?: unknown, callback?: unknown) => {
+      const cb = (typeof optionsOrCallback === 'function' ? optionsOrCallback : callback) as (e: Error | null, so?: string, se?: string) => void;
+      const argv = Array.isArray(args) ? (args as string[]) : [];
+      // Node's exec error message repeats the whole command line.
+      if (argv.includes('new-session')) cb(new Error(`Command failed: tmux ${argv.join(' ')}\nduplicate session: agent-pan-5720`));
+      else cb(null, '', '');
+      return {} as ReturnType<typeof execFile>;
+    });
+
+    const error = await Effect.runPromise(Effect.flip(createSession('agent-pan-5720', '/tmp/workspace', 'bash launcher.sh', {
+      env: { ANTHROPIC_AUTH_TOKEN: token },
+    })));
+
+    expect(error.message).not.toContain(token);
+    expect(error.message).toContain('duplicate session');
+    const { nameTakenDetail } = await import('../terminal-backends/launch.js');
+    expect(nameTakenDetail(error)).toContain('duplicate session');
+  });
 });
 
 describe('findManagedServerPid', () => {

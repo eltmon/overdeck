@@ -4,12 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const availability = vi.hoisted(() => ({
   resolveHarnessBinary: vi.fn(async (): Promise<string | null> => null),
   readGrokSignIn: vi.fn(async () => ({ signedIn: false, reason: 'missing' as const })),
+  readAntigravityAuthStatus: vi.fn(async (): Promise<{ ready: boolean; method: 'gemini-api-key' | 'agent-platform' | null }> => ({ ready: false, method: null })),
 }));
 vi.mock('../harness-binary.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../harness-binary.js')>()),
   resolveHarnessBinary: availability.resolveHarnessBinary,
 }));
 vi.mock('../grok-sign-in.js', () => ({ readGrokSignIn: availability.readGrokSignIn }));
+vi.mock('../antigravity-auth.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../antigravity-auth.js')>()),
+  readAntigravityAuthStatus: availability.readAntigravityAuthStatus,
+}));
 vi.mock('../opencode-models.js', () => ({ discoverOpenCodeModels: vi.fn(async () => []) }));
 
 import { getAvailableModelsApi, getAvailableModelsWithOpenCodeApi } from '../settings-model-catalog.js';
@@ -47,8 +52,10 @@ const haiku55 = {
 };
 
 // GPT-6 Sol/Luna (2026-09-22), GPT-6.1 Sol (2026-09-29), GPT-6.1 Terra (2026-10-26), and
-// GPT-6 Rosalind / GPT-6 Astra for Law (2026-11-02) are additions after the fixture was captured.
+// GPT-6 Rosalind / GPT-6 Astra for Law (2026-11-02), and GPT-6.2 Astra / Sol (2026-11-18) are additions after the fixture was captured.
 const gpt6Additions = [
+  { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 24 },
+  { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
   { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
   { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 3 },
   { id: 'gpt-6-sol', name: 'GPT-6 Sol (272K context)', contextWindow: 272000, effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'], costPer1MTokens: 6 },
@@ -70,6 +77,28 @@ const geminiArgon = {
   contextWindow: 1048576,
   effortLevels: ['low', 'medium', 'high'],
   costPer1MTokens: 6,
+};
+// Gemini 4 Neon, Carbon and Hydrogen (November 2026) are additions after the fixture was captured.
+const geminiNeon = {
+  id: 'gemini-4-neon',
+  name: 'Gemini 4 Neon (1M context)',
+  contextWindow: 1048576,
+  effortLevels: ['low', 'medium', 'high', 'xhigh'],
+  costPer1MTokens: 9,
+};
+const geminiCarbon = {
+  id: 'gemini-4-carbon',
+  name: 'Gemini 4 Carbon (1M context)',
+  contextWindow: 1048576,
+  effortLevels: ['low', 'medium', 'high'],
+  costPer1MTokens: 6,
+};
+const geminiHydrogen = {
+  id: 'gemini-4-hydrogen',
+  name: 'Gemini 4 Hydrogen (1M context)',
+  contextWindow: 1048576,
+  effortLevels: ['low', 'medium', 'high', 'xhigh'],
+  costPer1MTokens: 4.5,
 };
 // Kimi K3.1 Pro / K3.1 Pro Highspeed (2026-10-23) are additions after the fixture was captured.
 const kimiK31AdditionIds = new Set(['k3.1-pro', 'k3.1-pro-highspeed', 'kimi-code/k3.1-pro', 'kimi-code/k3.1-pro-highspeed']);
@@ -124,7 +153,7 @@ function withoutOpus55<T extends { anthropic: Array<{ id: string }>; openai: Arr
     ...catalog,
     anthropic: catalog.anthropic.filter((model) => ![fable52.id, opus55.id, sonnet55.id, haiku55.id].includes(model.id)),
     openai: catalog.openai.filter((model) => !gpt6AdditionIds.has(model.id)),
-    google: catalog.google.filter((model) => ![geminiArgon.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id)),
+    google: catalog.google.filter((model) => ![geminiArgon.id, geminiNeon.id, geminiCarbon.id, geminiHydrogen.id, gemini36FlashId, gemini31FlashLiteId].includes(model.id)),
     meta: catalog.meta.filter((model) => model.id !== museWonderId && model.id !== museEmberId && model.id !== museWonderFullId),
     kimi: catalog.kimi.filter((model) => !kimiK31AdditionIds.has(model.id)),
     mimo: catalog.mimo.filter((model) => !mimoV26Ids.includes(model.id)),
@@ -143,9 +172,9 @@ describe('model catalog no-loss audit', () => {
     expect(existing.anthropic.findIndex((model) => model.id === sonnet55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-sonnet-5'));
     expect(existing.anthropic.find((model) => model.id === haiku55.id)).toEqual(haiku55);
     expect(existing.anthropic.findIndex((model) => model.id === haiku55.id)).toBeLessThan(existing.anthropic.findIndex((model) => model.id === 'claude-haiku-4-5'));
-    expect(existing.openai.slice(0, 5).map((model) => model.id)).toEqual(['gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna']);
+    expect(existing.openai.slice(0, 7).map((model) => model.id)).toEqual(['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna']);
     expect(existing.openai.filter((model) => gpt6AdditionIds.has(model.id))).toEqual(gpt6Additions);
-    expect(existing.google[0]).toEqual(geminiArgon);
+    expect(existing.google.slice(0, 4)).toEqual([geminiArgon, geminiNeon, geminiCarbon, geminiHydrogen]);
     expect(withoutOpus55(existing)).toEqual(expectedPreviousCatalog);
     expect(opencode).toEqual([]);
     expect(go).toEqual([]);
@@ -213,5 +242,53 @@ describe('Grok Build picker availability (PAN-5078)', () => {
     availability.resolveHarnessBinary.mockResolvedValue('/home/test/.grok/bin/grok');
     availability.readGrokSignIn.mockResolvedValue({ signedIn: false, reason: 'expired' });
     expect((await getAvailableModelsWithOpenCodeApi()).grok).toEqual([]);
+  });
+});
+
+describe('Antigravity picker rows (PAN-5587 D13)', () => {
+  beforeEach(() => {
+    availability.resolveHarnessBinary.mockReset();
+    availability.readGrokSignIn.mockReset();
+    availability.readAntigravityAuthStatus.mockReset();
+    availability.readGrokSignIn.mockResolvedValue({ signedIn: false, reason: 'missing' });
+  });
+
+  const antigravityRowsOf = (google: ReadonlyArray<{ harness?: string }>) => google.filter((row) => row.harness === 'antigravity');
+
+  it('adds one "— Antigravity" row per Antigravity model when agy is installed and a credential is ready', async () => {
+    availability.resolveHarnessBinary.mockImplementation(async (harness?: unknown) => (harness === 'antigravity' ? '/home/test/.local/bin/agy' : null));
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
+    const { google } = await getAvailableModelsWithOpenCodeApi();
+    const rows = antigravityRowsOf(google);
+    expect(rows.map((row) => row.id).sort()).toEqual(['gemini-3.1-pro-preview', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-argon', 'gemini-4-carbon', 'gemini-4-hydrogen', 'gemini-4-neon']);
+    expect(rows.every((row) => row.name.endsWith(' — Antigravity'))).toBe(true);
+    expect(rows.find((row) => row.id === 'gemini-4-argon')).toMatchObject({ harness: 'antigravity', effortLevels: ['low', 'medium', 'high'] });
+    const plainArgon = google.find((row) => row.id === 'gemini-4-argon' && row.harness === undefined);
+    expect(plainArgon).toBeDefined();
+    expect(plainArgon?.name).not.toContain('Antigravity');
+  });
+
+  it('gives a row without capability levels the Antigravity harness levels, never []', async () => {
+    availability.resolveHarnessBinary.mockResolvedValue('/home/test/.local/bin/agy');
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
+    const { google } = await getAvailableModelsWithOpenCodeApi();
+    for (const row of antigravityRowsOf(google)) expect(row.effortLevels?.length ?? 0).toBeGreaterThan(0);
+    expect(antigravityRowsOf(google).find((row) => row.id === 'gemini-3.8-flash')).toMatchObject({
+      effortLevels: ['low', 'medium', 'high', 'xhigh'],
+    });
+  });
+
+  it('adds no rows when agy is not installed', async () => {
+    availability.resolveHarnessBinary.mockResolvedValue(null);
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: true, method: 'gemini-api-key' });
+    expect(antigravityRowsOf((await getAvailableModelsWithOpenCodeApi()).google)).toEqual([]);
+  });
+
+  it('adds no rows when no credential is ready', async () => {
+    availability.resolveHarnessBinary.mockResolvedValue('/home/test/.local/bin/agy');
+    availability.readAntigravityAuthStatus.mockResolvedValue({ ready: false, method: null });
+    const { google } = await getAvailableModelsWithOpenCodeApi();
+    expect(antigravityRowsOf(google)).toEqual([]);
+    expect(google.some((row) => row.id === 'gemini-4-argon')).toBe(true);
   });
 });

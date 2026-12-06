@@ -9,6 +9,7 @@
  * Users control cost by which providers they enable, not a sensitivity slider.
  */
 
+import { formatUsd } from '@overdeck/contracts';
 import { ModelId } from './settings.js';
 import {
   MODEL_CAPABILITIES,
@@ -398,7 +399,7 @@ export function selectModel(
     .slice(0, 2)
     .map((r) => r.skill);
 
-  const reason = `Best for ${workType}: ${cap.displayName} (${topSkills.join(', ')}: ${Math.round(selected.skillScore)}, cost: $${cap.costPer1MTokens}/1M)`;
+  const reason = `Best for ${workType}: ${cap.displayName} (${topSkills.join(', ')}: ${Math.round(selected.skillScore)}, cost: ${formatUsd(cap.costPer1MTokens, { mode: 'price' })}/1M)`;
 
   return {
     model: selected.model,

@@ -11,8 +11,10 @@
  * token, the root session, a paired device) → 403, a token with `admin` → 403.
  * MCP is always fenced (D-21): it never runs with a root credential. The 401
  * carries `WWW-Authenticate` naming the OAuth protected-resource metadata when
- * the request's host is a trusted origin (PAN-4945). Over Tailscale Funnel
- * (PAN-4947) a token without `oauthClientId` gets 403.
+ * the request's host is a trusted origin (PAN-4945), or the configured relay
+ * hostname for a relay request. Over a public ingress, Tailscale Funnel
+ * (PAN-4947) or the overdeck.ai relay (PAN-5492), a token without
+ * `oauthClientId` gets 403.
  *
  * Each tool proxies a dashboard route over the loopback URL with the caller's
  * own Bearer token, so the route-scope table judges every tool call and a
@@ -20,7 +22,7 @@
  * `Authorization` header (NFR-4).
  *
  * An authenticated request is labelled `dashboard_http`, or `public_http` over
- * Funnel, and noted for MCP usage telemetry before the SDK transport runs, so a
+ * either public ingress, and noted for MCP usage telemetry before the SDK transport runs, so a
  * protocol revision the transport refuses is still recorded (PAN-5083).
  */
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -34,8 +36,9 @@ import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js'
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
 import { mcpAuthForToken } from '../../../lib/telemetry/mcp-classify.js';
 import { jsonResponse } from '../http-helpers.js';
+import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
-import { credentialScopes, dashboardDeviceTokenFromHeaders, isTailscaleFunnelRequest, resolveDashboardCredential } from './dashboard-auth.js';
+import { credentialScopes, dashboardDeviceTokenFromHeaders, resolveDashboardCredential } from './dashboard-auth.js';
 import { issuerFor } from './mcp-oauth.js';
 import { getHeaderFromMap, validateOriginHeaders, type HeaderMap } from './origin-validation.js';
 
@@ -120,12 +123,13 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
       if (credential.kind !== 'token' || !token || credentialScopes(credential).includes('admin')) {
         return jsonResponse({ error: FENCED_ERROR }, { status: 403, headers: NO_STORE });
       }
-      // PAN-4947 FR-3: over Tailscale Funnel only an OAuth sign-in may use MCP.
-      if (isTailscaleFunnelRequest(headers) && !credential.oauthClientId) {
+      // PAN-4947 FR-3, PAN-5492 FR-6: over a public ingress (Funnel or the relay) only an OAuth sign-in may use MCP.
+      const ingress = publicIngressOf(request);
+      if (ingress !== null && !credential.oauthClientId) {
         return jsonResponse({ error: PUBLIC_OAUTH_ONLY }, { status: 403, headers: NO_STORE });
       }
       const label: McpUsageLabel = {
-        surface: isTailscaleFunnelRequest(headers) ? 'public_http' : 'dashboard_http',
+        surface: ingress !== null ? 'public_http' : 'dashboard_http',
         auth: mcpAuthForToken(credential),
         callerKey: credential.oauthClientId ?? credential.tokenId,
       };

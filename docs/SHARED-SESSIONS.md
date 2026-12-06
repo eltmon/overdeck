@@ -62,7 +62,7 @@ Short codes are 8 symbols from `BCDFGHJKLMNPQRSTVWXZ23456789` (no vowels, no 0/O
 | `GET /v1/rooms/:code/join?v=1` | `Bearer odd_…`, `Upgrade: websocket` | 101; 426; 400 `unsupported_protocol`; 401/403/503 as for `POST /v1/rooms`; 404 `not_found` for an unknown code or an ended room. Refusals for a blocked identity, the data owner or a full room arrive **after** the upgrade as close codes |
 | `GET /s/:code` | none | 200 HTML invite page that finds Overdeck on this computer (PAN-4475): one nonce'd inline script probes `GET /api/share-probe` on `http://localhost:3011` and `http://127.0.0.1:3011` (1.5 s each, `credentials: 'omit'`) and navigates to `<origin>/#/shared/<CODE>` when one answers. The page always shows a manual **Open it in Overdeck on this computer** link, `pan up` instructions, a hint to allow Chrome's local-network prompt, and a link to install docs. Its CSP adds a fresh 16-byte nonce per response: `default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-…'; connect-src http://localhost:3011 http://127.0.0.1:3011; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`. It also shows `pan join <CODE>` and the no-install `npx @overdeck/core join <CODE>` (slice 9, [PAN-4480](https://github.com/eltmon/overdeck/issues/4480)). 404 HTML "This share link has ended or does not exist.", with no script and CSP `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`. Neither page shows a host name, scope or participant count. **With web join configured (PAN-4481):** `<body data-short-code="<CODE>">`, the content above inside `<section id="local-join">`, then a hidden `<section id="web-join">` that the viewer bundle fills, the probe script, and `<script src="/viewer/viewer.js" defer>`. The CSP becomes `default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'nonce-…'; connect-src 'self' wss://<share host> http://localhost:3011 http://127.0.0.1:3011; img-src https://avatars.githubusercontent.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`, and `Referrer-Policy` is `same-origin` instead of `no-referrer` (under `no-referrer` a same-origin form POST carries `Origin: null`, which would fail the **Sign out** Origin check). In both modes the probe navigates only when `document.documentElement.dataset.hostedJoin` is not `"started"`. |
 | `GET /auth/signin?code=<CODE>` | none | 302 to `<ACCOUNT_BASE_URL>/auth/start` with `redirect_uri=<PUBLIC_BASE_URL>/auth/callback`, a fresh `state`, an S256 `code_challenge`, `platform=web` and the browser's `environment_id`; sets `__Host-ods_signin` and `__Host-ods_env`. 400 HTML "This share link is not valid." for a bad code |
-| `GET /auth/callback` | `__Host-ods_signin` cookie | 303 to `/s/<CODE>` with `__Host-ods_session` after `AccountRpc.redeemWebCode`. HTML error pages, each with a link back to `/s/<CODE>`: 400 expired (missing, wrong or older-than-10-minutes sign-in cookie, or a redeem `invalid_grant`), 403 invite-only (`invite_only` or a redeem `access_denied`), 400 cancelled on GitHub (`github_denied`), 403 account being deleted (`account_deleting`), 503 account service unavailable. Always clears the sign-in cookie |
+| `GET /auth/callback` | `__Host-ods_signin` cookie | 303 to `/s/<CODE>` with `__Host-ods_session` after `AccountRpc.redeemWebCode`. HTML error pages, each with a link back to `/s/<CODE>`: 400 expired (missing, wrong or older-than-10-minutes sign-in cookie, or a redeem `invalid_grant`), 403 invite-only (`invite_only` or a redeem `access_denied`), 400 cancelled on GitHub (`github_denied`), 403 account being deleted (`account_deleting`), 403 account blocked (`account_blocked`), 429 sign-up paused (`signup_limited`), 503 account service unavailable. Always clears the sign-in cookie |
 | `POST /auth/signout` | `Origin` equal to `PUBLIC_BASE_URL`; form field `code` | 303 to `/s/<CODE>`; revokes the web device through `AccountRpc.signOutDevice` and clears `__Host-ods_session`. 403 `forbidden_origin`; 400 HTML for an invalid code (the cookie is still cleared) |
 | `GET /v1/web/session` | `__Host-ods_session` cookie | 200 `{"signedIn":true,"githubId","login","avatarUrl"}`; 200 `{"signedIn":false}` without a valid cookie (a revoked device, an unknown token or a deleted account also clears the cookie); 200 `{"signedIn":false,"reason":"grant_expired"}` (cookie kept); 503 `account_unavailable` or `account_service_outdated` |
 | `GET /v1/rooms/:code/web-join?v=1` | `__Host-ods_session` cookie, `Origin` equal to `PUBLIC_BASE_URL`, `Upgrade: websocket` | The browser viewer's signaling socket: the same viewer protocol and the same Durable Object `/join` path as `/join`. 426; 400 `unsupported_protocol`; 403 `forbidden_origin`; 401 `invalid_token` without a valid cookie (an `Authorization` header is never read here); 401/403/503 from `verifyDevice` as for `/join`; 404 `not_found` |
@@ -86,7 +86,7 @@ Error codes: `invalid_frame`, `frame_too_large`, `not_admitted`, `unknown_partic
 | Close code | Meaning |
 | --- | --- |
 | 1000 | the viewer sent `leave` |
-| 4001 | unauthorized (reserved; auth failures are HTTP errors before the upgrade) |
+| 4001 | unauthorized: the viewer's device was revoked, found by the room's device re-check (PAN-5701); other auth failures are HTTP errors before the upgrade |
 | 4003 | blocked: the identity is on the room's block list |
 | 4004 | the room ended |
 | 4008 | replaced: the same identity (or the host) connected again |
@@ -99,11 +99,11 @@ Error codes: `invalid_frame`, `frame_too_large`, `not_admitted`, `unknown_partic
 
 The share service trusts only what `env.ACCOUNT.verifyDevice(token)` returns, on every `POST /v1/rooms` and every `/join` upgrade, with no cache. A viewer's identity is its GitHub id, login and `https://avatars.githubusercontent.com/u/<id>` avatar. If the account service does not return `githubLogin`, the share service answers 503 `account_service_outdated` instead of guessing a name.
 
-The account service is invite-only (PAN-4293), so a person can get a device token only after the operator allowlists their GitHub account at `https://account.overdeck.ai/admin`. **Viewers must therefore be allowlisted accounts** (operator decision OD-2 in the PRD). An identity-only participant grant would need a PAN-4293 change and the operator's decision.
+The account service decides who can get a device token. In invite mode (the default, PAN-4293) a person needs the operator to allowlist their GitHub account at `https://account.overdeck.ai/admin`, so viewers are allowlisted accounts (operator decision OD-2 in the PRD). With `SIGNUP_MODE=open` (PAN-5455) any GitHub account that is not blocked gets a free account on its first sign-in, within the sign-up limits, so any such account can be a viewer. In both modes a viewer still waits in the lobby until the host admits it.
 
 GitHub sign-in supplies identity; the lobby and the block list supply authorization. Both are required.
 
-A browser viewer is held to the same rule: its sign-in goes through the account Worker's PKCE flow, which mints a device only for an allowlisted account. A non-allowlisted browser sign-in gets the invite-only page and leaves a pending attempt the operator can allow.
+A browser viewer is held to the same rule: its sign-in goes through the account Worker's PKCE flow, which mints a device only for an account the account service admits. In invite mode a non-allowlisted browser sign-in gets the invite-only page and leaves a pending attempt the operator can allow. In open mode a blocked account (`account_blocked`) gets the 403 account-blocked page and a refused new sign-up (`signup_limited`) gets the 429 sign-up-paused page (PAN-5828).
 
 ## TURN
 
@@ -237,7 +237,7 @@ The viewer is the joiner's own dashboard: its server holds the device token and 
 | --- | --- |
 | `status lobby` / `admitted` (+ `contributor`) / `host-disconnected` / `host-reconnected` | `lobby` / `admitted` / `host-disconnected` / `admitted` |
 | close 1000, or any close after **Leave** | `left` |
-| close 4003 or 4011 | `revoked` |
+| close 4001, 4003 or 4011 | `revoked` |
 | close 4004 / 4008 / 4009 / 4010 / 4013 | `ended` / `replaced` / `is-host` / `kicked` / `full` |
 | close after the grace timer | `away` |
 | any other close, or 75 s without a pong | `reconnecting` (`connection_lost`) for a seated join, `disconnected` otherwise |
@@ -303,7 +303,7 @@ The Miniflare tests `tests/integration/services/share/join-manager.test.ts` (a d
 
 ## Hosted web join (slice 10, PAN-4481)
 
-A person with only a browser and an allowlisted GitHub account can join from `https://share.overdeck.ai/s/<code>`: sign in with GitHub, come back to the same page, click **Join**, wait in the lobby, and read the live conversation after the host admits them. Content still flows only over the WebRTC data channels between the host's dashboard and the browser; the Worker serves the page, the sign-in and the signaling.
+A person with only a browser and a GitHub account that can sign in to overdeck.ai can join from `https://share.overdeck.ai/s/<code>`: sign in with GitHub, come back to the same page, click **Join**, wait in the lobby, and read the live conversation after the host admits them. Content still flows only over the WebRTC data channels between the host's dashboard and the browser; the Worker serves the page, the sign-in and the signaling.
 
 **Sign-in sequence.** The account Worker sends no CORS headers, so the browser cannot redeem a code itself. This Worker is the OAuth client (backend-for-frontend):
 

@@ -263,14 +263,34 @@ program
   .option('--json', 'Output as JSON')
   .action(lazyAction(() => import('./commands/show.js'), 'showCommand'));
 
-// pan open <id> — open workspace in editor
+// pan open <target> — open a file, folder or issue workspace in Overdeck (PAN-5349)
 program
-  .command('open <id>')
-  .description('Open an issue workspace in your preferred editor')
-  .option('-e, --editor <editor>', 'Editor to use (cursor, windsurf, vscode, zed, etc.)')
+  .command('open <target>')
+  .description('Open a file, folder or issue workspace in Overdeck')
+  .option('-e, --editor [editor]', 'Open in an external editor instead (cursor, vscode, zed, file-manager, …)')
+  .option('--line <n>', 'Open a file at this line')
+  .option('--column <n>', 'Open a file at this column')
+  .option('--new-tab', 'Open in a new browser tab instead of the focused dashboard tab')
   .action(lazyAction(() => import('./commands/open.js'), 'openCommand'));
 
+// pan integrate file-manager — right-click "Open in Overdeck" (PAN-5349)
+await groups.register('integrate');
+// pan semgrep ci-setup — Semgrep GitHub Actions workflow (PAN-4592)
+await groups.register('semgrep');
+// pan computer — desktop computer use (PAN-5452)
+await groups.register('computer');
+// pan browser — Overdeck's server-owned browser (PAN-6037)
+await groups.register('browser');
+
 await groups.register('review');
+
+// pan usage — plan usage for Claude and Codex accounts (PAN-6054)
+program
+  .command('usage')
+  .description('Show plan usage (5-hour, weekly and model limits) for Claude and Codex accounts')
+  .option('--json', 'Print the usage snapshot as JSON')
+  .option('--refresh', 'Ask the dashboard to refresh before printing')
+  .action(lazyAction(() => import('./commands/usage.js'), 'usageCommand'));
 
 program.command('staffing <id>').description('Show the work model and swarm policy in effect for an issue').action(lazyAction(() => import('./commands/staffing.js'), 'staffingCommand'));
 
@@ -283,38 +303,7 @@ backlog
   .command('write-sequence <file>')
   .description('Validate a SequenceDoc JSON file, write it to .pan/backlog/sequence.md, and commit it')
   .option('--project-root <path>', 'Project root (default: cwd)')
-  .action(async (file: string, opts: { projectRoot?: string }) => {
-    const { readFileSync } = await import('node:fs');
-    const { parseSequenceJson } = await import('../lib/backlog/types.js');
-    const { writeSequenceMd } = await import('../lib/backlog/sequence-io.js');
-    const projectRoot = opts.projectRoot ?? process.cwd();
-    let raw: unknown;
-    try {
-      raw = JSON.parse(readFileSync(file, 'utf-8'));
-    } catch (e: any) {
-      console.error(chalk.red(`Error: could not read ${file}: ${e.message}`));
-      return exitCli(1);
-    }
-    const result = parseSequenceJson(raw);
-    if (!result.ok) {
-      console.error(chalk.red(`Validation error: ${result.error}`));
-      return exitCli(1);
-    }
-    writeSequenceMd(projectRoot, result.doc);
-    // Whoever writes a .pan/ artifact commits it; the sequence commit is pushed too (PAN-3923).
-    const { commitPlanArtifacts, pushPlanArtifacts } = await import('../lib/overdeck/plan-artifact-commit.js');
-    const { surfacePlanArtifactPush } = await import('../lib/overdeck/plan-artifact-push-report.js');
-    const planHome = (await import('../lib/pan-dir/paths.js')).resolvePlanHome(projectRoot);
-    const commit = await commitPlanArtifacts({ cwd: planHome, paths: ['.pan/backlog'], message: 'chore(workspace): backlog sequence' });
-    console.log(chalk.green(`✓ Wrote .pan/backlog/sequence.md (${result.doc.nodes.length} nodes, pass=${result.doc.pass})`));
-    if (!commit.committed && commit.reason !== 'nothing to commit') {
-      console.error(chalk.yellow(`  ⚠ Could not commit the sequence: ${commit.reason}`));
-    } else {
-      const push = await pushPlanArtifacts(planHome);
-      const description = await surfacePlanArtifactPush(push, { planHome, command: 'pan backlog write-sequence' });
-      if (description) console.error(chalk.yellow(`  ⚠ Sequence push: ${description.message}`));
-    }
-  });
+  .action(lazyAction(() => import('./commands/backlog-write-sequence.js'), 'backlogWriteSequenceCommand'));
 
 // pan plan finalize <id>
 const planCmd = program
@@ -325,7 +314,7 @@ const planCmd = program
   .option('--auto-start', '[deprecated: use pan start <id>] After planning completes, automatically start the work agent — used by autonomous orchestrators')
   .option('--probe', 'Add an adversarial pre-finalize probe pass to the planning prompt')
   .option('--model <model>', 'Model to use for the planning role')
-  .option('--harness <harness>', 'Coding-agent harness: claude-code | pi | codex | acp | kimi-code | opencode | muse | prime-agent | grok (defaults to role/provider settings)')
+  .option('--harness <harness>', 'Coding-agent harness: claude-code | pi | ohmypi | codex | acp | kimi-code | opencode | muse | prime-agent | grok | antigravity (defaults to role/provider settings)')
   .option('--effort <level>', 'Planning effort: low | medium | high | xhigh | max')
   .option('--remote', 'Use remote planning workspace (Fly.io)')
   .option('--local', 'Use local planning workspace')
@@ -412,6 +401,7 @@ program
   .option('--author-harness <harness>', 'Ignored: author harness is provider-default-only (PAN-1984)')
   .option('--skill <name>', 'Turn this skill on for the new conversation only (repeatable); a pack skill is <pack>/<skill>', (value: string, previous: string[]) => [...previous, value], [] as string[])
   .option('--pack <id>', 'Turn on every non-opt-in skill of this cached skill pack for the new conversation only (repeatable)', (value: string, previous: string[]) => [...previous, value], [] as string[])
+  .option('--group <name>', 'Turn on every cached pack of this pack group for the new conversation only (repeatable)', (value: string, previous: string[]) => [...previous, value], [] as string[])
   .option('--hold', 'Create and launch the new conversation without sending the kickoff; start it with Send in the dashboard or pan handoff start <conv>')
   .option('--fresh', 'Start a clean conversation: no handoff document, no summary, no parent link; the focus is its first message. Project, cwd, model and effort still default from the source')
   .action(lazyAction(() => import('./commands/handoff.js'), 'handoffCommand'));
@@ -481,7 +471,7 @@ program
   .command('strike <ids...>')
   .description('Spawn strike agent(s) — implement a fix on a strike branch and open a PR against main for the operator to merge. Bypasses plan/review/test/ship.')
   .option('--model <model>', 'Model override (defaults to roles.strike.model from config)')
-  .option('--harness <harness>', 'Coding-agent harness: claude-code | pi | codex | acp | kimi-code | opencode | muse | prime-agent | grok (defaults to role/provider settings)')
+  .option('--harness <harness>', 'Coding-agent harness: claude-code | pi | ohmypi | codex | acp | kimi-code | opencode | muse | prime-agent | grok | antigravity (defaults to role/provider settings)')
   .option('--effort <level>', 'Strike effort: low | medium | high | xhigh | max (default high)')
   .option('--dry-run', 'Print what would happen without spawning')
   .action(async (ids: string[], options: { model?: string; harness?: RuntimeName; effort?: RoleEffort; dryRun?: boolean }) => (await import('./commands/strike.js')).strikeCommand(ids, options));
@@ -1017,122 +1007,7 @@ program
   .command('down')
   .description('Stop dashboard (and Traefik if enabled)')
   .option('--skip-traefik', 'Skip Traefik shutdown')
-  .action(async (options) => {
-    const { execSync } = await import('child_process');
-    const { join } = await import('path');
-    const { readFileSync, existsSync } = await import('fs');
-    const { parse } = await import('@iarna/toml');
-
-    console.log(chalk.bold('Stopping Overdeck...\n'));
-
-    // Stop smee-client webhook relay
-    try {
-      const { stopSmeeProcess } = await import('../lib/smee.js');
-      console.log(chalk.dim('Stopping smee-client webhook relay...'));
-      stopSmeeProcess();
-      console.log(chalk.green('✓ smee-client stopped'));
-    } catch {
-      console.log(chalk.dim('  smee-client not running'));
-    }
-
-    // Stop the supervisor sidecar
-    try {
-      const { stopSupervisorProcess, isSupervisorRunning } = await import('../lib/supervisor.js');
-      const { stopSupervisorUnitIfActive } = await import('../lib/systemd.js');
-      if (await stopSupervisorUnitIfActive()) {
-        console.log(chalk.dim('Stopping supervisor sidecar...'));
-        console.log(chalk.green('✓ Supervisor unit stopped'));
-      } else if (isSupervisorRunning()) {
-        console.log(chalk.dim('Stopping supervisor sidecar...'));
-        stopSupervisorProcess();
-        console.log(chalk.green('✓ Supervisor stopped'));
-      }
-    } catch {
-      // non-fatal
-    }
-
-    // Read config for ports and Traefik settings
-    const configFile = join(process.env.HOME || '', '.overdeck', 'config.toml');
-    let traefikEnabled = false;
-    let dashboardPort = 3010;
-    let dashboardApiPort = 3011;
-
-    if (existsSync(configFile)) {
-      try {
-        const configContent = readFileSync(configFile, 'utf-8');
-        const config = parse(configContent) as any;
-        traefikEnabled = config.traefik?.enabled === true;
-        dashboardPort = config.dashboard?.port || 3010;
-        dashboardApiPort = config.dashboard?.api_port || 3011;
-      } catch (error) {
-        // Ignore config read errors
-      }
-    }
-
-    // Stop dashboard — SIGTERM first, escalate to SIGKILL only if it refuses to exit.
-    // Uses the shared lifecycle helper so `pan down` and `pan restart --dashboard`
-    // have identical teardown semantics.
-    console.log(chalk.dim('Stopping dashboard...'));
-    try {
-      const { stopDashboard, readPlatformConfig } = await import('../lib/platform-lifecycle.js');
-      const platformConfig = readPlatformConfig();
-      // Respect whatever ports this block already parsed out of config.toml.
-      await stopDashboard({ ...platformConfig, dashboardPort, dashboardApiPort });
-      console.log(chalk.green('✓ Dashboard stopped'));
-    } catch {
-      console.log(chalk.dim('  No dashboard processes found'));
-    }
-
-    // Kill review coordinator and reviewer sessions so they don't survive
-    // dashboard restart and block new review dispatch (PAN-931).
-    console.log(chalk.dim('Stopping review sessions...'));
-    try {
-      const { killAllReviewSessions } = await import('../lib/cloister/review-agent.js');
-      const { killed, failed } = await killAllReviewSessions();
-      if (killed.length > 0) {
-        console.log(chalk.green(`✓ Stopped ${killed.length} review session(s)`));
-      }
-      if (failed.length > 0) {
-        console.log(chalk.yellow(`⚠ Failed to stop ${failed.length} review session(s): ${failed.join(', ')}`));
-      }
-      if (killed.length === 0 && failed.length === 0) {
-        console.log(chalk.dim('  No review sessions running'));
-      }
-    } catch {
-      console.log(chalk.dim('  Review session cleanup skipped'));
-    }
-
-    // Stop Traefik if enabled
-    if (traefikEnabled && !options.skipTraefik) {
-      const traefikDir = join(process.env.HOME || '', '.overdeck', 'traefik');
-      if (existsSync(traefikDir)) {
-        console.log(chalk.dim('Stopping Traefik...'));
-        try {
-          execSync('docker compose down', {
-            cwd: traefikDir,
-            stdio: 'pipe',
-          });
-          console.log(chalk.green('✓ Traefik stopped'));
-        } catch (error) {
-          console.log(chalk.yellow('⚠ Failed to stop Traefik'));
-        }
-      }
-    }
-
-    // Stop CLIProxyAPI sidecar
-    try {
-      const { stopCliproxy, isCliproxyRunning } = await import('../lib/cliproxy.js');
-      if (await isCliproxyRunning()) {
-        console.log(chalk.dim('Stopping CLIProxyAPI sidecar...'));
-        await stopCliproxy();
-        console.log(chalk.green('✓ CLIProxyAPI stopped'));
-      }
-    } catch {
-      // Non-fatal — cliproxy may not be installed/running
-    }
-
-    console.log('');
-  });
+  .action(lazyAction(() => import('./commands/down.js'), 'downCommand'));
 registerReloadAndRestartCommands(program);
 
 // Project management commands
@@ -1204,6 +1079,9 @@ await groups.finish();
 // PAN-3917: durable-write-drain.ts (journal writes plus the state worktree's
 // commit flush) is gone with the state layer — there is nothing left to drain
 // before exit, so runCliWithTelemetry's drain hook is a no-op.
+// PAN-5754 D-7: an isolated agent forwards verbs that need operator rights to the dashboard.
+const forwardedExit = await import('./isolated-forward.js').then((m) => m.maybeForwardIsolatedVerb());
+if (forwardedExit !== null) process.exit(forwardedExit);
 // PAN-5151: decide the Claude permission default once per home before any verb can launch Claude Code.
 await import('../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) process.stderr.write(`${r.notice}\n`); }).catch(() => undefined);
 await runCliWithTelemetry(() => program.parseAsync(process.argv, { from: 'node' }), async () => {});

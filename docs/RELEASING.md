@@ -123,6 +123,8 @@ On release day:
 
 1. List the pending entries: `ls changelog.d`. Open each one and fix any wording you want to change, in a normal commit, before releasing. Write every currency dollar as `&#36;` (for example `&#36;2/M input`) and every `<` before a digit as `&lt;`: Mintlify renders paired `$` as math (even escaped as `\$` on a line that also has inline code), and strict MDX rejects a bare `<` before a digit. `npm run lint:docs` (part of `npm run lint` and CI) checks every entry file for both and fails on either.
 2. Run `pan release stable --version X.Y.Z`. It folds the pending entries into one `<Update label="vX.Y.Z" description="YYYY-MM-DD">` block at the top of `changelog.mdx`, with sections in the order New, Improved, Fixed, and a compare link from the previous block's label to the new tag, then deletes the folded entry files in the release commit. It refuses to proceed, before the minutes-long preflight runs, on a malformed entry, a misnamed file in `changelog.d/`, or a leftover Upcoming/Unreleased block: move that block's bullets into entry files first. `pan release canary` never folds; `changelog.d/` and `changelog.mdx` are its own concern only on `stable`. On a retag whose `vX.Y.Z` block already exists in `changelog.mdx`, it leaves the entry files in place for the next release. With no entry files, `changelog.mdx` is unchanged and the release still proceeds.
+
+   The same command stamps the `@overdeck/core` pins under `integrations/` with the new version (`node integrations/shared/sync-core-pins.mjs`, PAN-5486) on both `stable` and `canary`, and commits them in the release commit. A failed release restores them with the version bumps.
 3. Push `main` and the tag. Mintlify redeploys from `main`.
 
 ## Adding a model that needs a newer Claude Code
@@ -167,7 +169,7 @@ For tags like `v0.7.1` the workflow will:
 - run the full test suite and smoke-test the CLI
 - pack `@overdeck/core` into one tarball (job `pack`)
 - install that exact tarball on a bare macOS host and run the bare-host smoke (job `bare-host-macos`)
-- publish that tarball to npm `latest`, then build and publish `@overdeck/contracts` and `@overdeck/desktop` (job `npm`)
+- build `@overdeck/desktop` and check it (no `onnxruntime`/`transformers` in `server/node_modules`, tarball at most 300 MB), then publish that tarball to npm `latest`, followed by `@overdeck/contracts` and `@overdeck/desktop` (job `npm`, PAN-5424); each publish waits for its version to become visible on npm before the step succeeds (PAN-5595)
 - build the Linux desktop app
 - generate a structured release body from git history
 - create a normal GitHub Release
@@ -185,12 +187,18 @@ If the macOS bare-host smoke fails, nothing is published and no GitHub Release i
 It checks three things:
 
 1. **`pan up --no-resume --no-open --detach`** exits 0, passes `/api/health`, and prints no line that shows it trying to install, or failing on, a tool the Herdr backend does not need.
-2. **The idle dashboard** stays within its budget per 30 s window. On Linux the measure is new PIDs, net of a baseline window with no Overdeck process. On macOS it is the traced spawn cost: the `child_process` calls the dashboard makes, plus 5 for each call that fails to spawn, because macOS makes one try per `PATH` entry. A hosted macOS runner's own process churn moves the baseline by hundreds of PIDs per window, so the PID net is reported there but does not decide.
+2. **The idle dashboard** stays within its budget per 30 s window. On Linux the measure takes 5 back-to-back baseline windows and 5 idle windows and decides on `min(idle) - min(baseline)`. Besides random host PID bursts (the kernel's PID counter counts every process *and thread* on the whole runner), windows 2 and 4 are structurally high (the directly started dashboard's one-time post-boot probe sweeps and a **permanent periodic docker/git availability check every 60 s, forever**); windows 3 and 5 read about 26-45 new IDs once the Herdr session server runs, about 25 of which no traced call accounts for; window 1 is bimodal, either low or as high as windows 3 and 5 (PAN-5836). So the minimum, and never the elevated windows, decides: 5 windows (not 3) gives 3 candidates for the minimum instead of 2, which single-burst immunity needs (PAN-5361). On macOS it is the traced spawn cost over one window each side, unchanged: the `child_process` calls the dashboard makes, plus 5 for each call that fails to spawn, because macOS makes one try per `PATH` entry. The window is stamped in milliseconds, and its traced cost is counted half-open over exactly 30 000 ms from the window start, so a 15 s poller lands exactly two rounds in it (PAN-5763). A hosted macOS runner's own process churn moves the baseline by hundreds of PIDs per window, so the PID net is reported there but does not decide. A failed Linux check also names whether the excess is attributed to the dashboard's own process tree (a `/proc` heuristic: traced `child_process` calls plus live task growth, never the verdict itself) or is unaccounted for by the probes.
 3. **No `spawn <tool> ENOENT` line repeats** in the logs.
 
 Every child process runs under `env -i` with an isolated `HOME` and a fixed six-entry `PATH`: Node, Herdr, and the four system directories (on Linux, mirrors of them without the denied tools). The script never passes `CI`, so Herdr setup runs as it does on a user's host.
 
-**Budgets.** `IDLE_BUDGET_MACOS=30` and `IDLE_BUDGET_LINUX=30`, set by the rule `max(10, min(30, 3 x highest sample))` and never above 30. Calibration on 2026-11-13: macOS traced cost 25 on six runs; Linux PID net 10, 5, 6 and 8 on four runs. The known-bad `@overdeck/core@0.81.0` scores a traced cost of 126 on the same macOS runner, and the `bare-host-macos-known-bad` CI job keeps checking that the smoke still fails it.
+**Budgets.** `IDLE_BUDGET_MACOS=30`, set by the rule `max(10, min(30, 3 x highest sample))` and never above 30; that rule now applies to macOS only. `IDLE_BUDGET_LINUX=50` (PAN-5836, below). Calibration on 2026-11-13 (single-window measure): macOS traced cost 25 on six runs; Linux PID net 10, 5, 6 and 8 on four runs. The known-bad `@overdeck/core@0.81.0` scores a traced cost of 126 on the same macOS runner, and the `bare-host-macos-known-bad` CI job keeps checking that the smoke still fails it.
+
+**Recalibration on 2026-11-15** for the min-of-5 Linux measure, against `@overdeck/core@0.86.0` (workflow run 43741946470): 20 plain Linux runs netted 5, 6, 7, 4, 6, 5, 6, 11, 5, 3, 4, 5, 4, 10, 5, 6, 9, 4, 6, 5 (highest 11), giving `max(10, min(30, 3 x 11)) = 30` — unchanged. A burst-injection replay over the same 20 runs (+20, +30 and +65 added to each single window in turn, either side, worst case per run) showed zero flips, confirming single-burst immunity. Two `--idle-spawner-ms 500` runs (the `bare-host-linux-spawner-canary` positive control) netted 66 and 66, both correctly failing and attributed to the dashboard tree; two `--idle-spawner-ms 2000` runs netted 19 and 18, both passing. The full table is in `.pan/drafts/pan-5361.md` under "Calibration evidence".
+
+**PAN-5763 (2026-11-30).** PAN-5621's 30 s starvation poll read memory on every poll, even with an empty admission queue, which on macOS spawned `memory_pressure`, `vm_stat` and two `sysctl` calls and raised the idle traced cost from 25 to 29 (runs 45258137629 → 45261010705); the poll now reads memory only when the queue head could be starved. The idle window was stamped at second granularity and counted inclusively, so it was up to 32 s wide — wide enough for a 15 s memory reader to land a third round (run 46518596042 scored 33); the window is now stamped in milliseconds and its traced cost is capped to exactly 30 000 ms. The budget stays 30 (no recalibration; expected value 25).
+
+**PAN-5836 (2026-12-02).** `bare-host-linux` on `main` failed a green run at `pid-net=31` against budget 30. 60 sampled `main` runs (2026-11-15..12-02) show the measure is bimodal, not noisy: 45 runs net 3-17 (low mode), 15 runs (25%) net 22-31 (high mode), because idle windows 3 and 5 carry the dashboard's own steady idle cost (about 26-45 new IDs once the Herdr session server runs, about 25 of them not accounted for by any traced call) once window 1 happens not to be the minimum. D14's rule sampled only the low mode. New rule, Linux only: `budget = floor5((highest single-burst fallback on main + lowest canary net) / 2)`, over at least 40 main runs and at least 2 canary runs, constrained to stay (a) above main's highest net (31), (b) above the highest single-burst fallback — the second-lowest idle window minus the lowest baseline, which bounds PAN-5361's one-burst immunity in high mode (39) — and (c) below the lowest `--idle-spawner-ms 500` canary net (62; also seen at 66, 66, 83). `floor5((39 + 62) / 2) = 50`. macOS is unchanged at 30. What budget 50 no longer catches (D3): a steady new idle cost of about +1 new ID/s (+30 per window) still passes in low mode. `IDLE_WATCH_LINUX=40` (just above the single-burst fallback) gives a CI-visible `::warning::` annotation for a passing net above 40, without changing the verdict — **a high-mode net above 40 is a finding; investigate untraced idle growth, do not raise the budget.** A Linux traced-cost assertion that would catch pollution at a lower, more stable threshold is filed as a follow-up: [#5865](https://github.com/eltmon/overdeck/issues/5865).
 
 **Run it locally.** It refuses (exit 2) when any of ports 3010, 3011, 3012 or 8317 has a listener, because `pan up` and `pan down` stop whatever owns the dashboard ports. Stop your own dashboard first, then from the repo root:
 
@@ -216,7 +224,7 @@ The end-user launch command is **`npx @overdeck/core`** (or `npm i -g @overdeck/
 
 ### How CI authenticates (steady state)
 
-`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step is retry-safe: if `name@version` already exists on npm, it skips that package.
+`.github/workflows/release.yml` publishes with **npm Trusted Publishing (OIDC)** — `npm publish --provenance --access public`, with **no `NODE_AUTH_TOKEN`**. The workflow's `id-token: write` permission lets npm verify the publisher against each package's trusted-publisher config (this repo + `release.yml`). Each publish step runs `scripts/npm-publish-retry-safe.sh` (PAN-5595): it skips a version that is already visible on npm, and after a successful `npm publish` it polls npm view for up to 20 minutes (40 checks, 30 s apart) waiting for the version to become visible. It treats a `npm publish` failure containing `previously staged version` (E409) as the version already being staged, not as an error, and goes straight into that same visibility poll instead of publishing a second time.
 
 So once Trusted Publishing is configured per package, publishing is hands-off: `pan release stable` → push tag → CI publishes. No tokens, no OTP.
 
@@ -286,6 +294,29 @@ Choose the next version. Tags are immutable release identifiers.
 
 Inspect the run in GitHub Actions for `.github/workflows/release.yml`. The release tag remains the source of truth, so fix the workflow or package issue and then decide whether to publish a new tag.
 
+### The npm job failed: "<pkg>@<version> is not visible on npm"
+
+The version is most likely **staged**: npm accepted it but holds it back until a maintainer approves it. A staged version is invisible to `npm view`, its tarball URL returns 404, and a second publish fails with `E409 … Cannot publish over previously staged version`. Example: `@overdeck/core@0.90.0`, run 44976899182 (PAN-5595). The job is certain only when its log shows that E409. After a clean publish, a registry delay produces the same timeout, so confirm staging before you approve anything.
+
+CI cannot check or approve staging, because OIDC trust tokens cannot run `npm stage` subcommands.
+
+As an `@overdeck` maintainer (2FA, npm 11.15 or later), confirm and approve:
+
+```bash
+npm login
+npx --yes npm@11 stage list @overdeck/core      # package name only; a version spec is a usage error
+npx --yes npm@11 stage view <stage-id>          # required: check the package name and exact version
+npx --yes npm@11 stage approve <stage-id>       # prompts for 2FA
+```
+
+A package can have several staged versions. Approve only the stage id whose `stage view` output shows the package and exact version the job named. You can also approve under Staged Packages in your npmjs.com account settings.
+
+If `stage list` shows no staged entry for that version, it is not staged. Check registry visibility (`npm view <name>@<version> version`, npm's status page) instead of approving anything, and re-run the job once the version is visible.
+
+If you approve while the job is still polling, the job continues on its own. Otherwise re-run the failed `npm` job: the script sees the version, skips it, and publishes any packages that come after it.
+
+Never publish the same version again, and never cut a new tag just to get around a staged version.
+
 ### Manual `npm publish` returns `404 Not Found` on the `PUT`
 
 This is npm's response (it returns 404 rather than 403 to avoid leaking scope existence) when the authenticated credential **cannot write to the `@overdeck` scope** — a read-capable token that lacks publish rights, an expired login, or no token at all. `npm whoami --registry https://registry.npmjs.org` returning `401` confirms it. Re-authenticate with a Granular Access Token that has **read and write** on `@overdeck` (see "Authenticating a manual publish").
@@ -301,6 +332,14 @@ A workspace package leaked into runtime `dependencies` as `workspace:*`. npm can
 ### The release stopped at `bare-host-macos`
 
 The macOS bare-host smoke failed on the tarball the release was about to publish, so nothing went to npm and no GitHub Release exists. Download the `bare-host-macos-release-logs` artifact from the run and read `result.json` (see "Bare-host smoke (PAN-5176)"): `panUp.forbiddenToolLines` for a `pan up` that needs a missing tool, `idle.spawns.top` for the program the idle dashboard spawns too often. Fix it on `main`, then cut the next version through `pan release stable`. Never publish by hand to get around the gate.
+
+### The npm job stopped at "Build desktop package"
+
+That step builds and size-checks `@overdeck/desktop` before anything is published (PAN-5424), so nothing went to npm and no GitHub Release exists. The step log shows one of two messages:
+- "server/node_modules contains packages the desktop server must not ship": a bundled chunk now names the package (the output lists each offending path). If the server only loads it lazily and degrades without it, add it to `SERVER_SKIP_PACKAGES` in `apps/desktop/scripts/package-policy.mjs`; otherwise make it unreachable from the server's chunk graph.
+- "tarball … MB … limit 300.0 MB": find the heavy dependency with `du -sh apps/desktop/server/node_modules/* | sort -h | tail`. npm itself cannot publish a tarball above roughly 402 MB (`ERR_STRING_TOO_LONG`), so 300 MB is a safety margin, not the hard limit.
+
+Either way: fix it on `main`, then cut the next version through `pan release stable`.
 
 ### `pan release check` fails tests on the no-loss matrix
 

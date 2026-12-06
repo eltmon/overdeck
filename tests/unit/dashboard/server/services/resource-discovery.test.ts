@@ -79,6 +79,8 @@ vi.mock('../../../../../src/lib/tmux.js', () => ({
   listSessions: () => Effect.succeed([]),
   listPaneValuesSync: () => [],
   listPaneValues: async () => [],
+  // PAN-6174: probeTmuxPanes now reads one `list-panes -a` through tmuxExecAsync.
+  tmuxExecAsync: async () => ({ stdout: '', stderr: '' }),
 }));
 
 vi.mock('../../../../../src/lib/workspaces/resolver.js', () => ({
@@ -202,6 +204,19 @@ describe('resource-discovery snapshot ownership', () => {
     await refreshResourceAllocatedProjects([overdeckProject], { refreshMembership: false });
 
     expect(mocks.getPipelineMembershipForProjects).not.toHaveBeenCalled();
+  });
+
+  it('a refreshMembership predicate is evaluated per project (PAN-5224 ac4)', async () => {
+    const overdeckProject = { name: 'overdeck', path: '/tmp/overdeck', issue_prefix: 'PAN', github_repo: 'eltmon/overdeck' };
+    const mynProject = { name: 'mind-your-now', path: '/tmp/myn', issue_prefix: 'MIN', gitlab_repo: 'eltmon/mind-your-now' };
+
+    await refreshResourceAllocatedProjects(
+      [overdeckProject, mynProject],
+      { refreshMembership: (project) => project.path === overdeckProject.path },
+    );
+
+    expect(mocks.getPipelineMembershipForProjects).toHaveBeenCalledTimes(1);
+    expect(mocks.getPipelineMembershipForProjects).toHaveBeenCalledWith([overdeckProject]);
   });
 
   it('publishes refreshed projects independently into one combined snapshot', async () => {

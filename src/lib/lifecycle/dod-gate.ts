@@ -4,10 +4,6 @@ import { execFile } from 'node:child_process';
 import { userInfo } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import type { CanonicalState } from '../../core/state-mapping.js';
-import { Effect } from 'effect';
-import { listRunningAgents, type AgentState } from '../agents.js';
-import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
 import { getDashboardApiUrl } from '../config.js';
 import {
   getIssueWorkspacePath,
@@ -15,7 +11,6 @@ import {
   resolveProjectForIssue,
 } from '../overdeck/issue-projects.js';
 import type { ProjectConfig } from '../projects.js';
-import { getAutoCloseOutCanonicalState } from './auto-close-out-canonical-state.js';
 import { DEPLOY_PROBE_TIMEOUT_MS, readHealthWithRetry } from './dod-deploy-probe.js';
 import { PullRequestReadError, readPullRequestWithRetry } from './dod-pr-read.js';
 import {
@@ -23,6 +18,7 @@ import {
   hasRequiredChecksGreen,
   requiredChecksOutcome,
 } from './dod-later-green.js';
+import { hasEpicLabel } from '../backlog/pickup.js';
 import { isTrackerIssueClosed } from '../cloister/issue-closed.js';
 import { readVerificationArtifact, type VerificationArtifact } from '../cloister/verification-artifact.js';
 import {
@@ -32,8 +28,20 @@ import {
   type CommitCheckRuns,
   type IssuePullRequestData,
 } from '../overdeck/pull-requests.js';
+import {
+  approvalProvenAtHead,
+  getPrFacts,
+  parseVerdictMarker,
+  type PrFacts,
+} from '../cloister/pr-facts.js';
 import { getForgeAdapter } from '../forge.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
+import {
+  memoizeOnce,
+  readForgeMergeVerdict,
+  readRepoLandingEvidence,
+  type RepoLandingEvidence,
+} from './dod-forge-merge.js';
 import {
   gatherIssueBranchContainment,
   type IssueBranchContainment,
@@ -43,10 +51,15 @@ import {
   BRANCH_ABSENT_MERGE_ERROR,
   canAcceptDodMisses,
   DOD_ROWS,
+  dodRowDefinition as rowDefinition,
+  dodRowResult as result,
   type DodGateResult,
   type DodRowId,
   type DodRowResult,
 } from './dod.js';
+import { checkPostMergeRow } from './dod-post-merge-row.js';
+
+export { checkPostMergeRow, readPullRequestMergedAt } from './dod-post-merge-row.js';
 import type { LifecycleContext, StepResult } from './types.js';
 
 const execFileAsync = promisify(execFile);
@@ -61,12 +74,19 @@ type Awaitable<T> = T | Promise<T>;
 export interface DodStatusRowDeps {
   readPullRequest: (issueId: string) => Awaitable<IssuePullRequestData | null>;
   readVerification: (issueId: string) => Awaitable<VerificationArtifact | null>;
+  /**
+   * PAN-5401: the merge gate's PR-facts reader, run on the PR row 1 already read,
+   * so a trusted verdict comment approving the head passes row 1 as it passes the merge gate.
+   */
+  readReviewFacts?: (issueId: string, pr: IssuePullRequestData) => Promise<PrFacts>;
 }
 
 /** Landing evidence the verdict rows need; `checkMergedRow` computes it from git and the forge. */
 export interface LandingEvidence {
   /** The work reached main through `strike/<id>` rather than a PR. */
   strikeLanded: boolean;
+  /** PAN-5209: memoized repo landing evidence for a non-GitHub issue; absent for GitHub-tracked issues. */
+  forgeMerge?: () => Promise<RepoLandingEvidence>;
 }
 
 export interface MergedDodRowResult extends DodRowResult {
@@ -123,41 +143,6 @@ const defaultMergedRowDeps: MergedRowDeps = {
     if (!project) return { unmergedRefs: [], mergedWorkRefs: [], pointerRefs: [] };
     return gatherIssueBranchContainment(project, ctx.issueId);
   },
-};
-
-interface PostMergeRowDeps {
-  readCanonicalState: (ctx: LifecycleContext) => Promise<CanonicalState | null>;
-  /** The PR's own merge timestamp — the forge owns "merged", not a record. */
-  readMergedAt: (issueId: string) => Awaitable<string | undefined>;
-  listAgents: () => Awaitable<Array<Pick<AgentState, 'id' | 'issueId' | 'role' | 'status'>>>;
-  /**
-   * PAN-4324: the stored status is a spawn-time snapshot, so a claimed-live
-   * row is confirmed with the liveness oracle before it blocks the row.
-   */
-  isAlive: (agentId: string) => Promise<LivenessVerdict>;
-}
-
-/**
- * Row 5's secondary signal. A failed read stays `undefined` (PAN-4821): the
- * row's evidence is the canonical state, and a missing mergedAt can only turn
- * a pass into a miss. The helper has already logged the failure.
- */
-export async function readPullRequestMergedAt(issueId: string): Promise<string | undefined> {
-  try {
-    return (await readPullRequestWithRetry(fetchIssuePullRequest, issueId))?.mergedAt;
-  } catch (error) {
-    if (error instanceof PullRequestReadError) return undefined;
-    throw error;
-  }
-}
-
-const defaultPostMergeRowDeps: PostMergeRowDeps = {
-  readCanonicalState: async ctx => {
-    return getAutoCloseOutCanonicalState(ctx.issueId) as Promise<CanonicalState | null>;
-  },
-  readMergedAt: readPullRequestMergedAt,
-  listAgents: async () => Effect.runPromise(listRunningAgents()),
-  isAlive: agentId => isAlive(agentId),
 };
 
 // The fourth check is the no-planning-on-main workflow's job; it was renamed from
@@ -268,7 +253,7 @@ export interface EvaluateDodGateDeps {
   tests: (issueId: string, settlement?: TerminalVerdictSettlement, landing?: LandingEvidence) => DodRowResult | Promise<DodRowResult>;
   verification: (issueId: string, settlement?: TerminalVerdictSettlement, landing?: LandingEvidence) => DodRowResult | Promise<DodRowResult>;
   merged: (ctx: LifecycleContext) => MergedDodRowResult | Promise<MergedDodRowResult>;
-  postMerge: (ctx: LifecycleContext, merged?: MergedDodRowResult) => DodRowResult | Promise<DodRowResult>;
+  postMerge: (ctx: LifecycleContext, merged?: MergedDodRowResult, landing?: LandingEvidence) => DodRowResult | Promise<DodRowResult>;
   mainVerify: (ctx: LifecycleContext, mergeCommit?: string) => DodRowResult | Promise<DodRowResult>;
   ship: (ctx: LifecycleContext) => DodRowResult | Promise<DodRowResult>;
   deploy: (ctx: LifecycleContext, merge: {
@@ -278,7 +263,33 @@ export interface EvaluateDodGateDeps {
     mainVerifyRowStatus?: DodRowResult['status'];
   }) => DodRowResult | Promise<DodRowResult>;
   trackerClosed?: (issueId: string) => Awaitable<boolean>;
+  /** PAN-5209: repo landing evidence for rows 1/2 on a non-GitHub-tracked issue. */
+  forgeMerge?: (issueId: string) => Promise<RepoLandingEvidence>;
+  /** PAN-5279: the issue is open and labeled `epic`; `readIsOpenEpic` by default. */
+  openEpic?: (issueId: string) => Awaitable<boolean>;
   now: () => string;
+}
+
+/**
+ * PAN-5279: the tracker says the issue is open and labeled `epic`. A tracker
+ * that does not answer reads as "not an epic", so the gate behaves as it did
+ * before this check existed; the other rows still guard the close-out.
+ */
+export async function readIsOpenEpic(issueId: string): Promise<boolean> {
+  try {
+    const { readIssueFromTracker } = await import('../overdeck/derived-issue-state.js');
+    const issue = await readIssueFromTracker(issueId);
+    return issue !== null && issue.open && hasEpicLabel(issue.labels);
+  } catch {
+    return false;
+  }
+}
+
+/** PAN-5279: row 4's observed text when the issue is an open epic. */
+export function openEpicMergedObserved(issueId: string, observed: string): string {
+  return `${issueId} is an open epic: a merged PR is one slice, not the epic landing. `
+    + 'Close an epic out only after its last slice lands, with --accept-merged as an explicit operator override; '
+    + `merge evidence: ${observed}`;
 }
 
 const defaultEvaluateDodGateDeps: EvaluateDodGateDeps = {
@@ -286,11 +297,13 @@ const defaultEvaluateDodGateDeps: EvaluateDodGateDeps = {
   tests: (issueId, settlement, landing) => checkTestsRow(issueId, defaultDeps, settlement, landing),
   verification: (issueId, settlement, landing) => checkVerificationRow(issueId, defaultDeps, settlement, landing),
   merged: checkMergedRow,
-  postMerge: checkPostMergeRow,
+  postMerge: (ctx, merged, landing) => checkPostMergeRow(ctx, merged, undefined, landing),
   mainVerify: checkMainVerifyRow,
   ship: checkShipRow,
   deploy: checkDeployRow,
   trackerClosed: isTrackerIssueClosed,
+  forgeMerge: readRepoLandingEvidence,
+  openEpic: readIsOpenEpic,
   now: () => new Date().toISOString(),
 };
 
@@ -315,24 +328,19 @@ const defaultDeployRowDeps: DeployRowDeps = {
   },
 };
 
+/** PAN-5401: injected `fetchGitHubPr` reuses the PR already read and bypasses the PR-facts cache. */
+function readReviewFactsFromPr(issueId: string, pr: IssuePullRequestData): Promise<PrFacts> {
+  return getPrFacts(issueId, { fetchGitHubPr: async () => ({ issueId, pr }) });
+}
+
 const defaultDeps: DodStatusRowDeps = {
   readPullRequest: issueId => readPullRequestWithRetry(fetchIssuePullRequest, issueId),
   readVerification: issueId => {
     const workspacePath = getIssueWorkspacePath(issueId);
     return workspacePath ? readVerificationArtifact(workspacePath) : null;
   },
+  readReviewFacts: readReviewFactsFromPr,
 };
-
-function rowDefinition(id: DodRowId) {
-  const row = DOD_ROWS.find(candidate => candidate.id === id);
-  if (!row) throw new Error(`Unknown DoD row: ${id}`);
-  return row;
-}
-
-function result(id: DodRowId, status: DodRowResult['status'], observed: string): DodRowResult {
-  const row = rowDefinition(id);
-  return { id, num: row.num, title: row.title, expected: row.expected, observed, status };
-}
 
 /** The PR's check-run rollup, collapsed to the one question row 2 asks. */
 function checksOutcome(pr: IssuePullRequestData): { state: 'green' | 'red' | 'pending' | 'none'; detail: string } {
@@ -357,6 +365,16 @@ function checksOutcome(pr: IssuePullRequestData): { state: 'green' | 'red' | 'pe
 const STRIKE_BYPASS_NOTE: Record<'review' | 'tests', string> = {
   review: 'no review specialist is dispatched for a strike',
   tests: 'no test specialist is dispatched for a strike',
+};
+
+/**
+ * PAN-5209: a non-GitHub-tracked issue with no GitHub PR can still land through
+ * merged forge artifacts (`landing.forgeMerge`) — but that is never a review
+ * decision or a check result, so the skip says plainly what was not read.
+ */
+const FORGE_LANDING_NOT_READ: Record<'review' | 'tests', string> = {
+  review: 'the forge review decision is not read',
+  tests: 'forge check results are not read',
 };
 
 /**
@@ -395,6 +413,39 @@ function terminalVerdictSettlement(
   return null;
 }
 
+/**
+ * PAN-5401: the merge gate's evidence for a PR with no forge decision — a trusted
+ * `overdeck-verdict` comment naming the head. An APPROVED comment naming the head passes; a
+ * newest trusted CHANGES_REQUESTED comment is a negative verdict, as it is for the merge gate.
+ * Read only when some comment carries a verdict marker; a failed read is reported, never a pass.
+ */
+type CommentReviewVerdict =
+  | { kind: 'approved'; head: string }
+  | { kind: 'changes-requested' }
+  | { kind: 'none'; note?: string };
+
+async function commentReviewVerdict(
+  issueId: string,
+  pr: IssuePullRequestData,
+  deps: DodStatusRowDeps,
+): Promise<CommentReviewVerdict> {
+  if (!(pr.comments ?? []).some(comment => parseVerdictMarker(comment.body) !== null)) {
+    return { kind: 'none' };
+  }
+  try {
+    const facts = await (deps.readReviewFacts ?? readReviewFactsFromPr)(issueId, pr);
+    if (facts.error) return { kind: 'none', note: `review verdict comment unreadable: ${facts.error}` };
+    if (facts.changesRequested) return { kind: 'changes-requested' };
+    if (approvalProvenAtHead(facts) && facts.headSha) return { kind: 'approved', head: facts.headSha };
+    return { kind: 'none' };
+  } catch (error) {
+    return {
+      kind: 'none',
+      note: `review verdict comment unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
+
 async function checkVerdict(
   issueId: string,
   id: 'review' | 'tests',
@@ -417,7 +468,17 @@ async function checkVerdict(
   }
 
   if (!pr) {
-    const observed = 'no pull request found on the forge for this issue';
+    let observed = 'no pull request found on the forge for this issue';
+    if (landing?.forgeMerge) {
+      const verdict = await readForgeMergeVerdict(landing.forgeMerge);
+      if (verdict.kind === 'complete') {
+        return result(id, 'skip', `${observed}; ${verdict.text}; skipped — merged forge artifacts are landing evidence; ${FORGE_LANDING_NOT_READ[id]}`);
+      }
+      if (verdict.kind === 'unverifiable') {
+        return result(id, 'miss', `${observed}; ${verdict.text}`);
+      }
+      observed = `${observed}; ${verdict.text}`;
+    }
     if (landing?.strikeLanded) {
       return result(id, 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE[id]}`);
     }
@@ -425,13 +486,26 @@ async function checkVerdict(
   }
 
   if (id === 'review') {
-    const decision = pr.reviewDecision ?? 'none';
-    const observed = `PR #${pr.number} reviewDecision: ${decision}`;
+    const decision = pr.reviewDecision || 'none';
+    let observed = `PR #${pr.number} reviewDecision: ${decision}`;
     if (decision === 'APPROVED') return result('review', 'pass', observed);
-    if (landing?.strikeLanded && decision !== 'CHANGES_REQUESTED') {
+    let rejected = decision === 'CHANGES_REQUESTED';
+    if (!rejected) {
+      const comment = await commentReviewVerdict(issueId, pr, deps);
+      if (comment.kind === 'approved') {
+        return result('review', 'pass', `${observed}; Overdeck verdict comment approved head ${comment.head.slice(0, 12)}`);
+      }
+      if (comment.kind === 'changes-requested') {
+        rejected = true;
+        observed = `${observed}; Overdeck verdict comment requested changes`;
+      } else if (comment.note) {
+        observed = `${observed}; ${comment.note}`;
+      }
+    }
+    if (landing?.strikeLanded && !rejected) {
       return result('review', 'skip', `${observed}; skipped by the strike path — ${STRIKE_BYPASS_NOTE.review}`);
     }
-    const negative = decision === 'CHANGES_REQUESTED' ? 'failed' : undefined;
+    const negative = rejected ? 'failed' : undefined;
     return terminalVerdictSettlement('review', negative, observed, settlement) ?? result('review', 'miss', observed);
   }
 
@@ -589,96 +663,6 @@ export async function checkMergedRow(
   }
 
   return merged;
-}
-
-export async function checkPostMergeRow(
-  ctx: LifecycleContext,
-  merged?: MergedDodRowResult,
-  deps: PostMergeRowDeps = defaultPostMergeRowDeps,
-): Promise<DodRowResult> {
-  try {
-    const canonicalState = await deps.readCanonicalState(ctx);
-    const mergedAt = await deps.readMergedAt(ctx.issueId);
-    const issueId = ctx.issueId.toUpperCase();
-    // PAN-4324: stored status is a spawn-time snapshot — nothing writes
-    // 'stopped' back when a work/planning agent exits on its own — so a
-    // claimed-live row is confirmed with the liveness oracle before it
-    // blocks the row.
-    const claimedLive = (await deps.listAgents()).filter(agent =>
-      agent.issueId.toUpperCase() === issueId &&
-      (agent.role === 'work' || agent.role === 'plan') &&
-      (agent.status === 'starting' || agent.status === 'running'),
-    );
-    const verdicts = await Promise.all(claimedLive.map(agent =>
-      deps.isAlive(agent.id).catch((): LivenessVerdict => ({ alive: false, reason: 'runtime-indeterminate' })),
-    ));
-    const runningAgents = claimedLive.filter((_, index) => verdicts[index]!.alive);
-    const indeterminateAgents = claimedLive.filter((_, index) =>
-      !verdicts[index]!.alive && !isConfirmedDead(verdicts[index]!));
-    const exitedAgents = claimedLive.filter((_, index) => isConfirmedDead(verdicts[index]!));
-    const blockingAgents = [...runningAgents, ...indeterminateAgents];
-    const stateObserved = canonicalState
-      ? `canonical state: ${canonicalState}`
-      : `canonical state unavailable; PR mergedAt: ${mergedAt ?? 'not merged'}`;
-    const blockingParts = [
-      runningAgents.length > 0 ? `running agents: ${runningAgents.map(agent => agent.id).join(', ')}` : '',
-      indeterminateAgents.length > 0 ? `liveness indeterminate: ${indeterminateAgents.map(agent => agent.id).join(', ')}` : '',
-    ].filter(Boolean);
-    const exitedNote = exitedAgents.length > 0
-      ? ` (stored running, not live: ${exitedAgents.map(agent => agent.id).join(', ')})`
-      : '';
-    const agentsObserved = blockingParts.length > 0
-      ? blockingParts.join('; ')
-      : `no running work/planning agents${exitedNote}`;
-    // PAN-3188 (row 5): terminal canonical states settle this row. 'done'
-    // proves the post-merge lifecycle already ran to close-out; 'canceled'
-    // makes it moot. Requiring the transient verifying_on_main marker here
-    // wedges every re-evaluated terminal issue (the 11 closed issues that
-    // blocked close-out sweeps on 'canonical state: done').
-    if (canonicalState === 'done') {
-      return result(
-        'post-merge',
-        blockingAgents.length === 0 ? 'pass' : 'miss',
-        `terminal canonical state: done — the post-merge lifecycle already ran to close-out; ${agentsObserved}`,
-      );
-    }
-    if (canonicalState === 'canceled') {
-      return result(
-        'post-merge',
-        blockingAgents.length === 0 ? 'skip' : 'miss',
-        `terminal canonical state: canceled — post-merge lifecycle not applicable; ${agentsObserved}`,
-      );
-    }
-    const lifecycleObserved = canonicalState === 'verifying_on_main' || Boolean(mergedAt);
-    // PAN-3180: `postMergeLifecycle()` is the work-agent handoff — it pauses the
-    // work/planning agents, stops the workspace stack, and applies
-    // `verifying-on-main`. A strike has no work agent to pause and lands through
-    // an operator-merged PR (PAN-3973), so the marker this row looks for may never
-    // be written and its absence proves nothing. What a strike does still owe is
-    // quiescence, so a live work/planning agent remains a real miss.
-    if (!lifecycleObserved && merged?.containedStrikeHead) {
-      return result(
-        'post-merge',
-        blockingAgents.length === 0 ? 'skip' : 'miss',
-        `strike landing (strike/${ctx.issueId.toLowerCase()} contained in main) — the work-agent post-merge handoff is not the strike path's lifecycle; ${stateObserved}; ${agentsObserved}`,
-      );
-    }
-    if (!lifecycleObserved && merged?.evidence === 'branch-containment') {
-      return result(
-        'post-merge',
-        blockingAgents.length === 0 ? 'pass' : 'miss',
-        `non-PR landing (branch-containment evidence) — post-merge lifecycle not applicable; ${agentsObserved}`,
-      );
-    }
-    return result(
-      'post-merge',
-      lifecycleObserved && blockingAgents.length === 0 ? 'pass' : 'miss',
-      `${stateObserved}; ${agentsObserved}`,
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return result('post-merge', 'miss', `post-merge evidence unavailable: ${message}`);
-  }
 }
 
 export async function checkMainVerifyRow(
@@ -891,12 +875,17 @@ export async function evaluateDodGate(
   };
   // PAN-3917: "this landed as a strike" is derived from branch containment on
   // row 4, not from a stored strikeLandingState.
-  const landing: LandingEvidence = { strikeLanded: Boolean(merged.containedStrikeHead) };
+  const readForgeMerge = deps.forgeMerge ?? readRepoLandingEvidence;
+  const landing: LandingEvidence = {
+    strikeLanded: Boolean(merged.containedStrikeHead),
+    // PAN-5209: a non-GitHub-tracked issue falls back to merged forge artifacts for rows 1/2.
+    ...(ctx.github ? {} : { forgeMerge: memoizeOnce(() => readForgeMerge(ctx.issueId)) }),
+  };
   const [review, tests, verification, postMerge, ship, deploy] = await Promise.all([
     deps.review(ctx.issueId, settlement, landing),
     deps.tests(ctx.issueId, settlement, landing),
     deps.verification(ctx.issueId, settlement, landing),
-    deps.postMerge(ctx, merged),
+    deps.postMerge(ctx, merged, landing),
     deps.ship(ctx),
     deps.deploy(ctx, {
       mergedAt: merged.mergedAt,
@@ -905,6 +894,13 @@ export async function evaluateDodGate(
       mainVerifyRowStatus: mainVerify.status,
     }),
   ]);
+  // PAN-5279: an open epic's merged PR is a slice. Row 4 is flipped only now,
+  // after the rows that read landed-work evidence, so they stay honest; the
+  // miss needs the operator's --accept-merged (the Flywheel cannot accept).
+  if (await (deps.openEpic ?? defaultEvaluateDodGateDeps.openEpic!)(ctx.issueId)) {
+    merged.status = 'miss';
+    merged.observed = openEpicMergedObserved(ctx.issueId, merged.observed);
+  }
   const rows = [review, tests, verification, merged, postMerge, mainVerify, ship, deploy];
   for (const row of rows) {
     if (row.status === 'miss' && acceptedRows.has(row.id)) {

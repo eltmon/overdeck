@@ -2,8 +2,10 @@
  * Session detail drawer (PAN-457)
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { X, ExternalLink, Sparkles } from 'lucide-react';
+import { useMoneyFormat } from '../../lib/displayCurrency';
+import { Money } from '../shared/Money';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { WS_METHODS } from '@overdeck/contracts';
 import type { DiscoveredSessionSnapshot } from '@overdeck/contracts';
@@ -164,6 +166,7 @@ function mergeArchivedDetail(session: Session, discovered: Session | undefined):
 }
 
 export function SessionDetail({ session, onClose }: Props) {
+  const { formatCost } = useMoneyFormat();
   const queryClient = useQueryClient();
   const [pendingCost, setPendingCost] = useState<CostThresholdDetails | null>(null);
   const [customModel, setCustomModel] = useState('');
@@ -216,7 +219,7 @@ export function SessionDetail({ session, onClose }: Props) {
     },
   });
 
-  const field = (label: string, value: string | number | null | undefined) => (
+  const field = (label: string, value: ReactNode) => (
     <div className="flex gap-2 text-xs py-1 border-b border-border">
       <span className="text-muted-foreground w-28 shrink-0">{label}</span>
       <span className="text-foreground font-mono break-all">{value ?? '—'}</span>
@@ -314,7 +317,7 @@ export function SessionDetail({ session, onClose }: Props) {
           {field('Messages', displaySession.messageCount)}
           {field('Input tokens', displaySession.tokenInput.toLocaleString())}
           {field('Output tokens', displaySession.tokenOutput.toLocaleString())}
-          {field('Est. cost', displaySession.estimatedCost > 0 ? `$${displaySession.estimatedCost.toFixed(6)}` : null)}
+          {field('Est. cost', displaySession.estimatedCost > 0 ? <Money usd={displaySession.estimatedCost} /> : null)}
           {field('First active', displaySession.firstTs ? formatDate(displaySession.firstTs) : null)}
           {field('Last active', displaySession.lastTs ? formatDate(displaySession.lastTs) : null)}
           {isArchived && field('Archived at', displaySession.archivedAt ? formatDate(displaySession.archivedAt) : null)}
@@ -451,7 +454,7 @@ export function SessionDetail({ session, onClose }: Props) {
             )}
             {pendingCost && (
               <div className="mt-2 rounded border border-warning/32 bg-warning/8 p-2 text-[10px] text-warning-foreground">
-                Estimated cost ${pendingCost.estimatedCost.toFixed(4)} exceeds threshold ${pendingCost.threshold.toFixed(2)} for {pendingCost.sessionCount} session{pendingCost.sessionCount === 1 ? '' : 's'}.
+                Estimated cost {formatCost(pendingCost.estimatedCost)} exceeds threshold {formatCost(pendingCost.threshold)} for {pendingCost.sessionCount} session{pendingCost.sessionCount === 1 ? '' : 's'}.
                 <button
                   onClick={() => enrichMutation.mutate({ tier: pendingCost.tier, confirmed: true, model: pendingCost.model })}
                   disabled={enrichMutation.isPending}

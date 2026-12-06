@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import type { AgentSnapshot, SessionNode } from '@overdeck/contracts';
+import type { AgentSnapshot, DisplayCurrency, SessionNode } from '@overdeck/contracts';
+import { isClosedIssue } from '../../lib/pipeline-state';
+import { formatCost as formatMoneyCost, useMoneyFormat } from '../../lib/displayCurrency';
 import { selectIssues, useBackendPanes, useDashboardStore, useDerivedIssueState } from '../../lib/store';
 import {
   useActivityQuery,
@@ -35,12 +37,13 @@ function shortModel(model: string | undefined): string {
   return v.replace(/^claude-/, '');
 }
 
-function formatCost(cost: number | undefined, tokenCount: number | undefined): string | undefined {
+/** The one session-cost formatter — AgentStepRow's useSessionCost calls this too (AC2). */
+export function formatSessionCost(cost: number | undefined, tokenCount: number | undefined, display?: DisplayCurrency): string | undefined {
   if (cost === undefined || Number.isNaN(cost) || cost <= 0) return undefined;
   const tokens = tokenCount && tokenCount > 0
     ? ` · ${tokenCount >= 1_000_000 ? `${(tokenCount / 1_000_000).toFixed(1)}M` : `${Math.round(tokenCount / 1_000)}k`} tok`
     : '';
-  return `$${cost.toFixed(2)}${tokens}`;
+  return `${formatMoneyCost(cost, undefined, display)}${tokens}`;
 }
 
 function normalizeSessionType(type: string): SessionNode['type'] {
@@ -76,7 +79,7 @@ function normalizePresence(status: string): SessionNode['presence'] {
   return 'ended';
 }
 
-function toSessionNode(section: ActivitySection): SessionNode {
+export function toSessionNode(section: ActivitySection): SessionNode {
   return {
     type: normalizeSessionType(section.type),
     sessionId: section.sessionId,
@@ -211,13 +214,13 @@ function pickSessionAgents(
   return picked;
 }
 
-function findCostForSession(session: SessionNode, costs?: IssueCostData): string | undefined {
+function findCostForSession(session: SessionNode, costs?: IssueCostData, display?: DisplayCurrency): string | undefined {
   if (!costs) return undefined;
   const hit = costs.sessions.find((entry) =>
     entry.sessionId === session.sessionId ||
     (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)),
   );
-  return hit ? formatCost(hit.cost, hit.tokenCount) : undefined;
+  return hit ? formatSessionCost(hit.cost, hit.tokenCount, display) : undefined;
 }
 
 const PANE_ROLE_BY_SESSION_TYPE: Partial<Record<SessionNode['type'], BackendPane['role']>> = {
@@ -242,6 +245,7 @@ function buildAgentRow(
   agentsById: Record<string, AgentSnapshot>,
   costs?: IssueCostData,
   panes: readonly BackendPane[] = [],
+  display?: DisplayCurrency,
 ): AgentRowModel {
   const agent = findAgentForSession(session, agentsById);
   const pane = findPaneForSession(session, panes);
@@ -256,7 +260,7 @@ function buildAgentRow(
     model: shortModel(session.model || pane?.model),
     harness: session.harness ?? pane?.harness ?? agent?.runtime,
     startedAt: session.startedAt,
-    cost: findCostForSession(session, costs),
+    cost: findCostForSession(session, costs, display),
     duration: session.duration ?? null,
     verdict: deriveVerdict(session),
     pendingInput: session.awaitingInput === true || hasPendingInput(agent),
@@ -276,7 +280,10 @@ function derivePhase(derived: DerivedIssueState | undefined, sessions: SessionNo
 function deriveNowText(derived: DerivedIssueState | undefined, activeAgent?: AgentRowModel): string {
   switch (derived?.state) {
     case 'merged': return 'Merged — ready to close out';
-    case 'closed': return isShipped(derived) ? 'Merged and closed out' : 'Closed';
+    case 'closed':
+      return isShipped(derived) ? 'Merged and closed out'
+        : derived.pr ? `Closed, but pull request #${derived.pr.number} is still open`
+        : 'Closed';
     case 'ready': return 'Approved and green — ready to merge';
     case 'changes-requested':
       return activeAgent?.type === 'work'
@@ -311,6 +318,7 @@ function deriveHeader(
   derived: DerivedIssueState | undefined,
   costs: IssueCostData | undefined,
   sessions: SessionNode[],
+  display?: DisplayCurrency,
 ): IssueHeaderModel {
   const cost = costs?.resolvedTotalCost ?? costs?.totalCost ?? 0;
   return {
@@ -319,7 +327,7 @@ function deriveHeader(
     branch: branch ?? derived?.branch?.name,
     projectName,
     phase: derivePhase(derived, sessions),
-    cost: cost > 0 ? `$${cost.toFixed(2)}` : undefined,
+    cost: cost > 0 ? formatMoneyCost(cost, undefined, display) : undefined,
     prNumber: derived?.pr?.number,
     prUrl: derived?.pr?.url,
   };
@@ -443,7 +451,8 @@ function deriveOperator(
   }
 
   const labels = new Set((issue?.labels ?? []).map((label) => label.toLowerCase()));
-  const needsRelease = issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
+  const issueClosed = derived?.state === 'closed' || (issue ? isClosedIssue(issue) : false);
+  const needsRelease = !issueClosed && issue?.hasPlan === true && labels.has('ready') && !labels.has('released') &&
     !labels.has('parked') && !labels.has('vetoed') && !labels.has('objection');
   if (needsRelease) {
     items.push({ kind: 'pickup_gate', reason: 'The plan is ready, but work cannot be picked up until an operator releases it.' });
@@ -480,12 +489,13 @@ export function buildIssueViewModel(
   agentsById: Record<string, AgentSnapshot>,
   issue?: Issue,
   panes: readonly BackendPane[] = [],
+  display?: DisplayCurrency,
 ): IssueViewModel {
   const sessions = (activity?.sections ?? []).map(toSessionNode);
-  const agents = sessions.map((session) => buildAgentRow(session, agentsById, costs, panes));
+  const agents = sessions.map((session) => buildAgentRow(session, agentsById, costs, panes, display));
 
   return {
-    header: deriveHeader(issueId, title, branch, projectName, derived, costs, sessions),
+    header: deriveHeader(issueId, title, branch, projectName, derived, costs, sessions, display),
     narrative: deriveNarrative(derived, agents),
     pipeline: derivePipeline(derived, sessions),
     agents,
@@ -510,6 +520,7 @@ export function useIssueView(
   const costs = useIssueCostsQuery(issueId);
   const workspace = useWorkspaceQuery(issueId);
   const activity = useActivityQuery(issueId);
+  const { display } = useMoneyFormat();
   const sessionKeys = useMemo(() => sessionAgentKeys(activity.data), [activity.data]);
   const agentsById = useDashboardStore(useShallow((s) => pickSessionAgents(s.agentsById, sessionKeys)));
   const issue = useDashboardStore((s) =>
@@ -529,6 +540,7 @@ export function useIssueView(
         agentsById,
         issue,
         panes,
+        display,
       ),
     [
       issueId,
@@ -542,6 +554,7 @@ export function useIssueView(
       agentsById,
       issue,
       panes,
+      display,
     ],
   );
 }

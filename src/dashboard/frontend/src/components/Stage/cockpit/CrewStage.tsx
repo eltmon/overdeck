@@ -114,7 +114,7 @@ function MemberBadge({ member, onSelect }: { member: CrewMember; onSelect: (sess
       data-testid="crew-member"
       data-state={member.state}
     >
-      <div className={`mx-auto mb-1.5 grid h-[50px] w-[50px] place-items-center rounded-[14px] border-[1.5px] bg-muted font-['Space_Grotesk'] text-[14px] font-semibold text-foreground ${AVATAR_CLASS[member.state]}`}>
+      <div className={`mx-auto mb-1.5 grid h-[50px] w-[50px] place-items-center rounded-[14px] border-[1.5px] bg-muted font-display text-[14px] font-semibold text-foreground ${AVATAR_CLASS[member.state]}`}>
         {member.initials}
       </div>
       <div className="truncate text-[11.5px] font-semibold text-foreground">{member.label}</div>
@@ -134,7 +134,7 @@ export function CrewStage({ sessions, onSelectSession }: {
   return (
     <div className="rounded-[14px] border border-border bg-card p-4" data-testid="crew-stage" data-section="CrewStage">
       <div className="mb-3 flex items-baseline justify-between">
-        <div className="font-['Space_Grotesk'] text-[13.5px] font-semibold text-foreground">The crew</div>
+        <div className="font-display text-[13.5px] font-semibold text-foreground">The crew</div>
         <div className="text-[11px] text-muted-foreground">glow = actively spending · teal ring = reading the stream · faded = finished</div>
       </div>
       <div className="flex flex-wrap items-start gap-3">

@@ -44,8 +44,9 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
     return result;
   }
 
-  // Stop Docker containers and clean up Docker-created files
-  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName);
+  // Stop Docker containers and clean up Docker-created files. The workspace is
+  // being deleted, so its volumes go too (PAN-5956).
+  const dockerResult = await stopWorkspaceDocker(workspacePath, featureName, { wipeVolumes: true });
   result.steps.push(...dockerResult.steps);
 
   // Remove worktrees
@@ -110,7 +111,9 @@ export async function removeWorkspace(options: WorkspaceRemoveOptions): Promise<
   // Remove Hume EVI config
   if (workspaceConfig.hume) {
     const placeholders = createPlaceholders(projectConfig, featureName, workspacePath);
-    const humeResult = await deleteHumeConfig(workspaceConfig.hume, placeholders);
+    const humeResult = await deleteHumeConfig(workspaceConfig.hume, placeholders, {
+      project: { key: projectConfig.name, config: projectConfig },
+    });
     result.steps.push(...humeResult.steps);
   }
 

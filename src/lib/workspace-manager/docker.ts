@@ -15,7 +15,7 @@ export async function getContainersReferencingWorkspacePath(
 ): Promise<string[]> {
   const { stdout } = await execAsync(
     `docker ps -a --format '{{.ID}}|{{.Label "com.docker.compose.project.config_files"}}'`,
-    { encoding: 'utf-8' },
+    { encoding: 'utf-8', timeout: 30000 },
   );
   const containers: string[] = [];
   const devcontainerPath = join(workspacePath, DEVCONTAINER_DIRNAME);
@@ -137,15 +137,36 @@ export async function removeComposeProjectNetworks(
   return result;
 }
 
-/** Stop every Docker resource associated with the supplied workspace. */
+export interface StopWorkspaceDockerOptions {
+  /**
+   * Delete the stack's named volumes (`compose down -v`), such as a
+   * workspace's Postgres data, and the root-owned files Docker wrote into the
+   * workspace folder. Pass it only from a path that deletes the workspace
+   * (close-out teardown, workspace removal). Default false (PAN-5956).
+   */
+  wipeVolumes?: boolean;
+}
+
+/**
+ * Stop every Docker resource associated with the supplied workspace.
+ *
+ * By default the stack's containers and networks go and its named volumes and
+ * files stay, so `pan kill` and the dashboard Stop button keep a workspace's
+ * data (PAN-5956). Only `wipeVolumes` deletes them.
+ */
 export async function stopWorkspaceDocker(
   workspacePath: string,
   featureName: string,
+  options: StopWorkspaceDockerOptions = {},
 ): Promise<DockerCleanupResult> {
   const result: DockerCleanupResult = {
     containersFound: false,
     steps: [],
   };
+  const wipeVolumes = options.wipeVolumes === true;
+  // `down` without `-v` keeps named volumes. `down` rather than `stop`: the
+  // network removal below force-removes the project's containers anyway.
+  const downArgs = wipeVolumes ? ['down', '-v', '--remove-orphans'] : ['down', '--remove-orphans'];
 
   // Find all compose files in devcontainer directory (some projects use multiple)
   const devcontainerDir = join(workspacePath, DEVCONTAINER_DIRNAME);
@@ -189,7 +210,7 @@ export async function stopWorkspaceDocker(
       // compose file paths as argv entries via execFile, never interpolate
       // into a shell string, so no declared value can reach a shell.
       const fileArgs = composeFiles.flatMap((f) => ['-f', f]);
-      await execFileAsync('docker', ['compose', ...fileArgs, '-p', composeProjectName, 'down', '-v', '--remove-orphans'], {
+      await execFileAsync('docker', ['compose', ...fileArgs, '-p', composeProjectName, ...downArgs], {
         cwd,
         timeout: 60000,
       });
@@ -206,7 +227,7 @@ export async function stopWorkspaceDocker(
       result.containersFound = true;
       try {
         // Try project-name-based down first (Docker Compose can discover containers by label)
-        await execFileAsync('docker', ['compose', '-p', composeProjectName, 'down', '-v', '--remove-orphans'], {
+        await execFileAsync('docker', ['compose', '-p', composeProjectName, ...downArgs], {
           cwd: workspacePath,
           timeout: 60000,
         });
@@ -233,34 +254,49 @@ export async function stopWorkspaceDocker(
   const networkRemoval = await removeComposeProjectNetworks(composeProjectName);
   result.steps.push(...networkRemoval.steps);
 
-  // Clean up Docker-created files (root-owned in containers)
-  try {
-    await execAsync(
-      `docker run --rm -v "${workspacePath}:/workspace" alpine sh -c "find /workspace -user root -delete 2>&1 | tail -100 || true"`,
-      { timeout: 30000, maxBuffer: 10 * 1024 * 1024 }
-    );
-    result.steps.push('Cleaned up Docker-created files');
-  } catch {
-    // Alpine container might not be available
+  // Clean up Docker-created files (root-owned in containers) so the worktree
+  // can be removed. A kept workspace keeps them (PAN-5956).
+  if (wipeVolumes) {
+    try {
+      await execAsync(
+        `docker run --rm -v "${workspacePath}:/workspace" alpine sh -c "find /workspace -user root -delete 2>&1 | tail -100 || true"`,
+        { timeout: 30000, maxBuffer: 10 * 1024 * 1024 }
+      );
+      result.steps.push('Cleaned up Docker-created files');
+    } catch {
+      // Alpine container might not be available
+    }
   }
 
   return result;
+}
+
+export interface TeardownWorkspaceDockerOptions {
+  /**
+   * Delete the stack's named volumes (`compose down -v`), such as a
+   * workspace's Postgres data. Pass it only when the issue's work is merged or
+   * its workspace is being deleted. Default false (PAN-5959), like
+   * `stopWorkspaceDocker`'s option of the same name (PAN-5956).
+   */
+  wipeVolumes?: boolean;
 }
 
 /**
  * Tear down a workspace Docker stack by project/network name, independent of
  * whether the workspace directory still exists. This is the durable close-out
  * primitive: it removes containers AND the `_devnet` network and verifies the
- * network is gone.
+ * network is gone. Named volumes stay unless `wipeVolumes` is set.
  */
 export async function teardownWorkspaceDockerByName(
   issueIdLower: string,
+  options: TeardownWorkspaceDockerOptions = {},
 ): Promise<WorkspaceDockerTeardownResult> {
   const featureFolder = `feature-${issueIdLower}`;
   const result: WorkspaceDockerTeardownResult = {
     networkRemoved: false,
     steps: [],
   };
+  const downFlags = options.wipeVolumes === true ? 'down -v --remove-orphans' : 'down --remove-orphans';
 
   // Compose project names are `<projectPrefix>-feature-<issue>` where the
   // prefix varies per project ("overdeck", "myn", ...). Discover live stacks
@@ -294,14 +330,30 @@ export async function teardownWorkspaceDockerByName(
   } catch {
     // Container discovery is best-effort.
   }
+  // PAN-5959: a stack whose containers and networks went in an earlier
+  // teardown that kept its volumes is found only through its volume labels.
+  if (options.wipeVolumes === true) {
+    try {
+      const { stdout } = await execAsync(
+        `docker volume ls --filter label=com.docker.compose.project --format '{{.Label "com.docker.compose.project"}}'`,
+        { encoding: 'utf-8', timeout: 30000 },
+      );
+      for (const project of stdout.trim().split('\n')) {
+        if (project.endsWith(`-${featureFolder}`) || project === featureFolder) composeProjectNames.add(project);
+      }
+    } catch {
+      // Volume discovery is best-effort.
+    }
+  }
 
   for (const composeProjectName of composeProjectNames) {
     const networkName = `${composeProjectName}_devnet`;
 
-    // 1. Stop and remove containers/volumes for the named compose project.
+    // 1. Stop and remove containers (and, with wipeVolumes, named volumes)
+    //    for the named compose project.
     try {
       await execAsync(
-        `docker compose -p "${composeProjectName}" down -v --remove-orphans`,
+        `docker compose -p "${composeProjectName}" ${downFlags}`,
         { timeout: 60000 },
       );
       result.steps.push(`Stopped Docker stack for project ${composeProjectName}`);

@@ -5,20 +5,21 @@
  * tab come from `GET /api/flywheel/status` (the same deriver `pan flywheel
  * status` prints), State and Stats from the loop's `.pan/flywheel/` files and
  * the tracker, and the right column is the `conv-flywheel` conversation
- * itself. A failed status fetch reads as "can't reach the server", never idle.
+ * itself. A failed status fetch reads as "can't reach the server", never
+ * idle. A Needs-you jump opens the conversation in its own Command Deck pane
+ * at the message (PAN-5239), not in this embedded column.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 
-import { FlywheelConversationPane, type FlywheelTickTarget } from '../components/flywheel/FlywheelConversationPane';
+import { FlywheelConversationPane } from '../components/flywheel/FlywheelConversationPane';
 import { FlywheelHeadlineStrip } from '../components/flywheel/FlywheelHeadlineStrip';
 import { FlywheelOrderBookCard } from '../components/flywheel/FlywheelOrderBookCard';
 import { FlywheelReportPane, FlywheelStatePane } from '../components/flywheel/FlywheelStatePane';
 import { FlywheelStatsPanel } from '../components/flywheel/FlywheelStatsPanel';
 import { FlywheelStatusPane, FreshnessBadge, inFlightCountLabel } from '../components/flywheel/FlywheelStatusPane';
-import { FlywheelUatBatchesCard } from '../components/flywheel/FlywheelUatBatchesCard';
-import { PendingAutoMergesCard } from '../components/flywheel/PendingAutoMergesCard';
+import { FlywheelMergeTrainRail } from '../components/flywheel/FlywheelMergeTrainRail';
 import { RailCard, StatusBadge, ToggleSwitch } from '../components/flywheel/primitives';
 import { FLYWHEEL_CONVERSATION_NAME, formatDuration, useFlywheelStatus, useMergeTrainConfig, useMergeTrainConfigMutation } from '../lib/flywheelApi';
 import { consumePendingReveal, subscribeRevealNeedsYou } from '../lib/flywheelReveal';
@@ -36,6 +37,7 @@ const SPLIT_DEFAULT_LEFT = 560;
 
 const AUTO_PICKUP_TITLE = 'Off: the loop picks up only backlog items the operator released. On: every ready, planned backlog item is pickable.';
 const REQUIRE_UAT_TITLE = 'On: a PR may not merge until UAT has passed. Off: eligible merges may be scheduled through the auto-merge cooldown.';
+const MERGE_TRAIN_TITLE = 'On: normal-priority PRs batch and merge together once the batch CI is green; strikes, critical, blocks-main, P0, urgent and substrate bug fixes still merge on their own. Off: every ready PR merges on its own. Single-repo GitLab projects, projects spanning several repos that do not set auto_merge_polyrepo: true, and servers with OVERDECK_DISABLE_AUTO_MERGE=1 never merge on their own: you merge their PRs by hand or promote their batches. A batch in a project spanning several repos always waits for you to merge it. Batch size and wait are in Settings.';
 
 function readStoredSplit(): number {
   try {
@@ -49,9 +51,12 @@ function readStoredSplit(): number {
 interface FlywheelPageProps {
   onOpenSettings?: () => void;
   onNavigateIssue?: (issueId: string) => void;
+  /** PAN-5239: opens conv-flywheel's own Command Deck pane at a message. */
+  onOpenConversationMessage?: (conversationName: string, messageId: string) => void;
+  onOpenProject?: (deckKey: string) => void;
 }
 
-export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPageProps) {
+export function FlywheelPage({ onOpenSettings, onNavigateIssue, onOpenConversationMessage, onOpenProject }: FlywheelPageProps) {
   const statusQuery = useFlywheelStatus();
   const status = statusQuery.data;
   const unreachable = statusQuery.isError;
@@ -62,7 +67,6 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPagePr
   const [tab, setTab] = useState<RailTab>('status');
   const [leftWidth, setLeftWidth] = useState<number>(readStoredSplit);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [tickJump, setTickJump] = useState<FlywheelTickTarget | null>(null);
   const leftWidthRef = useRef(leftWidth);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const pendingInputQuery = useQuery({
@@ -71,19 +75,15 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPagePr
     refetchInterval: 5_000,
   });
 
-  const handleNeedsYouClick = useCallback(() => {
+  const handleNeedsYouClick = useCallback((messageId: string) => {
     const ui = useAskUserQuestionUiStore.getState();
     const action = resolveNeedsYouAction(pendingInputQuery.data, ui.answeredToolUseIds);
     if (action.kind === 'reopen-question') {
       ui.requestReopen(FLYWHEEL_CONVERSATION_NAME);
       return;
     }
-    setTickJump((prev) => ({ messageId: status?.lastTick?.messageId, nonce: (prev?.nonce ?? 0) + 1 }));
-  }, [pendingInputQuery.data, status?.lastTick?.messageId]);
-
-  const handleTickTargetHandled = useCallback(() => {
-    setTickJump((prev) => (prev ? { nonce: prev.nonce, messageId: undefined } : prev));
-  }, []);
+    onOpenConversationMessage?.(FLYWHEEL_CONVERSATION_NAME, messageId);
+  }, [pendingInputQuery.data, onOpenConversationMessage]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 5_000);
@@ -95,13 +95,25 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPagePr
   // page exists, so the subscription alone would miss it.
   useEffect(() => {
     const reveal = () => {
-      if (!consumePendingReveal()) return;
+      const request = consumePendingReveal();
+      if (!request) return;
       setTab('status');
       // The tab's content mounts on the next paint, so the scroll waits for it.
       window.requestAnimationFrame(() => {
-        const target = document.querySelector('[data-testid="flywheel-needs-you"]')
+        // Keys are free text (quotes, `!`), so compare attributes instead of building a selector.
+        const card = request.rowKey
+          ? [...document.querySelectorAll<HTMLElement>('[data-needs-you-key]')]
+              .find((el) => el.getAttribute('data-needs-you-key') === request.rowKey) ?? null
+          : null;
+        const target = card
+          ?? document.querySelector('[data-testid="flywheel-needs-you"]')
           ?? document.querySelector('[data-attention="needs-you"]');
         target?.scrollIntoView({ block: 'center' });
+        if (card) {
+          // Mark the card the user came for until they move on (cleared after a few seconds).
+          card.setAttribute('data-revealed', 'true');
+          window.setTimeout(() => card.removeAttribute('data-revealed'), 4_000);
+        }
       });
     };
     reveal();
@@ -186,28 +198,29 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPagePr
             title={REQUIRE_UAT_TITLE}
             onChange={(next) => configMutation.mutate({ require_uat_before_merge: next })}
           />
-          <a
-            href="/awaiting-merge"
-            className="text-[11px] text-muted-foreground hover:text-foreground hover:underline"
-            title="The merge train is configured on the Awaiting Merge page"
-            data-testid="flywheel-merge-train-chip"
-          >
-            Merge train: {config ? (config.merge_train_enabled ? 'on' : 'off') : '—'}
-          </a>
+          <ToggleSwitch
+            label="Merge train"
+            checked={config?.merge_train_enabled ?? false}
+            disabled={!config || configMutation.isPending}
+            title={MERGE_TRAIN_TITLE}
+            testId="flywheel-merge-train-switch"
+            onChange={(next) => configMutation.mutate({ merge_train_enabled: next })}
+          />
         </div>
       </header>
       {configMutation.error && (
         <div className="border-b border-border px-5 py-1.5 text-xs text-destructive" role="alert">{configMutation.error.message}</div>
       )}
 
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      {/* D16 (PAN-5283): below md the rail stacks above the conversation at full
+          width; the stored split width applies from md up, through a variable. */}
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden md:flex-row md:overflow-hidden">
         <section
-          className="flex shrink-0 flex-col overflow-y-auto border-r border-border"
-          style={{ width: `${leftWidth}px`, minWidth: `${SPLIT_MIN_LEFT}px` }}
+          className="flex w-full min-w-0 flex-col border-b border-border md:w-[var(--fw-left)] md:min-w-[360px] md:shrink-0 md:overflow-y-auto md:border-b-0 md:border-r"
+          style={{ '--fw-left': `${leftWidth}px` } as CSSProperties}
           aria-label="Flywheel control rail"
         >
-          <PendingAutoMergesCard onNavigateIssue={onNavigateIssue} />
-          <FlywheelUatBatchesCard onNavigateIssue={onNavigateIssue} />
+          <FlywheelMergeTrainRail onNavigateIssue={onNavigateIssue} onOpenProject={onOpenProject} />
           <FlywheelOrderBookCard bookId={status?.orderBook?.id ?? null} />
           <RailCard
             label="Flywheel"
@@ -247,12 +260,12 @@ export function FlywheelPage({ onOpenSettings, onNavigateIssue }: FlywheelPagePr
           role="separator"
           aria-orientation="vertical"
           aria-label="Resize flywheel panes"
-          className="w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40"
+          className="hidden w-1.5 shrink-0 cursor-col-resize bg-border/40 hover:bg-primary/40 md:block"
           onPointerDown={handleResizePointerDown}
         />
 
-        <div className="min-w-0 flex-1 overflow-hidden" aria-label="Flywheel conversation column">
-          <FlywheelConversationPane onOpenSettings={onOpenSettings} tickTarget={tickJump} onTickTargetHandled={handleTickTargetHandled} />
+        <div className="min-h-[70vh] min-w-0 flex-1 overflow-hidden md:min-h-0" aria-label="Flywheel conversation column">
+          <FlywheelConversationPane onOpenSettings={onOpenSettings} />
         </div>
       </div>
     </div>

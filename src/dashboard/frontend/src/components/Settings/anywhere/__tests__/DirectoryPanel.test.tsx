@@ -16,13 +16,17 @@ const api = vi.hoisted(() => ({
   acceptJoin: vi.fn(),
   rejectJoin: vi.fn(),
   joinDirectory: vi.fn(),
-  forgetDirectoryMachine: vi.fn(),
 }));
 
 vi.mock('../directoryApi', () => ({ DIRECTORY_QUERY_KEY: ['anywhere-directory'], ...api }));
 vi.mock('../machinesApi', () => ({
   MACHINES_QUERY_KEY: ['anywhere-machines'],
   loadMachines: async () => ({ self: { environmentId: 'env-self', label: 'desk', fingerprint: 'aaaa-aaaa-aaaa-aaaa-aaaa' }, links: [], inbound: [] }),
+}));
+
+vi.mock('../accountApi', () => ({
+  ACCOUNT_QUERY_KEY: ['anywhere-account'],
+  loadAccount: async () => ({ signedIn: true, manageUrl: 'https://overdeck.ai/account' }),
 }));
 
 const { DirectoryPanel } = await import('../DirectoryPanel');
@@ -122,8 +126,11 @@ describe('DirectoryPanel (PAN-2356 WI-15)', () => {
 
     const self = await screen.findByTestId('directory-machine-env-self');
     await within(self).findByText('this machine');
-    expect(within(self).queryByRole('button', { name: 'Remove from directory' })).toBeNull();
+    expect(within(self).queryByRole('link', { name: 'Remove on overdeck.ai' })).toBeNull();
     const vps = screen.getByTestId('directory-machine-env-vps');
+    // PAN-5888: another machine is removed on the account page, not from this dashboard.
+    expect(await within(vps).findByRole('link', { name: 'Remove on overdeck.ai' })).toHaveAttribute('href', 'https://overdeck.ai/account');
+    expect(within(vps).queryByRole('button', { name: /Remove/ })).toBeNull();
     expect(within(vps).getByText('Linked')).toBeInTheDocument();
     expect(within(vps).getByText(/last seen/)).toBeInTheDocument();
     await user.click(within(screen.getByTestId('directory-machine-env-lap')).getByRole('button', { name: 'Link' }));

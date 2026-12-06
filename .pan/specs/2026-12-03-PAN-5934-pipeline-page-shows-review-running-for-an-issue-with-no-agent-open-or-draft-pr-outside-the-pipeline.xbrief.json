@@ -1,0 +1,787 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T13:50:22Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5934: Pipeline page shows REVIEW RUNNING for an issue with no agent (open or draft PR outside the pipeline)",
+    "updated": "2026-12-03T14:10:00.831Z"
+  },
+  "plan": {
+    "id": "pan-5934",
+    "title": "Pipeline page shows REVIEW RUNNING for an issue with no agent (open or draft PR outside the pipeline)",
+    "status": "running",
+    "uid": "b1164287-3b34-415e-ab7d-a0b889773917",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T13:50:22Z",
+    "updated": "2026-12-03T14:10:00.831Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5934",
+        "label": "PAN-5934",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "pipeline-page",
+      "derived-state",
+      "frontend",
+      "ux-truthfulness"
+    ],
+    "narratives": {
+      "Problem": "The Pipeline page labels every Review-lane row REVIEW RUNNING and the 'Review running' KPI counts every in-review/changes-requested issue, because derived state 'in-review' means 'an open PR', not 'a reviewer is running'. PAN-5687 has a hand-opened draft PR #5718 with no workspace and no agent, so it reads REVIEW RUNNING while the drawer says 'No agent has run on this issue yet. Plan it first, or start work directly.' Drafts never get the pr-outside-pipeline attention, and DerivedPrState carries no draft flag, so no surface can say what is true.",
+      "Proposal": "Keep the nine derived states and the lanes unchanged. Carry isDraft (only when true) on DerivedPrState; define isActiveReviewerPane (review/test/uat pane in working or blocked state) once in @overdeck/contracts for every 'review running' surface; deriveState is unchanged. Review-lane rows read, in order: INPUT, REVIEW RUNNING (running reviewer pane), CHANGES REQUESTED, DRAFT PR, PR OUTSIDE PIPELINE, AWAITING REVIEW. The Review running KPI counts only issues with a running reviewer pane. With no agent and an open PR, the drawer's empty Conversation state names the PR and gives the exact pick-up fix (mark a draft ready then pan review request; the PAN-4605 fix for an outside PR; pan review request otherwise) with an Open PR link. Docs and changelog describe the new behavior.",
+      "NonGoals": "- No change to IssueState, ISSUE_STATE_PRECEDENCE, PHASE_BY_DERIVED_STATE, IN_FLIGHT_STATES, the ready set or the Flywheel board\n- No widening of pr-outside-pipeline / qualifiesForOutsidePrCheck to draft PRs\n- No change to Kanban cards or deriveIssueActionPhase / PHASE_PRIMARY_KEYS\n- No change to the Work lane WORK RUNNING verb\n- No new action button, HTTP route or frontend polling\n- No 'verification running' verb (server-side verification has no pane)\n- No change to pan show text output\n- No change to the row agent/assignee column\n- No new useMemo/useCallback/memo call sites"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Do not widen pr-outside-pipeline to draft PRs; drafts get their own DRAFT PR verb and drawer text",
+        "rationale": "PAN-4605 excludes drafts on purpose: its fix (pan review request) fails on a draft because findOpenPipelinePr skips drafts, and widening would push every deliberate draft into Needs-you and the Flywheel board."
+      },
+      {
+        "summary": "'Running reviewer' is read from the backend pane inventory, not agent rows",
+        "rationale": "CLAUDE.md: one module answers liveness, and agent rows can say running after the pane is gone."
+      },
+      {
+        "summary": "Only working/blocked reviewer panes count as running (presenceForPaneState === 'active'); deriveState is unchanged",
+        "rationale": "Measured 2026-12-03: six finished MIN reviewer panes sat in Herdr state done after their reviews ended; counting done/idle would keep the false REVIEW RUNNING label. Lane membership (live) and the running label are different questions."
+      },
+      {
+        "summary": "changes-requested rows read CHANGES REQUESTED instead of REVIEW RUNNING",
+        "rationale": "The variant already exists and the old label was the same false claim the issue reports."
+      },
+      {
+        "summary": "Drawer shows text plus an Open PR link; no new action button",
+        "rationale": "The issue asks for the existing pick-up fix to be offered; a POST button would be a new action outside scope (NFR-3)."
+      },
+      {
+        "summary": "Keep StartAgentCta rendering unchanged under the notice",
+        "rationale": "It already returns null for in-review/changes-requested issues via canStartAgent, so no explicit hiding is needed."
+      },
+      {
+        "summary": "Keep the KPI label 'Review running', change only its subtitle to 'active reviewers'",
+        "rationale": "With FR-4 the tile now counts exactly what the label says."
+      },
+      {
+        "summary": "Kanban cards, the Work lane WORK RUNNING verb and issue-action phases are out of scope",
+        "rationale": "The issue names the Pipeline page only; deriveIssueActionPhase also drives action menus, so changing it silently would widen the blast radius."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches about 22 files, but the subsystem count (two-path-segment rule) is inflated by root-level doc and config files that each count as a subsystem (concepts.mdx, features/convoys.mdx, reference/troubleshooting.mdx, docs/, changelog.d/, scripts/). The code surface is three areas (packages/contracts, src/lib derived state, src/dashboard frontend) for one small behavior change; splitting the docs or the CI test list into sibling issues would ship the behavior undocumented or its tests unrun in CI.",
+      "canonicalFilename": "2026-12-03-PAN-5934-pipeline-page-shows-review-running-for-an-issue-with-no-agent-open-or-draft-pr-outside-the-pipeline.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "pr-isdraft",
+        "title": "Carry isDraft on the derived PR state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/derived-issue-state.ts",
+            "src/lib/overdeck/derived-issue-state.ts",
+            "tests/unit/lib/overdeck/derived-issue-state.test.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state.test.ts tests/unit/lib/overdeck/derived-issue-state-batch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both derived-issue-state test files pass, including the new PAN-5934 draft cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "review-verb-helpers",
+            "drawer-notice-helper"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add `isDraft: Schema.optional(Schema.Boolean)` (present only when true) to `DerivedPrState` in packages/contracts/src/derived-issue-state.ts after `merged`. In src/lib/overdeck/derived-issue-state.ts, in BOTH `pr: { url: pr.url, number: pr.number, ... }` literals (loadIssueStateFacts and loadIssueStatesForProject), append `...(pr.isDraft ? { isDraft: true } : {})`. Do NOT touch qualifiesForOutsidePrCheck or deriveState. Add the tests named in PRD WI-1."
+        },
+        "items": [
+          {
+            "id": "pr-isdraft.ac1",
+            "title": "Given a loader readPr that returns an open PR with isDraft: true, when getDerivedIssueState runs, then derived.pr.isDraft is true, derived.state is 'in-review' and derived.attention is undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-isdraft.ac2",
+            "title": "Given an open non-draft PR, when getDerivedIssueState runs, then derived.pr has no isDraft property (expect(derived.pr).not.toHaveProperty('isDraft'))",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-isdraft.ac3",
+            "title": "Given a batch PR listing row with isDraft: true on feature/<issue>, when loadIssueStatesForProject runs, then that issue's derived.pr.isDraft is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pr-isdraft.ac4",
+            "title": "Given a draft PR on feature/<issue> with no workspace, the batch loader returns a derived state with no prOutsidePipeline and no attention (qualifiesForOutsidePrCheck unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviewer-pane-rule",
+        "title": "Define the running-reviewer-pane rule once in contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/backend-pane.ts",
+            "packages/contracts/src/__tests__/backend-pane.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/backend-pane.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "backend-pane.test.ts passes including the new isActiveReviewerPane cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In packages/contracts/src/backend-pane.ts after presenceForPaneState, export REVIEWER_PANE_ROLES (['review','test','uat']) and isActiveReviewerPane(pane) = role in REVIEWER_PANE_ROLES && presenceForPaneState(pane.state) === 'active' (working or blocked), with the doc comment from the PRD. Do NOT edit src/lib/overdeck/derived-issue-state.ts: deriveState keeps its own live-pane lane rule. Add the tests named in PRD WI-2."
+        },
+        "items": [
+          {
+            "id": "reviewer-pane-rule.ac1",
+            "title": "isActiveReviewerPane returns true for role review, test or uat when the pane state is working or blocked",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-pane-rule.ac2",
+            "title": "isActiveReviewerPane returns false for those roles when the state is idle, done, exited or unknown (a finished reviewer pane stays done until reaped)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-pane-rule.ac3",
+            "title": "isActiveReviewerPane returns false for roles work, plan and conversation and for a pane with no role, even when the state is working",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "reviewer-pane-rule.ac4",
+            "title": "Given this item's commit, git show --stat lists no change to src/lib/overdeck/derived-issue-state.ts, so deriveState preserves its existing live-pane rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-verb-helpers",
+        "title": "Add issueIdsWithLiveReviewer and reviewPhaseVerb to pipeline-state",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/pipeline-state.ts",
+            "src/dashboard/frontend/src/lib/pipeline-state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/lib/pipeline-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "pipeline-state.test.ts passes including the new PAN-5934 cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add `issueIdsWithLiveReviewer(panes)` (upper-cased issue ids of panes where isActiveReviewerPane is true and pane.issue is set; done/idle reviewer panes do not count) and `reviewPhaseVerb(derived, reviewerLive)` with the exact precedence: reviewerLive -> 'REVIEW RUNNING'; state 'changes-requested' -> 'CHANGES REQUESTED'; pr.isDraft === true -> 'DRAFT PR'; prOutsidePipeline present -> 'PR OUTSIDE PIPELINE'; else 'AWAITING REVIEW'. Export type ReviewPhaseVerb. Import isActiveReviewerPane from '@overdeck/contracts'."
+        },
+        "items": [
+          {
+            "id": "review-verb-helpers.ac1",
+            "title": "reviewPhaseVerb returns 'REVIEW RUNNING' when reviewerLive is true, even for a changes-requested state or a draft PR",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-verb-helpers.ac2",
+            "title": "reviewPhaseVerb returns 'CHANGES REQUESTED' for state changes-requested with no running reviewer, even when pr.isDraft is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-verb-helpers.ac3",
+            "title": "reviewPhaseVerb returns 'DRAFT PR' for pr.isDraft true, 'PR OUTSIDE PIPELINE' when prOutsidePipeline is present, and 'AWAITING REVIEW' for a plain open PR or undefined derived state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-verb-helpers.ac4",
+            "title": "issueIdsWithLiveReviewer returns {'PAN-4'} for a working review pane with issue 'pan-4', and excludes done, idle and exited review panes, work panes and panes without an issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verb-badge-variants",
+        "title": "Add AWAITING REVIEW, DRAFT PR and PR OUTSIDE PIPELINE verb badges",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.tsx",
+            "src/dashboard/frontend/src/components/primitives/VerbBadge.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/primitives/VerbBadge.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "VerbBadge.test.tsx passes with the updated inline snapshot",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add the three variants to VerbBadgeVariant and STATIC_VARIANTS with pulse: false. AWAITING REVIEW and DRAFT PR use 'bg-transparent border-border text-muted-foreground'; PR OUTSIDE PIPELINE uses 'badge-bg-warning badge-border-warning text-warning-foreground'. Add them to the test's STATIC_VARIANTS list and update the inline snapshot; PULSING_VARIANTS stays unchanged."
+        },
+        "items": [
+          {
+            "id": "verb-badge-variants.ac1",
+            "title": "VerbBadge renders data-variant 'AWAITING REVIEW', 'DRAFT PR' and 'PR OUTSIDE PIPELINE' with the matching uppercase label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verb-badge-variants.ac2",
+            "title": "None of the three new variants renders the pulse dot element (the 'adds data attributes and pulse only for active variants' test passes with PULSING_VARIANTS unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pipeline-row-verb",
+        "title": "Pipeline review-lane rows show the truthful verb",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes including new review-verb cases",
+            "typecheck completes without errors",
+            "lint-manual-memo reports no new call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In PipelineView read `backendPanesById` from the store and compute `liveReviewerIssueIds = issueIdsWithLiveReviewer(Object.values(backendPanesById))` as a plain const (NO new useMemo; lint-manual-memo ratchet). Pass `derived` and `reviewerLive` to PipelineIssueRow; verbBadgeForPhase(phase, derived, reviewerLive) returns <VerbBadge variant={reviewPhaseVerb(derived, reviewerLive)} /> for phase review. INPUT override stays first; other lanes unchanged. Add the review pane fixture for PAN-4 named in PRD WI-5 and the new tests."
+        },
+        "items": [
+          {
+            "id": "pipeline-row-verb.ac1",
+            "title": "Given PAN-4 (in-review) with a review pane in state working in backendPanesById, its Pipeline row renders a verb badge with data-variant 'REVIEW RUNNING'; with that pane in state done it renders 'AWAITING REVIEW' instead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-row-verb.ac2",
+            "title": "Given PAN-5 (in-review, open PR, no reviewer pane), its row renders data-variant 'AWAITING REVIEW' and not 'REVIEW RUNNING'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-row-verb.ac3",
+            "title": "Given review-lane issues whose derived state is a draft PR, a prOutsidePipeline PR, or changes-requested, their rows render 'DRAFT PR', 'PR OUTSIDE PIPELINE' and 'CHANGES REQUESTED' respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pipeline-row-verb.ac4",
+            "title": "A row whose agent has an actual pending question still renders 'INPUT' in the review lane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "review-kpi-live",
+        "title": "Review running KPI counts only issues with a running reviewer pane",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.tsx",
+            "src/dashboard/frontend/src/components/Pipeline/PipelineView.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Pipeline/PipelineView.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "PipelineView.test.tsx passes with KPI values ['7','1','1','1','$1.75']",
+            "typecheck completes without errors",
+            "lint-manual-memo reports no new call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In metricTiles delete reviewIssueIds and both loops (agents and derived states). Compute const liveReviewerCount = liveReviewerIssueIds.size outside the memo (liveReviewerIssueIds comes from pipeline-row-verb), use it as the 'Review running' value with sub 'active reviewers', and add liveReviewerCount (a number, never the Set) to the existing useMemo deps. Update the 'renders reactive metric tiles' expectation to ['7','1','1','1','$1.75'] and its comment; add a test where a review pane in state done contributes 0."
+        },
+        "items": [
+          {
+            "id": "review-kpi-live.ac1",
+            "title": "With the default fixture (one working review pane for PAN-4, open PRs on PAN-4 and PAN-5), the Review running tile renders value '1' and subtitle 'active reviewers'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-kpi-live.ac2",
+            "title": "Given an in-review issue whose only review pane has state 'done', the Review running tile renders value '0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "review-kpi-live.ac3",
+            "title": "Given a running review agent row with no matching pane, the Review running tile renders a value that excludes that issue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-notice-helper",
+        "title": "Add the noAgentPrNotice helper and NoAgentPrNotice component",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/noAgentPrNotice.ts",
+            "src/dashboard/frontend/src/components/drawer/noAgentPrNotice.test.ts",
+            "src/dashboard/frontend/src/components/drawer/NoAgentPrNotice.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/drawer/noAgentPrNotice.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "noAgentPrNotice.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7a. Create noAgentPrNotice.ts with the exact function body in the PRD (draft / outside-pipeline / plain open PR / null rules and exact strings) and NoAgentPrNotice.tsx rendering heading, body paragraph and an 'Open PR #<n>' link (target _blank, rel noreferrer) with data-testid 'drawer-no-agent-pr-notice' and density 'console' | 'card'. No useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "drawer-notice-helper.ac1",
+            "title": "Given a draft open PR #5718 on a github.com URL for PAN-5687, noAgentPrNotice returns heading 'PR #5718 is a draft' and a body containing 'gh pr ready 5718' and 'pan review request PAN-5687'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-notice-helper.ac2",
+            "title": "Given a draft PR on a non-GitHub URL, the body omits 'gh pr ready'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-notice-helper.ac3",
+            "title": "Given an open non-draft PR with prOutsidePipeline, noAgentPrNotice returns heading 'PR #<n> is open, but the pipeline never picked it up' and a body equal to prOutsidePipeline.fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-notice-helper.ac4",
+            "title": "Given a plain open PR it returns heading 'PR #<n> is open, and no agent has run on this issue'; given no PR, a merged PR, or state 'closed' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "drawer-notice-wiring",
+        "title": "Show the PR notice in both drawer empty-state layouts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.tsx",
+            "src/dashboard/frontend/src/components/drawer/DrawerAgentSession.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/drawer/DrawerAgentSession.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "DrawerAgentSession.test.tsx passes including the new PR-notice cases",
+            "typecheck completes without errors",
+            "lint-manual-memo reports no new call sites"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7b. In DrawerAgentSession, with the other hooks before any early return, read `useDerivedIssueState(issueId?.toUpperCase())` and compute `prNotice = issueId ? noAgentPrNotice(derived, issueId) : null`. In the conversation-header empty state, render <NoAgentPrNotice density='console'> in place of the 'No agent has run on this issue yet' heading and paragraph; in the toolbar empty state, render density 'card' in place of the two 'Nothing here yet' / 'Start work and the live' paragraphs. Keep drawer-start-surface, the view toggle and StartAgentCta. In the test file reset derivedIssueStateByIssueId to {} before/after each test so the existing PAN-1 no-agent test does not see PR state."
+        },
+        "items": [
+          {
+            "id": "drawer-notice-wiring.ac1",
+            "title": "Given no agents and a derived state with an open draft PR #9, the conversation-header layout renders 'PR #9 is a draft' and an 'Open PR #9' link with the PR URL, and does not render 'No agent has run on this issue yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-notice-wiring.ac2",
+            "title": "Given the same state, the toolbar layout renders 'PR #9 is a draft' and does not render 'Nothing here yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "drawer-notice-wiring.ac3",
+            "title": "Given no agents and an empty derived-state map, the conversation-header layout still renders 'No agent has run on this issue yet' and the toolbar layout still renders 'Nothing here yet'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-ci-subset",
+        "title": "List the new and touched frontend tests in the CI subset",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/run-frontend-test-subset.mjs --dry-run"
+          ],
+          "expected_outputs": [
+            "the printed args contain src/components/Pipeline/PipelineView.test.tsx, src/components/drawer/noAgentPrNotice.test.ts and src/components/primitives/VerbBadge.test.tsx"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add src/components/Pipeline/PipelineView.test.tsx, src/components/drawer/noAgentPrNotice.test.ts and src/components/primitives/VerbBadge.test.tsx to scripts/frontend-test-subset.txt, each on its own line in sorted position. This item alone edits that file."
+        },
+        "items": [
+          {
+            "id": "frontend-ci-subset.ac1",
+            "title": "`node scripts/run-frontend-test-subset.mjs --dry-run` prints an args list that includes all three paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-ci-subset.ac2",
+            "title": "Given the edited scripts/frontend-test-subset.txt, `sort -c` over its non-comment lines exits 0 (each new line sits in sorted position)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-review-verbs",
+        "title": "Document the review-lane verbs, the KPI rule and the drawer PR notice",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T13:50:22Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5934",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/convoys.mdx",
+            "concepts.mdx",
+            "docs/PIPELINE-GATES.md",
+            "reference/troubleshooting.mdx",
+            "docs/ISSUE-VIEW.md",
+            "changelog.d/pan-5934.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c 'AWAITING REVIEW' features/convoys.mdx",
+            "grep -c 'DRAFT PR' reference/troubleshooting.mdx docs/PIPELINE-GATES.md",
+            "grep -c 'noAgentPrNotice' docs/ISSUE-VIEW.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "each grep count is at least 1"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Add exactly the sentences/paragraphs named in PRD WI-8 to features/convoys.mdx, concepts.mdx, docs/PIPELINE-GATES.md, reference/troubleshooting.mdx (new '### Pipeline row reads \"DRAFT PR\" or \"AWAITING REVIEW\"' section under Command Deck Issues), docs/ISSUE-VIEW.md line 124, and create changelog.d/pan-5934.md with the Fixed bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-review-verbs.ac1",
+            "title": "features/convoys.mdx contains a sentence saying a Review-lane row reads REVIEW RUNNING only while a review, test or UAT pane is working and otherwise names CHANGES REQUESTED, DRAFT PR, PR OUTSIDE PIPELINE or AWAITING REVIEW",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-review-verbs.ac2",
+            "title": "reference/troubleshooting.mdx contains a '### Pipeline row reads \"DRAFT PR\" or \"AWAITING REVIEW\"' section that tells the operator to mark a draft ready and run `pan review request <id>`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-review-verbs.ac3",
+            "title": "docs/PIPELINE-GATES.md states that draft PRs never get pr-outside-pipeline, that their row reads DRAFT PR, and that DerivedPrState.isDraft is present only when true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-review-verbs.ac4",
+            "title": "changelog.d/pan-5934.md exists with a '#### Fixed' heading and one bullet linking issue #5934, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pr-isdraft",
+        "to": "review-verb-helpers",
+        "type": "blocks"
+      },
+      {
+        "from": "reviewer-pane-rule",
+        "to": "review-verb-helpers",
+        "type": "blocks"
+      },
+      {
+        "from": "review-verb-helpers",
+        "to": "pipeline-row-verb",
+        "type": "blocks"
+      },
+      {
+        "from": "verb-badge-variants",
+        "to": "pipeline-row-verb",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-row-verb",
+        "to": "review-kpi-live",
+        "type": "blocks"
+      },
+      {
+        "from": "pr-isdraft",
+        "to": "drawer-notice-helper",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-notice-helper",
+        "to": "drawer-notice-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "verb-badge-variants",
+        "to": "frontend-ci-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "pipeline-row-verb",
+        "to": "frontend-ci-subset",
+        "type": "blocks"
+      },
+      {
+        "from": "drawer-notice-helper",
+        "to": "frontend-ci-subset",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -1,15 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STORAGE_CAP_BYTES, FREE_PLAN_MAX_MACHINES, entitlementFor, quotaDecision } from '../../../../services/account/src/entitlement.ts';
+import { DEFAULT_STORAGE_CAP_BYTES, FREE_PLAN_MAX_MACHINES, FREE_STORAGE_CAP_BYTES, entitlementFor, quotaDecision } from '../../../../services/account/src/entitlement.ts';
 import {
   addGrant,
+  blockAccount,
   getActiveGrant,
   getPendingAttempt,
   isAllowed,
+  isBlocked,
+  listBlockedAccounts,
   listGrantsWithDeviceStats,
   listPendingAttempts,
   recordPendingAttempt,
   revokeGrant,
+  unblockAccount,
 } from '../../../../services/account/src/grants.ts';
+import { seedSubscription } from './helpers/billing.ts';
 import { dbOf, makeDeps, makeEnv, makeRc, TEST_OWNER_GITHUB_ID } from './helpers/harness.ts';
 
 const HOUR = 3_600_000;
@@ -59,6 +64,16 @@ describe('allowlist (PAN-4293 account-grants)', () => {
 
     deps.clock.advance(2 * HOUR);
     expect(await isAllowed(rc, 100)).toBe(false);
+  });
+
+  it('a subscriber without a grant is allowed until its row is revoked (PAN-4294 FR-7)', async () => {
+    const { rc, deps } = setup();
+    await rc.env.DB.prepare('INSERT INTO users (user_id, github_id, github_login, created_at) VALUES (?, ?, ?, ?)').bind('u-sub', 400, 'sub', 1).run();
+    expect(await isAllowed(rc, 400)).toBe(false);
+    await seedSubscription(rc.env, { subscriptionId: 'sub_1', userId: 'u-sub', status: 'expired', paidThrough: deps.now() - HOUR });
+    expect(await isAllowed(rc, 400)).toBe(true);
+    await rc.env.DB.prepare('UPDATE subscriptions SET revoked_at = ? WHERE subscription_id = ?').bind(deps.now(), 'sub_1').run();
+    expect(await isAllowed(rc, 400)).toBe(false);
   });
 
   it('a grant without expiry never expires', async () => {
@@ -136,10 +151,86 @@ describe('allowlist (PAN-4293 account-grants)', () => {
   });
 });
 
+describe('blocks (PAN-5455)', () => {
+  const blockRows = (db: ReturnType<typeof setup>['db']) => db.prepare('SELECT * FROM blocked_accounts ORDER BY github_id').all().then((r) => r.results);
+
+  it('revokeGrant writes a block row with the grant login, and isBlocked is true', async () => {
+    const { rc, db } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await revokeGrant(rc, 100)).toBe(true);
+    expect(await isBlocked(rc, 100)).toBe(true);
+    expect(await blockRows(db)).toEqual([{ github_id: 100, github_login: 'alice', blocked_at: rc.deps.now() }]);
+  });
+
+  it('revokeGrant with no grant falls back to the users login, then to the id', async () => {
+    const { rc, db } = setup();
+    await seedUser(rc, 'u-bob', 200);
+    expect(await revokeGrant(rc, 200)).toBe(false);
+    expect(await revokeGrant(rc, 300)).toBe(false);
+    expect((await blockRows(db)).map((r) => (r as { github_login: string }).github_login)).toEqual(['user200', '300']);
+  });
+
+  it('revoking twice keeps the first blocked_at', async () => {
+    const { rc, deps, db } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    const first = deps.now();
+    await revokeGrant(rc, 100);
+    deps.clock.advance(HOUR);
+    await revokeGrant(rc, 100);
+    expect(await blockRows(db)).toEqual([{ github_id: 100, github_login: 'alice', blocked_at: first }]);
+  });
+
+  it('blockAccount on an id with no grant returns false and still writes the block, dropping a pending attempt', async () => {
+    const { rc, db } = setup();
+    await recordPendingAttempt(rc, 400, 'dave', 'pkce');
+    expect(await blockAccount(rc, 400, 'dave')).toBe(false);
+    expect(await isBlocked(rc, 400)).toBe(true);
+    expect(await getPendingAttempt(rc, 400)).toBeNull();
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM grants').first<number>('n')).toBe(0);
+  });
+
+  it('addGrant deletes the block row', async () => {
+    const { rc } = setup();
+    await blockAccount(rc, 100, 'alice');
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await isAllowed(rc, 100)).toBe(true);
+  });
+
+  it('unblockAccount returns true once, then false, and grants nothing', async () => {
+    const { rc } = setup();
+    await addGrant(rc, 100, 'alice', {}, 'admin-add');
+    await revokeGrant(rc, 100);
+    expect(await unblockAccount(rc, 100)).toBe(true);
+    expect(await unblockAccount(rc, 100)).toBe(false);
+    expect(await isBlocked(rc, 100)).toBe(false);
+    expect(await isAllowed(rc, 100)).toBe(false);
+  });
+
+  it('revoking the owner deletes its grant but never blocks it (D-8)', async () => {
+    const { rc, db } = setup();
+    await addGrant(rc, TEST_OWNER_GITHUB_ID, 'owner', {}, 'admin-add');
+    expect(await revokeGrant(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+    expect(await blockAccount(rc, TEST_OWNER_GITHUB_ID, 'owner')).toBe(false);
+    expect(await isBlocked(rc, TEST_OWNER_GITHUB_ID)).toBe(false);
+    expect(await blockRows(db)).toEqual([]);
+    expect(await isAllowed(rc, TEST_OWNER_GITHUB_ID)).toBe(true);
+  });
+
+  it('listBlockedAccounts is newest first', async () => {
+    const { rc, deps } = setup();
+    await blockAccount(rc, 100, 'alice');
+    deps.clock.advance(HOUR);
+    await blockAccount(rc, 200, 'bob');
+    expect((await listBlockedAccounts(rc)).map((r) => r.github_login)).toEqual(['bob', 'alice']);
+  });
+});
+
 describe('entitlement and storage cap (D-26, D-27)', () => {
   it('entitlementFor(null) is the tester plan with the 5 GB default cap', () => {
     expect(DEFAULT_STORAGE_CAP_BYTES).toBe(5368709120);
-    expect(entitlementFor(null)).toEqual({ plan: 'tester', storageBytesCap: 5368709120, maxDevices: null });
+    expect(entitlementFor(null)).toEqual({ plan: 'tester', storageBytesCap: 5368709120, maxDevices: null, relay: true, inbox: true, vaultMaxMachines: null, lapse: null });
   });
 
   it('a grant with storage_cap_bytes = 2147483648 yields that cap', async () => {
@@ -152,10 +243,10 @@ describe('entitlement and storage cap (D-26, D-27)', () => {
   it('a free grant is the free plan with 3 machines; any other grant is tester (PAN-2356)', () => {
     expect(FREE_PLAN_MAX_MACHINES).toBe(3);
     expect(entitlementFor({ storage_cap_bytes: null, entitlement: 'free' })).toEqual({
-      plan: 'free', storageBytesCap: DEFAULT_STORAGE_CAP_BYTES, maxDevices: 3,
+      plan: 'free', storageBytesCap: FREE_STORAGE_CAP_BYTES, maxDevices: 3, relay: false, inbox: false, vaultMaxMachines: 2, lapse: null,
     });
     expect(entitlementFor({ storage_cap_bytes: null, entitlement: 'tester' })).toEqual({
-      plan: 'tester', storageBytesCap: DEFAULT_STORAGE_CAP_BYTES, maxDevices: null,
+      plan: 'tester', storageBytesCap: DEFAULT_STORAGE_CAP_BYTES, maxDevices: null, relay: true, inbox: true, vaultMaxMachines: null, lapse: null,
     });
   });
 

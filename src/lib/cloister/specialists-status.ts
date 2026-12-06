@@ -6,12 +6,10 @@
 
 import { existsSync } from 'fs';
 import { basename } from 'path';
-import { exec } from 'child_process';
-import { promisify } from 'util';
-import { Effect } from 'effect';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { getAllSessionFiles, parseClaudeSession } from '../cost-parsers/jsonl-parser.js';
-import { listPaneValues, sessionExists } from '../tmux.js';
+import { isAlive } from '../agents/liveness.js';
+import { getAgentState } from '../agents/agent-state-read.js';
 import {
   getAllSpecialists,
   getSpecialistMetadata,
@@ -19,8 +17,6 @@ import {
   type LegacySpecialistRuntimeStatus,
   type SpecialistAgentName,
 } from './specialists-registry.js';
-
-const execAsync = promisify(exec);
 
 function readRecordedClaudeSessionId(tmuxSession: string): string | null {
   return readLatestIndexedSessionId(tmuxSession);
@@ -114,29 +110,33 @@ export function countContextTokens(name: SpecialistAgentName): number | null {
 }
 
 /**
- * Check if a specialist is currently running in tmux
+ * PAN-5652: a specialist session's state, from the liveness oracle (both
+ * backends; tmux has-session alone is false for every Herdr agent).
+ *
+ * The oracle looks for the agent's recorded harness and assumes claude-code
+ * when none is recorded. Specialist state does not record one, so a live pane
+ * whose claude-code process is missing (`runtime-missing`) is `running` when
+ * no harness is recorded: the pane holds a process the probe cannot name. A
+ * probe that cannot answer is `unknown`, never `stopped`.
+ */
+export async function specialistSessionState(session: string): Promise<'running' | 'stopped' | 'unknown'> {
+  const verdict = await isAlive(session);
+  if (verdict.alive) return 'running';
+  if (verdict.reason === 'runtime-indeterminate') return 'unknown';
+  if (verdict.reason === 'runtime-missing' && !getAgentState(session)?.harness) return 'running';
+  return 'stopped';
+}
+
+/**
+ * Check if a specialist is currently running
  *
  * @param name - Specialist name
  * @param projectKey - Optional project key for per-project specialists
- * @returns True if specialist has an active tmux session
+ * @returns True if the specialist's session is running (see `specialistSessionState`)
  */
 export async function isRunning(name: SpecialistAgentName, projectKey?: string): Promise<boolean> {
-  const tmuxSession = getTmuxSessionName(name, projectKey);
-
   try {
-    const exists = await Effect.runPromise(sessionExists(tmuxSession));
-    if (!exists) return false;
-    // Session exists — but check if the pane actually has a running process.
-    // When Claude Code crashes, the pane's process exits but the tmux session persists,
-    // making has-session return success even though nothing is running.
-    const panePid = (await listPaneValues(tmuxSession, '#{pane_pid}'))[0]?.trim() ?? '';
-    if (!panePid) return false;
-    // Check if the pane's process has any child processes (Claude Code / bash)
-    const { stdout: children } = await execAsync(
-      `ps --ppid ${panePid} --no-headers 2>/dev/null || echo ""`,
-      { encoding: 'utf-8' }
-    );
-    return children.trim().length > 0;
+    return (await specialistSessionState(getTmuxSessionName(name, projectKey))) === 'running';
   } catch {
     return false;
   }

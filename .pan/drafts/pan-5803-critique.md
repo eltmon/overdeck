@@ -1,0 +1,21 @@
+plan-digest: df662dea59b79eac4664485814b1604e83b4777015092443960e06eeb5d95e91
+
+## blocks-the-design: Agent-only Herdr losses have no capture
+
+The PRD's WI-8 says to merge asynchronously selected work agents into the synchronous capture only if it is still the same object ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), line 221). The current `noteBackendLost()` sets `capture = null` when no conversations or carried agents exist ([backend-restart-recovery.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/src/dashboard/server/services/backend-restart-recovery.ts), lines 210–230), and `noteBackendRestored()` then returns immediately (lines 273–279). A Herdr loss that stops only work agents therefore has no capture to merge into and no restored state; FR-6 can fail. Keep an incident capture alive while the agent scan is pending, or create one from the agent result and preserve the restore edge. Add an agent-only lost/restored test.
+
+## blocks-the-design: Clean pan down followed by reboot is classified as a crash
+
+D-1 classifies a changed host boot as unclean even when `cleanExitAt` is set ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), line 40). `pan down` deliberately leaves agents and conversations running ([down.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/src/cli/commands/down.ts), lines 1–3), sends the dashboard SIGTERM (lines 69–77), and creates no shutdown record. If the host reboots a few minutes later, the marker has a clean stamp but D-1 calls it `host-rebooted`; recently active sessions are offered although the PRD explicitly excludes sessions lost after a clean `pan down` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), line 319). Record explicit stop intent separately from OS shutdown, or otherwise distinguish this sequence before seeding. Test clean `pan down` → host reboot with recent sessions.
+
+## blocks-the-design: Activity after the loss is counted as pre-loss activity
+
+D-4 expressly omits an upper bound on activity time ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), line 43), although the promised window is the 10 minutes *before* `endedAtMs` (lines 13–15). `sessions.json` is append-only and receives new observations on launch and Claude PostToolUse ([session-history.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/src/lib/session-history.ts), lines 231–264; [heartbeat-hook](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/sync-sources/hooks/heartbeat-hook), lines 70–72). A session resumed and stopped after the loss but before the background scan receives a recent mtime and is falsely offered as a casualty. Bound evidence to the incident end, with a stated clock tolerance if needed; add a test with activity only after `endedAtMs`.
+
+## blocks-the-design: Empty reboot reseeds a persisted incident
+
+WI-7 calls `seedRebootOffer` for every unclean verdict and says it replaces a non-shutdown capture with cause `reboot` and the new `lostAtMs`, carrying old names ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), lines 209–210). WI-6 loads the old persisted offer first (line 202). When a dashboard crashes with an existing Later offer but the scan finds no newly stopped sessions, this changes `${cause}:${lostAt}` and the client reopens the same offer, breaking the once-per-incident and Later behavior (D-9, line 48). If the new scan has no offered candidates, preserve the persisted capture and its incident identity. Test Later → unclean dashboard restart → no new casualties.
+
+## sharpens-framing: Not-listed skips conflict with the scan prefilter
+
+The glossary and FR-3 promise that every in-window session dropped by a skip rule appears in `notListed`, including `archived` and `owned by another machine` ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/drafts/pan-5803.md), lines 15–17 and 61). D-12 prefilters archived, vault-origin, and released conversations before reading activity (line 51), so those reasons can never appear. State which exclusions the disclosure actually includes, or scan these in-window rows and place them in `notListed`; align the acceptance test with that choice.

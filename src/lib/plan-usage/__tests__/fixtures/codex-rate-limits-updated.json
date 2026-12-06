@@ -1,0 +1,16 @@
+{
+  "rateLimits": {
+    "limitId": "codex",
+    "limitName": null,
+    "planType": null,
+    "primary": {
+      "usedPercent": 72,
+      "windowDurationMins": 300,
+      "resetsAt": 1783095062
+    },
+    "secondary": null,
+    "credits": null,
+    "individualLimit": null,
+    "rateLimitReachedType": null
+  }
+}

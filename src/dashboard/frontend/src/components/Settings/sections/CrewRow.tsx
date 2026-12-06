@@ -1,4 +1,5 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@overdeck/contracts';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
 import type { TierFitnessWarning } from '../../../../../../lib/agents/tier-fitness.js';
 import type { Harness, SettingsConfig, WorkhorsesConfig } from '../types';
@@ -13,7 +14,7 @@ import {
   type CrewEntry,
 } from './tiered-crews';
 
-const HARNESSES: Harness[] = ['claude-code', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok'];
+const HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 
 /** PAN-4191: a `workhorse:<slot>` ref follows the workhorse settings; the option shows what it resolves to. */
 export function WorkhorseOptions({ workhorses }: { workhorses: WorkhorsesConfig | undefined }) {
@@ -60,6 +61,7 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
   /** PAN-4191: roles.work's effective model, set while tiered execution is on. */
   workModel?: string;
 }) {
+  const { formatPrice } = useMoneyFormat();
   const entries = crew.distribution;
   const total = entries?.reduce((sum, entry) => sum + entry.weight, 0) ?? 100;
   const mismatch = (entry: Pick<CrewEntry, 'model' | 'harness'>) => entry.harness !== providerDefaultHarness(entry.model, settings);
@@ -82,7 +84,7 @@ export function CrewRow({ crew, owned, ownedKinds, settings, open, onToggle, onC
       {warning && <span className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ harness overrides provider default — PAN-1865</span>}
       {warnings.map((fitnessWarning, fitnessIndex) => <span key={`${fitnessWarning.code}:${fitnessWarning.model}:${fitnessIndex}`} data-testid="tier-fitness-warning" title={fitnessWarning.message} className="rounded bg-amber-500/10 px-2 py-0.5 text-[10px] text-amber-700 dark:text-amber-300">⚠ {fitnessWarning.message.replace(/^tiered_execution\.tiers\.[^:]+: /, '')}</span>)}
       <span className="ml-auto text-[11px] text-muted-foreground">{owned.length || ownedKinds.length ? `handles ${[...owned, ...ownedKinds.map((kind) => `${kind} override`)].join(' · ')}` : 'handles nothing — assign it on the board or remove it'}</span>
-      <span className="text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ $${cost.toFixed(1)}/1M`}</span>
+      <span className="text-[11px] font-medium text-cyan-600 dark:text-cyan-400">{cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}</span>
       {!open && <button
         type="button"
         aria-label={`Remove crew ${crewLabel(crew)}`}

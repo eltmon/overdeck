@@ -1,0 +1,1 @@
+Browser chrome download fixture for PAN-6039.

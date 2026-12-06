@@ -15,8 +15,8 @@ import {
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
 import { stopWorkspaceDocker } from '../../../../lib/workspace-manager.js';
-import { sessionExists } from '../../../../lib/tmux.js';
 import { agentPaneExists, closeAgentPane, closeAgentPaneDetailed } from '../../../../lib/terminal-backends/launch.js';
+import { isAlive } from '../../../../lib/agents/liveness.js';
 import {
   describeSweepProblems,
   describeUnpauseRestartProblems,
@@ -26,6 +26,7 @@ import {
 } from '../../../../lib/agents/issue-pause.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
 import { getGuardedReviewRequester } from '../../../../lib/cloister/request-review-pipeline.js';
+import { buildSuspendedAgentEvents } from '../../../../lib/cloister/agent-status-events.js';
 import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projection.js';
 import { EventStoreService } from '../../services/domain-services.js';
 import { jsonResponse } from '../../http-helpers.js';
@@ -40,23 +41,22 @@ import {
   toAgentStatusPayload,
 } from './shared.js';
 
-export function createAgentStopHandler(
-  lifecycleEvent: 'agent.delete_requested' | 'agent.stop_requested',
-) {
-  return httpHandler(Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const originCheck = validateOrigin(request);
-    if (!originCheck.ok) {
-      return jsonResponse({ ok: false, error: originCheck.error }, { status: 403 });
-    }
+export interface OperatorStopOptions {
+  lifecycleEvent: 'agent.delete_requested' | 'agent.stop_requested';
+  /** PAN-5845 D5: false never touches the issue's Docker stack. */
+  stopDocker: boolean;
+}
 
-    const params = yield* HttpRouter.params;
-    const id = params['id'] ?? '';
-    const eventStore = yield* EventStoreService;
-
+/**
+ * The operator stop door (PAN-5845 WI-2): stop the agent, optionally stop the
+ * issue's Docker stack, emit the stop events and the activity entry. Resolves
+ * the backend close result so callers can report a failed close.
+ */
+export function operatorStopAgentProgram(id: string, options: OperatorStopOptions) {
+  return Effect.gen(function* () {
     const stateBeforeStop = getAgentState(id);
-    yield* Effect.promise(() => appendAgentLifecycleLog(id, lifecycleEvent));
-    yield* stopAgent(id, 'operator');
+    yield* Effect.promise(() => appendAgentLifecycleLog(id, options.lifecycleEvent));
+    const close = yield* stopAgent(id, 'operator');
 
     // PAN-1316/PAN-1326: tear down the workspace Docker stack on user-initiated stop.
     // Without this, dev-server containers (Vite/Webpack) outlive their owning
@@ -67,7 +67,7 @@ export function createAgentStopHandler(
     // killing a specialist (review/test/ship) — whose state.workspace may not
     // point at the work agent's workspace — still tears down the right stack.
     // Mirrors the postMergeLifecycle pattern in merge-agent.ts.
-    if (stateBeforeStop?.issueId) {
+    if (options.stopDocker && stateBeforeStop?.issueId) {
       yield* Effect.promise(async () => {
         try {
           const { resolveProjectFromIssueSync } = await import('../../../../lib/projects.js');
@@ -110,7 +110,8 @@ export function createAgentStopHandler(
       // disk. Emit agent.status_changed alongside it (not instead of it) so
       // agent.stopped's permission-request/session-index cleanup still runs,
       // and this fold (buildAgentControlEventPayload) carries stoppedByUser.
-      const hasLiveTmuxSessionAfterStop = yield* sessionExists(id);
+      // PAN-5652: the liveness oracle (Herdr, then a legacy tmux session of the name).
+      const hasLiveTmuxSessionAfterStop = yield* Effect.promise(async () => (await isAlive(id)).alive);
       yield* saveAgentStateAndEmitEventProgram(stateAfterStop, {
         type: 'agent.status_changed',
         timestamp: new Date().toISOString(),
@@ -129,6 +130,20 @@ export function createAgentStopHandler(
       issueId,
     });
     invalidateAgentsCache();
+    return close;
+  });
+}
+
+export function createAgentStopHandler(lifecycleEvent: OperatorStopOptions['lifecycleEvent']) {
+  return httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) {
+      return jsonResponse({ ok: false, error: originCheck.error }, { status: 403 });
+    }
+
+    const params = yield* HttpRouter.params;
+    yield* operatorStopAgentProgram(params['id'] ?? '', { lifecycleEvent, stopDocker: true });
     return jsonResponse({ success: true });
   }));
 }
@@ -181,14 +196,15 @@ export const postAgentSuspendRoute = HttpRouter.add(
     });
     // PAN-1908: write-through projection — agents-row upsert + lifecycle event
     // append in one SQLite transaction. Preserve the existing agent-table status
-    // (suspend does not flip it to stopped).
+    // (suspend does not flip it to stopped). PAN-5354: also record the
+    // deliberate stop as `agent.status_changed` to `stopped`, so deacon-lite's
+    // resumeCrashedWorkAgents does not resume a session the operator paused.
     const stateAfterSuspend = getAgentState(id);
     if (stateAfterSuspend) {
-      yield* saveAgentStateAndEmitEventProgram(stateAfterSuspend, {
-        type: 'agent.stopped',
-        timestamp: new Date().toISOString(),
-        payload: { agentId: id, issueId: stateAfterSuspend.issueId || suspendIssueId },
-      });
+      const suspendState = { ...stateAfterSuspend, issueId: stateAfterSuspend.issueId || suspendIssueId };
+      for (const event of buildSuspendedAgentEvents(suspendState)) {
+        yield* saveAgentStateAndEmitEventProgram(stateAfterSuspend, event);
+      }
     }
 
     invalidateAgentsCache();
@@ -265,9 +281,10 @@ export const postAgentPauseRoute = HttpRouter.add(
     }));
     // PAN-1908: write-through projection — agents-row upsert + lifecycle event
     // append in one SQLite transaction.
-    // PAN-2633: assert tmux liveness at emission time so the reducer knows whether
+    // PAN-2633: assert pane liveness at emission time so the reducer knows whether
     // this stop-shaped transition is idle-alive (preserve pending-input payload).
-    const hasLiveTmuxSession = yield* sessionExists(id);
+    // PAN-5652: the liveness oracle (Herdr, then a legacy tmux session of the name).
+    const hasLiveTmuxSession = yield* Effect.promise(async () => (await isAlive(id)).alive);
     yield* saveAgentStateAndEmitEventProgram(updatedState, {
       type: 'agent.status_changed',
       timestamp: new Date().toISOString(),
@@ -369,9 +386,10 @@ export const postAgentUnpauseRoute = HttpRouter.add(
     }
     // PAN-1908: write-through projection — agents-row upsert + lifecycle event
     // append in one SQLite transaction.
-    // PAN-2633: assert tmux liveness at emission time so the reducer knows whether
+    // PAN-2633: assert pane liveness at emission time so the reducer knows whether
     // this stop-shaped transition is idle-alive (preserve pending-input payload).
-    const hasLiveTmuxSession = yield* sessionExists(id);
+    // PAN-5652: the liveness oracle (Herdr, then a legacy tmux session of the name).
+    const hasLiveTmuxSession = yield* Effect.promise(async () => (await isAlive(id)).alive);
     yield* saveAgentStateAndEmitEventProgram(updatedState, {
       type: 'agent.status_changed',
       timestamp: new Date().toISOString(),

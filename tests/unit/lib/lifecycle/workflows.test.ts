@@ -28,6 +28,8 @@ const {
   mockResolveProjectReposForIssueSync,
   mockAcknowledgeAllOpenRecoveryTrips,
   mockClearAgentOperatorGatesForIssueSync,
+  mockArchiveIssueHandoffSuccessors,
+  mockRemoveHandoffWorktrees,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
   mockClearReviewStatus: vi.fn(),
@@ -53,6 +55,16 @@ const {
   mockResolveProjectReposForIssueSync: vi.fn(() => null),
   mockAcknowledgeAllOpenRecoveryTrips: vi.fn().mockResolvedValue(0),
   mockClearAgentOperatorGatesForIssueSync: vi.fn().mockReturnValue([]),
+  mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
+  mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
+  archiveIssueHandoffSuccessors: mockArchiveIssueHandoffSuccessors,
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-worktree.js', () => ({
+  removeHandoffWorktrees: mockRemoveHandoffWorktrees,
 }));
 
 vi.mock('../../../../src/lib/lifecycle/dod-gate.js', async (importOriginal) => {
@@ -174,10 +186,12 @@ import {
   deepWipe as deepWipeProgram,
   close as closeProgram,
   resetToTodo as resetToTodoProgram,
-  verifyBranchMergedImpl,
-  verifyConventionBranchMerged,
   __testInternals,
 } from '../../../../src/lib/lifecycle/workflows.js';
+import {
+  verifyBranchMergedImpl,
+  verifyConventionBranchMerged,
+} from '../../../../src/lib/lifecycle/verify-merged.js';
 
 // Workflows now return Effects; wrap to keep legacy await-style tests working.
 const approve = (...args: Parameters<typeof approveProgram>) => Effect.runPromise(approveProgram(...args));
@@ -482,25 +496,25 @@ describe('workflows', () => {
         if (command.startsWith('git merge-base --is-ancestor')) {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/feature.ts b/src/feature.ts\n', stderr: '' };
         }
-        if (command.startsWith('git diff main...strike/pan-100')) {
+        if (command.startsWith('git diff origin/main...strike/pan-100')) {
           return { stdout: 'diff --git a/src/strike.ts b/src/strike.ts\n', stderr: '' };
         }
-        if (command.includes('--head "feature/pan-100"')) {
+        if (command.includes('--head feature/pan-100 ')) {
           return { stdout: '[]', stderr: '' };
         }
-        if (command.includes('--head "strike/pan-100"')) {
+        if (command.includes('--head strike/pan-100 ')) {
           return {
-            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
+            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
             stderr: '',
           };
         }
         if (command === 'git rev-parse strike/pan-100 2>/dev/null') {
           return { stdout: 'strike-head\n', stderr: '' };
         }
-        if (command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
+        if (command === 'git log origin/main..feature/pan-100 --oneline 2>/dev/null || true') {
           return { stdout: 'feature-a\nfeature-b\n', stderr: '' };
         }
         if (command.startsWith('gh issue view')) {
@@ -531,13 +545,13 @@ describe('workflows', () => {
         if (command.startsWith('git merge-base --is-ancestor feature/pan-100')) {
           throw new Error('feature is not merged');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/feature.ts b/src/feature.ts\n', stderr: '' };
         }
         if (command.includes('--head "feature/pan-100"')) {
           return { stdout: '[]', stderr: '' };
         }
-        if (command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
+        if (command === 'git log origin/main..feature/pan-100 --oneline 2>/dev/null || true') {
           return { stdout: 'feature-a\nfeature-b\n', stderr: '' };
         }
         if (command.startsWith('gh issue view')) {
@@ -578,7 +592,7 @@ describe('workflows', () => {
         if (options?.cwd === fePath && command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (options?.cwd === fePath && command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (options?.cwd === fePath && command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (options?.cwd === fePath && command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -616,13 +630,13 @@ describe('workflows', () => {
         if (options?.cwd === apiPath && command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (options?.cwd === apiPath && command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (options?.cwd === apiPath && command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not merged');
         }
-        if (options?.cwd === apiPath && command.startsWith('git diff main...feature/pan-100')) {
+        if (options?.cwd === apiPath && command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/api.ts b/src/api.ts\n', stderr: '' };
         }
-        if (options?.cwd === apiPath && command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
+        if (options?.cwd === apiPath && command === 'git log origin/main..feature/pan-100 --oneline 2>/dev/null || true') {
           return { stdout: 'api-unmerged\n', stderr: '' };
         }
         return { stdout: '', stderr: '' };
@@ -632,6 +646,51 @@ describe('workflows', () => {
 
       expect(verifyStep.success).toBe(false);
       expect(verifyStep.error).toBe('api: 1 unmerged commit(s) on feature/pan-100. Merge before closing out.');
+    });
+
+    // PAN-5964 (MIN-1142): a Linear-tracked issue has no ctx.github, so the
+    // merged PR must come from the member repo's own forge.
+    it('accepts a GitHub squash-merged member of a polyrepo whose issue is not GitHub-tracked', async () => {
+      const pluginPath = join(testDir, 'openclaw-plugin');
+      const apiPath = join(testDir, 'api');
+      mockResolveProjectReposForIssueSync.mockReturnValue([
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'openclaw-plugin', repoPath: pluginPath, forge: 'github', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 0, required: true },
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'api', repoPath: apiPath, forge: 'gitlab', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 1, required: true },
+      ]);
+      mockExecAsync.mockImplementation(async (command: string, options?: { cwd?: string }) => {
+        if (options?.cwd !== pluginPath) return { stdout: '', stderr: '' };
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/plugin.ts b/src/plugin.ts\n', stderr: '' };
+        }
+        if (command.startsWith('gh pr list --state merged --head feature/pan-100 ')) {
+          return {
+            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'plugin-head\n', stderr: '' };
+        }
+        if (command.startsWith('git log origin/main..feature/pan-100')) {
+          return { stdout: 'squashed-commit\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyBranchMergedImpl({ issueId: 'PAN-100', projectPath: testDir });
+
+      expect(verifyStep.success).toBe(true);
+      expect(verifyStep.details).toEqual([
+        'openclaw-plugin: PR #12 is squash-merged and feature/pan-100 matches the merged PR head',
+      ]);
+      const prLookups = mockExecAsync.mock.calls.filter(([command]) => String(command).startsWith('gh pr list'));
+      expect(prLookups).toEqual([[expect.not.stringContaining('--repo'), expect.objectContaining({ cwd: pluginPath })]]);
     });
 
     it('preserves the branch-absence sentinel when all required polyrepo roots are absent', async () => {
@@ -683,8 +742,113 @@ describe('workflows', () => {
 
       expect(verifyStep?.success).toBe(true);
       expect(mockExecAsync).toHaveBeenCalledWith(
-        'git merge-base --is-ancestor feature/pan-100 master',
+        'git merge-base --is-ancestor feature/pan-100 origin/master',
         { cwd: testDir, encoding: 'utf-8' },
+      );
+    });
+
+    it('falls back to local main and notes it in details when the fetch fails but the branch is merged', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git fetch origin +refs/heads/main:refs/remotes/origin/main') {
+          throw Object.assign(new Error('fetch failed'), { stderr: 'fatal: unable to access origin\n' });
+        }
+        // PAN-5225: no remote-tracking ref, so the comparison falls through to local main.
+        if (command === 'git rev-parse --verify --quiet refs/remotes/origin/main^{commit}') {
+          throw new Error('no such ref');
+        }
+        if (command === 'git rev-parse --verify --quiet refs/heads/main^{commit}') {
+          return { stdout: 'deadbeef\n', stderr: '' };
+        }
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const ctx = { issueId: 'PAN-100', projectPath: testDir };
+      const verifyStep = await verifyConventionBranchMerged(ctx, {
+        repoKey: 'overdeck',
+        dir: testDir,
+        sourceBranch: 'feature/pan-100',
+        targetBranch: 'main',
+        forge: 'github',
+      });
+
+      expect(verifyStep?.success).toBe(true);
+      expect(verifyStep?.details).toEqual([
+        'All commits merged to main',
+        'Checked against local main because git fetch origin main failed: fatal: unable to access origin',
+      ]);
+    });
+
+    it('fails with the local-fallback note in parentheses when the fetch fails and the branch is unmerged', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git fetch origin +refs/heads/main:refs/remotes/origin/main') {
+          throw Object.assign(new Error('fetch failed'), { stderr: 'fatal: unable to access origin\n' });
+        }
+        // PAN-5225: no remote-tracking ref, so the comparison falls through to local main.
+        if (command === 'git rev-parse --verify --quiet refs/remotes/origin/main^{commit}') {
+          throw new Error('no such ref');
+        }
+        if (command === 'git rev-parse --verify --quiet refs/heads/main^{commit}') {
+          return { stdout: 'deadbeef\n', stderr: '' };
+        }
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+          throw new Error('not merged');
+        }
+        if (command.startsWith('git diff main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/feature.ts b/src/feature.ts\n', stderr: '' };
+        }
+        if (command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
+          return { stdout: 'feature-a\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const ctx = { issueId: 'PAN-100', projectPath: testDir };
+      const verifyStep = await verifyConventionBranchMerged(ctx, {
+        repoKey: 'overdeck',
+        dir: testDir,
+        sourceBranch: 'feature/pan-100',
+        targetBranch: 'main',
+        forge: 'github',
+      });
+
+      expect(verifyStep?.success).toBe(false);
+      expect(verifyStep?.error).toBe(
+        '1 unmerged commit(s) on feature/pan-100. Merge before closing out. (Checked against local main because git fetch origin main failed: fatal: unable to access origin)',
+      );
+    });
+
+    it('fails before any git comparison when the fetch fails and no local target branch exists', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git fetch origin +refs/heads/main:refs/remotes/origin/main') {
+          throw Object.assign(new Error('fetch failed'), { stderr: 'fatal: unable to access origin\n' });
+        }
+        if (command === 'git rev-parse --verify --quiet refs/heads/main^{commit}') {
+          throw new Error('no such branch');
+        }
+        throw new Error('no git comparison should run without a resolved target ref');
+      });
+
+      const ctx = { issueId: 'PAN-100', projectPath: testDir };
+      const verifyStep = await verifyConventionBranchMerged(ctx, {
+        repoKey: 'overdeck',
+        dir: testDir,
+        sourceBranch: 'feature/pan-100',
+        targetBranch: 'main',
+        forge: 'github',
+      });
+
+      expect(verifyStep?.success).toBe(false);
+      expect(verifyStep?.error).toBe(
+        'Cannot verify merge: git fetch origin main failed (fatal: unable to access origin) and neither origin/main nor a local main branch exists',
       );
     });
 
@@ -693,7 +857,7 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -705,7 +869,7 @@ describe('workflows', () => {
             stderr: '',
           };
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           throw new Error('containment fallback must not run after GitLab MR confirmation');
         }
         return { stdout: '', stderr: '' };
@@ -721,7 +885,7 @@ describe('workflows', () => {
         'MR !75 is merged and feature/pan-100 matches the merged MR head (https://gitlab.com/acme/app/-/merge_requests/75)',
       ]);
       expect(mockExecAsync.mock.calls.map(([command]) => command)).not.toEqual(
-        expect.arrayContaining([expect.stringContaining('git diff main...feature/pan-100')]),
+        expect.arrayContaining([expect.stringContaining('git diff origin/main...feature/pan-100')]),
       );
     });
 
@@ -730,7 +894,7 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -745,10 +909,10 @@ describe('workflows', () => {
         if (command === 'git ls-remote --heads origin "feature/pan-100" 2>/dev/null || true') {
           return { stdout: 'gitlab-head\trefs/heads/feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor origin/feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor origin/feature/pan-100 origin/main') {
           throw new Error('remote is squash-merged');
         }
-        if (command.startsWith('git diff main...origin/feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...origin/feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command === 'git rev-parse origin/feature/pan-100 2>/dev/null') {
@@ -777,7 +941,7 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -789,11 +953,20 @@ describe('workflows', () => {
             stderr: '',
           };
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
-          return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
+        if (command === 'git log --no-merges --format=%H merged-head..newer-tip') {
+          return { stdout: 'post-commit\n', stderr: '' };
         }
-        if (command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
-          return { stdout: 'unmerged-commit\n', stderr: '' };
+        if (command === 'git merge-base --is-ancestor post-commit origin/main') {
+          throw new Error('commit is not on main');
+        }
+        if (command === 'git diff --name-only merged-head..newer-tip') {
+          return { stdout: 'src/example.ts\n', stderr: '' };
+        }
+        if (command === 'git diff --name-only origin/main...newer-tip') {
+          return { stdout: 'src/example.ts\n', stderr: '' };
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         return { stdout: '', stderr: '' };
       });
@@ -804,7 +977,126 @@ describe('workflows', () => {
       );
 
       expect(verifyStep?.success).toBe(false);
-      expect(verifyStep?.error).toBe('1 unmerged commit(s) on feature/pan-100. Merge before closing out.');
+      expect(verifyStep?.error).toBe('feature/pan-100 has 1 commit(s) after merged MR !75 that are not on origin/main: post-commit');
+    });
+
+    it('accepts a merged GitLab MR when post-MR commits are already on origin/main', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'newer-tip\n', stderr: '' };
+        }
+        if (command === 'glab mr list --source-branch feature/pan-100 --all --output json') {
+          return {
+            stdout: '[{"iid":75,"web_url":"https://gitlab.com/acme/app/-/merge_requests/75","state":"merged","source_branch":"feature/pan-100","target_branch":"main","sha":"merged-head"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git log --no-merges --format=%H merged-head..newer-tip') {
+          return { stdout: 'post-commit\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor post-commit origin/main') {
+          return { stdout: '', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyConventionBranchMerged(
+        { issueId: 'PAN-100', projectPath: testDir },
+        { repoKey: 'fe', dir: testDir, sourceBranch: 'feature/pan-100', targetBranch: 'main', forge: 'gitlab' },
+      );
+
+      expect(verifyStep?.success).toBe(true);
+      expect(verifyStep?.details).toEqual([
+        'MR !75 is squash-merged; all 1 post-MR non-merge commit(s) on feature/pan-100 are already on origin/main',
+      ]);
+    });
+
+    it('accepts a merged GitLab MR when only .pan/ commits follow the MR head', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'newer-tip\n', stderr: '' };
+        }
+        if (command === 'glab mr list --source-branch feature/pan-100 --all --output json') {
+          return {
+            stdout: '[{"iid":75,"web_url":"https://gitlab.com/acme/app/-/merge_requests/75","state":"merged","source_branch":"feature/pan-100","target_branch":"main","sha":"merged-head"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git log --no-merges --format=%H merged-head..newer-tip') {
+          return { stdout: 'post-commit\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor post-commit origin/main') {
+          throw new Error('commit is not on main');
+        }
+        if (command === 'git diff --name-only merged-head..newer-tip') {
+          return { stdout: '.pan/continues/pan-100.xbrief.json\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyConventionBranchMerged(
+        { issueId: 'PAN-100', projectPath: testDir },
+        { repoKey: 'fe', dir: testDir, sourceBranch: 'feature/pan-100', targetBranch: 'main', forge: 'gitlab' },
+      );
+
+      expect(verifyStep?.success).toBe(true);
+      expect(verifyStep?.details?.[0]).toContain('ahead only by state-plane commits');
+    });
+
+    it('rejects a merged GitLab MR when post-MR commits leave an empty delta', async () => {
+      mockExecAsync.mockImplementation(async (command: string) => {
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'newer-tip\n', stderr: '' };
+        }
+        if (command === 'glab mr list --source-branch feature/pan-100 --all --output json') {
+          return {
+            stdout: '[{"iid":75,"web_url":"https://gitlab.com/acme/app/-/merge_requests/75","state":"merged","source_branch":"feature/pan-100","target_branch":"main","sha":"merged-head"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git log --no-merges --format=%H merged-head..newer-tip') {
+          return { stdout: 'post-commit\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor post-commit origin/main') {
+          throw new Error('commit is not on main');
+        }
+        if (command === 'git diff --name-only merged-head..newer-tip') {
+          return { stdout: '', stderr: '' };
+        }
+        if (command === 'git diff --name-only origin/main...newer-tip') {
+          return { stdout: '', stderr: '' };
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyConventionBranchMerged(
+        { issueId: 'PAN-100', projectPath: testDir },
+        { repoKey: 'fe', dir: testDir, sourceBranch: 'feature/pan-100', targetBranch: 'main', forge: 'gitlab' },
+      );
+
+      expect(verifyStep?.success).toBe(false);
+      expect(verifyStep?.error).toBe('feature/pan-100 has 1 commit(s) after merged MR !75 that are not on origin/main: post-commit');
     });
 
     it('preserves the diff-empty fallback when GitLab has no merged MR', async () => {
@@ -812,7 +1104,7 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -821,7 +1113,7 @@ describe('workflows', () => {
         if (command === 'glab mr list --source-branch feature/pan-100 --all --output json') {
           return { stdout: '[]', stderr: '' };
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: '', stderr: '' };
         }
         return { stdout: '', stderr: '' };
@@ -843,7 +1135,7 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 main') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
           throw new Error('not an ancestor after squash merge');
         }
         if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
@@ -852,10 +1144,10 @@ describe('workflows', () => {
         if (command === 'glab mr list --source-branch feature/pan-100 --all --output json') {
           return { stdout: '[]', stderr: '' };
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
-        if (command === 'git log main..feature/pan-100 --oneline 2>/dev/null || true') {
+        if (command === 'git log origin/main..feature/pan-100 --oneline 2>/dev/null || true') {
           return { stdout: 'unmerged-commit\n', stderr: '' };
         }
         return { stdout: '', stderr: '' };
@@ -879,19 +1171,19 @@ describe('workflows', () => {
         if (command.startsWith('git merge-base --is-ancestor')) {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
         if (command.startsWith('git rev-parse feature/pan-100')) {
           return { stdout: 'abc123\n', stderr: '' };
         }
-        if (command.startsWith('git log main..feature/pan-100')) {
+        if (command.startsWith('git log origin/main..feature/pan-100')) {
           throw new Error('should not count ancestry-only unmerged commits after GitHub squash confirmation');
         }
         return { stdout: '', stderr: '' };
@@ -917,12 +1209,12 @@ describe('workflows', () => {
         if (command.startsWith('git merge-base --is-ancestor')) {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -940,7 +1232,7 @@ describe('workflows', () => {
           // exemption does NOT apply and the strict rejection is exercised.
           return { stdout: 'src/example.ts\n', stderr: '' };
         }
-        if (command.startsWith('git log main..feature/pan-100')) {
+        if (command.startsWith('git log origin/main..feature/pan-100')) {
           throw new Error('should fail immediately on mismatched merged PR head');
         }
         return { stdout: '', stderr: '' };
@@ -963,15 +1255,15 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command.startsWith('git merge-base --is-ancestor feature/pan-100 main')) {
+        if (command.startsWith('git merge-base --is-ancestor feature/pan-100 origin/main')) {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1005,15 +1297,15 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 master') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/master') {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff master...feature/pan-100')) {
+        if (command.startsWith('git diff origin/master...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1045,15 +1337,15 @@ describe('workflows', () => {
         if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
           return { stdout: '  feature/pan-100\n', stderr: '' };
         }
-        if (command === 'git merge-base --is-ancestor feature/pan-100 master') {
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/master') {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff master...feature/pan-100')) {
+        if (command.startsWith('git diff origin/master...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1098,12 +1390,12 @@ describe('workflows', () => {
         if (command.startsWith('git merge-base --is-ancestor')) {
           throw new Error('not an ancestor after squash merge');
         }
-        if (command.startsWith('git diff main...feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
           return { stdout: 'diff --git a/src/example.ts b/src/example.ts\n', stderr: '' };
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1116,7 +1408,7 @@ describe('workflows', () => {
         if (command.startsWith('git fetch origin feature/pan-100')) {
           return { stdout: '', stderr: '' };
         }
-        if (command.startsWith('git diff main...origin/feature/pan-100')) {
+        if (command.startsWith('git diff origin/main...origin/feature/pan-100')) {
           return { stdout: 'diff --git a/src/remote.ts b/src/remote.ts\n', stderr: '' };
         }
         if (command.startsWith('git diff --name-only')) {
@@ -1132,7 +1424,7 @@ describe('workflows', () => {
         if (command === 'git merge-base --is-ancestor remote-unmerged-commit origin/main') {
           throw new Error('commit is not on main');
         }
-        if (command.startsWith('git log main..origin/feature/pan-100')) {
+        if (command.startsWith('git log origin/main..origin/feature/pan-100')) {
           throw new Error('should fail immediately on mismatched remote merged PR head');
         }
         return { stdout: '', stderr: '' };
@@ -1220,8 +1512,11 @@ describe('workflows', () => {
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.status).toBe('active');
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.document.plan.status).toBe('active');
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('gh issue close 100'))).toBe(true);
+      // PAN-5702: the close comment carries teardown details (remote branch names); it goes to gh as argv.
+      const close = mockExecAsync.mock.calls.find(([file, args]) => file === 'gh' && Array.isArray(args) && args[0] === 'issue' && args[1] === 'close');
+      expect(close?.[1]).toEqual(expect.arrayContaining(['issue', 'close', '100', '--repo', 'eltmon/overdeck']));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
@@ -1494,7 +1789,7 @@ describe('workflows', () => {
 
       await closeOut(ctx);
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
@@ -1521,6 +1816,77 @@ describe('workflows', () => {
       // Verify ceremony was skipped (gate not called, status mutations not run)
       expect(mockEvaluateDodGate).not.toHaveBeenCalled();
       expect(mockMarkRecordPipelineClosedOutSync).not.toHaveBeenCalled();
+    });
+
+    describe('handoff successor cleanup (PAN-5853)', () => {
+      const archivedStep = { step: 'close-out:archive-handoff-successor', success: true, skipped: false, details: ['Archived hoff-a "PAN-5853 slice"'] };
+      const worktreeStep = { step: 'close-out:remove-handoff-worktree', success: true, skipped: false, details: ['Removed worktree /w/hoff-a (branch kept)'] };
+      const archived = [{ name: 'hoff-a', cwd: '/w/hoff-a' }];
+
+      it('runs after the tracker close on a full close-out and removes the archived successors\' worktrees', async () => {
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(mockArchiveIssueHandoffSuccessors).toHaveBeenCalledWith('PAN-5853');
+        expect(mockRemoveHandoffWorktrees).toHaveBeenCalledWith(archived);
+        const names = result.steps.map(step => step.step);
+        const terminal = names.indexOf('close-out:mark-pipeline-terminal');
+        expect(terminal).toBeGreaterThanOrEqual(0);
+        expect(names.indexOf('close-out:archive-handoff-successor')).toBeGreaterThan(terminal);
+        expect(names.indexOf('close-out:remove-handoff-worktree')).toBeGreaterThan(names.indexOf('close-out:archive-handoff-successor'));
+      });
+
+      it('runs on the idempotent close-out path too', async () => {
+        mockReadCompletedCloseOut.mockResolvedValueOnce('2026-12-01T08:00:00Z');
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(result.steps.map(step => step.step)).toEqual([
+          'close-out:idempotent',
+          'close-out:archive-handoff-successor',
+          'close-out:remove-handoff-worktree',
+        ]);
+        expect(mockEvaluateDodGate).not.toHaveBeenCalled();
+      });
+
+      it('turns a throwing cleanup into one skipped step and keeps the close-out successful', async () => {
+        mockArchiveIssueHandoffSuccessors.mockRejectedValueOnce(new Error('database is locked'));
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        const cleanup = result.steps.filter(step => step.step === 'close-out:handoff-successors');
+        expect(cleanup).toEqual([{
+          step: 'close-out:handoff-successors',
+          success: true,
+          skipped: true,
+          details: ['Handoff successor cleanup did not run: database is locked'],
+        }]);
+        expect(mockRemoveHandoffWorktrees).not.toHaveBeenCalled();
+      });
+
+      it('never runs when the Definition-of-Done gate blocks close-out', async () => {
+        mockEvaluateDodGate.mockResolvedValueOnce({
+          passed: false,
+          misses: ['deploy'],
+          accepted: [],
+          rows: [{
+            id: 'deploy', num: 7, title: 'Deployed', expected: 'live build includes merge',
+            observed: 'live build is stale', status: 'miss',
+          }],
+        });
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(false);
+        expect(mockArchiveIssueHandoffSuccessors).not.toHaveBeenCalled();
+      });
     });
 
     it('workflow proceeds to gate when guard returns null (normal path)', async () => {

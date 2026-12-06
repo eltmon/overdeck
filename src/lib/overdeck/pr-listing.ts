@@ -2,13 +2,21 @@
  * The GitHub PR listing (PAN-5042): a cached open read (every field) and a
  * cached closed read (no `statusCheckRollup`/`reviewRequests`/`mergeable`)
  * per repo, combined for the full listing, plus the stale-while-revalidate
- * read board reads use.
+ * read board reads use. PAN-5224: both caches' settled TTLs come from the PR
+ * freshness policy (`pr-freshness.js`) — 30 s/5 min while webhooks are not
+ * healthy, 5 min/15 min while they are — and a webhook can drop a settled or
+ * in-flight entry via `invalidateRepoPullRequests`. PAN-5261: the open read
+ * lists at most 30 rows unless the repo's last open read returned 30 or
+ * more, in which case it reads at 100 directly; a 30-row read is re-run at
+ * 100 before it settles, so a settled listing never holds fewer rows than a
+ * flat 100-row read would.
  */
 
 import { createSettledTtlPromiseCache } from '../concurrency.js';
 import { GitHubQuotaPausedError, GitHubRateLimitedError } from '../github-quota/pause-gate.js';
 import { runGh } from '../github-quota/run-gh.js';
-import { prListingTtlMs, PR_CACHE_IDLE_TTL_MS, shouldListPullRequests } from './pr-cache-policy.js';
+import { prListingTtlMs, shouldListPullRequests } from './pr-cache-policy.js';
+import { prListingActiveTtlMs, prListingIdleTtlMs } from './pr-freshness.js';
 
 /** How long a repo's PR listing is served before the forge is read again. */
 export const PR_CACHE_TTL_MS = 30_000;
@@ -32,7 +40,8 @@ export interface GhPrRow {
   mergeable?: string;
   reviewDecision?: string | null;
   reviewRequests?: unknown[];
-  statusCheckRollup?: Array<{ status?: string; conclusion?: string | null; state?: string }>;
+  /** `completedAt` is present on check runs; the batch window (PAN-4753) reads it as ready-since. */
+  statusCheckRollup?: Array<{ status?: string; conclusion?: string | null; state?: string; completedAt?: string | null }>;
   title?: string;
   headRefName?: string;
   isDraft?: boolean;
@@ -41,12 +50,14 @@ export interface GhPrRow {
   closedAt?: string | null;
   author?: { login?: string } | null;
   headRefOid?: string | null;
+  /** Closed listing only (PAN-4753): the merge commit the recent-merges strip names. */
+  mergeCommit?: { oid?: string | null } | null;
 }
 
 const GH_PR_FIELDS = 'number,url,title,state,mergedAt,mergeable,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,reviewRequests,statusCheckRollup,updatedAt,closedAt,author';
 
 /** The closed-PR read drops the three fields only an open PR's status needs. */
-const GH_CLOSED_PR_FIELDS = 'number,url,title,state,mergedAt,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,updatedAt,closedAt,author';
+const GH_CLOSED_PR_FIELDS = 'number,url,title,state,mergedAt,mergeCommit,headRefName,headRefOid,baseRefName,isDraft,reviewDecision,updatedAt,closedAt,author';
 
 interface SettledListing {
   readonly rows: readonly GhPrRow[];
@@ -59,25 +70,30 @@ type ClosedListing = SettledListing & { readonly generation: number };
 /**
  * The open-PR read, cached briefly — the batch door's forge read and every
  * caller that only needs open PRs (PAN-5042). PAN-4291: a listing with no
- * open PR is cached for `PR_CACHE_IDLE_TTL_MS` instead, since nothing in it
- * can change without a new PR opening.
+ * open PR is cached for `prListingIdleTtlMs()` instead, since nothing in it
+ * can change without a new PR opening. PAN-5224: while webhooks are healthy
+ * a settled listing is cached for `prListingActiveTtlMs()` (5 min) instead of
+ * the flat 30 s; a failed (null) read always keeps the 30 s retry. PAN-5261:
+ * the underlying `gh pr list` read lists 30 rows unless the repo's last read
+ * returned 30 or more, in which case it reads at 100 directly (see
+ * `loadOpenPullRequests`).
  */
 const cachedOpenPullRequests = createSettledTtlPromiseCache<string, SettledListing | null>(
   PR_CACHE_TTL_MS,
   undefined,
-  (listing) => prListingTtlMs(listing?.rows ?? null, PR_CACHE_TTL_MS),
+  (listing) => prListingTtlMs(listing?.rows ?? null, listing ? prListingActiveTtlMs() : PR_CACHE_TTL_MS),
 );
 
 /**
- * The closed-PR read, cached for `PR_CACHE_IDLE_TTL_MS` once it settles —
+ * The closed-PR read, cached for `prListingIdleTtlMs()` once it settles —
  * closed/merged PRs in this window don't change — but for only
  * `PR_CACHE_TTL_MS` on a failed read, so a transient failure retries at the
- * normal cadence instead of for five minutes.
+ * normal cadence instead of for the (possibly health-extended) idle TTL.
  */
 const cachedClosedPullRequests = createSettledTtlPromiseCache<string, ClosedListing | null>(
   PR_CACHE_TTL_MS,
   undefined,
-  (listing) => (listing ? PR_CACHE_IDLE_TTL_MS : PR_CACHE_TTL_MS),
+  (listing) => (listing ? prListingIdleTtlMs() : PR_CACHE_TTL_MS),
 );
 
 /** The last combined listing each repo answered successfully, and when (PAN-3925). */
@@ -151,6 +167,21 @@ function logPrListingRecovery(projectPath: string, listing: PrListingKind): void
   console.log(`[pr-cache] ${projectPath}: ${listing} PR listing recovered`);
 }
 
+/**
+ * PAN-5261: `gh pr list --limit 30` dry-runs at 1 GraphQL point, `--limit 100`
+ * at 3. A repo whose last open read returned 30+ rows reads at 100 directly.
+ */
+const OPEN_READ_SMALL_LIMIT = 30;
+const OPEN_READ_FULL_LIMIT = 100;
+const fullOpenReadRepos = new Set<string>();
+
+async function listOpenRows(projectPath: string, limit: number): Promise<GhPrRow[]> {
+  const { stdout } = await runGh([
+    'pr', 'list', '--state', 'open', '--limit', String(limit), '--json', GH_PR_FIELDS,
+  ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
+  return JSON.parse(stdout || '[]') as GhPrRow[];
+}
+
 async function loadOpenPullRequests(projectPath: string): Promise<SettledListing | null> {
   try {
     // PAN-4291: no tracker means gh could never answer; a `git remote`
@@ -164,10 +195,14 @@ async function loadOpenPullRequests(projectPath: string): Promise<SettledListing
     // PAN-4264: metered as caller pr-cache; a pause or refusal lands in the
     // catch below, is logged once per distinct reason, and reads as "failed"
     // (null), never as "no PRs".
-    const { stdout } = await runGh([
-      'pr', 'list', '--state', 'open', '--limit', '100', '--json', GH_PR_FIELDS,
-    ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
-    const rows = JSON.parse(stdout || '[]') as GhPrRow[];
+    let rows = await listOpenRows(projectPath, fullOpenReadRepos.has(projectPath) ? OPEN_READ_FULL_LIMIT : OPEN_READ_SMALL_LIMIT);
+    if (!fullOpenReadRepos.has(projectPath) && rows.length >= OPEN_READ_SMALL_LIMIT) {
+      // Possibly truncated: never settle a short listing.
+      fullOpenReadRepos.add(projectPath);
+      rows = await listOpenRows(projectPath, OPEN_READ_FULL_LIMIT);
+    } else if (fullOpenReadRepos.has(projectPath) && rows.length < OPEN_READ_SMALL_LIMIT) {
+      fullOpenReadRepos.delete(projectPath);
+    }
     const numbers = new Set(rows.map((row) => row.number).filter((n): n is number => typeof n === 'number'));
     const previous = lastOpenNumbers.get(projectPath);
     if (previous && [...previous].some((n) => !numbers.has(n))) {
@@ -209,6 +244,38 @@ async function loadClosedPullRequests(projectPath: string): Promise<ClosedListin
 }
 
 /**
+ * PAN-5310: the merged PR for one branch, for an issue older than the closed
+ * listing reaches (~100 PRs). A settled answer — a row or null — never
+ * changes for a closed issue, so it is kept for the process lifetime; a
+ * failed read is not kept and reads as null.
+ */
+const mergedPrByBranch = new Map<string, Promise<GhPrRow | null>>();
+export function readMergedPullRequestForBranch(projectPath: string, branch: string): Promise<GhPrRow | null> {
+  const key = `${projectPath}\0${branch}`;
+  let pending = mergedPrByBranch.get(key);
+  if (!pending) {
+    pending = (async () => {
+      if (!(await shouldListPullRequests(projectPath))) return null;
+      const { stdout } = await runGh([
+        'pr', 'list', '--state', 'merged', '--head', branch, '--limit', '1', '--json', GH_CLOSED_PR_FIELDS,
+      ], { caller: 'pr-cache', cwd: projectPath, timeout: 20_000 });
+      return (JSON.parse(stdout || '[]') as GhPrRow[])[0] ?? null;
+    })().catch((error) => {
+      mergedPrByBranch.delete(key);
+      logPrListingFailure(projectPath, 'closed', error);
+      return null;
+    });
+    mergedPrByBranch.set(key, pending);
+  }
+  return pending;
+}
+
+/** Test-only: drop every cached `readMergedPullRequestForBranch` answer. */
+export function resetMergedPullRequestCacheForTests(): void {
+  mergedPrByBranch.clear();
+}
+
+/**
  * Merge the open and closed listings into one, by PR number. A number in
  * both listings keeps the row from the one that settled later — open wins
  * only when it settled strictly after closed, otherwise closed wins (the
@@ -238,10 +305,28 @@ export async function listRepoPullRequests(projectPath: string): Promise<readonl
   return (await readRepoPullRequests(projectPath)) ?? [];
 }
 
-/** Drop the cached PR listings for one repo so the next read goes to the forge (PAN-4457). */
+/**
+ * Drop the cached PR listings for one repo so the next read goes to the
+ * forge (PAN-4457), even while a read is already in flight (PAN-5224: a
+ * webhook that lands mid-read must not be served that read's now-stale
+ * answer). Also bumps `closedGeneration` so a closed read already in flight
+ * is re-read, the same staleness guard `readRepoPullRequests` already applies
+ * to a closed read racing the open side's shrink.
+ */
 export function invalidateRepoPullRequests(projectPath: string): void {
-  cachedOpenPullRequests.invalidate(projectPath);
-  cachedClosedPullRequests.invalidate(projectPath);
+  cachedOpenPullRequests.invalidate(projectPath, { includeInFlight: true });
+  cachedClosedPullRequests.invalidate(projectPath, { includeInFlight: true });
+  closedGeneration.set(projectPath, (closedGeneration.get(projectPath) ?? 0) + 1);
+}
+
+/**
+ * PAN-5261: drop only the open listing (settled or in flight). A review,
+ * check or status webhook can change only an open PR's fields; a PR that
+ * closed shows up as a shrink on the next open read, which already forces
+ * the closed re-read.
+ */
+export function invalidateOpenRepoPullRequests(projectPath: string): void {
+  cachedOpenPullRequests.invalidate(projectPath, { includeInFlight: true });
 }
 
 /**

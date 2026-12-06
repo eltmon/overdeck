@@ -43,6 +43,7 @@ describe('CostWriter.reconcile — codex per-turn update-on-growth', () => {
       cache_read: 4000,
       request_id: 'codex:thread-pan-9999:0',
       source_file: rolloutFile,
+      account_key: 'codex:native',
     });
     expect(rows[0]!.cost).toBeGreaterThan(0);
 
@@ -149,7 +150,7 @@ function makeWriterLayer(odb: OverdeckTestDb) {
   );
   const archiveLayer = Layer.succeed(
     CostArchive,
-    CostArchive.of({ append: () => Effect.sync(() => undefined) }),
+    CostArchive.of({ append: () => Effect.sync(() => undefined), appendMany: () => Effect.sync(() => undefined) }),
   );
   return CostWriterLive.pipe(
     Layer.provide(odb.dbLayer),

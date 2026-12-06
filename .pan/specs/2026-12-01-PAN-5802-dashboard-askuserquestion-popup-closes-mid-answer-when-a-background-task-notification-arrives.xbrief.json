@@ -1,0 +1,297 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-01T23:51:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5802: Dashboard AskUserQuestion popup closes mid-answer when a background-task notification arrives",
+    "updated": "2026-12-01T23:57:47.462Z"
+  },
+  "plan": {
+    "id": "pan-5802",
+    "title": "Dashboard AskUserQuestion popup closes mid-answer when a background-task notification arrives",
+    "status": "proposed",
+    "uid": "11833506-3cf2-4f0c-9a80-c16b551f4fab",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-01T23:51:04Z",
+    "updated": "2026-12-01T23:57:47.462Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5802",
+        "label": "PAN-5802",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5802.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "ask-user-question",
+      "pending-input",
+      "transcript",
+      "bugfix"
+    ],
+    "narratives": {
+      "Problem": "isUserTextEntry in src/lib/agent-enrichment.ts treats every type 'user' record with non-empty string content as the operator's answer. Claude Code writes background-task completion notices (<task-notification>) as type 'user' records too, so a background task finishing while a hook-denied AskUserQuestion is open marks the question answered and the dashboard popup closes while the operator is typing.",
+      "Proposal": "Make isUserTextEntry origin-aware: when a record carries an origin object, only origin.kind 'human' counts as an operator turn. For origin-less (older or meta) records keep the existing content rule but exclude isMeta, isCompactSummary, and text starting with <task-notification>, <system-reminder> or <local-command. Cover each case with file-fixture tests in tests/lib/agent-enrichment-pending-inputs.test.ts and document the rule in docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-5802.md and the codebase concerns map.",
+      "NonGoals": "- Changing pi/ohmypi ask resolution (scanPiEntry) or codex question handling\n- Changing frontend popup or dialog code\n- Distinguishing an orchestrator's pan tell paste from operator typing (both are origin.kind 'human')\n- Changing CLAUDE_INJECTED_PREFIXES in src/lib/vault/turns.ts or how <command-name> slash-command echoes and [Request interrupted by user] count\n- Handling type 'attachment' task-notice records (already ignored)\n- Creating a new module or exporting the classifier"
+    },
+    "autoDecisions": [
+      {
+        "summary": "When a record has an origin object, origin.kind alone decides; human-origin content is never prefix-filtered",
+        "rationale": "origin.kind is Claude Code's own statement of who produced the turn; operator pastes such as <pasted_content> must still answer the question. Matches the issue's fix and the precedent in src/lib/transcript-landing.ts."
+      },
+      {
+        "summary": "Also exclude isCompactSummary records in the origin-less fallback, beyond the issue's list",
+        "rationale": "Compaction summaries are harness-written, origin-less records (96 seen in 3 days) and would otherwise close a pending popup on compaction."
+      },
+      {
+        "summary": "Keep the injected-prefix list local to agent-enrichment.ts instead of reusing CLAUDE_INJECTED_PREFIXES from vault/turns.ts",
+        "rationale": "The vault list answers a different question (turn numbering) and includes <command-name>, which would change how operator slash commands count; the issue names exactly three prefixes."
+      },
+      {
+        "summary": "Split the code change into an origin-rule item and a legacy-fallback item, serialized by a blocks edge",
+        "rationale": "Each is independently testable, but both edit the same function and test file, so they cannot run in parallel."
+      },
+      {
+        "summary": "No module extraction for file size",
+        "rationale": "agent-enrichment.ts is 923 lines against a 1000-line ceiling and the change adds about 25 lines."
+      }
+    ],
+    "items": [
+      {
+        "id": "origin-aware-operator-turn",
+        "title": "Count a user record as an operator turn only when origin.kind is human",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:51:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5802",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-enrichment.ts",
+            "tests/lib/agent-enrichment-pending-inputs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts src/lib/__tests__/scan-pending-inputs-last-record.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/lib/agent-enrichment-pending-inputs.test.ts passes including the new 'operator-turn origin (PAN-5802)' describe block and every pre-existing test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD .pan/drafts/PAN-5802.md WI-1. In src/lib/agent-enrichment.ts function isUserTextEntry (grep anchor 'function isUserTextEntry(entry: unknown): boolean'), widen the entry cast to include origin?: unknown and add, right after the type !== 'user' check: if origin is a non-null object and its kind !== 'human', return false. Keep the string/array content handling unchanged. Add one sentence to the doc comment above the function: only a turn Claude Code marks origin.kind 'human' counts; records without origin fall back to the content rule (PAN-5802). In tests/lib/agent-enrichment-pending-inputs.test.ts widen interface JsonlLine with origin?: { kind: string; producer?: string }, isMeta?: boolean, isCompactSummary?: boolean, then add describe('getPendingQuestions — operator-turn origin (PAN-5802)') with the five WI-1 tests from the PRD (task-notification with tag content stays pending; task-notification with plain text stays pending; coordinator and peer isMeta records stay pending; human-origin 'A' resolves; task-notification followed by human resolves). Each test starts with the hook-denied AUQ prefix used by the existing test 'RESOLVES a hook-denied AUQ once a plain user-text turn follows' (use extractHookDenyReason()). Do not touch scanPiEntry. Do not export anything new."
+        },
+        "items": [
+          {
+            "id": "origin-aware-operator-turn.ac1",
+            "title": "Given a hook-denied AUQ t1, when a user record with origin.kind 'task-notification' follows (tag content or plain text), then getPendingQuestions returns exactly one question with toolId t1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-aware-operator-turn.ac2",
+            "title": "Given a hook-denied AUQ t1, when coordinator or peer origin records with isMeta true follow, then getPendingQuestions still returns t1 as pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-aware-operator-turn.ac3",
+            "title": "Given a hook-denied AUQ t1, when a user record with origin.kind 'human' and content 'A' follows (alone or after a task-notification record), then getPendingQuestions returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "origin-aware-operator-turn.ac4",
+            "title": "Given the pre-existing tests in tests/lib/agent-enrichment-pending-inputs.test.ts and the pi scan tests, when the verify command runs, then every pre-existing test passes unchanged and the command exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "legacy-injected-turn-fallback",
+        "title": "Exclude injected turns from origin-less user records",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:51:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5802",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agent-enrichment.ts",
+            "tests/lib/agent-enrichment-pending-inputs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/agent-enrichment-pending-inputs.test.ts tests/lib/auq-hook-detector-contract.test.ts src/lib/__tests__/scan-pending-inputs-pi.test.ts src/lib/__tests__/scan-pending-inputs-last-record.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/agent-enrichment.ts"
+          ],
+          "expected_outputs": [
+            "tests/lib/agent-enrichment-pending-inputs.test.ts passes including the five WI-2 legacy-fallback tests",
+            "typecheck completes without errors",
+            "wc reports fewer than 1000 lines for src/lib/agent-enrichment.ts"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD .pan/drafts/PAN-5802.md WI-2 on top of WI-1. In src/lib/agent-enrichment.ts add a module-private constant INJECTED_USER_TEXT_PREFIXES = ['<task-notification>', '<system-reminder>', '<local-command'] and a module-private isInjectedUserText(text) that trimStart()s and checks startsWith for each prefix; place both directly above isUserTextEntry's doc comment. Rewrite isUserTextEntry to the exact 'Final shape after WI-2' snippet in the PRD: hasOrigin = origin is a non-null object; non-human origin returns false; when !hasOrigin, isMeta === true or isCompactSummary === true returns false; string content counts when non-empty and (hasOrigin or not injected); array content counts when some block is not a tool_result and, for origin-less records, a text block counts only if its text is not injected (non-text blocks such as images still count). Human-origin records are never prefix-filtered. Add the five WI-2 tests from the PRD to the PAN-5802 describe block (origin-less plain text resolves; origin-less '<task-notification>' string with and without leading whitespace stays pending; origin-less '<system-reminder>' string and '<local-command-stdout>' text block stay pending; origin-less isMeta and isCompactSummary records stay pending; origin-less array with an injected text block plus an image block resolves). Export nothing new; keep the file under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "legacy-injected-turn-fallback.ac1",
+            "title": "Given a hook-denied AUQ t1, when an origin-less user record with plain text 'Going with B' follows, then getPendingQuestions returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-injected-turn-fallback.ac2",
+            "title": "Given a hook-denied AUQ t1, when an origin-less record whose string content or text block starts (after leading whitespace) with '<task-notification>', '<system-reminder>' or '<local-command' follows, then getPendingQuestions still returns t1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-injected-turn-fallback.ac3",
+            "title": "Given a hook-denied AUQ t1, when an origin-less record with isMeta true or isCompactSummary true follows, then getPendingQuestions still returns t1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-injected-turn-fallback.ac4",
+            "title": "Given an origin-less array record holding an injected text block and an image block, when it follows a hook-denied AUQ, then getPendingQuestions returns an empty array",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-injected-turn-fallback.ac5",
+            "title": "Given the finished change, when 'git diff origin/main -- src/lib/agent-enrichment.ts | grep \"^+export\"' and 'wc -l src/lib/agent-enrichment.ts' run, then the grep prints nothing and wc reports fewer than 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-operator-turn-rule",
+        "title": "Document which transcript turn answers a hook-denied question",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T23:51:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5802",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5802.md",
+            ".overdeck/context/codebase/concerns.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"Which turn answers a denied question (PAN-5802)\" docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the new heading line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD .pan/drafts/PAN-5802.md WI-3. (1) In docs/DASHBOARD-ARCHITECTURE.md, immediately before the paragraph starting '**Detection.** `src/dashboard/server/services/needs-you-push-service.ts`', add a paragraph headed '**Which turn answers a denied question (PAN-5802).**' stating: the AskUserQuestion hook denies the tool call, so scanPendingInputs (src/lib/agent-enrichment.ts) keeps the question pending until an operator turn arrives; an operator turn is a user record with origin.kind: 'human'; records with any other origin.kind (task-notification, coordinator, peer) never answer it; records without origin count unless they are isMeta, isCompactSummary, or text starting with <task-notification>, <system-reminder> or <local-command; text pasted into the terminal by pan tell is recorded as human and does answer it. (2) Create changelog.d/pan-5802.md with the exact '#### Fixed' bullet from the PRD. (3) In .overdeck/context/codebase/concerns.md, after the bullet starting '- AskUserQuestion modal = deny-reason markers:', add the PRD's bullet about the operator-turn rule; leave the last-verified line unchanged. No Mintlify page changes."
+        },
+        "items": [
+          {
+            "id": "docs-operator-turn-rule.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when grepped, then it contains 'Which turn answers a denied question (PAN-5802)', \"origin.kind: 'human'\" and 'isCompactSummary' in a paragraph placed before the '**Detection.**' paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-operator-turn-rule.ac2",
+            "title": "Given changelog.d/pan-5802.md, when npm run lint:docs runs, then the file exists with a '#### Fixed' heading and one bullet linking issue #5802, and lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-operator-turn-rule.ac3",
+            "title": "Given .overdeck/context/codebase/concerns.md, when grepped for 'PAN-5802', then it returns the new operator-turn bullet directly after the deny-reason-markers bullet and the file still ends with exactly one last-verified line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "origin-aware-operator-turn",
+        "to": "legacy-injected-turn-fallback",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-01-PAN-5802-dashboard-askuserquestion-popup-closes-mid-answer-when-a-background-task-notification-arrives.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}

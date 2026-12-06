@@ -6,7 +6,13 @@
  * returns a fresh snapshot.
  *
  * Cache key is versioned so old incompatible snapshots are silently ignored.
- * If localStorage quota is exceeded, the issues array is stripped and retried.
+ * If localStorage quota is exceeded, the issues array is stripped and retried;
+ * the entry records that (`issuesStripped`, PAN-6156 D-4) so a caller never
+ * mistakes a stripped empty issue list for a genuinely empty one. An entry
+ * saved before this change has no flag: `loadSnapshotCacheEntry` treats a
+ * flagless entry with zero issues as stripped too (D-6), since a real
+ * zero-issue cache is rare and costs only a loading state until the next
+ * bootstrap.
  */
 
 import type { DashboardSnapshot } from '@overdeck/contracts'
@@ -16,10 +22,11 @@ const CACHE_KEY = 'pan-snapshot-cache-v1'
 interface CacheEntry {
   data: DashboardSnapshot
   timestamp: string
+  issuesStripped?: boolean
 }
 
-function serialize(snapshot: DashboardSnapshot): string {
-  return JSON.stringify({ data: snapshot, timestamp: new Date().toISOString() } satisfies CacheEntry)
+function serialize(snapshot: DashboardSnapshot, issuesStripped = false): string {
+  return JSON.stringify({ data: snapshot, timestamp: new Date().toISOString(), issuesStripped } satisfies CacheEntry)
 }
 
 /**
@@ -37,7 +44,7 @@ export function saveSnapshotToCache(snapshot: DashboardSnapshot): void {
     if (isQuotaError) {
       try {
         const stripped: DashboardSnapshot = { ...snapshot, issues: [] }
-        localStorage.setItem(CACHE_KEY, serialize(stripped))
+        localStorage.setItem(CACHE_KEY, serialize(stripped, true))
       } catch {
         // localStorage genuinely full or unavailable — ignore
       }
@@ -51,7 +58,7 @@ export function saveSnapshotToCache(snapshot: DashboardSnapshot): void {
  * banner's "showing data from HH:MM" before any bootstrap, PAN-4279).
  * Returns null if not found, corrupt, or from an incompatible schema version.
  */
-export function loadSnapshotCacheEntry(): CacheEntry | null {
+export function loadSnapshotCacheEntry(): (CacheEntry & { issuesStripped: boolean }) | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY)
     if (!raw) return null
@@ -59,7 +66,11 @@ export function loadSnapshotCacheEntry(): CacheEntry | null {
     const entry = JSON.parse(raw) as CacheEntry
     if (entry?.data?.sequence == null || typeof entry.timestamp !== 'string') return null
 
-    return entry
+    const issuesStripped =
+      entry.issuesStripped === true ||
+      (entry.issuesStripped === undefined && Array.isArray(entry.data.issues) && entry.data.issues.length === 0)
+
+    return { ...entry, issuesStripped }
   } catch {
     return null
   }

@@ -63,4 +63,20 @@ describe('pendingTerminal', () => {
       window.removeEventListener(PENDING_TERMINAL_EVENT, listener);
     }
   });
+
+  it('reports false and dispatches nothing when storage throws (PAN-6032)', () => {
+    const listener = vi.fn();
+    window.addEventListener(PENDING_TERMINAL_EVENT, listener);
+    const setItem = vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    try {
+      expect(writePendingTerminal({ deckKey: 'proj-a', command: 'npm test' })).toBe(false);
+      expect(listener).not.toHaveBeenCalled();
+    } finally {
+      setItem.mockRestore();
+      window.removeEventListener(PENDING_TERMINAL_EVENT, listener);
+    }
+    expect(writePendingTerminal({ deckKey: 'proj-a', command: 'npm test' })).toBe(true);
+  });
 });

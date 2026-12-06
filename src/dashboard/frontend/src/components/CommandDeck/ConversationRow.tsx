@@ -1,50 +1,34 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { Fragment, useState, useCallback, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { getRuntimeBehavior, normalizeHarnessName } from '@overdeck/contracts';
 import { useDashboardStore } from '../../lib/store';
-import { Circle, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, Terminal, FileCode, Search, Globe, Wrench, Zap, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, Scissors, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
+import { Columns2, Circle, Archive, Copy, Check, X, Pencil, Sparkles, Star, Loader2, Terminal, FileCode, Search, Globe, Wrench, Zap, GitBranch, GitBranchPlus, GitFork, AlertCircle, Info, Scissors, TriangleAlert, FileText, FileX, ExternalLink, Share2, MoreVertical, FolderInput, MonitorSmartphone, CheckSquare, Square, CalendarClock } from 'lucide-react';
 import { toolNameToPhase, getPhaseLabel, isSpinnerPhase } from '../../lib/workingPhase';
 import { useConfirm } from '../DialogProvider';
 import { continueTargetOf, openContinueOnDevice } from '../chat/continueOnDevice/continueOnDeviceStore';
 import { VaultRowSyncMenuItem } from './VaultRowSyncMenuItem';
 import { useNow } from '../../hooks/useNow';
-import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import type { Conversation } from './ConversationList';
 import type { ConversationMutations } from './useConversationMutations';
 import type { RegisteredProject } from './UnknownProjectState';
-import { resolveEffectiveProjectKey } from './projectsData';
+import { NO_PROJECT_KEY, resolveEffectiveProjectKey } from './projectsData';
+import { ProjectMark } from '../frame/ProjectMark';
+import { currentPlatform } from '../../lib/shortcuts/keys';
+import { CONVERSATION_DRAG_TYPE, useConversationDragStore } from '../Stage/conversationDragStore';
 import { fallbackBadgeTone } from './fallbackBadge';
-import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
+import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 import { isOfflineLinked, LinkedMachineChip, LinkedOfflineMeta, LinkedRowMenuItems } from './LinkedConversationRow';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
 import { formatLocalWhen, formatSnoozeWake, isSnoozed } from './conversation-triage';
 import { PullRequestBadge } from '../primitives/PullRequestBadge';
+import { conversationMetaParts } from './conversationMeta';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import styles from './styles/command-deck.module.css';
-
-/** Compact token count, e.g. 1234 → "1.2k", 2_500_000 → "2.5M". */
-function formatTokens(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
-  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}k`;
-  return `${tokens}`;
-}
-
-/** Trim model IDs to a readable label, e.g. "claude-opus-4-8" → "opus-4-8". */
-function shortModel(model: string): string {
-  return model
-    .replace(/^claude-/, '')
-    .replace(/-\d{8}$/, '')
-    .replace(/-latest$/, '');
-}
-
-function shortHarness(harness: NonNullable<Conversation['harness']>): string {
-  const runtime = normalizeHarnessName(harness);
-  // Unknown future harness — show the raw id rather than a wrong label.
-  return runtime ? getRuntimeBehavior(runtime).displayName : harness;
-}
+import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 
 function formatStalledTime(timestamp: string): string {
   return new Date(timestamp).toLocaleTimeString([], {
@@ -116,6 +100,17 @@ interface ConversationRowProps {
   flattenedFrom?: number | null;
   /** PAN-4223 D27: the judged builder's id when this critic nests under it. */
   criticOf?: number | null;
+  /** PAN-5343 H-D3: the row's project mark in the All projects list (NO_PROJECT_KEY renders muted). */
+  markProjectKey?: string;
+  markName?: string;
+  /** PAN-5343 H-D18: the 1-based split leaf showing this conversation, when the deck is split. */
+  paneSlot?: number;
+  /** PAN-5343 H-D5: open this conversation beside the panes on screen (the Beside control and menu item). */
+  onOpenBeside?: (name: string) => void;
+  /** PAN-5343 H-D5: switch to the conversation's own project deck (menu item). */
+  onOpenInProject?: (name: string) => void;
+  /** PAN-5343 H-D8: the conversation's own project deck; when set, the row drags onto a pane. */
+  dragDeckKey?: string;
 }
 
 /** D28: WOWED and PASS use the done token; every other verdict is neutral (routine work, not an alarm). */
@@ -182,6 +177,12 @@ export function ConversationRow({
   orphanOf = null,
   flattenedFrom = null,
   criticOf = null,
+  markProjectKey,
+  markName,
+  paneSlot,
+  onOpenBeside,
+  onOpenInProject,
+  dragDeckKey,
 }: ConversationRowProps) {
   const [copiedId, setCopiedId] = useState(false);
   const [editingName, setEditingName] = useState(false);
@@ -199,6 +200,9 @@ export function ConversationRow({
   const [moveSubmenuOpen, setMoveSubmenuOpen] = useState(false);
   const confirm = useConfirm();
   const now = useNow(60_000);
+  const { display } = useMoneyFormat();
+  const limitEntry = useHeldSession(conv.tmuxSession); // PAN-6057: published by the hold poll; no request per row
+  const meta = conversationMetaParts({ ...conv, usageLimited: limitEntry !== null }, now, display);
 
   const openMenu = useCallback((e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -216,13 +220,14 @@ export function ConversationRow({
   useEffect(() => {
     if (!menuOpen) { setMoveSubmenuOpen(false); return; }
     const dismiss = () => setMenuOpen(false);
+    const onScroll = (e: Event) => { if (!isScrollInsideMenu(e)) setMenuOpen(false); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) setMenuOpen(false); };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', dismiss);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', dismiss);
     };
   }, [menuOpen]);
@@ -342,7 +347,7 @@ export function ConversationRow({
   const offlineLinked = isOfflineLinked(conv); // PAN-4650: muted title, hollow dot, offline metadata
   const itemClass = (offlineLinked ? `${styles.linkedRowOffline} ` : '') + (isNested
     ? `${styles.projectConvItem} ${isSelected ? styles.projectConvItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''}`
-    : `${styles.conversationItem} ${isSelected || isMultiSelected ? styles.conversationItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''}`);
+    : `${styles.conversationItem} ${isSelected || isMultiSelected ? styles.conversationItemSelected : ''} ${leavingKind ? styles.conversationRowLeaving : ''} ${conv.isFavorited ? styles.conversationItemFavorited : ''} ${menuOpen ? styles.conversationItemMenuOpen : ''}`);
 
   // Fork / spawn status badges — shared by both row variants.
   const ownerLabel = conv.vaultOwnerLabel ?? 'another machine';
@@ -464,12 +469,6 @@ export function ConversationRow({
     <button
       ref={rowRef}
       className={itemClass}
-      draggable
-      style={{ cursor: 'grab' }}
-      onDragStart={(e) => {
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('application/json', JSON.stringify({ name: conv.name, projectKey: conv.projectKey ?? null, cwd: conv.cwd }));
-      }}
       onClick={(e) => {
         if (leavingKind) return;
         if (onRowClick) onRowClick(e, conv.name);
@@ -488,6 +487,13 @@ export function ConversationRow({
         setMenuOpen(true);
       }}
       title={conv.name}
+      draggable={dragDeckKey ? true : undefined}
+      onDragStart={dragDeckKey ? (e) => {
+        e.dataTransfer.setData(CONVERSATION_DRAG_TYPE, conv.name);
+        e.dataTransfer.effectAllowed = 'copyMove';
+        useConversationDragStore.getState().start({ name: conv.name, deckKey: dragDeckKey });
+      } : undefined}
+      onDragEnd={dragDeckKey ? () => useConversationDragStore.getState().end() : undefined}
       aria-busy={leavingKind ? true : undefined}
       aria-selected={isMultiSelected || undefined}
     >
@@ -559,6 +565,8 @@ export function ConversationRow({
             aria-label={`Waiting for permission in ${conv.name}`}
           />
         </span>
+      ) : limitEntry ? (
+        <UsageLimitMark entry={limitEntry} size={spinnerSize} />
       ) : (conv.pendingInputCount ?? 0) > 0 ? (
         // PAN-1520 — conv has an open AskUserQuestion/plan-mode/etc. Pulses so
         // the row is spottable from a distance, and clicking it re-opens the
@@ -567,7 +575,18 @@ export function ConversationRow({
         <AwaitingInputIndicator
           kinds={conv.pendingInputKinds}
           size={spinnerSize}
-          onClick={() => requestAskUserQuestionReopen(conv.name)}
+          onClick={() => {
+            // D13: an agent-request kind has no reopenable dialog payload —
+            // requestAskUserQuestionReopen would be a dead click — so open
+            // the conversation instead, where the pinned card answers it.
+            const kinds = conv.pendingInputKinds ?? [];
+            // PAN-5681: a pane choice menu (the usage-limit menu included) is
+            // answered from the card in the conversation, so it opens that too.
+            const hasDialog = kinds.includes('askUserQuestion') || kinds.includes('exitPlanMode') || kinds.includes('enterPlanMode');
+            const answeredInConversation = ['secretRequest', 'machineLink', 'paneChoice', 'usageLimit'].some((k) => kinds.includes(k));
+            if (answeredInConversation && !hasDialog) onSelect(conv.name);
+            else requestAskUserQuestionReopen(conv.name);
+          }}
         />
       ) : conv.stalledSince ? (
         <AlertCircle
@@ -590,6 +609,10 @@ export function ConversationRow({
             color: conv.sessionAlive ? 'var(--success)' : 'var(--muted-foreground)',
           }}
         />
+      )}
+
+      {markProjectKey && (
+        <ProjectMark size="sm" name={markName ?? markProjectKey} projectKey={markProjectKey} muted={markProjectKey === NO_PROJECT_KEY} />
       )}
 
       {/* Title + metadata */}
@@ -638,58 +661,36 @@ export function ConversationRow({
           {forkBadges}
         </>
       ) : (
-        // Flat list rows: title on line 1, muted metadata on line 2.
+        // Flat list rows: title on line 1, then the meta line in words
+        // (PAN-5293 F-D15): state · changes · harness · cost, then the chips.
         <span className={styles.conversationMain}>
           <span className={`${styles.conversationName} ${mutations.isRetitlePending(conv.name) ? styles.titleRegenerating : ''}`}>{conv.title ?? conv.name}</span>
-          <span className={styles.conversationMetaLine}>
+          <span className={styles.conversationMetaLine} title={leavingLabel ? undefined : meta.title} data-testid="conversation-meta-line">
             {leavingLabel ?? (
               <>
+                {meta.parts.map((part, index) => (
+                  <Fragment key={part.key}>
+                    {index > 0 && part.key !== 'deletions' && <span className={styles.conversationMetaSep} aria-hidden>·</span>}
+                    <span
+                      title={part.title}
+                      data-meta-part={part.key}
+                      className={[
+                        styles.conversationMetaPart,
+                        part.key === 'cost' ? styles.conversationMetaCost : '',
+                        part.tone === 'additions' ? 'font-mono text-success-foreground'
+                          : part.tone === 'deletions' ? 'font-mono text-destructive-foreground'
+                          : part.tone === 'muted' ? 'text-muted-foreground' : '',
+                      ].filter(Boolean).join(' ')}
+                    >
+                      {part.text}
+                    </span>
+                  </Fragment>
+                ))}
                 {verdictBadge}
-                {conv.branch && (
-                  <span
-                    className={styles.conversationBranchChip}
-                    title={`${conv.isWorktree ? 'Worktree' : 'Local'} · ${conv.branch} · ${conv.cwd}`}
-                    aria-label={`Branch ${conv.branch} (${conv.isWorktree ? 'worktree' : 'local'})`}
-                  >
-                    {conv.isWorktree ? <GitFork size={10} /> : <GitBranch size={10} />}
-                    <span className={styles.conversationBranchChipText}>{conv.branch}</span>
-                  </span>
-                )}
                 {ownerBadge}
                 {pullRequestBadge}
                 {scheduleBadge}
-                {conv.lastAttachedAt && (
-                  <>
-                    {conv.branch && <span className={styles.conversationMetaSep} aria-hidden>·</span>}
-                    <time
-                      dateTime={conv.lastAttachedAt}
-                      title={new Date(conv.lastAttachedAt).toLocaleString()}
-                    >
-                      {formatRelativeTime(conv.lastAttachedAt, now)}
-                    </time>
-                  </>
-                )}
-                {conv.totalCost !== undefined && conv.totalCost > 0 && (
-                  <>
-                    <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                    <span title="Total cost (cache-discount aware)">{conv.totalCost < 0.01 ? '<$0.01' : `$${conv.totalCost.toFixed(2)}`}</span>
-                  </>
-                )}
-                {conv.totalTokens !== undefined && conv.totalTokens > 0 && (
-                  <>
-                    <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                    <span title={`${conv.totalTokens.toLocaleString()} tokens (input + output + cache read/write)`}>{formatTokens(conv.totalTokens)} tok</span>
-                  </>
-                )}
-                <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                <span title={`Harness: ${shortHarness(conv.harness ?? 'claude-code')}`}>{shortHarness(conv.harness ?? 'claude-code')}</span>
                 {offlineLinked && <LinkedOfflineMeta conv={conv} />}
-                {conv.model && !offlineLinked && (
-                  <>
-                    <span className={styles.conversationMetaSep} aria-hidden>·</span>
-                    <span title={`Model: ${conv.model}`}>{shortModel(conv.model)}</span>
-                  </>
-                )}
                 {forkBadges}
                 {isSnoozed(conv, now.getTime()) && conv.snoozedUntil && (
                   <>
@@ -703,21 +704,56 @@ export function ConversationRow({
         </span>
       )}
 
-      {/* Overflow actions (⋮) — replaces the inline icon swarm */}
+      {paneSlot !== undefined && (
+        <span
+          className="shrink-0 rounded border border-border px-1 font-mono text-[10px] leading-4 text-muted-foreground"
+          title={`Shown in pane ${paneSlot}`}
+          data-testid="conversation-pane-slot"
+        >
+          {paneSlot}
+        </span>
+      )}
+
+      {/* PAN-5414: Beside and kebab share one collapsing group, held open
+          while the overflow menu is open so the portaled menu's row-hover
+          overlay doesn't drop the trigger's own opacity back to 0. */}
       {!editingName && (
         <span
-          ref={menuBtnRef}
-          role="button"
-          tabIndex={0}
-          className={styles.conversationKebabBtn}
-          onClick={openMenu}
-          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') openMenu(e); }}
-          title="More actions"
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          aria-label={`More actions for ${conv.title ?? conv.name}`}
+          className={`${styles.conversationActions} ${menuOpen ? styles.conversationActionsOpen : ''}`}
+          data-testid="conversation-actions"
         >
-          <MoreVertical size={iconSize} />
+          {/* PAN-5343 H-D5: open beside the panes on screen. */}
+          {onOpenBeside && (
+            <span
+              role="button"
+              tabIndex={0}
+              className={styles.conversationKebabBtn}
+              onClick={(e) => { e.stopPropagation(); onOpenBeside(conv.name); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); onOpenBeside(conv.name); }
+              }}
+              title={`Open beside (${currentPlatform() === 'mac' ? '⌘' : 'Ctrl'}+Click)`}
+              aria-label="Open beside"
+            >
+              <Columns2 size={iconSize} />
+            </span>
+          )}
+
+          {/* Overflow actions (⋮) — replaces the inline icon swarm */}
+          <span
+            ref={menuBtnRef}
+            role="button"
+            tabIndex={0}
+            className={styles.conversationKebabBtn}
+            onClick={openMenu}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') openMenu(e); }}
+            title="More actions"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label={`More actions for ${conv.title ?? conv.name}`}
+          >
+            <MoreVertical size={iconSize} />
+          </span>
         </span>
       )}
 
@@ -763,6 +799,19 @@ export function ConversationRow({
           className="fixed z-[1000] min-w-[220px]"
           style={{ position: 'fixed', top: menuPos.top, left: menuPos.left, right: 'auto' }}
         >
+          {onOpenBeside && (
+            <MenuItemButton onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onOpenBeside(conv.name); }}>
+              <Columns2 size={14} />
+              Open beside
+            </MenuItemButton>
+          )}
+          {onOpenInProject && (
+            <MenuItemButton onClick={(e) => { e.stopPropagation(); setMenuOpen(false); onOpenInProject(conv.name); }}>
+              <FolderInput size={14} />
+              Open in its project
+            </MenuItemButton>
+          )}
+          {(onOpenBeside || onOpenInProject) && <MenuSeparator />}
           {conv.origin === 'linked' ? <LinkedRowMenuItems conv={conv} onCopyLink={handleCopyLink} onClose={() => setMenuOpen(false)} /> : <>
           <MenuItemButton
             onClick={() => { beginRename(); setMenuOpen(false); }}

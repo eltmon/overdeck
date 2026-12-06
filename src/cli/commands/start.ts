@@ -12,12 +12,13 @@ const execFileAsync = promisify(execFile);
 import { clearAgentPaused, clearAgentTroubled, getAgentState, spawnAgent } from '../../lib/agents.js';
 import { appendOperatorInterventionEvent } from '../../lib/operator-interventions.js';
 import { attachHintLines, resolveAttach } from '../../lib/terminal-backends/attach-hint.js';
+import { AgentAlreadyRunningError } from '../../lib/agents/start-claim.js';
 import { resolveCliStartedBy } from '../../lib/agents/provenance.js';
-import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { describeConflictingWorkAgents } from '../../lib/work-agent-conflicts.js';
 import { resolveModel as resolveRoleModel, loadConfigSync as loadYamlConfig, type RoleEffort } from '../../lib/config-yaml.js';
 import { resolveEffort, InvalidEffortError } from '../../lib/agents/resolve-effort.js';
-import { EFFORT_LEVELS, type EffortSource } from '@overdeck/contracts';
+import { EFFORT_LEVELS, type EffortSource, KNOWN_HARNESSES } from '@overdeck/contracts';
 import { syncMainIntoWorkspace } from '../../lib/cloister/merge-agent.js';
 import { resolveWorkspaceRepoRoots } from '../../lib/project-repos.js';
 import { resolveProjectFromIssueSync, hasProjects, type ResolvedProject } from '../../lib/projects.js';
@@ -50,7 +51,7 @@ function isLinearIssue(issueId: string): boolean {
 
 import { shouldSkipTrackerUpdate } from '../../lib/shadow-mode.js';
 import { createShadowState, updateShadowState } from '../../lib/shadow-state.js';
-import { getDashboardApiUrl, loadConfigSync } from '../../lib/config.js';
+import { loadConfigSync } from '../../lib/config.js';
 import {
   loadWorkspaceMetadata,
   findRemoteWorkspaceMetadata,
@@ -115,17 +116,19 @@ async function confirmHostOverride(options: IssueOptions): Promise<boolean> {
 }
 
 async function resolveExplicitHarnessFlag(
-  harness: string | undefined,
+  rawHarness: string | undefined,
   model: string | undefined,
 ): Promise<RuntimeName | undefined> {
-  if (harness === undefined) {
+  if (rawHarness === undefined) {
     return undefined;
   }
 
-  if (harness !== 'claude-code' && harness !== 'ohmypi' && harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'muse' && harness !== 'prime-agent' && harness !== 'grok') {
-    process.stderr.write(`Invalid --harness value: ${harness}. Expected 'claude-code', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', or 'grok'.\n`);
+  if (!KNOWN_HARNESSES.has(rawHarness)) {
+    const harness = rawHarness;
+    process.stderr.write(`Invalid --harness value: ${harness}. Expected 'claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', or 'antigravity'.\n`);
     return exitCli(1);
   }
+  const harness = rawHarness as RuntimeName;
 
   if (model) {
     const { canUseHarness } = await import('../../lib/harness-policy.js');
@@ -280,6 +283,31 @@ export async function fetchIssueForAutoStart(issueId: string): Promise<AutoSynth
 }
 
 /** PAN-4211: `--force` clears the troubled gate the way dashboard `clearGates` does. */
+/**
+ * PAN-5243: another start owns this agent (a start claim mid-launch, or a live
+ * pane whose record is starting or running). Report the winner, touch nothing,
+ * exit 0 — callers such as the dashboard's planning auto-handoff and the
+ * Flywheel read that as "agent is live", never as spawn-failed. False for any
+ * other error, and for a leftover pane on a stopped record, which stays exit 1.
+ */
+export async function reportLostStartRace(error: unknown, id: string, agentId: string, spinner: Pick<Ora, 'info'>): Promise<boolean> {
+  if (!(error instanceof AgentAlreadyRunningError)) return false;
+  const state = getAgentState(agentId);
+  if (error.phase === 'running' && state?.status !== 'running' && state?.status !== 'starting') return false;
+  spinner.info(error.message);
+  await printAlreadyRunningHints(id, state ?? { id: agentId });
+  return true;
+}
+
+/** The "already running" hints: the live pane, how to message it, how to attach (PAN-5243). Exits 0. */
+async function printAlreadyRunningHints(id: string, state: Parameters<typeof resolveAttach>[0] & { paneId?: string }): Promise<void> {
+  console.log('');
+  if (state.paneId) console.log(chalk.dim('Pane:    '), chalk.cyan(state.paneId));
+  console.log(chalk.dim('Message it:'), chalk.cyan(`pan tell ${id} "..."`));
+  console.log(chalk.dim('Attach:  '), chalk.cyan((await resolveAttach(state)).command));
+  process.exitCode = 0;
+}
+
 async function clearTroubledForForce(agentId: string, issueId: string): Promise<void> {
   await Effect.runPromise(clearAgentTroubled(agentId));
   await appendOperatorInterventionEvent({ issueId, kind: 'untroubled', source: 'pan start --force' });
@@ -595,10 +623,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
   const swarmActive = resolveSwarmPolicy(id).mode === 'always';
   if (lifecycleState.isRunning && !lifecycleState.isRunningButStuck && !options.fresh) {
     console.log(chalk.green(`Work agent for ${id} is already running.`));
-    console.log('');
-    console.log(chalk.dim('Message it:'), chalk.cyan(`pan tell ${id} "..."`));
-    console.log(chalk.dim('Attach:  '), chalk.cyan((await resolveAttach(existingAgentState ?? { id: agentId })).command));
-    process.exitCode = 0;
+    await printAlreadyRunningHints(id, existingAgentState ?? { id: agentId });
     return;
   }
   const conflict = await describeConflictingWorkAgents(id, agentId, { ignoreRegisteredSlots: swarmActive });
@@ -665,11 +690,11 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
         }
         let sessionName = '';
         try {
-          const response = await fetch(
-            `${getDashboardApiUrl()}/api/issues/${encodeURIComponent(id)}/start-planning`,
+          const response = await dashboardFetch(
+            `/api/issues/${encodeURIComponent(id)}/start-planning`,
             {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: ensureInternalToken() },
+              headers: { 'Content-Type': 'application/json' },
               body: buildStartPlanningBody({
                 auto: resolvedPlanningMode === 'auto',
                 autoStart: true,
@@ -680,6 +705,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
                 effort: options.effort,
                 workspaceLocation: effectiveRemote ? 'remote' : 'local',
                 startedBy: process.env['OVERDECK_AGENT_STARTED_BY'],
+                // PAN-5498: confirmHostOverride() already confirmed --host above.
+                hostOverrideIssueId: options.host ? id : undefined,
               }),
             },
           );
@@ -932,7 +959,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     if (options.auto && !findPlanSync(workspace)) {
       prep.update(`Synthesizing minimal xBRIEF for ${id}...`);
       const issue = await fetchIssueForAutoStart(id);
-      await Effect.runPromise(writeAutoStartXBrief(projectRoot, workspace, issue));
+      await Effect.runPromise(writeAutoStartXBrief(workspace, issue));
     }
 
     if (!findPlanSync(workspace)) {
@@ -1054,6 +1081,7 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
     console.log(`  Kill:     pan kill ${id}`);
 
   } catch (error: any) {
+    if (await reportLostStartRace(error, id, agentId, spinner)) return;
     spinner.fail(error.message);
     return exitCli(1);
   }

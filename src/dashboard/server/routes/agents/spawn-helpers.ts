@@ -1,9 +1,10 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { lstat, readFile, rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { EffortLevel, Role } from '@overdeck/contracts';
+import type { RuntimeName } from '../../../../lib/runtimes/types.js';
 import { Effect } from 'effect';
 
 import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
@@ -11,6 +12,7 @@ import {
   saveAgentState,
 } from '../../../../lib/agents.js';
 import type { RemoteWorkspaceMetadata } from '../../../../lib/remote/interface.js';
+import { requireComposeProjectNameForWorkspace } from '../../../../lib/workspace/stack-health.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { saveAgentStateAndEmitEventProgram } from '../../services/agent-projection.js';
 import {
@@ -50,9 +52,12 @@ type SpawnPanCommand = (args: string[], cwd?: string) => Promise<string>;
  * (FR-24: agent state is written only after the tmux session exists — there
  * are no placeholders). The route claims before `spawnPanCommand` and
  * releases in `finally`; a dashboard restart clears the set, which is
- * correct — a restart also kills the detached child. The residual
- * launch-to-session window is covered by the CLI's own guard (spawnAgent
- * throws on a duplicate tmux session name).
+ * correct — a restart also kills the detached child. This set only covers
+ * starts made through this dashboard process. The cross-process gate is the
+ * agent-dir start claim `spawnAgent` takes (`src/lib/agents/start-claim.ts`,
+ * PAN-5243): a CLI `pan start` and the route's `pan start --local` child both
+ * take it, so a second start reports "already running" and exits 0 instead
+ * of launching a duplicate pane.
  */
 const startsInFlight = new Set<string>();
 
@@ -234,7 +239,7 @@ export function handleContainerOrchestration(input: {
   devScript: string;
   agentSessionName: string;
   role: Role;
-  effectiveHarness: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | null;
+  effectiveHarness: RuntimeName | null;
   startedBy: string;
   allowHost: boolean;
   /** Explicit operator-chosen model only — forwarded to `pan start` as
@@ -276,36 +281,11 @@ export function handleContainerOrchestration(input: {
       } catch {}
 
       if (dockerRunning) {
-        const getComposeProjectName = async (id: string, wPath: string): Promise<string> => {
-          const featureFolder = `feature-${id.toLowerCase()}`;
-          const expected = `overdeck-${featureFolder}`;
-          const validate = (value: string, devPath: string): string => {
-            if (value !== expected) {
-              throw new Error(`Invalid COMPOSE_PROJECT_NAME in ${devPath}: expected ${expected}`);
-            }
-            return value;
-          };
-
-          const devScriptPaths = [join(wPath, '.devcontainer', 'dev'), join(wPath, 'dev')];
-          for (const devPath of devScriptPaths) {
-            try {
-              if (existsSync(devPath)) {
-                const content = await readFile(devPath, 'utf-8');
-                const match = content.match(/COMPOSE_PROJECT_NAME="([^$"]*)\$\{FEATURE_FOLDER\}"/);
-                if (match) return validate(`${match[1]}${featureFolder}`, devPath);
-                const literalMatch = content.match(/COMPOSE_PROJECT_NAME="([^"]+)"/);
-                if (literalMatch) return validate(literalMatch[1], devPath);
-              }
-            } catch (error) {
-              if (error instanceof Error && error.message.startsWith('Invalid COMPOSE_PROJECT_NAME')) throw error;
-            }
-          }
-          return expected;
-        };
-
+        // PAN-5600: a workspace's compose project is whatever it declares
+        // (PAN-3049 contract); never re-derive or hardcode an `overdeck-` prefix.
         let featureName: string;
         try {
-          featureName = yield* Effect.promise(() => getComposeProjectName(issueId, workspacePath));
+          featureName = requireComposeProjectNameForWorkspace(workspacePath, issueId);
         } catch (error) {
           return jsonResponse({
             success: false,

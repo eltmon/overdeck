@@ -24,7 +24,6 @@ import { homedir } from 'os';
 import { join } from 'path';
 import {
   createConversation,
-  getConversationByClaudeSessionId,
   getConversationByName,
   listConversations,
   markConversationEnded,
@@ -32,20 +31,20 @@ import {
   setClearedToConvId,
   type LegacyConversation as Conversation,
 } from '../../../lib/overdeck/conversations.js';
+import { listConversationLocators, isConversationLocatorOwned } from '../../../lib/overdeck/conversation-batch-lookup.js';
 import { closeCompanionTerminalForOwner } from '../../../lib/overdeck/companion-terminal/index.js';
 import { conversationLaunchContext } from '../../../lib/overdeck/conversation-launch-context.js';
 import { adoptForkedClaudeSessions, readFirstClearTimestamp } from '../../../lib/overdeck/conversation-fork-adoption.js';
-import {
-  getRuntimeCensus,
-  refreshRuntimeCensus,
-  runtimeCensusHasHarnessProcess,
-  type RuntimeCensus,
-} from '../../../lib/runtime-census.js';
+import { getRuntimeCensusSnapshot, type RuntimeCensus } from '../../../lib/runtime-census.js';
 import { isRespawnPending } from './pending-respawn.js';
-import { isHarnessProcessAlive } from '../../../lib/tmux.js';
-import { hostTerminalBackendName } from '../../../lib/terminal-backends/select.js';
-import { listHerdrAgents } from '../../../lib/terminal-backends/herdr.js';
 import { conversationHarnessAlive } from '../../../lib/overdeck/conversation-liveness.js';
+import {
+  HERDR_SPAWN_GRACE_PERIOD_MS,
+  readConversationLivenessView,
+  type ConversationLivenessView,
+} from './conversation-liveness-view.js';
+import { repairStaleConversationRows } from './conversation-row-repair.js';
+import { pollAgentConversationRows } from './agent-row-lifecycle.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { claudeProjectDir, sessionFilePath } from '../../../lib/runtimes/storage/claude-code.js';
@@ -54,11 +53,6 @@ import type { HarnessName } from '../../../lib/runtimes/types.js';
 import { cleanupUnreferencedConversationAttachments, runInBatches } from './conversation-attachments.js';
 
 const POLL_INTERVAL_MS = 10_000;
-// New conversations that have not yet had time to start their tmux session should
-// not be marked ended — the session is still spawning in the background.
-const SPAWN_GRACE_PERIOD_MS = 30_000;
-/** AGENT_DETECT_TIMEOUT_MS (60s, terminal-backends/herdr.ts) + SPAWN_GRACE_PERIOD_MS (PAN-3921). */
-const HERDR_SPAWN_GRACE_PERIOD_MS = 90_000;
 
 // Roles whose live `agent-*` tmux session must own a conversation row so the
 // dashboard can map the session to its JSONL transcript. `work` is included
@@ -78,6 +72,12 @@ const NON_AGENT_PREFIXES = ['conv-', 'inspect-', 'planning-'];
 // thousand paths), and correct forever: the /clear sentinel is written in a
 // transcript's first lines at creation, so a definitive negative never flips.
 const notOrphanJsonlPaths = new Set<string>();
+
+// PAN-5369: a short (provisionally-ambiguous) transcript's `size:mtimeMs` at
+// its last read. Re-read it only when that stat changes, instead of every
+// tick — short transcripts (5 lines or fewer) are the common case that never
+// becomes definitive, since the sentinel search window never fills.
+const provisionalJsonlStat = new Map<string, string>();
 
 // PAN-4739: sessions whose census verdict the conversation-liveness door
 // contradicted. Warn once per episode; cleared when the census agrees again.
@@ -140,100 +140,6 @@ interface AgentStateFile {
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
- * One tick's liveness verdicts (PAN-3921 FR-8). On tmux it is the runtime
- * census, plus Herdr's inventory when its socket answers: after a flip back to
- * tmux, a conversation launched on Herdr still runs there and must not be
- * ended while its harness lives (rollback safety). On Herdr it is Herdr's agent inventory, with the
- * tmux census consulted only for a conversation Herdr does not hold — one
- * launched before the host moved to Herdr still runs in its tmux session.
- */
-interface ConversationLivenessView {
-  readonly sampledAt: number;
-  readonly census: RuntimeCensus;
-  readonly graceMs: number;
-  /** The session/pane is gone entirely. */
-  sessionGone(tmuxSession: string): boolean;
-  /** The session/pane is there but its harness has exited. */
-  harnessGone(tmuxSession: string): Promise<boolean>;
-  /** Fresh probe used before resurrecting an ended row. */
-  harnessAlive(tmuxSession: string): Promise<boolean>;
-}
-
-interface HerdrConversationInventory {
-  readonly alive: ReadonlySet<string>;
-  readonly exited: ReadonlySet<string>;
-}
-
-/** Herdr's live and exited agents by name, or null when the socket did not answer. */
-async function readHerdrConversationInventory(): Promise<HerdrConversationInventory | null> {
-  try {
-    const agents = await listHerdrAgents();
-    return {
-      alive: new Set(agents.filter((agent) => agent.state !== 'exited').map((agent) => agent.agentId)),
-      exited: new Set(agents.filter((agent) => agent.state === 'exited').map((agent) => agent.agentId)),
-    };
-  } catch {
-    return null;
-  }
-}
-
-function tmuxView(census: RuntimeCensus, herdr: HerdrConversationInventory | null): ConversationLivenessView {
-  const onHerdr = (name: string) => herdr?.alive.has(name) ?? false;
-  return {
-    sampledAt: census.sampledAt,
-    census,
-    graceMs: SPAWN_GRACE_PERIOD_MS,
-    sessionGone: (name) => !census.sessionNames.has(name) && !onHerdr(name),
-    harnessGone: async (name) => !onHerdr(name) && census.sessionNames.has(name)
-      && !(await runtimeCensusHasHarnessProcess(census, name)),
-    harnessAlive: async (name) => (await isHarnessProcessAlive(name)) || onHerdr(name),
-  };
-}
-
-/** tmux's own answer when no server runs on the socket (as opposed to a probe that failed). */
-const NO_TMUX_SERVER = /no server running|error connecting to/i;
-
-/**
- * Whether the census can answer for legacy tmux sessions. No tmux server at
- * all is the normal state of a Herdr host and means "no legacy session"; any
- * other census failure (a `list-panes` timeout under load) means "unknown".
- */
-function legacyCensusKnown(census: RuntimeCensus): boolean {
-  return census.available || NO_TMUX_SERVER.test(census.error ?? '');
-}
-
-function herdrView(inventory: HerdrConversationInventory, census: RuntimeCensus, sampledAt: number): ConversationLivenessView {
-  const legacySession = (name: string) => census.available && census.sessionNames.has(name);
-  // A name Herdr does not list, while the census could not answer, is unknown:
-  // never gone (review of #4104, F1 — a failed census once ended every legacy conversation).
-  const unknown = (name: string) => !inventory.alive.has(name) && !inventory.exited.has(name) && !legacyCensusKnown(census);
-  return {
-    sampledAt,
-    census,
-    graceMs: HERDR_SPAWN_GRACE_PERIOD_MS,
-    sessionGone: (name) => !unknown(name) && !inventory.alive.has(name) && !inventory.exited.has(name) && !legacySession(name),
-    harnessGone: async (name) => {
-      if (inventory.alive.has(name)) return false;
-      if (inventory.exited.has(name)) return true;
-      if (unknown(name)) return false;
-      return legacySession(name) && !(await runtimeCensusHasHarnessProcess(census, name));
-    },
-    harnessAlive: (name) => conversationHarnessAlive(name),
-  };
-}
-
-/** The tick's liveness view, or null when the backend could not be read (mark nothing). */
-async function readLivenessView(fresh: boolean): Promise<ConversationLivenessView | null> {
-  const census = fresh ? await refreshRuntimeCensus() : await getRuntimeCensus();
-  if ((await hostTerminalBackendName()) !== 'herdr') {
-    return census.available ? tmuxView(census, await readHerdrConversationInventory()) : null;
-  }
-  const sampledAt = Date.now();
-  const inventory = await readHerdrConversationInventory();
-  return inventory ? herdrView(inventory, census, sampledAt) : null;
-}
-
-/**
  * Whether an ended row whose session and harness looked alive in `census`
  * should be resurrected. The census is up to RUNTIME_CENSUS_TTL_MS old, and
  * the supervisor's exit event now ends a row within milliseconds, so the
@@ -241,7 +147,9 @@ async function readLivenessView(fresh: boolean): Promise<ConversationLivenessVie
  * - a /clear-ended parent — its session belongs to the post-/clear sibling;
  * - a row ended after the snapshot was taken;
  * - a row whose harness a fresh probe finds gone, or that another writer
- *   changed while the probe ran.
+ *   changed while the probe ran;
+ * - a row the tick's inventory does not list alive (PAN-5804): an `unknown`
+ *   name plus an indeterminate probe once revived dead rows.
  */
 async function shouldResurrect(conv: Conversation, view: ConversationLivenessView): Promise<boolean> {
   if (conv.clearedToConvId != null) return false;
@@ -249,6 +157,8 @@ async function shouldResurrect(conv: Conversation, view: ConversationLivenessVie
   if (fresh.status !== 'ended' || fresh.clearedToConvId != null) return false;
   const endedAtMs = fresh.endedAt ? Date.parse(fresh.endedAt) : Number.NaN;
   if (endedAtMs >= view.sampledAt) return false;
+  // PAN-5804: revive only on positive evidence — the tick's own inventory lists the session alive.
+  if ((await view.listedAlive(conv.tmuxSession)) === null) return false;
   if (!(await view.harnessAlive(conv.tmuxSession))) return false;
   const after = getConversationByName(conv.name) ?? fresh;
   return after.status === 'ended' && after.endedAt === fresh.endedAt;
@@ -279,12 +189,65 @@ async function doorContradictsCensus(
   return true;
 }
 
+/** PAN-5804: the boot repair ran in this dashboard process. */
+let bootRepairDone = false;
+let lastSkippedTickLogAt: number | null = null;
+const SKIPPED_TICK_LOG_INTERVAL_MS = 300_000;
+
+/** Logs why a tick ended and revived nothing, at most once per 5 minutes (PAN-5804 FR-8). */
+function noteSkippedTick(reason: string): void {
+  const now = Date.now();
+  if (lastSkippedTickLogAt !== null && now - lastSkippedTickLogAt < SKIPPED_TICK_LOG_INTERVAL_MS) return;
+  lastSkippedTickLogAt = now;
+  const censusError = getRuntimeCensusSnapshot()?.error ?? 'none';
+  console.log(`[conversation-lifecycle] skipped tick: ${reason} (census error=${censusError})`);
+}
+
+export function resetConversationLifecycleForTests(): void {
+  bootRepairDone = false;
+  lastSkippedTickLogAt = null;
+}
+
+/**
+ * One poll tick (PAN-5804): the boot repair until it has run once in this
+ * process, then the conversation pass and the agent pass on the same view.
+ * While the repair has not run, or the backend does not answer, the tick ends
+ * and revives nothing.
+ */
+export async function pollConversations(): Promise<void> {
+  try {
+    if (!bootRepairDone) {
+      const repair = await repairStaleConversationRows();
+      if (!repair.ran) {
+        noteSkippedTick(`boot repair not run (${repair.skipped ?? 'unknown'})`);
+        return;
+      }
+      bootRepairDone = true;
+    }
+    const view = await readConversationLivenessView(false);
+    // A backend that did not answer must never end every conversation at once.
+    if (!view) {
+      noteSkippedTick('backend did not answer');
+      return;
+    }
+    await pollConversationRows(view);
+    try {
+      await pollAgentConversationRows(view);
+    } catch (err: unknown) {
+      console.error('[conversation-lifecycle] agent pass error:', err);
+    }
+  } catch (err: unknown) {
+    // Don't crash the server on poll errors
+    console.error('[conversation-lifecycle] Poll error:', err);
+  }
+}
+
 /**
  * Poll all active conversations and mark as ended any whose tmux session is gone.
  * Uses a single `tmux list-sessions` call instead of N individual `sessionExists`
  * subprocesses to avoid the N+1 spawn problem.
  */
-export async function pollConversations(): Promise<void> {
+async function pollConversationRows(view: ConversationLivenessView): Promise<void> {
   try {
     // Deliberately fetch ALL non-archived rows, not just active ones: the
     // resurrect check below (PAN-1972) must see 'ended' rows whose tmux session
@@ -294,9 +257,6 @@ export async function pollConversations(): Promise<void> {
     const conversations = listConversations();
     if (conversations.length === 0) return;
 
-    const view = await readLivenessView(false);
-    // A backend that did not answer must never end every conversation at once.
-    if (!view) return;
     let revalidationView: ConversationLivenessView | null | undefined;
 
     const endedConversations: typeof conversations = [];
@@ -361,7 +321,7 @@ export async function pollConversations(): Promise<void> {
       );
       if (Date.now() - lastAliveSignalMs < view.graceMs) continue;
 
-      if (revalidationView === undefined) revalidationView = await readLivenessView(true);
+      if (revalidationView === undefined) revalidationView = await readConversationLivenessView(true);
       if (!revalidationView) continue;
       sessionGone = revalidationView.sessionGone(conv.tmuxSession);
       harnessGone = !sessionGone && await revalidationView.harnessGone(conv.tmuxSession);
@@ -529,6 +489,8 @@ async function detectOrphanedClaudeCodeSessions(activeConvs: Conversation[]): Pr
     list.push(conv);
     cwdGroups.set(conv.cwd, list);
   }
+  if (cwdGroups.size === 0) return;
+  const ownedLocators = listConversationLocators();
 
   for (const [cwd, convs] of cwdGroups) {
     const projectDir = claudeProjectDir(cwd);
@@ -554,13 +516,28 @@ async function detectOrphanedClaudeCodeSessions(activeConvs: Conversation[]): Pr
 
       // Already linked to a conversation (either as a primary session or via a previous
       // orphan-detect pass that adopted it).
-      if (getConversationByClaudeSessionId(sessionId)) continue;
+      if (ownedLocators.has(sessionId)) continue;
+
+      let statKey: string;
+      try {
+        const info = await stat(jsonlPath);
+        statKey = `${info.size}:${info.mtimeMs}`;
+      } catch {
+        continue; // transcript gone mid-scan
+      }
+      if (provisionalJsonlStat.get(jsonlPath) === statKey) continue;
 
       const { clearTs: firstClearTs, definitive } = await readFirstClearTimestamp(jsonlPath);
       if (firstClearTs === null) {
-        if (definitive) notOrphanJsonlPaths.add(jsonlPath);
+        if (definitive) {
+          notOrphanJsonlPaths.add(jsonlPath);
+          provisionalJsonlStat.delete(jsonlPath);
+        } else {
+          provisionalJsonlStat.set(jsonlPath, statKey);
+        }
         continue; // not a /clear orphan
       }
+      provisionalJsonlStat.delete(jsonlPath);
 
       // Parent attribution: among active convs in this cwd, pick the one whose
       // own JSONL's mtime is the highest value strictly less than firstClearTs.
@@ -590,6 +567,8 @@ async function detectOrphanedClaudeCodeSessions(activeConvs: Conversation[]): Pr
         continue;
       }
 
+      if (isConversationLocatorOwned(sessionId)) continue;
+
       const baseTitle = parent.title ?? 'Conversation';
       const autoTitle = `[post-/clear] ${baseTitle}`;
       let sibling: Conversation;
@@ -612,6 +591,7 @@ async function detectOrphanedClaudeCodeSessions(activeConvs: Conversation[]): Pr
         console.warn(`[conversation-lifecycle] Failed to create post-/clear sibling for ${sessionId}: ${(err as Error).message}`);
         continue;
       }
+      ownedLocators.add(sessionId);
 
       try {
         setClearedToConvId(parent.name, sibling.id);

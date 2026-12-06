@@ -11,20 +11,17 @@
 import { useMemo } from 'react';
 import type { Agent, WorkAgentLifecycle } from '../../types';
 import type { SessionNode } from '@overdeck/contracts';
-import type { DerivedIssueState } from '../../types';
-import IssuePhaseRail from './IssuePhaseRail';
+import IssuePhaseRail, { pickPhaseAgent } from './IssuePhaseRail';
 import { SpecialistStrip } from './SpecialistStrip';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
 import type { Phase } from '../../lib/simple/phases';
-
-const ENDED_STATUSES = new Set(['stopped', 'dead', 'failed']);
 
 export interface IssueDetailShellProps {
   issueId?: string | null;
   agents: Agent[];
-  derived?: DerivedIssueState | undefined;
-  /** Reviewer sessions from the session tree (cockpit). When absent, chips
-   *  derive from the agents list (drawer). */
+  /** The current review run's sessions from the server (`useReviewSessions`).
+   *  When absent there are no specialist chips: chips are never built from
+   *  agent ids, which can name reviewers left over from an earlier run. */
   reviewerSessions?: SessionNode[];
   /** The currently selected agent — drives rail/strip active markers. */
   activeAgentId?: string | null;
@@ -37,19 +34,9 @@ export interface IssueDetailShellProps {
   className?: string;
 }
 
-function pickPhaseAgent(agents: Agent[], phase: Phase): Agent | undefined {
-  const candidates = agents.filter((agent) => agent.role === phase);
-  return (
-    candidates.find((agent) => !ENDED_STATUSES.has(agent.status))
-    ?? candidates.find((agent) => agent.id.endsWith('-review-supervisor'))
-    ?? candidates[0]
-  );
-}
-
 export function IssueDetailShell({
   issueId,
   agents,
-  derived,
   reviewerSessions,
   activeAgentId,
   onOpenAgentConversation,
@@ -57,8 +44,8 @@ export function IssueDetailShell({
   className,
 }: IssueDetailShellProps) {
   const chips = useMemo(
-    () => deriveSpecialistChips(reviewerSessions ?? agentsToReviewerSessions(agents), derived),
-    [reviewerSessions, agents, derived],
+    () => deriveSpecialistChips(reviewerSessions ?? []),
+    [reviewerSessions],
   );
   const activePhase = useMemo<Phase | null>(() => {
     const agent = agents.find((candidate) => candidate.id === activeAgentId);

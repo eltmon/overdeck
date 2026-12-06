@@ -17,6 +17,7 @@ import {
 } from "./types"
 import { BrowserIdSchema, EditorIdSchema, OpenInBrowserInput, OpenInEditorInput } from "./editor"
 import { EffortLevelSchema } from "./effort"
+import { UiCommand } from "./ui-commands"
 import {
   ExplorerBeginEditInput,
   ExplorerBeginEditResult,
@@ -69,6 +70,7 @@ export const WS_METHODS = {
   subscribeAgentOutput: "pan.subscribeAgentOutput",
   subscribeConversationMessages: "pan.subscribeConversationMessages",
   subscribeProjectSessionTree: "pan.subscribeProjectSessionTree",
+  subscribeUiCommands: "pan.subscribeUiCommands",
 
   // Snapshot / replay
   getSnapshot: "pan.getSnapshot",
@@ -203,6 +205,11 @@ export const ChatMessage = Schema.Struct({
   completedAt: Schema.optional(Schema.String),
   streaming: Schema.optional(Schema.Boolean),
   sequence: Schema.optional(Schema.Number),
+  /** True on a user row that is a self-contained completed local command (e.g. a
+   * Claude Code built-in slash command like `/effort high`) rather than an open
+   * prompt — working-state heuristics must not treat it as an in-flight turn
+   * (PAN-5690 review: D4 amendment). */
+  localCommand: Schema.optional(Schema.Boolean),
 })
 export type ChatMessage = typeof ChatMessage.Type
 
@@ -256,6 +263,8 @@ export const ConversationWindow = Schema.Struct({
   hasOlder: Schema.Boolean,
   /** `"<dev>:<ino>"` of the transcript file the window was read from. */
   transcript: Schema.optional(Schema.String),
+  /** PAN-5211: the server holds only this transcript's newest records; older pages load from disk. */
+  bounded: Schema.optional(Schema.Boolean),
 })
 export type ConversationWindow = typeof ConversationWindow.Type
 
@@ -342,6 +351,13 @@ export type SessionTreeDelta = typeof SessionTreeDelta.Type
 export const SubscribeDomainEventsRpc = Rpc.make(WS_METHODS.subscribeDomainEvents, {
   payload: Schema.Struct({}),
   success: DomainEvent,
+  stream: true,
+})
+
+/** 1a. Subscribe to transient UI commands such as "open this path" (stream, PAN-5349) */
+export const SubscribeUiCommandsRpc = Rpc.make(WS_METHODS.subscribeUiCommands, {
+  payload: Schema.Struct({}),
+  success: UiCommand,
   stream: true,
 })
 
@@ -885,6 +901,7 @@ export const GetConversationStatsRpc = Rpc.make(WS_METHODS.getConversationStats,
 /** All Overdeck WebSocket RPC methods */
 export const PanRpcGroup = RpcGroup.make(
   SubscribeDomainEventsRpc,
+  SubscribeUiCommandsRpc,
   SubscribeIssueEventsRpc,
   SubscribeTerminalRpc,
   SubscribeAgentOutputRpc,

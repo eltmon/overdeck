@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'fs';
-import { mkdir, rename as renameAsync, stat as statAsync, writeFile } from 'fs/promises';
+import { mkdir, rm, stat as statAsync } from 'fs/promises';
 import { exec } from 'child_process';
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'crypto';
@@ -25,7 +25,8 @@ import { piFifoPaths, PiNotReady, writePiCommand } from '../runtimes/pi-fifo.js'
 import type { RuntimeName } from '../runtimes/types.js';
 import { requireModelOverride, shellQuoteModelId } from '../model-validation.js';
 import { getOpenAIAuthStatus } from '../openai-auth.js';
-import { getOverdeckHome, packageRoot, resolveOhmypiExtensionPath } from '../paths.js';
+import { getOverdeckHome, packageRoot } from '../paths.js';
+import { getPiFamilyProfile, type PiFamilyHarness } from '../runtimes/pi-family.js';
 import { getProviderForModel, resolveKimiCodeModelAlias } from '../providers.js';
 import type { AuthMode } from '../subscription-types.js';
 import { capturePane, sessionExists } from '../tmux.js';
@@ -35,6 +36,8 @@ import { CLI_PROXY_MODEL_ALIASES } from './provider-env.js';
 import { getClaudeCodeLaunchModel } from '../kimi-claude-routing.js';
 import { codexSessionsRoot } from '../runtimes/storage/codex.js';
 import { OVERDECK_MCP_SERVER_NAME } from '../mcp/overdeck-mcp-args.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 
 const execAsync = promisify(exec);
 const missingRoleDefinitionWarnings = new Set<string>();
@@ -76,18 +79,7 @@ export function parseRoleMcpServers(definitionPath: string): Record<string, Role
   }
 }
 
-/**
- * Write an agent launcher script atomically. Every agent shares a fixed
- * `launcher.sh` path inside its agent dir, and spawn/resume/restart paths can
- * overlap (e.g. a Deacon recovery racing a manual restart). Writing in place
- * lets one path read a half-written script; write to a unique temp file then
- * rename (atomic on the same filesystem).
- */
-export async function writeLauncherScriptAtomic(launcherScript: string, content: string): Promise<void> {
-  const tmp = `${launcherScript}.${randomUUID()}.tmp`;
-  await writeFile(tmp, content, { mode: 0o755 });
-  await renameAsync(tmp, launcherScript);
-}
+export { writeLauncherScriptAtomic } from './launcher-write.js';
 
 export { claudeSystemPromptFiles } from '../context-layers/launch-sources.js';
 
@@ -95,26 +87,33 @@ function isNodeNotFound(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT';
 }
 
-export async function getOhmypiLauncherFields(agentId: string, model: string, effort?: string): Promise<{
-  harness: 'ohmypi';
+/**
+ * Launcher fields for a pi-family work agent: pi (PAN-5212) or oh-my-pi.
+ * Both use the same FIFO and agent dir; the extension bundle comes from the
+ * harness's pi-family profile. `harness` is required: the returned `harness`
+ * field overrides the launcher config, so a missing one would launch omp.
+ */
+export async function getOhmypiLauncherFields(agentId: string, model: string, effort: string | undefined, harness: string): Promise<{
+  harness: PiFamilyHarness;
   piEffort: string;
   piExtensionPath: string;
   piFifoPath: string;
   piSessionDir: string;
   model: string;
 }> {
+  const profile = getPiFamilyProfile(harness);
   const paths = ohmypiFifoPaths(agentId);
   await mkdir(paths.agentDir, { recursive: true, mode: 0o700 });
-  const ohmypiExtensionPath = resolveOhmypiExtensionPath();
-  if (!ohmypiExtensionPath) {
+  const extensionPath = profile.resolveExtensionPath();
+  if (!extensionPath) {
     throw new Error(
-      `ohmypi extension not built. Run: npm run build\n(looked for dist/extensions/ohmypi.js and packages/ohmypi-extension/dist/index.js under ${packageRoot})`
+      `${profile.harness} extension not built. Run: npm run build\n(looked for ${profile.extensionCandidates().join(', ')})`
     );
   }
   return {
-    harness: 'ohmypi',
-    piEffort: resolveEffort({ explicit: effort, model, harness: 'ohmypi' }).effort,
-    piExtensionPath: ohmypiExtensionPath,
+    harness: profile.harness,
+    piEffort: resolveEffort({ explicit: effort, model, harness: profile.harness }).effort,
+    piExtensionPath: extensionPath,
     piFifoPath: await Effect.runPromise(createOhmypiFifo(agentId)),
     piSessionDir: paths.agentDir,
     model,
@@ -128,8 +127,9 @@ export async function getAcpLauncherFields(
   binaryPath: string,
   role?: Role,
   effort?: string,
+  requestedHarness?: RuntimeName,
 ): Promise<{
-  harness: 'acp' | 'opencode' | 'grok';
+  harness: 'acp' | 'opencode' | 'grok' | 'antigravity';
   acpAgentId: string;
   acpProvider: string;
   acpWorkspace: string;
@@ -139,11 +139,14 @@ export async function getAcpLauncherFields(
   model: string;
   unsetProviderEnv: true;
 }> {
-  const harness = model.startsWith('grok/') ? 'grok' : model.startsWith('opencode/') || model.startsWith('opencode-go/') ? 'opencode' : 'acp';
+  // Antigravity runs bare Google ids, so its harness comes from the caller (PAN-5587 D2).
+  // A previous launch's error (e.g. a missing Antigravity credential) must not fail this launch's readiness poll.
+  await rm(join(getAgentDir(agentId), hostLaunchErrorFile('acp')), { force: true }); // PAN-3357: not a dir removal
+  const harness = requestedHarness === 'antigravity' ? 'antigravity' : model.startsWith('grok/') ? 'grok' : model.startsWith('opencode/') || model.startsWith('opencode-go/') ? 'opencode' : 'acp';
   return {
     harness,
     acpAgentId: agentId,
-    acpProvider: getProviderForModel(model).name,
+    acpProvider: harness === 'antigravity' ? 'antigravity' : getProviderForModel(model).name,
     acpWorkspace: workspace,
     acpBinaryPath: binaryPath,
     acpContextFile: materializeAcpContextFile(getAgentDir(agentId), workspace, harness, { overdeckMcp: await overdeckMcpEnabledFor(harness).catch(() => false) }),
@@ -185,13 +188,8 @@ export function getCodexLauncherFields(agentId: string, model: string, workspace
   const codexHome = join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2');
   const codexConfig = loadYamlConfig().config.codex;
   // Match conversation permissions and pre-trust the workspace to avoid onboarding prompts.
-  const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
-  const approvalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-  const sandboxMode =
-    codexPermMode === 'full-access' ? 'danger-full-access'
-    : codexPermMode === 'read-only' ? 'read-only'
-    : 'workspace-write';
-  const approvalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+  // PAN-5754 D-13: an isolated role never gets danger-full-access.
+  const { approvalPolicy, sandboxMode, approvalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, role !== undefined && isAgentIsolationActive(role));
   const codexEffort = resolveEffort({ explicit: effort, role, model, harness: 'codex' }).effort;
   initCodexHome(codexHome, {
     trustedDir: workspacePath,
@@ -590,7 +588,7 @@ async function injectPiPromptTimeMemory(agentId: string, prompt: string): Promis
  * unchanged so a memory hiccup can never block a message.
  */
 export async function injectPiConversationMemory(
-  opts: { cwd: string; issueId?: string | null; conversationName: string },
+  opts: { cwd: string; issueId?: string | null; conversationName: string; harness?: RuntimeName },
   prompt: string,
 ): Promise<string> {
   if (!prompt.trim() || !opts.issueId || !opts.cwd) return prompt;
@@ -602,7 +600,7 @@ export async function injectPiConversationMemory(
       runId: opts.conversationName,
       sessionId: opts.conversationName,
       agentRole: 'work',
-      agentHarness: 'ohmypi',
+      agentHarness: opts.harness ?? 'ohmypi',
     };
     const { injectPromptTimeMemory } = await import('../memory/injection.js');
     const result = await injectPromptTimeMemory({ prompt, identity, surface: 'user-prompt' });
@@ -702,7 +700,7 @@ export async function getAgentRuntimeBaseCommand(
   const quotedModel = shellQuoteModelId(harness === 'claude-code' ? getClaudeCodeLaunchModel(validatedModel) : validatedModel);
   const behavior = getHarnessBehavior(harness);
   if (behavior.launchCommandKind === 'ohmypi-rpc') {
-    return `omp --mode rpc --model ${quotedModel}`;
+    return `${getPiFamilyProfile(harness).binary} --mode rpc --model ${quotedModel}`;
   }
   if (behavior.launchCommandKind === 'codex-work-tui') {
     // buildCodexCommand in launcher-generator builds the full Codex command;
@@ -899,9 +897,9 @@ export async function getRoleRuntimeBaseCommand(
   if (behavior.launchCommandKind === 'ohmypi-rpc') {
     const mcpNames = Object.keys(parseRoleMcpServers(roleAgentDefinitionPath(role)));
     if (mcpNames.length > 0) {
-      console.warn(`[spawn] role '${role}' declares MCP servers (${mcpNames.join(', ')}) but harness 'ohmypi' does not provision MCP — those tools will be unavailable`);
+      console.warn(`[spawn] role '${role}' declares MCP servers (${mcpNames.join(', ')}) but harness '${harness}' does not provision MCP — those tools will be unavailable`);
     }
-    return `omp --mode rpc --model ${quotedModel}`;
+    return `${getPiFamilyProfile(harness).binary} --mode rpc --model ${quotedModel}`;
   }
   if (behavior.launchCommandKind === 'codex-work-tui') {
     return `codex`;

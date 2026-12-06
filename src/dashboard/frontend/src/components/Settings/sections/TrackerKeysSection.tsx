@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Eye } from 'lucide-react';
 import { type SettingsConfig } from '../types';
 import { TRACKERS, type TrackerType } from '../settingsPageConstants';
+import { nextSecretInput } from '@overdeck/contracts';
 
 interface TrackerKeysSectionProps {
   formData: SettingsConfig;
@@ -11,7 +12,9 @@ interface TrackerKeysSectionProps {
 export function TrackerKeysSection({ formData, onSettingsChange }: TrackerKeysSectionProps) {
   const [showTrackerKey, setShowTrackerKey] = useState<Record<string, boolean>>({});
 
-  const handleTrackerKeyChange = (tracker: TrackerType, key: string) => {
+  const handleTrackerKeyChange = (tracker: TrackerType, typed: string) => {
+    // PAN-5695: a saved token arrives masked; the first edit replaces the mask.
+    const key = nextSecretInput(formData.tracker_keys?.[tracker], typed);
     onSettingsChange({
       ...formData,
       tracker_keys: {

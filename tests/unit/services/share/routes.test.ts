@@ -464,10 +464,12 @@ describe('GET /v1/rooms/:code/host and /join (upgrade routes)', () => {
     const rooms = fakeRooms(() => new Response(null, { status: 404 }));
     const res = await call('GET', '/v1/rooms/BCDFGHJK/join?v=1', makeEnv({ ROOMS: rooms.ns }), upgrade(DEVICE_AUTH));
     expect(res.status).toBe(404);
+    // PAN-5701: the room also gets the device id, for its revocation re-check; it never reaches other participants.
     expect(JSON.parse(rooms.calls[0]?.headers.get('X-Share-Identity') ?? '')).toEqual({
       githubId: 42,
       login: 'octo',
       avatarUrl: 'https://avatars.githubusercontent.com/u/42',
+      deviceId: 'd1',
     });
     expect(rooms.calls[0]?.headers.get('Authorization')).toBeNull();
   });
@@ -618,7 +620,7 @@ describe('GET /v1/rooms/:code/web-join (PAN-4481 share-web-join-route)', () => {
     expect(account.calls).toEqual([DEVICE_TOKEN]);
     expect(rooms.calls).toHaveLength(1);
     expect(rooms.calls[0]).toMatchObject({ name: 'BCDFGHJK', path: '/join' });
-    expect(JSON.parse(rooms.calls[0]?.headers.get('X-Share-Identity') ?? '')).toEqual({ githubId: 42, login: 'octo', avatarUrl: 'https://avatars.githubusercontent.com/u/42' });
+    expect(JSON.parse(rooms.calls[0]?.headers.get('X-Share-Identity') ?? '')).toEqual({ githubId: 42, login: 'octo', avatarUrl: 'https://avatars.githubusercontent.com/u/42', deviceId: 'd1' });
     expect(rooms.calls[0]?.headers.get('Cookie')).toBeNull();
   });
 

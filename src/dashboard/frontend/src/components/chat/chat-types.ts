@@ -15,7 +15,7 @@ export interface ScheduledMessage {
   text: string;
   status: ScheduledMessageStatus;
   notBefore: string;
-  resetSource: 'quota-limits' | 'message-text' | 'fallback' | null;
+  resetSource: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
   limitWindow: string | null;
   attempts: number;
   lastError: string | null;
@@ -30,7 +30,7 @@ export interface ConversationLimitState {
   limited: boolean;
   resetsAt: string | null;
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  source: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
   errorAt: string;
 }
 
@@ -43,6 +43,11 @@ export interface ChatMessage {
   completedAt?: string;
   streaming?: boolean;
   sequence?: number;
+  /** True on a user row that is a self-contained completed local command (e.g. a
+   * Claude Code built-in slash command like `/effort high`) rather than an open
+   * prompt — working-state heuristics must not treat it as an in-flight turn
+   * (PAN-5690 review: D4 amendment). */
+  localCommand?: boolean;
   acknowledged?: boolean;
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;
@@ -51,6 +56,12 @@ export interface ChatMessage {
   /** When deliveryState is 'held': epoch ms the server refused the paste because a
    * permission prompt was up (PAN-4278). Release waits for a newer feed read. */
   heldAt?: number;
+  /** PAN-5237: 'queued' until the POST starts (markSendStarted), then 'in-flight'. */
+  sendPhase?: 'queued' | 'in-flight';
+  /** PAN-5237: which endpoint the in-flight POST uses; 'agent' sends are not server-cancellable. */
+  sendRoute?: 'conversation' | 'agent';
+  /** PAN-5237: a cancel in progress, refused after delivery, or not confirmed. */
+  cancelState?: 'cancelling' | 'too-late' | 'unconfirmed';
   /** Set when deliveryState is 'subagent': the message routed into this running
    * subagent instead of the main conversation (PAN-4247). */
   deliveredToSubagent?: { agentId: string; description: string };
@@ -111,6 +122,8 @@ export interface ConversationWindow {
   cursor: string | null;
   hasOlder: boolean;
   transcript?: string;
+  /** PAN-5211: the server holds only the newest records; older pages load from the transcript on disk. */
+  bounded?: boolean;
 }
 
 /** A human-origin message read from a subagent's own sidechain transcript (PAN-4247). */

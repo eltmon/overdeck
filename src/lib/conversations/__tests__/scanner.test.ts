@@ -303,6 +303,33 @@ describe('scanner', () => {
     expect(last.elapsedMs).toBeGreaterThanOrEqual(0);
   });
 
+  it('reports progress at most once per 500 ms on a rescan of unchanged transcripts (PAN-5974)', async () => {
+    const dir = join(fakeClaudeDir, '-home-user-Projects-myapp');
+    for (let i = 0; i < 40; i += 1) {
+      writeFileSync(join(dir, `unchanged-${i}.jsonl`), SESSION_JSONL, 'utf8');
+    }
+    await scan({ mode: 'system', watchDirs: [] });
+
+    // Freeze the clock so the whole rescan falls inside one 500 ms window.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const progressCalls: Array<{ dirsProcessed: number; dirsTotal: number }> = [];
+      const result = await scan({
+        mode: 'system',
+        watchDirs: [],
+        onProgress: (p) => progressCalls.push({ dirsProcessed: p.dirsProcessed, dirsTotal: p.dirsTotal }),
+      });
+
+      expect(result.skipped).toBe(40);
+      expect(result.inserted + result.updated).toBe(0);
+      // The first file and the complete state, not one report per transcript.
+      expect(progressCalls).toHaveLength(2);
+      expect(progressCalls[1]).toEqual({ dirsProcessed: 40, dirsTotal: 40 });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('permission-denied directories are skipped without crashing', async () => {
     // Point home to a non-existent dir — scan will just return empty
     process.env.HOME = '/nonexistent/path/that/does/not/exist';

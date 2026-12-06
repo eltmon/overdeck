@@ -1,32 +1,37 @@
 ---
-title: Auto-Merge
+title: "Auto-merge: scheduled merges without UAT"
+sidebarTitle: "Auto-Merge"
 description: Opt-in scheduled auto-merge for solo Overdeck workflows
 ---
 
 # Auto-Merge
 
-When the Flywheel orchestrator is trusted to ship work without a human clicking
-MERGE, you can flip a single toggle and Overdeck will schedule eligible PRs
-for merge with a short cooldown window. During the cooldown an audible
-announcement fires, a cancellable banner appears in the dashboard, and the
-merge runs through the exact same code path as the MERGE button when the
-cooldown expires.
+Auto-merge lets Overdeck merge eligible PRs without a human clicking MERGE.
+Turn off **Require UAT** and the dashboard's reconciler tick schedules each
+eligible PR for merge after a short cooldown window; no Flywheel run is needed.
+During the cooldown an audible announcement fires and the PR shows as a car in
+the **Merge train** section of the Flywheel page, with a **Cancel** button.
+When the cooldown expires, the merge runs through the exact same code path as
+the MERGE button.
 
 <Warning>
 **Solo Overdeck workflows only.** Auto-merge moves the merge-consent decision
 from per-PR click to a configuration toggle. That trade is appropriate when the
 operator is the only human in the loop. In a shared Overdeck instance it
-shifts consent away from the person who would normally click MERGE — not
-appropriate for team workflows.
+shifts consent away from the person who would normally click MERGE, which is
+not appropriate for team workflows.
 </Warning>
 
 ## Enabling
 
 Auto-merge is gated by the global `require_uat_before_merge` setting in the
-dashboard's `app_settings` store. Set it to `false` to turn auto-merge on. The
-merge train must be on as well (`merge_train_enabled: true`): while it is off,
-`POST /api/merge-train/auto-merge/schedule` refuses with
-`412 Merge train is disabled` and the executor skips its tick.
+dashboard's `app_settings` store. Set it to `false` to turn auto-merge on.
+The merge train switch (`merge_train_enabled`) decides how ready PRs merge,
+not whether they do (PAN-4753): with the train off, every ready PR merges on
+its own through auto-merge; with it on, normal-priority PRs wait and merge
+together in batches, and only high-priority PRs are auto-merged one at a time
+(see the note below). `OVERDECK_DISABLE_AUTO_MERGE=1` is the switch that stops
+every automatic merge.
 
 There is no CLI for these settings. Change them in the dashboard or through
 `/api/merge-train/config`:
@@ -48,23 +53,30 @@ curl -X POST http://localhost:3011/api/merge-train/config \
   -d '{"require_uat_before_merge": true}'
 ```
 
-`GET` returns all three settings: `auto_pickup_backlog`,
-`require_uat_before_merge`, and `merge_train_enabled`. `POST` changes only the
-keys in the body, and each value must be a boolean.
+`GET` returns `auto_pickup_backlog`, `require_uat_before_merge`,
+`merge_train_enabled`, and the batch window settings `batch_size` (default 3,
+1 to 20) and `batch_wait_minutes` (default 30, 1 to 1440). `POST` changes only
+the keys in the body; the first three must be booleans, the last two whole
+numbers in range.
 
-The same toggle is exposed in the dashboard's Flywheel header as a checkbox.
-The default is `true` (auto-merge OFF — operator UAT required before merge).
+The same setting is the **Require UAT** switch in the Flywheel header. Turn it
+off to turn auto-merge on. The default is `true` (auto-merge OFF: operator UAT
+required before merge).
 
 When the toggle is `false`, the dashboard schedules auto-merge for any issue
 that satisfies the eligibility predicate. No flywheel run is needed: every
 60 seconds, on the UAT batch-train reconciler tick, the primary dashboard walks
-each project whose merge train is on and takes its open PRs with green checks
-on a `feature/<id>` branch. A strike PR (`strike/<id>`) is never scheduled: the
-operator merges it (PAN-3973). For each one it checks, in order:
+each project and takes its open PRs with green checks
+on a `feature/<id>` branch. Strike PRs (`strike/<id>`) are scheduled once
+their expedited review approves the head, ahead of feature PRs, with the same
+cooldown. A UAT hold leaves a strike for its Merge button. For each PR it
+checks, in order:
 
 1. the issue is open in the tracker (the cached tracker row) and opted in to
    auto-merge: its `auto-merge` / `hold-for-uat` label, then the project
-   default, then this toggle (no forge read);
+   default, then this toggle (no forge read); and, while the merge train is
+   on, it is high priority or was dropped from a batch (a normal-priority PR
+   waits for the batch instead);
 2. the merge gate (`evaluateIssueMergeGate`) says the PR is ready. Approval is
    a trusted `overdeck-verdict` marker comment whose `sha=` is the PR head, or
    a trusted reviewer's standing GitHub review approving that exact commit, so
@@ -77,7 +89,7 @@ operator merges it (PAN-3973). For each one it checks, in order:
    repository the GitHub App covers, an approving marker counts only from the
    App's bot: agents hold the operator's `gh` credentials and could post one
    as the owner. On other repositories the verdict is posted as the `gh` user,
-   and an approving marker counts from any trusted author. If the App's slug cannot be read, no bot approval counts. A review from any other account never counts, and each reviewer's
+   and an approving marker counts from any trusted author. If the App's slug cannot be read, no bot approval counts. The App's bot also files the follow-up issue for CodeRabbit findings a merge left unsettled, which needs the App's **Issues: Read and write** permission; without it Overdeck raises Needs-you instead. A review from any other account never counts, and each reviewer's
    latest review stands: a later "Request changes" or a dismissal withdraws an
    approval. An approval of an older commit, or a marker without `sha=`, never
    counts. A GitLab MR needs a named approver in `approved_by` (what
@@ -107,7 +119,8 @@ entry if the issue was closed, and blocks it if the PR head moved. An entry
 with no recorded head is blocked, never merged unpinned. The merge is bound to
 the approved head and to the PR the gate judged:
 
-- the final gate check reads the `feature/<id>` PR fresh (no facts cache), and
+- the final gate check reads the issue's `feature/<id>` (or `strike/<id>`) PR
+  fresh (no facts cache), and
   the merge refuses when the PR it would land is not that PR;
 - a clean PR merges directly only when its live head is the approved head,
   pinned to it (`gh pr merge --match-head-commit`, the App merge's `sha`,
@@ -142,24 +155,50 @@ shows the current auto-merge and swarming values at a glance. The project defaul
 applies only to issues without an explicit per-issue auto-merge setting.
 
 Changes are saved through `POST /api/projects/:key/auto-merge-default` and stored
-in `~/.overdeck/projects.yaml`.
+in `~/.overdeck/projects.yaml`. The clicked option shows as selected at once with
+a muted **Saving…** label. If the save fails, the previous option comes back and
+an error toast says why. Like every dashboard mutation, the POST needs a
+dashboard session with its CSRF token, or a bearer token.
+
+The same panel has a per-project **Merge train** setting
+(`merge_train: enabled | disabled`); set it to **Disabled** to opt the project
+out of the train. It shows the change at once the same way.
 
 <Note>
-**Auto-merge vs. UAT batch trains (PAN-4970).** This toggle controls *per-issue*
-scheduled auto-merge — Overdeck merging one eligible PR at a time without a
-human click. The separate `merge_train_enabled` setting enables [UAT batch
-trains](/features/merge-batches), where ready features are assembled into one
-tested batch you promote together. Each ready feature has exactly one of
-these two merge paths — a feature auto-merge will merge never also joins a
-batch. While auto-merge is on, a ready feature is batched only when
-auto-merge will not merge it: it is held for UAT (its label, else the project
-default, else the global setting), its Deft policy requires a human merge,
-its auto-merge was cancelled by the operator, or its last auto-merge failed
-at the PR head it still has. A GitLab project, a project spanning several
-repos, and any host with `OVERDECK_DISABLE_AUTO_MERGE=1` set batch every
-ready feature — auto-merge never schedules there. Auto-merge also needs the
-merge train on: with `merge_train_enabled` off, nothing is scheduled and
-nothing is merged.
+**Auto-merge vs. batches (PAN-4970, PAN-4753).** This toggle controls *per-issue*
+scheduled auto-merge: Overdeck merging one eligible PR at a time without a
+human click. The **Merge train** switch on the Flywheel header
+(`merge_train_enabled`) turns on [batches](/features/merge-batches). Each ready
+feature has exactly one of these two merge paths: a feature auto-merge will
+merge never also joins a batch.
+
+- **Merge train off:** every ready PR is auto-merged on its own. Nothing batches.
+  In a single-repo GitLab project, a project spanning several repos that has
+  not set `auto_merge_polyrepo: true`, or with `OVERDECK_DISABLE_AUTO_MERGE=1`,
+  nothing merges on its own: merge each PR from its issue page. The merge
+  train card shows these projects as **Merges by hand**. A project spanning
+  several repos that opted in merges the whole change once every repo's PR or
+  MR is ready.
+- **Merge train on:** normal-priority PRs batch (this needs a workflow named
+  `CI` that runs on `uat/**` pushes; without one, a batch waits at most 10
+  minutes for CI, then dissolves and its PRs merge one at a time, and batching
+  pauses for a day with one activity-feed notice). A batch merges when
+  `batch_size` PRs are ready (default 3) or the oldest has waited
+  `batch_wait_minutes` (default 30), once the batch's own CI run is green. If
+  that run fails, one PR is dropped from the batch and merges on its own; the
+  rest merge without it. High-priority PRs are still auto-merged one at a time
+  with the 5-minute cancel window: strike branches, and issues labeled
+  `critical`, `blocks-main`, `P0`, `urgent`, or both `substrate-improvement`
+  and `bug`.
+
+A ready feature is also batched when it is held for UAT (its label, else the
+project default, else the global setting), its Deft policy requires a human
+merge, its auto-merge was cancelled by the operator, or its last auto-merge
+failed at the PR head it still has. These features get their own batch, which
+waits for you to test and promote it; they never join an automatic batch and
+never hold back the other PRs' batch. A GitLab project, a project spanning several repos, and any host
+with `OVERDECK_DISABLE_AUTO_MERGE=1` set batch every ready feature;
+auto-merge never schedules there, and only you promote their batches.
 Leave `require_uat_before_merge` at its default (`true`, auto-merge OFF) when you
 want a human to UAT each batch before promoting it.
 </Note>
@@ -180,13 +219,16 @@ from its cached tracker issues, so a change shows up after the next tracker
 refresh.
 
 Only you set these labels. Overdeck agents and the Flywheel cannot add or
-remove `auto-merge`, `hold-for-uat` or `released`: their `gh` refuses the write
+remove `auto-merge`, `hold-for-uat`, `released` or `vetoed`: their `gh` refuses the write
 and tells them to ask you.
 
-The dashboard's auto-merge indicator (the ⚡ Auto / 🔒 Hold control on an
+[Permissions and agent guardrails](/configuration/permissions) lists the other actions agents are refused.
+
+The dashboard's auto-merge toggle (the ⚡ Auto / 🔒 Hold control on an
 in-flight issue) shows the result of this resolution: issue label, then project
-default, then global setting. It is read-only. Change the policy at the tier you
-mean, not by clicking the indicator.
+default, then global setting. Clicking **Auto** or **Hold** sets that label on
+the issue; clicking the pressed option clears it. The toggle is read-only when
+the tracker cannot carry labels.
 
 ## Eligibility
 
@@ -228,7 +270,7 @@ merged.
 
 Cooldown is fixed at **5 minutes** of wall-clock time from when the
 scheduler schedules the merge to when the executor fires. The countdown is
-persisted in SQLite, so it survives dashboard restarts — if the dashboard
+persisted in SQLite, so it survives dashboard restarts. If the dashboard
 sleeps through the deadline, the executor still picks the entry up on the
 next tick and re-validates eligibility before firing.
 
@@ -239,8 +281,8 @@ that gives the operator a predictable cancel window.
 
 Three ways to cancel an in-flight auto-merge during its cooldown:
 
-1. The Pending auto-merges card on the dashboard's Flywheel page has a
-   Cancel button.
+1. The **Merge train** section on the Flywheel page lists each car; a car in
+   its cooldown has **Cancel**, a failed car has **Retry**.
 2. `DELETE /api/merge-train/auto-merge/:id` against the dashboard. The route
    needs the dashboard's internal token (the `x-overdeck-internal-token`
    header) or a dashboard session.
@@ -257,7 +299,7 @@ Three ways to cancel an in-flight auto-merge during its cooldown:
 
 Cancellation only succeeds during the cooldown window, before the executor
 has transitioned the row to `merging`. Once the executor has started running
-the merge there is nothing to cancel — at that point it's the same code path
+the merge there is nothing to cancel: at that point it's the same code path
 as clicking MERGE.
 
 ## Queue interaction
@@ -282,9 +324,9 @@ curl http://localhost:3011/api/merge-train/auto-merge/pending
 curl http://localhost:3011/api/merge-train/auto-merge/problems
 ```
 
-The Pending auto-merges card on the dashboard's Flywheel page shows the pending
-list with a countdown and a Cancel button. The dashboard does not show the
-problems list; read it from the endpoint.
+The **Merge train** section on the Flywheel page lists each car; a car in its
+cooldown has **Cancel**, a failed car has **Retry**. Failed and blocked entries
+show as cars with their reason; the endpoint returns the same list as JSON.
 
 ## Failure handling
 
@@ -294,17 +336,16 @@ reason captured. `failed` means a merge command ran, or the refusal needs the
 operator (a closed PR, a polyrepo merge set, `.planning/` files). A refusal the
 merge gate re-checks (the gate itself, failing required checks, a conflict)
 leaves the row `blocked` instead. For a failed
-row, a TTS announcement plays, and the orchestrator surfaces the
-entry as an `investigate` suggestion in its next tick snapshot. The operator
-can then either fix the underlying problem and reschedule, or cancel the
-failed entry to clear it.
+row, a TTS announcement plays and the car shows as failed. Fix the cause, then
+Retry or cancel.
 
 ## Related
 
+- [Issue pipeline](/features/issue-pipeline): the one merge gate and the Merge button
 - `GET` / `POST /api/merge-train/config`: read and write
-  `require_uat_before_merge`, `merge_train_enabled`, and `auto_pickup_backlog`
-  (no CLI)
-- `pan merge cancel <id>` — cancel a pending auto-merge
-- `roles/flywheel.md` — the orchestrator's contract; references the toggle
-  when deciding whether to call the scheduler vs. emitting a `merge`
-  suggestion for human action.
+  `require_uat_before_merge`, `merge_train_enabled`, `auto_pickup_backlog`,
+  `batch_size`, and `batch_wait_minutes` (no CLI; the dashboard has the
+  Flywheel header switches and **Settings → Merge Train**)
+- `pan merge cancel <id>`: cancel a pending auto-merge
+- [Flywheel](/features/flywheel): the Auto-pickup, Require UAT and Merge train switches in the page header
+- [CI integrations](/integrations/ci): CI test mode, Dagger Cloud, CodeRabbit and the batch workflow

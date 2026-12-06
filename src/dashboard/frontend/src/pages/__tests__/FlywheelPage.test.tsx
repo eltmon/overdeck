@@ -1,33 +1,24 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
+import { needsYouItemKey } from '@overdeck/contracts';
 
 vi.mock('../../components/flywheel/FlywheelConversationPane', () => ({
-  FlywheelConversationPane: ({
-    tickTarget, onTickTargetHandled,
-  }: {
-    tickTarget?: { messageId?: string; nonce: number } | null;
-    onTickTargetHandled?: () => void;
-  }) => (
-    <div
-      data-testid="flywheel-conversation-pane"
-      data-target-id={tickTarget?.messageId ?? ''}
-      data-target-nonce={tickTarget ? String(tickTarget.nonce) : ''}
-    >
-      <button type="button" data-testid="mock-tick-handled" onClick={() => onTickTargetHandled?.()}>tick-handled</button>
-    </div>
-  ),
+  FlywheelConversationPane: () => <div data-testid="flywheel-conversation-pane" />,
 }));
 vi.mock('../../components/flywheel/FlywheelOrderBookCard', () => ({ FlywheelOrderBookCard: () => null }));
-vi.mock('../../components/flywheel/PendingAutoMergesCard', () => ({ PendingAutoMergesCard: () => null }));
 // Both have their own tests and their own network; here only their presence
 // in the page matters, and an unmocked one leaks fetches past the test body.
 vi.mock('../../components/flywheel/FlywheelHeadlineStrip', () => ({
   FlywheelHeadlineStrip: () => <section aria-label="Flywheel headline" />,
 }));
-// The card's own test covers its counts; here only its presence in the rail matters.
-vi.mock('../../components/flywheel/FlywheelUatBatchesCard', () => ({
-  FlywheelUatBatchesCard: () => <section aria-label="UAT batches" />,
+// PAN-4753 WI-11: the component's own tests cover the cards; here only its placement matters.
+vi.mock('../../components/merge-train/train/MergeTrain', () => ({
+  MergeTrain: ({ placement, onOpenProject }: { placement: string; onOpenProject?: (deckKey: string) => void }) => (
+    <div data-testid="merge-train-component" data-placement={placement}>
+      <button type="button" data-testid="mock-open-project" onClick={() => onOpenProject?.('mind-your-now')}>open</button>
+    </div>
+  ),
 }));
 
 import { FlywheelPage } from '../FlywheelPage';
@@ -35,7 +26,19 @@ import { flywheelStatus, renderWithQuery, stubFetch } from '../../components/fly
 import { consumePendingReveal, requestRevealNeedsYou } from '../../lib/flywheelReveal';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 
-const config = { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true };
+const config = { auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: true, batch_size: 3, batch_wait_minutes: 30 };
+
+const BOARD = {
+  masterEnabled: true,
+  projects: [{
+    projectKey: 'overdeck', projectName: 'overdeck', repo: 'eltmon/overdeck', forge: 'github', polyrepo: null,
+    enabled: true, override: null, mode: 'auto', cooldownMinutes: 5, window: null, strikes: [], recent: [], batches: [],
+    cars: [
+      { issueId: 'PAN-1', state: 'cooldown', liveBatch: null },
+      { issueId: 'PAN-2', state: 'held', liveBatch: null },
+    ],
+  }],
+};
 
 // The Stats tab and the headline strip share the ['flywheel','stats',30] query.
 const STATS = {
@@ -57,6 +60,7 @@ function setup(status: FlywheelDerivedStatus | 'unreachable', opts: { pendingInp
       return Response.json({ ...config, ...(JSON.parse(String(init.body)) as object) });
     }
     if (url === '/api/merge-train/config') return Response.json(config);
+    if (url.startsWith('/api/merge-train/board')) return Response.json(BOARD);
     if (url === '/api/flywheel/state') return Response.json({ exists: false, path: '.pan/flywheel/state.md', content: null, lastModified: null });
     if (url === '/api/flywheel/report') return Response.json({ exists: false, path: '.pan/flywheel/report.md', content: null, lastModified: null });
     if (url.startsWith('/api/flywheel/stats')) return Response.json(STATS);
@@ -74,11 +78,22 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
   afterEach(() => vi.useRealTimers());
   afterEach(() => { vi.unstubAllGlobals(); consumePendingReveal(); });
 
-  it('mounts the UAT batches card in the left rail even when idle (PAN-4199 ac3)', async () => {
+  it('mounts the merge train in the left rail even when idle (PAN-4199 ac3, PAN-4753 WI-11)', async () => {
     setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
     renderWithQuery(<FlywheelPage />);
     await screen.findByTestId('flywheel-run-chip');
-    expect(screen.getByRole('region', { name: 'UAT batches' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Merge train' })).toBeInTheDocument();
+    expect(screen.getByTestId('merge-train-component')).toBeInTheDocument();
+  });
+
+  it('passes onOpenProject through the rail to the merge train (PAN-5679)', async () => {
+    setup(flywheelStatus({ run: 'idle', conversation: null, lastTick: null, freshness: null }));
+    const onOpenProject = vi.fn();
+    renderWithQuery(<FlywheelPage onOpenProject={onOpenProject} />);
+    await screen.findByTestId('flywheel-run-chip');
+    fireEvent.click(screen.getByTestId('mock-open-project'));
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('mind-your-now');
   });
 
   it.each([
@@ -91,11 +106,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     const chip = await screen.findByTestId('flywheel-run-chip');
     expect(chip).toHaveTextContent(label);
     expect(chip).toHaveAttribute('data-tone', tone);
-    expect(screen.getByTestId('flywheel-inflight-count')).toHaveTextContent(
-      status.inFlightSource === 'tick'
-        ? `${status.inFlight.filter((row) => row.inTick).length} in flight (loop)`
-        : `${status.inFlight.length} feature workspaces`,
-    );
+    expect(screen.getByTestId('flywheel-inflight-count')).toHaveTextContent(`${status.inFlight.length} in flight · 0 shipped today`);
   });
 
   it('shows the retry copy, never idle, when the status read fails', async () => {
@@ -106,7 +117,7 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     expect(screen.queryByText(/No flywheel running/)).toBeNull();
   });
 
-  it('policy switches POST /api/merge-train/config; merge train is a read-only link', async () => {
+  it('policy switches POST /api/merge-train/config', async () => {
     const fetchMock = setup(flywheelStatus());
     renderWithQuery(<FlywheelPage />);
     const autoPickup = await screen.findByRole('switch', { name: 'Auto-pickup' });
@@ -120,13 +131,45 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/merge-train/config', expect.objectContaining({
       body: JSON.stringify({ require_uat_before_merge: false }),
     })));
-    const mergeTrain = screen.getByTestId('flywheel-merge-train-chip');
-    expect(mergeTrain).toHaveTextContent('Merge train: on');
-    expect(mergeTrain).toHaveAttribute('href', '/awaiting-merge');
-    expect(screen.queryByRole('switch', { name: 'Merge train' })).toBeNull();
   });
 
-  it('the header counts the loop\'s own in-flight ids when a tick named them (PAN-4199 ac3)', async () => {
+  it('the merge train header switch shows the setting and writes merge_train_enabled (PAN-4753 WI-11)', async () => {
+    const fetchMock = setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const mergeTrain = await screen.findByRole('switch', { name: 'Merge train' });
+    await waitFor(() => expect(mergeTrain).toBeEnabled());
+    expect(mergeTrain).toHaveAttribute('aria-checked', 'true');
+    expect(mergeTrain).toHaveAttribute('data-testid', 'flywheel-merge-train-switch');
+    fireEvent.click(mergeTrain);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/merge-train/config', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ merge_train_enabled: false }),
+    })));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Merge train' })).toHaveAttribute('aria-checked', 'false'));
+  });
+
+  it('the Merge train switch names the manual-merge exception (PAN-5965)', async () => {
+    setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const mergeTrain = await screen.findByRole('switch', { name: 'Merge train' });
+    const title = mergeTrain.getAttribute('title') ?? '';
+    expect(title).toContain('never merge on their own');
+    expect(title).toContain('Single-repo GitLab projects');
+    expect(title).toContain('projects spanning several repos that do not set auto_merge_polyrepo: true');
+    expect(title.indexOf('Off: every ready PR merges on its own.')).toBeLessThan(title.indexOf('never merge on their own'));
+    expect(title.indexOf('never merge on their own')).toBeLessThan(title.indexOf('Batch size and wait are in Settings.'));
+  });
+
+  it('the rail shows the all-projects merge train with its summary, not the old cards (PAN-4753 WI-11)', async () => {
+    setup(flywheelStatus());
+    renderWithQuery(<FlywheelPage />);
+    const rail = await screen.findByRole('region', { name: 'Flywheel control rail' });
+    expect(await screen.findByTestId('merge-train-component')).toHaveAttribute('data-placement', 'all-projects');
+    await waitFor(() => expect(screen.getByTestId('flywheel-merge-train-summary')).toHaveTextContent('2 waiting · 0 batches ready to test'));
+    expect(rail).not.toHaveTextContent('UAT batches');
+    expect(screen.queryByRole('region', { name: 'Pending auto-merges' })).toBeNull();
+  });
+
+  it('the header counts every in-flight card, tick-named or not (PAN-4199 ac3, PAN-5283 D17)', async () => {
     const base = flywheelStatus();
     setup(flywheelStatus({
       inFlightSource: 'tick',
@@ -137,17 +180,31 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
       ],
     }));
     renderWithQuery(<FlywheelPage />);
-    expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('2 in flight (loop)');
+    expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('3 in flight · 0 shipped today');
   });
 
-  it('the header counts feature workspaces when no tick named them (PAN-4199 ac4)', async () => {
+  it('the header counts census rows the same way when no tick named them (PAN-4199 ac4, PAN-5283 D17)', async () => {
     const base = flywheelStatus();
     setup(flywheelStatus({
       inFlightSource: 'census',
       inFlight: ['PAN-1', 'PAN-2', 'PAN-3'].map((issueId) => ({ ...base.inFlight[0]!, issueId, inTick: false })),
     }));
     renderWithQuery(<FlywheelPage />);
-    expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('3 feature workspaces');
+    expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('3 in flight · 0 shipped today');
+  });
+
+  it('header count equals the number of in-flight cards', async () => {
+    const base = flywheelStatus();
+    const merge = (sha: string) => ({
+      sha: sha.repeat(40), at: '2026-09-23T09:00:00.000Z', subject: 'feat: x (#1)', prNumber: 1, prUrl: null, issueId: null, title: null, deployed: true,
+    });
+    setup(flywheelStatus({
+      inFlight: ['PAN-1', 'PAN-2', 'PAN-3', 'PAN-4', 'PAN-5', 'PAN-6', 'PAN-7'].map((issueId, i) => ({ ...base.inFlight[1]!, issueId, inTick: i < 5 })),
+      shipped: { merges: [merge('a'), merge('b')], events: [] },
+    }));
+    renderWithQuery(<FlywheelPage />);
+    expect(await screen.findByTestId('flywheel-inflight-count')).toHaveTextContent('7 in flight · 2 shipped today');
+    expect(document.querySelectorAll('[data-testid^="flywheel-card-PAN-"]')).toHaveLength(7);
   });
 
   it('shows how long the run has been up, and only while it runs (PAN-4199 ac2, ac3)', async () => {
@@ -177,6 +234,27 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
     expect(screen.getByTestId('flywheel-status-pane')).toBeInTheDocument();
   });
 
+  it('a reveal naming a row scrolls to and marks that needs-you card', async () => {
+    const scrolled: Element[] = [];
+    const scrollSpy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    const text = "install socat: run '! sudo apt-get install socat'";
+    setup(flywheelStatus({
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: `decide the scope; ${text}`, at: '2026-09-23T09:59:50.000Z',
+        needsYouItems: [{ text: 'decide the scope' }, { text }],
+      },
+    }));
+    renderWithQuery(<FlywheelPage />);
+    await screen.findAllByTestId('flywheel-needs-you-item');
+
+    requestRevealNeedsYou(needsYouItemKey(text));
+    const card = screen.getAllByTestId('flywheel-needs-you-item')[1]!;
+    await waitFor(() => expect(card).toHaveAttribute('data-revealed', 'true'));
+    expect(scrolled).toContain(card);
+    expect(screen.getAllByTestId('flywheel-needs-you-item')[0]).not.toHaveAttribute('data-revealed');
+    scrollSpy.mockRestore();
+  });
+
   it('tabs switch between Status, State, Report, and Stats (PAN-4199 ac3)', async () => {
     setup(flywheelStatus());
     renderWithQuery(<FlywheelPage />);
@@ -193,45 +271,78 @@ describe('FlywheelPage (PAN-3964 FR-8)', () => {
   });
 
   it('clicking NEEDS YOU reopens the pending question when one is open (PAN-4751 ac1)', async () => {
+    const onOpen = vi.fn();
     const status = flywheelStatus({
-      lastTick: { tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z' },
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z',
+        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 4, firstRaisedAt: '2026-09-23T09:59:50.000Z', firstRaisedMessageId: 'msg-9' }],
+      },
     });
     setup(status, { pendingInput: [{ name: 'conv-flywheel', pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: '2026-09-23T09:59:00.000Z', questions: [] } }] });
-    const { client } = renderWithQuery(<FlywheelPage />);
-    const banner = await screen.findByTestId('flywheel-needs-you');
+    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
     await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
-    fireEvent.click(banner);
+    fireEvent.click(jump);
     expect(useAskUserQuestionUiStore.getState().reopenId).toBe('conv-flywheel');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
-    expect(screen.getByTestId('flywheel-conversation-pane')).toHaveAttribute('data-target-id', '');
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it('with no pending question, NEEDS YOU jumps to the tick message and tracks handled state (PAN-4751 ac2, ac5)', async () => {
+  it('with no pending question, the jump opens conv-flywheel at the first-raised message (PAN-4751 ac2, PAN-5239)', async () => {
+    const onOpen = vi.fn();
     const status = flywheelStatus({
-      lastTick: { tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9' },
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
+        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 4, firstRaisedAt: '2026-09-23T09:59:50.000Z', firstRaisedMessageId: 'msg-9' }],
+      },
     });
     setup(status, { pendingInput: [] });
-    const { client } = renderWithQuery(<FlywheelPage />);
-    const banner = await screen.findByTestId('flywheel-needs-you');
+    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
     await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
-    fireEvent.click(banner);
-    const pane = screen.getByTestId('flywheel-conversation-pane');
-    expect(pane).toHaveAttribute('data-target-id', 'msg-9');
-    expect(pane).toHaveAttribute('data-target-nonce', '1');
+    fireEvent.click(jump);
+    expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-9');
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
 
-    fireEvent.click(banner);
-    expect(pane).toHaveAttribute('data-target-nonce', '2');
+    fireEvent.click(jump);
+    expect(onOpen).toHaveBeenCalledTimes(2);
     expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(0);
+  });
 
-    fireEvent.click(screen.getByTestId('mock-tick-handled'));
-    expect(pane).toHaveAttribute('data-target-id', '');
-    expect(pane).toHaveAttribute('data-target-nonce', '2');
+  it('a needs-you row jumps to its first-raised message (PAN-5198)', async () => {
+    const onOpen = vi.fn();
+    const status = flywheelStatus({
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
+        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:40:00.000Z', firstRaisedMessageId: 'msg-2' }],
+      },
+    });
+    setup(status, { pendingInput: [] });
+    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
+    await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
 
-    fireEvent.click(banner);
-    expect(pane).toHaveAttribute('data-target-id', 'msg-9');
-    expect(pane).toHaveAttribute('data-target-nonce', '3');
+    fireEvent.click(jump);
+    expect(onOpen).toHaveBeenCalledWith('conv-flywheel', 'msg-2');
+  });
+
+  it('a needs-you row reopens the pending question instead of jumping to its first-raised message (PAN-5198)', async () => {
+    const onOpen = vi.fn();
+    const status = flywheelStatus({
+      lastTick: {
+        tick: 4, pick: null, phase: 'park', inFlight: [], needsYou: 'decide the scope', at: '2026-09-23T09:59:50.000Z', messageId: 'msg-9',
+        needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:40:00.000Z', firstRaisedMessageId: 'msg-2' }],
+      },
+    });
+    setup(status, { pendingInput: [{ name: 'conv-flywheel', pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: '2026-09-23T09:59:00.000Z', questions: [] } }] });
+    const { client } = renderWithQuery(<FlywheelPage onOpenConversationMessage={onOpen} />);
+    const jump = (await screen.findAllByTestId('flywheel-needs-you-jump'))[0]!;
+    await waitFor(() => expect(client.getQueryData(['conv-ask-user-question'])).toBeDefined());
+
+    fireEvent.click(jump);
+    expect(useAskUserQuestionUiStore.getState().reopenNonce).toBe(1);
+    expect(onOpen).not.toHaveBeenCalled();
   });
 });

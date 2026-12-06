@@ -20,7 +20,8 @@ describe('activityForPaneState', () => {
     expect(activityForPaneState('working')).toBe('working');
     expect(activityForPaneState('blocked')).toBe('waiting');
     expect(activityForPaneState('idle')).toBe('idle');
-    expect(activityForPaneState('done')).toBe('stopped');
+    // PAN-5013: `done` is a finished turn at the prompt, live and idle.
+    expect(activityForPaneState('done')).toBe('idle');
     expect(activityForPaneState('exited')).toBe('stopped');
     expect(activityForPaneState('unknown')).toBe('idle');
   });
@@ -39,6 +40,16 @@ describe('observeSessionIndexEvent', () => {
       '[AgentStateService] Failed to observe session index for agent-pan-3950:',
       failure,
     );
+  });
+
+  it('does not index a session the sender already indexed (pi/omp extensions, PAN-5223)', () => {
+    const append = vi.fn();
+    observeSessionIndexEvent({
+      type: 'agent.model_set',
+      timestamp: '2026-11-14T02:33:28.900Z',
+      payload: { agentId: 'conv-20261114-8358', model: 'pi', claudeSessionId: 'session-1', sessionIndexed: true },
+    } as DomainEvent, append);
+    expect(append).not.toHaveBeenCalled();
   });
 
   it('passes a transcriptPath-carrying model_set event through as the recorded path', () => {

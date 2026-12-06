@@ -40,9 +40,11 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
+import { forkAnchorsFor } from './forkAnchors';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
+import { useComposerStore } from '../../../lib/composerStore';
 import { useConversationBookmarks } from '../bookmarks/ConversationBookmarks';
 import {
   ALWAYS_UNVIRTUALIZED_TAIL_ROWS,
@@ -57,6 +59,10 @@ import {
 /** PAN-4558: scrolling within this distance of the top loads the next older page. */
 const LOAD_OLDER_THRESHOLD_PX = 400;
 
+/** PAN-5239: a bookmark jump's row flash; a target-message jump's is longer (D8). */
+const BOOKMARK_FLASH_MS = 1600;
+const TARGET_FLASH_MS = 3000;
+
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export const MessagesTimeline = memo(function MessagesTimeline({
@@ -70,6 +76,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onConfirmCommand,
   proposedPlan,
   paneChoice,
+  usageLimitEntry,
   answeredPaneChoices,
   onPaneChoiceAnswered,
   onOpenTerminal,
@@ -78,11 +85,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   conversationName,
   cwd,
   issueId,
+  sendNowAvailable,
+  agentId,
   subagentByToolUseId,
   onOpenSubagent,
-  turnDiffSummaryByAssistantMessageId,
-  onOpenTurnDiff,
-  resolvedTheme,
+  turnChangesByAssistantMessageId,
   hideToolCalls = false,
   workingPhase,
   targetMessageId,
@@ -91,11 +98,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onTargetMessageHandled,
   bookmarksEnabled = false,
   citationsEnabled = false,
+  editFromHereEnabled = false,
+  forkFromHereEnabled = false,
   history,
   onLoadOlder,
   onLoadOlderUntil,
 }: MessagesTimelineProps) {
   const connectionPhase = useConnectionPhase();
+  // PAN-5852 D-23: finished turns' last assistant rows offer Fork from this response.
+  const { anchorIds: forkAnchorIds, lastRowId: forkLastRowId } = forkAnchorsFor(messages, streaming, forkFromHereEnabled && !!conversationName);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   // Width of the rows themselves (`.messagesTimelineInner` caps it at 760px),
@@ -122,7 +133,8 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   const bookmarksCtx = useConversationBookmarks();
   const jumpRequest = bookmarksEnabled ? bookmarksCtx?.jumpRequest ?? null : null;
   const handledJumpNonceRef = useRef<number | null>(null);
-  const [flashRowId, setFlashRowId] = useState<string | null>(null);
+  const [flash, setFlash] = useState<{ rowId: string; durationMs: number } | null>(null);
+  const flashRowId = flash?.rowId ?? null;
 
   const timelineEntries = useMemo(() => deriveTimelineEntries(messages, workLog), [messages, workLog]);
   // PAN-4558 FR-14: a boundary older than the oldest loaded row would render
@@ -195,6 +207,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         choice: paneChoice,
       }];
     }
+    // PAN-6057 — a usage-limit hold found in the transcript or pane text pins to the end too.
+    if (usageLimitEntry && usageLimitEntry.detection && usageLimitEntry.detection !== 'pane-menu') {
+      result = [...result, { kind: 'usage-limit' as const, id: `usage-limit-${usageLimitEntry.session}`, createdAt: usageLimitEntry.since, entry: usageLimitEntry }];
+    }
     for (const answered of answeredPaneChoices ?? []) {
       result = [...result, {
         kind: 'answered-choice' as const,
@@ -205,7 +221,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     return result;
-  }, [baseRows, proposedPlan, compacting, paneChoice, answeredPaneChoices]);
+  }, [baseRows, proposedPlan, compacting, paneChoice, usageLimitEntry, answeredPaneChoices]);
 
   // Index round markers by the row they should follow. A single row can have
   // multiple markers (e.g. two consecutive rounds without any new messages
@@ -445,6 +461,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     if (handledTargetKeyRef.current === targetMessageKey) return;
     handledTargetKeyRef.current = targetMessageKey;
     scrollToRow(targetMessageRow.index, targetMessageRow.row.id);
+    setFlash({ rowId: targetMessageRow.row.id, durationMs: TARGET_FLASH_MS });
     onTargetMessageHandled?.();
   }, [targetMessageRow, targetMessageKey, scrollToRow, onTargetMessageHandled]);
 
@@ -458,7 +475,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       handledJumpNonceRef.current = nonce;
       const row = rows[index]!;
       scrollToRow(index, row.id);
-      setFlashRowId(row.id);
+      setFlash({ rowId: row.id, durationMs: BOOKMARK_FLASH_MS });
       bookmarksCtx?.resolveJump(nonce, true);
       return;
     }
@@ -479,10 +496,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   }, [jumpRequest, rows, scrollToRow, bookmarksCtx, history?.hasOlder, onLoadOlderUntil]);
 
   useEffect(() => {
-    if (!flashRowId) return;
-    const timer = setTimeout(() => setFlashRowId(null), 1600);
+    if (!flash) return;
+    const timer = setTimeout(() => setFlash(null), flash.durationMs);
     return () => clearTimeout(timer);
-  }, [flashRowId]);
+  }, [flash]);
 
   useEffect(() => {
     if (!searchOpen) return;
@@ -520,7 +537,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'f') {
         event.preventDefault();
         event.stopPropagation();
         setSearchOpen(true);
@@ -557,6 +574,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         style={{ flex: 1 }}
       >
       <div ref={innerRef} className={styles.messagesTimelineInner}>
+        {history?.bounded && <div className={styles.timelineHistoryEdge}>Large conversation: the dashboard keeps recent history in memory and loads older history from the transcript as you scroll up.</div>}
         {history?.loadingOlder && <div className={styles.timelineHistoryEdge}>Loading earlier messages…</div>}
         {!history?.loadingOlder && history?.loadedOlder && !history.hasOlder && (
           <div className={styles.timelineHistoryEdge}>Start of conversation</div>
@@ -585,6 +603,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                     key={row.id}
                     data-index={virtualItem.index}
                     data-search-row-id={row.id}
+                    data-flash={flashRowId === row.id ? 'true' : undefined}
                     ref={rowVirtualizer.measureElement}
                     style={{
                       display: 'flow-root',
@@ -600,11 +619,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       conversationName={conversationName}
                       cwd={cwd}
                       issueId={issueId}
+                      sendNowAvailable={sendNowAvailable}
+                      agentId={agentId}
                       subagentByToolUseId={subagentByToolUseId}
                       onOpenSubagent={onOpenSubagent}
-                      turnDiffSummary={row.kind === 'message' && row.message.role === 'assistant' ? turnDiffSummaryByAssistantMessageId?.get(row.message.id) : undefined}
-                      onOpenTurnDiff={onOpenTurnDiff}
-                      resolvedTheme={resolvedTheme}
+                      turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                       hideToolCalls={hideToolCalls}
                       workingPhase={workingPhase}
                       onConfirmCommand={onConfirmCommand}
@@ -612,6 +631,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       onPaneChoiceAnswered={onPaneChoiceAnswered}
                       bookmarkable={bookmarksEnabled}
                       citeConversationName={citationsEnabled ? conversationName : undefined}
+                      editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                      forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                      forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
                     />
                     {markersForRow?.map((marker) => (
                       <RoundDivider
@@ -633,6 +655,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             <div
               key={row.id}
               data-search-row-id={row.id}
+              data-flash={flashRowId === row.id ? 'true' : undefined}
               style={{
                 outline: currentMatch?.row.id === row.id || targetMessageRow?.row.id === row.id || flashRowId === row.id ? '2px solid var(--color-primary)' : undefined,
                 outlineOffset: '-2px',
@@ -645,11 +668,11 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 conversationName={conversationName}
                 cwd={cwd}
                 issueId={issueId}
+                sendNowAvailable={sendNowAvailable}
+                agentId={agentId}
                 subagentByToolUseId={subagentByToolUseId}
                 onOpenSubagent={onOpenSubagent}
-                turnDiffSummary={row.kind === 'message' && row.message.role === 'assistant' ? turnDiffSummaryByAssistantMessageId?.get(row.message.id) : undefined}
-                onOpenTurnDiff={onOpenTurnDiff}
-                resolvedTheme={resolvedTheme}
+                turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                 hideToolCalls={hideToolCalls}
                 workingPhase={workingPhase}
                 onConfirmCommand={onConfirmCommand}
@@ -657,6 +680,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 onPaneChoiceAnswered={onPaneChoiceAnswered}
                 bookmarkable={bookmarksEnabled}
                 citeConversationName={citationsEnabled ? conversationName : undefined}
+                editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
               />
               {markersForRow?.map((marker) => (
                 <RoundDivider
@@ -768,6 +794,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
             <div className={styles.failedMessageActions}>
               <span className={styles.failedMessageLabel}>
                 {fm.heldOffline ? 'Waiting to send — will send when the server reconnects'
+                  : fm.code === 'cancelled' ? 'Cancelled'
                   : fm.code === 'not-delivered' ? 'Not delivered — resend'
                   : fm.notFoundInTranscript ? 'Not found in transcript'
                   : fm.deliveryUnknown ? 'Delivery not confirmed'
@@ -782,10 +809,21 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 <button
                   className={styles.failedMessageBtn}
                   onClick={() => onRetryFailed?.(fm.id, fm.text)}
-                  title={fm.notFoundInTranscript || fm.code === 'not-delivered' ? 'Resend as a new message' : 'Retry sending'}
+                  title={fm.code === 'cancelled' ? 'Send this message again'
+                    : fm.notFoundInTranscript || fm.code === 'not-delivered' ? 'Resend as a new message' : 'Retry sending'}
                 >
                   <RotateCcw size={12} />
-                  {fm.notFoundInTranscript || fm.code === 'not-delivered' ? 'Resend' : 'Retry'}
+                  {fm.notFoundInTranscript || fm.code === 'not-delivered' || fm.code === 'cancelled' ? 'Resend' : 'Retry'}
+                </button>
+              )}
+              {fm.heldOffline && (
+                <button
+                  className={styles.failedMessageBtn}
+                  onClick={() => useComposerStore.getState().cancelHeldOffline(fm.id)}
+                  title="Don't send this when the server reconnects"
+                >
+                  <X size={12} />
+                  Cancel
                 </button>
               )}
               {fm.kind === 'prompt' && (

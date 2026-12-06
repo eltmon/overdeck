@@ -94,6 +94,8 @@ export interface GitHubPullRequestForHead {
   mergeCommit: string | null;
   updatedAt: string | null;
   url?: string;
+  /** PAN-5851: the PR's head commit, so a follow-up PR can be told from the merged one. */
+  headSha?: string | null;
 }
 
 export interface GitHubIssueState {
@@ -500,6 +502,7 @@ export async function listPullRequestsForHead(
     merged_at?: string | null;
     merge_commit_sha?: string | null;
     updated_at?: string | null;
+    head?: { sha?: string };
   }>>(`/repos/${owner}/${repo}/pulls?${params.toString()}`);
 
   return pulls.map((pull) => ({
@@ -510,6 +513,7 @@ export async function listPullRequestsForHead(
     mergeCommit: pull.merge_commit_sha ?? null,
     updatedAt: pull.updated_at ?? null,
     url: pull.html_url,
+    headSha: pull.head?.sha ?? null,
   }));
 }
 
@@ -571,6 +575,24 @@ export async function listIssuesWithAnyLabel(
     }
   }
   return [...byNumber.values()];
+}
+
+/** PAN-5218: open an issue as the App's bot. Needs the installation's Issues: write permission. */
+export async function createIssueWithApp(
+  owner: string,
+  repo: string,
+  input: { title: string; body: string; assignees?: readonly string[] },
+): Promise<{ number: number; url: string }> {
+  const issue = await githubApi<{ number: number; html_url: string }>(`/repos/${owner}/${repo}/issues`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: input.title,
+      body: input.body,
+      ...(input.assignees && input.assignees.length > 0 ? { assignees: [...input.assignees] } : {}),
+    }),
+  });
+  return { number: issue.number, url: issue.html_url };
 }
 
 /** Merge a pull request through the GitHub App. */

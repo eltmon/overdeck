@@ -20,13 +20,17 @@ import { getProjectPanPaths } from '../../lib/pan-dir/paths.js';
 import { getMainDivergence, type MainDivergence } from '../../lib/state-plane.js';
 import { checkKimi } from './doctor-kimi.js';
 import { checkGrok } from './doctor-grok.js';
+import { checkAntigravity } from './doctor-antigravity.js';
+import { checkPi } from './doctor-pi.js';
 import { checkHostTools } from './doctor-host-tools.js';
 import { checkSageox } from './doctor-sageox.js';
 import { checkAtlassianMcp } from './doctor-atlassian.js';
 import { checkDeployedHooksDrift } from './doctor-hooks-drift.js';
 import { checkSyncSourceCheckout } from './doctor-sync-source-freshness.js';
 import { checkCliGenerationLink } from './doctor-cli-generation.js';
+import { checkSupervisorBuild } from './doctor-supervisor-build.js';
 import { checkPanOnPath } from './doctor-pan-path.js';
+import { checkFileManagerIntegration } from './doctor-file-manager.js';
 import { checkInotify } from './doctor-inotify.js';
 import { checkAgentTmp } from './doctor-agent-tmp.js';
 import { checkTraefikPortBinding } from './doctor-traefik.js';
@@ -37,13 +41,17 @@ import { checkPrimeAgent } from './doctor-prime-agent.js';
 import { checkClaudeCode } from './doctor-claude-code.js';
 import { checkCoreCommands, checkFirstRunLogins } from './doctor-first-run.js';
 import { checkGitHubIdentityRows } from './doctor-github-identity.js';
+import { checkBranchProtectionRows } from './doctor-branch-protection.js';
 import { checkClaudeLogin, checkGhLogin } from '../../lib/first-run-checks.js';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 import { checkTierFitnessConfig } from './doctor-tier-fitness.js';
 import { checkMemoryExtraction } from './doctor-memory-provider.js';
 import { checkOllama } from './doctor-ollama.js';
 import { checkSemgrep } from './doctor-semgrep.js';
+import { checkManagedSocat } from './doctor-socat.js';
+import { checkComputerUse } from './doctor-computer-use.js';
 import { checkFlyToken } from './doctor-fly.js';
+import { checkAnywhereRelay } from './doctor-anywhere-relay.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { checkDuplicateComposeStacks } from './doctor-duplicate-stacks.js';
 import { checkPlanHomePanIgnore } from './doctor-plan-home-ignore.js';
@@ -59,6 +67,7 @@ import {
 } from '../../lib/docker-bridge-pool.js';
 import { isXBriefFilename } from '../../lib/xbrief/lifecycle.js';
 import { buildDoctorJsonReport, printDoctorTextReport, withStdoutReserved } from './doctor-report.js';
+import { checkAgentIsolation } from './doctor-agent-isolation.js';
 export { checkKimi };
 // Minimum supported omp harness version (PAN-1989); its lineage differs from pi and was baselined at 16.1.16.
 export const SUPPORTED_OMP_VERSION_MIN = '16.1.0';
@@ -726,10 +735,12 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   }));
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
   checks.push(...await checkGitHubIdentityRows());
+  checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
 
-  // oh-my-pi / omp (ohmypi harness — PAN-1989, replaces pi PAN-636).
-  // omp is optional: missing → warn (or error under --strict). When installed, version
-  // is compared against SUPPORTED_OMP_VERSION_MIN and the bundled extension is checked.
+  // pi (PAN-5212, the default for non-Anthropic, non-OpenAI providers) and
+  // oh-my-pi / omp (PAN-1989). Both are optional: missing → warn (or error under
+  // --strict). When installed, the version floor and the bundled extension are checked.
+  for (const c of await checkPi(options.strict ?? false)) checks.push(c);
   for (const c of checkOhmypi(options.strict ?? false)) checks.push(c);
 
   // Codex CLI (alternative harness — PAN-1574). Optional: missing → warn.
@@ -738,15 +749,22 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   // Kimi Code CLI (ACP harness). Resolve the same configured executable used at launch.
   for (const c of await checkKimi()) checks.push(c);
   for (const c of await checkGrok()) checks.push(c); // PAN-5078: optional ACP harness + sign-in
+  for (const c of await checkAntigravity()) checks.push(c); // PAN-5587: optional ACP harness + API key / Agent Platform
   for (const c of await checkSageox()) checks.push(c); // PAN-2444: ox host contract + pack commit
   for (const c of await checkAtlassianMcp()) checks.push(c); // PAN-5165: Rovo MCP endpoint + credentials
   for (const c of await checkPrimeAgent()) checks.push(c); // PAN-3668: version pin + orphaned daemons
   for (const c of await checkClaudeCode()) checks.push(c); // PAN-4359: version vs model minimums + shadows
+  for (const c of await checkAgentIsolation()) checks.push(c); // PAN-5754
 
   // Ollama (PAN-1641): silent unless a local model is configured or installed.
   for (const c of await checkOllama({ config: loadYamlConfig().config })) checks.push(c);
   for (const c of await checkSemgrep({ config: loadYamlConfig().config })) checks.push(c); // PAN-4585: silent unless security.semgrep.enabled
+  for (const c of await checkManagedSocat()) checks.push(c); // PAN-6073: Linux only, version + pinned checksum
+  for (const c of await checkComputerUse({ config: loadYamlConfig().config })) checks.push(c); // PAN-5452: silent unless computer_use.enabled
   for (const c of await checkFlyToken()) checks.push(c); // PAN-4748: silent unless remote is enabled or a Fly machine exists
+  for (const c of await checkAnywhereRelay()) checks.push(c); // PAN-5242: silent unless signed in with the relay plan
+  const fileManager = await checkFileManagerIntegration(); // PAN-5349: silent unless pan integrate file-manager ran
+  if (fileManager) checks.push(fileManager);
   try {
     for (const c of await checkHerdr()) checks.push(c); // PAN-3956: terminal backend + Herdr
   } catch (error) {
@@ -798,6 +816,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   checks.push(checkDeployedHooksDrift(), await checkSyncSourceCheckout(), (await import('./doctor-okf-skill.js')).checkOkfSkillVersion()); // PAN-3327, PAN-3881, PAN-4408
   checks.push(await (await import('./doctor-permission-mode.js')).checkClaudePermissionModeLive()); // PAN-5151
   checks.push(await checkCliGenerationLink(), checkPanOnPath());
+  checks.push(await checkSupervisorBuild()); // PAN-5729
 
   // Check environment variables
   const envFile = join(homedir(), '.overdeck.env');

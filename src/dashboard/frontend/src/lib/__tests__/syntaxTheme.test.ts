@@ -101,12 +101,18 @@ describe('highlight', () => {
 
     await highlight('const x = 1;', 'ts', name);
 
-    expect(getSharedHighlighterMock).toHaveBeenCalledWith({ themes: [name], langs: [] });
+    expect(getSharedHighlighterMock).toHaveBeenCalledWith({ themes: [name], langs: ['ts'] });
     expect(name.startsWith('overdeck-ayu-dark-')).toBe(true);
   });
 
   it('ac2: preserves the current highlight output for github-light', async () => {
     const html = await highlight('const x = 1;', 'ts', 'github-light');
     expect(html).toBe('<pre data-theme="github-light"><code>const x = 1;</code></pre>');
+  });
+
+  it('PAN-5759: loads text when the block has no language', async () => {
+    getSharedHighlighterMock.mockClear();
+    await highlight('plain', '', 'github-light');
+    expect(getSharedHighlighterMock).toHaveBeenCalledWith({ themes: ['github-light'], langs: ['text'] });
   });
 });

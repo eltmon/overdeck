@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useConfirm } from '../components/DialogProvider';
 import { useAlert } from '../components/DialogProvider';
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
+import { dashboardMutationJsonHeaders } from '../lib/wsTransport';
 
 interface ResetIssueResult {
   success: boolean;
@@ -17,7 +18,7 @@ export function useResetIssue(issueId: string) {
     mutationFn: async () => {
       const res = await fetch(`/api/issues/${issueId}/reset`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ deleteWorkspace: true }),
       });
       if (!res.ok) {

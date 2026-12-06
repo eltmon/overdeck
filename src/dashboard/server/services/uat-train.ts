@@ -19,6 +19,7 @@ import { layer as nodeServicesLayer } from '@effect/platform-node/NodeServices';
 import {
   assembleUatGeneration,
   cleanupUatGenerations,
+  type GenerationStorePort,
   type ReadyFeature,
 } from '../../../lib/cloister/uat-generation-engine.js';
 import {
@@ -36,10 +37,24 @@ import {
   compositeAnchor,
   compositeMemberAnchor,
 } from '../../../lib/cloister/uat-polyrepo-engine.js';
+import type { BaseMove } from '../../../lib/cloister/bookkeeping-paths.js';
 import { buildConflictAgentHook } from '../../../lib/cloister/uat-conflict-agent.js';
 import { reconcileUatGenerations, type ReconcileResult } from '../../../lib/cloister/uat-reconciler.js';
+import { isUatGenerationPartiallyPromoted, PARTIALLY_PROMOTED_REASON } from '../../../lib/cloister/uat-promote-inflight.js';
 import { mergePathOwner } from './merge-path-owner.js';
-import { ensureUatStack, probeUatStack, teardownUatStack } from '../../../lib/cloister/uat-stack.js';
+import { ensureLegacyReviewImport } from '../../../lib/cloister/review-records-legacy-import.js';
+import { keepPinnedFeatures, pinReadySetToReviewedHeads, reportDroppedMember } from './uat-reviewed-heads.js';
+import { readPromoteMemberStates } from './uat-promote-members.js';
+import {
+  batchWindowAppliesToProject,
+  buildSelectBatch,
+  combineLaneResults,
+  laneStore,
+  splitReadySetByLane,
+  WINDOW_LANE_LABEL_SUFFIX,
+  type BatchLane,
+} from './merge-train-batching.js';
+import { ensureUatStack, probeUatStack, teardownUatStack, teardownUatStackWithin } from '../../../lib/cloister/uat-stack.js';
 import {
   promoteUatGeneration,
   promoteStatusRefusal,
@@ -57,21 +72,21 @@ import {
   type UatGeneration,
   type UatGenerationRepo,
 } from '../../../lib/overdeck/merge-sync.js';
-import { getDerivedIssueState, listReadyIssuesForProject } from './derived-issue-state.js';
-import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
+import { forgeForProject, listReadyIssuesForProject, mergedIssueIdsForProject, ReadySetUnavailableError } from './derived-issue-state.js';
+import { readOpenRepoPullRequests } from '../../../lib/overdeck/pr-listing.js';
+import { MERGE_QUEUE_DEADLINE_MS, orderPolyrepoQueue, PolyrepoRefsUnavailableError, resolveReposForIssue } from './polyrepo-queue.js';
 import { extractACFromDocument } from '../../../lib/xbrief/acceptance-criteria.js';
 import { findXBriefByIssue, invalidateXBriefIndex, readXBriefDocument } from '../../../lib/xbrief/xbrief-index.js';
-import { findProjectByPath, listProjectsSync, resolveProjectFromIssueSync } from '../../../lib/projects.js';
-import {
-  resolveConfiguredRepos,
-  resolveProjectReposFromResolvedIssue,
-  type ResolvedProjectRepo,
-} from '../../../lib/project-repos.js';
+import { findProjectByPath, listProjectsSync } from '../../../lib/projects.js';
+import { resolveConfiguredRepos, type ResolvedProjectRepo } from '../../../lib/project-repos.js';
 import { getDashboardIdentity } from '../identity.js';
 import { issueHoldsForUat } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { isFlywheelRequireUatBeforeMerge } from '../../../lib/overdeck/control-settings.js';
 import { memberSpecRoots } from './uat-member-spec-roots.js';
+import { departureEvidenceFor } from './uat-departure-evidence.js';
 import { getWorkspaceInfoForIssue } from '../routes/workspaces.js';
+import { promoteStackHealthRefusal, type StackHealthOverride } from './promote-stack-gate.js';
+import { BOARD_SCAN_LIMIT, selectBoardChain } from './uat-board-chain.js';
 
 const RECONCILE_INTERVAL_MS = 60_000;
 const CHAIN_PAYLOAD_LIMIT = 10;
@@ -127,7 +142,7 @@ function codenameLabel(features: readonly ReadyFeature[]): string {
 /**
  * PAN-1696 reconciler-decouple: Per-project cleanup function factory.
  */
-function makeCleanupForProject(projectPath: string): () => Promise<void> {
+function makeCleanupForProject(projectPath: string, store: GenerationStorePort = buildUatGenerationStore()): () => Promise<void> {
   return async () => {
     // A polyrepo generation's artifacts live in N repos plus a wrapper folder,
     // none of them reachable from the wrapper path the monorepo cleanup uses.
@@ -137,9 +152,9 @@ function makeCleanupForProject(projectPath: string): () => Promise<void> {
       : buildUatGenerationCleanupGit(projectPath);
 
     await cleanupUatGenerations(projectPath, {
-      store: buildUatGenerationStore(),
+      store,
       ...cleanupGit,
-      teardownStack: (gen) => teardownUatStack(gen),
+      teardownStack: (gen) => teardownUatStackWithin(gen),
       log: (msg) => console.log(msg),
     });
   };
@@ -163,18 +178,16 @@ async function runUatTrainReconcileForProject(
     return { action: 'no-queue', invalidated: [] };
   }
 
-  // Check if enabled before building git deps (fail closed on null config)
-  if (!isMergeTrainEnabledForProject(projectConfig)) {
-    return { action: 'disabled', invalidated: [] };
-  }
-
-  // Early exit if no candidates and no live generations — skip git operations
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-5966: train off still invalidates and cleans up EXISTING generations
+  // (the reconciler never assembles while off). With nothing live, only DB
+  // reads run: an idle train-off project costs no forge or git read.
+  const trainOn = isMergeTrainEnabledForProject(projectConfig);
   const liveGenerations = listUatGenerations({
     projectRoot: projectPath,
     statuses: ['assembling', 'ready', 'superseded'],
     limit: 1,
   });
+  const candidates = trainOn || liveGenerations.length > 0 ? await listReadyIssuesForProject(projectPath) : [];
   if (candidates.length === 0 && liveGenerations.length === 0) {
     // Terminal generations still own branches, worktrees, and a wrapper folder.
     // Promoting the LAST ready batch lands exactly here — no candidates, no
@@ -189,7 +202,7 @@ async function runUatTrainReconcileForProject(
         console.log(`[uat-train] terminal cleanup failed for ${projectPath}: ${err instanceof Error ? err.message : String(err)}`);
       });
     }
-    return { action: 'idle', invalidated: [] };
+    return { action: trainOn ? 'idle' : 'disabled', invalidated: [] };
   }
 
   // A polyrepo project has no git repo at its own path, so every git dep must
@@ -202,7 +215,7 @@ async function runUatTrainReconcileForProject(
     const readySet = () => (readySetOnce ??= getPolyrepoReadySetForProject(projectPath));
 
     return reconcileUatGenerations(projectPath, {
-      isEnabled: () => true,  // Already checked above
+      isEnabled: () => trainOn,
       getReadySet: readySet,
       // Unused on this path — getBaseAnchor/getFeatureAnchor take over — but
       // the deps contract still requires them.
@@ -219,30 +232,55 @@ async function runUatTrainReconcileForProject(
       },
       store: buildUatGenerationStore(),
       assemble: (features) => assemblePolyrepoFromReadySetForProject(projectPath, features),
-      teardownStack: (gen) => teardownUatStack(gen),
+      teardownStack: (gen) => teardownUatStackWithin(gen),
       cleanup: makeCleanupForProject(projectPath),
       holdsForUat: (feature) => issueHoldsForUat(feature.issueId, projectConfig, isFlywheelRequireUatBeforeMerge()),
       mergesPerPr: async (feature) => (await mergePathOwner(feature.issueId, projectPath, projectConfig)) === 'per-pr',
+      mergedIssueIds: () => mergedIssueIdsForProject(projectPath),
+      departureEvidence: departureEvidenceFor(projectPath, projectConfig),
       log: (msg) => console.log(msg),
     }, options);
   }
 
   const gitDeps = buildUatGenerationGitDeps(projectPath);
+  // PAN-4753: one lane (today) unless the batch window applies; then the
+  // window lane (unheld features) and the UAT lane (held ones) run in turn.
+  let readyOnce: Promise<ReadyFeature[] | null> | undefined;
+  const readySet = () => (readyOnce ??= getReadySetForProject(projectPath));
+  let splitOnce: Promise<Record<BatchLane, ReadyFeature[]> | null> | undefined;
+  const split = () => (splitOnce ??= readySet().then((all) => all && splitReadySetByLane(all, projectPath, projectConfig)));
+  const laneDeps = (lane?: BatchLane) => {
+    const store = lane ? laneStore(buildUatGenerationStore(), lane) : buildUatGenerationStore();
+    return {
+      isEnabled: () => trainOn,
+      getReadySet: async () => (lane ? (await split())?.[lane] ?? null : readySet()),
+      getMainHeadSha: () => gitDeps.fetchMain(),
+      getBranchHeadSha: (branch: string) => gitDeps.branchHeadSha(branch),
+      isGenerationContainedInMain: (generation: UatGeneration) => gitDeps.isBranchContainedInMain?.(generation.name) ?? Promise.resolve(false),
+      isBookkeepingOnlyBaseMove: (move: BaseMove) => gitDeps.isBookkeepingOnlyBaseMove?.(move) ?? Promise.resolve(false),
+      store,
+      assemble: (features: readonly ReadyFeature[]) => assembleFromReadySetForProject(projectPath, features, {
+        store, ...(lane === 'window' ? { labelSuffix: WINDOW_LANE_LABEL_SUFFIX } : {}),
+      }),
+      teardownStack: (gen: UatGeneration) => teardownUatStackWithin(gen),
+      cleanup: makeCleanupForProject(projectPath, store),
+      holdsForUat: (feature: ReadyFeature) => issueHoldsForUat(feature.issueId, projectConfig, isFlywheelRequireUatBeforeMerge()),
+      mergesPerPr: async (feature: ReadyFeature) => (await mergePathOwner(feature.issueId, projectPath, projectConfig)) === 'per-pr',
+      mergedIssueIds: () => mergedIssueIdsForProject(projectPath),
+      departureEvidence: departureEvidenceFor(projectPath, projectConfig),
+      ...(lane === 'window' ? { selectBatch: buildSelectBatch(projectPath, projectConfig), laneKey: lane } : {}),
+      ...(lane === 'uat' ? { laneKey: lane } : {}),
+      log: (msg: string) => console.log(msg),
+    };
+  };
 
-  return reconcileUatGenerations(projectPath, {
-    isEnabled: () => true,  // Already checked above
-    getReadySet: () => getReadySetForProject(projectPath),
-    getMainHeadSha: () => gitDeps.fetchMain(),
-    getBranchHeadSha: (branch) => gitDeps.branchHeadSha(branch),
-    isGenerationContainedInMain: (generation) => gitDeps.isBranchContainedInMain?.(generation.name) ?? Promise.resolve(false),
-    store: buildUatGenerationStore(),
-    assemble: (features) => assembleFromReadySetForProject(projectPath, features),
-    teardownStack: (gen) => teardownUatStack(gen),
-    cleanup: makeCleanupForProject(projectPath),
-    holdsForUat: (feature) => issueHoldsForUat(feature.issueId, projectConfig, isFlywheelRequireUatBeforeMerge()),
-    mergesPerPr: async (feature) => (await mergePathOwner(feature.issueId, projectPath, projectConfig)) === 'per-pr',
-    log: (msg) => console.log(msg),
-  }, options);
+  // Train off: one unfiltered pass maintains every lane's generations.
+  if (!trainOn || !batchWindowAppliesToProject(projectPath, projectConfig, { forgeOf: forgeForProject })) {
+    return reconcileUatGenerations(projectPath, laneDeps(), options);
+  }
+  const windowLane = await reconcileUatGenerations(projectPath, laneDeps('window'), options);
+  const uatLane = await reconcileUatGenerations(projectPath, laneDeps('uat'), options);
+  return combineLaneResults(windowLane, uatLane);
 }
 
 /**
@@ -251,13 +289,20 @@ async function runUatTrainReconcileForProject(
 async function getReadySetForProject(projectPath: string): Promise<ReadyFeature[] | null> {
   const { computeMergeQueueFromCandidates, resolveMergeQueuePrUrl } = await import('../../../lib/flywheel-merge-order.js');
 
-  const candidates = await listReadyIssuesForProject(projectPath);
+  // PAN-5966: an unreadable GitHub listing is "unavailable", never "empty" — an
+  // empty ready set would invalidate every live batch (the polyrepo rule below).
+  const candidates = await listReadyIssuesForProject(projectPath, { listPullRequests: async (path) => {
+    const rows = await readOpenRepoPullRequests(path);
+    if (rows === null) throw new ReadySetUnavailableError(path, 'the GitHub PR listing could not be read');
+    return rows;
+  } });
   if (candidates.length === 0) return [];
 
   const queue = await Effect.runPromise(
     computeMergeQueueFromCandidates(candidates, projectPath, {
       getPrUrl: resolveMergeQueuePrUrl,
     }).pipe(
+      Effect.timeout(MERGE_QUEUE_DEADLINE_MS), // PAN-5966: a hung git probe rejects; nothing is invalidated
       Effect.provide(nodeServicesLayer),
     ),
   );
@@ -273,24 +318,14 @@ async function getReadySetForProject(projectPath: string): Promise<ReadyFeature[
 }
 
 /**
- * Member repos configured for an issue in a polyrepo project. Resolution goes
- * through the canonical repo resolver, which collapses monorepo to one
- * synthetic entry — so this is the same door the rest of the pipeline uses.
- */
-function resolveReposForIssue(issueId: string): ResolvedProjectRepo[] {
-  const resolvedProject = resolveProjectFromIssueSync(issueId);
-  if (!resolvedProject) return [];
-  return resolveProjectReposFromResolvedIssue(issueId, resolvedProject) ?? [];
-}
-
-/**
  * The project's configured member repos, resolved through the issue door using
  * any eligible candidate. Every issue in a project resolves the same repo set;
  * only the per-issue branch names differ, and callers here use the branches
  * from each feature's own contributions rather than these.
  */
 async function resolveProjectRepos(projectPath: string, preferredIssueId?: string): Promise<ResolvedProjectRepo[]> {
-  const issueId = preferredIssueId ?? (await listReadyIssuesForProject(projectPath))[0]?.issueId;
+  // A ready set that cannot be read falls through to the configured repo set.
+  const issueId = preferredIssueId ?? (await listReadyIssuesForProject(projectPath).catch(() => []))[0]?.issueId;
   if (issueId) return resolveReposForIssue(issueId);
 
   // No candidate to resolve through — the exact state cleanup runs in after the
@@ -306,37 +341,25 @@ async function resolveProjectRepos(projectPath: string, preferredIssueId?: strin
 
 /** Polyrepo ready set: per-candidate contributions across member repos. */
 async function getPolyrepoReadySetForProject(projectPath: string): Promise<ReadyFeature[] | null> {
-  const { computePolyrepoMergeQueueFromCandidates, resolveMergeQueuePrUrl } =
-    await import('../../../lib/flywheel-merge-order.js');
-
   const candidates = await listReadyIssuesForProject(projectPath);
   if (candidates.length === 0) return [];
 
-  const reposByIssue = new Map(candidates.map((c) => [c.issueId, resolveReposForIssue(c.issueId)]));
-
-  // An outage is "unavailable", never "empty". The reconciler treats an empty
-  // ready set as authoritative and will invalidate the live generation and tear
-  // down its stack; null means "do nothing this tick".
-  let unavailableRepos: readonly string[] = [];
-
-  const queue = await Effect.runPromise(
-    computePolyrepoMergeQueueFromCandidates(candidates, reposByIssue, projectPath, {
-      getPrUrl: resolveMergeQueuePrUrl,
-      onExcluded: (issueId, reason) =>
-        console.log(`[uat-train] ${issueId} excluded from the polyrepo ready set: ${reason}`),
-      onRefreshUnavailable: (repoPaths) => { unavailableRepos = repoPaths; },
-    }).pipe(Effect.provide(nodeServicesLayer)),
-  );
-
-  if (unavailableRepos.length > 0) {
-    console.log(
-      `[uat-train] polyrepo ready set unavailable for ${projectPath}: could not refresh refs in ` +
-      `${unavailableRepos.join(', ')} — skipping this tick rather than invalidating the live batch`,
-    );
+  let queue: Awaited<ReturnType<typeof orderPolyrepoQueue>>;
+  try {
+    queue = await orderPolyrepoQueue(projectPath, candidates, {
+      onExcluded: (issueId, reason) => console.log(`[uat-train] ${issueId} excluded from the polyrepo ready set: ${reason}`),
+    });
+  } catch (err) {
+    // An outage is "unavailable", never "empty". The reconciler treats an empty
+    // ready set as authoritative and will invalidate the live generation and
+    // tear down its stack; null means "do nothing this tick".
+    if (!(err instanceof PolyrepoRefsUnavailableError)) throw err;
+    console.log(`[uat-train] polyrepo ready set unavailable for ${projectPath}: ${err.message} — skipping this tick rather than invalidating the live batch`);
     return null;
   }
 
-  return queue.map((item) => ({
+  // PAN-5786: only members at their reviewed heads, each pinned to them.
+  return pinReadySetToReviewedHeads(queue.map((item) => ({
     issueId: item.issueId,
     title: item.title,
     branch: item.branchName,
@@ -344,7 +367,7 @@ async function getPolyrepoReadySetForProject(projectPath: string): Promise<Ready
     ...(item.prUrl !== undefined ? { prUrl: item.prUrl } : {}),
     conflictsWith: item.conflictsWith,
     repoContributions: item.repoContributions,
-  }));
+  })), reportDroppedMember);
 }
 
 /**
@@ -410,7 +433,7 @@ async function assemblePolyrepoFromReadySetForProject(
       projectRoot: projectPath,
       label: codenameLabel(features),
       dateIso: new Date().toISOString(),
-      features,
+      features: keepPinnedFeatures(features, reportDroppedMember),
       repos,
       takenBranchNames: await listRemoteUatBranchesMulti(repos),
     },
@@ -429,12 +452,14 @@ async function assemblePolyrepoFromReadySetForProject(
 async function assembleFromReadySetForProject(
   projectPath: string,
   features: readonly ReadyFeature[],
+  // PAN-4753: a lane's own store (so its supersede step stays in the lane) and label suffix.
+  opts: { store?: GenerationStorePort; labelSuffix?: string } = {},
 ): Promise<UatGeneration> {
-  const store = buildUatGenerationStore();
+  const store = opts.store ?? buildUatGenerationStore();
   return assembleUatGeneration(
     {
       projectRoot: projectPath,
-      label: codenameLabel(features),
+      label: opts.labelSuffix ? `${codenameLabel(features)}-${opts.labelSuffix}` : codenameLabel(features),
       dateIso: new Date().toISOString(),
       features,
       takenBranchNames: await listRemoteUatBranches(projectPath),
@@ -460,20 +485,19 @@ export async function runUatTrainReconcile(
 }
 
 /**
- * PAN-1696 merge-train-routes: reconcile every tracked project whose effective
- * merge-train flag is on, isolating failures so one project's git error cannot
- * abort the others. Returns one result per attempted project so the caller can
- * report which projects moved and which errored.
+ * PAN-1696 merge-train-routes: reconcile every tracked project, isolating
+ * failures so one project's git error cannot abort the others. Returns one
+ * result per attempted project so the caller can report which projects moved
+ * and which errored. PAN-5966: a train-off project is included too — it only
+ * gets invalidation and cleanup of its existing generations (`disabled`).
  */
 export async function runUatTrainReconcileAllProjects(
   options: { force?: boolean } = {},
 ): Promise<Array<{ projectKey: string; result?: ReconcileResult; error?: string }>> {
   const { listProjectsSync } = await import('../../../lib/projects.js');
-  const { isMergeTrainEnabledForProject } = await import('../../../lib/overdeck/merge-sync.js');
 
-  const enabled = listProjectsSync().filter(({ config }) => isMergeTrainEnabledForProject(config));
   return Promise.all(
-    enabled.map(async ({ key, config }) => {
+    listProjectsSync().map(async ({ key, config }) => {
       const projectPath = resolve(config.path);
       try {
         const result = await runUatTrainReconcileForProject(projectPath, options);
@@ -515,6 +539,7 @@ export function startUatTrainReconciler(options: UatTrainReconcilerOptions = {})
     runOnTick('interval');
   }, RECONCILE_INTERVAL_MS);
   reconcilerTimer.unref?.();
+  void ensureLegacyReviewImport(); // PAN-5786: once, at the primary dashboard's boot.
   void runUatTrainReconcileAllProjects().catch((err) => {
     console.warn('[uat-train] initial reconcile failed:', err instanceof Error ? err.message : err);
   });
@@ -576,6 +601,10 @@ export interface UatGenerationPayload {
    * whether version sync is configured for the project.
    */
   shipStatus: null;
+  /** PAN-4753 WI-3: why the batch became superseded or invalidated, or PAN-5995 `partially promoted: resume promote`; null otherwise. */
+  statusReason: string | null;
+  /** PAN-5364: the batch whose merge voided this one (invalidated only); null otherwise. */
+  voidedBy: string | null;
   /**
    * Per-repo generation detail, additive (PAN-3093). Always present and
    * non-empty: a monorepo generation projects the single synthesized entry, so
@@ -707,14 +736,20 @@ async function loadAcceptanceCriteriaCache(
 }
 
 /** The generation chain, newest first, enriched for the UAT batches card. */
-export async function getUatGenerationsPayload(projectRootOverride?: string): Promise<UatGenerationPayload[]> {
+export async function getUatGenerationsPayload(
+  projectRootOverride?: string,
+  options: { board?: { now: number } } = {},
+): Promise<UatGenerationPayload[]> {
   // PAN-1696: no flywheel-run requirement — list generations directly from store.
   // projectRootOverride lets the aggregate /api/merge-train/generations route read
   // each tracked project's chain instead of only the dashboard's own repo.
   const root = projectRootOverride ? resolve(projectRootOverride) : projectRoot();
   const project = findProjectByPath(root);
   const versionSyncConfigured = Boolean(project?.version_sync);
-  const chain = listUatGenerations({ projectRoot: root, limit: CHAIN_PAYLOAD_LIMIT });
+  // PAN-5364: the board scans further back and ages out old voided/merged batches.
+  const chain = options.board
+    ? selectBoardChain(listUatGenerations({ projectRoot: root, limit: BOARD_SCAN_LIMIT }), options.board.now)
+    : listUatGenerations({ projectRoot: root, limit: CHAIN_PAYLOAD_LIMIT });
   if (chain.length === 0) return [];
   const memberIssueIds = new Set(chain.flatMap((gen) => gen.members.map((member) => member.issueId.toUpperCase())));
   // Resolve each member's xBRIEF in ITS OWN project, not the dashboard's repo,
@@ -756,6 +791,11 @@ export async function getUatGenerationsPayload(projectRootOverride?: string): Pr
       resolutions: gen.resolutions,
       versionSyncConfigured,
       shipStatus: null,
+      // A reason only explains a voided or replaced batch; a later promote keeps the column.
+      // PAN-5995: a half-landed batch says so, so the operator retries the promote.
+      statusReason: isUatGenerationPartiallyPromoted(gen) ? PARTIALLY_PROMOTED_REASON
+        : gen.status === 'superseded' || gen.status === 'invalidated' ? gen.statusReason ?? null : null,
+      voidedBy: gen.status === 'invalidated' ? gen.voidedBy ?? null : null,
       repos: (gen.repos ?? []).map((r) => ({
         repoKey: r.repoKey,
         branch: r.branch,
@@ -811,6 +851,8 @@ export async function postUatGenerationStackPayload(name: string): Promise<
   return { ok: true, frontendUrl: result.frontendUrl!, evicted: result.evicted };
 }
 
+export { PROMOTE_MEMBER_READ_DEADLINE_MS } from './uat-promote-members.js';
+
 export async function postUatGenerationPromotePayload(
   name: string,
   // Typed as the full promote contract, not `(issueId) => boolean`: the narrow
@@ -818,6 +860,8 @@ export async function postUatGenerationPromotePayload(
   // layer without a type error.
   firePostMerge: UatPromoteDeps['firePostMerge'],
   shipVersion?: string,
+  /** PAN-4753 WI-9: merge despite an unhealthy UAT stack, with the operator's reason. */
+  overrideStackHealth?: StackHealthOverride,
 ): Promise<PromoteResult> {
   // PAN-4970: a stale/invalidated card's Merge batch click used to pay for a
   // round of per-member forge reads (the memberStates loop below) before
@@ -833,38 +877,20 @@ export async function postUatGenerationPromotePayload(
   // project_root, so a MIN generation must not be merged against the Overdeck repo.
   // For a generation belonging to this repo this resolves to the same path as before.
   const root = resolve(current.projectRoot ?? projectRoot());
+  const projectConfig = findProjectByPath(root);
+  // #3176: a batch that needs UAT promotes only from a running stack, before any forge read.
+  const stackRefusal = await promoteStackHealthRefusal(current, projectConfig, overrideStackHealth);
+  if (stackRefusal) return stackRefusal;
   // PAN-3917: promotion used to stamp a verification verdict onto every
   // member's record. The merge itself is the evidence — the generation's own
   // rows carry the merge sha, and readiness is re-derived from each PR.
 
-  // PAN-3917 FR-9: a member may land only if its own PR is still ready —
-  // approved, green, mergeable. `uat-promote`'s gate is synchronous, so the
-  // states are derived up front and the closure reads the loaded answers.
-  const memberStates = new Map<string, { eligible: boolean; reason?: string }>();
-  await Promise.all(current.members.map(async (member) => {
-    const issueId = member.issueId.toUpperCase();
-    try {
-      // #4066 review: derived `ready` applies the merge gate's approval answer
-      // for the member's head. The auto-merge scheduler never gates a member
-      // held for UAT, so run the gate here (the operator's promote click) to
-      // record a fresh answer before deriving.
-      await evaluateIssueMergeGate(issueId);
-      const derived = await getDerivedIssueState(issueId);
-      memberStates.set(issueId, derived.state === 'ready'
-        ? { eligible: true }
-        : { eligible: false, reason: `is ${derived.state}, not ready to merge` });
-    } catch (error) {
-      memberStates.set(issueId, {
-        eligible: false,
-        reason: `state could not be read (${error instanceof Error ? error.message : String(error)})`,
-      });
-    }
-  }));
+  const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
+  // PAN-3917 FR-9, PAN-5680, PAN-5995: who may land (`uat-promote-members.ts`).
+  const memberStates = await readPromoteMemberStates(current, root, projectConfig);
   // A polyrepo generation merges into each member repo's own target branch, so
   // it needs per-repo promote git. Supplying it is what selects the two-phase
   // (trial-merge everything, then publish) path.
-  const projectConfig = findProjectByPath(root);
-  const polyrepo = projectConfig?.workspace?.type === 'polyrepo';
   const storedRepos = polyrepo ? (current.repos ?? []) : [];
 
   // Re-check writability against CURRENT config, not the config that was live
@@ -872,7 +898,9 @@ export async function postUatGenerationPromotePayload(
   // and promote pushes to it. Fail closed rather than silently skipping a repo,
   // which would publish a partial batch.
   const writableKeys = polyrepo
-    ? new Set((await resolveProjectRepos(root)).filter((r) => r.required).map((r) => r.repoKey))
+    // Resolve through a member so this reads config only, never the ready set
+    // again: the member check above already bounded the forge reads.
+    ? new Set((await resolveProjectRepos(root, current.members[0]?.issueId)).filter((r) => r.required).map((r) => r.repoKey))
     : new Set<string>();
   const nowReadOnly = polyrepo ? storedRepos.filter((r) => !writableKeys.has(r.repoKey)) : [];
   if (nowReadOnly.length > 0) {

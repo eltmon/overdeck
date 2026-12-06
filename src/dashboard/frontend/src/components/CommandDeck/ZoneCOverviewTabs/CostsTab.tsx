@@ -8,6 +8,8 @@
 import { useIssueCostStream } from '../../../hooks/useCostStream';
 import { useIssueCostsQuery, type IssueCostData } from './queries';
 import { LoadingBoundary } from '../../primitives/LoadingBoundary';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
+import { OpenInUsageLink } from '../../usage/OpenInUsageLink';
 
 interface CostsTabProps {
   issueId: string;
@@ -28,12 +30,6 @@ function rowsFromMap(
     .sort((a, b) => b.cost - a.cost);
 }
 
-function fmtCost(cost: number): string {
-  if (cost === 0) return '$0.00';
-  if (cost < 0.01) return '<$0.01';
-  return `$${cost.toFixed(2)}`;
-}
-
 function fmtTokens(tokens: number): string {
   if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
   if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}k`;
@@ -51,6 +47,7 @@ function BreakdownTable({
   rows: BreakdownRow[];
   total: number;
 }) {
+  const { formatCost } = useMoneyFormat();
   const max = Math.max(0.0001, ...rows.map((r) => r.cost));
 
   return (
@@ -80,7 +77,7 @@ function BreakdownTable({
       >
         <span>{title}</span>
         <span data-testid={`${testid}-total`} style={{ color: 'var(--foreground)' }}>
-          {fmtCost(total)}
+          {formatCost(total)}
         </span>
       </header>
       {rows.length === 0 ? (
@@ -128,7 +125,7 @@ function BreakdownTable({
                     fontWeight: 600,
                   }}
                 >
-                  {fmtCost(row.cost)}
+                  {formatCost(row.cost)}
                 </span>
                 <span
                   style={{
@@ -151,6 +148,7 @@ function BreakdownTable({
 }
 
 export function CostsTab({ issueId }: CostsTabProps) {
+  const { formatCost } = useMoneyFormat();
   const stream = useIssueCostStream(issueId);
   const { data, isLoading, isError } = useIssueCostsQuery(issueId);
 
@@ -195,16 +193,17 @@ export function CostsTab({ issueId }: CostsTabProps) {
       >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div style={{ fontSize: 18, fontWeight: 700 }} data-testid="costs-total">
-            {fmtCost(cost.totalCost)}
+            {formatCost(cost.totalCost)}
           </div>
           <div
             data-testid="costs-stream-total"
             style={{ fontSize: 11, color: 'var(--muted-foreground)' }}
           >
-            Live stream: {fmtCost(stream.issueCost)} · {stream.issueEvents.length} event
+            Live stream: {formatCost(stream.issueCost)} · {stream.issueEvents.length} event
             {stream.issueEvents.length === 1 ? '' : 's'}
             {stream.error ? ' · live updates temporarily unavailable' : ''}
           </div>
+          <OpenInUsageLink issueId={issueId} />
         </div>
         <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
           {fmtTokens(cost.totalTokens)} tokens · {cost.sessions.length} session

@@ -11,12 +11,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   invalidatePublicMcpConfig,
+  isPublicIngressOpen,
   isPublicMcpEnabled,
+  isPublicMcpRelayEnabled,
   publicMcpFunnelCommands,
   publicMcpFunnelOffCommands,
+  publicMcpRelayHostname,
   publicMcpSurface,
 } from '../../../../src/lib/mcp/public-mcp.js';
-import { savePublicMcpEnabled } from '../../../../src/lib/mcp/public-mcp-write.js';
+import { savePublicMcpEnabled, savePublicMcpRelay } from '../../../../src/lib/mcp/public-mcp-write.js';
 
 let home: string;
 const originalHome = process.env.OVERDECK_HOME;
@@ -97,6 +100,94 @@ describe('savePublicMcpEnabled', () => {
     await writeFile(configPath(), text);
     await expect(savePublicMcpEnabled(true)).resolves.toBeUndefined();
     expect(isPublicMcpEnabled()).toBe(true);
+  });
+});
+
+const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+
+function relayYaml(opts: { publicEnabled: boolean; relayEnabled: boolean; hostname: string | null }): string {
+  const hostname = opts.hostname === null ? 'null' : JSON.stringify(opts.hostname);
+  return `mcp:\n  public:\n    enabled: ${opts.publicEnabled}\n    relay:\n      enabled: ${opts.relayEnabled}\n      hostname: ${hostname}\n`;
+}
+
+describe('relay config readers (PAN-5492 W-1)', () => {
+  it('reads the relay hostname lowercased, and an invalid one as null', async () => {
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: true, hostname: 'ABCDEFGHIJK2.mcp.overdeck.ai' }));
+    expect(publicMcpRelayHostname()).toBe(HOST);
+    expect(isPublicMcpRelayEnabled()).toBe(true);
+
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: true, hostname: 'evil.example' }));
+    invalidatePublicMcpConfig();
+    expect(publicMcpRelayHostname()).toBeNull();
+  });
+
+  it('reads everything off with no config.yaml or unparsable YAML', async () => {
+    expect(isPublicMcpRelayEnabled()).toBe(false);
+    expect(publicMcpRelayHostname()).toBeNull();
+    await writeFile(configPath(), 'mcp: [unclosed\n');
+    invalidatePublicMcpConfig();
+    expect(isPublicIngressOpen('relay')).toBe(false);
+    expect(isPublicIngressOpen('funnel')).toBe(false);
+  });
+
+  it.each([
+    [{ publicEnabled: true, relayEnabled: true, hostname: HOST }, true],
+    [{ publicEnabled: false, relayEnabled: true, hostname: HOST }, false],
+    [{ publicEnabled: true, relayEnabled: false, hostname: HOST }, false],
+    [{ publicEnabled: true, relayEnabled: true, hostname: null }, false],
+    [{ publicEnabled: true, relayEnabled: true, hostname: 'evil.example' }, false],
+  ])('isPublicIngressOpen(relay) for %j is %s', async (opts, open) => {
+    await writeFile(configPath(), relayYaml(opts));
+    expect(isPublicIngressOpen('relay')).toBe(open);
+  });
+
+  it('isPublicIngressOpen(funnel) follows mcp.public.enabled only', async () => {
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: false, hostname: null }));
+    expect(isPublicIngressOpen('funnel')).toBe(true);
+    await writeFile(configPath(), relayYaml({ publicEnabled: false, relayEnabled: true, hostname: HOST }));
+    invalidatePublicMcpConfig();
+    expect(isPublicIngressOpen('funnel')).toBe(false);
+  });
+});
+
+describe('savePublicMcpRelay (PAN-5492 W-1)', () => {
+  it('enabling writes both switches and the hostname and keeps an unrelated comment', async () => {
+    const original = '# operator notes\nui:\n  theme: dark # keep me\n';
+    await writeFile(configPath(), original, { mode: 0o600 });
+
+    await savePublicMcpRelay({ enabled: true, hostname: 'ABCDEFGHIJK2.mcp.overdeck.ai' });
+
+    const text = await readFile(configPath(), 'utf8');
+    expect(text.startsWith(original)).toBe(true);
+    expect(text).toContain('theme: dark # keep me');
+    expect(isPublicMcpEnabled()).toBe(true);
+    expect(isPublicMcpRelayEnabled()).toBe(true);
+    expect(publicMcpRelayHostname()).toBe(HOST);
+    expect(isPublicIngressOpen('relay')).toBe(true);
+    expect((await stat(configPath())).mode & 0o777).toBe(0o600);
+  });
+
+  it('disabling keeps the hostname and mcp.public.enabled', async () => {
+    await savePublicMcpRelay({ enabled: true, hostname: HOST });
+    await savePublicMcpRelay({ enabled: false });
+    expect(isPublicMcpRelayEnabled()).toBe(false);
+    expect(publicMcpRelayHostname()).toBe(HOST);
+    expect(isPublicMcpEnabled()).toBe(true);
+    expect(isPublicIngressOpen('relay')).toBe(false);
+  });
+
+  it('rejects an invalid hostname and leaves the file unchanged', async () => {
+    const original = '# keep\nmcp:\n  public:\n    enabled: false\n';
+    await writeFile(configPath(), original);
+    await expect(savePublicMcpRelay({ enabled: true, hostname: 'evil.example' })).rejects.toThrow('invalid relay hostname');
+    expect(await readFile(configPath(), 'utf8')).toBe(original);
+    expect(isPublicMcpEnabled()).toBe(false);
+  });
+
+  it.each(['mcp:\n  public:\n    relay: "x"\n', 'mcp:\n  public: null\n'])('does not throw on a non-map node (%j)', async (text) => {
+    await writeFile(configPath(), text);
+    await expect(savePublicMcpRelay({ enabled: true, hostname: HOST })).resolves.toBeUndefined();
+    expect(isPublicIngressOpen('relay')).toBe(true);
   });
 });
 

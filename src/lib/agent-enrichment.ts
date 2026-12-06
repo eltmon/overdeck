@@ -9,11 +9,13 @@ import { homedir } from 'os'
 import { basename, join } from 'path'
 import { claudeProjectDir } from './runtimes/storage/claude-code.js'
 import { promisify } from 'util'
-import { exec } from 'child_process'
+import { execFile } from 'child_process'
 import { Effect } from 'effect'
 import { getAgentState } from './agents/agent-state.js'
 import { deftEscalationQuestions, deftMenuQuestion } from './deft/pending.js'
+import { plannerHasHandedOff } from './planning/planner-handoff.js'
 import { getAgentRuntimeState } from './agents/runtime-state.js'
+import { detectStartupStall } from './agents/startup-stall.js'
 import {
   detectAwaitingInputForAgent,
   normalizeAwaitingInputPrompt,
@@ -30,7 +32,7 @@ import {
   type OperatorDecision,
 } from './cloister/operator-decision.js'
 
-const execAsync = promisify(exec)
+const execFileAsync = promisify(execFile)
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,6 +65,10 @@ export type PendingInputKind =
   // conversation's pane (session-resume gate et al.). Carries parsed options
   // and is answerable from the dashboard via /api/conversations/:id/pane-choice.
   | 'paneChoice'
+  // PAN-5681 — Claude Code's usage-limit menu ("You've hit your weekly limit ·
+  // resets …") on the pane. Same answer path as paneChoice; its own kind so
+  // the row and Needs-you say "blocked on a usage limit", not "choice menu".
+  | 'usageLimit'
   // An interactive session ended its turn — the operator's move. This is the
   // only kind for a question asked in prose, which carries no tool call and no
   // modal, and is therefore invisible to every other detector.
@@ -125,6 +131,9 @@ export function appendPaneDetectionKind(detection: AwaitingInputDetection | null
   if (detection?.reason === 'rate_limit' && !kinds.includes('rateLimit')) {
     kinds.push('rateLimit')
   }
+  if (detection?.reason === 'usage_limit' && !kinds.includes('usageLimit')) {
+    kinds.push('usageLimit')
+  }
   // PAN-3070 — the same promotion for a detected tool-permission prompt. The
   // Decisions surface already derives `permissionRequest` from this detection at
   // read time (PAN-3051), but nothing folded it in here, so every other consumer
@@ -139,7 +148,8 @@ export function appendPaneDetectionKind(detection: AwaitingInputDetection | null
   // not double-represented.
   if (
     (detection?.reason === 'user_question' || detection?.reason === 'confirmation'
-      || detection?.reason === 'disambiguation' || detection?.reason === 'planning_done')
+      || detection?.reason === 'disambiguation' || detection?.reason === 'planning_done'
+      || detection?.reason === 'startup_blocked')
     && !kinds.includes('askUserQuestion') && !kinds.includes('paneQuestion')
   ) {
     kinds.push('paneQuestion')
@@ -163,6 +173,8 @@ const BLOCKING_AWAITING_INPUT_REASONS: ReadonlySet<string> = new Set<AwaitingInp
   'planning_done',
   'session_resume',
   'rate_limit',
+  'usage_limit',
+  'startup_blocked',
 ])
 
 /**
@@ -228,10 +240,8 @@ export async function getAgentWorkspace(agentId: string): Promise<string | null>
   const workspace = getAgentState(agentId)?.workspace;
   if (workspace) return workspace;
   try {
-    const { stdout: paneCwd } = await execAsync(
-      `tmux display-message -t ${agentId} -p '#{pane_current_path}' 2>/dev/null`,
-      { encoding: 'utf-8' }
-    )
+    // PAN-5702: the agent id comes from a route param; argv, never a shell string.
+    const { stdout: paneCwd } = await execFileAsync('tmux', ['display-message', '-t', agentId, '-p', '#{pane_current_path}'], { encoding: 'utf-8' })
     const trimmed = paneCwd.trim()
     if (trimmed && existsSync(trimmed)) return trimmed
   } catch {}
@@ -410,6 +420,14 @@ export interface PendingInputsScan {
   readonly lastRecordAt?: string
 }
 
+/** PAN-5802 — content prefixes of origin-less user turns that Claude Code injected. */
+const INJECTED_USER_TEXT_PREFIXES = ['<task-notification>', '<system-reminder>', '<local-command'] as const
+
+function isInjectedUserText(text: string): boolean {
+  const trimmed = text.trimStart()
+  return INJECTED_USER_TEXT_PREFIXES.some((prefix) => trimmed.startsWith(prefix))
+}
+
 /**
  * PAN-1520 — does this user-message entry carry operator text (i.e. an answer)
  * rather than just being a wrapper for a tool_result? When the hook denies an
@@ -417,20 +435,43 @@ export interface PendingInputsScan {
  * next user message — whether typed in the terminal, sent from the conversation
  * composer, or delivered by the answer-question route — is the actual answer.
  * The presence of that user-text turn after the deny is what resolves the AUQ.
+ * Only a turn Claude Code marks `origin.kind: 'human'` counts; records without
+ * `origin` fall back to the content rule (PAN-5802).
  */
 function isUserTextEntry(entry: unknown): boolean {
   if (!entry || typeof entry !== 'object') return false
-  const e = entry as { type?: unknown; message?: { content?: unknown } }
+  const e = entry as {
+    type?: unknown
+    origin?: unknown
+    isMeta?: unknown
+    isCompactSummary?: unknown
+    message?: { content?: unknown }
+  }
   if (e.type !== 'user') return false
+  // PAN-5802 — Claude Code stamps who produced a user turn in `origin.kind`.
+  // Only 'human' is the operator; task notifications, coordinator and peer
+  // messages are injected by the harness and never answer a question.
+  const hasOrigin = !!e.origin && typeof e.origin === 'object'
+  if (hasOrigin && (e.origin as { kind?: unknown }).kind !== 'human') return false
+  // Older transcripts carry no origin: drop meta and compaction-summary turns,
+  // and text that starts with a known injected-turn prefix.
+  if (!hasOrigin && (e.isMeta === true || e.isCompactSummary === true)) return false
   const content = e.message?.content
-  if (typeof content === 'string') return content.trim().length > 0
+  if (typeof content === 'string') {
+    if (content.trim().length === 0) return false
+    return hasOrigin || !isInjectedUserText(content)
+  }
   if (Array.isArray(content)) {
     return content.some((item: unknown) => {
       if (!item || typeof item !== 'object') return false
-      const t = (item as { type?: unknown }).type
+      const block = item as { type?: unknown; text?: unknown }
       // Anything that's not a tool_result counts as operator text (text blocks,
       // image blocks pasted by the operator, etc.).
-      return t !== 'tool_result'
+      if (block.type === 'tool_result') return false
+      if (!hasOrigin && block.type === 'text' && typeof block.text === 'string') {
+        return !isInjectedUserText(block.text)
+      }
+      return true
     })
   }
   return false
@@ -712,7 +753,8 @@ export async function computeAgentEnrichment(
   const isPlanning = agentId.startsWith('planning-')
 
   // Read persisted role for enrichment projection.
-  const stateRole = getAgentState(agentId)?.role
+  const agentState = getAgentState(agentId)
+  const stateRole = agentState?.role
 
   const role: AgentEnrichment['role'] =
     (stateRole === 'plan' || stateRole === 'work' || stateRole === 'review' ||
@@ -793,7 +835,7 @@ export async function computeAgentEnrichment(
     : null
 
   const paneDetection = !questionDetection && !runtimeDetection
-    ? await detectAwaitingInputForAgent(agentId, { isPlanning })
+    ? (await detectAwaitingInputForAgent(agentId, { isPlanning })) ?? (await detectStartupStall(agentId, startedAt, { transcriptMtime: getAgentJsonlMtime }))
     : null
 
   // Resolution is a stop-hook verdict and can outlive the stop that produced it.
@@ -817,7 +859,14 @@ export async function computeAgentEnrichment(
   // can mean between-items or complete; flagging those would flood the surface
   // and destroy the signal this exists to carry.
   const isInteractiveRole = isInteractiveRoleAgent(agentId, role)
-  const turnEndedWaiting = isInteractiveRole && runtimeState?.state === 'idle'
+  // PAN-6144 — a planner rests at a live prompt after finalize (skipKill, PAN-3338).
+  // That rest is not a question, so a planner that handed off raises no turn end.
+  // Real questions (AskUserQuestion, pane modal, waiting-on-human, pan ask) are
+  // detected above and are unaffected.
+  const turnEndedWaiting = isInteractiveRole
+    && runtimeState?.state === 'idle'
+    && !(role === 'plan' && agentState != null
+      && await plannerHasHandedOff(agentState, { getAgentState }))
   const turnEndedDetection: AwaitingInputDetection | null = turnEndedWaiting
     ? {
         reason: 'other',

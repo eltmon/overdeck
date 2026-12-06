@@ -5,16 +5,18 @@ description: Install one machine's dashboard on a phone over Tailscale and answe
 
 # Use Overdeck on your phone
 
-The phone app is a small version of the dashboard at `/m`. It shows what needs
-you, your conversations and the pipeline, and it answers agent questions. You install it
-from the browser to the home screen. It connects to one machine through that
-machine's Tailscale address and signs in with its own pairing, never with the
-machine's root token.
+Overdeck runs on a phone in two ways. The browser phone view is a small version of the
+dashboard at `/m`: you install it from the phone's browser to the home screen, and it
+reaches one machine at that machine's Tailscale HTTPS address. The Overdeck app for iPhone
+and Android is still in testing (see below) and reaches your machines through overdeck.ai,
+with no Tailscale. Both show what needs you, your conversations and the pipeline, answer
+agent questions, and sign in with their own pairing, never with the machine's root token.
 
-## Before you start
+## Before you start (browser phone view)
 
 - **Tailscale Serve with HTTPS on the machine.** A phone app needs an
-  `https://` address. Publish the dashboard port with `tailscale serve`, so the
+  `https://` address. Select **Set up Tailscale** in Settings → Anywhere (or run
+  `pan tailscale setup`) to turn on HTTPS access through Tailscale Serve, so the
   machine is reachable at an address such as `https://desk.tailnet.ts.net`.
   See [Remote access](/configuration/remote-access) for trusted addresses and
   pairing.
@@ -22,24 +24,33 @@ machine's root token.
   token to sign in (`dashboard.require_token_mint: true` in
   `~/.overdeck/config.yaml`). Tailscale Serve forwards phone traffic from the
   machine itself. With the setting off, the dashboard treats the phone as a
-  browser on the machine and gives it full access without pairing.
+  browser on the machine and gives it full access without pairing. The setting
+  turns on by itself, and cannot be turned off, once the machine has a trusted
+  remote address, a paired device or a machine link. **Set up Tailscale** also
+  turns it on.
 
 ## Set up a phone
 
-On the machine, open Settings → Anywhere → **Set up a phone**. The dialog has
-two tabs: **Overdeck app** (first) and **Browser on the phone**.
+On the machine, open Settings → Anywhere → **Set up a phone**, or run **Set up a phone**
+from the command palette. The dialog has two tabs: **Overdeck app** (first) and
+**Browser on the phone**.
 
 ### Overdeck app
 
-This machine must be signed in to overdeck.ai first (`pan account login`);
-otherwise the tab says so and shows no code.
+Step 1 asks you to install the Overdeck app and sign in to it with the same overdeck.ai
+account as this machine. This machine must be signed in to overdeck.ai first
+(`pan account login`); otherwise the tab says so and shows no code.
 
-Install Overdeck from Google Play or the App Store, select
-**Create pairing code**, and scan the QR code with the app. The code works
+The iOS and Android apps are in TestFlight and Google Play internal testing. They are not in
+the public App Store or Google Play yet, so most people should use the browser phone view
+below. If you have a test build of the app, select **Create pairing code** and scan the QR code
+with the app. The code works
 once and expires after 10 minutes; select **Create another code** for a new
 one. The tab lists the phones paired with this machine; **Remove** signs a
 phone out of this machine and closes its open connections. No Tailscale is
-needed for the app.
+needed for the app. In the Overdeck app's Settings, **Paired machines** has its own
+**Forget**, which removes a machine from the phone only; to remove the phone from the
+machine, use Settings → Anywhere there.
 
 ### Browser on the phone
 
@@ -60,7 +71,7 @@ The dialog has four steps:
 ## Android
 
 Scan the pairing code with the camera. Chrome opens the phone app and pairs
-it. Then select **Install app** at the top of the screen to add it to the home
+it. Then select **Install app** in the banner below the header to add it to the home
 screen.
 
 ## iPhone
@@ -91,10 +102,14 @@ question. To give an answer that is not an option, tap **Type an answer**.
 
 Tap **Pipeline** (or open `/m/pipeline`) to see the active issues grouped by
 phase: Ship, Review, Work, Plan and Ready. Each row shows the issue ID and
-title. **Needs you** marks an issue that waits for you. Tap a row to see the
-issue: its phase, state, pull request, agent, project, labels and a link to
-the tracker. The pipeline on the phone is read-only. To start, stop, merge or
-move an issue, use the desktop.
+title, with its project and how long ago it changed. **Needs you** marks an issue that
+waits for you. Tap a row to see the
+issue: its phase, state, agent (Live, Idle, Waiting for you, Done or Stopped, with its last
+activity), cost so far by stage, pull request with its review and checks,
+description (long ones collapsed behind **Show more**), project, labels and a
+link to the tracker. A value the machine cannot read says "not available".
+The pipeline on the phone is read-only. To start, stop, merge or move an
+issue, use the desktop.
 
 ## What the phone can and cannot do
 
@@ -104,8 +119,10 @@ the desktop dialog.
 
 Other kinds of waiting input are shown but not answered on the phone. These
 include permission prompts, plan approvals, choice menus, rate-limit menus,
-session resume, held handoffs and turns that ended. For a conversation, tap
-**Open** to read it. For an agent, answer it on the desktop.
+session resume, held handoffs and turns that ended. Needs you also shows read-only rows
+for MCP sign-ins and other machine notices, such as "Approve on the desktop", harness
+update failures, restart resumes, bot connections and agent requests. For a conversation,
+tap **Open** to read it. For an agent, answer it on the desktop.
 
 The phone groups conversations by project. Each project gets its own header,
 with No project last. Every group starts collapsed, and the phone remembers
@@ -118,43 +135,69 @@ of Overdeck shows its groups by project key, with no **+**, until you update
 it. The phone does not show terminals. It shows the pipeline but does not
 change it: there are no issue actions, filters or drag and drop.
 
+In a phone browser at `/m`, a banner "A newer Overdeck is running. Reload to
+update." appears once the dashboard you are pointed at has been updated since
+this tab loaded it. Tap **Reload**; unsent drafts are kept. The installed
+Overdeck app updates when you install a new build and shows no banner.
+
 ## Notifications
 
-In the phone app, tap **Turn on notifications** at the top of the screen and
-allow notifications. A notification opens the question it is about, or the
-Needs-you list. See [Push notifications](/configuration/push-notifications) for
-what is sent and how it is encrypted.
+In the browser phone view, tap **Turn on notifications** in the banner below the header,
+or in Settings (the gear in the header), and allow notifications. In the Overdeck app, turn
+on **Notifications** in the app's Settings; see
+[Push notifications](/configuration/push-notifications#on-android) for Android permission.
+A notification for a question or an approval opens its
+card in Needs you. A notification that an issue finished, failed or stopped
+opens that issue's sheet instead, with a **What happened** line naming the
+event and when it happened. See
+[Push notifications](/configuration/push-notifications) for what is sent and
+how it is encrypted.
+
+The installed Overdeck app bundles its own copy of the phone screens, so a change to them
+reaches the app only with a new app build.
 
 A notification for a question that is no longer waiting opens Needs you with
 "This question was already answered." When this machine cannot read a linked
 machine's list, Needs you shows
 `Can't reach <machine>; it may have items waiting.` Open that machine from the
-machine list to see its items. The browser phone view (`/m`) shows this row as soon as the machine runs the new
-version; the installed Overdeck app shows it after its next app update,
-because the app bundles its own copy of the screens.
+machine list to see its items.
 
 The phone app's service worker only shows notifications. It never stores
 pages, so the phone always shows the current state of the machine.
 
 ## Appearance
 
-In the Overdeck app installed from an app store (not the browser phone view),
-open **Settings** and choose **System**, **Light** or **Dark** under
-**Appearance**. **System** follows the phone's light or dark setting and
-changes with it. The choice is stored on the phone only and stays after you
-close the app or switch machines. Signing out resets it to System. The
-lock-screen Live Activity and notifications follow the phone's own
-appearance.
+In the Overdeck app, open **Settings** and choose
+**System**, **Light** or **Dark** under **Appearance**. **System** follows the
+phone's light or dark setting and changes with it. The choice is stored on the
+phone only and stays after you close the app or switch machines. Signing out
+resets it to System. The lock-screen Live Activity and notifications follow the
+phone's own appearance.
+
+In the browser phone view (`/m`), tap the gear in the header and choose
+**System**, **Light** or **Dark**. The choice is stored in this browser only,
+and it never changes the desktop dashboard's theme. With nothing chosen, the
+phone view follows the device's light or dark setting.
+
+## Look and feel
+
+The Overdeck logo animation plays once when the app opens. In the browser phone
+view it plays once per browser session, on the first plain `/m` load; opening a
+link to a question, conversation or issue skips it. A tap skips the animation.
+With Reduce Motion on, it shows the logo without movement for a moment instead.
+
+In the browser phone view, the install and notification hints sit in one banner
+below the header. You can dismiss the banner; both controls stay in Settings
+(the gear in the header).
 
 ## Diagnostics
 
-When the machine you open has anonymous telemetry on, the Overdeck app
-installed from an app store sends anonymous diagnostics to PostHog so the
+When the machine you open has anonymous telemetry on, the Overdeck app sends anonymous diagnostics to PostHog so the
 maintainers can fix what is actually failing: failed API routes and their
 HTTP status (exact for common codes, otherwise the status class), your
 phone's link health (failures, drops, and recoveries),
 and app crashes without their messages. Events carry the machine's anonymous
-install id, the platform, and the app version — never conversation content,
+install id, the platform, and the app version, never conversation content,
 names, labels, URLs, or your GitHub identity. See
 [Anonymous telemetry](/configuration/telemetry) for the full list of what is
 and is not sent.
@@ -165,15 +208,24 @@ phone the next time it successfully connects to that machine.
 ## Remove a phone
 
 On the machine, open Settings → Anywhere → Paired devices and select
-**Revoke** next to the phone. The next time the phone app opens, it shows
-**Pair this phone** again.
+**Revoke** next to the phone, or select **Remove** under Phones paired with this machine
+in the Set up a phone dialog's Overdeck app tab. The next time the browser phone view
+opens, it shows **Pair this phone** again. The Overdeck app shows "This phone was removed
+from &lt;machine&gt;. Pair again." with **Pair again** and **Forget**.
 
 ## Delete your account
 
-In the app, open **Settings** and tap **Delete account**. Type `DELETE` and
+Delete the account on your account page at
+[https://account.overdeck.ai/account](https://account.overdeck.ai/account):
+sign in with GitHub, choose **Delete account** and type your GitHub login to
 confirm. Deletion signs out every device, removes your machines from the
-directory, and deletes your hosted data within 24 hours; it can't be
-undone. The phone then signs out and shows **Your account is being
-deleted.** If the request fails, the phone stays signed in and
-offers **Delete on the web** instead. You can also delete the account at
-[https://account.overdeck.ai/account](https://account.overdeck.ai/account).
+directory, and deletes your hosted data within 24 hours; it can't be undone.
+
+In the app, **Settings → Delete account** signs this phone out and shows
+**This phone is signed out. Finish deleting your account on the web.** Then
+finish on the account page as above.
+
+## Get help
+
+Still stuck? Ask on the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a
+[GitHub Issue](https://github.com/eltmon/overdeck/issues).

@@ -130,6 +130,27 @@ describe('GET /api/backlog/sequence', () => {
     expect(byIssue.get('PAN-3')?.['inPipeline']).toBe(false);
   });
 
+  it('emits ready from the classifier planned state, not a main-only spec scan (PAN-5928)', async () => {
+    writeSequence(projectRoot, ['PAN-1', 'PAN-2']);
+    mkdirSync(join(projectRoot, 'workspaces', 'feature-pan-1', '.pan', 'specs'), { recursive: true });
+    writeFileSync(
+      join(projectRoot, 'workspaces', 'feature-pan-1', '.pan', 'specs', '2026-12-03-PAN-1-x.xbrief.json'),
+      '{}',
+    );
+
+    const { status, body } = await requestSequence();
+
+    expect(status).toBe(200);
+    const byIssue = new Map(body.nodes.map((n) => [n['issueId'], n]));
+    const pan1 = byIssue.get('PAN-1') as Record<string, unknown>;
+    const pan2 = byIssue.get('PAN-2') as Record<string, unknown>;
+    expect(pan1['ready']).toBe(true);
+    expect((pan1['state'] as Record<string, unknown>)['planned']).toBe(true);
+    expect((pan1['state'] as Record<string, unknown>)['ready']).toBe(false);
+    expect(pan2['ready']).toBe(false);
+    expect((pan2['state'] as Record<string, unknown>)['planned']).toBe(false);
+  });
+
   it('emits no pipelineState field and never derives per-issue state', async () => {
     writeSequence(projectRoot, ['PAN-1', 'PAN-2']);
 

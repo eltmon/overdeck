@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { presenceForPaneState } from "../backend-pane"
+import { isPaneStateLive, presenceForPaneState } from "../backend-pane"
 
 describe("presenceForPaneState", () => {
   it("maps idle to idle", () => {
@@ -25,5 +25,21 @@ describe("presenceForPaneState", () => {
 
   it("maps unknown to idle", () => {
     expect(presenceForPaneState("unknown")).toBe("idle")
+  })
+})
+
+describe("isPaneStateLive (PAN-5013)", () => {
+  it("reads a done pane as live: a finished turn at the prompt", () => {
+    expect(isPaneStateLive("done")).toBe(true)
+  })
+
+  it("reads working, blocked, idle and unknown panes as live", () => {
+    for (const state of ["working", "blocked", "idle", "unknown"] as const) {
+      expect(isPaneStateLive(state)).toBe(true)
+    }
+  })
+
+  it("reads only an exited pane as not live", () => {
+    expect(isPaneStateLive("exited")).toBe(false)
   })
 })

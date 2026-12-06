@@ -1,6 +1,7 @@
 import { Context, Effect, Layer, Schema } from 'effect';
 
 import { getOverdeckDatabase } from './infra.js';
+import { isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { IssueId } from './issues.js';
 import type { ProjectConfig as RawProjectConfig } from '../projects.js';
 import { getProjectSync, loadProjectsConfigSync } from '../projects.js';
@@ -124,7 +125,6 @@ const FLYWHEEL_AUTO_PICKUP_BACKLOG_KEY = 'flywheel.auto_pickup_backlog';
 const FLYWHEEL_REQUIRE_UAT_BEFORE_MERGE_KEY = 'flywheel.require_uat_before_merge';
 export const FLYWHEEL_MERGE_TRAIN_ENABLED_KEY = 'flywheel.merge_train_enabled';
 const MERGE_TRAIN_ENABLED_KEY = 'merge_train.enabled';
-export const DASHBOARD_LAST_CLEAN_SHUTDOWN_AT_KEY = 'dashboard.last_clean_shutdown_at';
 
 /** Read a raw app_settings value synchronously. Returns null if not set. */
 export function getSetting(key: string): string | null {
@@ -143,14 +143,11 @@ export function setSetting(key: string, value: string): void {
   ).run(key, value, now);
 }
 
-export function setLastCleanShutdownAt(iso: string): void {
-  setSetting(DASHBOARD_LAST_CLEAN_SHUTDOWN_AT_KEY, iso);
-}
-
 /** Synchronous check of the global Deacon pause flag; a failed read logs and reports not paused. */
 export function isDeaconGloballyPaused(): boolean {
   try {
-    return getSetting(DEACON_GLOBAL_PAUSE_KEY) === 'true';
+    // PAN-5342: a shutdown drain freezes every patrol and stores nothing here.
+    return isShutdownDrainingSync() || getSetting(DEACON_GLOBAL_PAUSE_KEY) === 'true';
   } catch (err) {
     console.warn('[control-settings] Failed to read deacon pause flag:', err);
     return false;
@@ -279,6 +276,46 @@ export function isMergeTrainEnabled(): boolean {
   }
   // Fall back to legacy key for backward compatibility
   return getSetting(FLYWHEEL_MERGE_TRAIN_ENABLED_KEY) === 'true';
+}
+
+/** PAN-4753 D4: batch window keys, with their bounds and defaults. */
+export const MERGE_TRAIN_BATCH_SIZE_KEY = 'merge_train.batch_size';
+export const MERGE_TRAIN_BATCH_WAIT_MINUTES_KEY = 'merge_train.batch_wait_minutes';
+export const MERGE_TRAIN_BATCH_SIZE_BOUNDS = { min: 1, max: 20, default: 3 } as const;
+export const MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS = { min: 1, max: 1440, default: 30 } as const;
+
+/** A whole number within the bounds (number, or a string of digits), else null. */
+export function parseBoundedInteger(value: unknown, bounds: { min: number; max: number }): number | null {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  return Number.isInteger(n) && n >= bounds.min && n <= bounds.max ? n : null;
+}
+
+/** Features that make a batch (`merge_train.batch_size`, default 3). */
+export function getMergeTrainBatchSize(): number {
+  return parseBoundedInteger(getSetting(MERGE_TRAIN_BATCH_SIZE_KEY), MERGE_TRAIN_BATCH_SIZE_BOUNDS)
+    ?? MERGE_TRAIN_BATCH_SIZE_BOUNDS.default;
+}
+
+/** Throws RangeError outside {@link MERGE_TRAIN_BATCH_SIZE_BOUNDS}. */
+export function setMergeTrainBatchSize(size: number): void {
+  if (parseBoundedInteger(size, MERGE_TRAIN_BATCH_SIZE_BOUNDS) === null) {
+    throw new RangeError(`batch_size must be a whole number from ${MERGE_TRAIN_BATCH_SIZE_BOUNDS.min} to ${MERGE_TRAIN_BATCH_SIZE_BOUNDS.max}, got ${size}`);
+  }
+  setSetting(MERGE_TRAIN_BATCH_SIZE_KEY, String(size));
+}
+
+/** Minutes the oldest ready feature waits before a smaller batch merges (`merge_train.batch_wait_minutes`, default 30). */
+export function getMergeTrainBatchWaitMinutes(): number {
+  return parseBoundedInteger(getSetting(MERGE_TRAIN_BATCH_WAIT_MINUTES_KEY), MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS)
+    ?? MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS.default;
+}
+
+/** Throws RangeError outside {@link MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS}. */
+export function setMergeTrainBatchWaitMinutes(minutes: number): void {
+  if (parseBoundedInteger(minutes, MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS) === null) {
+    throw new RangeError(`batch_wait_minutes must be a whole number from ${MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS.min} to ${MERGE_TRAIN_BATCH_WAIT_MINUTES_BOUNDS.max}, got ${minutes}`);
+  }
+  setSetting(MERGE_TRAIN_BATCH_WAIT_MINUTES_KEY, String(minutes));
 }
 
 /** Drop-in for setMergeTrainEnabled() from app-settings.ts. */

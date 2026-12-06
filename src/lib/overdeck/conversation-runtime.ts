@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { exec, execFile } from 'node:child_process';
 import { existsSync, createReadStream } from 'node:fs';
 import { mkdir, writeFile, readFile, readdir, stat, rename, rm } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { promisify } from 'node:util';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
@@ -39,9 +39,12 @@ import type { AgentPaneRef, TerminalBackend, TerminalBackendName } from '../term
 import { normalizeHarnessName, type AgentRole } from '@overdeck/contracts';
 import { conversationStateDir, readConversationPaneRole, writeConversationPaneRole } from './conversation-pane-role.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
-import { conversationTokenRole, prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { conversationTokenRole, prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 import { validateCwdContainment } from './cwd-containment.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
 import { closeConversationPane, conversationHarnessAlive, conversationSessionAlive, waitForConversationSession } from './conversation-liveness.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
 import {
@@ -55,10 +58,11 @@ import { writePtyToken } from '../pty-token.js';
 import { canUseHarness } from '../harness-policy.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
-import { getProviderForModel, piProviderForModel, UnknownModelError } from '../providers.js';
+import { getProviderForModel, UnknownModelError } from '../providers.js';
 import { isValidConversationEffort, resolveConversationEffort } from './conversation-effort.js';
 import { getOhmypiCodexAuthStatus } from '../ohmypi-codex-auth.js';
 import type { RuntimeName } from '../runtimes/types.js';
+import type { ConversationStartOrigin } from './conversation-started-by.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { piFifoPaths } from '../runtimes/pi-fifo.js';
 import { generateLauncherScript } from '../launcher-generator.js';
@@ -69,35 +73,36 @@ import { getPrimeAgentLauncherFields } from '../prime-agent/launcher-fields.js';
 import { requirePrimeAgentSessionFile } from '../runtimes/storage/prime-agent.js';
 import { claudeGlobalContextFile, codexGlobalContextFile, workspaceContextFile, piGlobalContextFile } from '../context-layers/layers.js';
 import { ensureSessionContextBriefingFile } from '../briefing-freshness.js';
-import { getOverdeckHome, resolveOhmypiExtensionPath } from '../paths.js';
+import { getOverdeckHome } from '../paths.js';
+import { getPiFamilyProfile, type PiFamilyHarness } from '../runtimes/pi-family.js';
 import { sessionFilePath } from '../runtimes/storage/claude-code.js';
 import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locate.js';
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
+import { deleteRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { captureTurnSnapshot, deleteTurnSnapshots } from '../conversations/turn-snapshots.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
 import { cleanupConversationAttachments, cleanupUnreferencedConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
+import { prepareFirstMessage } from './conversation-first-message.js';
 import { readLauncherPinnedSessionId, resolveCodexRolloutPath } from '../agents/transcript-resolver.js';
 import { closeCompanionTerminalForOwner } from './companion-terminal/index.js';
 import { sendConversationControlCommand, isPiControlChannelHarness, resolveConversationDeliveryMethod } from './conversation-delivery.js';
-import {
-  assertKimiResumeContractResult,
-  deliverMandatoryKimiResumeContext,
-  deliverResumeContractUnlessGated,
-} from './resume-contract-delivery.js';
+import { assertKimiResumeContractResult, deliverMandatoryKimiResumeContext } from './resume-contract-delivery.js';
+import { deliverResumeNoticeOrKickoff, type KickoffDeliverer } from './conversation-undelivered-kickoff.js';
 import { kimiHomeDefault, kimiSessionsRoot, kimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { codexSessionsRoot, extractThreadIdFromRollout } from '../runtimes/storage/codex.js';
-import { piSessionsRoot } from '../runtimes/storage/pi.js';
+import { piResumeSessionId, piSessionsRoot } from '../runtimes/storage/pi.js';
 import { conversationContextEnvExports, conversationLaunchContext, type ConversationLaunchContext } from './conversation-launch-context.js';
 import { ConversationCreateInputError, parseConversationLaunchContext, resolveConversationCreateTarget } from './conversation-create-input.js';
 import { FLYWHEEL_CONVERSATION_SESSION } from '../flywheel/constants.js';
-import { recordConversationStop } from './conversation-stop-marks.js';
+import { clearConversationStop, recordConversationStop } from './conversation-stop-marks.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const PROCESS_CLEANUP_GRACE_MS = 750;
 const PTY_SUPERVISOR_SOCKET_WAIT_MS = 30_000;
-type ProcessTableRow = {
+export type ProcessTableRow = {
   pid: number;
   ppid: number;
   args: string;
@@ -116,7 +121,7 @@ function parseProcessTable(output: string): ProcessTableRow[] {
     })
     .filter((row): row is ProcessTableRow => row !== null && Number.isFinite(row.pid) && Number.isFinite(row.ppid));
 }
-async function readProcessTable(): Promise<ProcessTableRow[]> {
+export async function readProcessTable(): Promise<ProcessTableRow[]> {
   const { stdout } = await execFileAsync('ps', ['-eo', 'pid=,ppid=,args='], {
     encoding: 'utf-8',
     maxBuffer: 10 * 1024 * 1024,
@@ -219,7 +224,7 @@ const PI_CONVERSATION_SOURCE_CONTRACT = [
 export async function resolveAllowedHarness(requested: unknown, model?: string | null): Promise<RuntimeName> {
   if (!model) return 'claude-code';
   const explicit: RuntimeName | undefined =
-    requested === 'ohmypi' || requested === 'claude-code' || requested === 'codex' || requested === 'acp' || requested === 'kimi-code' || requested === 'opencode' || requested === 'muse' || requested === 'prime-agent' || requested === 'grok'
+    requested === 'pi' || requested === 'ohmypi' || requested === 'claude-code' || requested === 'codex' || requested === 'acp' || requested === 'kimi-code' || requested === 'opencode' || requested === 'muse' || requested === 'prime-agent' || requested === 'grok' || requested === 'antigravity'
       ? requested
       : undefined;
   return resolveHarness({ model, explicit });
@@ -243,12 +248,31 @@ async function readConversationPane(tmuxSession: string, lines: number): Promise
 }
 function isPiTuiInputReady(snapshot: string): boolean {
   return /^\s*[❯›>]\s/m.test(snapshot)
-    || /(?:^|\s)0(?:\.\d+)?%\s+context\s+used\b/i.test(snapshot);
+    || /(?:^|\s)0(?:\.\d+)?%\s+context\s+used\b/i.test(snapshot)
+    // pi 0.85 (PAN-5212): the editor box has no prompt glyph; the footer
+    // under it reads `0.0%/131k (auto)` once the TUI accepts input.
+    || /(?:^|\s)\d+(?:\.\d+)?%\/\d+(?:\.\d+)?[kKmM]?\b/.test(snapshot);
 }
-export async function waitForPiTuiReady(tmuxSession: string, timeoutMs = 60_000): Promise<boolean> {
+/**
+ * Wait until a pi-family (pi or omp) conversation accepts input.
+ *
+ * For pi the deterministic signal is the Overdeck extension's `ready.json`,
+ * written at `session_start` (PAN-5223; `readyFileMeansInteractive` in the
+ * pi-family profile). spawnConversationSession deletes any previous one
+ * before the launch, so only this launch's file counts. The TUI text match is
+ * kept as an either-or fallback, and is the only signal for omp. On Herdr it currently sees
+ * no text: Overdeck's `pane.read` reader returns '' (it reads `result.text`,
+ * herdr 0.9.1 answers `{ read: { text } }`), tracked separately.
+ */
+export async function waitForPiTuiReady(tmuxSession: string, timeoutMs = 60_000, harness?: RuntimeName): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
+  const readyPath = harness && getPiFamilyProfile(harness).readyFileMeansInteractive ? piFifoPaths(tmuxSession).readyPath : null;
   let stableV17FooterPolls = 0;
   while (Date.now() < deadline) {
+    if (readyPath && await fileExists(readyPath)) {
+      console.log(`[conversations] Pi-family extension ready.json present for ${tmuxSession}`);
+      return true;
+    }
     const snapshot = await readConversationPane(tmuxSession, 40);
     const mcpConnecting = /Connecting to MCP servers/i.test(snapshot) && !/MCP finished/i.test(snapshot);
     // omp v17 paints its footer before MCP startup and redraws again afterward.
@@ -261,6 +285,15 @@ export async function waitForPiTuiReady(tmuxSession: string, timeoutMs = 60_000)
   }
   console.warn(`[conversations] Timed out waiting for Pi TUI to render in ${tmuxSession}`);
   return false;
+}
+/** The readiness failure for a pi-family conversation, naming the real harness (PAN-5223). */
+export function piFamilyNotReadyMessage(tmuxSession: string, harness: RuntimeName): string {
+  return `${getHarnessBehavior(harness).displayName} (${harness}) did not become interactive in ${tmuxSession} within the startup window: `
+    + 'the Overdeck extension wrote no ready.json and the TUI never showed its input prompt. '
+    + 'Check the pane for a startup error, and that the extension bundle exists (pan doctor).';
+}
+async function fileExists(path: string): Promise<boolean> {
+  return stat(path).then(() => true, () => false);
 }
 export function shouldReportUnresolvedLiveSession(
   conv: Pick<Conversation, 'status' | 'harness'> | null | undefined,
@@ -334,7 +367,7 @@ export async function waitForConversationRuntimeReady(tmuxSession: string, harne
       await waitForHostReady(tmuxSession, 'prime-agent', 60, { sessionExists: tmuxSessionExists });
       return;
     case 'ohmypi-ready-file':
-      if (!await waitForPiTuiReady(tmuxSession)) throw new Error(`Pi (ohmypi) did not become interactive in ${tmuxSession} within the startup window — MCP server connections are likely still in progress. Retry once MCP servers finish connecting, or check ~/.claude/mcp.json for a slow/hanging server.`);
+      if (!await waitForPiTuiReady(tmuxSession, undefined, harness)) throw new Error(piFamilyNotReadyMessage(tmuxSession, harness));
       return;
     case 'kimi-session-signal':
       // PAN-1837: the native kimi binary never prints Claude Code's ready markers, so wait on its own prompt.
@@ -559,8 +592,8 @@ async function ensurePiConversationSourceContractFile(): Promise<string> {
   await writeFile(path, `${PI_CONVERSATION_SOURCE_CONTRACT}\n`, 'utf-8');
   return path;
 }
-export async function piConversationSystemPromptFiles(cwd: string): Promise<string[]> {
-  const files = await claudeSystemPromptFiles(cwd, 'ohmypi');
+export async function piConversationSystemPromptFiles(cwd: string, harness: RuntimeName = 'ohmypi'): Promise<string[]> {
+  const files = await claudeSystemPromptFiles(cwd, harness);
   files.push(await ensurePiConversationSourceContractFile());
   return files;
 }
@@ -598,7 +631,7 @@ export async function spawnConversationSession(
   let runtimeCommand = `claude ${permissionFlags}`;
   let providerExportsStr = '';
   let piFields: {
-    harness: 'ohmypi';
+    harness: PiFamilyHarness;
     piEffort?: string;
     piMode: 'tui';
     piExtensionPath: string;
@@ -635,7 +668,7 @@ export async function spawnConversationSession(
       : undefined;
     await rm(sessionIdPath, { force: true }); // PAN-3357: not a dir removal
     acpFields = {
-      ...(await getAcpLauncherFields(tmuxSession, model, cwd, harnessLaunch.binaryPath, 'work', launchEffort)),
+      ...(await getAcpLauncherFields(tmuxSession, model, cwd, harnessLaunch.binaryPath, 'work', launchEffort, harness)),
       ...(bareContext ? { acpContextFile: undefined } : {}),
       resumeSessionId,
     };
@@ -660,7 +693,8 @@ export async function spawnConversationSession(
     runtimeCommand = ensureClaudePermissionFlag(runtimeCommand);
     providerExportsStr = (await getProviderExportsForModel(model, harness)).trim();
     if (behavior.launchCommandKind === 'ohmypi-rpc') {
-      if (getProviderForModel(model).name === 'openai') {
+      const piProfile = getPiFamilyProfile(harness);
+      if (piProfile.checksOmpCodexAuth && getProviderForModel(model).name === 'openai') {
         const auth = await getOhmypiCodexAuthStatus({ refreshIfExpired: true });
         if (auth.status === 'missing' || auth.status === 'expired') {
           throw new Error(
@@ -673,28 +707,27 @@ export async function spawnConversationSession(
       const piSessionDir = piSessionsRoot(paths.agentDir);
       await mkdir(paths.agentDir, { recursive: true, mode: 0o700 });
       await mkdir(piSessionDir, { recursive: true, mode: 0o700 });
+      // PAN-5223: readiness waits on this launch's ready.json; a previous launch's file would pass it early.
+      await rm(paths.readyPath, { force: true });
+      // PAN-5852 P-1: resume a rewind's or fork's cut copy when the locator names it.
       const storedPiSessionId = resume
-        ? readLatestIndexedSessionId(tmuxSession) ?? undefined
+        ? await piResumeSessionId(paths.agentDir, claudeSessionId, readLatestIndexedSessionId(tmuxSession))
         : undefined;
       piFields = {
-        harness: 'ohmypi',
+        harness: piProfile.harness,
         piEffort: launchEffort,
         piMode: 'tui',
-        piExtensionPath: resolveOhmypiExtensionPath() ?? resolve(process.cwd(), 'packages/ohmypi-extension/dist/index.js'),
+        piExtensionPath: piProfile.resolveExtensionPath() ?? piProfile.extensionCandidates().at(-1)!,
         piSessionDir,
         resumeSessionId: storedPiSessionId || undefined,
       };
     } else if (behavior.usesCodexHome) {
       const codexHome = join(getOverdeckHome(), 'agents', tmuxSession, 'codex-home-v2');
       const codexConfig = loadConfigSync().config.codex;
-      const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
       codexTransport = codexConfig?.transport ?? 'app-server';
-      const codexApprovalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-      const codexSandboxMode =
-        codexPermMode === 'full-access' ? 'danger-full-access'
-        : codexPermMode === 'read-only' ? 'read-only'
-        : 'workspace-write';
-      const codexApprovalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+      // PAN-5754 D-13: a lane conversation (token role worker) is isolated and never gets danger-full-access.
+      const codexIsolated = !!tokenRow && isAgentIsolationActive(conversationTokenRole(tokenRow, role, tmuxSession));
+      const { approvalPolicy: codexApprovalPolicy, sandboxMode: codexSandboxMode, approvalsReviewer: codexApprovalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, codexIsolated);
       const { initCodexHome } = await import('../runtimes/codex.js');
       initCodexHome(codexHome, {
         trustedDir: cwd,
@@ -743,11 +776,6 @@ export async function spawnConversationSession(
       };
     }
   }
-  let launcherModel = model;
-  if (behavior.contextLayerKind === 'pi' && model) {
-    const piProvider = piProviderForModel(model);
-    if (piProvider) launcherModel = `${piProvider}/${model}`;
-  }
   const backend = launch.backend ?? await resolveLaunchBackend();
   const useSupervisor = conversationUsesSupervisor(harness, backend.name, { codexTransport });
   let supervisorScriptPath: string | undefined;
@@ -776,8 +804,9 @@ export async function spawnConversationSession(
     writeBridgeToken(tmuxSession);
     await writeChannelsBridgeMcpConfig(channelsBridgeMcpConfig, tmuxSession);
   }
+  // PAN-5754: a lane conversation (token role worker) also gets the isolation fields; a plain one does not.
   const overdeckMcp = tokenRow
-    ? await prepareClaudeOverdeckMcp({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
+    ? await prepareAgentLaunchAccess({ agentId: tokenRow.name, agentKind: 'conversation', role: conversationTokenRole(tokenRow, role, tmuxSession), harness, dir: stateDir, cwd, issueId, skillConversation: tmuxSession })
     : {};
   // PAN-1837 review fix: the tmux-create + session-capture sequence below is
   // wrapped per-bucket (withKimiSessionCaptureLock) for kimi-code conversations
@@ -831,7 +860,7 @@ export async function spawnConversationSession(
         appendSystemPromptFiles: bareContext
           ? []
           : piFields
-          ? await piConversationSystemPromptFiles(cwd)
+          ? await piConversationSystemPromptFiles(cwd, harness)
           : codexFields
             ? await codexConversationSystemPromptFiles(cwd)
             : acpFields || museFields || primeLaunch
@@ -839,7 +868,7 @@ export async function spawnConversationSession(
               : kimiCodeFields
                 ? await claudeSystemPromptFiles(cwd, 'kimi-code')
               : await claudeConversationSystemPromptFiles(cwd),
-        model: launcherModel,
+        model,
         ...(piFields ?? codexFields ?? acpFields ?? primeLaunch?.fields ?? kimiCodeFields ?? museFields ?? {
           resumeSessionId: resume ? claudeSessionId : undefined,
           sessionId: resume ? undefined : claudeSessionId,
@@ -967,6 +996,7 @@ export interface StartConversationRuntimeDeps {
   waitReady?: typeof waitForConversationRuntimeReady;
   deliver?: typeof deliverAgentMessage;
   stop?: typeof stopConversationRuntime;
+  captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
 }
 /**
  * PAN-4223 D16: the one launch path shared by `POST /api/conversations` and the
@@ -984,6 +1014,7 @@ export async function startConversationRuntime(
   const waitReady = deps.waitReady ?? waitForConversationRuntimeReady;
   const deliver = deps.deliver ?? deliverAgentMessage;
   const stop = deps.stop ?? stopConversationRuntime;
+  const captureTurnBegin = deps.captureTurnBegin ?? ((c: { tmuxSession: string; cwd: string }) => captureTurnSnapshot(c, 'begin'));
   const caps = getHarnessBehavior(harness).capabilities;
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
   try {
@@ -991,6 +1022,7 @@ export async function startConversationRuntime(
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
     await waitReady(tmuxSession, harness, 'spawn');
     if (message || contextInFirstMessage) {
+      await captureTurnBegin({ tmuxSession, cwd }).catch(() => undefined); // PAN-6022: turn 1's begin snapshot; dashboard sends take theirs in conversation-message.ts.
       const method = resolveConversationDeliveryMethod(conv);
       const delivery = contextInFirstMessage
         ? await deliver(
@@ -1016,9 +1048,10 @@ export async function startConversationRuntime(
 }
 export async function handleConversationCreate(
   body: ConversationCreateRequestBody,
-  deps: { generateAiTitle: (name: string, message: string) => Promise<void> },
+  deps: { generateAiTitle: (name: string, message: string) => Promise<void>; startOrigin?: ConversationStartOrigin; startRuntime?: typeof startConversationRuntime },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
+    const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
     const message = typeof body['message'] === 'string' ? body['message'].trim() : '';
     const model = typeof body['model'] === 'string' ? body['model'].trim() || undefined : undefined;
     const effort = typeof body['effort'] === 'string' ? body['effort'].trim() || undefined : undefined;
@@ -1036,21 +1069,24 @@ export async function handleConversationCreate(
     }
     let name = generateConversationName();
     for (let i = 0; i < 5 && getConversationByName(name); i++) name = generateConversationName();
+    const first = await prepareFirstMessage({ body, conversationName: name, harness, model }); if (!first.ok) return first.response; // PAN-6034
+    const moved = await first.moveDraft?.(); // before the row: a failed move leaves no row and the draft intact
     const tmuxSession = `conv-${name}`;
     const claudeSessionId = randomUUID();
     console.log(`[conversations] Creating conversation "${name}" with model=${model ?? 'default'} effort=${effort ?? 'default'} cwd=${cwd}`);
     const MAX_TITLE_LEN = 60;
-    const title = message ? message.slice(0, MAX_TITLE_LEN) + (message.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
-    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: message ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext });
+    const { titleText } = first;
+    const title = titleText ? titleText.slice(0, MAX_TITLE_LEN) + (titleText.length > MAX_TITLE_LEN ? '…' : '') : 'New conversation';
+    const conv = createConversation({ name, tmuxSession, cwd, issueId, claudeSessionId, title, titleSource: titleText ? 'auto' : 'default', titleSeed: title, model, effort: launchEffort, harness, projectKey: canonicalProjectKey, ...launchContext, ...(deps.startOrigin ? { startOrigin: deps.startOrigin } : {}) });
     getEventStore().emitOnly({ type: 'conversation.created', timestamp: new Date().toISOString(), payload: { conversationName: name } });
-    void startConversationRuntime({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message });
-    if (message) {
-      void deps.generateAiTitle(name, message).catch((err: unknown) => {
+    void (deps.startRuntime ?? startConversationRuntime)({ conv, tmuxSession, cwd, claudeSessionId, model, effort: launchEffort, issueId, harness, launchContext, message: first.message });
+    if (titleText) {
+      void deps.generateAiTitle(name, titleText).catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : String(err);
         console.error(`[TITLE-GEN-FAILED] AI title generation FAILED for "${name}" — NO RETRY, NO FALLBACK:`, msg);
       });
     }
-    return jsonResponse({ ...conv, sessionAlive: false }, { status: 201 });
+    return jsonResponse({ ...conv, sessionAlive: false, ...(moved ? { attachments: moved } : {}) }, { status: 201 });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     console.error('[conversations] create conversation failed:', msg);
@@ -1097,12 +1133,14 @@ export async function handleConversationClearForkState(
 export async function handleConversationResume(
   name: string,
   body: Record<string, unknown>,
-  deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null>; resumeCause?: ResumeCause },
+  // PAN-4242: deliverKickoff (deliverForkSeed) sends a held, never-delivered kickoff in place of the resume notice.
+  deps: { resolveSessionFile: (conv: Conversation) => Promise<string | null>; resumeCause?: ResumeCause; deliverKickoff?: KickoffDeliverer },
 ): Promise<ReturnType<typeof jsonResponse>> {
   try {
     let conv = getConversationByName(name);
     if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
     const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
+    const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
     // PAN-4485: never respawn a superseded /clear row into the shared session — resume its chain head.
     const requestedName = name;
     if (isSupersededConversation(conv)) {
@@ -1115,6 +1153,7 @@ export async function handleConversationResume(
     if (claudeAlive) {
       updateLastAttached(name);
       markConversationActive(name);
+      clearConversationStop(name); // PAN-5673: resumed, so no longer stopped on purpose
       return jsonResponse({ ...conv, status: 'active', reattached: true, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
     }
     const oldSessionId = conv.claudeSessionId, resumeCause = deps.resumeCause ?? (conv.status === 'ended' ? 'operator' : 'system'), sendResumeContract = body['sendResumeContract'] !== false && !conv.bareContext;
@@ -1147,15 +1186,12 @@ export async function handleConversationResume(
       }
       // The harness may open its own blocking gate on resume. The operator owns
       // that answer, so the contract delivery seam skips rather than races it.
-      const resumeContractResult = await deliverResumeContractUnlessGated(
-        conv.tmuxSession,
-        `CONVERSATION RESUME: ${buildResumeContract(resumeCause)}`,
-        'conversation-resume',
-        method,
-        sendResumeContract,
-      );
+      const resumeContractResult = await deliverResumeNoticeOrKickoff(conv, {
+        text: `CONVERSATION RESUME: ${buildResumeContract(resumeCause)}`, caller: 'conversation-resume', method, send: sendResumeContract,
+      }, deps.deliverKickoff);
       if (caps.resumeContractMustLand) assertKimiResumeContractResult(resumeContractResult);
       markConversationActive(name);
+      clearConversationStop(name); // PAN-5673
       return jsonResponse({ ...conv, status: 'active', model: model ?? conv.model, effort: getConversationByName(name)?.effort ?? conv.effort, harness, reattached: false, sessionAlive: true, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
     } catch (error) {
       // PAN-1837: a failed capture must not leave a running session with no owned native identity.
@@ -1185,6 +1221,11 @@ export async function handleConversationDelete(
     removeFavorite('conversation', name);
     deps.invalidateFavoritesCache();
     await cleanupConversationAttachments(name);
+    // PAN-5852 FR-9: a superseded /clear row shares the chain head's session, so its refs are the head's.
+    if (!isSupersededConversation(conv)) {
+      await deleteRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot cleanup failed for ${name}:`, error));
+      await deleteTurnSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] turn snapshot cleanup failed for ${name}:`, error));
+    }
     return jsonResponse({ success: true });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);

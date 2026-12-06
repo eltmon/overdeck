@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Browser chrome fixture</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, sans-serif; background: #f6f7fb; color: #172033; }
+      body { margin: 0; min-height: 100vh; }
+      main { width: min(760px, calc(100% - 48px)); margin: 36px auto; padding: 28px; background: white; border: 1px solid #d9deea; border-radius: 14px; box-shadow: 0 12px 32px #26324d18; }
+      h1 { margin-top: 0; }
+      nav, .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+      a, button { border: 1px solid #b9c3d8; border-radius: 8px; padding: 8px 12px; background: #f9fbff; color: #174ea6; }
+      form { display: grid; gap: 12px; max-width: 360px; }
+      label { display: grid; gap: 5px; font-weight: 600; }
+      input { border: 1px solid #aeb8cc; border-radius: 7px; padding: 9px; font: inherit; }
+      .copy { margin-top: 24px; line-height: 1.65; }
+      audio { display: block; width: min(100%, 360px); margin-top: 18px; }
+      #context-result { min-height: 24px; margin-top: 18px; color: #8a3b12; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main id="content"></main>
+    <script>
+      const root = document.querySelector('#content');
+      if (location.pathname === '/signin') {
+        document.title = 'Sign in · Browser chrome fixture';
+        root.innerHTML = `
+          <h1>Sign in</h1>
+          <p>Use this local form to verify streamed browser input.</p>
+          <form>
+            <label>Email <input name="email" type="email" autocomplete="username"></label>
+            <label>Password <input name="password" type="password" autocomplete="current-password"></label>
+            <button type="submit">Sign in</button>
+            <button type="button">Sign in with a passkey</button>
+          </form>`;
+      } else {
+        root.innerHTML = `
+          <h1>Browser chrome fixture</h1>
+          <nav>
+            <a href="/signin">Sign in</a>
+            <a href="/second">Second page</a>
+            <a href="/download.txt" download>Download fixture</a>
+            <a href="/sample.pdf">Sample PDF</a>
+          </nav>
+          <div class="copy">
+            <p>Checkout is ready for browser find testing. The checkout flow keeps the cart and order summary visible.</p>
+            <p>Search history, zoom, appearance, viewport sizes, menus and downloads all use this local fixture.</p>
+            <p>Another checkout result makes previous and next match controls observable.</p>
+          </div>
+          <div class="actions">
+            <button id="context-target" type="button">Open context menu here</button>
+          </div>
+          <audio controls muted aria-label="Fixture media" src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA="></audio>
+          <p id="context-result"></p>`;
+        document.querySelector('#context-target').addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          document.querySelector('#context-result').textContent = 'The page received contextmenu.';
+        });
+      }
+    </script>
+  </body>
+</html>

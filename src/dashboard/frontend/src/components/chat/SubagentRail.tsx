@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, X } from 'lucide-react';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import type { SubagentSummary } from './chat-types';
 
 /** Mirrors the Awareness rail's collapse persistence (PAN-1591 pattern). */
 const AGENTS_RAIL_COLLAPSED_KEY = 'overdeck.ui.agentsRailCollapsed';
+
+/** Below this host-pane width, the rail auto-collapses regardless of the stored preference (PAN-5329). */
+export const NARROW_PANE_PX = 760;
 
 interface SubagentRailProps {
   conversation: Conversation;
@@ -18,6 +21,12 @@ interface SubagentRailProps {
    * user's own conversation-page rail preference.
    */
   defaultCollapsed?: boolean;
+  /**
+   * Each change after mount flips the rail, exactly as its own buttons do
+   * (pane-local on a narrow pane, stored otherwise). The header's ⋯ →
+   * Subagents item bumps it (PAN-5291 D1-6); the mount value never toggles.
+   */
+  toggleSignal?: number;
 }
 
 function readSelectedSubagent(): string | null {
@@ -50,41 +59,86 @@ export function useSubagentSelection(subagents: readonly SubagentSummary[]) {
   return { selectedAgentId, selectedSubagent, clearSelection };
 }
 
-export function SubagentRail({ conversation, subagents, selectedAgentId, defaultCollapsed }: SubagentRailProps) {
-  const select = useCallback((agentId: string | null) => updateSelectedSubagent(agentId), []);
-  const [collapsed, setCollapsed] = useState(
-    () => defaultCollapsed ?? (typeof window !== 'undefined' && localStorage.getItem(AGENTS_RAIL_COLLAPSED_KEY) === 'true'),
+export function SubagentRail({ conversation, subagents, selectedAgentId, defaultCollapsed, toggleSignal }: SubagentRailProps) {
+  const [storedCollapsed, setStoredCollapsed] = useState(
+    // PAN-5295 D2-15: closed by default — only a stored 'false' opens the rail.
+    () => defaultCollapsed ?? (typeof window === 'undefined' || localStorage.getItem(AGENTS_RAIL_COLLAPSED_KEY) !== 'false'),
   );
+
+  // Measures the rail's host pane (its parent) rather than itself: the rail's own
+  // width is what we're deciding, so it can't be the measurement source.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const hostRef = useCallback((el: HTMLElement | null) => {
+    if (el) setHost(el.parentElement);
+  }, []);
+
+  const [narrow, setNarrow] = useState(false);
+  // Narrow-pane collapse override: null defers to storedCollapsed, otherwise wins
+  // over it while the pane stays narrow. Never persisted — it's a transient
+  // reaction to space, not a preference.
+  const [override, setOverride] = useState<boolean | null>(null);
+
+  // On a narrow pane the rail is an overlay (PAN-5585): picking a row closes it,
+  // same as the scrim or the X.
+  const select = useCallback((agentId: string | null) => {
+    updateSelectedSubagent(agentId);
+    if (narrow) setOverride(true);
+  }, [narrow]);
+
+  useEffect(() => {
+    if (!host) return;
+    const observer = new ResizeObserver((entries) => {
+      const last = entries[entries.length - 1];
+      if (!last || last.contentRect.width <= 0) return;
+      setNarrow(last.contentRect.width < NARROW_PANE_PX);
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [host]);
+
+  useEffect(() => {
+    if (!narrow) setOverride(null);
+  }, [narrow]);
+
+  const collapsed = narrow ? (override ?? true) : storedCollapsed;
+
   const toggleCollapsed = useCallback((next: boolean) => {
-    setCollapsed(next);
+    if (narrow) {
+      setOverride(next);
+      return;
+    }
+    setStoredCollapsed(next);
     if (defaultCollapsed !== undefined) return;
     try { localStorage.setItem(AGENTS_RAIL_COLLAPSED_KEY, String(next)); } catch { /* ignore */ }
-  }, [defaultCollapsed]);
+  }, [narrow, defaultCollapsed]);
+
+  const lastToggleSignal = useRef(toggleSignal);
+  useEffect(() => {
+    if (toggleSignal === undefined || toggleSignal === lastToggleSignal.current) return;
+    lastToggleSignal.current = toggleSignal;
+    toggleCollapsed(!collapsed);
+  }, [toggleSignal, collapsed, toggleCollapsed]);
 
   if (subagents.length === 0) return null;
 
-  if (collapsed) {
-    return (
-      <button
-        type="button"
-        className="flex w-[30px] min-w-[30px] shrink-0 cursor-pointer flex-col items-center gap-2.5 border-l border-border bg-card pt-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-        onClick={() => toggleCollapsed(false)}
-        title="Show Agents"
-        aria-label="Show agents rail"
-      >
-        <ChevronLeft size={16} />
-        <span className="text-[10px] font-medium uppercase tracking-[0.08em] [writing-mode:vertical-rl]">
-          Agents
-        </span>
-      </button>
-    );
-  }
-
-  return (
-    <aside
-      aria-label="Conversation agents"
-      className="flex min-h-0 w-64 min-w-0 shrink-0 flex-col border-l border-border bg-card"
+  const strip = (
+    <button
+      ref={hostRef}
+      type="button"
+      className="flex w-[30px] min-w-[30px] shrink-0 cursor-pointer flex-col items-center gap-2.5 border-l border-border bg-card pt-2.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+      onClick={() => toggleCollapsed(false)}
+      title="Show Agents"
+      aria-label="Show agents rail"
     >
+      <ChevronLeft size={16} />
+      <span className="text-[10px] font-medium uppercase tracking-[0.08em] [writing-mode:vertical-rl]">
+        Agents
+      </span>
+    </button>
+  );
+
+  const railBody = (
+    <>
       <header className="flex h-11 shrink-0 items-center border-b border-border px-3 text-xs font-medium text-muted-foreground">
         Agents
         <button
@@ -118,6 +172,41 @@ export function SubagentRail({ conversation, subagents, selectedAgentId, default
           />
         ))}
       </div>
+    </>
+  );
+
+  if (collapsed) return strip;
+
+  if (narrow) {
+    return (
+      <>
+        {strip}
+        <button
+          type="button"
+          aria-label="Close agents rail"
+          data-testid="agents-rail-scrim"
+          className="absolute inset-0 z-20 cursor-default bg-background/60"
+          onClick={() => toggleCollapsed(true)}
+        />
+        <aside
+          aria-label="Conversation agents"
+          data-mode="overlay"
+          className="absolute inset-y-0 right-0 z-30 flex min-h-0 w-[min(100%,320px)] flex-col border-l border-border bg-card shadow-lg"
+        >
+          {railBody}
+        </aside>
+      </>
+    );
+  }
+
+  return (
+    <aside
+      ref={hostRef}
+      aria-label="Conversation agents"
+      data-mode="inline"
+      className="flex min-h-0 w-64 min-w-0 shrink-0 flex-col border-l border-border bg-card"
+    >
+      {railBody}
     </aside>
   );
 }

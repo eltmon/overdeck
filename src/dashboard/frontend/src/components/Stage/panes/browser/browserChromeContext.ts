@@ -1,0 +1,106 @@
+/**
+ * The browser pane's chrome context (PAN-6039 WI-6, PRD §6.6, D-2). `BrowserPane` builds the
+ * value with `useBrowserChrome` and provides it; every chrome component (tab strip, omnibox,
+ * menus, find bar, device toolbar, history, downloads, new-tab page, overlays) reads it with
+ * `useBrowserChromeContext` and takes no props, so each feature lives in its own file.
+ */
+import type {
+  BrowserAppearance,
+  BrowserDownloadItem,
+  BrowserFindResult,
+  BrowserGeneralSettings,
+  BrowserStreamInput,
+  BrowserTabOwner,
+  BrowserTabSnapshot,
+  BrowserViewportSetting,
+} from '@overdeck/contracts'
+import { createContext, useContext } from 'react'
+
+import type { BrowserStreamControl } from '../../../../lib/browserStream'
+import type { BrowserStreamHandle, StreamBox } from './BrowserStreamView'
+
+export type BrowserChromePanel = 'find' | 'device' | 'history' | null
+
+/** A `contextMenu` output plus where to draw it in the pane. */
+export interface BrowserContextMenuOffer {
+  readonly id: string
+  readonly x: number
+  readonly y: number
+  readonly linkUrl: string | null
+  readonly imageUrl: string | null
+  readonly selectionText: string
+  readonly editable: boolean
+  readonly anchor: StreamBox | null
+}
+
+export interface BrowserChromeUi {
+  readonly panel: BrowserChromePanel
+  readonly downloadsOpen: boolean
+  /** The latest `contextMenu` output, with its local anchor. */
+  readonly contextMenu: BrowserContextMenuOffer | null
+  /** Bumps to focus the omnibox. */
+  readonly omniboxFocusToken: number
+  readonly dictating: boolean
+}
+
+export interface BrowserChromeActions {
+  newTab(url?: string, options?: { readonly background?: boolean }): void
+  activateTab(tabId: string): void
+  closeTab(tabId: string): void
+  reopenClosedTab(): void
+  duplicateTab(tabId: string): void
+  moveTabToPane(tabId: string): void
+  setMuted(tabId: string, muted: boolean): void
+  focusOmnibox(): void
+  /** Opens typed text: a URL, or a search with the configured engine (`resolveAddressInput`). */
+  navigate(text: string): void
+  back(): void
+  forward(): void
+  reload(hard?: boolean): void
+  stop(): void
+  openPanel(panel: BrowserChromePanel): void
+  toggleDownloads(): void
+  zoom(step: 'in' | 'out' | 'reset'): void
+  setAppearance(appearance: BrowserAppearance): void
+  setViewport(setting: BrowserViewportSetting): void
+  openInSystemBrowser(url?: string): void
+  pictureInPicture(): void
+  floatTab(): void
+  toggleDictation(): void
+  /** Opens Settings → Browser. */
+  openBrowserSettings(): void
+  closeContextMenu(): void
+}
+
+export interface BrowserChromeContextValue {
+  readonly deckKey: string
+  readonly paneId: string
+  readonly owner: BrowserTabOwner
+  /** The shown tab. */
+  readonly tabId: string | null
+  readonly snapshot: BrowserTabSnapshot | null
+  /** The owner's tabs from the latest `tabs` output (the shown tab included). */
+  readonly ownerTabs: readonly BrowserTabSnapshot[]
+  readonly control: BrowserStreamControl | null
+  /** True while this viewer controls the tab. */
+  readonly canOperate: boolean
+  readonly linkHover: string | null
+  readonly downloads: readonly BrowserDownloadItem[]
+  readonly findResult: BrowserFindResult | null
+  /** Settings → Browser → General, or null until loaded. */
+  readonly settings: BrowserGeneralSettings | null
+  /** Sends an input on the stream; false when it is not connected. */
+  readonly send: (input: BrowserStreamInput) => boolean
+  readonly stream: () => BrowserStreamHandle | null
+  readonly ui: BrowserChromeUi
+  readonly actions: BrowserChromeActions
+}
+
+export const BrowserChromeContext = createContext<BrowserChromeContextValue | null>(null)
+
+/** The pane's chrome; throws outside a browser pane. */
+export function useBrowserChromeContext(): BrowserChromeContextValue {
+  const value = useContext(BrowserChromeContext)
+  if (value === null) throw new Error('useBrowserChromeContext is used outside a browser pane')
+  return value
+}

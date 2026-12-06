@@ -63,6 +63,7 @@ describe('KnowledgePage', () => {
     expect(projectNew).toBe('/projects/new');
     expect(legacyPaths).toEqual({
       home: '/',
+      loop: '/loop',
       pipeline: '/pipeline',
       kanban: '/board',
       'command-deck': '/command-deck',
@@ -73,7 +74,7 @@ describe('KnowledgePage', () => {
       autopreso: '/autopreso',
       activity: '/activity',
       metrics: '/metrics',
-      costs: '/costs',
+      usage: '/usage',
       skills: '/skills',
       context: '/context',
       health: '/health',
@@ -82,6 +83,7 @@ describe('KnowledgePage', () => {
       deacon: '/deacon',
       sessions: '/sessions',
       'awaiting-merge': '/awaiting-merge',
+      flywheel: '/flywheel',
       workspace: '/workspace',
     });
   });
@@ -162,6 +164,25 @@ describe('KnowledgePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Set up the viewer' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('volta fetch failed with code 7');
+  });
+
+  it('renders the Feature registry when the viewer is not installed (PAN-6033)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === '/api/registry/features') return jsonResponse({ error: 'down' }, false);
+      return jsonResponse({
+        projectKey: 'overdeck',
+        bundleConfigured: true,
+        installed: false,
+        starting: false,
+        running: false,
+      });
+    }));
+
+    renderPage();
+
+    expect(await screen.findByText('Install the local knowledge viewer')).toBeInTheDocument();
+    expect(screen.getByTestId('feature-registry-section')).toBeInTheDocument();
+    expect(await screen.findByText('Feature registry could not be loaded. The rest of the page is still available.')).toBeInTheDocument();
   });
 
   it('keeps the current not-installed copy without an empty setup-plan list', async () => {

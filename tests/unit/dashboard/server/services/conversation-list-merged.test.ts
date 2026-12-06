@@ -29,7 +29,7 @@ const { listRemoteLanes, laneFieldsByRun } = vi.hoisted(() => ({ listRemoteLanes
 vi.mock('../../../../../src/lib/lanes/remote-lanes.js', () => ({ listRemoteLanes }));
 vi.mock('../../../../../src/lib/lanes/lane-list-fields.js', () => ({ laneFieldsByRun }));
 
-const { getMergedConversationList } = await import('../../../../../src/dashboard/server/services/conversation-list-merged.js');
+const { getMergedConversationList, invalidateConversationMergeContext } = await import('../../../../../src/dashboard/server/services/conversation-list-merged.js');
 
 const standIn = (overrides: Record<string, unknown> = {}) => ({
   facts: {
@@ -43,7 +43,11 @@ const standIn = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe('getMergedConversationList (PAN-4650 WI-4)', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // PAN-5805: the merge context is cached per process; each case reads its own lanes.
+    invalidateConversationMergeContext();
+  });
 
   it('appends linked rows on page 1 by default, offline when no supervisor runs', async () => {
     const rows = (await getMergedConversationList(500, 0, new URLSearchParams())) as Array<Record<string, unknown>>;

@@ -2,8 +2,10 @@ import { existsSync } from 'fs';
 import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { getWorkspaceStackHealth } from '../workspace/stack-health.js';
+import { restoreReclaimedStackForSpawn } from '../workspace/stack-restore.js';
 import { resolveIssueStackDiskHold } from '../workspace/disk-cost.js';
 import { getPrFacts } from '../cloister/pr-facts.js';
+import { wipeVolumesHint } from '../cloister/deferred-verification.js';
 import type { Role } from './role.js';
 
 /**
@@ -76,7 +78,9 @@ export async function assertWorkspaceStackHealthyForSpawn(
   // together, and the review was never dispatched. Run on the host at once.
   if (role === 'review') return;
 
-  const health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath }));
+  // PAN-5623: start a stack a memory reclaim stopped, then read health from a fresh listing.
+  const containers = await restoreReclaimedStackForSpawn(issueId, workspacePath);
+  const health = await Effect.runPromise(getWorkspaceStackHealth(issueId, { workspacePath, ...(containers ? { containers } : {}) }));
   if (health.healthy) {
     spawnStackRebuildState.delete(normalizedIssue);
     return;
@@ -143,7 +147,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
     return;
   }
 
-  const blockWork = (markerMessage: string, errDetails: string): never => {
+  const blockWork = (markerMessage: string, errDetails: string, thrown = message): never => {
     if (!record.escalated) {
       record.escalated = true;
       spawnStackRebuildState.set(normalizedIssue, record);
@@ -155,7 +159,7 @@ export async function assertWorkspaceStackHealthyForSpawn(
         details: errDetails,
       });
     }
-    throw new Error(message);
+    throw new Error(thrown);
   };
 
   if (record.attempts >= SPAWN_STACK_REBUILD_MAX_ATTEMPTS) {
@@ -163,9 +167,14 @@ export async function assertWorkspaceStackHealthyForSpawn(
       fallbackToHost(`rebuild exhausted after ${record.attempts} attempts`);
       return;
     }
+    // PAN-5950: automatic rebuilds keep volumes, so a damaged volume needs the
+    // operator's explicit wipe. The hint goes on the thrown error too: the
+    // activity entry is latched once per issue, so the first failed rebuild
+    // has usually already used it.
     blockWork(
       `agent-spawn-stack-rebuild-exhausted: ${normalizedIssue}`,
-      `Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed.`,
+      `Workspace docker stack still unhealthy after ${record.attempts} rebuild attempts: ${details}. Manual 'pan workspace rebuild ${normalizedIssue}' or retry with --host --yes needed. ${wipeVolumesHint(normalizedIssue)}`,
+      `${message} Automatic rebuilds failed ${record.attempts} times. ${wipeVolumesHint(normalizedIssue)}`,
     );
   }
 

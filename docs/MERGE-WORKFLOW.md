@@ -8,13 +8,15 @@ resolution. Nothing here is a stored pipeline status — merge readiness is
 computed live from the PR, its checks, and the forge's own mergeability
 verdict, every time it's asked.
 
-> **Scope.** This describes the **per-issue** merge — one feature, one click. While
-> a Flywheel run with the merge train enabled is active, the primary path is
-> **promoting a UAT batch** (merging several tested features at once). The
+> **Scope.** This describes the **per-issue** merge — one feature, one click.
+> With the merge train on, normal-priority work merges in **batches** instead
+> (see "Merge train on or off" below), and a project that holds for UAT
+> merges by **promoting a UAT batch** (several tested features at once). The
 > per-issue flow below remains the escape hatch (the "Merge one feature to
-> main…" control) and the path for everything outside an active batch-train
-> run. Unless the project holds merges for UAT, a batch assembles only when
-> **two or more** features are ready (PAN-3965): a one-member batch is
+> main…" control) and the path for high-priority work and for every PR while
+> the train is off. Outside the batch window (a hold project, GitLab,
+> polyrepo), a batch assembles only when **two or more** features are ready
+> (PAN-3965): a one-member batch is
 > byte-identical to the PR branch and its CI run a duplicate, so a single
 > ready feature merges directly through this flow (Merge button /
 > `gh pr merge`). The Merge train page says so: "1 feature ready — merges
@@ -26,49 +28,223 @@ verdict, every time it's asked.
 > An `auto-merge` label releases the feature in a held project.
 >
 > **Each ready feature has one merge path (PAN-4970).** When the per-PR
-> auto-merge train is active for the project (GitHub forge, single repo,
-> `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature is not held for UAT,
-> or it already has a `pending`/`merging` auto-merge row (and is not held),
-> the train merges it and no batch includes it. Held features, Deft
+> auto-merge train is active for the project (a GitHub single-repo project,
+> or a polyrepo project with `auto_merge_polyrepo: true`,
+> `OVERDECK_DISABLE_AUTO_MERGE` unset) and the feature's merge route is
+> per-PR (see below), or it already has a `pending`/`merging` auto-merge row
+> (and is not held), the per-PR path merges it and no batch includes it. Held
+> features, normal-priority features while the merge train is on, Deft
 > human-merge features, a cancelled auto-merge, an auto-merge that failed at
-> the current PR head, GitLab and polyrepo projects, and every feature while
-> the kill switch is set stay on the batch path.
+> the current PR head, single-repo GitLab projects (PAN-6075), polyrepo
+> projects without `auto_merge_polyrepo: true`, and every feature while the
+> kill switch is set stay on the batch path.
 
-### Merging from the Flywheel UAT card (PAN-4598)
+### Merge train on or off (PAN-4753)
 
-The Flywheel page's UAT BATCHES card (`MergeTrainView`) is the merge control.
+The **Merge train** switch on the Flywheel page header (next to Auto-pickup
+and Require UAT) writes `merge_train.enabled` through
+`POST /api/merge-train/config`. It is the master switch: a project's
+`merge_train: disabled` in `projects.yaml` turns the train off for that
+project only, and `enabled` cannot turn it on while the switch is off.
 
-1. **A batch exists.** Ready features gather into a UAT batch. Click
-   **Start & open UAT frontend** to run the batch's test stack, work through
-   its "What to UAT" checklist, then click **Merge batch (N) to main**. That
-   lands exactly the tree you tested. The small "Merge one feature to main…"
-   escape hatch stays below the rows for the rare case where one feature must
-   go first.
+- **Off:** every ready feature merges on its own as soon as it is green,
+  through the per-PR auto-merge path and its 5-minute cooldown. No project
+  batches, and the merge-train roll does not run. Off no longer stops
+  automatic merging; `OVERDECK_DISABLE_AUTO_MERGE=1` is the switch that stops
+  every automatic merge, per-PR and batch.
+- **On:** normal-priority ready features wait for a batch. The merge route
+  rule is `mergeRouteFor` (`src/lib/cloister/merge-route.ts`); first match
+  wins:
+  1. **Held for UAT** (its `hold-for-uat` label, else the project's
+     `auto_merge_default: hold`, else global Require UAT): batch, and the
+     operator tests and promotes it. Priority never bypasses a hold. In an
+     auto project a held feature gets its own UAT batch and never delays the
+     unheld ones (see "Two lanes" below).
+  2. **High priority:** merges at once, on its own, through the per-PR path,
+     keeping the 5-minute cancel window. High priority is a strike branch
+     (`strike/<id>`), or an issue labeled `critical`, `blocks-main`, `P0` or
+     `urgent`, or labeled both `substrate-improvement` and `bug`. A
+     `substrate-improvement` issue that is not a `bug` batches. Strike PRs
+     never batch; see "Strike PRs" below.
+  3. **Dropped from a batch** (below): per-PR.
+  4. **Everything else:** batch.
+
+**The batch window.** In an auto GitHub monorepo project with the train on,
+the UAT reconciler waits until `merge_train.batch_size` (default 3) features
+are ready, or the oldest has waited `merge_train.batch_wait_minutes` (default
+30), and then assembles a batch of at most `batch_size` features. A lone
+feature at the timeout makes a one-member batch, so nothing waits forever.
+Assembly merges each member with `git merge --no-ff`, so the batch head is
+always a new commit and its `uat/**` push always triggers CI, even when a
+feature already contains the base (PAN-5269).
+"Ready since" is the newest check-run completion on the PR head (a new push
+resets it). A batch, once assembled, keeps its members; features that become
+ready later wait for the next batch. Both keys are in **Settings → Merge
+Train**.
+
+**Two lanes.** In a project where the window applies, the reconciler splits
+the ready set. Features the train may merge with no click go to the
+**window lane**: its batches are named `uat/<prefix>-train-<codename>-<MMDD>`
+and merge on the window. Features only a human may merge go to the **UAT
+lane**: held for UAT by their own `hold-for-uat` label, a Deft
+`requireHumanMerge` hold, an auto-merge the operator cancelled, or an
+auto-merge that failed at the PR's current head (`needsHumanMerge` in
+`src/dashboard/server/services/merge-train-batching.ts`). UAT-lane batches
+keep the plain `uat/<prefix>-<codename>-<MMDD>` names and today's semantics,
+so the operator tests and promotes them. Each lane sees only its own
+generations, so assembling, superseding or trimming one never touches the
+other, and one held feature never delays the others. A hold project (every
+feature held) has only the UAT lane.
+
+**Combined CI and the merge.** The `CI` workflow runs on every push to a
+`uat/**` branch, so each batch gets its own run. Each 60-second tick, the
+auto-promote tick (`src/dashboard/server/services/batch-auto-promote.ts`)
+reads the `CI` workflow run for the newest `ready` window-lane batch's head
+commit. It
+needs positive evidence: the newest run is completed with conclusion
+`success` (CodeRabbit is not part of that run, and the non-blocking flake lane
+cannot fail it). A run in progress means wait. Then it promotes the batch
+through the same door as the operator's **Merge batch** click, which re-checks every member's PR and refuses
+the merge when `main` moved under a member's files (if `main` moved without
+touching them, it merges, so the merged tree can differ slightly from the one
+CI tested). One tick runs at a time. A UAT-lane batch is never
+promoted automatically, and neither is a window batch with a member that only
+a human may merge (it became held, its auto-merge was cancelled, or Deft
+requires a human merge since it was assembled).
+
+**Batching needs batch CI, and never waits forever.** The window needs a
+GitHub Actions workflow named `CI` that runs on pushes to `uat/**` branches.
+If no `CI` run appears for a ready window batch within 10 minutes (or its run
+was cancelled and nothing replaced it), the tick dissolves the batch: each
+member moves to the held-out list with a `no combined CI run …` (or
+`combined CI run cancelled …`) reason and merges one at a time through the
+per-PR path. A missing run also marks the project as having no batch CI for
+24 hours: its PRs merge one at a time, as with the train off, and the
+activity feed shows one notice saying batching needs a `uat/**` CI trigger.
+After 24 hours the next window batch tries again. The exception is a batch
+head that is a member's own commit (an assembly that fast-forwarded): its
+members get a `batch head is a member commit …` reason and merge one at a
+time, but the project keeps batching and no notice is sent.
+
+**The roll leaves waiting features alone.** With the train on, the
+merge-train roll after a merge skips features that wait for the batch window
+(`issueWaitsForBatch` in `src/lib/cloister/auto-merge-eligibility.ts`): the
+batch is assembled on current `main` anyway, and a rebase would re-run their
+CI, restart their wait clock and void a live batch that holds them.
+High-priority, dropped and held features are still rebased.
+
+**A failing member never blocks the rest.** When the batch CI fails, the tick
+drops the member merged last onto the branch (highest merge order), marks the
+batch `invalidated`, and moves the dropped member to the batch's held-out list
+with the reason `combined CI failed on <batch> (<checks>); <ID> merges on its
+own`. That member then takes the per-PR path. The others return to the batch
+window with their wait clocks unchanged, so they re-assemble without it as
+soon as the window allows (at once, when the oldest has already waited
+`batch_wait_minutes`).
+
+### Strike PRs: expedited review and auto-merge (PAN-4753)
+
+A strike PR (branch `strike/<id>`, workspace `workspaces/feature-<id>-strike`,
+PAN-3973) skips planning and is authored as the operator, who cannot approve
+it on GitHub. Three pieces let it merge without a hand-written approval:
+
+1. **Expedited review.** On each 60-second UAT-train tick,
+   `runStrikeReviewTick` (`src/dashboard/server/services/strike-review.ts`)
+   lists the open strike PRs of every GitHub project and starts one
+   quick-mode review (a single reviewer, no convoy) for each PR that is not a
+   draft, has green checks, does not conflict with its base and has no review
+   at its current head. It starts at most two reviews per tick, oldest PR
+   first. "Once per head" is the strike workspace's pipeline journal: a
+   `review.requested` entry with `data.headSha`, written once the dispatch
+   succeeds. A request with no verdict after 30 minutes is asked again when
+   no reviewer for that head is alive, and a failed dispatch
+   (`review.dispatch-failed`) waits 10 minutes before the next try. A live
+   reviewer left from an older head never holds a new head's review. The
+   reviewer reads the strike workspace, so the workspace HEAD must equal the
+   PR head before a review starts. An issue that also has a feature workspace
+   is reviewed as a feature, so its strike PR is not auto-reviewed and stays
+   operator-merged. The merge-train flag does not
+   gate it (it decides batching only); `OVERDECK_DISABLE_AUTO_MERGE=1` stops
+   it. GitLab projects are skipped. `pan review request <id>` and
+   `POST /api/review/:issueId/request` start the same review for a
+   strike-only issue (`?force=true` reviews the same head again).
+2. **The verdict.** The reviewer records it with
+   `pan admin specialists done review <id>` as usual. For an issue with only
+   a strike workspace, the command reads `strike/<id>`
+   (`resolveReviewTarget`, `src/lib/cloister/review-target.ts`) and journals
+   the reviewed head (`headSha`) and the reviewer's notes (`summary`). The
+   verdict is pinned to the reviewed commit; when the PR moved past it, the
+   verdict is refused and the new head gets its own review. An
+   APPROVED verdict is a GitHub APPROVE by the App bot, or a trusted
+   `sha=` verdict marker when the forge refuses the review, so the merge gate
+   sees a head approval. A CHANGES_REQUESTED verdict stops the strike: no
+   rework is delivered, and the next push gets a new review.
+3. **Auto-merge.** The scheduler lists `strike/<id>` PRs as candidates next
+   to `feature/<id>` PRs, walks strikes first, and gates each strike on its
+   own branch. A strike branch is high priority, so it is scheduled per-PR
+   even with the train on, as `pending_auto_merges.kind = 'strike'`. It keeps
+   the 5-minute cancel window (D4). The executor takes due strike rows before
+   due feature rows and merges them through `buildStrikeMergeRequest` with
+   `expectedHeadSha`, so the merge is pinned to the approved head and still
+   needs that head approval. When the branch is behind `main`, only the
+   server rebases it; if that fails, the row fails and the operator updates
+   the branch (`pan sync-main <id>`) or merges it by hand.
+
+A strike held for UAT (its label, the project default, or global Require UAT)
+is never scheduled: it waits for the operator's strike Merge button,
+`POST /api/merge-train/strikes/:issueId/merge` (PAN-4750). That
+operator-started strike merge is the only merge that skips the head-approval
+rule; every automatic merge, strike or feature, still needs it.
+
+### Merging from the merge train card (PAN-4598, PAN-4753)
+
+The merge train card (`MergeTrain`, `src/dashboard/frontend/src/components/merge-train/train/`)
+is the merge control. It renders on the Flywheel rail and on Awaiting Merge
+(all projects) and on each project's Home (one project), from
+`GET /api/merge-train/board`. The model behind it is in
+[MERGE-TRAIN.md](MERGE-TRAIN.md).
+
+1. **A batch exists.** The card shows it at the top. Click **Start & open**
+   (or **Open UAT** when its stack runs) to test the batch, work through its
+   "What to UAT" checklist, then click **Merge batch (N) to main** and confirm
+   inline. That lands exactly the tree you tested. After the merge, the card
+   shows the merged batch at the top with its merge SHA, and the rebuilds that
+   merge voided fold into one line under it. Older voided batches are grouped
+   into one row per identical run, or sit behind **show** when all their
+   features merged later.
+
+   When the batch needs UAT (a hold project, or any member set to Hold) and
+   its UAT stack is not running, the merge is refused with `stack-unhealthy`
+   (409). **Merge anyway…** re-posts with a required reason, which each
+   member's pipeline journal records (#3176; "Promote stack-health gate" in
+   [MERGE-TRAIN.md](MERGE-TRAIN.md)).
 
    The checklist is each member's xBRIEF acceptance criteria. Because a
    member's spec is committed on its feature branch and reaches `main` only
    when its PR merges, the lookup tries the batch worktree first (every
    member merged in), then the member's own feature workspace, then the
    project root, so an already-merged member still resolves there (PAN-4799).
-   A member with no spec anywhere shows "Plan not found for \<ID>".
-2. **No tested batch exists.** This covers a batch that is still assembling,
-   a lone feature in a project that does not hold for UAT, and a failed
-   assembly. Each ready row then shows its own **Merge** button. It posts
+   A member with no spec anywhere shows "Plan not found: no acceptance
+   criteria."
+2. **Merge one feature.** A **Ready** or **Waiting for batch** row has its own
+   **Merge** button. A member of a live batch has **Merge alone…** on its chip,
+   whose confirmation names the batch it voids. Both post
    `/api/merge-train/merge-next` with `{ n: 1, project, issueId }`, so the
    merge gate re-checks that one feature and the issue closes out through the
    normal post-merge flow. An `issueId` outside the project's ready set gets
-   a 409. When every ready feature in the project owns its own merge path
-   through the per-PR auto-merge train (PAN-4970), the card says so instead
-   and offers no **Retry batch assembly** button — a forced reassembly could
-   not build anything from that set.
-3. **The last assembly failed.** The card names the failed batch and its time
-   instead of promising a batch. It offers **Retry batch assembly**, which is
-   a forced `/api/merge-train/assemble` for that project, next to the row
-   Merge buttons.
+   a 409.
+3. **Rebuild and Retry batch assembly.** **Rebuild** on a ready batch, and
+   **Retry batch assembly** on the card when the newest batch failed and no
+   testable batch exists, are a forced `/api/merge-train/assemble` for that
+   project. Both confirm first.
 
-A promote of a batch that is no longer `ready` or `superseded` (PAN-4970)
-returns 409 `wrong-status` before any forge read; the card shows the refusal
-reason and disappears.
+The Merge and Merge alone buttons show only while the train is on for the
+project: `/api/merge-train/merge-next` refuses with 409 while it is off. The
+issue page's Merge button (`POST /api/issues/:issueId/merge`) still works then.
+
+A promote of a batch that is not `ready` (PAN-4970; since PAN-5966 a
+`superseded` batch is refused too) returns 409 `wrong-status` before any forge
+read; the card shows the refusal reason and disappears.
 
 **Failed assemblies stop blocking after six hours.** After three consecutive
 failed assemblies, the reconciler stops and logs `BLOCKED` instead of burning
@@ -80,11 +256,11 @@ batch for every later tick, because no newer row could ever form to break the
 streak. A fixed cause now heals itself within the window, and **Retry batch
 assembly** bypasses the cutoff at once.
 
-**Grant labels are operator-only.** `released`, `auto-merge` and `hold-for-uat`
-carry operator decisions. The agent `gh` shim refuses to add or remove them
-(`gh issue|pr edit|create` label flags and `gh api` writes on
+**Grant labels are operator-only.** `released`, `auto-merge`, `hold-for-uat`
+and `vetoed` carry operator decisions. The agent `gh` shim refuses to add or
+remove them (`gh issue|pr edit|create` label flags and `gh api` writes on
 `issues/<n>/labels`) for every agent pane and the Flywheel conversation
-(PAN-4343); operator conversations and the dashboard pass. It is a PATH shim,
+(PAN-4343, PAN-5325); operator conversations and the dashboard pass. It is a PATH shim,
 so an absolute `/usr/bin/gh`, or a GraphQL mutation by label node ID,
 bypasses it.
 
@@ -118,7 +294,10 @@ bypasses it.
    the PR branch into one through
    [`src/lib/cloister/pr-adoption-review.ts`](../src/lib/cloister/pr-adoption-review.ts)
    and then starts the pipeline. Verification skips the plan checklist for an
-   adopted PR with no xBRIEF (PAN-4786); every other check still runs. When
+   adopted PR with no xBRIEF (PAN-4786); every other check still runs. All
+   pipeline feedback for an adopted PR goes to the live handoff conversation
+   linked to the issue when the issue has no work-agent state
+   (`resolveIssueFeedbackTarget`, PAN-5271). When
    adoption is refused (the branch is
    checked out in another worktree, the head moved, or the local branch
    diverged), the issue shows "Review never started" under Needs you with the
@@ -160,22 +339,283 @@ bypasses it.
    result, never through the work agent
    (see [auto-merge](../configuration/auto-merge.mdx)). A git read that fails
    while checking where it may start is retried, never counted against that
-   head for good. Automatic merges are refused for polyrepo projects (their
-   merge sets are left to the operator) and for branches that track
-   `.planning/` files (stripping them pushes a head nobody approved); merge
-   those by hand. A manual merge is pinned as well: to the head the gate
+   head for good. An automatic polyrepo merge (PAN-6070; only in a project
+   that sets `auto_merge_polyrepo: true`) is gated by
+   `mergeSetDoorGate` (`src/dashboard/server/services/merge-set-gate.ts`)
+   instead of the one-PR gate: every active member must be ready by its forge
+   (approval always required) and at its server-recorded reviewed head, and
+   the merge-set head `sha1(anchor)` must be the one the row was scheduled at.
+   Its outcomes: the merge-set gate refuses, the reviewed heads are gone, or
+   the merge-set head changed → `refused` (the row blocks and re-arms when the
+   gate passes); members still pending after the readiness check → `deferred`
+   (an attempt that pushed nothing checks once; one that pushed a target merge
+   waits up to 15 minutes to land it in the same run); a
+   required verification gate whose infrastructure is down (a stopped
+   container) → `retryable`; anything else (a member blocked by its forge, a
+   target-merge conflict, a failed verification, a partial landing) →
+   `failed`. A GitHub member the door advanced with a target merge in an
+   attempt that then stopped needs a new review: its verdict marker is older
+   than the new head. Automatic merges are still refused for branches that
+   track `.planning/` files (stripping them pushes a head nobody approved);
+   merge those by hand. A manual merge is pinned as well: to the head the gate
    passed, refused if the PR moved off it before a merge that lands the PR as
    it is, or to the commit its own rebase or `.planning/` strip produced
    (see [PIPELINE-GATES](PIPELINE-GATES.md)). Otherwise it:
+   - Starts a manual merge only from the reviewed PR head (PAN-5776,
+     `manualMergeStart` in
+     [`merge-target.ts`](../src/dashboard/server/routes/workspaces/merge-target.ts)).
+     The server rebase, the `.planning/` strip and local verification all push
+     from or check the workspace, so before any of them the merge fetches the
+     PR branch and requires the workspace HEAD, the pushed branch and the head
+     the merge gate passed to be the same commit. A workspace ahead of the PR
+     head (after `pan sync-main`, which never pushes, or a commit made after
+     the review) refuses with 409 and the remedy below, ends the run `failed`,
+     pushes nothing and sends nothing to the work agent. A pushed branch that
+     moved after the gate passed, or that cannot be fetched, refuses too.
    - Merges a GitHub-clean PR directly when its head already contains the
      required base and checks are complete.
-   - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch)`
+   - Otherwise runs `rebaseFeatureBranch(workspacePath, featureBranch, baseBranch,
+     issueId, { expectedHead })`
      ([`src/lib/cloister/merge-rebase.ts`](../src/lib/cloister/merge-rebase.ts))
-     and pushes with `--force-with-lease`.
+     with the reviewed PR head (a manual merge) or the approved head (an
+     automatic one). The server rebases exactly that commit in its own detached
+     worktree, moves the workspace to the result, and pushes only the result by
+     SHA with a lease on that head, so a commit the work agent makes meanwhile
+     is never pushed. Without `expectedHead` (the approve route's pre-review
+     rebase) the branch is rebased in place and the workspace HEAD is pushed
+     with `--force-with-lease`.
    - Escalates real conflicts to the work agent for resolution — the server
-     never invents a conflict resolution.
-   - Calls `gh pr merge --squash` once the branch is clean, then runs the
-     post-merge handoff (below).
+     never invents a conflict resolution. A manual merge still hands a failed
+     server rebase to the work agent, and then merges what the agent pushes;
+     an automatic merge never does. Because the merge lands the agent's push,
+     a manual merge hands it over only while the workspace is still at
+     the reviewed PR head; a workspace that moved off it during the merge
+     refuses with the remedy below and engages no agent. The agent's push
+     must then be the reviewed head rebased and nothing more (PAN-5780,
+     `agentPushRefusal` in
+     [`merge-agent-push.ts`](../src/dashboard/server/routes/workspaces/merge-agent-push.ts)).
+     Its non-merge commits that are not on the target branch must match the
+     reviewed head's one for one, in topological order (the order a rebase
+     replays them, so a foreman branch that merged its workers' branches
+     still matches) and with the same subjects; a
+     commit whose `git patch-id --stable` changed may touch only the files
+     its reviewed commit touched. Every file the push changes must be one the
+     reviewed change touched, which also covers a merge commit (`pan
+     sync-main` merges instead of rebasing). A file may differ from the
+     reviewed head only if the target branch changed it. Paths are compared
+     exactly as git stores them. An extra, missing, squashed, reworded or
+     emptied commit, a file the review never saw, or an edit to a file the
+     target branch left alone refuses: the run ends `failed`, nothing is
+     stamped or merged, and the push needs a new review. A different edit
+     inside a file both the review and the target branch changed still
+     passes, because that is where a conflict resolution lives. Two
+     refusals are accepted although the push may be a faithful rebase: the
+     target branch renamed a file the review changed (the rebased commit
+     then changes the new path, which the review never saw), and a reviewed
+     commit that the rebase drops because the target branch already has it
+     (one commit fewer). Both need a new review of the rebased branch.
+   - Reads the working tree before a manual merge's rebase pushes anything,
+     and before the `.planning/` strip commits (PAN-5780). A dirty tree
+     refuses with 409 by the rule below, before any head is pushed that
+     would need a new review. The strip commit takes the whole index, so it
+     also refuses when anything is staged, Overdeck's own files included.
+     `git rm --cached` leaves the stripped files in the tree, untracked, so
+     the dirty-tree check at the start of local verification ignores
+     `.planning/`, which never merges.
+   - Runs post-rebase verification (`merge-verify`) on the commit it will
+     merge, unless CI is already green on that exact commit. The merge goes
+     on only when the outcome is `passed` (PAN-5771). `failed` blocks the
+     merge and comments on the PR. Any other outcome, such as a worker that
+     died or timed out (`error`), the verification circuit breaker
+     (`skipped`), or a value the server does not know, verified nothing. In
+     that case the merge stops with `Merge verification could not run:
+     <reason>` (HTTP 503). It writes no `overdeck/review` or `overdeck/test`
+     success status and runs no squash-merge. For an automatic merge, an
+     `error` is retryable: the merge run shows `queued` with the reason, and
+     the auto-merge executor retries it `FAILED_MERGE_MAX_RETRIES` (3) times.
+     At that limit it blocks the row and announces it once. However the row
+     ends before a merge (the retry limit, a moved head, a gate or
+     eligibility block, a Deft hold, a closed issue, a refusal, or an
+     operator cancel), the executor's end-of-tick sweep
+     (`settleEndedRuns` calling `endQueuedMergeRun`) ends the `queued` run.
+     A blocked or failed row ends it `failed`, with one `merge.failed`
+     journal entry and its push. A cancel, which is the operator's choice
+     and not a failure, clears it.
+     Nothing retries a manual merge (the Merge button, merge-train
+     merge-next, queue advance), so its `error` ends `failed` at once. A
+     `skipped` or unknown outcome would repeat on retry, so it always fails
+     at once. The executor's retry count belongs to one PR head: a new head
+     starts from zero, and a merge clears it. One `skipped` is not a stop:
+     when the PR merged while verification ran, `skipMergedVerification`
+     sets `merged: true` on the result, and the merge finishes as merged and
+     runs the post-merge handoff.
+   - Checks CI on, verifies, stamps and merges one commit, the merge's target
+     SHA (PAN-5773, [`merge-target.ts`](../src/dashboard/server/routes/workspaces/merge-target.ts)).
+     For a manual merge the target is the workspace HEAD, because local
+     verification runs in the workspace. A workspace HEAD that is not the PR
+     head (on the clean-direct path), or not the commit the rebase or
+     `.planning/` strip left on the PR, refuses with 409 before anything is
+     verified. The workspace is then ahead of or behind the PR head (after
+     `pan sync-main`, which never pushes, it is ahead): push the workspace,
+     which needs a new review, or reset it to the PR head, then retry. For an
+     automatic merge the target is the approved head, or the server's rebase
+     of it. When local verification runs (CI is not already green on the
+     target), the workspace HEAD must be the target before it starts and
+     still be it when it passes, for both kinds of merge; a workspace that
+     is not at the target at the start refuses with the same remedy. The
+     working tree must also be clean when local verification starts
+     (PAN-5776, `dirtyTreeRefusal`): a tracked change or an untracked file git
+     does not ignore could make the gates pass on code the merge never lands,
+     so the merge refuses with 409, names the files, and ends the run
+     `failed`. Overdeck's own files (`.pan/`, `.overdeck/` and the other
+     paths `isOverdeckOwnedOnlyStatus` accepts), which server writers leave
+     uncommitted, do not count. When CI is already green on the target no
+     local verification runs and the tree is not read. Before it writes
+     the `overdeck/review` and `overdeck/test` success statuses, the merge
+     re-reads the live PR head. If the head is not the target, it refuses
+     with 409 `PR head moved since verification; retry the merge`. It writes
+     no status, runs no squash-merge, and ends the run `failed`. For an
+     automatic merge this is not retried; the executor re-arms at the new
+     head under its approval rules. When the live head cannot be read, the
+     merge writes no status and still merges, pinned to the target. A
+     polyrepo merge first reads the head of each repo that the newest
+     review approval recorded. The record is the dashboard server's
+     (PAN-5786, `review_run_records` in `overdeck.db`, read through
+     `reviewedHeadsForMerge` in
+     [`reviewed-heads-record.ts`](../src/lib/cloister/reviewed-heads-record.ts)),
+     never the workspace journal, which the work agent can write. The merge
+     gate judges one PR head, so for every other repo this record is the only
+     tie between what was reviewed and what merges. The newest review run the
+     server dispatched decides: its newest verdict must be an approval whose
+     heads the server proved. No run on record, no verdict since the run was
+     dispatched, a rejection, or an unproven approval refuses with 409 and
+     asks for a new review (`pan review request <id>`); nothing falls back to
+     the pushed branch. An approval made before PAN-5786 counts only if the
+     one-time boot import carried it (see "Polyrepo reviewed heads" in
+     [REVIEW-AGENT-ARCHITECTURE.md](REVIEW-AGENT-ARCHITECTURE.md)). UAT batch
+     promote reads the same record ([MERGE-TRAIN.md](MERGE-TRAIN.md)). Then every repo's freshly
+     fetched pushed branch must be its recorded reviewed head, or that head
+     followed only by clean merges of the target branch (PAN-5815) and
+     review-free bookkeeping commits (PAN-5814) (`polyrepoMergeStart` per repo). The
+     workspace HEAD must be the pushed branch, the reviewed head, or an
+     accepted commit between them; or it may be ahead of the pushed branch by
+     accepted commits, such as the `pan sync-main` pre-sync commit of plan
+     state, which sync-main never pushes. The door then starts from the
+     workspace HEAD and pushes it as a plain fast-forward. A workspace and
+     pushed branch that each hold commits the other lacks refuse. Any other
+     local commit, or a code commit pushed after the approval, was never
+     reviewed. A mismatch refuses with the polyrepo remedy (pushed commits
+     need a new review: push them and re-request review, or reset the repo
+     to its reviewed head), ends the run `failed`, sends the agent nothing
+     and pushes nothing.
+
+     The door then brings every repo that is behind its target up to date
+     itself, and never asks the work agent to rebase
+     ([`polyrepo-member-update.ts`](../src/dashboard/server/routes/workspaces/polyrepo-member-update.ts)).
+     The agent's git guard, each repo's pre-rebase hook and the agent's role
+     rules all refuse a rebase, so the old request (rebase, force-push, a
+     30-minute wait) could only end in a timeout (MIN-1147, MIN-1163,
+     MIN-1145, MIN-1199). For each repo the door checks the working tree is
+     clean, then builds a merge of `origin/<target>` into the pushed head with
+     `git merge-tree --write-tree` and `git commit-tree`. That changes no ref
+     and no file, and runs no commit hook. Every repo is planned before any is
+     pushed. If merging the target conflicts in any repo, no repo is changed:
+     the run fails with 409 and the work agent is told to merge the target
+     with `pan sync-main`, resolve, push (sync-main does not push) and
+     re-request review, because a conflict resolution needs a review.
+     Otherwise each merge commit is pushed by SHA as a plain push, which git
+     refuses unless it fast-forwards the branch, and only then is the
+     workspace moved to it with `git reset --keep`. There is no rebase and no
+     force push. The push runs the repo's own pre-push hook, so it may take up
+     to `DOOR_PUSH_TIMEOUT_MS` (6 minutes; MYN's beads hook allows itself
+     300 s). The gates run after the push, because they run in the workspace,
+     which must equal the pushed branch. A gate failure leaves the branch at
+     the door's merge, which the next merge's start check accepts.
+
+     What the door may merge is one rule, `doorMergeChainRefusal`: the
+     reviewed head, followed only by, in any order, two-parent merges whose
+     first parent is the commit below, whose second parent is on the freshly
+     fetched `origin/<target>`, and whose tree is exactly the clean merge of
+     the two (`git merge-tree`), and (PAN-5814) one-parent commits whose own
+     change touches only review-free bookkeeping paths
+     (`pathsNeedingReview` in `bookkeeping-paths.ts`): `.pan/**` except
+     `.pan/skills/**`, `.pan/skill-overrides/**` and `.pan/context/**`, such as
+     a continue-file commit. Those three and `.overdeck/memory/**` need a
+     review, because they shape what agents load or are told; they match
+     case-insensitively and by the bare folder name too. Any symbolic link
+     needs a review, whatever its path. Each commit is judged on its own change, read with file
+     modes, without rename detection and with every submodule shown
+     (`--ignore-submodules=none`), never on the net diff. So a code edit and
+     its revert, a commit that mixes bookkeeping and code, a code file moved
+     under `.pan/`, any submodule pointer change, and a commit that shows no
+     change all refuse. The door's git runs with `GIT_NO_REPLACE_OBJECTS=1`
+     and `GIT_GRAFT_FILE=/dev/null`, so replace refs and grafts in the
+     workspace cannot change what it reads. A rebase, a merge that
+     changes anything beyond the clean merge (a hand conflict resolution
+     included), or a merge of another branch refuses too. Each retry after
+     the target moved again adds one merge, up to eight; bookkeeping commits
+     are capped at 32. A check that git could not run says
+     so and asks for a retry, not a review. The start check runs this rule,
+     so a retry after a dashboard restart starts from the door's earlier push
+     instead of needing a new review. The door runs it again on the head each
+     repo merges, read after the last push. The UAT batch path still pins
+     members to their exact reviewed heads, so it leaves out a repo the door
+     updated, or one with a bookkeeping commit on top, until a new review
+     records its new head.
+
+     So that sync-main cannot silently turn a reviewed repo into one that
+     needs a new review, its pre-sync commit (`autoCommitWorkspaceChangesBeforeSync`)
+     in a reviewed polyrepo repo takes only review-free bookkeeping
+     (PAN-5814, `pre-sync-bookkeeping.ts`). It stages as usual, then judges
+     what is staged by the door's rule, every submodule shown; if anything
+     needs a review it unstages everything and refuses. The agent commits
+     those changes itself (they need a new review) or discards them. A
+     polyrepo workspace counts as reviewed unless the server's review record
+     shows no review run, or a newest run whose verdict asked for changes; a
+     record that cannot be read, or an unfinished legacy approval import,
+     counts as reviewed. HEAD is read without replacement refs, and a
+     failure after staging unstages everything. Single-repo issues record
+     no reviewed heads, so their pre-sync commit is unchanged. The merge
+     checks every repo's workspace HEAD against its freshly
+     fetched pushed branch before any gate runs (a failed fetch refuses with
+     its own `could not read <repo>'s pushed branch` error), requires each
+     repo's working tree to be clean by the same rule, checks again after the
+     gates that no workspace HEAD moved, and pins each repo's merge to that
+     head; one mismatch merges no repo. `/forge-merge` pins its merge
+     to the head the repository merge guards checked when it lands that PR.
+   - Calls `gh pr merge --squash` once the branch is clean and verified,
+     pinned to the target SHA (`--match-head-commit`, or `--sha` on
+     GitLab), then runs the post-merge handoff (below).
+   - A GitLab merge lands now or fails now; it never arms a deferred merge
+     (PAN-5826). `glab mr merge` defaults to `--auto-merge=true`, which on
+     an MR with a running pipeline asks GitLab to merge when the pipeline
+     succeeds and exits 0 unmerged. So the GitLab adapter
+     ([`forge-gitlab-merge.ts`](../src/lib/forge-gitlab-merge.ts)) first
+     waits, up to 15 minutes, until the MR shows the pinned head, a green
+     pipeline for that head (or none, for a repo without CI) and a
+     `detailed_merge_status` of `mergeable` (read through
+     `cloister/gitlab-merge-status.ts`). A failed pipeline, a conflict or
+     another GitLab blocker fails at once. It then runs `glab mr merge
+     --auto-merge=false --yes` and reads the MR back: only `merged` counts.
+     An armed auto-merge found on the way is cancelled
+     (`cancel_merge_when_pipeline_succeeds`) before the error is reported.
+     A manual polyrepo merge waits, with the same bound, until every member can
+     merge now before it merges any member; an automatic one that pushed no
+     target merge checks once and defers when a member is still pending, so it
+     does not hold the auto-merge executor's tick, while one that pushed a
+     target merge waits the same bound so it lands that merge in the same run
+     (PAN-6070)
+     ([`polyrepo-merge-readiness.ts`](../src/dashboard/server/routes/workspaces/polyrepo-merge-readiness.ts)),
+     so a pipeline that fails or still runs refuses the run with no repo
+     merged. A GitHub member is read through the GitHub App (merged,
+     closed, draft, failing checks, head moved, still computing); one the
+     App does not cover merges through `gh`, which fails rather than arms,
+     and is not read ahead. When a member still fails after an earlier one merged, the
+     merge cancels any auto-merge armed on every member that did not merge
+     and names the members that merged and those that did not.
+     `/forge-merge` does the same per repo: it stops at the first repo that
+     does not merge, leaves the rest unattempted, cancels any auto-merge on
+     every repo that did not merge, and answers 500 with that report.
 
 ## Merge-executor escalation
 
@@ -183,16 +623,36 @@ bypasses it.
    pending/failed checks, non-draft open PR → squash-merge through the forge
    adapter directly. Work-agent liveness does not affect this path.
 2. **Server-side rebase:** branch needs its target branch → `rebaseFeatureBranch()`
-   + push with `--force-with-lease`.
+   of the reviewed (manual) or approved (automatic) head in a server-owned
+   worktree, pushed by SHA with a lease on that head. A manual merge reaches
+   this step only when the workspace is at the reviewed PR head (PAN-5776).
 3. **Agent conflict resolution:** deterministic rebase reports conflicts →
-   engage the work agent, wait for the resolved branch to be pushed. A
+   engage the work agent, wait for the resolved branch to be pushed, and
+   merge it only if it is the reviewed head rebased (PAN-5780). A
    non-conflict workspace failure uses the same path since the agent may be
    able to repair the workspace. The merge gate refuses a CONFLICTING PR
    before any rebase, so a conflict that appears after approval never reaches
    this step; the conflict-repair patrol handles it (PAN-4384).
 
+   The wait for the agent's push lasts up to 30 minutes, polling every
+   5 seconds. It ends early only when the liveness oracle
+   (`src/lib/agents/liveness.ts`, `isConfirmedDead(await isAlive(agentId))`)
+   confirms the work agent is gone; a probe that cannot answer keeps the wait
+   going. tmux `has-session` is never the test, because it is false for every
+   Herdr agent (PAN-5652). A polyrepo merge never waits for the agent: the
+   door merges the target into each repo itself, and a conflict fails the run
+   and routes the agent to `pan sync-main` (PAN-5815).
+
 Content failures — red CI, a closed or draft PR, unresolved conflicts — are
 visible directly on the PR; there is no separate failure status to set.
+
+### Merges outside the train
+
+A PR merged on the forge directly (the GitHub or GitLab UI, `gh pr merge`) is
+merged outside the train. Overdeck never refuses or reverts it. The card's
+recent merges strip notes it as "outside the train", and when an auto-merge
+was still scheduled for that PR, it says how many minutes before the cooldown
+ended it merged. The auto-merge row itself ends `blocked: PR is already merged`.
 
 ## Auto-merge rows: `failed` vs `blocked` (PAN-4540)
 
@@ -202,8 +662,10 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 
 - **`failed`** means a merge command actually ran and failed, or the retry
   budget ran out. It also covers a refusal that only the operator can clear:
-  a closed PR, a PR other than the one the gate judged, a polyrepo merge set,
-  or `.planning/` files. A failed row is never re-armed at the same head; a
+  a closed PR, a PR other than the one the gate judged, or `.planning/`
+  files. For a polyrepo merge set the "head" is the merge-set head, which
+  changes only when an approval records different member commits (re-approving
+  the same commits keeps it). A failed row is never re-armed at the same head; a
   new head re-arms it.
 - **`blocked`** means nothing was merged because something refused first, and
   the merge gate checks the same thing again before it re-arms the row. That
@@ -215,6 +677,50 @@ the same PR head (`latestAutoMergeAllowsSchedule`):
 - A merge call made while a merge of the same issue is already running is
   `deferred`: the row goes back to `pending` and is retried, because this call
   ran nothing.
+
+### Ending a merge run (PAN-5774)
+
+The merge run is the in-memory progress record of a merge
+(`services/merge-queue-service.ts`). The train board shows a car as merging
+while its run is `queued`, `merging` or `verifying`. So when `triggerMerge`
+returns, the run stays in one of those phases only if something will carry
+the merge on:
+
+- **The project merge queue, for a manual merge.** The run is `queued` with
+  step `queued`. This applies to a merge queued behind another merge, and to
+  a manual feature merge whose post-rebase verification is deferred because
+  the head moved while it ran. That merge keeps its queue entry, so the queue
+  replays it. A manual strike merge deferred the same way ends `failed`
+  instead: the queue would replay it as a feature merge (PAN-4750), so the
+  operator merges the strike again.
+  When the queue drops an entry as unstartable (`advanceMergeQueue`), or an
+  auto-merge cancel removes it, the waiting run is cleared too.
+  A queue drop also journals `merge.failed` with the reason, unless the
+  issue is already merged (PAN-5876). This also closes a `merge.attempted`
+  left open by a run that a dashboard restart killed. Before it drops an
+  entry whose only refusal is CI still running on the PR head (often a head
+  that a sync just pushed), the queue re-reads the merge gate, uncached,
+  every 10 seconds for up to 15 minutes. The entry holds no merge slot while
+  the queue waits, and another advance of the same project only removes its
+  completed entry. A wait that runs out drops the entry with the 15-minute
+  bound in the reason.
+- **The auto-merge executor, for an automatic merge.** The run is `queued`
+  with the step it reached, never step `queued`. This applies to a retryable
+  stop (a missing workspace, an unreadable start check, a verification
+  `error`) and to a verification deferral. A deferred automatic merge also
+  leaves the project merge queue. The queue would replay it as a plain,
+  unpinned merge, and its row retries it with every check (#4066 review).
+  The executor records each deferral as well as each retry. Its end-of-tick
+  sweep (`settleEndedRuns`) ends the run once the row is no longer `pending`
+  or `merging`. A blocked or failed row ends it `failed`. A cancel clears it,
+  with no failure announced.
+
+Every other exit ends the run `failed`. This covers a manual merge's
+retryable stop, which nothing retries, and a missing workspace on a polyrepo
+or remote merge. It covers a transient forge error on the squash-merge, which
+the forge confirms did not merge and the executor marks failed. A refused
+strike request ran nothing, so, like a gate refusal, it writes no run when no
+merge is in flight. A new run would default to `merging`.
 
 The two gate reads can disagree seconds apart: GitHub recomputes `mergeable`
 after the base branch moves and answers UNKNOWN meanwhile, so the first read
@@ -238,6 +744,9 @@ gate; strikes now open their own PR (PAN-3973), so the queue no longer looks
 for strike branches.
 
 ## What makes a PR "ready" (Awaiting Merge, Merge to main)
+
+The merge train card shows the same readiness per car; see
+[MERGE-TRAIN.md](MERGE-TRAIN.md) for how the board derives each car's state.
 
 The Awaiting Merge page lists every issue whose derived state is `ready`.
 The issue view offers **Merge to main** for the same state (`canMerge` in
@@ -267,6 +776,16 @@ minutes after some other merge, then dropped back to `in-review`. The
 refresher runs only in the primary dashboard process, and it tries each
 issue head at most once per refresh window, so a failing forge read is not
 retried every tick.
+
+**GitLab and polyrepo projects (PAN-3657).** The merge train's ready set
+reads every forge the project uses (`src/lib/overdeck/ready-set.ts`). A GitLab
+MR is ready when its own facts show a named approver, a green pipeline and
+mergeability; the MR listing carries neither approval nor pipeline. A polyrepo
+issue is ready when every open PR/MR for it, across the writable member repos,
+is ready. Its queue is ordered per member repo (`orderPolyrepoQueue`). A forge
+read that fails makes the ready set unknown, never empty, so a live batch
+survives an outage. The batch window stays GitHub-only; see
+[MERGE-TRAIN.md](MERGE-TRAIN.md#the-ready-set).
 
 ## Review freshness
 
@@ -312,7 +831,7 @@ repository read-only to bypass a real stranded branch.
 
 ## After another feature merges
 
-With the merge train enabled, a merge rebases the project's approved sibling
+With the merge train on, a merge rebases the project's approved sibling
 branches onto the new main and re-reviews them (see "The merge-train roll"
 below). A rebase that conflicts is left to the conflict-repair patrol. When
 another merge (or a direct push to `main`) makes an approved PR conflict, the
@@ -438,6 +957,19 @@ responding" alert (PAN-5112). This must run **at most once per
 merge** — a concurrency guard prevents the handoff from re-triggering itself
 (a missing guard caused a 24,626-call tracker API loop, PAN-328).
 
+The handoff frees the agents first, before the Docker teardown, the label
+cleanup and the `verifying_on_main` transition
+([`post-merge-agent-release.ts`](../src/lib/cloister/post-merge-agent-release.ts)),
+so a failed tracker write cannot leave a merged agent running. When a close
+fails for an agent whose pane is still live, the handoff logs an error and
+retries the close once. Nothing records that a handoff is in flight, so a
+dashboard restart part-way through one used to lose the rest of it (PAN-5396).
+At boot, the primary dashboard waits 30 s and then runs
+[`merged-agent-recovery.ts`](../src/lib/cloister/merged-agent-recovery.ts) once.
+For each live work or planning agent whose PR merged after the agent started or
+last resumed, it runs the handoff again. An agent started after the merge (a
+reopened issue) is left alone.
+
 A merged **strike** also cleans up after itself (PAN-3981). When the
 `pull_request` webhook reports a `strike/<issue>` PR merged, it runs
 `finishStrike`
@@ -495,7 +1027,13 @@ re-checked immediately before each removal.
 The durable, verified teardown owner is **close-out**: `pan close <id>` /
 dashboard Close Out stops and removes the remaining workspace Docker stack,
 verifies the network is gone, completes the xBRIEF, archives planning
-artifacts, and closes the tracker issue per `close_out` config. Host
+artifacts, and closes the tracker issue per `close_out` config. It then
+archives the issue's Claude Code Flywheel handoff successors whose last turn ended
+(successors on other harnesses are kept)
+(`close-out:archive-handoff-successor`) and removes their clean, pushed handoff
+worktrees that hold no ignored files beyond rebuildable build and dependency
+folders (`close-out:remove-handoff-worktree`); both only report what they
+kept and never fail the close-out (PAN-5853). Host
 hygiene (orphaned Docker networks/containers, stale worktrees, disk
 pressure) also runs from a plain interval scheduler independent of any
 issue's merge — check `pan workspace list --stale [--all]` for merged
@@ -507,7 +1045,10 @@ agent whose stored status still says `starting` or `running`. The stored status 
 spawn-time snapshot, so an agent that exited on its own (after `pan done`, or when planning
 finalized) keeps it. A stored `running` agent with no live pane does not block the row; a live
 pane does, and so does a probe that cannot answer (`runtime-indeterminate`). The row only
-reads; it never writes agent status (PAN-4324).
+reads; it never writes agent status (PAN-4324). For an issue not tracked on GitHub, the row has no
+canonical state and no PR `mergedAt` to read; complete forge landing evidence (the same memoized
+read rows 1/2 use, `src/lib/lifecycle/dod-forge-merge.ts`) stands in for `mergedAt`, so the row passes
+when no work/planning agent is live (PAN-5225, `src/lib/lifecycle/dod-post-merge-row.ts`).
 
 Close-out's DoD row 3 (verification) reads the workspace's `verification-latest.json`. A
 missing or non-terminal (`running`, `skipped`) artifact carries no verdict, so the row passes
@@ -521,12 +1062,69 @@ Close-out's DoD row 8 (deploy) probes the dashboard's `/api/health` up to 3 time
 can stall for several seconds right after a close-out. The row reports `dashboard not
 reachable` only when every attempt fails, and the observed text says `after 3 attempts`.
 
+Close-out's DoD row 4 (merged) check lives in `src/lib/lifecycle/verify-merged.ts`. It runs `git fetch
+origin +refs/heads/<target>:refs/remotes/origin/<target>` in each required repo's checkout and compares
+every ancestry, diff, and `git log` check with `origin/<target>`, never the local branch — primary
+checkouts never pull `main`, so the local branch goes stale and a merged feature branch reads as
+unmerged. The fetch only updates the remote-tracking ref; it never moves local `<target>`. A failed fetch
+falls back first to the last-fetched `origin/<target>` when `refs/remotes/origin/<target>` resolves (text
+`Checked against the last-fetched origin/<target> because git fetch origin <target> failed: <reason>`),
+then to the bare local `<target>` only when no remote-tracking ref exists (text `Checked against local
+<target> because git fetch origin <target> failed: <reason>`), and fails before any comparison when
+neither exists (PAN-5225). The fallback assumes the merge target is a protected branch that is never
+force-pushed or rewound — see D3a in `.pan/drafts/PAN-5225.md` for why that keeps the fallback
+conservative. A merged GitLab MR whose head differs
+from the branch tip passes under the same rule a squash-merged GitHub PR already does: when every later
+non-merge commit is on `origin/<target>`, or the branch-unique delta touches only `.pan/` paths
+(PAN-5209).
+
+An epic lands in slices, so DoD row 4 is a miss for an open issue labeled `epic`, even when its PR
+merged: a merged PR is one slice, not the epic landing. `evaluateDodGate` flips the row after the
+other rows have read the landing evidence, with an observed text that names the epic. Only an operator
+can close the epic out, with `pan close <id> --accept-merged` after its last slice lands; the Flywheel
+cannot accept a DoD miss. For an open epic the merge agent still removes the stale workflow labels (`in-review`,
+`in-progress`, `merge-agent`), but it adds neither `merged` nor `verifying-on-main`
+(`postMergeLabelSkipReason` in `src/lib/cloister/merge-agent.ts`, `addMergedLabel: false` in
+`cleanupMergedLabels`), because those labels map the tracker state to done (PAN-5279).
+
 Close-out's DoD rows 1 (review) and 2 (tests) read the issue's PR from the forge, retrying once after
 1 s (`src/lib/lifecycle/dod-pr-read.ts`). A read that fails twice is a `MISS` whose observed text is
 `pull request read failed on the forge after 2 attempts: <error>` — never `no pull request found`, which
 now means only that the forge answered and no PR exists. A failed read is never waived by the strike
 path or by tracker-closed settlement. Each failed attempt prints a `[dod-gate] … pull request read
 failed (attempt n of 2)` warning. `fetchIssuePullRequest` never caches a failed read (PAN-4821).
+
+Row 1 passes on the forge's `reviewDecision: APPROVED`. When the forge reached no decision — the
+reviewer could not submit a formal GitHub review, so the review agent posted its verdict as a
+comment — row 1 runs the PR it already read through the merge gate's reader (`getPrFacts` in
+`src/lib/cloister/pr-facts.ts`) and passes when `approvalProvenAtHead` holds: the newest trusted
+`<!-- overdeck-verdict: APPROVED sha=… -->` comment names the PR head. That is the same evidence
+the merge door accepts, so a PR the merge gate merged on a comment verdict closes out without
+`--accept-review`. A verdict comment for another commit does not pass, a forge
+`CHANGES_REQUESTED` is never overridden by a comment, and the pipeline journal is not read. When
+the newest trusted verdict comment requests changes, row 1 treats it like a forge
+`CHANGES_REQUESTED`: neither the strike path nor tracker-closed settlement skips it, and the row
+misses with `Overdeck verdict comment requested changes`. A failed verdict read is appended to the
+observed text and the row falls back to its strike and settlement rules (PAN-5401).
+
+For an issue that is not tracked on GitHub (`ctx.github` unset) whose GitHub PR read answers "no PR",
+rows 1 and 2 fall back to repo landing evidence from `src/lib/lifecycle/dod-forge-merge.ts`: the forge is
+asked first for every required repo, with no ahead-count gate (unlike the Single Merge Oracle,
+`assessMergeCompleteness` in `src/lib/cloister/merge-completeness.ts`, which skips the forge once a repo
+counts zero commits ahead — the exact MYN polyrepo shape this fallback exists for). A repo with no merged
+artifact has no branch work of its own when its branch is missing on the forge or its tip sits on
+`origin/<target>`'s first-parent line; otherwise it is unlanded. A branch off that line whose three-dot
+diff against `origin/<target>` is empty (`git diff --quiet origin/<target>...<tip>`) adds no changes
+over `<ref>` either, so it is also no branch work rather than unlanded (`<source> adds no changes over
+<ref>`, PAN-5225) — a branch whose commits add then undo their own changes has nothing left to land. A
+failed fetch of the target still makes the repo unverifiable for rows 1/2: `assessRepoLanding()` never
+judges landing against an unrefreshed target, even though row 4 may fall back to the last-fetched
+`origin/<target>` (PAN-5209 FR-6, kept by PAN-5225 D3). Complete evidence (no unlanded or
+unverifiable repo, at least one merged) makes both rows `SKIP` — never `PASS`, since no review decision or
+check result was actually read — with observed text `forge merge complete: <repo list>`. A failed forge or
+git read on any repo is a hard `MISS` (`forge merge evidence unavailable: <reasons>`) that no strike or
+tracker-closed waiver covers (PAN-4821 applies here too). This is read-only and runs at most once per
+close-out, memoized across both rows (PAN-5209).
 
 Close-out prunes only regenerable agent-directory weight: `pending.lock`,
 `*.sock`, and each `codex-home*/` entry except `sessions/`. It keeps
@@ -586,12 +1184,16 @@ disk line and "Clean up now" are the backstop for when the reaper cannot run —
 for example while `deacon.globally_paused` is set (PAN-4210) or during a
 GitHub quota pause, either of which lets closed workspaces accumulate.
 
-When the merge-train flag (`flywheel.merge_train_enabled`, default off) is
-ON, a merge-train reconcile pass rebases/re-verifies ready sibling branches
-(PAN-1691); with the flag off, reconcile an affected workspace explicitly
-with `pan sync-main <id>` before it proceeds through review or merge. The
-UAT reconciler (`src/lib/cloister/uat-reconciler.ts`) assembles a batch only
-for 2+ ready features; with exactly one it returns `single-feature` and
+When the merge-train flag (`merge_train.enabled`, falling back to the legacy
+`flywheel.merge_train_enabled`; off when neither is set; the **Merge train**
+switch on the Flywheel header) is on, a merge-train reconcile pass
+rebases/re-verifies ready sibling branches (PAN-1691) and normal-priority
+features batch (PAN-4753, "Merge train on or off" above); with the flag off,
+every ready PR merges on its own and an affected workspace is reconciled
+explicitly with `pan sync-main <id>` before it proceeds through review or
+merge. Outside the batch window, the UAT reconciler
+(`src/lib/cloister/uat-reconciler.ts`) assembles a batch only for 2+ ready
+features; with exactly one it returns `single-feature` and
 builds nothing, even on a forced rebuild — unless that feature is held for
 UAT (`issueHoldsForUat` in `cloister/auto-merge-eligibility.ts`: the issue's
 label, then the project default, then the global flag — the same tiers
@@ -601,8 +1203,9 @@ assembles as before. Before any of that, the reconciler drops every feature
 PAN-4970) assigns to the per-PR auto-merge train from its ready set, so it
 never bundles a feature the train already owns. A live batch that already
 holds such a feature is invalidated with the reason "\<ID> merges through
-the per-PR auto-merge train", not "left the ready queue" — the feature
-never left the ready queue, it just merges through a different path.
+the per-PR auto-merge train", not "\<ID> is no longer ready to merge" —
+the feature is still ready, it just merges through a different path. The
+reason is stored as the batch's `status_reason` ([MERGE-TRAIN.md](MERGE-TRAIN.md)).
 
 ## Deploy progress on the project row
 

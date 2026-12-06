@@ -44,7 +44,7 @@ import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { launchAndCaptureManagedKimiSession } from '../runtimes/kimi-code.js';
 import type { RuntimeName } from '../runtimes/types.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { ensureWorkspacePanDir, getWorkspacePanPaths, writeWorkspaceContext } from '../pan-dir/index.js';
 import { resolvePlanningDraftPath } from '../pan-dir/drafts.js';
@@ -54,6 +54,8 @@ import {
   readAutoSpawnOnFinalizeFlagAsync,
   writeAutoSpawnOnFinalizeFlag,
 } from './auto-spawn-consent.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
+import { buildTrackerTextEnvelope, droppedCommentsNotice, partitionTrustedComments } from '../tracker/untrusted-text.js';
 export {
   autoSpawnOnFinalizeFlagPath,
   claimAutoSpawnConsentForWorkStart,
@@ -106,7 +108,8 @@ export interface PlanningIssue {
   description: string;
   url: string;
   source: 'linear' | 'github' | 'rally' | 'jira';
-  comments?: Array<{ author: string; body: string; createdAt: string }>;
+  /** `authorAssociation` uses GitHub's vocabulary; only trusted authors reach the prompt (PAN-5696). */
+  comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
   /** Rally artifact type (e.g. "PortfolioItem/Feature") */
   artifactType?: string;
   /** Child stories for Rally Features */
@@ -144,6 +147,8 @@ export interface SpawnPlanningOptions {
   autoSpawnOnFinalize?: boolean;
   /** Operator-chosen work-agent model (PAN-2997/PAN-3022), stored on the auto-start consent. */
   workModel?: string;
+  /** PAN-5498: the operator confirmed `pan start --host`; stored on the auto-start consent. */
+  hostOverride?: boolean;
   /** Origin token for the planning agent state. */
   startedBy: string;
   /** Optional callback for streaming progress events to the client. */
@@ -208,17 +213,27 @@ export async function buildPlanningPrompt(issue: PlanningIssue, workspacePath: s
     ? await readRoleInstructionsBody()
     : '';
 
-  // Build comments section
+  // Build comments section. PAN-5696: only trusted authors' comments, inside
+  // the untrusted-data envelope, with a count of the comments left out.
   let commentsSection = '';
-  if (issue.comments && issue.comments.length > 0) {
-    const commentLines = issue.comments
-      .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-      .map(c => {
-        const date = c.createdAt.slice(0, 10);
-        const body = c.body.length > 2000 ? c.body.slice(0, 2000) + ' [truncated]' : c.body;
-        return `### ${c.author} (${date}):\n${body}`;
-      });
-    commentsSection = `\n## Issue Comments\n\n**IMPORTANT: Read these comments carefully — they contain context, decisions, and references to previous work.**\n\n${commentLines.join('\n\n---\n\n')}\n`;
+  const { trusted: trustedComments, droppedCount } = partitionTrustedComments(issue.comments ?? []);
+  if (trustedComments.length > 0 || droppedCount > 0) {
+    const parts = ['\n## Issue Comments\n'];
+    if (trustedComments.length > 0) {
+      const commentLines = [...trustedComments]
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+        .map(c => {
+          const date = c.createdAt.slice(0, 10);
+          const body = c.body.length > 2000 ? c.body.slice(0, 2000) + ' [truncated]' : c.body;
+          return `### ${c.author} (${date}):\n${body}`;
+        });
+      parts.push(
+        'Read these comments for context, decisions and references to previous work.\n',
+        buildTrackerTextEnvelope({ source: issue.source, kind: 'comments', text: commentLines.join('\n\n---\n\n') }),
+      );
+    }
+    if (droppedCount > 0) parts.push(droppedCommentsNotice(droppedCount));
+    commentsSection = `${parts.join('\n')}\n`;
   }
 
   // Check for polyrepo structure
@@ -249,9 +264,10 @@ ${repos.map((r: any) => `| \`${r.name}/\` | Git worktree for ${r.path} |`).join(
   let childStoriesSection = '';
   if (issue.childStories && issue.childStories.length > 0) {
     const storyLines = issue.childStories.map(
-      (s) => `- **${s.ref}**: ${s.title} (status: ${s.status})\n  ${s.description || ''}`.trim(),
+      (s) => `- ${s.ref}: ${s.title} (status: ${s.status})\n  ${s.description || ''}`.trim(),
     );
-    childStoriesSection = `\n## Child Stories\n\n**This Rally Feature has ${issue.childStories.length} child story(ies).** Reference these existing stories during planning — do NOT create new ones.\n\n${storyLines.join('\n\n')}\n\n**Cross-story dependencies:** If any child story must be completed before another, encode this as a \\\`blocks\\\` edge in the xBRIEF plan between the corresponding items. Use \\\`informs\\\` for softer ordering hints.\n`;
+    const storiesEnvelope = buildTrackerTextEnvelope({ source: issue.source, kind: 'child-stories', text: storyLines.join('\n\n') });
+    childStoriesSection = `\n## Child Stories\n\n**This Rally Feature has ${issue.childStories.length} child story(ies).** Reference these existing stories during planning — do NOT create new ones.\n\n${storiesEnvelope}\n\n**Cross-story dependencies:** If any child story must be completed before another, encode this as a \\\`blocks\\\` edge in the xBRIEF plan between the corresponding items. Use \\\`informs\\\` for softer ordering hints.\n`;
   }
 
   const deepEffort = effort !== undefined && compareEffort(effort, 'high') >= 0;
@@ -323,7 +339,10 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
       ISSUE_ID_LOWER: issueLower,
       ISSUE_TITLE: issue.title,
       ISSUE_URL: issue.url,
-      ISSUE_DESCRIPTION: issue.description || 'No description provided',
+      // PAN-5696: the description is tracker text, so it goes inside the envelope.
+      ISSUE_DESCRIPTION: issue.description
+        ? buildTrackerTextEnvelope({ source: issue.source, kind: 'issue-description', text: issue.description })
+        : 'No description provided',
       VERSION: version,
       MODEL_AUTHOR: modelAuthor,
       COMMENTS_SECTION: commentsSection,
@@ -344,7 +363,7 @@ If the probe pass changes nothing at all, record one decision: "PROBE: no findin
  * Write workspace `.pan/context.md` for Rally Features so story work agents can
  * reference feature-level context (child stories, description, URL).
  */
-async function claudePlanningSystemPromptFiles(workspacePath: string, harness: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok'): Promise<string[]> {
+async function claudePlanningSystemPromptFiles(workspacePath: string, harness: RuntimeName): Promise<string[]> {
   return claudeSystemPromptFiles(workspacePath, harness);
 }
 
@@ -356,16 +375,16 @@ export async function writeFeatureContext(workspacePath: string, issue: Planning
   if (!issue.artifactType?.includes('PortfolioItem')) return;
   const childStoriesSection = issue.childStories && issue.childStories.length > 0
     ? issue.childStories.map(s =>
-        `### ${s.ref}: ${s.title}\n- **Status:** ${s.status}\n- **Description:** ${s.description || '(none)'}`
+        `${s.ref}: ${s.title}\nStatus: ${s.status}\nDescription: ${s.description || '(none)'}`
       ).join('\n\n')
-    : '_No child stories found._';
+    : '';
   await Effect.runPromise(writeWorkspaceContext(
     workspacePath,
     `# Feature Context: ${issue.identifier}\n\n` +
-      `**Title:** ${issue.title}\n\n` +
       `**URL:** ${issue.url}\n\n` +
-      `## Description\n${issue.description || 'No description provided.'}\n\n` +
-      `## Child Stories\n${childStoriesSection}\n\n` +
+      // PAN-5696: tracker text (title and description) goes inside the untrusted-data envelope.
+      `## Title and Description\n${buildTrackerTextEnvelope({ source: issue.source, kind: 'issue', text: `Title: ${issue.title}\n\nDescription:\n\n${issue.description || 'No description provided.'}` })}\n\n` +
+      `## Child Stories\n${childStoriesSection ? buildTrackerTextEnvelope({ source: issue.source, kind: 'child-stories', text: childStoriesSection }) : '_No child stories found._'}\n\n` +
       `---\n` +
       `*This file is auto-generated for story-level workspaces to reference.*\n`,
   ));
@@ -395,7 +414,21 @@ export function buildPlanningSessionEnv(startedBy: string): Record<string, strin
  * is sent. It updates agent state to 'running' on success or 'failed' on error.
  */
 export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
-  const { issue, workspacePath, projectPath, sessionName, workspaceLocation, startDocker, shadowMode, model: modelOverride, effort, auto, probe, autoSpawnOnFinalize, workModel, startedBy, onProgress } = opts;
+  // PAN-6068: hold the start claim for the whole launch, so the deacon's
+  // stuck-launch settle (dead-agent-settle.ts) sees a planning launch that is
+  // slow (workspace, stack) as in flight while this process lives. Best-effort:
+  // a claim another start holds does not refuse the launch, as before.
+  const { claimAgentStart } = await import('../agents/start-claim.js');
+  const startClaim = await claimAgentStart(opts.sessionName).catch(() => null);
+  try {
+    return await spawnClaimedPlanningSession(opts);
+  } finally {
+    await startClaim?.release().catch(() => undefined);
+  }
+}
+
+async function spawnClaimedPlanningSession(opts: SpawnPlanningOptions): Promise<SpawnPlanningResult> {
+  const { issue, workspacePath, projectPath, sessionName, workspaceLocation, startDocker, shadowMode, model: modelOverride, effort, auto, probe, autoSpawnOnFinalize, workModel, hostOverride, startedBy, onProgress } = opts;
   const issueLower = issue.identifier.toLowerCase();
   const agentStateDir = join(homedir(), '.overdeck', 'agents', sessionName);
 
@@ -405,7 +438,12 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
   };
 
   try {
-    await writeAutoSpawnOnFinalizeFlag(issue.identifier, autoSpawnOnFinalize === true, { workModel: workModel ?? null, workspaceLocation });
+    await writeAutoSpawnOnFinalizeFlag(issue.identifier, autoSpawnOnFinalize === true, {
+      workModel: workModel ?? null,
+      workspaceLocation,
+      // A new planning cycle without --host clears an override an earlier cycle recorded.
+      hostOverride: hostOverride === true ? true : null,
+    });
     console.log(`[start-planning] Background setup starting for ${issue.identifier}`);
 
     // ── Step 1: Create workspace if needed ─────────────────────────────────
@@ -465,6 +503,11 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
         progress(1, 'Creating workspace', errorMsg, 'error');
         const existingErrState = getAgentState(sessionName);
         if (existingErrState) saveAgentStateSync({ ...existingErrState, status: 'error' });
+        // PAN-5498: a failed --host start must not leave its host override for a later finalize.
+        if (hostOverride === true) {
+          await writeAutoSpawnOnFinalizeFlag(issue.identifier, autoSpawnOnFinalize === true, { hostOverride: null })
+            .catch((clearErr) => console.warn(`[start-planning] Could not clear the ${issue.identifier} host override: ${clearErr instanceof Error ? clearErr.message : String(clearErr)}`));
+        }
         return { success: false, error: errorMsg };
       }
     }
@@ -562,7 +605,7 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
     const cmdWithArgs = await getAgentRuntimeBaseCommand(planningModel, sessionName, roleAgentDefinitionPath('plan'), effectiveHarness, resolvedEffort.effort);
     const behavior = getHarnessBehavior(effectiveHarness);
     const piLauncherFields = behavior.usesRpcFifo
-      ? await getOhmypiLauncherFields(sessionName, planningModel, resolvedEffort.effort)
+      ? await getOhmypiLauncherFields(sessionName, planningModel, resolvedEffort.effort, effectiveHarness)
       : {};
     const codexLauncherFields = behavior.usesCodexHome
       ? getCodexLauncherFields(sessionName, planningModel, workspacePath, 'plan', resolvedEffort.effort, await prepareCodexOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier }))
@@ -574,7 +617,7 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
           workspacePath,
           harnessLaunch.binaryPath,
           'plan',
-          resolvedEffort.effort,
+          resolvedEffort.effort, effectiveHarness,
         )
       : {};
     // PAN-1837 review fix: planning explicitly threads harness but omitted
@@ -599,11 +642,12 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
     // sessionHistory entry on a record. The agent is pointed straight at it.
     const planningPromptFile = join(agentStateDir, 'planning-prompt.md');
     await writeFile(planningPromptFile, planningPrompt);
-    const initMessage = `Please read ${planningPromptFile} and begin the planning session for ${issue.identifier}: ${issue.title}`;
+    // PAN-5696: no tracker text (such as the title) in the message typed into the pane.
+    const initMessage = `Please read ${planningPromptFile} and begin the planning session for ${issue.identifier}.`;
     const promptFile = join(agentStateDir, 'init-prompt.txt');
     const launcherScript = join(agentStateDir, 'launcher.sh');
     await writeFile(promptFile, initMessage);
-    await writeFile(
+    await writeLauncherScriptAtomic(
       launcherScript,
       generateLauncherScript({
         role: 'plan',
@@ -628,11 +672,10 @@ export async function spawnPlanningSession(opts: SpawnPlanningOptions): Promise<
         ...acpLauncherFields,
         ...kimiCodeLauncherFields,
         ...(primeLaunch?.fields ?? {}),
-        ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier })),
+        ...(await prepareAgentLaunchAccess({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: effectiveHarness, cwd: workspacePath, issueId: issue.identifier })), // PAN-5754
         ...(effectiveHarness === 'muse' ? { museModel: planningModel, museEffort: resolvedEffort.effort, museContextFile: await materializeMuseContext(sessionName, workspacePath, roleAgentDefinitionPath('plan')) } : {}),
       }),
-      { mode: 0o755 },
-    );
+    ); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     progress(4, 'Configuring agent', `${planningModel} — prompt & launcher ready`, 'complete');
 

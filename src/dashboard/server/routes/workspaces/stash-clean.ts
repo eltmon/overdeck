@@ -12,7 +12,7 @@
  * spawnPanCommand) stay owned by ../workspaces.js and are imported here.
  */
 
-import { exec } from 'node:child_process';
+import { exec, execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -42,6 +42,30 @@ import {
 } from '../workspaces.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+/**
+ * PAN-5687 F-6: a workspace file's committed content, read with argv-only
+ * `git`. Compares against the feature branch, else `main`, else `master`.
+ * The old shell string `git show ${ref}:${relativePath}` ran a file name such
+ * as `a;curl…|sh;b.ts` from a contributor's branch. Throws when git has no
+ * such file, which the caller counts as a new file.
+ */
+export async function readCommittedFile(gitRoot: string, branchName: string, relativePath: string): Promise<string> {
+  const options = { cwd: gitRoot, encoding: 'utf-8' as const, maxBuffer: 10 * 1024 * 1024 };
+  let compareRef = 'master';
+  for (const candidate of [branchName, 'main']) {
+    try {
+      await execFileAsync('git', ['rev-parse', '--verify', '--quiet', candidate], options);
+      compareRef = candidate;
+      break;
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  const { stdout } = await execFileAsync('git', ['show', `${compareRef}:${relativePath}`], options);
+  return stdout;
+}
 
 export type WorkspaceRemovalGuard =
   | { allow: true }
@@ -304,31 +328,7 @@ const getWorkspaceCleanPreviewRoute = HttpRouter.add(
             }
 
             try {
-              const branchName = `feature/${issueLower}`;
-              let compareRef = 'main';
-              try {
-                await execAsync(`git rev-parse --verify ${branchName} 2>/dev/null`, {
-                  cwd: gitRoot,
-                  encoding: 'utf-8',
-                  maxBuffer: 10 * 1024 * 1024,
-                });
-                compareRef = branchName;
-              } catch {
-                try {
-                  await execAsync(`git rev-parse --verify main 2>/dev/null`, {
-                    cwd: gitRoot,
-                    encoding: 'utf-8',
-                    maxBuffer: 10 * 1024 * 1024,
-                  });
-                } catch {
-                  compareRef = 'master';
-                }
-              }
-
-              const { stdout: gitContent } = await execAsync(
-                `git show ${compareRef}:${relativePath} 2>/dev/null`,
-                { cwd: gitRoot, encoding: 'utf-8', maxBuffer: 10 * 1024 * 1024 }
-              );
+              const gitContent = await readCommittedFile(gitRoot, `feature/${issueLower}`, relativePath);
               const workspaceContent = await readFile(workspaceFilePath, 'utf-8');
               if (gitContent === workspaceContent) {
                 diffAnalysis.unchangedFiles.push(file);

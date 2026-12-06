@@ -8,7 +8,7 @@ import type { HttpServerRequest } from 'effect/unstable/http';
 import { Effect } from 'effect';
 import { PanRpcGroup, WS_METHODS } from '@overdeck/contracts';
 
-import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, MACHINE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
+import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken, MACHINE_TOKEN_SCOPES, PHONE_TOKEN_SCOPES } from '../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import type { ChannelMarker } from '../channel-peer.js';
 import { allowedRpcTags, RPC_METHOD_SCOPES } from '../route-scopes.js';
@@ -158,26 +158,42 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     return credential;
   }
 
-  it('a machine credential may call exactly getSnapshot, replayEvents, subscribeConversationMessages and subscribeDomainEvents', async () => {
+  async function phoneCredential(): Promise<DashboardCredential> {
+    const { token } = await createAccessToken({
+      name: 'phone:iris', kind: 'phone', scopes: [...PHONE_TOKEN_SCOPES],
+      phoneKey: KEY, clientId: '55555555-5555-4555-8555-555555555555',
+    });
+    const credential = resolveDashboardCredential({ authorization: `Bearer ${token}` }, LINK);
+    if (!credential) throw new Error('phone credential did not resolve');
+    return credential;
+  }
+
+  it('a machine credential may call exactly getSnapshot, replayEvents, subscribeConversationMessages, subscribeDomainEvents and subscribeUiCommands', async () => {
     // PAN-4835: getSnapshot and replayEvents joined the table as the boot surfaces
-    // every dashboard client (phone app included) needs.
-    expect(allowedRpcTags(MACHINE_TOKEN_SCOPES('operator'))).toEqual(
-      [WS_METHODS.getSnapshot, WS_METHODS.replayEvents, WS_METHODS.subscribeConversationMessages, WS_METHODS.subscribeDomainEvents].sort(),
+    // every dashboard client (phone app included) needs. PAN-5349: the UI command
+    // stream shares subscribeDomainEvents' read:events scope.
+    const machineTags = [
+      WS_METHODS.getSnapshot,
+      WS_METHODS.replayEvents,
+      WS_METHODS.subscribeConversationMessages,
+      WS_METHODS.subscribeDomainEvents,
+      WS_METHODS.subscribeUiCommands,
+    ].sort();
+    expect(allowedRpcTags(MACHINE_TOKEN_SCOPES('operator'))).toEqual(machineTags);
+    expect(allowedRpcTags(['read:events'])).toEqual(
+      [WS_METHODS.replayEvents, WS_METHODS.subscribeDomainEvents, WS_METHODS.subscribeUiCommands].sort(),
     );
-    expect(allowedRpcTags(['read:events'])).toEqual([WS_METHODS.replayEvents, WS_METHODS.subscribeDomainEvents].sort());
     expect(allowedRpcTags(['admin'])).toEqual([...PanRpcGroup.requests.keys()].sort());
     expect(Object.keys(RPC_METHOD_SCOPES).every((tag) => PanRpcGroup.requests.has(tag))).toBe(true);
 
     const credential = await machineCredential();
     const omit = omittedRpcTags(credential);
     const restricted = restrictedRpcGroup(omit);
-    expect([...restricted.requests.keys()].sort()).toEqual(
-      [WS_METHODS.getSnapshot, WS_METHODS.replayEvents, WS_METHODS.subscribeConversationMessages, WS_METHODS.subscribeDomainEvents].sort(),
-    );
+    expect([...restricted.requests.keys()].sort()).toEqual(machineTags);
     // pan.deepWipe has no handler on the restricted group: a call cannot reach one.
     expect(restricted.requests.has(WS_METHODS.deepWipe)).toBe(false);
     expect(PanRpcGroup.requests.has(WS_METHODS.deepWipe)).toBe(true);
-    expect(omit).toHaveLength(PanRpcGroup.requests.size - 4);
+    expect(omit).toHaveLength(PanRpcGroup.requests.size - machineTags.length);
   });
 
   it('admin credentials get the full group; others get one memoised restricted handler per allowed set', async () => {
@@ -194,13 +210,42 @@ describe('scoped /ws/rpc method groups (PAN-4645 WI-6)', () => {
     const first = await Effect.runPromise(selectRpcHandler(credential, source));
     const second = await Effect.runPromise(selectRpcHandler(credential, source));
     // PAN-4835: getSnapshot and replayEvents joined the table, so a machine
-    // credential now allows 4 tags (was 2).
-    expect(first).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 4}`);
+    // credential allowed 4 tags (was 2); PAN-5349's subscribeUiCommands makes 5.
+    expect(first).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 5}`);
     expect(second).toBe(first);
     expect(builds).toHaveLength(1);
 
     const eventsOnly = await Effect.runPromise(selectRpcHandler({ kind: 'token', tokenId: 't', scopes: ['read:events'] }, source));
-    expect(eventsOnly).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 2}`);
+    expect(eventsOnly).toBe(`RESTRICTED:${PanRpcGroup.requests.size - 3}`);
     expect(builds).toHaveLength(2);
+  });
+
+  it('a phone credential with PHONE_TOKEN_SCOPES keeps the five Pipeline RPC tags (PAN-6156 FR-7)', async () => {
+    const pipelineTags = [
+      WS_METHODS.getSnapshot,
+      WS_METHODS.replayEvents,
+      WS_METHODS.subscribeDomainEvents,
+      WS_METHODS.subscribeUiCommands,
+      WS_METHODS.subscribeConversationMessages,
+    ];
+
+    const credential = await phoneCredential();
+    const omit = omittedRpcTags(credential);
+    for (const tag of pipelineTags) expect(omit).not.toContain(tag);
+
+    const restricted = restrictedRpcGroup(omit);
+    for (const tag of pipelineTags) expect(restricted.requests.has(tag)).toBe(true);
+  });
+
+  it('selecting the handler for a phone credential logs its allowed RPC tags (PAN-6156 FR-6)', async () => {
+    const credential = await phoneCredential();
+    const source = { full: 'FULL', build: (omit: ReadonlyArray<string>) => Effect.sync(() => `RESTRICTED:${omit.length}`) };
+    const lines: string[] = [];
+
+    await Effect.runPromise(selectRpcHandler(credential, source, (message) => lines.push(message)));
+
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^\[ws-rpc\] phone /);
+    expect(lines[0]).toContain(WS_METHODS.getSnapshot);
   });
 });

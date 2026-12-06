@@ -6,7 +6,7 @@ import { promisify } from 'node:util';
 import { loadConfigSync } from './config-yaml/load.js';
 import { hostToolNotFoundError, resolveHostTool } from './host-tools.js';
 import { OVERDECK_HOME, getCanonicalOverdeckHome } from './paths.js';
-import { getSupervisorPort, resolveSupervisorBundle, resolveSupervisorPrimaryRepoRoot } from './supervisor.js';
+import { getSupervisorPort, resolveSupervisorBundle, resolveSupervisorPrimaryRepoRoot, SUPERVISOR_PASSTHROUGH_ENV } from './supervisor.js';
 
 const execAsync = promisify(exec);
 
@@ -29,6 +29,8 @@ export interface RenderSupervisorUnitOptions {
   startLimitBurst?: number;
   /** PAN-4311: systemd CPUWeight; defaults to resources.dashboard_cpu_weight. */
   cpuWeight?: number;
+  /** PAN-5714: where SUPERVISOR_PASSTHROUGH_ENV values are read; defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface InstallSupervisorUnitOptions extends RenderSupervisorUnitOptions {
@@ -83,10 +85,13 @@ export function renderSupervisorUnit(options: RenderSupervisorUnitOptions = {}):
   const startLimitIntervalSec = options.startLimitIntervalSec ?? DEFAULT_START_LIMIT_INTERVAL_SEC;
   const startLimitBurst = options.startLimitBurst ?? DEFAULT_START_LIMIT_BURST;
   const cpuWeight = options.cpuWeight ?? loadConfigSync().config.resources.dashboardCpuWeight;
+  const passthroughEnv = options.env ?? process.env;
 
   const environment = [
     `OVERDECK_SUPERVISOR_PORT=${supervisorPort}`,
     `OVERDECK_HOME=${overdeckHome}`,
+    // PAN-5714: the supervisor trusts the same origins and CSRF override as the dashboard.
+    ...SUPERVISOR_PASSTHROUGH_ENV.filter((name) => passthroughEnv[name]).map((name) => `${name}=${passthroughEnv[name]}`),
   ].map(systemdQuote).join(' ');
 
   return [
@@ -174,6 +179,52 @@ export async function startSupervisorUnitIfAvailable(options: StartSupervisorUni
   }
   await startSupervisorUnit();
   return true;
+}
+
+/** `ExecStart="<node>" "<bundle>"` exactly as renderSupervisorUnit writes it. */
+const SUPERVISOR_EXEC_START = /^ExecStart=("(?:[^"\\]|\\.)*") ("(?:[^"\\]|\\.)*")$/m;
+
+/**
+ * PAN-5729: move the installed unit's bundle to `supervisorBundle` and change
+ * nothing else. A reload runs from the Flywheel's or the dashboard's
+ * environment, so a fresh render could drop OVERDECK_TRUSTED_ORIGINS (the
+ * #5715 gate) or swap the node binary; only the bundle word is rewritten.
+ * `unexpected` means the unit's ExecStart= is not in the rendered form (hand
+ * edited), and it is left as it is.
+ */
+export async function retargetSupervisorUnit(
+  supervisorBundle: string,
+  unitDir?: string,
+): Promise<'retargeted' | 'unchanged' | 'missing' | 'unexpected'> {
+  const path = supervisorUnitPath(unitDir);
+  let existing: string;
+  try {
+    existing = await readFile(path, 'utf-8');
+  } catch {
+    return 'missing';
+  }
+  const match = SUPERVISOR_EXEC_START.exec(existing);
+  if (!match) return 'unexpected';
+  const updated = existing.replace(SUPERVISOR_EXEC_START, () => `ExecStart=${match[1]} ${execStartQuote(supervisorBundle)}`);
+  if (updated === existing) {
+    if (await unitNeedsDaemonReload(SUPERVISOR_UNIT_NAME)) await systemctl('daemon-reload');
+    return 'unchanged';
+  }
+  await writeFile(path, updated, 'utf-8');
+  await systemctl('daemon-reload');
+  return 'retargeted';
+}
+
+/**
+ * PAN-5729: restart the supervisor unit on whatever its ExecStart= names now.
+ * `reset-failed` first: manual starts count against StartLimitBurst, so a
+ * fourth reload inside StartLimitIntervalSec would otherwise leave the unit
+ * stopped. `--no-block` because the stop job can outlast the systemctl budget;
+ * the caller confirms the restart through the supervisor's /health.
+ */
+export async function restartSupervisorUnit(): Promise<void> {
+  await systemctl(`reset-failed ${SUPERVISOR_UNIT_NAME}`).catch(() => undefined);
+  await systemctl(`restart --no-block ${SUPERVISOR_UNIT_NAME}`);
 }
 
 export async function stopSupervisorUnitIfActive(): Promise<boolean> {

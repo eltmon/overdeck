@@ -28,6 +28,8 @@ export interface PendingAutoMerge {
   cancelledBy?: string;
   /** #3983: the PR head the merge gate judged ready when this row was scheduled. */
   headSha?: string;
+  /** PAN-4753: a `feature/<id>` PR or a `strike/<id>` PR. */
+  kind: 'feature' | 'strike';
 }
 
 export type UatGenerationStatus =
@@ -64,6 +66,12 @@ export interface UatGenerationRepo {
   worktreePath: string;
   /** Publish order during promote; ascending. */
   mergeOrder: number;
+  /**
+   * PAN-5995: the head of this repo's uat branch as assembly pushed it. A
+   * resumed promote refuses a pending repo whose uat branch moved off it. Null
+   * for rows written before the column existed.
+   */
+  headSha?: string | null;
   /** ISO timestamp once this repo's merge landed on its target branch. */
   promotedAt?: string | null;
   /**
@@ -162,6 +170,18 @@ export interface UatGeneration {
   stackStartedAt: string | null;
   /** ISO timestamp once branch/worktree/stack artifacts have been cleaned. */
   cleanedAt?: string | null;
+  /**
+   * PAN-4753: one sentence saying why the generation became `superseded` or
+   * `invalidated`, written in the same update as the status. Null otherwise,
+   * and for rows from before the column existed.
+   */
+  statusReason?: string | null;
+  /** PAN-5364: name of the batch whose promote voided this one; null otherwise and for rows written earlier. */
+  voidedBy?: string | null;
+  /** PAN-5995: failed cleanup attempts since the last success; null when none failed. */
+  cleanupAttempts?: number | null;
+  /** PAN-5995: ISO time before which cleanup does not retry this generation; null when none failed. */
+  cleanupNextAttemptAt?: string | null;
   createdAt: string;
   /** Last lifecycle change; cleanup does not move it, so a failed row keeps its failure time. */
   updatedAt: string;

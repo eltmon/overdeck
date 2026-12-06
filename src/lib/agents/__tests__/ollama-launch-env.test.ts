@@ -174,8 +174,8 @@ describe('getProviderExportsForModel for an ollama: model', () => {
 
     expect(exportLines.filter((l) => l.startsWith('export CLAUDE_CODE_MAX_CONTEXT_TOKENS='))).toHaveLength(1);
     expect(exportLines.filter((l) => l.startsWith('export CLAUDE_CODE_AUTO_COMPACT_WINDOW='))).toHaveLength(1);
-    expect(exportLines).toContain('export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"');
-    expect(exportLines).toContain('export ANTHROPIC_BASE_URL="http://localhost:11434"');
+    expect(exportLines).toContain("export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC='1'");
+    expect(exportLines).toContain("export ANTHROPIC_BASE_URL='http://localhost:11434'");
     expect(script).not.toContain('export ANTHROPIC_API_KEY=');
     // The telemetry opt-out is an Ollama-only export: adding it to PROVIDER_ENV_KEYS
     // would emit an `unset` for it on every other provider's launch, silently

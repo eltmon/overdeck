@@ -1,6 +1,6 @@
 /**
  * Route-level regression tests for the approve-push divergence guard
- * (src/dashboard/server/routes/workspaces/merge-ops.ts — pushApproveMain).
+ * (src/dashboard/server/routes/workspaces/merge-branch-git.ts — pushApproveMain).
  *
  * The POST /api/issues/:issueId/approve handler calls pushApproveMain() after a
  * successful merge to push the result to origin/main. If origin/main has advanced
@@ -109,7 +109,7 @@ vi.mock('../../../../../src/lib/agents.js', () => ({
 // ─── Import under test (after mocks) ─────────────────────────────────────────
 
 import { buildLocalMainRecoveryError } from '../../../../../src/dashboard/server/routes/workspaces/git-recovery-advice.js';
-import { pushApproveMain } from '../../../../../src/dashboard/server/routes/workspaces/merge-ops.js';
+import { pushApproveMain } from '../../../../../src/dashboard/server/routes/workspaces/merge-branch-git.js';
 
 // ─── Tests ───────────────────────────────────────────────────────────────────
 

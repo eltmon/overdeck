@@ -28,6 +28,7 @@
  * - PAN-4589: a failing test check reported as a commit status (Dagger Cloud)
  *   is named with its own link, and a `dagger check dag://<name>` rerun
  *   command when that link is a Dagger Cloud page.
+ * - PAN-4592: a failing Semgrep check (isSemgrepCheckName) gets the findings excerpt and fix/suppression instructions.
  */
 
 import { execFile } from 'node:child_process';
@@ -49,7 +50,7 @@ import {
 } from './verification-cycles.js';
 import { buildFinalFailureInstructions } from './verification-feedback.js';
 import { readDefaultBranchFailingTestChecks } from './ci-default-branch-tests.js';
-import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, listFailingCheckRunNames } from './ci-check-run-failures.js';
+import { collectCheckRunFailures, FAILED_CHECK_RUN_CONCLUSIONS, isSemgrepCheckName, listFailingCheckRunNames } from './ci-check-run-failures.js';
 import { isDaggerCloudUrl, resolveVerificationTestsMode, TEST_GATE_NAME } from './verification-tests-mode.js';
 
 function execFilePromise(
@@ -336,6 +337,8 @@ function recordCiTestGateFailure(
       `[ci-failure-feedback] Could not record the CI test failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+  // `via: 'ci'`: this process announces the failure itself, so deacon-lite's
+  // failure patrol skips the entry (PAN-5766).
   appendPipelineEntry(workspacePath, {
     type: 'verification.failed',
     issueId,
@@ -537,6 +540,17 @@ async function collectFailures(
   return failures;
 }
 
+/** PAN-4592: what a red Semgrep check asks of the work agent. */
+const SEMGREP_FAILURE_GUIDANCE =
+  'This is the Semgrep check from `.github/workflows/semgrep.yml`. On a pull request it reports only findings ' +
+  'on code this PR adds (`--baseline-commit` at the merge base). For each finding in the excerpt: fix the code, ' +
+  'then rescan the changed files with the managed Semgrep CLI as the `semgrep` skill shows, using the `--config` ' +
+  'values from the workflow. Suppress only a confirmed false positive, on that line only, with ' +
+  '`nosemgrep: <rule-id> -- <reason>`; the security review lane sees every new suppression. ' +
+  'If the excerpt shows no `Code Finding` block, the scan itself failed rather than finding anything (for example a ' +
+  'missing rule file, an unreachable registry, or a base branch git could not resolve): fix that cause or push again; ' +
+  'there is nothing to suppress.\n\n';
+
 function buildFeedbackBody(opts: {
   issueId: string;
   repo: string;
@@ -597,6 +611,7 @@ function buildFeedbackBody(opts: {
       } else {
         body += '*(No log excerpt available.)*\n\n';
       }
+      if (isSemgrepCheckName(f.name)) body += SEMGREP_FAILURE_GUIDANCE;
     }
   }
 
@@ -629,10 +644,16 @@ async function deliverCiTestGateFeedback(
   const head8 = opts.headSha.slice(0, 8);
   const { cycleCount } = counted;
   const summary = `CI test job failed on PR head ${head8} (attempt ${cycleCount}/${VERIFICATION_MAX_CYCLES}).\n\nFeedback: ${feedbackPath}`;
-  announceVerificationFailure(issueId, TEST_GATE_NAME, summary);
-  if (counted.escalate) {
-    await escalateVerificationStuck(issueId, TEST_GATE_NAME, cycleCount, summary, 'ci-failure-feedback');
-  }
+  // PAN-5766: one announcement per failure, with the stuck reason when it
+  // escalated. A stuck failure's notice is held for the operator, so a
+  // delivery that fails goes into that announcement, not a second needs-you.
+  const stuck = counted.escalate
+    ? await escalateVerificationStuck(issueId, TEST_GATE_NAME, cycleCount, 'ci-failure-feedback')
+    : null;
+  let undelivered: string | undefined;
+  const announce = (): void => {
+    announceVerificationFailure(issueId, TEST_GATE_NAME, [stuck, undelivered, summary].filter(Boolean).join('\n\n'));
+  };
   const message = counted.escalate
     ? `VERIFICATION STUCK for ${issueId}.\nFailed check: ${TEST_GATE_NAME} — the CI test job failed on ${cycleCount} attempts.\n\n` +
       `MUST READ: ${feedbackPath}\n\n${buildFinalFailureInstructions(issueId)}`
@@ -641,18 +662,25 @@ async function deliverCiTestGateFeedback(
       `MUST READ: ${feedbackPath}\n\n` +
       'Use your Read tool to open this file, read every line, reproduce each failure with the project\'s test runner ' +
       'scoped to the failing test files, fix it, commit, and invoke /rebase-and-submit. Do NOT stop at the prompt.';
+  const details = { failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci' };
   try {
     // Review of #3993: sent only when the door says the message was delivered,
     // not when it surfaced needs-you or skipped a merged PR.
-    return await deliverVerificationFeedback(issueId, message, { failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci' }, 'ci-failure-feedback');
+    const delivered = stuck
+      ? await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback', async (_issueId, reason) => {
+        undelivered = reason;
+      })
+      : await deliverVerificationFeedback(issueId, message, details, 'ci-failure-feedback');
+    announce();
+    return delivered;
   } catch (err) {
-    console.warn(
-      `[ci-failure-feedback] Could not deliver the CI test failure for ${issueId}: ${err instanceof Error ? err.message : String(err)}`,
-    );
+    const error = err instanceof Error ? err.message : String(err);
+    console.warn(`[ci-failure-feedback] Could not deliver the CI test failure for ${issueId}: ${error}`);
     // The head is recorded, so no later report re-delivers it: say so now.
-    await surfaceNeedsYou(issueId, `CI test failure feedback for ${head8} was not delivered: ${err instanceof Error ? err.message : String(err)}`, {
-      specialist: 'verification-gate', failedCheck: TEST_GATE_NAME, feedbackPath, via: 'ci',
-    }, deps);
+    const reason = `CI test failure feedback for ${head8} was not delivered: ${error}`;
+    if (stuck) undelivered = reason;
+    else await surfaceNeedsYou(issueId, reason, { specialist: 'verification-gate', ...details }, deps);
+    announce();
     return false;
   }
 }

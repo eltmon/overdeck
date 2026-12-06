@@ -1,6 +1,6 @@
 
 import { getConversationSearchConfig, type NormalizedConversationSearchConfig } from '../../../lib/config-yaml.js';
-import { createConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
+import { createConversationEmbeddingProvider, type ConversationEmbeddingProvider } from '../../../lib/conversation-search/embedding-provider.js';
 import {
   recordConversationSearchFailure,
   recordConversationSearchSuccess,
@@ -10,10 +10,12 @@ import {
   recordConversationSearchWatcherStarted,
   recordConversationSearchWatcherStopped,
 } from '../../../lib/conversation-search/health.js';
-import { indexConversationFile, indexConversationSearch, sessionIdFromPath, type ConversationIndexResult } from '../../../lib/conversation-search/indexer.js';
-import { dimensionsForModel, openEmbeddingsDb } from '../../../lib/overdeck/conversations-search.js';
+import { indexConversationFile, indexConversationSearch, sessionIdFromPath, type ConversationIndexProgress, type ConversationIndexResult } from '../../../lib/conversation-search/indexer.js';
+import { dimensionsForModel, openEmbeddingsDb, type EmbeddingsDbHandle } from '../../../lib/overdeck/conversations-search.js';
 import { ConversationDirectoryWatcher, isInterruptedPollError } from './conversation-directory-watcher.js';
 import { claudeProjectsRoot } from '../../../lib/runtimes/storage/claude-code.js';
+import { conversationSearchActivity, type ConversationSearchActivityTracker } from './conversation-search-activity.js';
+import { startConversationSearchUpgrade, stopConversationSearchUpgrade } from './conversation-search-upgrade.js';
 
 interface WatcherLike {
   on(event: 'add' | 'change' | 'unlink', callback: (filePath: string) => void): WatcherLike;
@@ -22,9 +24,16 @@ interface WatcherLike {
 }
 
 type WatchFactory = (paths: string[], options: { ignoreInitial: boolean; awaitWriteFinish: { stabilityThreshold: number; pollInterval: number } }) => WatcherLike;
-type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number }) => Promise<ConversationIndexResult>;
-type IndexFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig; signal?: AbortSignal }) => Promise<ConversationIndexResult>;
-type RemoveFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig }) => Promise<void>;
+type IndexAllFn = (options: { config: NormalizedConversationSearchConfig; roots: string[]; signal?: AbortSignal; modifiedSince?: number; onProgress?: (progress: ConversationIndexProgress) => void }) => Promise<ConversationIndexResult>;
+/** `db` and `provider` are the watcher's shared resources (PAN-5812); the callee must not close `db`. */
+type IndexFileFn = (options: {
+  filePath: string;
+  config: NormalizedConversationSearchConfig;
+  signal?: AbortSignal;
+  db?: EmbeddingsDbHandle;
+  provider?: ConversationEmbeddingProvider;
+}) => Promise<ConversationIndexResult>;
+type RemoveFileFn = (options: { filePath: string; config: NormalizedConversationSearchConfig; db?: EmbeddingsDbHandle }) => Promise<void>;
 
 export interface ConversationSearchWatcherOptions {
   config?: NormalizedConversationSearchConfig;
@@ -47,6 +56,13 @@ export interface ConversationSearchWatcherOptions {
    */
   maxInterruptedResubscribesPerMinute?: number;
   log?: Pick<Console, 'log' | 'warn'>;
+  /** PAN-5609 — the indexing-activity tracker; defaults to the dashboard's singleton. */
+  activity?: ConversationSearchActivityTracker;
+  /**
+   * PAN-5850 — also run the background index upgrade (conversation-search-upgrade.ts).
+   * Only the dashboard's own start in main.ts sets it; tests never do.
+   */
+  startUpgrade?: boolean;
 }
 
 const DEFAULT_DEBOUNCE_MS = 250;
@@ -68,17 +84,22 @@ const INTERRUPTED_RESUBSCRIBE_DELAY_MS = 50;
 const CATCH_UP_MARGIN_MS = 5_000;
 
 let activeWatcher: ConversationSearchWatcher | null = null;
+/** Set by startConversationSearchWatcher({ startUpgrade: true }); syncs then restart the upgrade with the watcher. */
+let upgradeEnabled = false;
 
-/** Drop a deleted transcript's chunks and indexing cursor so search stops surfacing it. */
-async function defaultRemoveFile(options: { filePath: string; config: NormalizedConversationSearchConfig }): Promise<void> {
+/**
+ * Drop a deleted transcript's chunks and indexing cursor so search stops
+ * surfacing it. Uses the caller's `db` when given; closes only a handle it opened.
+ */
+async function defaultRemoveFile(options: { filePath: string; config: NormalizedConversationSearchConfig; db?: EmbeddingsDbHandle }): Promise<void> {
   const { filePath, config } = options;
-  const db = openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
+  const db = options.db ?? openEmbeddingsDb(config.dbPath, dimensionsForModel(config.model));
   try {
     if (!db.available) return;
     db.deleteCursor(filePath);
     db.deleteSession(sessionIdFromPath(filePath));
   } finally {
-    db.close();
+    if (!options.db) db.close();
   }
 }
 
@@ -107,6 +128,7 @@ export class ConversationSearchWatcher {
   private readonly maxConsecutiveRestarts: number;
   private readonly maxInterruptedResubscribesPerMinute: number;
   private readonly log: Pick<Console, 'log' | 'warn'>;
+  private readonly activity: ConversationSearchActivityTracker;
   readonly signature: string;
   private watcher: WatcherLike | null = null;
   private stopped = false;
@@ -129,6 +151,14 @@ export class ConversationSearchWatcher {
   private readonly queued = new Set<string>();
   private readonly inFlight = new Set<string>();
   private readonly rerun = new Set<string>();
+  /**
+   * PAN-5812 FR-12: one embeddings DB handle and one embedding provider for
+   * every incremental index and prune, opened on first use and closed in
+   * `stop()`. An unavailable handle or provider is never kept: the next file
+   * event tries again (D-8).
+   */
+  private db: EmbeddingsDbHandle | null = null;
+  private provider: ConversationEmbeddingProvider | null = null;
 
   constructor(options: ConversationSearchWatcherOptions = {}) {
     this.config = options.config ?? getConversationSearchConfig();
@@ -145,6 +175,7 @@ export class ConversationSearchWatcher {
     this.maxConsecutiveRestarts = Math.max(0, options.maxConsecutiveRestarts ?? DEFAULT_MAX_CONSECUTIVE_RESTARTS);
     this.maxInterruptedResubscribesPerMinute = Math.max(0, options.maxInterruptedResubscribesPerMinute ?? DEFAULT_MAX_INTERRUPTED_RESUBSCRIBES_PER_MINUTE);
     this.log = options.log ?? console;
+    this.activity = options.activity ?? conversationSearchActivity;
   }
 
   /** The restart circuit breaker tripped; only a fresh watcher (restart or settings save) retries. */
@@ -170,6 +201,7 @@ export class ConversationSearchWatcher {
   private runFullIndex(label: 'startup' | 'catch-up'): void {
     const signal = this.abortController?.signal;
     if (!signal) return;
+    const batch = this.activity.beginBatch(label);
     let modifiedSince: number | undefined;
     if (label === 'catch-up') {
       // Capture and clear: a later error starts a new outage window.
@@ -178,7 +210,13 @@ export class ConversationSearchWatcher {
       this.catchUpPending = false;
     }
     const startupT0 = performance.now();
-    this.startupTask = this.indexAll({ config: this.config, roots: this.roots, signal, ...(modifiedSince != null ? { modifiedSince } : {}) })
+    this.startupTask = this.indexAll({
+      config: this.config,
+      roots: this.roots,
+      signal,
+      onProgress: (progress) => batch.progress(progress),
+      ...(modifiedSince != null ? { modifiedSince } : {}),
+    })
       .then((result) => {
         if (signal.aborted || this.stopped) return;
         if (result.disabled) {
@@ -186,7 +224,9 @@ export class ConversationSearchWatcher {
         } else if (result.errors.length > 0) {
           // PAN-3771: surface per-file embed failures (e.g. exhausted credits)
           // through the health state instead of only the log.
-          recordConversationSearchFailure(result.errors[result.errors.length - 1]?.message ?? `${label} indexing reported errors`);
+          const message = result.errors[result.errors.length - 1]?.message ?? `${label} indexing reported errors`;
+          recordConversationSearchFailure(message);
+          batch.recordError(message);
           const prunedNote = result.sessionsPruned > 0 ? `, pruned ${result.sessionsPruned} stale session${result.sessionsPruned === 1 ? '' : 's'}` : '';
           this.log.warn(`[conversation-search] ${label} indexed with ${result.errors.length} error${result.errors.length === 1 ? '' : 's'} across ${result.filesScanned} file${result.filesScanned === 1 ? '' : 's'}${prunedNote}: ${result.errors[0]?.message}`);
         } else {
@@ -197,10 +237,14 @@ export class ConversationSearchWatcher {
         if (label === 'startup') this.log.log(`[boot-timing] conversation-search startup index completed at +${Math.round(performance.now() - startupT0)}ms`);
       })
       .catch((error) => {
-        if (!isAbortError(error)) this.log.warn(`[conversation-search] ${label} index failed:`, error);
+        if (!isAbortError(error)) {
+          this.log.warn(`[conversation-search] ${label} index failed:`, error);
+          batch.recordError(error);
+        }
         if (label === 'startup') this.log.log(`[boot-timing] conversation-search startup index failed at +${Math.round(performance.now() - startupT0)}ms`);
       })
       .finally(() => {
+        batch.end();
         this.startupTask = null;
         if (this.catchUpPending && !this.stopped && this.watcher) {
           this.runFullIndex('catch-up');
@@ -317,6 +361,21 @@ export class ConversationSearchWatcher {
     this.activeTasks.add(closing);
   }
 
+  private sharedResources(): { db: EmbeddingsDbHandle; provider: ConversationEmbeddingProvider } {
+    let db = this.db;
+    if (!db) {
+      db = openEmbeddingsDb(this.config.dbPath, dimensionsForModel(this.config.model));
+      if (db.available) this.db = db;
+      else db.close();
+    }
+    let provider = this.provider;
+    if (!provider) {
+      provider = createConversationEmbeddingProvider({ config: this.config });
+      if (provider.enabled) this.provider = provider;
+    }
+    return { db, provider };
+  }
+
   async stop(): Promise<void> {
     if (this.stopped) return;
     this.stopped = true;
@@ -327,6 +386,7 @@ export class ConversationSearchWatcher {
     this.pending.clear();
     this.queued.clear();
     this.rerun.clear();
+    this.activity.resetQueue();
     this.abortController?.abort();
     const watcher = this.watcher;
     this.watcher = null;
@@ -336,6 +396,9 @@ export class ConversationSearchWatcher {
       ...this.activeTasks,
     ]);
     this.abortController = null;
+    this.db?.close();
+    this.db = null;
+    this.provider = null;
   }
 
   private schedule(filePath: string): void {
@@ -350,12 +413,27 @@ export class ConversationSearchWatcher {
     this.pending.set(filePath, timer);
   }
 
+  /**
+   * PAN-5609 — report the current watcher queue to the activity tracker.
+   * `rerun` counts as waiting work too (CodeRabbit): a file re-queues there
+   * while its current index pass is still in flight, so the indicator must
+   * not report zero waiting files until that pass finishes. Moving a file
+   * from `rerun` to `queued` (the task `.finally` below) is a net-zero change
+   * to this total, so the reported count does not jump at that transition.
+   */
+  private reportQueue(startedFile?: string): void {
+    if (this.stopped) return;
+    this.activity.setQueue(this.queued.size + this.rerun.size, this.inFlight.size, startedFile);
+  }
+
   private enqueue(filePath: string): void {
     if (this.inFlight.has(filePath)) {
       this.rerun.add(filePath);
+      this.reportQueue();
       return;
     }
     this.queued.add(filePath);
+    this.reportQueue();
     this.drainQueue();
   }
 
@@ -367,8 +445,9 @@ export class ConversationSearchWatcher {
     this.pending.delete(filePath);
     this.queued.delete(filePath);
     this.rerun.delete(filePath);
+    this.reportQueue();
     const task = Promise.resolve()
-      .then(() => this.removeFile({ filePath, config: this.config }))
+      .then(() => this.removeFile({ filePath, config: this.config, db: this.sharedResources().db }))
       .catch((error: unknown) => {
         this.log.warn(`[conversation-search] failed to prune deleted session ${filePath}:`, error);
       })
@@ -386,12 +465,17 @@ export class ConversationSearchWatcher {
       this.queued.delete(filePath);
       this.inFlight.add(filePath);
       this.activeIndexers += 1;
-      const task = this.indexFile({ filePath, config: this.config, signal })
+      this.reportQueue(filePath);
+      const task = this.indexFile({ filePath, config: this.config, signal, ...this.sharedResources() })
         .then((result) => {
           if (result.disabled) return;
+          // PAN-5609: a stopped watcher's in-flight completions must not bleed
+          // into a replacement watcher's burst (CodeRabbit).
+          if (!this.stopped) this.activity.recordIncrementalFile(result.chunksIndexed);
           const firstError = result.errors[0];
           if (firstError) {
             recordConversationSearchFailure(firstError.message);
+            if (!this.stopped) this.activity.recordIncrementalError(firstError.message);
           } else {
             recordConversationSearchSuccess();
           }
@@ -402,6 +486,7 @@ export class ConversationSearchWatcher {
           }
           if (!isAbortError(error)) {
             recordConversationSearchFailure(error);
+            if (!this.stopped) this.activity.recordIncrementalError(error);
             this.log.warn(`[conversation-search] failed to index ${filePath}:`, error);
           }
         })
@@ -410,6 +495,7 @@ export class ConversationSearchWatcher {
           this.activeIndexers = Math.max(0, this.activeIndexers - 1);
           this.inFlight.delete(filePath);
           if (this.rerun.delete(filePath) && !this.stopped) this.queued.add(filePath);
+          this.reportQueue();
           this.drainQueue();
         });
       this.activeTasks.add(task);
@@ -418,6 +504,7 @@ export class ConversationSearchWatcher {
 }
 
 export function startConversationSearchWatcher(options: ConversationSearchWatcherOptions = {}): ConversationSearchWatcher | null {
+  upgradeEnabled = options.startUpgrade === true;
   const config = options.config ?? getConversationSearchConfig();
   if (!config.enabled) {
     options.log?.log?.('[conversation-search] watcher disabled by config');
@@ -431,12 +518,14 @@ export function startConversationSearchWatcher(options: ConversationSearchWatche
   if (activeWatcher) return activeWatcher;
   activeWatcher = new ConversationSearchWatcher({ ...options, config });
   activeWatcher.start();
+  if (upgradeEnabled) startConversationSearchUpgrade(config);
   return activeWatcher;
 }
 
 export async function stopConversationSearchWatcher(): Promise<void> {
   const watcher = activeWatcher;
   activeWatcher = null;
+  await stopConversationSearchUpgrade();
   if (watcher) await watcher.stop();
 }
 
@@ -466,6 +555,7 @@ export async function syncConversationSearchWatcher(options: ConversationSearchW
   }
   activeWatcher = new ConversationSearchWatcher({ ...options, config, roots });
   activeWatcher.start();
+  if (upgradeEnabled) startConversationSearchUpgrade(config);
   return activeWatcher;
 }
 

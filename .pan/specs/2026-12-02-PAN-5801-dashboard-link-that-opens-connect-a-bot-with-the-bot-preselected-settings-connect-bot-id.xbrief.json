@@ -1,0 +1,349 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T04:40:36Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5801: Dashboard link that opens Connect a bot with the bot preselected (/settings?connect-bot=<id>)",
+    "updated": "2026-12-02T05:02:16.265Z"
+  },
+  "plan": {
+    "id": "pan-5801",
+    "title": "Dashboard link that opens Connect a bot with the bot preselected (/settings?connect-bot=<id>)",
+    "status": "running",
+    "uid": "856c967f-4ea1-451f-ad1c-9cf9da31c4ac",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T04:40:36Z",
+    "updated": "2026-12-02T05:02:16.265Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5801",
+        "label": "PAN-5801",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5686",
+        "label": "PAN-5686 (parent, Part L)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "anywhere",
+      "bots",
+      "deep-link"
+    ],
+    "narratives": {
+      "Problem": "The Connect a bot dialog can only be opened from Settings → Anywhere → Bots or the command palette, always with Hermes selected. Bots Together needs to link visitors straight into the dialog with their bot already chosen until the no-pairing-string flow (#5686 Parts M, C, A) ships.",
+      "Proposal": "Loading /settings?connect-bot=<platform> makes the globally mounted AnywhereDialogHost open Connect a bot with that platform (via a new `platform` option on the Anywhere dialog store and a new `initialPlatform` prop on ConnectBotDialog), then removes the parameter from the address bar with history.replaceState. An unknown id opens the default bot (Hermes). configuration/bots.mdx documents the URL. PRD: .pan/drafts/PAN-5801.md.",
+      "NonGoals": "- Handling the parameter on any path other than exactly /settings (including /settings/)\n- Handling in-app pushState navigation to the link; only a page load is handled\n- Scrolling Settings to the Bots section or switching Settings tabs\n- Preselecting reach, scopes or name from the URL; only the platform\n- Changing who may connect a bot; a paired device keeps its current refusal message\n- Any server route, connector CLI change, the no-pairing-string flow, or the Bots Together site\n- Editing scripts/frontend-test-subset.txt or adding a new frontend test file"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Act only on exactly /settings and only on page load",
+        "rationale": "Parent PRD AD-10 names /settings; Bots Together links cause a fresh page load, so pushState handling adds code for no user."
+      },
+      {
+        "summary": "Capture the parameter in a lazy useState initializer, open and strip in a ref-guarded mount effect",
+        "rationale": "App mounts before the host, so a future App mount effect that rewrites the URL could otherwise hide the parameter; the ref guard keeps StrictMode's double effect run from acting twice."
+      },
+      {
+        "summary": "Strip only connect-bot and keep other query parameters, the hash and history.state",
+        "rationale": "The issue asks only that this parameter be removed; replaceState(null, ...) would drop the { tab: 'settings' } state the app uses."
+      },
+      {
+        "summary": "Exact, case-sensitive match against BOT_PLATFORMS ids; empty or unknown values open Hermes and are still stripped",
+        "rationale": "The issue says an unknown id opens the default bot; one id list (BOT_PLATFORMS) stays the single owner via isBotPlatform."
+      },
+      {
+        "summary": "Store platform resets to null on close and on every open without one",
+        "rationale": "Mirrors the existing agentRequestId rule so a later palette or Bots panel open never reuses a linked bot."
+      },
+      {
+        "summary": "Put tests in the existing AnywhereDialogHost and ConnectBotDialog test files",
+        "rationale": "Both are already in scripts/frontend-test-subset.txt, so CI runs them without touching the subset list."
+      }
+    ],
+    "items": [
+      {
+        "id": "w1-store-platform",
+        "title": "Anywhere dialog store carries the requested bot platform",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:40:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5801",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereDialogStore.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/botSnippets.test.ts src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "botSnippets.test.ts and AnywhereDialogHost.test.tsx pass",
+            "typecheck:frontend completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-28"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-5801.md work item W-1 exactly. In botSnippets.ts add `export function isBotPlatform(value: string): value is BotPlatform` (exact, case-sensitive match against BOT_PLATFORMS ids). In anywhereDialogStore.ts add `platform?: BotPlatform` to AnywhereDialogOptions (import type only from ./botSnippets), add state `platform: BotPlatform | null` (initial null), set it from `opts?.platform ?? null` in openDialog and to null in close; extend the header comment. Tests: isBotPlatform cases in botSnippets.test.ts; in AnywhereDialogHost.test.tsx add `platform: null` to both store resets and one store test (open with platform → held; close → null; open without → null)."
+        },
+        "items": [
+          {
+            "id": "w1-store-platform.ac1",
+            "title": "isBotPlatform returns true for hermes, openclaw, grok-build, grok-bot and xai-api, and returns false for '', 'other', 'Grok-Bot' and 'grok' (botSnippets.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-store-platform.ac2",
+            "title": "Given openAnywhereDialog('connect-bot', { platform: 'grok-bot' }), the store state holds platform 'grok-bot'; after close() it holds platform null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w1-store-platform.ac3",
+            "title": "Given a later openAnywhereDialog('connect-bot') with no options, the store defaults platform to null, so the Bots panel and the command palette still open Hermes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w2-dialog-initial-platform",
+        "title": "ConnectBotDialog seeds platform, reach and name from an initialPlatform prop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:40:36Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5801",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "ConnectBotDialog.test.tsx passes, including the new initialPlatform tests",
+            "typecheck:frontend completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-25"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W-2. Add optional `initialPlatform?: BotPlatform` to ConnectBotDialogProps; ConnectBotDialog passes `initialPlatform ?? 'hermes'` to ConnectBotDialogBody, whose lazy initial state seeds platform = initialPlatform, reach = that platform's reaches[0], name = defaultBotName(initialPlatform). No useEffect on the prop (the body remounts per open). Extend renderDialog(opts) in the test file with an initialPlatform option and add the tests."
+        },
+        "items": [
+          {
+            "id": "w2-dialog-initial-platform.ac1",
+            "title": "Given initialPlatform='grok-bot', the dialog renders with the 'Grok Bot' radio checked, the 'Public MCP' reach radio checked and the Name field holding 'Grok Bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-dialog-initial-platform.ac2",
+            "title": "Given initialPlatform='grok-build', the dialog renders with 'Grok Build' checked, 'This computer' checked and Name 'Grok Build bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w2-dialog-initial-platform.ac3",
+            "title": "Given no initialPlatform, the dialog defaults to the 'Hermes' radio checked and the existing ConnectBotDialog tests still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w3-host-url-link",
+        "title": "AnywhereDialogHost opens Connect a bot from /settings?connect-bot=<platform> and strips the parameter",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:40:36Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5801",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/AnywhereDialogHost.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/Settings/anywhere/__tests__/AnywhereDialogHost.test.tsx",
+            "npm run typecheck:frontend"
+          ],
+          "expected_outputs": [
+            "AnywhereDialogHost.test.tsx passes, including the five new URL tests",
+            "typecheck:frontend completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-25",
+            "FR-26",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W-3 and decisions D-1..D-6. Add readConnectBotLink() (pure read: only when pathname === '/settings' exactly and the query has connect-bot; platform via isBotPlatform, else undefined) captured with a lazy useState initializer, and stripConnectBotParam() (URLSearchParams.delete('connect-bot'), replaceState keeping window.history.state, other params and hash). A mount effect guarded by a useRef flag calls openAnywhereDialog('connect-bot', platform ? { platform } : undefined) and then strips. Pass `initialPlatform={platform ?? undefined}` from the store to ConnectBotDialog. Extend the header comment. Add the five tests from the PRD using the real ConnectBotDialog; set the URL before renderHost() and reset it to '/' in afterEach."
+        },
+        "items": [
+          {
+            "id": "w3-host-url-link.ac1",
+            "title": "Given the URL /settings?connect-bot=grok-bot when the host mounts, the real Connect a bot dialog renders with the 'Grok Bot' radio checked and window.location.search becomes '' with pathname '/settings' (the issue's acceptance test)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-host-url-link.ac2",
+            "title": "Given /settings?connect-bot=nope, the dialog renders with 'Hermes' checked (falls back to the default bot) and the parameter is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-host-url-link.ac3",
+            "title": "Given /settings?connect-bot=grok-bot&x=1#top, the strip preserves the other parameter and the hash: search becomes '?x=1' and hash stays '#top'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-host-url-link.ac4",
+            "title": "Given /activity?connect-bot=grok-bot, no dialog renders and window.location.search still returns '?connect-bot=grok-bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w3-host-url-link.ac5",
+            "title": "Given the host rendered inside React.StrictMode with /settings?connect-bot=hermes, exactly one connect-bot-dialog element renders, and after the store's close() no dialog renders and the store's dialog is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "w4-docs",
+        "title": "Document the direct Connect a bot link in configuration/bots.mdx with a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:40:36Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5801",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "changelog.d/pan-5801.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Open Connect a bot directly' configuration/bots.mdx",
+            "grep -n 'http://localhost:3011/settings?connect-bot=grok-bot' configuration/bots.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-27"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W-4. In configuration/bots.mdx, inside '## The Connect a bot dialog' and directly before 'The dialog picks a reach by platform:', add the '### Open Connect a bot directly' subsection text from the PRD (keep <platform> in backticks). Add changelog.d/pan-5801.md with one '#### New' bullet as given in the PRD. Keep the bots.mdx edit to that subsection only, because sibling #5799 edits the same page."
+        },
+        "items": [
+          {
+            "id": "w4-docs.ac1",
+            "title": "configuration/bots.mdx renders a '### Open Connect a bot directly' subsection under 'The Connect a bot dialog' that contains http://localhost:3011/settings?connect-bot=grok-bot and lists the ids hermes, openclaw, grok-build, grok-bot and xai-api",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-docs.ac2",
+            "title": "The subsection states that any other value opens the dialog with Hermes selected and that the dashboard removes the parameter from the address bar",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "w4-docs.ac3",
+            "title": "changelog.d/pan-5801.md exists with a single '#### New' heading and one bullet linking #5801, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "w1-store-platform",
+        "to": "w3-host-url-link",
+        "type": "blocks"
+      },
+      {
+        "from": "w2-dialog-initial-platform",
+        "to": "w3-host-url-link",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5801-dashboard-link-that-opens-connect-a-bot-with-the-bot-preselected-settings-connect-bot-id.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

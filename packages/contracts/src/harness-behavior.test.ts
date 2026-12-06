@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  ANTIGRAVITY_BEHAVIOR,
   CLAUDE_CODE_BEHAVIOR,
   GROK_BEHAVIOR,
   PRIME_AGENT_BEHAVIOR,
   getHarnessBehavior,
   getRuntimeBehavior,
-  isLegacyPiHarnessName,
   normalizeHarnessName,
   type RuntimeName,
 } from "./harness-behavior"
-import { GROK_CAPABILITIES, HARNESS_CAPABILITY_KEYS } from "./harness-capabilities"
+import { ANTIGRAVITY_CAPABILITIES, GROK_CAPABILITIES, HARNESS_CAPABILITY_KEYS } from "./harness-capabilities"
 import { KNOWN_HARNESSES } from "./types"
 
 describe("PRIME_AGENT_BEHAVIOR", () => {
@@ -69,6 +69,34 @@ describe("GROK_BEHAVIOR (PAN-5078)", () => {
   })
 })
 
+describe("ANTIGRAVITY_BEHAVIOR (PAN-5587)", () => {
+  it("getHarnessBehavior('antigravity') returns the Antigravity ACP-host behavior with four effort levels", () => {
+    const behavior = getHarnessBehavior("antigravity")
+    expect(behavior).toBe(ANTIGRAVITY_BEHAVIOR)
+    expect(behavior.displayName).toBe("Antigravity")
+    expect(behavior.executableName).toBe("agy")
+    expect(behavior.launchCommandKind).toBe("acp-host")
+    expect(behavior.effortLevels).toEqual(["low", "medium", "high", "xhigh"])
+    expect(behavior.contextLayerKind).toBe("antigravity")
+    expect(behavior.processNames).toEqual(["acp-host", "agy"])
+  })
+
+  it("is a known harness name", () => {
+    expect(KNOWN_HARNESSES.has("antigravity")).toBe(true)
+    expect(normalizeHarnessName("antigravity")).toBe("antigravity")
+  })
+
+  it("declares Antigravity capabilities with the overdeck MCP server and no npm package", () => {
+    const capabilities = getHarnessBehavior("antigravity").capabilities
+    expect(capabilities).toBe(ANTIGRAVITY_CAPABILITIES)
+    expect(capabilities.overdeckMcp).toBe(true)
+    expect(capabilities.npmPackage).toBeNull()
+    expect(capabilities.updateArgs).toEqual(["update"])
+    expect(capabilities.binaryLabel).toBe("Antigravity CLI")
+    expect(capabilities.installHint).toBe("curl -fsSL https://antigravity.google/cli/install.sh | bash")
+  })
+})
+
 describe("steerKind (PAN-4292)", () => {
   it("Claude Code steers with its send-now keys", () => {
     expect(getHarnessBehavior("claude-code").steerKind).toBe("send-now-keys")
@@ -105,6 +133,52 @@ describe("HarnessCapabilities (PAN-4562)", () => {
     expect(opencode.contextChannel).toBe("acp-initial-context")
   })
 
+  it.each([
+    ["claude-code", "transcript-copy"],
+    ["pi", "transcript-copy"],
+    ["codex", "none"],
+    ["acp", "fresh-replay"],
+    ["opencode", "fresh-replay"],
+    ["grok", "fresh-replay"],
+    ["antigravity", "fresh-replay"],
+    ["kimi-code", "none"],
+    ["ohmypi", "none"],
+    ["muse", "none"],
+    ["prime-agent", "none"],
+  ] as const)("%s declares conversationRewind=%s (PAN-5852 D-1)", (runtime, tier) => {
+    expect(getHarnessBehavior(runtime).capabilities.conversationRewind).toBe(tier)
+  })
+
+  it("declares planAccountRoute for Codex and Claude Code only (PAN-6058)", () => {
+    expect(getHarnessBehavior("codex").capabilities.planAccountRoute).toBe("codex-native")
+    expect(getHarnessBehavior("claude-code").capabilities.planAccountRoute).toBe("by-model")
+    expect(getHarnessBehavior(null).capabilities.planAccountRoute).toBe("by-model")
+    expect(getHarnessBehavior("pi").capabilities.planAccountRoute).toBeNull()
+    expect(getHarnessBehavior("grok").capabilities.planAccountRoute).toBeNull()
+  })
+
+  it.each([
+    ["claude-code", "os-sandbox"],
+    ["codex", "write-sandbox"],
+    ["muse", "harness-default"],
+    ["pi", "none"],
+    ["ohmypi", "none"],
+    ["acp", "none"],
+    ["kimi-code", "none"],
+    ["opencode", "none"],
+    ["grok", "none"],
+    ["antigravity", "none"],
+    ["prime-agent", "none"],
+  ] as const)("%s declares agentIsolation=%s (PAN-5754 D-14)", (runtime, tier) => {
+    expect(getHarnessBehavior(runtime).capabilities.agentIsolation).toBe(tier)
+  })
+
+  it("declares startupMenuStallSignal only for Claude Code (PAN-4242)", () => {
+    for (const runtime of RUNTIMES) {
+      expect(getHarnessBehavior(runtime).capabilities.startupMenuStallSignal).toBe(runtime === "claude-code")
+    }
+  })
+
   it("declares overdeckMcp exactly for the harnesses wired to the overdeck MCP server (PAN-4932, PAN-4933, PAN-4934)", () => {
     const injected = new Set(["claude-code", "codex", "acp", "opencode", "grok"])
     for (const runtime of RUNTIMES) {
@@ -132,17 +206,18 @@ describe("HarnessCapabilities (PAN-4562)", () => {
 
 describe("normalizeHarnessName (PAN-4562)", () => {
   it("maps legacy pi to ohmypi, keeps known names, and rejects everything else", () => {
-    expect(normalizeHarnessName("pi")).toBe("ohmypi")
+    // PAN-5212: pi is its own harness again; a stored pi reads as pi.
+    expect(normalizeHarnessName("pi")).toBe("pi")
     expect(normalizeHarnessName("codex")).toBe("codex")
     expect(normalizeHarnessName("claude")).toBeNull()
     expect(normalizeHarnessName(42)).toBeNull()
     expect(normalizeHarnessName(undefined)).toBeNull()
   })
 
-  it("isLegacyPiHarnessName matches only the pi alias", () => {
-    expect(isLegacyPiHarnessName("pi")).toBe(true)
-    expect(isLegacyPiHarnessName("ohmypi")).toBe(false)
-    expect(isLegacyPiHarnessName(undefined)).toBe(false)
+  it("gives pi and ohmypi distinct behaviors on the shared pi-family kinds (PAN-5212)", () => {
+    expect(getHarnessBehavior("pi")).not.toBe(getHarnessBehavior("ohmypi"))
+    expect(getHarnessBehavior("pi").executableName).toBe("pi")
+    expect(getHarnessBehavior("pi").launchCommandKind).toBe(getHarnessBehavior("ohmypi").launchCommandKind)
   })
 
   it("getHarnessBehavior falls back to Claude Code for missing or unknown names", () => {

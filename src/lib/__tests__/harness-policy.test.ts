@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canUseHarness, POLICY_RUNTIME_NAMES, PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON } from '../harness-policy.js'
+import { ANTIGRAVITY_MODEL_BLOCK_REASON, canUseHarness, PI_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON, POLICY_RUNTIME_NAMES, PRIME_AGENT_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON } from '../harness-policy.js'
 import type { RuntimeName } from '../runtimes/types.js'
 import type { AuthMode } from '../subscription-types.js'
 
@@ -76,10 +76,10 @@ describe('canUseHarness', () => {
     }
   })
 
-  it.each(PROVIDERS)('gives pi (legacy) + %s the ohmypi decision on every authMode (never a free pass)', provider => {
+  it.each(PROVIDERS)('gives pi + %s the same allow/block cell as ohmypi on every authMode (PAN-5212)', provider => {
     const model = MODEL_BY_PROVIDER[provider]
     for (const authMode of AUTH_MODES) {
-      expect(canUseHarness('pi', model, authMode)).toEqual(canUseHarness('ohmypi', model, authMode))
+      expect(canUseHarness('pi', model, authMode).allowed).toBe(canUseHarness('ohmypi', model, authMode).allowed)
     }
   })
 
@@ -177,7 +177,7 @@ describe('canUseHarness', () => {
 
   // GPT-6 Sol/Luna publish API pricing and report supported_in_api true in the
   // Codex catalog, so (like gpt-6-astra) they are NOT subscription-only.
-  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra'] as const)(
+  it.each(['gpt-6-sol', 'gpt-6-luna', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol'] as const)(
     'allows %s + api-key on the codex harness (published API model)',
     (model) => {
       expect(canUseHarness('codex', model, 'api-key')).toEqual({ allowed: true })
@@ -266,16 +266,15 @@ describe('canUseHarness', () => {
     expect(canUseHarness('prime-agent', 'kimi-code/k3', 'api-key').allowed).toBe(false)
   })
 
-  it('applies the ohmypi ToS block to a raw legacy "pi" harness', () => {
-    expect(canUseHarness('pi' as RuntimeName, 'claude-sonnet-4-6', 'subscription')).toEqual(
-      canUseHarness('ohmypi', 'claude-sonnet-4-6', 'subscription'),
-    )
-    expect(canUseHarness('pi' as RuntimeName, 'claude-sonnet-4-6', 'subscription').allowed).toBe(false)
+  it('blocks pi + Anthropic + subscription with its own Terms of Service reason (PAN-5212)', () => {
+    expect(canUseHarness('pi', 'claude-sonnet-4-6', 'subscription')).toEqual({ allowed: false, reason: PI_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON })
+    expect(PI_ANTHROPIC_SUBSCRIPTION_BLOCK_REASON).toContain('pi cannot run Anthropic models')
+    expect(canUseHarness('pi', 'claude-sonnet-4-6', 'api-key')).toEqual({ allowed: true })
   })
 
   it('gives every RuntimeName an explicit policy decision', () => {
     expect([...POLICY_RUNTIME_NAMES].sort()).toEqual(
-      ['acp', 'claude-code', 'codex', 'grok', 'kimi-code', 'muse', 'ohmypi', 'opencode', 'prime-agent'],
+      ['acp', 'antigravity', 'claude-code', 'codex', 'grok', 'kimi-code', 'muse', 'ohmypi', 'opencode', 'pi', 'prime-agent'],
     )
     for (const harness of POLICY_RUNTIME_NAMES) {
       for (const authMode of AUTH_MODES) {
@@ -328,6 +327,27 @@ describe('Grok Build harness pin (PAN-5078)', () => {
     }
     // OpenCode's own clause runs first and names its own models.
     expect(canUseHarness('opencode', 'grok/grok-4.6', 'subscription').allowed).toBe(false)
+  })
+})
+
+describe('Antigravity harness pin (PAN-5587 D9)', () => {
+  it('allows the Google models agy serves on the antigravity harness', () => {
+    expect(canUseHarness('antigravity', 'gemini-4-argon', undefined)).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'gemini-3.1-pro-preview', 'api-key')).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'gemini-4-carbon', 'api-key')).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'gemini-4-neon', undefined)).toEqual({ allowed: true })
+    expect(canUseHarness('antigravity', 'gemini-4-hydrogen', undefined)).toEqual({ allowed: true })
+  })
+
+  it('denies every other model on the antigravity harness with the block reason', () => {
+    expect(canUseHarness('antigravity', 'gemini-3.5-flash-lite', 'api-key')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
+    expect(canUseHarness('antigravity', 'claude-sonnet-5-5', 'subscription')).toEqual({ allowed: false, reason: ANTIGRAVITY_MODEL_BLOCK_REASON })
+    expect(ANTIGRAVITY_MODEL_BLOCK_REASON).toContain('gemini-4-argon')
+  })
+
+  it('leaves Google models on other harnesses unchanged', () => {
+    expect(canUseHarness('pi', 'gemini-4-argon', 'api-key').allowed).toBe(true)
+    expect(canUseHarness('acp', 'gemini-4-argon', 'api-key').allowed).toBe(false)
   })
 })
 
@@ -384,5 +404,17 @@ describe('codex model client-version floor (PAN-4363)', () => {
   it('allows gpt-6.1-terra at 0.159.0 and with api-key at any version', () => {
     expect(canUseHarness('codex', 'gpt-6.1-terra', 'subscription', { codexCliVersion: '0.159.0' })).toEqual({ allowed: true })
     expect(canUseHarness('codex', 'gpt-6.1-terra', 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
+  })
+
+  it.each(['gpt-6.2-astra', 'gpt-6.2-sol'] as const)('blocks %s under ChatGPT sign-in below 0.170.0 (PAN-5522)', (model) => {
+    const decision = canUseHarness('codex', model, 'subscription', { codexCliVersion: '0.169.0' })
+    expect(decision.allowed).toBe(false)
+    expect(decision.reason).toContain('0.170.0')
+    expect(decision.reason).toContain('npm install -g @openai/codex')
+  })
+
+  it.each(['gpt-6.2-astra', 'gpt-6.2-sol'] as const)('allows %s at 0.170.0 and with api-key at any version (PAN-5522)', (model) => {
+    expect(canUseHarness('codex', model, 'subscription', { codexCliVersion: '0.170.0' })).toEqual({ allowed: true })
+    expect(canUseHarness('codex', model, 'api-key', { codexCliVersion: '0.153.4' })).toEqual({ allowed: true })
   })
 })

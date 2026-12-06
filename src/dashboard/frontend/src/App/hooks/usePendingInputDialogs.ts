@@ -6,59 +6,33 @@ import type { ClaudeChannelPermissionBehavior } from '@overdeck/contracts';
 import type { ConfirmationRequest } from '../../components/ConfirmationDialog';
 import type { AskUserQuestionSubject } from '../../components/AskUserQuestionDialog';
 import type { PlanApprovalSubject } from '../../components/PlanApprovalDialog';
-import type { TerminalPendingPermission } from '../../components/TerminalPermissionDialog';
-import { useTerminalPermissionDialog } from './useTerminalPermissionDialog';
-import { showPendingInputNotification, usePermissionNotifications } from './usePermissionNotifications';
+import { usePermissionNotifications } from './usePermissionNotifications';
 import { useHeldMessageRelease } from './useHeldMessageRelease';
-import { useDashboardStore, hasDetectedToolPermission, selectAgentsWithPendingAskUserQuestion, selectAgentsWithPendingProposedPlan, selectChannelPermissionRequests } from '../../lib/store';
+import { useLivePendingAgentInputs } from './useLivePendingAgentInputs';
+import { usePendingInputAnnouncements, type ConvAskUserQuestionRow } from './usePendingInputAnnouncements';
+import { useDashboardStore, hasDetectedToolPermission, selectChannelPermissionRequests } from '../../lib/store';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { postPlanAction } from '../../lib/planAction';
+import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
+import { permissionPromptView, terminalPermissionKey } from '../../lib/permissionPromptView';
+import { usePermissionDismissals } from '../../lib/permissionDismissals';
+import { showDeliveredToast } from '../../lib/deliveredToast';
 import { buildPendingAnswerRequest, parseCodexOptionNumber, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
-import type { Issue } from '../../types';
+import { issueTitlesByIdentifier } from '../../lib/selectors/issueTitlesByIdentifier';
 import {
   fetchConfirmations,
   respondToChannelPermission,
   respondToConfirmation,
 } from '../api';
 
-type ConvAskUserQuestionRow = {
-  name: string;
-  title?: string | null;
-  issueId?: string | null;
-  /** PAN-3766 — pi ask modals are answered by keystrokes, not a message. */
-  harness?: string | null;
-  pendingAskUserQuestion?: AskUserQuestionSubject['pendingAskUserQuestion'];
-  // PAN-1520 (FR-2) — pending ExitPlanMode plan payload for conversation rows.
-  pendingProposedPlan?: PlanApprovalSubject['pendingProposedPlan'];
-  // PAN-4278 — a Claude Code terminal permission prompt blocking the conversation.
-  pendingPermission?: TerminalPendingPermission;
-};
-
-/**
- * Issue id → title of the first issue with that id, cached per `issuesRaw`
- * identity. A `useShallow` selector over it keeps the dialog host from
- * re-rendering when an issue changes a field other than its title (PAN-4560).
- */
-const issueTitleCache = new WeakMap<object, Record<string, string | undefined>>();
-function issueTitlesById(issuesRaw: unknown[]): Record<string, string | undefined> {
-  let map = issueTitleCache.get(issuesRaw);
-  if (!map) {
-    map = {};
-    for (const issue of issuesRaw as Issue[]) {
-      if (!(issue.id in map)) map[issue.id] = issue.title;
-    }
-    issueTitleCache.set(issuesRaw, map);
-  }
-  return map;
-}
-
 export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
-  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesById(s.issuesRaw)));
+  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesByIdentifier(s.issuesRaw)));
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
-  const agentsWithAskUserQuestion = useDashboardStore(selectAgentsWithPendingAskUserQuestion);
-  const agentsWithProposedPlan = useDashboardStore(selectAgentsWithPendingProposedPlan);
+  const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds);
   const markPlanResolved = useAskUserQuestionUiStore((s) => s.markPlanResolved);
@@ -77,6 +51,7 @@ export function usePendingInputDialogs() {
   const reconcileAnsweredAskUserQuestions = useAskUserQuestionUiStore((s) => s.reconcileAnswered);
   const reconcileDismissedAskUserQuestions = useAskUserQuestionUiStore((s) => s.reconcileDismissed);
   const askUserQuestionReopenId = useAskUserQuestionUiStore((s) => s.reopenId);
+  const dismissedPermissionKeys = usePermissionDismissals((s) => s.keys);
   const askUserQuestionReopenNonce = useAskUserQuestionUiStore((s) => s.reopenNonce);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
   const [optimisticallyResolvedChannelPermissionRequestIds, setOptimisticallyResolvedChannelPermissionRequestIds] =
@@ -86,7 +61,6 @@ export function usePendingInputDialogs() {
   // Latest pending-input feed rows, readable from the reopen effect without
   // re-running it on every 4s poll (FR-5 routing needs the conv rows).
   const convAskUserQuestionRowsRef = useRef<ConvAskUserQuestionRow[]>([]);
-  const focusTerminalPermissionRef = useRef<(conversationName: string) => void>(() => {});
 
   useEffect(() => {
     if (!askUserQuestionReopenId) return;
@@ -104,10 +78,24 @@ export function usePendingInputDialogs() {
     // AUQ wins when both are somehow pending (it blocks the plan answer anyway).
     const convRow = convAskUserQuestionRowsRef.current.find((c) => c.name === askUserQuestionReopenId);
     // PAN-4278 — a terminal permission prompt blocks everything else the
-    // conversation shows, so a click on its notification opens that dialog.
+    // conversation shows. PAN-6014 — its answer lives in the conversation view
+    // (the inline card, or terminal mode for a prompt the card can't show), so
+    // a click on its notification goes there instead of opening a modal.
     if (convRow?.pendingPermission) {
-      focusTerminalPermissionRef.current(askUserQuestionReopenId);
+      navigateToDecisionSubject({
+        id: askUserQuestionReopenId,
+        source: 'conversation',
+        permissionView: permissionPromptView(convRow.pendingPermission),
+      });
       return;
+    }
+    // PAN-6143 (FR-21): the Loop page holds the question, plan and permission
+    // popups while it is in view. A reopen from a toast or a notification goes
+    // to its subject first (the issue drawer or page, or the conversation),
+    // which releases the hold, so the dialog can open.
+    if (useLoopPopupHold.getState().active) {
+      if (convRow) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'conversation' });
+      else if (agentEntry?.issueId) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId });
     }
     const hasAuq = agentEntry?.pendingAskUserQuestion != null || convRow?.pendingAskUserQuestion != null;
     const hasPlan = agentEntry?.pendingProposedPlan != null || convRow?.pendingProposedPlan != null;
@@ -136,9 +124,20 @@ export function usePendingInputDialogs() {
         description: 'The agent stopped or already received an answer.',
       });
     } else if (knownAgent && agentEntry?.pendingAskUserQuestion == null && terminalDialogPending) {
-      toast.info('This agent is blocked on a terminal dialog', {
-        description: 'Open its terminal to answer (e.g. a tool-permission, rate-limit, or session-resume prompt) — it cannot be answered from here yet.',
-      });
+      // The prompt can only be answered in the terminal, so take the operator
+      // there: the issue drawer's Terminal tab with this agent selected.
+      if (agentEntry?.issueId) {
+        const openTerminal = () => navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId, view: 'terminal' });
+        openTerminal();
+        toast.info('This agent is blocked on a terminal dialog', {
+          description: 'Opened its terminal. Answer the prompt there (e.g. a tool-permission, rate-limit, or session-resume prompt).',
+          action: { label: 'Open terminal', onClick: openTerminal },
+        });
+      } else {
+        toast.info('This agent is blocked on a terminal dialog', {
+          description: 'Open its terminal to answer (e.g. a tool-permission, rate-limit, or session-resume prompt) — it cannot be answered from here yet.',
+        });
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askUserQuestionReopenNonce]);
@@ -165,13 +164,27 @@ export function usePendingInputDialogs() {
     refetchIntervalInBackground: true,
   });
   convAskUserQuestionRowsRef.current = convAskUserQuestionRows;
-  // PAN-4278 — terminal permission prompts share the channel-permission tier:
-  // they wait while a channel request shows and hold back the AUQ/plan dialogs.
-  const { focus: focusTerminalPermission, ...terminalPermissionDialog } =
-    useTerminalPermissionDialog(convAskUserQuestionRows, currentChannelPermissionRequest !== null);
-  focusTerminalPermissionRef.current = focusTerminalPermission;
+  // PAN-4278 — a terminal permission prompt is announced here; PAN-6014 — it is
+  // answered in its conversation view (ConversationPermissionCard), never a modal.
   usePermissionNotifications(convAskUserQuestionRows, requestAskUserQuestionReopen);
   useHeldMessageRelease();
+
+  // PAN-4278 / PAN-6014 — a conversation parked on a terminal permission prompt
+  // takes no question or plan answer: those answers are keystrokes, and Enter
+  // would land on the permission menu. Its question and plan dialogs wait until
+  // the prompt is answered (in the conversation view's card or its terminal).
+  // A dismissed hook-only entry (likely stale) releases the hold.
+  const permissionBlockedConversations = new Set(
+    convAskUserQuestionRows
+      .filter((c) => c.pendingPermission && !dismissedPermissionKeys.has(terminalPermissionKey(c.name, c.pendingPermission)))
+      .map((c) => c.name),
+  );
+  // The same hold for an agent parked on a pane-detected tool permission.
+  const permissionBlockedAgents = new Set(
+    [...agentsWithAskUserQuestion, ...agentsWithProposedPlan].filter((a) => hasDetectedToolPermission(a)).map((a) => a.id),
+  );
+  const permissionBlocked = (s: { kind: 'agent' | 'conv'; id: string }) =>
+    s.kind === 'conv' ? permissionBlockedConversations.has(s.id) : permissionBlockedAgents.has(s.id);
 
   // PAN-1520 (FR-3) — plan-approval subjects across agents and conversations,
   // mirroring the AUQ subject assembly below.
@@ -180,9 +193,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingProposedPlan: a.pendingProposedPlan,
       askedAt: a.pendingProposedPlan?.askedAt ?? '',
     })),
@@ -192,7 +205,7 @@ export function usePendingInputDialogs() {
         kind: 'conv' as const,
         id: c.name,
         issueId: c.issueId ?? null,
-        issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+        issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
         kindLabel: 'Conversation',
         title: c.title ?? null,
         pendingProposedPlan: c.pendingProposedPlan,
@@ -203,6 +216,7 @@ export function usePendingInputDialogs() {
   const visiblePlanApprovalSubjects = planApprovalSubjects.filter((s) => {
     const toolUseId = s.pendingProposedPlan?.toolUseId;
     if (!toolUseId) return false;
+    if (permissionBlocked(s)) return false;
     if (resolvedPlanToolUseIds.has(toolUseId)) return false;
     if (dismissedPlanSubjectIds.has(s.id)) return false;
     return true;
@@ -219,9 +233,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingAskUserQuestion: a.pendingAskUserQuestion,
       askedAt: a.pendingAskUserQuestion?.askedAt ?? '',
     })),
@@ -229,7 +243,7 @@ export function usePendingInputDialogs() {
       kind: 'conv' as const,
       id: c.name,
       issueId: c.issueId ?? null,
-      issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+      issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Conversation',
       title: c.title ?? null,
       harness: c.harness ?? null,
@@ -241,6 +255,7 @@ export function usePendingInputDialogs() {
   const visibleAskUserQuestionSubjects = askUserQuestionSubjects.filter((s) => {
     const toolUseId = s.pendingAskUserQuestion?.toolUseId;
     if (!toolUseId) return false;
+    if (permissionBlocked(s)) return false;
     if (optimisticallyAnsweredAskUserQuestionIds.has(toolUseId)) return false;
     if (dismissedAskUserQuestionAgentIds.has(s.id)) return false;
     return true;
@@ -295,72 +310,20 @@ export function usePendingInputDialogs() {
     return undefined;
   }, []);
 
-  const notifiedPendingInputRef = useRef<Set<string>>(new Set());
-  useEffect(() => {
-    // #1102 — clicking the toast or desktop notification re-opens the dialog
-    // for that subject (focus + un-dismiss), not just focuses the window.
-    const announce = (id: string, subjectId: string, title: string, body: string): void => {
-      const key = id;
-      if (notifiedPendingInputRef.current.has(key)) return;
-      notifiedPendingInputRef.current.add(key);
-      showPendingInputNotification(key, title, body, () => requestAskUserQuestionReopen(subjectId));
-    };
-
-    for (const a of agentsWithAskUserQuestion) {
-      const toolUseId = a.pendingAskUserQuestion?.toolUseId;
-      if (!toolUseId) continue;
-      const body = a.pendingAskUserQuestion?.questions?.[0]?.question ?? 'AskUserQuestion is open.';
-      const label = (a.issueId ? issueTitleById[a.issueId] : undefined) ?? a.issueId ?? a.id;
-      announce(`agent::${a.id}::${toolUseId}`, a.id, `${label} is waiting on you`, body);
-    }
-    for (const c of convAskUserQuestionRows) {
-      const toolUseId = c.pendingAskUserQuestion?.toolUseId;
-      if (!toolUseId) continue;
-      const body = c.pendingAskUserQuestion?.questions?.[0]?.question ?? 'AskUserQuestion is open.';
-      const label = c.title ?? c.name;
-      announce(`conv::${c.name}::${toolUseId}`, c.name, `"${label}" is waiting on you`, body);
-    }
-
-    // PAN-1520 (FR-5) — pending plans fire the same toast + desktop
-    // notification; clicking re-opens the PLAN dialog (the reopen effect
-    // routes by what's pending, so plan subjects land on PlanApprovalDialog).
-    for (const p of agentsWithProposedPlan) {
-      const toolUseId = p.pendingProposedPlan?.toolUseId;
-      if (!toolUseId) continue;
-      const label = (p.issueId ? issueTitleById[p.issueId] : undefined) ?? p.issueId ?? p.id;
-      announce(`agent-plan::${p.id}::${toolUseId}`, p.id, `${label} has a plan awaiting approval`, 'Review and approve the plan to start implementation.');
-    }
-    for (const c of convAskUserQuestionRows) {
-      const toolUseId = c.pendingProposedPlan?.toolUseId;
-      if (!toolUseId) continue;
-      const label = c.title ?? c.name;
-      announce(`conv-plan::${c.name}::${toolUseId}`, c.name, `"${label}" has a plan awaiting approval`, 'Review and approve the plan to start implementation.');
-    }
-
-    const liveKeys = new Set<string>();
-    for (const a of agentsWithAskUserQuestion) {
-      const id = a.pendingAskUserQuestion?.toolUseId;
-      if (id) liveKeys.add(`agent::${a.id}::${id}`);
-    }
-    for (const c of convAskUserQuestionRows) {
-      const id = c.pendingAskUserQuestion?.toolUseId;
-      if (id) liveKeys.add(`conv::${c.name}::${id}`);
-      const planId = c.pendingProposedPlan?.toolUseId;
-      if (planId) liveKeys.add(`conv-plan::${c.name}::${planId}`);
-    }
-    for (const p of agentsWithProposedPlan) {
-      const id = p.pendingProposedPlan?.toolUseId;
-      if (id) liveKeys.add(`agent-plan::${p.id}::${id}`);
-    }
-    for (const k of notifiedPendingInputRef.current) {
-      if (!liveKeys.has(k)) notifiedPendingInputRef.current.delete(k);
-    }
-  }, [agentsWithAskUserQuestion, agentsWithProposedPlan, convAskUserQuestionRows, issueTitleById]);
+  usePendingInputAnnouncements({
+    agentsWithAskUserQuestion,
+    agentsWithProposedPlan,
+    convRows: convAskUserQuestionRows,
+    issueTitleById,
+    onOpen: requestAskUserQuestionReopen,
+  });
 
   const askUserQuestionAnswerMutation = useMutation({
     mutationFn: async (target: PendingAnswerTarget & {
       /** Friendly display label (issue/conversation title) for the toast. */
       label?: string;
+      /** The agent's issue, so the success toast can open it (PAN-5423). */
+      issueId?: string | null;
     }) => {
       const request = buildPendingAnswerRequest(target);
       if ('error' in request) throw new Error(request.error);
@@ -374,7 +337,7 @@ export function usePendingInputDialogs() {
       return { subjectId: variables.id, toolUseId };
     },
     onSuccess: (_data, variables) => {
-      toast.success(`Answer delivered to ${variables.label?.trim() || variables.id}`);
+      showDeliveredToast(`Answer delivered to ${variables.label?.trim() || variables.id}`, variables);
     },
     onError: (error: Error, _variables, context) => {
       if (context?.toolUseId) {
@@ -395,7 +358,7 @@ export function usePendingInputDialogs() {
       return { toolUseId };
     },
     onSuccess: (_data, variables) => {
-      toast.success(`Approval sent to ${variables.label?.trim() || variables.id}`);
+      showDeliveredToast(`Approval sent to ${variables.label?.trim() || variables.id}`, variables);
     },
     onError: (error: Error, _variables, context) => {
       if (context?.toolUseId) unmarkAskUserQuestionAnswered(context.toolUseId);
@@ -429,6 +392,7 @@ export function usePendingInputDialogs() {
       questions: subject.pendingAskUserQuestion?.questions,
       harness: (subject as { harness?: string | null }).harness ?? null,
       toolUseId: subject.pendingAskUserQuestion?.toolUseId,
+      issueId: subject.issueId ?? null,
     });
   }, [askUserQuestionAnswerMutation, codexApprovalMutation, currentAskUserQuestionSubject]);
 
@@ -440,38 +404,26 @@ export function usePendingInputDialogs() {
   // PAN-1520 (FR-4) — deliver plan approve / request-changes. Agent subjects go
   // through the agent-scoped route; conversations through the existing one.
   const planActionMutation = useMutation({
-    mutationFn: async ({ kind, id, action, feedback }: {
+    mutationFn: ({ kind, id, action, feedback }: {
       kind: 'agent' | 'conv';
       id: string;
       label?: string;
       action: 'approve-manual' | 'reject-feedback';
       feedback?: string;
       toolUseId?: string;
-    }) => {
-      const url = kind === 'agent'
-        ? `/api/agents/${encodeURIComponent(id)}/plan-action`
-        : `/api/conversations/${encodeURIComponent(id)}/plan-action`;
-      const res = await fetchWithTimeout(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, feedback }),
-      });
-      if (!res.ok) {
-        let message = `Failed to deliver plan action (${res.status})`;
-        try { const body = await res.json() as { error?: string }; if (body?.error) message = body.error; } catch { /* ignore */ }
-        throw new Error(message);
-      }
-      return res.json();
-    },
+      /** The agent's issue, so the success toast can open it (PAN-5423). */
+      issueId?: string | null;
+    }) => postPlanAction({ kind, id, action, feedback }),
     onMutate: ({ toolUseId }) => {
       if (toolUseId) markPlanResolved(toolUseId);
       return { toolUseId };
     },
     onSuccess: (_data, variables) => {
-      toast.success(
+      showDeliveredToast(
         variables.action === 'approve-manual'
           ? `Plan approved for ${variables.label?.trim() || variables.id}`
           : `Plan feedback sent to ${variables.label?.trim() || variables.id}`,
+        variables,
       );
     },
     onError: (error: Error, _variables, context) => {
@@ -489,6 +441,7 @@ export function usePendingInputDialogs() {
       label: subject.title?.trim() || subject.issueId || subject.id,
       action: 'approve-manual',
       toolUseId: subject.pendingProposedPlan?.toolUseId,
+      issueId: subject.issueId ?? null,
     });
   }, [currentPlanApprovalSubject, planActionMutation]);
 
@@ -502,6 +455,7 @@ export function usePendingInputDialogs() {
       action: 'reject-feedback',
       feedback,
       toolUseId: subject.pendingProposedPlan?.toolUseId,
+      issueId: subject.issueId ?? null,
     });
   }, [currentPlanApprovalSubject, planActionMutation]);
 
@@ -634,12 +588,11 @@ export function usePendingInputDialogs() {
     isChannelPermissionSubmitting: channelPermissionResponseMutation.isPending,
     handleAllowChannelPermission,
     handleDenyChannelPermission,
-    terminalPermissionDialog,
-    currentAskUserQuestionSubject: terminalPermissionDialog.isOpen ? null : currentAskUserQuestionSubject,
+    currentAskUserQuestionSubject,
     isAskUserQuestionSubmitting: askUserQuestionAnswerMutation.isPending || codexApprovalMutation.isPending,
     handleSubmitAskUserQuestion,
     handleDismissAskUserQuestion,
-    currentPlanApprovalSubject: terminalPermissionDialog.isOpen ? null : currentPlanApprovalSubject,
+    currentPlanApprovalSubject,
     isPlanActionSubmitting: planActionMutation.isPending,
     handleApprovePlan,
     handleRequestPlanChanges,

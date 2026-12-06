@@ -1,18 +1,20 @@
 /**
  * PAN-2908 · C-DETAIL — the ONE issue-detail component.
  *
- * Proves the density contract: drawer density owns the tab strip + shell +
- * status rail and switches tabs under host control; rail density is the
+ * Proves the density contract: drawer density (PAN-5244) is the pipeline
+ * strip + tab strip + a full-width tab body and switches tabs under host
+ * control; page density (PAN-5246) is the same composition; rail density is the
  * compact anatomy (shell + active conversation + one action strip, no tab
- * strip). End-to-end rail/strip conversation switching is covered through
- * the drawer in IssueDrawer.test.tsx.
+ * strip). End-to-end strip conversation switching is covered through the
+ * drawer in IssueDrawer.test.tsx.
  */
 import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogProvider } from '../DialogProvider';
-import type { Agent } from '../../types';
+import type { SessionNode } from '@overdeck/contracts';
+import type { Agent, DerivedIssueState } from '../../types';
 import { IssueDetail } from './IssueDetail';
 
 // Heavy children mocked: the transcript chain (xterm/ConversationPanel),
@@ -23,8 +25,11 @@ vi.mock('../drawer/DrawerAgentSession', () => ({
     view: 'conversation' | 'terminal';
     onSelectAgent: (agentId: string) => void;
     onChangeView?: (view: 'conversation' | 'terminal') => void;
+    layout?: 'toolbar' | 'conversation-header';
+    belowHeader?: React.ReactNode;
   }) => (
-    <div data-testid={`mock-agent-session-${props.view}`} data-agent-id={props.agentId ?? ''}>
+    <div data-testid={`mock-agent-session-${props.view}`} data-agent-id={props.agentId ?? ''} data-layout={props.layout ?? 'toolbar'}>
+      {props.belowHeader}
       <button type="button" onClick={() => props.onSelectAgent('agent-review-1')}>Select specialist</button>
       {props.onChangeView && (
         <>
@@ -44,12 +49,52 @@ vi.mock('../IssueActionMenu', () => ({
 vi.mock('./IssueDetailShell', () => ({
   IssueDetailShell: (props: { onOpenAgentConversation: (agentId: string) => void }) => (
     <div data-testid="mock-detail-shell">
-      <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
+      <button data-testid="shell-open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
     </div>
   ),
 }));
+vi.mock('../issue-view/IssuePipelineStrip', () => ({
+  IssuePipelineStrip: (props: { activeAgentId?: string | null; onOpenAgentConversation: (agentId: string) => void; children?: React.ReactNode }) => (
+    <div data-testid="mock-pipeline-strip" data-active-agent={props.activeAgentId ?? ''}>
+      <button data-testid="open-review-conversation" onClick={() => props.onOpenAgentConversation('agent-review-1')} />
+      {props.children}
+    </div>
+  ),
+}));
+vi.mock('../issue-view/IssueChecksChip', () => ({ IssueChecksChip: () => null }));
+vi.mock('../backlog/PickupGateControls', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../backlog/PickupGateControls')>()),
+  PickupGateControls: (props: { variant?: string; stage?: string }) => (
+    <div data-testid={`mock-pickup-${props.variant ?? 'full'}`} data-stage={props.stage ?? 'open'} />
+  ),
+}));
+vi.mock('./IssueDrawerDetails', () => ({
+  IssueDrawerDetails: (props: { footer?: React.ReactNode }) => <div data-testid="drawer-tab-panel-overview">{props.footer}</div>,
+}));
+vi.mock('../skills/SkillOverridesSections', () => ({
+  IssueSkillsSection: () => <div data-testid="mock-issue-skills-section" />,
+  IssueSkillsTabPanel: (props: { onUnavailable: () => void }) => (
+    <div data-testid="drawer-tab-panel-skills"><button onClick={props.onUnavailable}>report unavailable</button></div>
+  ),
+}));
+vi.mock('../TasksPanel', () => ({ TasksPanel: () => <div data-testid="tasks-panel" /> }));
+const useDeftIssueSummaryMock = vi.hoisted(() => vi.fn(() => ({ isDeft: false, summary: null, isLoading: false })));
+// The current review run's sessions, as the server filters them (PAN-5939).
+const useReviewSessionsMock = vi.hoisted(() => vi.fn((): SessionNode[] => []));
+vi.mock('./useReviewSessions', () => ({
+  useReviewSessions: (...args: unknown[]) => useReviewSessionsMock(...args),
+}));
+vi.mock('../deft/queries', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../deft/queries')>()),
+  useDeftIssueSummary: (...args: unknown[]) => useDeftIssueSummaryMock(...args),
+}));
+vi.mock('../deft/DeftDecisionsTab', () => ({ DeftDecisionsTab: () => <div data-testid="deft-decisions" /> }));
+vi.mock('../issue-view/IssueBannerSlot', () => ({ IssueBannerSlot: () => <div data-testid="mock-banner-slot" /> }));
+vi.mock('../issue-view/IssueFlywheelAsks', () => ({ IssueFlywheelAsks: () => <div data-testid="mock-flywheel-asks" /> }));
 
 beforeEach(() => {
+  useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
+  useReviewSessionsMock.mockReturnValue([]);
   // Overview-tab panels query their domains; answer everything benignly.
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
 });
@@ -70,10 +115,36 @@ const AGENTS: Agent[] = [
   agent({ id: 'agent-work-1', role: 'work', issueId: 'PAN-1' }),
   agent({ id: 'agent-review-1', role: 'review', issueId: 'PAN-1' }),
 ];
+/** A convoy (full-mode) review run: the review parent plus one per-role lane. */
+const CONVOY_AGENTS: Agent[] = [
+  ...AGENTS,
+  agent({ id: 'agent-pan-1-review-security', role: 'review', issueId: 'PAN-1', status: 'running' }),
+];
 
-function renderDetail(ui: React.ReactElement) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** What the server reports for that convoy run: the live review agent and its security lane. */
+const CONVOY_SESSIONS = [
+  { type: 'review', sessionId: 'agent-pan-1-review', model: 'sonnet', status: 'running', presence: 'active', startedAt: '2026-05-22T00:00:00.000Z' },
+  { type: 'reviewer', role: 'security', sessionId: 'agent-pan-1-review-security', model: 'sonnet', status: 'running', presence: 'active', startedAt: '2026-05-22T00:00:00.000Z' },
+] as SessionNode[];
+
+function renderDetail(ui: React.ReactElement, qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(<QueryClientProvider client={qc}><DialogProvider>{ui}</DialogProvider></QueryClientProvider>);
+}
+
+function ControlledTabDetail({ initialTab, onTab, agents = AGENTS }: { initialTab: string; onTab?: (tab: string) => void; agents?: Agent[] }) {
+  const [tab, setTab] = useState(initialTab);
+  return (
+    <IssueDetail
+      issueId="PAN-1"
+      density="drawer"
+      agents={agents}
+      tab={tab}
+      onSelectTab={(next) => {
+        setTab(next);
+        onTab?.(next);
+      }}
+    />
+  );
 }
 
 function ControlledSessionDetail() {
@@ -92,19 +163,37 @@ function ControlledSessionDetail() {
 }
 
 describe('IssueDetail (C-DETAIL one component)', () => {
-  it('drawer density renders one active Session tab, shell, and status rail', () => {
-    renderDetail(
+  it('drawer density renders the pipeline strip, the tabs and a full-width conversation', () => {
+    const { container } = renderDetail(
       <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} tasksBadge="3/13" />,
     );
+    expect(screen.getByTestId('mock-pipeline-strip')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-detail-shell')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-activity-rail')).not.toBeInTheDocument();
     expect(screen.getByTestId('drawer-tabs')).toBeInTheDocument();
     expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByTestId('drawer-tab-conversation')).not.toBeInTheDocument();
     expect(screen.queryByTestId('drawer-tab-terminal')).not.toBeInTheDocument();
     expect(screen.getByTestId('drawer-tab-tasks-count')).toHaveTextContent('3/13');
-    expect(screen.getByTestId('mock-detail-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-activity-rail')).toBeInTheDocument();
     // The conversation pane shows the default (running work) agent.
-    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-work-1');
+    const session = screen.getByTestId('mock-agent-session-conversation');
+    expect(session).toHaveAttribute('data-agent-id', 'agent-work-1');
+    expect(session).toHaveAttribute('data-layout', 'conversation-header');
+    expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_320px\\]')).toBeNull();
+  });
+
+  it('drawer density renders the Flywheel asks before the pipeline strip, in document order (PAN-5684)', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const asks = screen.getByTestId('mock-flywheel-asks');
+    const pipelineStrip = screen.getByTestId('mock-pipeline-strip');
+    expect(asks.compareDocumentPosition(pipelineStrip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('rail density renders no Flywheel asks element (PAN-5684)', () => {
+    renderDetail(<IssueDetail issueId="PAN-1" density="rail" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />);
+    expect(screen.queryByTestId('mock-flywheel-asks')).not.toBeInTheDocument();
   });
 
   it('the Session tab is host-controlled and preserves terminal mode', () => {
@@ -157,6 +246,13 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getByTestId('mock-agent-session-conversation')).toBeInTheDocument();
   });
 
+  it('focusAgentId opens the terminal of a non-default agent (blocked-agent deep link)', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="terminal" focusAgentId="agent-review-1" onSelectTab={vi.fn()} />,
+    );
+    expect(screen.getByTestId('mock-agent-session-terminal')).toHaveAttribute('data-agent-id', 'agent-review-1');
+  });
+
   it('preserves a selected specialist across both selector switch directions', () => {
     renderDetail(<ControlledSessionDetail />);
 
@@ -179,17 +275,259 @@ describe('IssueDetail (C-DETAIL one component)', () => {
     expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-work-1');
     expect(screen.getByTestId('mock-action-menu')).toBeInTheDocument();
     expect(screen.queryByTestId('mock-activity-rail')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-pipeline-strip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-layout', 'toolbar');
   });
 
-  it('page density renders the full composition at route width with the wider status rail', () => {
+  it('page density renders the same composition as drawer density', () => {
     const { container } = renderDetail(
       <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
     );
     expect(container.querySelector('[data-component="issue-detail"]')).toHaveAttribute('data-density', 'page');
+    expect(screen.getByTestId('mock-pipeline-strip')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-detail-shell')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('mock-activity-rail')).not.toBeInTheDocument();
     expect(screen.getByTestId('drawer-tabs')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-detail-shell')).toBeInTheDocument();
-    expect(screen.getByTestId('mock-activity-rail')).toBeInTheDocument();
-    expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_360px\\]')).not.toBeNull();
-    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-work-1');
+    expect(screen.getByTestId('drawer-tab-skills')).toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-discussion')).toBeInTheDocument();
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-layout', 'conversation-header');
+    expect(container.querySelector('.grid-cols-\\[minmax\\(0\\,1fr\\)_360px\\]')).toBeNull();
+  });
+
+  it('page density renders the banner slot, not the legacy paused banner', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('mock-banner-slot')).toBeInTheDocument();
+    // The banner slot is mocked, so the only such element would be the deleted legacy wrapper.
+    expect(document.querySelector('[data-section="DrawerPausedBanner"]')).toBeNull();
+  });
+
+  it('page density renders the Details body', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="overview" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('drawer-tab-panel-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('mock-issue-skills-section')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['conversation', 'Session tab'],
+    ['tasks', 'TasksRail / TasksTab'],
+    ['files', 'Changes tab'],
+    ['plan', 'Plan / Activity / Discussion tabs'],
+    ['activity', 'Plan / Activity / Discussion tabs'],
+    ['discussion', 'Plan / Activity / Discussion tabs'],
+  ])('carries the cockpit tab markers (tab=%s)', (tab, marker) => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab={tab} onSelectTab={() => {}} />,
+    );
+    for (const name of ['Pipeline Band', 'Detail Tabs', marker]) {
+      const el = document.querySelector(`[data-section="${name}"]`);
+      expect(el, name).not.toBeNull();
+      expect(el, name).toHaveClass('contents');
+    }
+  });
+
+  it('passes detailsFooter to the Details body', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="overview" detailsFooter={<span data-testid="x-footer" />} onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('drawer-tab-panel-overview')).toContainElement(screen.getByTestId('x-footer'));
+  });
+
+  it.each(['page', 'drawer'] as const)('exposes the entry and view on the root (%s density)', (density) => {
+    const { container } = renderDetail(
+      <IssueDetail issueId="PAN-1" density={density} agents={AGENTS} tab="checks" onSelectTab={() => {}} />,
+    );
+    const root = container.querySelector('[data-component="issue-detail"]');
+    expect(root).toHaveAttribute('data-tab', 'changes');
+    expect(root).toHaveAttribute('data-view', 'checks');
+  });
+
+  it('the tab strip scrolls instead of wrapping', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('drawer-tabs').firstElementChild).toHaveClass('overflow-x-auto');
+  });
+
+  it('the Tasks chip reads the count itself when no tasksBadge is passed', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => (
+      String(input).endsWith('/api/issues/PAN-1/tasks')
+        ? Response.json({ tasks: [{ id: 't1', title: 'a', status: 'closed' }, { id: 't2', title: 'b', status: 'open' }] })
+        : Response.json({})
+    ));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const own = renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(await screen.findByText('1/2')).toHaveAttribute('data-testid', 'drawer-tab-tasks-count');
+    own.unmount();
+    fetchMock.mockClear();
+
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="page" agents={AGENTS} tab="conversation" tasksBadge="3/13" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('drawer-tab-tasks-count')).toHaveTextContent('3/13');
+    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/api/issues/PAN-1/tasks'))).toBe(false);
+  });
+
+  it('the strip marks the selected agent only on a session tab', () => {
+    const { rerender } = renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('mock-pipeline-strip')).toHaveAttribute('data-active-agent', 'agent-work-1');
+
+    rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DialogProvider>
+          <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="tasks" onSelectTab={() => {}} />
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('mock-pipeline-strip')).toHaveAttribute('data-active-agent', '');
+  });
+
+  it.each([
+    ['merged', 'finished'],
+    ['working', 'picked-up'],
+    [undefined, 'open'],
+  ] as const)('the pickup strip stage follows the derived state (%s -> %s)', (state, stage) => {
+    const derived = state ? ({ issueId: 'PAN-1', state } as DerivedIssueState) : undefined;
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} derived={derived} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('mock-pickup-strip')).toHaveAttribute('data-stage', stage);
+  });
+
+  it('the Skills tab hides itself and falls back to Conversation when the panel reports the issue has no project', () => {
+    const onTab = vi.fn();
+    renderDetail(<ControlledTabDetail initialTab="conversation" onTab={onTab} />);
+    fireEvent.click(screen.getByTestId('drawer-tab-skills'));
+    expect(screen.getByTestId('drawer-tab-panel-skills')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'report unavailable' }));
+
+    expect(onTab).toHaveBeenLastCalledWith('conversation');
+    expect(screen.queryByTestId('drawer-tab-skills')).not.toBeInTheDocument();
+    expect(screen.getByTestId('drawer-tab-session')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('the Skills tab badge shows the cached count and issues no skills request', () => {
+    const fetchMock = vi.fn(async () => Response.json({}));
+    vi.stubGlobal('fetch', fetchMock);
+    const seeded = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    seeded.setQueryData(['skill-overrides', 'issue', null, 'PAN-1'], {
+      project: null,
+      issue: 'PAN-1',
+      skills: [{ core: false, issue: true }, { core: false, issue: null }],
+    });
+    const { unmount } = renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+      seeded,
+    );
+    expect(screen.getByTestId('drawer-tab-skills-count')).toHaveTextContent('1');
+    unmount();
+
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.queryByTestId('drawer-tab-skills-count')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/api/skills/overrides'))).toBe(false);
+  });
+
+  it('the reviewers row renders only while a review agent is selected', () => {
+    useReviewSessionsMock.mockReturnValue(CONVOY_SESSIONS);
+    renderDetail(<ControlledTabDetail initialTab="conversation" agents={CONVOY_AGENTS} />);
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelectorAll('[data-section="SpecialistStrip"]')).toHaveLength(1);
+  });
+
+  it('a quick-mode review (no convoy lanes) shows no reviewers row, never four phantom queued cards', () => {
+    renderDetail(<ControlledTabDetail initialTab="conversation" />);
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+    expect(screen.queryByText('starts when the convoy slot frees')).toBeNull();
+  });
+
+  it('a reviewer agent left over from an earlier convoy run does not bring the reviewers row back', () => {
+    // The agent list still holds `agent-pan-1-review-security` from an earlier
+    // full run; the server reports no lanes for the current (quick) run.
+    renderDetail(<ControlledTabDetail initialTab="conversation" agents={CONVOY_AGENTS} />);
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+    expect(useReviewSessionsMock).toHaveBeenCalledWith('PAN-1');
+  });
+
+  it('page density shows the reviewers row while a review agent is selected, as the drawer does', () => {
+    useReviewSessionsMock.mockReturnValue(CONVOY_SESSIONS);
+    function PageDetail() {
+      const [tab, setTab] = useState('conversation');
+      return <IssueDetail issueId="PAN-1" density="page" agents={CONVOY_AGENTS} tab={tab} onSelectTab={setTab} />;
+    }
+    renderDetail(<PageDetail />);
+    expect(document.querySelector('[data-section="SpecialistStrip"]')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('open-review-conversation'));
+
+    expect(screen.getByTestId('mock-agent-session-conversation')).toHaveAttribute('data-agent-id', 'agent-review-1');
+    expect(document.querySelectorAll('[data-section="SpecialistStrip"]')).toHaveLength(1);
+  });
+
+  it('adds a Decisions tab before Discussion for a Deft issue', () => {
+    useDeftIssueSummaryMock.mockReturnValue({ isDeft: true, summary: null, isLoading: false });
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const ids = screen.getAllByRole('tab').map((button) => button.getAttribute('data-testid'));
+    expect(ids.indexOf('drawer-tab-decisions')).toBe(ids.indexOf('drawer-tab-discussion') - 1);
+  });
+
+  it('hides the Decisions tab for a non-Deft issue', () => {
+    useDeftIssueSummaryMock.mockReturnValue({ isDeft: false, summary: null, isLoading: false });
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    expect(screen.queryByTestId('drawer-tab-decisions')).not.toBeInTheDocument();
+  });
+
+  it('opens Decisions from tab="decisions"', () => {
+    useDeftIssueSummaryMock.mockReturnValue({ isDeft: true, summary: null, isLoading: false });
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="decisions" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('deft-decisions')).toBeInTheDocument();
+  });
+
+  it('renders the banner slot between the strip and the tabs', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="conversation" onSelectTab={() => {}} />,
+    );
+    const strip = screen.getByTestId('mock-pipeline-strip');
+    const banner = screen.getByTestId('mock-banner-slot');
+    const tabs = screen.getByTestId('drawer-tabs');
+    expect(strip.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(banner.compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('an unknown tab value renders the placeholder', () => {
+    renderDetail(
+      <IssueDetail issueId="PAN-1" density="drawer" agents={AGENTS} tab="no-such-tab" onSelectTab={() => {}} />,
+    );
+    expect(screen.getByTestId('drawer-tab-panel-no-such-tab')).toHaveTextContent('This drawer section will appear here as data streams in.');
+    expect(screen.getAllByRole('tab').every((button) => button.getAttribute('aria-selected') === 'false')).toBe(true);
   });
 });

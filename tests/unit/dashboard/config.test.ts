@@ -63,6 +63,7 @@ const ENV_KEYS = [
   'API_PORT',
   'PORT',
   'HOST',
+  'OVERDECK_MODE',
   'LINEAR_API_KEY',
   'ANTHROPIC_API_KEY',
   'DASHBOARD_URL',
@@ -153,7 +154,7 @@ describe('ServerConfig', () => {
 
       expect(serverPort).toBeDefined();
       expect(serverPort).not.toBe('3011');
-      expect(proxyTarget).toBe(`http://server:${serverPort}`);
+      expect(proxyTarget).toBe(`http://api-test-feature_folder:${serverPort}`);
       expect(compose.services?.server?.labels ?? []).toContain(
         `traefik.http.services.pan-api-test-feature_folder.loadbalancer.server.port=${serverPort}`,
       );
@@ -180,6 +181,19 @@ describe('ServerConfig', () => {
       process.env['HOST'] = '127.0.0.1';
       const cfg = await getConfig();
       expect(cfg.host).toBe('127.0.0.1');
+    });
+
+    it('defaults to 127.0.0.1 for the desktop app embedded server', async () => {
+      process.env['OVERDECK_MODE'] = 'desktop';
+      const cfg = await getConfig();
+      expect(cfg.host).toBe('127.0.0.1');
+    });
+
+    it('HOST=0.0.0.0 overrides the desktop default', async () => {
+      process.env['OVERDECK_MODE'] = 'desktop';
+      process.env['HOST'] = '0.0.0.0';
+      const cfg = await getConfig();
+      expect(cfg.host).toBe('0.0.0.0');
     });
   });
 

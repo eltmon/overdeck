@@ -5,6 +5,7 @@ import { readlinkSync } from 'fs';
 import { getManagedTmuxSocketName, listSessionsSync } from '../../lib/tmux.js';
 import { listConversations } from '../../lib/overdeck/conversations.js';
 import { registerHygieneCommand } from './hygiene.js';
+import { registerResourceActionCommands } from './resources-actions.js';
 
 interface ResourcesOptions {
   json?: boolean;
@@ -462,6 +463,8 @@ export function resourcesCommand(options: ResourcesOptions): void {
 }
 
 export function registerResourceCommands(program: Command): void {
-  program.command('resources').description('Show RAM usage by agents, conversations, and system processes').option('--json', 'Output as JSON').action(resourcesCommand);
+  const resources = program.command('resources').description('Show RAM usage by agents, conversations, and system processes').option('--json', 'Output as JSON').action(resourcesCommand);
+  // PAN-5845: stop / release / release-finished, through the resource action door.
+  registerResourceActionCommands(resources);
   registerHygieneCommand(program);
 }

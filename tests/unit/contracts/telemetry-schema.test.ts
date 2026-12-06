@@ -3,6 +3,8 @@ import { ROUTE_KINDS } from '../../../packages/contracts/src/machines.js';
 import {
   TELEMETRY_EVENT_NAMES,
   TELEMETRY_PROPERTY_DOMAINS,
+  bucketIssueCount,
+  bucketLoadWaitMs,
   bucketRelayBytes,
   type TelemetryEventName,
   type TelemetryEventProperties,
@@ -51,10 +53,12 @@ const EXPECTED_EVENTS = [
   'mcp_tool_called',
   'client_request_failed',
   'phone_link_state',
+  'phone_channel_open',
+  'phone_snapshot_loaded',
 ] as const satisfies readonly TelemetryEventName[];
 
 describe('telemetry event schema', () => {
-  it('exports all twenty-nine telemetry event names', () => {
+  it('exports all thirty-one telemetry event names', () => {
     expect(TELEMETRY_EVENT_NAMES).toEqual(EXPECTED_EVENTS);
   });
 
@@ -81,5 +85,31 @@ describe('telemetry event schema', () => {
 
   it('restricts install_kind to the four recognized install kinds', () => {
     expect(TELEMETRY_PROPERTY_DOMAINS.install_kind).toEqual(['user', 'remote_vm', 'dev_checkout', 'container']);
+  });
+
+  it('buckets issue counts', () => {
+    expect(bucketIssueCount(0)).toBe('0');
+    expect(bucketIssueCount(1)).toBe('1-9');
+    expect(bucketIssueCount(9)).toBe('1-9');
+    expect(bucketIssueCount(10)).toBe('10-99');
+    expect(bucketIssueCount(99)).toBe('10-99');
+    expect(bucketIssueCount(100)).toBe('100-999');
+    expect(bucketIssueCount(999)).toBe('100-999');
+    expect(bucketIssueCount(1000)).toBe('1000+');
+    expect(bucketIssueCount(5432)).toBe('1000+');
+  });
+
+  it('buckets load wait milliseconds', () => {
+    expect(bucketLoadWaitMs(0)).toBe('under_1s');
+    expect(bucketLoadWaitMs(999)).toBe('under_1s');
+    expect(bucketLoadWaitMs(1000)).toBe('1s-4s');
+    expect(bucketLoadWaitMs(4999)).toBe('1s-4s');
+    expect(bucketLoadWaitMs(5000)).toBe('5s-9s');
+    expect(bucketLoadWaitMs(9999)).toBe('5s-9s');
+    expect(bucketLoadWaitMs(10000)).toBe('10s-19s');
+    expect(bucketLoadWaitMs(19999)).toBe('10s-19s');
+    expect(bucketLoadWaitMs(20000)).toBe('20s-59s');
+    expect(bucketLoadWaitMs(59999)).toBe('20s-59s');
+    expect(bucketLoadWaitMs(60000)).toBe('60s+');
   });
 });

@@ -34,6 +34,8 @@ const GH_PR_VIEW_FIELDS = [
   'mergeable',
   'mergedAt',
   'mergeCommit',
+  // PAN-5979: the closed-issue reaper refuses a PR from a fork.
+  'isCrossRepository',
   'body',
   // PAN-3917 follow-up: on a single-account install GitHub refuses a review on
   // your own PR, so the verdict arrives as a marker comment and `pr-facts`
@@ -78,6 +80,8 @@ export interface IssuePullRequestData {
   mergeable: string | null;
   mergedAt?: string;
   mergeCommit?: { oid?: string } | string | null;
+  /** True when the head branch lives in another repository (a fork). */
+  isCrossRepository?: boolean;
   body: string;
   /** Optional: absent from the many fixtures that predate the verdict marker. */
   comments?: Array<{
@@ -258,6 +262,11 @@ async function fetchIssuePullRequestFromRef(
   } catch (err: any) {
     return { issueId: prRef.issueId, pr: null, error: `gh pr view failed: ${err.message}` };
   }
+}
+
+/** PAN-5638: one PR by repository and number (a polyrepo member's PR). Never cached. */
+export function fetchPullRequestByNumber(issueId: string, repoArg: string, prNumber: number): Promise<IssuePrEndpointResponse> {
+  return fetchIssuePullRequestFromRef({ issueId: issueId.toUpperCase(), repoArg, prNumber: String(prNumber) });
 }
 
 export async function fetchIssuePullRequest(

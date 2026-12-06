@@ -9,3 +9,8 @@ APNS_KEY_ID=
 APNS_TEAM_ID=
 FCM_SERVICE_ACCOUNT_JSON=
 FCM_PROJECT_ID=
+# Leave the Linear values empty to run without the Linear app (/healthz then reports "linear":false; PAN-6140).
+LINEAR_CLIENT_ID=
+LINEAR_CLIENT_SECRET=
+LINEAR_WEBHOOK_SECRET=
+INTEGRATION_TOKEN_KEYS=

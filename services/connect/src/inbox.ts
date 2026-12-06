@@ -9,7 +9,7 @@
  * time a re-send is due after a nack, or NULL while a delivery waits for its answer. A machine that
  * reconnects gets every pending event on its welcome.
  */
-import { INBOX_HOLD_MS } from '../../../packages/contracts/src/connect.ts';
+import { INBOX_HOLD_MS, planAllowsInbox } from '../../../packages/contracts/src/connect.ts';
 import type { ConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import { bytesToHex, hexToBytes } from './fingerprint.ts';
 import { sealTo } from './seal.ts';
@@ -141,16 +141,24 @@ export class InboxStore {
     this.sql.exec('DELETE FROM inboxes WHERE environment_id = ?', environmentId);
   }
 
-  /** Finds the inbox by comparing the presented secret's hash with every stored hash in constant time. */
+  /** PAN-5701: whether a secret hash names an inbox (an index probe), so the caller can refuse before reading the body. */
+  knows(secretHash: string): boolean {
+    return this.inboxFor(secretHash) !== null;
+  }
+
+  /** Finds the inbox whose stored secret hash equals the presented one (an index lookup, then a constant-time check). */
   private inboxFor(secretHash: string): { inboxId: string; environmentId: string } | null {
-    let found: { inboxId: string; environmentId: string } | null = null;
+    // PAN-5701: an indexed lookup on the UNIQUE secret_hash, so a request with a
+    // wrong secret costs one index probe instead of a scan of every inbox. The
+    // key is a SHA-256 of the secret, so lookup timing reveals nothing usable.
     const rows = this.sql
-      .exec<{ inbox_id: string; secret_hash: string; environment_id: string }>('SELECT inbox_id, secret_hash, environment_id FROM inboxes')
+      .exec<{ inbox_id: string; secret_hash: string; environment_id: string }>(
+        'SELECT inbox_id, secret_hash, environment_id FROM inboxes WHERE secret_hash = ? LIMIT 1',
+        secretHash,
+      )
       .toArray();
-    for (const row of rows) {
-      if (timingSafeEqualHex(row.secret_hash, secretHash)) found = { inboxId: row.inbox_id, environmentId: row.environment_id };
-    }
-    return found;
+    const row = rows[0];
+    return row && timingSafeEqualHex(row.secret_hash, secretHash) ? { inboxId: row.inbox_id, environmentId: row.environment_id } : null;
   }
 
   /**
@@ -166,7 +174,7 @@ export class InboxStore {
   }): IntakeResult {
     const inbox = this.inboxFor(input.secretHash);
     if (!inbox) return { status: 404, body: NOT_FOUND };
-    if (input.plan !== 'tester') return { status: 403, body: { error: 'the inbox needs the Anywhere plan' } };
+    if (!planAllowsInbox(input.plan)) return { status: 403, body: { error: 'the inbox needs the Anywhere plan' } };
     const publicKeyHex = input.publicKeyHexOf(inbox.environmentId);
     if (!publicKeyHex) return { status: 404, body: NOT_FOUND };
 

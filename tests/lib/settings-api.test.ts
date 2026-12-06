@@ -52,6 +52,9 @@ vi.mock('../../src/lib/config-yaml.js', async () => {
     })),
     getGlobalConfigPath: vi.fn(() => '/test/config.yaml'),
     clearConfigCache: vi.fn(),
+    // PAN-5746: the mocked config stands for config.yaml itself, so every resolved secret is file-held.
+    fileHeldSecrets: (resolved: unknown) => resolved,
+    withoutEnvironmentOnlySecrets: (settings: unknown) => settings,
   };
 });
 
@@ -527,7 +530,7 @@ describe('settings-api', () => {
       });
 
       expect(result.valid).toBe(false);
-      expect(result.errors).toContain('models.provider_harnesses.openai must be claude-code, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, or empty string');
+      expect(result.errors).toContain('models.provider_harnesses.openai must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity, or empty string');
     });
   });
 

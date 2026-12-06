@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { applyGitRepoExecGuard, GIT_REPO_EXEC_GUARD_MARKER, withoutGitRepoExecGuard } from '../../git-repo-exec-guard.js';
 import { installPreRebaseHook } from '../worktree-ops.js';
 
 /**
@@ -63,5 +64,61 @@ describe('installPreRebaseHook self-ignores a generated in-tree hooks directory'
     expect(hookPath).toBe(join(root, '.git/hooks/pre-rebase'));
     expect(existsSync(join(root, '.git/hooks/.gitignore'))).toBe(false);
     expect(git(['status', '--porcelain', '--untracked-files=all'])).toBe('');
+  });
+});
+
+/**
+ * #6110: the dashboard applies the PAN-5754 git guard (core.hooksPath=/dev/null) to its own
+ * environment. installPreRebaseHook must still find the repository's real hooks dir, or every
+ * worktree create failed with `EEXIST: mkdir '/dev/null'`.
+ */
+describe('installPreRebaseHook under the dashboard git guard', () => {
+  let root: string;
+
+  function git(args: string[]): string {
+    return execFileSync('git', args, { cwd: root, encoding: 'utf-8' }).trim();
+  }
+
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'pre-rebase-hook-guard-'));
+    git(['init', '--quiet']);
+    applyGitRepoExecGuard(process.env);
+  });
+
+  afterEach(() => {
+    withoutGitRepoExecGuard(process.env);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('installs into the default hooks dir, and leaves the guard on process.env', async () => {
+    expect(git(['rev-parse', '--git-path', 'hooks'])).toBe('/dev/null');
+    const guarded = { ...process.env };
+
+    const hookPath = await installPreRebaseHook(root);
+
+    expect(hookPath).toBe(join(root, '.git/hooks/pre-rebase'));
+    expect(readFileSync(hookPath, 'utf-8')).toContain('OVERDECK MANAGED PRE-REBASE GUARD');
+    expect(process.env[GIT_REPO_EXEC_GUARD_MARKER]).toBeDefined();
+    expect({ ...process.env }).toEqual(guarded);
+    expect(git(['rev-parse', '--git-path', 'hooks'])).toBe('/dev/null');
+  });
+
+  it('withoutGitRepoExecGuard on a copy leaves process.env unchanged', () => {
+    const before = { ...process.env };
+    const copy = withoutGitRepoExecGuard({ ...process.env });
+
+    expect(copy[GIT_REPO_EXEC_GUARD_MARKER]).toBeUndefined();
+    expect(Object.entries(copy).filter(([key, value]) => key.startsWith('GIT_CONFIG_VALUE_') && value === '/dev/null')).toEqual([]);
+    expect({ ...process.env }).toEqual(before);
+    expect(process.env[GIT_REPO_EXEC_GUARD_MARKER]).toBeDefined();
+  });
+
+  it('installs into a configured in-tree hooks dir', async () => {
+    git(['config', 'core.hooksPath', '.husky/_']);
+
+    const hookPath = await installPreRebaseHook(root);
+
+    expect(hookPath).toBe(join(root, '.husky/_/pre-rebase'));
+    expect(existsSync(hookPath)).toBe(true);
   });
 });

@@ -56,9 +56,35 @@ describe('exitCodeFor', () => {
 });
 
 describe('failureStatus (FR-7)', () => {
-  it('makes network, machine-offline, machine-unreachable and verify-failed retries and the rest errors', () => {
+  it('makes network, machine-offline, machine-unreachable, verify-failed, machine-approval-pending and machine-busy retries and the rest errors', () => {
     const retries = CONNECT_CODES.filter((code) => failureStatus(code).status === 'retry');
-    expect(retries.sort()).toEqual(['machine-offline', 'machine-unreachable', 'network', 'verify-failed']);
+    expect(retries.sort()).toEqual([
+      'machine-approval-pending',
+      'machine-busy',
+      'machine-offline',
+      'machine-unreachable',
+      'network',
+      'verify-failed',
+    ]);
+  });
+
+  it('makes the stringless request codes retries or errors as PAN-5799 specifies', () => {
+    expect(failureStatus('machine-approval-pending').status).toBe('retry');
+    expect(failureStatus('machine-busy').status).toBe('retry');
+    for (const code of ['machine-denied', 'machine-update-needed', 'machine-choice-needed', 'machine-key-changed', 'machine-request-failed'] as const) {
+      expect(failureStatus(code).status).toBe('error');
+      expect(CONNECT_NEXT[code].length).toBeGreaterThan(0);
+    }
+    expect(CONNECT_NEXT['machine-choice-needed']).toContain('Settings → Anywhere → Bots → Connect a bot');
+    expect(CONNECT_NEXT['machine-update-needed']).toContain('Settings → Anywhere → Bots → Connect a bot');
+    expect(CONNECT_NEXT['machine-approval-pending']).toContain('only if it shows the same code');
+  });
+
+  it('keeps the pairing-string next texts byte-identical (PAN-5799 NFR-1)', () => {
+    const copyAgain = 'Ask the user to click Copy again in Overdeck (Settings → Anywhere → Bots) and paste the new message.';
+    expect(failureStatus('bad-pairing-string').next).toBe(copyAgain);
+    expect(failureStatus('key-mismatch').next).toBe(`The machine's key does not match the message. ${copyAgain}`);
+    expect(failureStatus('pairing-failed').next).toBe(`${copyAgain} Show them detail.`);
   });
 
   it('has a non-empty next text for every code and leaves detail out when there is none', () => {
@@ -68,6 +94,17 @@ describe('failureStatus (FR-7)', () => {
       expect(failureStatus(code)).not.toHaveProperty('detail');
     }
     expect(failureStatus('pairing-failed', 'HTTP 500')).toMatchObject({ code: 'pairing-failed', detail: 'HTTP 500' });
+  });
+
+  it('makes no-webrtc-egress a non-retryable error that points to Public MCP and pan doctor (PAN-5242)', () => {
+    expect(failureStatus('no-webrtc-egress').status).toBe('error');
+    expect(exitCodeFor(failureStatus('no-webrtc-egress'))).toBe(1);
+    const next = CONNECT_NEXT['no-webrtc-egress'];
+    expect(next).toContain('turn.cloudflare.com:443');
+    expect(next).toContain('Public MCP');
+    expect(next).toContain('pan doctor');
+    expect(next).toContain('will not help');
+    expect(next).toContain('https://overdeck.ai/configuration/bots#no-webrtc-egress');
   });
 });
 

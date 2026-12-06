@@ -1,12 +1,17 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus } from 'lucide-react';
-import type { ChatMessage, TurnDiffSummary } from '../chat-types';
+import { ChevronDown, ChevronRight, ClipboardList, GitBranchPlus, Loader2, Pencil, Split } from 'lucide-react';
+import { toast } from 'sonner';
+import { isReviewerContextMessage, isSummaryForkMessage, parseSlashCommandMessage } from '@overdeck/contracts';
+import type { ChatMessage } from '../chat-types';
 import { ChatMarkdown } from '../ChatMarkdown';
-import { ChangedFilesTree } from '../ChangedFilesTree';
-import { DiffStatLabel } from '../DiffStatLabel';
-import { summarizeTurnDiffStats } from '../../../lib/turnDiffTree';
+import { TurnChangesCard } from './TurnChangesCard';
+import type { TurnChanges } from './turnChanges';
 import styles from '../../CommandDeck/styles/command-deck.module.css';
 import { useComposerStore } from '../../../lib/composerStore';
+import { sendNowQueued } from '../../../lib/composerSendNow';
+import { useEditFromHereStore } from '../../../lib/conversationRewind';
+import { forkFromResponse } from '../../CommandDeck/useConversationMutations';
+import { openConversationRoute } from '../ConversationMachineBanner';
 import { openImageLightbox } from '../ImageLightbox';
 import { type AttachmentImageRef, extractAttachmentImageRefs, formatElapsed, formatTimestamp } from './helpers';
 import { SlashCommandDivider } from './dividers';
@@ -87,24 +92,7 @@ function AttachmentThumbnail({ attachment, onFailed }: { attachment: AttachmentI
   );
 }
 
-function isSummaryForkMessage(text: string): boolean {
-  return text.startsWith('## Conversation Summary Fork') ||
-    text.includes('**Do not take any action.** This is context from a prior conversation fork');
-}
-
-function isReviewerContextMessage(text: string): boolean {
-  return text.startsWith('# Review Context\n');
-}
-
-// PAN-1458: Detect a Claude Code slash-command user message (the literal token Claude
-// Code writes when the user types /clear, /compact, /resume, etc.). Returned object
-// carries the command name (e.g. '/clear') so the divider can label itself.
-function parseSlashCommandMessage(text: string): { command: string } | null {
-  const match = text.trimStart().match(/^<command-name>([^<]+)<\/command-name>/);
-  return match ? { command: match[1] } : null;
-}
-
-export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string }) {
+export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConversationName, sendNowConversationName, sendNowAgentId, editFromHereConversationName, editFromHereDisabled }: { message: ChatMessage; cwd?: string; issueId?: string | null; bookmarkable?: boolean; citeConversationName?: string; sendNowConversationName?: string; sendNowAgentId?: string; /** PAN-5852: the conversation whose Edit from here dialog this row opens; unset hides the button. */ editFromHereConversationName?: string; editFromHereDisabled?: boolean }) {
   const slashCommand = parseSlashCommandMessage(message.text);
   if (slashCommand) {
     return <SlashCommandDivider command={slashCommand.command} createdAt={message.createdAt} />;
@@ -143,19 +131,13 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         <div
           className={styles.userMessageBubble}
           style={{ opacity: 0.6 }}
-          title="Not sent yet: the agent is waiting on a permission prompt. This message sends itself once the prompt is answered."
+          title="Not sent yet: the agent is waiting on a permission prompt. This message sends itself once the prompt is answered. Cancel keeps its text."
         >
           <div className={styles.userMessageText}><ChatMarkdown text={message.text} cwd={cwd} issueId={issueId} /></div>
           <AttachmentThumbnails text={message.text} />
           <span className={styles.messageTimestamp}>
-            Waiting: the agent needs a permission answer first ·{' '}
-            <button
-              type="button"
-              onClick={() => useComposerStore.getState().discardHeld(message.id)}
-              style={{ border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}
-            >
-              Discard
-            </button>
+            Waiting: the agent needs a permission answer first
+            {message.clientMessageId && <CancelMessageButton messageId={message.id} />}
           </span>
         </div>
         <MessageRoleIcon message={message} role="user" bookmarkable={false} className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70" />
@@ -165,6 +147,16 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
 
   const isPending = message.id.startsWith('optimistic-') && !message.acknowledged;
   const isOptimistic = message.id.startsWith('optimistic-');
+  // PAN-5237 FR-1: an opted-in Sending… bubble offers Cancel, except an in-flight
+  // agent-endpoint send (no receipts) and while a cancel runs or was refused.
+  const canCancel = isPending && !!message.clientMessageId && !!message.sendPhase
+    && message.cancelState !== 'cancelling' && message.cancelState !== 'too-late'
+    && !(message.sendPhase === 'in-flight' && message.sendRoute === 'agent');
+  const pendingLabel = message.cancelState === 'cancelling' ? 'Cancelling…'
+    : message.cancelState === 'too-late' ? "Already delivered, can't cancel"
+      : message.cancelState === 'unconfirmed' ? "Couldn't confirm the cancel"
+        : message.deliveryState === 'unknown' ? 'Delivery not confirmed' : 'Sending…';
+  const pendingSpinner = message.cancelState !== 'too-late' && message.cancelState !== 'unconfirmed';
   const isCitable = !!citeConversationName && !isPending && !isOptimistic;
   const userMessageText = <ChatMarkdown text={message.text} cwd={cwd} issueId={issueId} />;
   return (
@@ -191,13 +183,26 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
           )}
           {isPending ? (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
-              <svg style={{ width: '10px', height: '10px', animation: 'spin 1s linear infinite', color: 'var(--primary)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 12a9 9 0 11-6.219-8.56" />
-              </svg>
-              {message.deliveryState === 'unknown' ? 'Delivery not confirmed' : 'Sending…'}
+              {pendingSpinner && (
+                <svg style={{ width: '10px', height: '10px', animation: 'spin 1s linear infinite', color: 'var(--primary)' }} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 12a9 9 0 11-6.219-8.56" />
+                </svg>
+              )}
+              {pendingLabel}
+              {canCancel && <CancelMessageButton messageId={message.id} />}
             </span>
           ) : (
-            message.id.startsWith('optimistic-') ? 'Sent · waiting for transcript' : formatTimestamp(message.createdAt)
+            message.id.startsWith('optimistic-') ? (
+              <>
+                Sent · waiting for transcript
+                {sendNowConversationName && message.deliveryState !== 'unknown' && (
+                  <SendNowButton conversationName={sendNowConversationName} agentId={sendNowAgentId} />
+                )}
+              </>
+            ) : formatTimestamp(message.createdAt)
+          )}
+          {editFromHereConversationName && !isOptimistic && !message.localCommand && (
+            <EditFromHereButton conversationName={editFromHereConversationName} messageId={message.id} disabled={!!editFromHereDisabled} />
           )}
         </span>
       </div>
@@ -208,6 +213,87 @@ export function UserMessageRow({ message, cwd, issueId, bookmarkable, citeConver
         className="ml-2 mt-3 shrink-0 text-muted-foreground opacity-70"
       />
     </div>
+  );
+}
+
+/** PAN-5852 FR-1: the pencil that opens Edit from here for this user message. */
+function EditFromHereButton({ conversationName, messageId, disabled }: { conversationName: string; messageId: string; disabled: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-label="Edit from here"
+      title={disabled ? 'Wait for the current turn to finish, or interrupt it, to edit from here' : 'Edit from here'}
+      disabled={disabled}
+      onClick={() => useEditFromHereStore.getState().open(conversationName, messageId)}
+      className="ml-1.5 inline-flex items-center border-0 bg-transparent p-0 align-middle text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-40"
+    >
+      <Pencil size={12} />
+    </button>
+  );
+}
+
+/** PAN-5852 D-23: fork the conversation through this response and open the fork. One click, no dialog. */
+function ForkFromHereButton({ conversationName, messageId, lastRowId }: { conversationName: string; messageId: string; lastRowId: string | null }) {
+  const [running, setRunning] = useState(false);
+  const fork = async () => {
+    setRunning(true);
+    // No try/finally: React Compiler does not compile a component with a finally clause.
+    const created = await forkFromResponse(conversationName, messageId, lastRowId).catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : String(error));
+      return undefined;
+    });
+    setRunning(false);
+    if (created) openConversationRoute(created.name);
+  };
+  return (
+    <button
+      type="button"
+      aria-label="Fork from this response"
+      title="Fork from this response: start a new conversation whose history ends here"
+      disabled={running}
+      aria-busy={running || undefined}
+      onClick={() => { void fork(); }}
+      className="ml-2 inline-flex items-center border-0 bg-transparent p-0 align-middle text-muted-foreground hover:text-foreground disabled:cursor-default disabled:opacity-60"
+    >
+      {running ? <Loader2 size={12} className="animate-spin" /> : <Split size={12} />}
+    </button>
+  );
+}
+
+/** PAN-5237: ` · Cancel` on a Sending… or held bubble. */
+function CancelMessageButton({ messageId }: { messageId: string }) {
+  return (
+    <>
+      {' · '}
+      <button
+        type="button"
+        aria-label="Cancel this message"
+        onClick={() => { void useComposerStore.getState().cancelSend(messageId); }}
+        style={{ border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: 'pointer' }}
+      >
+        Cancel
+      </button>
+    </>
+  );
+}
+
+/** PAN-5353: ` · Send now` on a queued bubble — presses Claude Code's send-now chord. */
+function SendNowButton({ conversationName, agentId }: { conversationName: string; agentId?: string }) {
+  const [running, setRunning] = useState(false);
+  return (
+    <>
+      {' · '}
+      <button
+        type="button"
+        aria-label="Send queued messages now"
+        title="Interrupt the current turn and send every queued message now (Claude Code Ctrl+Enter)"
+        disabled={running}
+        onClick={() => { setRunning(true); void sendNowQueued(conversationName, agentId).finally(() => setRunning(false)); }}
+        style={{ border: 'none', background: 'transparent', padding: 0, color: 'inherit', textDecoration: 'underline', cursor: running ? 'default' : 'pointer' }}
+      >
+        {running ? 'Sending now…' : 'Send now'}
+      </button>
+    </>
   );
 }
 
@@ -268,30 +354,32 @@ export function AssistantMessageRow({
   message,
   durationStart,
   isStreaming,
-  turnDiffSummary,
-  onOpenTurnDiff,
-  resolvedTheme,
+  turnChanges,
   cwd,
   issueId,
   bookmarkable,
   citeConversationName,
+  forkFromHereConversationName,
+  forkFromHereLastRowId,
 }: {
   message: ChatMessage;
   durationStart: string;
   isStreaming: boolean;
   cwd?: string;
   issueId?: string | null;
-  turnDiffSummary?: TurnDiffSummary;
-  onOpenTurnDiff?: (turnId: string, filePath?: string) => void;
-  resolvedTheme?: 'light' | 'dark';
+  /** PAN-5295: this user turn's changes when this row is the turn's last assistant message. */
+  turnChanges?: TurnChanges;
   bookmarkable?: boolean;
   citeConversationName?: string;
+  /** PAN-5852 D-23: set only on a finished turn's last assistant row; the conversation to fork. */
+  forkFromHereConversationName?: string;
+  /** PAN-5852 D-6: the last server row the client rendered, sent as expectedLastRowId. */
+  forkFromHereLastRowId?: string | null;
 }) {
   const duration = message.completedAt
     ? formatElapsed(durationStart, message.completedAt)
     : null;
 
-  const [allExpanded, setAllExpanded] = useState(false);
   const stillStreaming = isStreaming && !message.completedAt;
   const turnBody = <TurnBody text={message.text} streaming={stillStreaming} cwd={cwd} issueId={issueId} />;
 
@@ -309,44 +397,7 @@ export function AssistantMessageRow({
             {turnBody}
           </CitableText>
         ) : turnBody}
-        {turnDiffSummary && turnDiffSummary.files.length > 0 && (
-          <div className="mt-2 rounded-md border border-border/50 bg-muted/30 p-2">
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs font-medium text-muted-foreground">
-                Changed files ({turnDiffSummary.files.length})
-                {' '}
-                <DiffStatLabel
-                  additions={summarizeTurnDiffStats(turnDiffSummary.files).additions}
-                  deletions={summarizeTurnDiffStats(turnDiffSummary.files).deletions}
-                  showParentheses
-                />
-              </span>
-              <div className="flex items-center gap-2">
-                <button
-                  className="text-[10px] text-muted-foreground hover:text-foreground"
-                  onClick={() => setAllExpanded((v) => !v)}
-                >
-                  {allExpanded ? 'Collapse all' : 'Expand all'}
-                </button>
-                {onOpenTurnDiff && (
-                  <button
-                    className="text-[10px] text-primary hover:underline"
-                    onClick={() => onOpenTurnDiff(turnDiffSummary.turnId)}
-                  >
-                    View diff
-                  </button>
-                )}
-              </div>
-            </div>
-            <ChangedFilesTree
-              turnId={turnDiffSummary.turnId}
-              files={turnDiffSummary.files}
-              allDirectoriesExpanded={allExpanded}
-              resolvedTheme={resolvedTheme ?? 'dark'}
-              onOpenTurnDiff={onOpenTurnDiff ?? (() => {})}
-            />
-          </div>
-        )}
+        {turnChanges && <TurnChangesCard turn={turnChanges} />}
         <div className={styles.messageMetadata}>
           <span className={styles.messageTimestamp}>
             {formatTimestamp(message.createdAt)}
@@ -356,6 +407,9 @@ export function AssistantMessageRow({
               <span className={styles.messageSeparator}>&middot;</span>
               <span className={styles.messageTimestamp}>{duration}</span>
             </>
+          )}
+          {forkFromHereConversationName && !stillStreaming && (
+            <ForkFromHereButton conversationName={forkFromHereConversationName} messageId={message.id} lastRowId={forkFromHereLastRowId ?? null} />
           )}
         </div>
       </div>

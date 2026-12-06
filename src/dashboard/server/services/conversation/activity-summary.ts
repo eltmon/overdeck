@@ -98,6 +98,11 @@ export async function summarizeConversationActivity(
       || lastMsg?.role === 'user'
       || (lastMsg?.role === 'assistant' && !lastMsg.completedAt)
     );
+    // PAN-5853: the same predicates with no recency guard — a turn that has been
+    // quiet for a long time is still open until the transcript says it ended.
+    const turnEnded = Boolean(projected.lastTurnCompletedAt) || !(
+      projected.streaming || projected.pendingToolCount > 0 || projected.messages.length === 0
+      || lastMsg?.role === 'user' || (lastMsg?.role === 'assistant' && !lastMsg.completedAt));
     const fileRecent = fileAgeMs < 30_000;
     const summary: ConversationActivitySummary = {
       // Reuse the parser's existing message view instead of cloning the complete
@@ -105,6 +110,7 @@ export async function summarizeConversationActivity(
       messages: projected.messages,
       streaming: projected.streaming,
       isWorking,
+      turnEnded,
       currentTool: fileRecent ? projected.currentTool : null,
       stalledSince: isWorking && fileAgeMs > ACP_STALLED_TURN_MS
         ? new Date(projected.mtimeMs).toISOString()
@@ -143,13 +149,33 @@ export async function summarizeConversationActivity(
       workGapWorking = Number.isNaN(msgTs) || workTs >= msgTs;
     }
   }
+  // PAN-5690 review: a rendered built-in/local command (e.g. `/effort high`) is a
+  // completed turn on its own — it starts no model turn — so it must not read as
+  // an open prompt the way a real sent message does.
   const isWorking = workingFileRecent && !lastTurnCompletedAt && (
     streaming ||
     pendingToolUse.size > 0 ||
     messages.length === 0 ||
-    lastMsg?.role === 'user' ||
+    (lastMsg?.role === 'user' && !lastMsg.localCommand) ||
     (lastMsg?.role === 'assistant' && !lastMsg.completedAt) ||
     workGapWorking);
+  // PAN-5853: affirmative turn-completion evidence for close-out's successor
+  // cleanup. The same predicates as isWorking without the staleness guards, so a
+  // long tool call or model turn whose transcript has been quiet is not "ended".
+  // Transcript order decides when both sides carry a line sequence: work from the
+  // completed response's own record (a thinking block) is not later work.
+  const lastWorkTs = lastWork ? Date.parse(lastWork.createdAt || '') : NaN;
+  const lastMsgTs = Date.parse(lastMsg?.completedAt || lastMsg?.createdAt || '');
+  const workAfterLastMessage = lastWork?.sequence !== undefined && lastMsg?.sequence !== undefined
+    ? lastWork.sequence > lastMsg.sequence
+    : !Number.isNaN(lastWorkTs) && (Number.isNaN(lastMsgTs) || lastWorkTs >= lastMsgTs);
+  const turnEnded = Boolean(lastTurnCompletedAt) || !(
+    streaming ||
+    pendingToolUse.size > 0 ||
+    messages.length === 0 ||
+    (lastMsg?.role === 'user' && !lastMsg.localCommand) ||
+    (lastMsg?.role === 'assistant' && !lastMsg.completedAt) ||
+    workAfterLastMessage);
 
   // Find the most recent pending tool (tool_use sent but tool_result not yet received).
   // pendingToolUse holds the actual unpaired tool_uses, so this works correctly for
@@ -177,6 +203,6 @@ export async function summarizeConversationActivity(
     }
   }
 
-  const summary: ConversationActivitySummary = { messages, streaming, isWorking, currentTool };
+  const summary: ConversationActivitySummary = { messages, streaming, isWorking, turnEnded, currentTool };
   return cacheActivitySummary(cacheKey, mtimeMs, fileStats.size, summary);
 }

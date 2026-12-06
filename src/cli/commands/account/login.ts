@@ -9,7 +9,7 @@ import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js'
 import { type AccountIo, defaultAccountIo } from './shared.js';
 
 export const ACCESS_DENIED_MESSAGE =
-  'This GitHub account is not on the overdeck.ai invite list, or sign-in was cancelled. Ask the operator to allow it, then run: pan account login';
+  'overdeck.ai refused this sign-in: this GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The browser page said which. To try again, run: pan account login';
 export const EXPIRED_CODE_MESSAGE = 'The sign-in code expired. Run: pan account login';
 
 export interface LoginOptions {
@@ -52,9 +52,12 @@ export async function loginCommand(options: LoginOptions, io: AccountIo = defaul
     return io.exit(1);
   }
 
+  // Signing in again proves this device with its current token, so the service rotates it in place.
+  let currentToken: string | null = null;
   try {
     const existing = await readAccount();
     if (existing) io.out(alreadySignedInMessage(existing.githubLogin));
+    if (existing && existing.baseUrl === baseUrl) currentToken = existing.accessToken;
   } catch (error) {
     io.err((error as Error).message);
     return io.exit(1);
@@ -73,7 +76,7 @@ export async function loginCommand(options: LoginOptions, io: AccountIo = defaul
   io.out(`Or open: ${code.verificationUriComplete}`);
   io.out('Waiting for approval…');
 
-  const outcome = await pollForToken(baseUrl, code, { fetch: deps.fetch });
+  const outcome = await pollForToken(baseUrl, code, { fetch: deps.fetch, currentToken });
   if (!outcome.ok) {
     switch (outcome.reason) {
       case 'access_denied':

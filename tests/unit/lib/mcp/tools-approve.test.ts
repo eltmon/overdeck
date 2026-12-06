@@ -36,7 +36,7 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
 
   it('list_pending_input merges this machine and one linked machine, renaming the linked rows', async () => {
     const api = fakeApi({
-      'GET /api/needs-you': { status: 200, json: { conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', pendingInputKinds: ['askUserQuestion'] }] } },
+      'GET /api/needs-you': { status: 200, json: { conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', pendingInputKinds: ['askUserQuestion'] }], issues: [{ issueId: 'MIN-1163', state: 'in-review' }] } },
       'GET /api/fleet/needs-you': {
         status: 200,
         json: { machines: [{ environmentId: 'env-lap-2', label: 'laptop', conversations: [{ name: 'conv-z' }], agents: [{ id: 'agent-pan-9' }] }] },
@@ -45,7 +45,7 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     const client = await connectClient(api, APPROVER);
     expect(resultJson(await callTool(client, 'list_pending_input'))).toEqual({
       machines: [
-        { environmentId: null, label: 'this machine', conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', pendingInputKinds: ['askUserQuestion'] }] },
+        { environmentId: null, label: 'this machine', conversations: [{ name: 'conv-a' }], agents: [{ id: 'agent-pan-1', pendingInputKinds: ['askUserQuestion'] }], issues: [{ issueId: 'MIN-1163', state: 'in-review' }] },
         { environmentId: 'env-lap-2', label: 'laptop', conversations: [{ name: '@env-lap-2/conv-z' }], agents: [{ id: '@env-lap-2/agent-pan-9', remote: true }] },
       ],
     });
@@ -58,7 +58,7 @@ describe('MCP approval tools (PAN-4649 W-7)', () => {
     });
     const client = await connectClient(api, APPROVER);
     const result = resultJson(await callTool(client, 'list_pending_input')) as { machines: unknown[]; fleetError: string };
-    expect(result.machines).toEqual([{ environmentId: null, label: 'this machine', conversations: [], agents: [] }]);
+    expect(result.machines).toEqual([{ environmentId: null, label: 'this machine', conversations: [], agents: [], issues: [] }]);
     expect(result.fleetError).toBe('HTTP 503: fleet down');
   });
 

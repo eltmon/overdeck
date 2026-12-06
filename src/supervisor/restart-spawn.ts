@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { stableDeploymentPath } from '../lib/deploy/current-deployment.js';
 import { acquireRestartLock, readRestartLockHolder, type RestartLockHandle } from '../lib/restart-lock.js';
 import type { SpawnRestartResult } from './watchdog.js';
 
@@ -40,9 +41,14 @@ export function buildSupervisorRestartArgs(): string[] {
 }
 
 export function resolveBundledPanInvocation(moduleUrl = import.meta.url): { panBinary: string; panArgsPrefix: string[] } {
+  const bundled = resolve(dirname(fileURLToPath(moduleUrl)), '../cli/index.js');
+  // PAN-5729: a supervisor in a reload generation spawns `pan` through the
+  // stable `current` link. The generation it loaded at start may stop being
+  // the active one, and a later reload rebuilds it in place; `current` always
+  // names an intact, active generation.
   return {
     panBinary: process.execPath,
-    panArgsPrefix: [resolve(dirname(fileURLToPath(moduleUrl)), '../cli/index.js')],
+    panArgsPrefix: [stableDeploymentPath(['dist', 'cli', 'index.js'], bundled) ?? bundled],
   };
 }
 

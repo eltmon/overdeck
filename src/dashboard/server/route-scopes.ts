@@ -33,6 +33,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/issues/resource-allocated', scope: 'admin' },
   // PAN-5171: one issue for the drawer, cockpit and phone sheet headers.
   { method: 'GET', path: '/api/issues/:id', scope: 'read:state' },
+  // PAN-5219: the phone issue sheet's cost and checks sections.
+  { method: 'GET', path: '/api/issues/:id/check-runs', scope: 'read:state' },
+  { method: 'GET', path: '/api/issues/:id/costs', scope: 'read:costs' },
   { method: 'GET', path: '/api/agents', scope: 'read:state' },
   { method: 'GET', path: '/api/agent-directory', scope: 'read:state' },
   { method: 'GET', path: '/api/flywheel/status', scope: 'read:state' },
@@ -47,6 +50,13 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5100: the phone reads the machine's telemetry setting.
   { method: 'GET', path: '/api/telemetry/client-config', scope: 'read:state' },
   { method: 'GET', path: '/api/conversations', scope: 'read:conversations' },
+  // PAN-5747: explicit rows ahead of the `:id` and `:turnId` patterns, so a change to those
+  // patterns cannot move these routes. A phone or a linked machine's operator reads all four
+  // (PAN-4650 FR-3 covers the diffs), and neither credential ever holds admin.
+  { method: 'GET', path: '/api/conversations/archived', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/auto-settle-on-merge', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/diffs/full', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/diffs/vs-main', scope: 'read:conversations' },
   // PAN-4835: the Needs-you feed, explicit so it never depends on the `:id` pattern below.
   { method: 'GET', path: '/api/conversations/pending-input', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:id', scope: 'read:conversations' },
@@ -55,6 +65,14 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/agents/:id/message', scope: 'tell' },
   { method: 'POST', path: '/api/agents/:id/tell', scope: 'tell' },
   { method: 'POST', path: '/api/conversations/:name/message', scope: 'tell' },
+  // PAN-5237: whoever can send a composer message can cancel it.
+  { method: 'POST', path: '/api/conversations/:name/message/cancel', scope: 'tell' },
+  // PAN-5852 Edit from here: reading the options is a read; the rewind stops and restarts the runtime.
+  { method: 'GET', path: '/api/conversations/:name/rewind/options', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/conversations/:name/rewind', scope: 'operate' },
+  // PAN-5353: Send now
+  { method: 'POST', path: '/api/conversations/:name/send-now', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/send-now', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/kickoff', scope: 'read:conversations' },
   { method: 'POST', path: '/api/conversations/:name/kickoff', scope: 'tell' },
   { method: 'GET', path: '/api/conversations/:name/bookmarks', scope: 'read:conversations' },
@@ -84,6 +102,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // operate) may drive; the approval routes take `approve` (PAN-4649, above).
   { method: 'POST', path: '/api/conversations/:name/stop', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/abort', scope: 'operate' },
+  // PAN-5853: archive stops the runtime like stop; unarchive restores the row.
+  { method: 'POST', path: '/api/conversations/:name/archive', scope: 'operate' },
+  { method: 'POST', path: '/api/conversations/:name/unarchive', scope: 'operate' },
   { method: 'POST', path: '/api/lanes', scope: 'operate' },
   // PAN-4638 WI-8: stop a lane here, or on its owner through the link.
   { method: 'POST', path: '/api/lanes/:name/stop', scope: 'operate' },
@@ -137,6 +158,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-4651 WI-23: a linked machine reads this machine's usage for fleet totals.
   { method: 'GET', path: '/api/costs/summary', scope: 'read:costs' },
   { method: 'GET', path: '/api/costs/request-digest', scope: 'read:costs' },
+  // PAN-6010: the resolved display currency, for the dashboard and phone.
+  { method: 'GET', path: '/api/costs/display-currency', scope: 'read:costs' },
+  // PAN-6056: the Usage page's spend data and plan-window issues; a linked machine reads them for the machine filter.
+  { method: 'GET', path: '/api/usage/spend', scope: 'read:costs' },
+  { method: 'GET', path: '/api/usage/window-issues', scope: 'read:costs' },
   // PAN-4651 WI-25: resolved settings (secrets as set/not set) for a linked machine's Compare settings.
   { method: 'GET', path: '/api/settings/resolved', scope: 'read:settings' },
   // PAN-4651 WI-5: a linked machine follows (and stops) a worker it delegated here.
@@ -151,6 +177,7 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/self/workers', scope: 'read:state' },
   { method: 'GET', path: '/api/self/workers/:id', scope: 'read:state' },
   { method: 'POST', path: '/api/self/lanes', scope: 'operate' },
+  { method: 'POST', path: '/api/self/skills', scope: 'operate' },
   { method: 'POST', path: '/api/self/lanes/wait', scope: 'read:state' },
   { method: 'POST', path: '/api/self/lanes/report', scope: 'tell' },
   // PAN-4927 W-SELF2: agent workflow routes; the handler also requires an agent token (D-10).
@@ -160,6 +187,29 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/self/done', scope: 'operate' },
   { method: 'POST', path: '/api/self/handoff', scope: 'tell' },
   { method: 'POST', path: '/api/self/worker-report', scope: 'tell' },
+  // PAN-5754 WI-15 (D-16): routes an isolated agent's hooks and in-pane helpers call with its own
+  // agent token. Each handler also requires the internal token or a token speaking for itself
+  // (routes/self-or-internal.ts); classify-completion has no handler auth (docs/DASHBOARD-AUTH.md).
+  { method: 'POST', path: '/api/agents/:id/heartbeat', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/work-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/stuck', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/plan-checklist', scope: 'tell' },
+  { method: 'POST', path: '/api/agents/:id/classify-completion', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/turn-complete', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/user-prompt-submit', scope: 'tell' },
+  { method: 'POST', path: '/api/hooks/permission-event', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/inject', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/session/start', scope: 'tell' },
+  { method: 'POST', path: '/api/memory/turn', scope: 'tell' },
+  { method: 'POST', path: '/api/internal/agents/:id/permissions/request', scope: 'tell' },
+  { method: 'POST', path: '/api/conversations/:name/control-ack', scope: 'tell' },
+  { method: 'POST', path: '/api/specialists/:name/auto-complete', scope: 'tell' },
+  // The handler admits an agent token only as the issue's own planner, anything else needs admin.
+  { method: 'POST', path: '/api/issues/:id/complete-planning', scope: 'operate' },
+  { method: 'GET', path: '/api/agents/:id/runtime', scope: 'read:state' },
+  { method: 'GET', path: '/api/agents/:id/conversation', scope: 'read:conversations' },
+  // PAN-5754 D-7: forwarded CLI verbs; the route enforces each verb's roles and issue itself.
+  { method: 'POST', path: '/api/self/cli', scope: 'read:state' },
   // PAN-4927 W-SEC1: secret requests; the handler also requires an agent token (D-10).
   { method: 'POST', path: '/api/self/secret-requests', scope: 'tell' },
   { method: 'GET', path: '/api/self/secret-requests/:id/wait', scope: 'read:state' },
@@ -199,9 +249,16 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/conversations/:name/message-locator', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs', scope: 'read:conversations' },
   { method: 'GET', path: '/api/conversations/:name/diffs/:turnId', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/changes', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/changes/lines', scope: 'read:conversations' },
+  { method: 'GET', path: '/api/conversations/:name/skills', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/conversations/:name/skills', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/upload-image', scope: 'tell' },
   // PAN-4835 D-7: the undo of upload-image.
   { method: 'POST', path: '/api/conversations/:name/delete-image', scope: 'tell' },
+  // PAN-6034: Home's draft attachments, uploaded before the conversation exists.
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/upload-image', scope: 'tell' },
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/delete-image', scope: 'tell' },
   { method: 'POST', path: '/api/conversations/:name/switch-model', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/compact', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/thinking-level', scope: 'operate' },
@@ -210,6 +267,30 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'GET', path: '/api/backend-restart-recovery', scope: 'read:conversations' },
   { method: 'POST', path: '/api/backend-restart-recovery/resume-all', scope: 'operate' },
   { method: 'POST', path: '/api/backend-restart-recovery/dismiss', scope: 'operate' },
+  // PAN-5803: stop a running Resume all, keeping the offer.
+  { method: 'POST', path: '/api/backend-restart-recovery/stop', scope: 'operate' },
+  // PAN-6054: plan usage (percentages are quota state, not dollars; agents and the Flywheel read headroom).
+  { method: 'GET', path: '/api/plan-usage', scope: 'read:state' },
+  { method: 'POST', path: '/api/plan-usage/refresh', scope: 'operate' },
+  // PAN-6058: the tightest limit, for /m and the desktop tray (passive: records no interest).
+  { method: 'GET', path: '/api/plan-usage/tightest', scope: 'read:state' },
+  // PAN-5856: sessions stopped at the usage-limit menu, Resume all and Stop.
+  { method: 'GET', path: '/api/usage-limit-hold', scope: 'read:conversations' },
+  { method: 'POST', path: '/api/usage-limit-hold/resume-all', scope: 'operate' },
+  { method: 'POST', path: '/api/usage-limit-hold/stop', scope: 'operate' },
+  { method: 'POST', path: '/api/usage-limit-hold/:id/auto-continue', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/usage-limit-hold/:id/resume', scope: 'operate' }, // PAN-6057
+  { method: 'POST', path: '/api/conversations/:name/compact-and-send', scope: 'operate' }, // PAN-6057
+  // PAN-5342: safe shutdown
+  { method: 'GET', path: '/api/shutdown', scope: 'read:state' },
+  { method: 'GET', path: '/api/shutdown/preview', scope: 'read:state' },
+  { method: 'POST', path: '/api/shutdown', scope: 'admin' },
+  { method: 'POST', path: '/api/shutdown/cancel', scope: 'admin' },
+  { method: 'POST', path: '/api/shutdown/force-stop', scope: 'admin' },
+  { method: 'POST', path: '/api/shutdown/force-all', scope: 'admin' },
+  // PAN-5845: the Resources page action door (preview → confirm token → execute).
+  { method: 'POST', path: '/api/resources/actions/preview', scope: 'admin' },
+  { method: 'POST', path: '/api/resources/actions/execute', scope: 'admin' },
   // PAN-4654: a linked machine reads this machine's version report for the fleet table.
   { method: 'GET', path: '/api/versions/self', scope: 'read:state' },
   // PAN-4654: an operator-level link starts, escalates or cancels this machine's
@@ -229,6 +310,81 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-5188: file explorer download and upload (parent PRD PAN-5183 D-8: explicit admin).
   { method: 'GET', path: '/api/explorer/download', scope: 'admin' },
   { method: 'POST', path: '/api/explorer/upload', scope: 'admin' },
+  // PAN-5349: pan open resolves a path and publishes an open-path UI command.
+  { method: 'POST', path: '/api/ui/open', scope: 'operate' },
+  // PAN-5191: explorer edit workspaces (parent PRD PAN-5183 D-8: explicit admin).
+  { method: 'GET', path: '/api/explorer/edit-workspaces/:workspaceId', scope: 'admin' },
+  { method: 'GET', path: '/api/explorer/edit-workspaces/:workspaceId/changes', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/edit-workspaces/:workspaceId/pr', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/edit-workspaces/:workspaceId/merge', scope: 'admin' },
+  { method: 'POST', path: '/api/explorer/edit-workspaces/:workspaceId/discard', scope: 'admin' },
+  // PAN-5598: order books for agent and connector tokens.
+  { method: 'GET', path: '/api/orders/backlog-candidates', scope: 'read:state' },
+  { method: 'GET', path: '/api/orders', scope: 'read:state' },
+  { method: 'POST', path: '/api/orders', scope: 'operate' },
+  { method: 'GET', path: '/api/orders/:id', scope: 'read:state' },
+  { method: 'PATCH', path: '/api/orders/:id', scope: 'operate' },
+  { method: 'GET', path: '/api/orders/:id/preview-brief', scope: 'read:state' },
+  { method: 'POST', path: '/api/orders/:id/start', scope: 'operate' },
+  { method: 'POST', path: '/api/orders/:id/items', scope: 'operate' },
+  { method: 'PATCH', path: '/api/orders/:id/items/:issue', scope: 'operate' },
+  { method: 'DELETE', path: '/api/orders/:id/items/:issue', scope: 'operate' },
+  // PAN-5683: skill packs for agent tokens (MCP list/preview/add/set_skill_pack). The listing is read:state
+  // because agent tokens never hold read:settings; GET /api/skills/overrides keeps the admin default.
+  { method: 'GET', path: '/api/skills/packs/available', scope: 'read:state' },
+  { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
+  { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
+  { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
+  // PAN-6152: running conversations the Skills page's live-load notice can refresh; same scope as GET /api/conversations/:name/skills.
+  { method: 'GET', path: '/api/skills/running-conversations', scope: 'read:conversations' },
+  // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
+  { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
+  { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/navigate', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reload', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
+  // PAN-6044: browser profiles and site settings (P8). admin until P6.
+  { method: 'GET', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles', scope: 'admin' },
+  { method: 'PATCH', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/profiles/:profileId/clear-cookies', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/profile-bindings', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/reopen', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/sites', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/permissions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/sites/display', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/sites/certificates/:id', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/certificate/trust', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6039: browser history (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/history', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/history/:entryId', scope: 'admin' },
+  // PAN-6039: browser downloads (P3). admin until P6.
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
+  // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
+  { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
+  // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
+  // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
+  // agent token holds. Never add a row that gives it an agent scope.
 ];
 
 /** `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default. */
@@ -245,6 +401,7 @@ export const RPC_METHOD_SCOPES: Readonly<Record<string, AccessTokenScope>> = {
   'pan.replayEvents': 'read:events',
   'pan.subscribeConversationMessages': 'read:conversations',
   'pan.subscribeDomainEvents': 'read:events',
+  'pan.subscribeUiCommands': 'read:events',
 };
 export const WS_RPC_UPGRADE_SCOPES: ReadonlyArray<AccessTokenScope> = ['read:events', 'read:conversations'];
 
@@ -256,41 +413,85 @@ export function allowedRpcTags(scopes: readonly string[]): string[] {
 }
 
 /**
- * The request path as the gate judges it. The router matches loosely (a
- * request for `//api/x` reaches `/api/x`), so the gate normalizes before it
- * decides: it drops the query, takes the path of an absolute-form target,
- * decodes percent escapes, collapses repeated slashes and resolves `.` and
- * `..` segments. An undecodable path returns `null`, which the gate rejects.
+ * The request path as the gate judges it, or `null` when the gate must refuse the request (400).
+ *
+ * PAN-5687: the gate judges exactly the segments the router (find-my-way) matches, and never
+ * rewrites the path into a different one:
+ * - only origin-form targets (`/…`); an absolute-form target (`http://host/…`) is refused, since
+ *   the router strips its scheme and host without resolving `..` while a URL parser resolves it;
+ * - the path ends at the first `?`, `;` or `#`, where the router ends it;
+ * - repeated slashes collapse, as the router's `ignoreDuplicateSlashes` collapses them;
+ * - the judged path is lowercased, because the router matches case-insensitively, so the scope
+ *   table and the allowlists see the route the router runs (`gatePathnameCased` keeps the case,
+ *   for the agent fence, which looks up a conversation by the name the handler receives);
+ * - a segment that decodes (once, or repeatedly) to `.` or `..`, or holds `/`, `\` or NUL after
+ *   decoding, or cannot be decoded, is refused. The one exception is a linked conversation name
+ *   (below). A trailing slash is kept.
  */
 export function gatePathname(url: string): string | null {
-  let path = url.split(/[?#]/, 1)[0] ?? '';
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) {
+  return gatePathnameCased(url)?.toLowerCase() ?? null;
+}
+
+/**
+ * `gatePathname` before the case fold: the router's params keep their case, so a
+ * conversation or lane name here is the one the handler receives (PAN-5747).
+ */
+export function gatePathnameCased(url: string): string | null {
+  if (!url.startsWith('/')) return null;
+  const end = url.slice(1).search(/[?;#]/);
+  const path = end === -1 ? url : url.slice(0, end + 1);
+  const raws = path.split('/').slice(1);
+  const segments: string[] = [];
+  for (const raw of raws) {
+    if (raw === '') continue; // `//` collapses; a trailing slash is kept below
+    let segment: string;
     try {
-      path = new URL(path).pathname;
+      segment = decodeURIComponent(raw);
     } catch {
       return null;
     }
+    // A linked conversation name `@<machine>/<conversation>` travels as one encoded segment right
+    // after /api/conversations (the router hands it to :name and the linked proxy splits it) or
+    // /conv (the dashboard page); the gate judges its two parts, each held to the same rules.
+    const lower = segments.map((s) => s.toLowerCase());
+    const linkedPrefix = (lower.length === 2 && lower[0] === 'api' && lower[1] === 'conversations')
+      || (lower.length === 1 && lower[0] === 'conv');
+    const linked = linkedPrefix ? /^(@[^/]+)\/([^/]+)$/.exec(segment) : null;
+    if (linked) {
+      if (isAmbiguousSegment(linked[1]!) || isAmbiguousSegment(linked[2]!)) return null;
+      segments.push(linked[1]!, linked[2]!);
+      continue;
+    }
+    if (isAmbiguousSegment(segment)) return null;
+    segments.push(segment);
   }
-  try {
-    path = decodeURIComponent(path);
-  } catch {
-    return null;
-  }
-  const segments: string[] = [];
-  for (const segment of path.split(/[/\\]+/)) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..') segments.pop();
-    else segments.push(segment);
-  }
-  const trailing = /[/\\]$/.test(path) && segments.length > 0 ? '/' : '';
+  const trailing = path.endsWith('/') && segments.length > 0 ? '/' : '';
   return `/${segments.join('/')}${trailing}`;
+}
+
+/** A decoded segment the router and a handler could read as more than one segment, or as a step up. */
+function isAmbiguousSegment(segment: string): boolean {
+  let current = segment;
+  for (let depth = 0; depth < 4; depth++) {
+    if (current === '.' || current === '..' || /[/\\\0]/.test(current)) return true;
+    let next: string;
+    try {
+      next = decodeURIComponent(current);
+    } catch {
+      return false;
+    }
+    if (next === current) return false;
+    current = next;
+  }
+  return true;
 }
 
 function pathMatches(pattern: string, pathname: string): boolean {
   const expected = pattern.split('/');
   const actual = pathname.split('/');
   if (expected.length !== actual.length) return false;
-  return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment === actual[index]));
+  // PAN-5687: literal segments compare case-insensitively, as the router matches.
+  return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment.toLowerCase() === actual[index]!.toLowerCase()));
 }
 
 const LINKED_CONVERSATION_PREFIX = '/api/conversations/@';

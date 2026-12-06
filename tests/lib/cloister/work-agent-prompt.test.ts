@@ -145,6 +145,7 @@ describe('getTrackerContext', () => {
             issueId: 'PAN-253',
             body: 'This is a new comment',
             author: 'alice',
+            authorAssociation: 'MEMBER',
             createdAt: NEW_COMMENT_DATE,
             updatedAt: NEW_COMMENT_DATE,
           },
@@ -191,6 +192,7 @@ describe('getTrackerContext', () => {
             issueId: 'PAN-253',
             body: longBody,
             author: 'alice',
+            authorAssociation: 'MEMBER',
             createdAt: NEW_COMMENT_DATE,
             updatedAt: NEW_COMMENT_DATE,
           },
@@ -408,7 +410,8 @@ describe('getTrackerContext for Jira issues (PAN-5152)', () => {
 
     expect(createJiraTrackerForProject).toHaveBeenCalledWith('PROJ', expect.objectContaining({ tracker: 'jira' }));
     expect(mockCreateTrackerFromConfig).not.toHaveBeenCalled();
-    expect(result).toContain('**Title:** Add Jira support');
+    // PAN-5696: the title and description sit inside the tracker-text envelope.
+    expect(result).toMatch(/<<<OVERDECK_TRACKER_TEXT nonce=[0-9a-f]{16} source=jira kind=issue>>>\nTitle: Add Jira support/);
     expect(result).toContain('## Scope\nRead **every** Jira field.');
     expect(result).toContain('**Current state:** In Progress');
   });

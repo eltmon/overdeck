@@ -41,6 +41,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { listProjectsAsync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from '../skill-packs/adapters.js';
+import { packMetadata } from '../skill-packs/pack-metadata.js';
 import { listPacks, packUpdateAvailable } from '../skill-packs/sources.js';
 import { listPackCatalog, listSkillCatalog, readInstalledClaudePluginNames, type PackCatalogEntry } from './catalog.js';
 import {
@@ -55,9 +56,11 @@ import {
   type SkillOverrideMap,
   type SkillState,
 } from './resolve.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export type SkillOverrideErrorCode =
-  | 'core-skill' | 'unknown-skill' | 'unknown-pack' | 'unknown-project' | 'unknown-issue' | 'bad-request';
+  | 'core-skill' | 'unknown-skill' | 'unknown-pack' | 'unknown-project' | 'unknown-issue' | 'unknown-conversation' | 'bad-request'
+  | 'unknown-group' | 'group-not-added';
 
 export class SkillOverrideError extends Error {
   constructor(readonly code: SkillOverrideErrorCode, message: string) {
@@ -176,6 +179,11 @@ export interface PackState {
   notApplied: string[];
   /** What leaves the machine when the pack is on (PAN-2444), or null. */
   disclosure: string | null;
+  /** Pack metadata (PAN-6152): null and [] for a pack outside KNOWN_PACKS. */
+  displayName: string | null;
+  author: string | null;
+  aliases: string[];
+  summary: string | null;
   /** The same upstream plugin is also installed in Claude Code, so its skills would appear twice. */
   duplicatePluginInstall: boolean;
   /** Filled only when asked (`checkUpdates`): the newer remote commit, or null. */
@@ -239,6 +247,7 @@ function resolvePackStates(
       cached: pack.cached,
       notApplied: manifest ? notAppliedLabels(manifest.capabilities) : [],
       disclosure: KNOWN_PACKS[pack.id]?.disclosure ?? null,
+      ...packMetadata(pack.id),
       duplicatePluginInstall: manifest?.pluginName ? installedPlugins.has(manifest.pluginName) : false,
       global: valueAt(layers.packs?.global, pack.id),
       project: valueAt(layers.packs?.project, pack.id),
@@ -256,7 +265,7 @@ function resolvePackStates(
  * `.pan/skills`, so project skills appear only in project and issue context.
  */
 export async function listSkillStates(
-  ctx: { projectKey?: string; issueId?: string },
+  ctx: { projectKey?: string; issueId?: string; conversationOverrides?: SkillOverrideMap },
   opts: { checkUpdates?: boolean } = {},
 ): Promise<SkillStateList> {
   const issueId = ctx.issueId?.toUpperCase();
@@ -279,13 +288,14 @@ export async function listSkillStates(
   ]);
   const narrowest: SkillOverrideLevel = issueId ? 'issue' : projectKey ? 'project' : 'global';
   const nativeNames = new Set(catalog.map(entry => entry.name));
-  const packs = resolvePackStates(packCatalog, layers, narrowest, nativeNames, installedPlugins);
+  const effectiveLayers = ctx.conversationOverrides ? { ...layers, conversation: ctx.conversationOverrides } : layers;
+  const packs = resolvePackStates(packCatalog, effectiveLayers, narrowest, nativeNames, installedPlugins);
   if (opts.checkUpdates) {
     await Promise.all(packs.map(async (pack) => {
       pack.updateAvailable = await packUpdateAvailable(pack);
     }));
   }
-  return { project: projectKey ?? null, issue: issueId ?? null, skills: resolveSkillStates(catalog, layers), packs };
+  return { project: projectKey ?? null, issue: issueId ?? null, skills: resolveSkillStates(catalog, effectiveLayers), packs };
 }
 
 export interface LowerLevelOverrides {
@@ -411,7 +421,7 @@ async function setGlobal(skill: string, enabled: boolean | null): Promise<SkillO
     const path = getGlobalConfigPath();
     const doc = parseDocument(await readTextOrEmpty(path));
     if (doc.errors.length > 0) {
-      throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${doc.errors[0]?.message ?? 'invalid YAML'}`);
+      throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${configLoadErrorSummary(doc.errors[0])}`);
     }
     // Native skills: global is two-state; "on" is the default, so it is stored as no key.
     // Pack skills (PD-6): store only the deviation from the resting state, which is
@@ -579,7 +589,7 @@ async function setPackOverride(update: PackOverrideUpdate): Promise<SkillOverrid
         const path = getGlobalConfigPath();
         const doc = parseDocument(await readTextOrEmpty(path));
         if (doc.errors.length > 0) {
-          throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${doc.errors[0]?.message ?? 'invalid YAML'}`);
+          throw new SkillOverrideError('bad-request', `cannot parse ${path}: ${configLoadErrorSummary(doc.errors[0])}`);
         }
         const keyPath = ['skills', 'pack_overrides', pack];
         if (enabled === true) {

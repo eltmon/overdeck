@@ -17,69 +17,6 @@
   background: var(--background);
 }
 
-.sidebar {
-  background: var(--card);
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.resizeHandle {
-  width: 4px;
-  cursor: col-resize;
-  background: transparent;
-  flex-shrink: 0;
-  transition: background 0.15s;
-  position: relative;
-}
-
-.resizeHandle:hover,
-.resizeHandle:active {
-  background: var(--primary);
-}
-
-.sidebarHeader {
-  padding: 8px 12px 8px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-/* Account for the fixed hamburger menu button on small screens */
-@media (max-width: 767px) {
-  .sidebarHeader {
-    padding-left: 48px;
-  }
-}
-
-.sidebarHeaderRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-  gap: 8px;
-  flex-wrap: nowrap;
-}
-
-.sidebarHeaderGroup {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 1;
-  min-width: 24px;
-}
-
-.sidebarTitle {
-  font-size: 13px;
-  font-weight: 600;
-  margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
 .sidebarSubtitle {
   font-size: 12px;
   color: var(--muted-foreground);
@@ -124,32 +61,10 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 
-.segmentCount {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--muted-foreground);
-  background: var(--accent);
-  padding: 0 5px;
-  border-radius: 8px;
-  line-height: 16px;
-}
-
 .projectTree {
   flex: 1;
   overflow-y: auto;
   padding: 4px 0;
-}
-
-.sidebarSection {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.sidebarSectionCollapsed {
-  flex: 0 0 auto;
 }
 
 .sectionHeader {
@@ -175,12 +90,6 @@
 
 .sectionTitle {
   flex: 1;
-}
-
-.sectionBody {
-  flex: 1;
-  overflow-y: auto;
-  padding: 2px 0;
 }
 
 .membershipStatus {
@@ -313,6 +222,26 @@
   flex-shrink: 0;
   white-space: nowrap;
   cursor: help;
+}
+
+/* PAN-5370: the left column's Issues header. The chips sit between the
+   eyebrow and the filter and give way first: the identity chip ellipsizes,
+   anything still too wide is clipped here, never drawn over its neighbours. */
+.frameHeaderChips {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.frameHeaderChips > .projectIdentityChip {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .projectAddConvBtn {
@@ -739,30 +668,6 @@
   padding-left: 12px;
   font-size: 11.5px;
   color: var(--body-foreground, var(--muted-foreground));
-}
-
-.treeFilterRow {
-  display: flex;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.treeFilterButton {
-  flex: 1;
-  padding: 2px 6px;
-  font-size: 10px;
-  font-weight: 400;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-
-.treeFilterButtonActive {
-  font-weight: 600;
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  color: var(--foreground);
 }
 
 /* Issue Header (compact contextual header) */
@@ -1319,20 +1224,6 @@
 }
 
 /* Draggable section divider */
-.sectionDivider {
-  height: 4px;
-  cursor: row-resize;
-  background: transparent;
-  flex-shrink: 0;
-  transition: background 0.15s;
-  position: relative;
-}
-
-.sectionDivider:hover,
-.sectionDivider:active {
-  background: var(--primary);
-}
-
 /* Project-scoped conversation items — reuses conversationRow affordances */
 .projectConvItem {
   display: flex;
@@ -1381,7 +1272,7 @@
 }
 
 .projectConvItem .conversationStopBtn {
-  left: 18px;
+  left: 10px;
   width: 14px;
   height: 14px;
 }
@@ -1476,47 +1367,6 @@
   border-color: transparent;
   background: transparent;
   color: var(--muted-foreground);
-}
-
-/* Activity feed column (PAN-1561, column 4) */
-.activityColumn {
-  width: 300px;
-  min-width: 300px;
-  flex-shrink: 0;
-  border-left: 1px solid var(--border);
-  background: var(--card);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* Collapsed Awareness rail — a thin click-to-expand strip (PAN-1591). */
-.activityColumnCollapsed {
-  width: 30px;
-  min-width: 30px;
-  flex-shrink: 0;
-  border-left: 1px solid var(--border);
-  background: var(--card);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding-top: 10px;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  transition: color 0.12s, background 0.12s;
-}
-.activityColumnCollapsed:hover {
-  color: var(--foreground);
-  background: var(--accent);
-}
-.activityCollapsedLabel {
-  writing-mode: vertical-rl;
-  text-orientation: mixed;
-  font-size: 10px;
-  font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
 }
 
 /* Feature Header */
@@ -1831,64 +1681,6 @@
   white-space: pre-wrap;
   word-break: break-word;
   line-height: 1.6;
-}
-
-/* Modal */
-.modalOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.modalContent {
-  background: var(--background);
-  border-radius: 12px;
-  max-width: 800px;
-  width: 100%;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.modalHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border);
-}
-
-.modalTitle {
-  font-size: 16px;
-  font-weight: 600;
-  margin: 0;
-}
-
-.modalClose {
-  padding: 4px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  border-radius: 4px;
-  transition: all 0.1s;
-}
-
-.modalClose:hover {
-  color: var(--foreground);
-  background: var(--accent);
-}
-
-.modalBody {
-  flex: 1;
-  overflow-y: auto;
-  padding: 24px;
 }
 
 /* Upload UI */
@@ -2250,23 +2042,7 @@
 }
 
 /* Sidebar Footer */
-.sidebarFooter {
-  border-top: 1px solid var(--border);
-  padding: 4px 12px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-}
-
 /* Version label — technical identifier string, mono per PAN-698 policy */
-.versionLabel {
-  font-size: 10px;
-  color: var(--muted-foreground);
-  font-family: var(--font-mono), "SF Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  letter-spacing: 0.03em;
-}
-
 /* ───────────────────────────────────────────────────────────────────────────
    Conversations Section (PAN-416)
    ─────────────────────────────────────────────────────────────────────────── */
@@ -2325,41 +2101,6 @@
 .conversationAddBtn:hover {
   background: var(--accent);
   color: var(--primary);
-}
-
-/* New conversation split button: quick create + options menu (PAN-4486) */
-.conversationAddSplit {
-  display: flex;
-  align-items: center;
-  margin-right: 8px;
-}
-
-.conversationAddSplit .conversationAddBtn {
-  margin-right: 0;
-}
-
-.conversationAddCaret {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 24px;
-  border: none;
-  background: none;
-  cursor: pointer;
-  color: var(--muted-foreground);
-  border-radius: 4px;
-  flex-shrink: 0;
-  transition: background 0.1s, color 0.1s;
-}
-
-.conversationAddCaret:hover {
-  background: var(--accent);
-  color: var(--primary);
-}
-
-.conversationAddMenu {
-  white-space: nowrap;
 }
 
 /* Pipeline retrospective window menu (PAN-3841) */
@@ -2559,7 +2300,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 30px 4px 24px;
+  padding: 4px 8px 4px 24px;
   position: relative;
   cursor: pointer;
   transition: background 0.1s;
@@ -2573,6 +2314,16 @@
 
 .conversationItem:hover {
   background: var(--accent);
+}
+
+/* PAN-5414: reserve the star's 30px slot only while it can show (hover,
+   focus, favorited, or the overflow menu open) so the row's own padding
+   doesn't permanently truncate the title/meta at rest. */
+.conversationItem:hover,
+.conversationItem:focus-within,
+.conversationItemFavorited,
+.conversationItemMenuOpen {
+  padding-right: 30px;
 }
 
 /* Hover-only action group — collapses to 0 width when row is not hovered,
@@ -2602,6 +2353,19 @@
   overflow: visible;
   opacity: 1;
   margin-left: 0;
+}
+
+/* PAN-5414: held open while the overflow menu is open. The portaled menu's
+   overlay captures row hover/focus, so the group's own opacity must be
+   lifted independently of :hover/:focus-within. */
+.conversationActionsOpen {
+  max-width: 120px;
+  opacity: 1;
+  margin-left: 0;
+}
+
+.conversationActionsOpen .conversationKebabBtn {
+  opacity: 1;
 }
 
 .conversationItemSelected {
@@ -2637,6 +2401,16 @@
   flex-shrink: 0;
   opacity: 0.8;
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+.conversationMetaPart {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversationMetaCost {
+  flex-shrink: 0;
 }
 
 .conversationMetaSep {
@@ -2676,6 +2450,12 @@
   color: var(--foreground);
 }
 
+/* PAN-5414: conversationActions clips overflow, which would otherwise crop
+   the default outside focus ring. */
+.conversationActions .conversationKebabBtn:focus-visible {
+  outline-offset: -2px;
+}
+
 .projectConvItem .conversationKebabBtn {
   width: 16px;
   height: 16px;
@@ -2683,7 +2463,7 @@
 
 .conversationStopBtn {
   position: absolute;
-  left: 12px;
+  left: 4px;
   top: 50%;
   transform: translateY(-50%);
   display: flex;
@@ -3052,6 +2832,24 @@
 @container (max-width: 520px) {
   .conversationHeaderContainer .terminalBranchBarMode {
     display: none;
+  }
+}
+
+/* PAN-5585: at phone width the title takes its own line and the actions wrap
+   below it, so the Conversation | Terminal switch never clips. */
+@container (max-width: 520px) {
+  .conversationHeaderContainer .conversationHeaderPrimary {
+    flex-wrap: wrap;
+  }
+  .conversationHeaderContainer .conversationTerminalTitle {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+  .conversationHeaderContainer .conversationHeaderActions {
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    min-width: 0;
+    margin-left: 0;
   }
 }
 
@@ -3520,6 +3318,9 @@
 /* Empty state shown when no messages have been sent yet */
 .conversationEmptyState {
   flex: 1;
+  /* PAN-5343 NFR-3: shrink (and scroll) in a short split pane so the composer stays on screen. */
+  min-height: 0;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -3544,6 +3345,9 @@
 
 .conversationConnecting {
   flex: 1;
+  /* PAN-5343 NFR-3: shrink in a short split pane so the composer stays on screen. */
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4272,8 +4076,9 @@
 .slashMenu {
   position: fixed;
   z-index: 1000;
-  min-width: 300px;
-  max-width: 360px;
+  /* PAN-6034 NFR-2: never wider than the viewport, less an 8 px margin each side. */
+  min-width: min(300px, calc(100vw - 16px));
+  max-width: min(360px, calc(100vw - 16px));
   max-height: min(60vh, 480px);
   overflow-y: auto;
   background: var(--background);
@@ -4281,6 +4086,14 @@
   border-radius: 8px;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.16);
   padding: 4px;
+}
+
+/* PAN-6034 NFR-2: at 640 px and below the menu spans the viewport (TriggerMenu sets left and right). */
+@media (max-width: 640px) {
+  .slashMenu {
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 .slashMenuItem {
@@ -4311,6 +4124,12 @@
 }
 
 .slashMenuDescription {
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+.slashMenuHint {
+  padding: 8px 12px;
   font-size: 12px;
   color: var(--muted-foreground);
 }
@@ -4356,16 +4175,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Pipe divider between toolbar items (matches t3code style) */
-.composerToolbarDivider {
-  width: 1px;
-  height: 16px;
-  background: var(--input);
-  opacity: 0.5;
-  flex-shrink: 0;
-  margin: 0 4px;
 }
 
 /* Send button — rounded, inside the box */
@@ -4736,6 +4545,40 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* PAN-6168: a collapsible picker's short label. Hidden unless a container
+   query (the Home composer's, below) swaps it in for .pickerLabelFull. */
+.pickerLabelFull {
+  /* Same box as .pickerLabel (which also sets this); the class is a query target. */
+  min-width: 0;
+}
+
+.pickerLabelCompact {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* PAN-6168: the Home composer card is a size container. Below 740 px of card
+   content the Send-mode and Thinking chips switch to compact labels, so the
+   toolbar stays on one row with Send at its right end; past that the model
+   label truncates. See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
+.homeComposerCard {
+  container: home-composer / inline-size;
+}
+
+.homeCollapsibleSlot {
+  min-width: 0;
+}
+
+@container home-composer (max-width: 739px) {
+  .homeCollapsibleSlot .pickerLabelFull { display: none; }
+  .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
 }
 
 /* Provider icon inside picker trigger button */
@@ -5611,55 +5454,7 @@
 
 /* ─── Fork dialog ────────────────────────────────────────────────────────── */
 
-.forkOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.forkDialog {
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  width: 440px;
-  max-width: 100%;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  display: flex;
-  flex-direction: column;
-}
-
-.forkHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border);
-}
-
-.forkHeaderLeft {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.forkHeaderIcon {
-  color: var(--primary);
-  flex-shrink: 0;
-}
-
-.forkTitle {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--foreground);
-}
-
+/* Header Help action of the fork dialog (shared/Modal headerActions). */
 .forkClose {
   padding: 4px;
   border: none;
@@ -5675,127 +5470,6 @@
   background: var(--accent);
 }
 
-.forkBody {
-  padding: 16px 20px 8px;
-}
-
-.forkDesc {
-  margin: 0 0 16px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-  line-height: 1.5;
-}
-
-.forkFields {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.forkTitleInput {
-  width: 100%;
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--foreground);
-  font-size: 12px;
-  padding: 5px 8px;
-  outline: none;
-  font-family: inherit;
-  box-sizing: border-box;
-}
-
-.forkTitleInput:focus {
-  border-color: var(--primary);
-}
-
-/* ─── Fork footer ────────────────────────────────────────────────────────── */
-
-.forkFooter {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  padding: 12px 20px 16px;
-}
-
-.forkCancelBtn {
-  padding: 7px 16px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--muted-foreground);
-  font-size: 12px;
-  cursor: pointer;
-  font-family: inherit;
-  transition: background 0.1s, color 0.1s;
-}
-
-.forkCancelBtn:hover {
-  background: var(--accent);
-  color: var(--foreground);
-}
-
-.forkConfirmBtn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 16px;
-  border: none;
-  border-radius: 4px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  font-family: inherit;
-  transition: filter 0.1s, opacity 0.1s;
-}
-
-.forkConfirmBtn:hover:not(:disabled) {
-  filter: brightness(1.15);
-}
-
-.forkConfirmBtn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.forkModeGroup {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 8px 10px;
-  margin: 0 0 4px;
-}
-
-.forkModeGroup legend {
-  padding: 0 4px;
-  font-size: 12px;
-  color: var(--muted-foreground);
-}
-
-.forkCheckboxRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-}
-
-.forkCheckboxRow input[type="checkbox"],
-.forkCheckboxRow input[type="radio"] {
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-  accent-color: var(--primary);
-}
-
-.forkCheckboxRow label,
-.forkCheckboxRow span {
-  font-size: 12px;
-  color: var(--muted-foreground);
-  cursor: pointer;
-  user-select: none;
-}
-
 .forkWarning {
   background: rgba(234, 179, 8, 0.12);
   border: 1px solid rgba(234, 179, 8, 0.35);
@@ -5805,44 +5479,6 @@
   color: #d4a017;
   line-height: 1.4;
   margin-top: 4px;
-}
-
-.forkHeaderRight {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* ─── Fork help dialog ──────────────────────────────────────────────────── */
-
-.forkHelpOverlay {
-  position: fixed;
-  inset: 0;
-  z-index: 150;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(2px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.forkHelpDialog {
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  width: 560px;
-  max-width: 100%;
-  max-height: 80vh;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  display: flex;
-  flex-direction: column;
-}
-
-.forkHelpBody {
-  flex: 1;
-  overflow-y: auto;
-  padding: 20px 24px;
 }
 
 /* Failed message outbox — unsent messages with Retry/Discard */
@@ -6465,6 +6101,43 @@
 
 .convSectionCount {
   color: var(--muted-foreground);
+}
+
+/* PAN-5883: the grouped Inbox's project header. The heading row itself is not
+   interactive; a real project's mark and name are a button (.list-row gives it
+   the grouped-list hover tint). */
+.convProjectGroupHeader {
+  cursor: default;
+}
+
+.convProjectGroupHeader:hover {
+  color: var(--muted-foreground);
+}
+
+.convProjectGroupOpen {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: -2px -4px;
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.convProjectGroupOpen:hover {
+  color: var(--foreground);
+}
+
+.convProjectGroupOpen:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
 }
 
 .conversationSettleBox {

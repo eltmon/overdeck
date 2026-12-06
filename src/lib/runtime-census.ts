@@ -163,12 +163,21 @@ export function createRuntimeCensusService(deps: RuntimeCensusServiceDeps): Runt
   };
 }
 
-/** PAN-5168: skips spawning tmux when it is not on PATH. */
+/** PAN-5804 (PAN-3553 A): `list-panes -a` on a running server with no sessions exits 1 with "no current target". */
+export function isZeroSessionTmuxServerError(error: unknown): boolean {
+  const cause = (error as { cause?: { code?: unknown; stderr?: unknown } } | null)?.cause;
+  const stderr = String(cause?.stderr ?? '');
+  return cause?.code === 1 && /no current target/i.test(stderr);
+}
+
+/** PAN-5168: skips spawning tmux when it is not on PATH. PAN-5804: a zero-session server lists no panes. */
 export async function listHostTmuxPanes(): Promise<readonly TmuxPaneRecord[]> {
   if (resolveHostTool('tmux') === null) throw hostToolNotFoundError('tmux');
   const { listAllPaneRecords } = await import('./tmux.js');
   try {
-    return await Effect.runPromise(listAllPaneRecords());
+    return await Effect.runPromise(listAllPaneRecords().pipe(
+      Effect.catchIf(isZeroSessionTmuxServerError, () => Effect.succeed([] as readonly TmuxPaneRecord[])),
+    ));
   } catch (error) {
     noteHostToolSpawnFailed('tmux', error);
     throw error;

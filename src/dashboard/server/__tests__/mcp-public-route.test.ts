@@ -28,9 +28,10 @@ let origins: string[] = [];
 const save = vi.fn(async (next: boolean) => {
   enabled = next;
 });
+const applyRelay = vi.fn(async () => true);
 const app = Layer.mergeAll(
   remoteRequestGateLayer,
-  makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins }),
+  makeMcpPublicRouteLayer({ save, isEnabled: () => enabled, port: () => 4000, trustedOrigins: () => origins, applyRelay: () => applyRelay() }),
 );
 
 async function send(method: string, headers: Record<string, string>, body?: string, peer = LAN_PEER) {
@@ -70,6 +71,8 @@ beforeEach(() => {
   enabled = false;
   origins = [];
   save.mockClear();
+  applyRelay.mockReset();
+  applyRelay.mockImplementation(async () => true);
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
   _resetDashboardSessionTokenForTests();
@@ -105,6 +108,27 @@ describe('/api/mcp/public (PAN-4947)', () => {
     expect(response.json).toMatchObject({ enabled: true, funnelCommands: COMMANDS });
   });
 
+  it('applies the change to the relay service after the save (PAN-5494)', async () => {
+    enabled = true;
+    const order: string[] = [];
+    save.mockImplementationOnce(async (next: boolean) => { order.push('save'); enabled = next; });
+    applyRelay.mockImplementationOnce(async () => { order.push('apply'); return true; });
+    const response = await send('PUT', asInternal, JSON.stringify({ enabled: false }));
+    expect(response.status).toBe(200);
+    expect(applyRelay).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['save', 'apply']);
+  });
+
+  it('answers 200 with the saved state when applying to the relay fails (PAN-5494)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    applyRelay.mockRejectedValueOnce(new Error('boom'));
+    const response = await send('PUT', asInternal, JSON.stringify({ enabled: true }));
+    expect(response.status).toBe(200);
+    expect(response.json).toMatchObject({ enabled: true });
+    expect(warn).toHaveBeenCalledWith('[mcp-relay] apply failed');
+    warn.mockRestore();
+  });
+
   it.each(['{"enabled":"yes"}', '{}', 'not json', '[true]'])('refuses the body %s with 400', async (body) => {
     const response = await send('PUT', asInternal, body);
     expect(response.status).toBe(400);
@@ -129,7 +153,9 @@ describe('/api/mcp/public (PAN-4947)', () => {
 
   it('refuses a cross-site PUT without the internal token', async () => {
     const response = await send('PUT', { origin: 'https://evil.example' }, JSON.stringify({ enabled: true }), '127.0.0.1');
-    expect(response.status).toBe(401);
+    // PAN-5687 F-1: the remote request gate refuses the cross-site request before the route's own 401.
+    expect(response.status).toBe(403);
+    expect(response.json).toMatchObject({ code: 'cross-site' });
     expect(save).not.toHaveBeenCalled();
   });
 });

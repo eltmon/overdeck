@@ -1,0 +1,895 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T04:44:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5455: Overdeck Anywhere: open overdeck.ai sign-up to the public (free accounts without an invite)",
+    "updated": "2026-12-02T04:57:32.634Z"
+  },
+  "plan": {
+    "id": "pan-5455",
+    "title": "Overdeck Anywhere: open overdeck.ai sign-up to the public (free accounts without an invite)",
+    "status": "running",
+    "uid": "f0321aaa-5048-4eeb-9290-59c8ca9af147",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T04:44:33Z",
+    "updated": "2026-12-02T04:57:32.634Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5455",
+        "label": "PAN-5455",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5828",
+        "label": "PAN-5828 (sibling: client refusal messages)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5455.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "account-service",
+      "signup",
+      "abuse-limits",
+      "cloudflare-worker"
+    ],
+    "narratives": {
+      "Problem": "The overdeck.ai account service (services/account) admits only the owner, allowlisted grants and subscribers. There is no way to let any GitHub account create a Free account, and an operator revoke is not durable: the revoked account can sign in again, which would become a free re-sign-up once sign-up is open.",
+      "Proposal": "Add the Worker var SIGNUP_MODE (invite default, fail-closed; open opens). In open mode resolveSignIn admits a non-blocked identity with no active grant by writing a free grant with granted_via 'open-signup' (migration 0005 rebuilds grants for the new CHECK value). Every existing gate then works unchanged. New accounts pass two rate-limit buckets: signup at 5 per IP per 24 h and signup-global at 200 per 24 h. The hourly purge keeps their rows for 24 h. Revoke also writes a blocked_accounts row; Add, Allow and Unblock lift it. Two new refusal reasons, account_blocked and signup_limited, get their own pages. The account page and admin screen show the mode, the 24-hour usage, a Block form and a Blocked accounts section, and the accounts table is capped at the newest 200. docs/ACCOUNT-SERVICE.md gains the Sign-up mode section and the Opening sign-up runbook. Client messages are in sibling PAN-5828.",
+      "NonGoals": "- Committing SIGNUP_MODE=open anywhere (wrangler.jsonc gets only a comment)\n- Dashboard, share-page and CLI messages for account_blocked/signup_limited, and the docs/SHARED-SESSIONS.md OD-2 update (PAN-5828)\n- Editing user-facing Mintlify pages to say sign-up is open (the runbook lists them for launch)\n- GitHub account-age minimum, captcha, email verification or other abuse controls beyond the two rate limits and blocks\n- Runtime-configurable limit values or an admin toggle for the mode\n- Admin search, paging past 200 rows, or a Via column in the accounts table\n- Changing the admin sign-in page header (admin/session.ts)\n- Any change to the connect or share Workers\n- A cap on invite-mode pending rows\n- Downgrading or upgrading an ACTIVE grant during sign-in (only expired grants are converted, in open mode)\n- Keying the per-IP sign-up limit on an IPv6 /64 prefix"
+    },
+    "autoDecisions": [
+      {
+        "summary": "SIGNUP_MODE is a Worker var; unset, empty, 'invite' or any unknown value means invite, and an unknown value is shown as an admin warning instead of a 503",
+        "rationale": "The issue names a SIGNUP_MODE switch; failing closed keeps the launch decision with the operator and a typo cannot take sign-in down"
+      },
+      {
+        "summary": "Open sign-up writes a free grants row (granted_via 'open-signup') instead of adding mode checks at every gate",
+        "rationale": "Six gates (entitlementFor, lookupDevice, requireUserSession, billing refusal, the pkce/device isAllowed re-checks) already treat a grant row as access; one admission write keeps them unchanged and keeps accounts valid if the mode flips back"
+      },
+      {
+        "summary": "Limits: 5 new accounts per IP per 24 h and 200 new accounts per 24 h in total, as code constants in LIMITS; only new accounts (no users row) count",
+        "rationale": "The issue asks for rate limits; reusing the rate_limits table and hit() gives an atomic counter with no new storage, and limiting creation rather than sign-in never locks out existing users"
+      },
+      {
+        "summary": "Revoke also blocks (blocked_accounts), in both modes; Add, Allow and a new Unblock lift the block; the owner cannot be blocked",
+        "rationale": "Without a durable block, a revoked account could sign up again in open mode, or after a later flip to open"
+      },
+      {
+        "summary": "Pending-row policy: invite mode unchanged; open mode and blocked/limited refusals write no pending row; admission deletes the admitted id's pending row",
+        "rationale": "The issue asks for a pending-row policy; open mode has nothing for the operator to allow, so rows would only grow"
+      },
+      {
+        "summary": "In open mode an expired grant is converted to a free open-signup grant (note kept) and does not count against the limits",
+        "rationale": "Open mode promises a Free account to any GitHub account; an expired grant gives no access today, so converting it is neither an upgrade of live access nor a downgrade"
+      },
+      {
+        "summary": "Two new wire refusal reasons (account_blocked, signup_limited), sent only in open mode; in invite mode a blocked id still gets invite_only. Client messages split into sibling PAN-5828, which must ship before the operator opens sign-up",
+        "rationale": "Reusing invite_only would show 'not on the invite list' in open mode; updating the dashboard, share and CLI clients here would exceed the plan size gate (25 files, 6 subsystems)"
+      },
+      {
+        "summary": "User-facing Mintlify pages stay unchanged; docs/ACCOUNT-SERVICE.md gets the full design and an Opening sign-up runbook that lists the pages to update at launch",
+        "rationale": "The pages are true until the operator flips the switch, which this issue does not do"
+      },
+      {
+        "summary": "Admin accounts table capped at the newest 200 rows with a total line; the billing 'Subscribers without an invite' set uses all grant ids",
+        "rationale": "Open sign-up makes the grants table unbounded, and each row runs two correlated subqueries"
+      },
+      {
+        "summary": "The launch flip is an operator commit of \"SIGNUP_MODE\": \"open\" in wrangler.jsonc vars; this PR adds only a comment",
+        "rationale": "wrangler.jsonc has no keep_vars, so a dashboard-only var is replaced at the next wrangler deploy"
+      },
+      {
+        "summary": "No share/connect change: free accounts may host Shared Sessions and admitted viewers mint TURN, bounded per GitHub id by TURN_MINT_LIMIT; the runbook asks the operator to accept this before opening",
+        "rationale": "Changing share hosting rules is outside the issue's account-service scope and would exceed the size gate"
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-schema",
+        "title": "Migration 0005: grants accepts 'open-signup' and blocked_accounts exists",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5455",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi3-blocks",
+            "wi4-admission"
+          ],
+          "files_scope": [
+            "services/account/migrations/0005_open_signup.sql",
+            "tests/unit/services/account/schema.test.ts",
+            "tests/integration/services/account/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/schema.test.ts",
+            "npx vitest run tests/integration/services/account/miniflare.test.ts"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes, including the new '0005 keeps existing grants and accepts open-signup (PAN-5455)' case",
+            "miniflare.test.ts passes with 16 tables"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/migrations/0005_open_signup.sql exactly as in PRD WI-1: rebuild grants (grants_new with the same eight columns, CHECK granted_via IN ('admin-add','admin-allow-pending','open-signup'), INSERT … SELECT every column, DROP grants, RENAME) and CREATE TABLE blocked_accounts (github_id INTEGER PRIMARY KEY, github_login TEXT NOT NULL, blocked_at INTEGER NOT NULL). No semicolons inside SQL comments. Update schema.test.ts line 44 to list five files, and add the step test: createTestD1, exec 0001-0004 with readFileSync + db.raw.exec, seed a grant, exec 0005, assert the row is unchanged, 'open-signup' inserts and 'bogus' throws. Update miniflare.test.ts line 203 to toBe(16) and extend its comment."
+        },
+        "items": [
+          {
+            "id": "wi1-schema.ac1",
+            "title": "Given a grant inserted under migrations 0001-0004, when 0005 is applied, then the row reads back with every column unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-schema.ac2",
+            "title": "After 0005 is applied, the grants table accepts an insert with granted_via 'open-signup' and rejects one with 'bogus' through the CHECK constraint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-schema.ac3",
+            "title": "schema.test.ts passes listing exactly the five migration files, and miniflare.test.ts passes counting 16 tables including blocked_accounts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-config",
+        "title": "Parse SIGNUP_MODE into Config.signupMode (fail-closed)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/env.ts",
+            "services/account/wrangler.jsonc",
+            "tests/unit/services/account/open-signup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/open-signup.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "the 'SIGNUP_MODE (PAN-5455)' describe block passes",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In services/account/src/env.ts add Env.SIGNUP_MODE?: string, the SignupMode type, the exported parseSignupMode(raw) exactly as in PRD WI-2 (trim + lowercase; 'open' → open; '' / unset / 'invite' → invite; anything else → invite with unknown = trimmed raw), and Config.signupMode plus Config.signupModeUnknown set in parseConfig. Do not add SIGNUP_MODE to REQUIRED. In wrangler.jsonc add only the comment from PRD WI-2 after vars (the operator commits \"SIGNUP_MODE\": \"open\" at launch, D-13); this PR adds no value. Create tests/unit/services/account/open-signup.test.ts with describe('SIGNUP_MODE (PAN-5455)') covering the five mappings and parseConfig ok:true for 'opne'."
+        },
+        "items": [
+          {
+            "id": "wi2-config.ac1",
+            "title": "parseSignupMode returns invite/null for undefined, '' and 'invite', open/null for ' Open ', and invite/'opne' for 'opne'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-config.ac2",
+            "title": "parseConfig(makeEnv({ SIGNUP_MODE: 'opne' })) returns ok: true with signupMode 'invite' and signupModeUnknown 'opne', and makeEnv() without the var defaults to signupMode 'invite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-config.ac3",
+            "title": "wrangler.jsonc contains the SIGNUP_MODE comment from PRD WI-2 and its vars block contains no SIGNUP_MODE value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-blocks",
+        "title": "Block list in grants.ts: revokeGrant blocks, addGrant unblocks",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "wi4-admission",
+            "wi9-admin-blocks"
+          ],
+          "files_scope": [
+            "services/account/src/grants.ts",
+            "tests/unit/services/account/grants.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/grants.test.ts tests/unit/services/account/web-rpc.test.ts tests/unit/services/account/admin-grants.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "grants.test.ts passes including describe('blocks (PAN-5455)'); web-rpc and admin-grants tests still pass",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 steps 1-9 in services/account/src/grants.ts: add 'open-signup' to GrantedVia; add BlockedAccountRow, isBlocked, blockAccount (one DB.batch: block upsert keeping the first blocked_at, then the three existing revoke statements, then DELETE pending_attempts, then the pushDeviceRevocation loop; returns whether a grant was deleted), unblockAccount and listBlockedAccounts. Move revokeGrant's body into blockAccount; revokeGrant(rc, githubId) keeps its signature, resolves the login (grants, then users, then String(githubId)) and delegates. addGrant's batch also deletes the block row. Add describe('blocks (PAN-5455)') to grants.test.ts with the six cases in PRD WI-3; the existing revoke test at line 107 must pass unchanged."
+        },
+        "items": [
+          {
+            "id": "wi3-blocks.ac1",
+            "title": "Given a granted account, when revokeGrant runs, then blocked_accounts holds its github_id with the grant's login and isBlocked returns true, while the grant, devices and subscriptions are revoked as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-blocks.ac2",
+            "title": "A second revokeGrant or blockAccount on the same id preserves the first blocked_at",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-blocks.ac3",
+            "title": "addGrant for a blocked id deletes its blocked_accounts row in the same batch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-blocks.ac4",
+            "title": "unblockAccount returns true for a blocked id, then false on a second call; listBlockedAccounts returns rows newest first",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-admission",
+        "title": "Open-mode admission in resolveSignIn with per-IP and global sign-up limits",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "wi5-purge",
+            "wi6-refusal-pages",
+            "wi8-admin-mode-line"
+          ],
+          "files_scope": [
+            "services/account/src/sign-in.ts",
+            "services/account/src/signup.ts",
+            "services/account/src/rate-limit.ts",
+            "tests/unit/services/account/open-signup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/open-signup.test.ts tests/unit/services/account/rate-limit.test.ts tests/unit/services/account/pkce.test.ts tests/unit/services/account/device-flow.test.ts tests/unit/services/account/github-callback.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "open-signup.test.ts 'open sign-up admission (PAN-5455)' cases pass; existing rate-limit, pkce, device-flow and github-callback tests still pass",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: in rate-limit.ts add LIMITS signup {5, 86_400_000} and 'signup-global' {200, 86_400_000}, and an optional key parameter on peek/hit (key ?? await clientKey(rc)). Create services/account/src/signup.ts with GLOBAL_SIGNUP_KEY = 'global', admitOpenSignup(rc, identity, isNew) (when isNew: hit 'signup' then hit 'signup-global' with the global key, refuse on either; then one batch: the free open-signup grant upsert whose DO UPDATE only fires WHERE grants.expires_at IS NOT NULL AND grants.expires_at <= now, plus DELETE pending_attempts) and signupWindowUsage(rc), using the code in the PRD. In sign-in.ts export SignInRefusal = 'invite_only' | 'account_deleting' | 'account_blocked' | 'signup_limited' and replace the not-allowed branch with: isBlocked → account_blocked in open mode, invite_only in invite mode (no pending row either way); signupMode !== 'open' → existing pending + invite_only; else admitOpenSignup(rc, identity, existing === null) → signup_limited on refusal; then fall through to the unchanged users upsert. Add the nine named test cases from PRD WI-4 to open-signup.test.ts, driving time only through deps.now() (no real timers)."
+        },
+        "items": [
+          {
+            "id": "wi4-admission.ac1",
+            "title": "Given SIGNUP_MODE=open, when a new GitHub identity completes pkce, device or account sign-in, then a grants row ('free', 'open-signup', expires_at NULL) is created and the minted device's entitlement is plan 'free' with maxDevices 3 and storageBytesCap 1073741824",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-admission.ac2",
+            "title": "Given SIGNUP_MODE=open, the 6th new account from one client IP within 24 hours is refused with signup_limited and creates no grant, users or pending row; a different IP is admitted, and the first IP is admitted again after deps.now() advances 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-admission.ac3",
+            "title": "Given the signup-global window at count 200, a new account is refused signup_limited, but an existing user with an expired grant is admitted and the grant becomes free/open-signup with its note preserved",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-admission.ac4",
+            "title": "Given an active tester grant, when it signs in under open mode, then the grant preserves entitlement 'tester' and its granted_via; given a blocked identity, sign-in returns account_blocked in open mode and invite_only in invite mode and records no pending row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-admission.ac5",
+            "title": "With SIGNUP_MODE unset, a new identity through pkce still receives error_description=invite_only and leaves exactly one pending_attempts row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-purge",
+        "title": "Hourly purge keeps each rate-limit row for its bucket's window (min 1 hour)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/maintenance.ts",
+            "tests/unit/services/account/maintenance.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/maintenance.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "maintenance.test.ts passes, including 'keeps a signup window for 24 hours and purges it after (PAN-5455)'",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Replace the single rate_limits purge at maintenance.ts line 65 with purgeRateLimits(db, now) from PRD WI-5: group LIMITS buckets by Math.max(RETENTION.rateLimitWindowsMs, windowMs), run one DELETE … WHERE bucket IN (…) AND window_start < now - keep per group, plus one DELETE for bucket NOT IN (all LIMITS keys) at the one-hour retention; the purged.rate_limits count is the sum. Update the module header retention sentence. Add the 24-hour test; the existing retention test at line 40 must pass unchanged."
+        },
+        "items": [
+          {
+            "id": "wi5-purge.ac1",
+            "title": "Given signup and signup-global rows started 2 hours ago and others started over 24 hours ago, when runMaintenance runs, then it preserves the 2-hour rows and deletes the older ones",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-purge.ac2",
+            "title": "When runMaintenance runs, it still deletes a token-bucket row older than one hour, preserves one exactly one hour old, and returns purged.rate_limits equal to the total deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-refusal-pages",
+        "title": "Blocked and sign-up-paused pages for device flow and account page; account-page sign-up line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/pages.ts",
+            "services/account/src/device-flow.ts",
+            "services/account/src/account-page/session.ts",
+            "tests/unit/services/account/open-signup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/open-signup.test.ts tests/unit/services/account/device-flow.test.ts tests/unit/services/account/account-session.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "open-signup.test.ts 'refusal pages (PAN-5455)' passes; device-flow and account-session tests still pass",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-3",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: add BLOCKED_TEXT, SIGNUP_PAUSED_TEXT and notAdmittedPage(reason) to pages.ts (403 'Account blocked', 429 'Sign-up paused', otherwise inviteOnlyPage()). device-flow.ts line 222 renders notAdmittedPage(resolution.reason) for every non-account_deleting refusal. In account-page/session.ts onGitHubIdentity return notAdmittedPage for account_blocked/signup_limited after the account_deleting check; give signInPage a third parameter signupOpen and render SIGN_IN_OPEN_TEXT when true; pass rc.config.signupMode === 'open' from the no-session branches of requireUserSession; update the header comment. Add the five 'refusal pages (PAN-5455)' tests to open-signup.test.ts."
+        },
+        "items": [
+          {
+            "id": "wi6-refusal-pages.ac1",
+            "title": "Given SIGNUP_MODE=open and a blocked id, when it confirms a device code and returns from GitHub, then /auth/github/callback renders 403 containing BLOCKED_TEXT and the device grant status becomes denied; with the var unset the same id gets the invite-only page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refusal-pages.ac2",
+            "title": "Given the per-IP signup limit is used up in open mode, the device-flow callback renders 429 containing SIGNUP_PAUSED_TEXT",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refusal-pages.ac3",
+            "title": "In open mode the account-page GitHub callback for a new id returns 302 to /account with the __Host-od_account cookie and creates a free grant; in invite mode it renders the invite-only page and records no pending row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-refusal-pages.ac4",
+            "title": "GET /account without a cookie renders SIGN_IN_OPEN_TEXT when SIGNUP_MODE=open and does not render it when the var is unset",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-account-copy",
+        "title": "Account-page paid-plan and billing lines follow the sign-up mode; open-signup accounts can subscribe",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/account-page/page.ts",
+            "tests/unit/services/account/open-signup.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/open-signup.test.ts tests/unit/services/account/account-page.test.ts tests/unit/services/account/billing-actions.test.ts tests/unit/services/account/billing-webhook.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "open-signup.test.ts 'account page copy in open mode (PAN-5455)' passes and account-page.test.ts passes unchanged",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7 in services/account/src/account-page/page.ts: add PAID_PLANS_NOT_AVAILABLE_MESSAGE and BILLING_NOT_AVAILABLE_MESSAGE; pass the sign-up mode from renderAccountPage into planSection and relaySection as a parameter; use the new strings in open mode at lines 58, 65 and 132; keep invite-mode output byte-for-byte unchanged. Add the open-mode copy test to open-signup.test.ts using makeAccountClient with a seeded free grant and billing unconfigured. Also add the FR-15 subscribe test from PRD WI-7: a user admitted through open sign-up, with billingEnv() and fakeCreem() from helpers/billing.ts, gets 200 from POST /account/billing/checkout with one checkouts row, and a signed subscription.active webhook (postWebhook) leaves the subscription with revoked_at NULL. No billing source change is expected; if it fails, fix admission in signup.ts."
+        },
+        "items": [
+          {
+            "id": "wi7-account-copy.ac1",
+            "title": "With SIGNUP_MODE=open and billing unconfigured, a free user's /account page contains 'Paid plans are not available yet.' and 'Billing is not available yet.' and contains no 'invite-only'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-account-copy.ac2",
+            "title": "With SIGNUP_MODE unset, account-page.test.ts passes without edits (invite-mode strings preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-account-copy.ac3",
+            "title": "Given billing is configured and an account admitted by open sign-up, when it posts /account/billing/checkout, then the route returns 200 and creates one checkouts row, and a signed subscription.active webhook for it persists the subscription with revoked_at NULL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-admin-mode-line",
+        "title": "Admin screen shows the sign-up mode, 24-hour sign-up usage and an unknown-value warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/admin/screen.ts",
+            "tests/unit/services/account/admin-grants.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/admin-grants.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "admin-grants.test.ts passes including describe('sign-up mode line (PAN-5455)')",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-8 in renderAdminPage (admin/screen.ts line 84): the h1 stays 'Overdeck accounts (invite-only)' in invite mode and becomes 'Overdeck accounts (open sign-up)' in open mode; after the owner line render the invite sentence, or in open mode 'Sign-up: open. New accounts in the last 24 hours: <used> of <limit>.' plus the reset sentence when resetsAt is not null (from signupWindowUsage); when signupModeUnknown is set render the escaped warn paragraph. Add the four tests from PRD WI-8."
+        },
+        "items": [
+          {
+            "id": "wi8-admin-mode-line.ac1",
+            "title": "GET /admin in a default env renders 'Sign-up: invite-only.' and keeps the 'Overdeck accounts (invite-only)' header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-admin-mode-line.ac2",
+            "title": "With SIGNUP_MODE=open and a signup-global row of count 7 started 1 hour ago, GET /admin renders 'New accounts in the last 24 hours: 7 of 200.' and the reset time; with no row it renders '0 of 200.' and no reset sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-admin-mode-line.ac3",
+            "title": "With SIGNUP_MODE='<b>opne', GET /admin renders the warn paragraph with the value HTML-escaped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi9-admin-blocks",
+        "title": "Admin Block form, Blocked accounts section and Unblock route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/admin/blocks.ts",
+            "services/account/src/admin/screen.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/admin-blocks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/admin-blocks.test.ts tests/unit/services/account/admin-grants.test.ts tests/unit/services/account/routes.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "admin-blocks.test.ts passes all eight cases; admin-grants and routes tests still pass",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Create services/account/src/admin/blocks.ts per PRD WI-9 (modeled on admin/pending.ts): BLOCK_SEMANTICS_MESSAGE, OWNER_NOT_BLOCKABLE_MESSAGE, renderBlockSections (Block an account form → POST /admin/blocks; Blocked accounts table with Unblock forms; 'No blocked accounts.' when empty), block handler (requireOwnerSession; USERNAME_RE; lookupUserByLogin with the add form's messages and statuses; owner → 400; blockAccount; runPendingCancels via waitUntil when billing is configured; 303 /admin) and unblock handler (404 'That account is not blocked.' when nothing deleted; 303 otherwise). Export USERNAME_RE from admin/screen.ts and append renderBlockSections after renderPendingSections. Add both routes to routes.ts after the pending allow row. Write tests/unit/services/account/admin-blocks.test.ts with the eight cases in PRD WI-9."
+        },
+        "items": [
+          {
+            "id": "wi9-admin-blocks.ac1",
+            "title": "POST /admin/blocks with a valid username blocks the account, deletes its grant, revokes its devices, returns 303, and GET /admin lists it under 'Blocked accounts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-admin-blocks.ac2",
+            "title": "POST /admin/blocks for the owner's username returns 400 with 'The owner cannot be blocked.' and writes no row; an unknown username returns 404 with 'GitHub user not found.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-admin-blocks.ac3",
+            "title": "POST /admin/blocks/:githubId/unblock removes the row and returns 303; a second call returns 404; a POST without csrf returns 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-admin-blocks.ac4",
+            "title": "When the operator clicks Revoke on an accounts-table row, GET /admin then shows that account under Blocked accounts; when the operator adds the same username, the section no longer shows it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10-admin-cap",
+        "title": "Admin accounts table shows the newest 200 grants with a total line and the free cap for free grants",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/account/src/grants.ts",
+            "services/account/src/admin/screen.ts",
+            "tests/unit/services/account/admin-grants.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/admin-grants.test.ts tests/unit/services/account/grants.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "admin-grants.test.ts passes including describe('accounts table cap (PAN-5455)'); grants.test.ts still passes",
+            "typecheck:account exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-10: add an optional limit parameter to listGrantsWithDeviceStats (append LIMIT ? when given), and add countGrants and listGrantIds to grants.ts. In admin/screen.ts export ACCOUNTS_TABLE_LIMIT = 200, call listGrantsWithDeviceStats(rc, ACCOUNTS_TABLE_LIMIT), build the 'Subscribers without an invite' set from new Set(await listGrantIds(rc)) instead of the displayed rows, and when countGrants > 200 render '<p class=\"muted\">Showing the newest 200 of <total> accounts. Block any account by username below.</p>' under the table. Add the three cap tests to admin-grants.test.ts (seed billing with helpers/billing.ts). Also per D-14: formatCap(bytes, entitlement = 'tester') falls back to FREE_STORAGE_CAP_BYTES for 'free' and DEFAULT_STORAGE_CAP_BYTES otherwise; grantRow passes g.entitlement; add the '1 GB' test."
+        },
+        "items": [
+          {
+            "id": "wi10-admin-cap.ac1",
+            "title": "With 201 grants, GET /admin renders 200 account rows, omits the oldest grant, and shows 'Showing the newest 200 of 201 accounts.'; with 200 grants no such line renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-admin-cap.ac2",
+            "title": "Given billing is configured and 201 grants, when GET /admin renders, then a subscriber whose grant is the oldest (not displayed) does not appear under 'Subscribers without an invite'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-admin-cap.ac3",
+            "title": "A free grant with a NULL storage cap renders '1 GB' in the Storage cap column, formatCap(null, 'free') returns '1 GB', and formatCap(null) still returns '5 GB'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi11-docs",
+        "title": "Document sign-up mode, blocks, limits and the Opening sign-up runbook in docs/ACCOUNT-SERVICE.md; add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T04:44:33Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-5455",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-5455.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'SIGNUP_MODE' docs/ACCOUNT-SERVICE.md",
+            "grep -n 'Opening sign-up' docs/ACCOUNT-SERVICE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "docs/ACCOUNT-SERVICE.md shows the SIGNUP_MODE configuration row and the Sign-up mode section",
+            "docs/ACCOUNT-SERVICE.md shows the Opening sign-up runbook naming PAN-5828"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "Make the 13 edits listed in PRD WI-11 to docs/ACCOUNT-SERVICE.md (What it is, Sign-in flows and the PKCE error_description list, the two rate-limit rows, the free-entitlement sentence, the new 'Sign-up mode (PAN-5455)' section, the two /admin/blocks API rows, the deletion note, the cron purge sentence, the account-page and admin-screen texts, the SIGNUP_MODE configuration row, the Deploy paragraph on applying 0005 first, and the 'Opening sign-up' runbook naming PAN-5828, the TURN/Shared Sessions acceptance step (D-15), committing SIGNUP_MODE: open in wrangler.jsonc vars at launch (D-13) and the exact user-facing lines to update at launch). Create changelog.d/pan-5455.md with the PRD's '#### New' bullet. Extend the services/account row (line 22) of .overdeck/context/codebase/architecture.md as in the PRD, keeping the single last-verified line unchanged. Do not edit user-facing Mintlify pages."
+        },
+        "items": [
+          {
+            "id": "wi11-docs.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md contains a 'Sign-up mode' section stating that unset or unknown SIGNUP_MODE keeps invite-only, the 5-per-IP and 200-per-24-hour limits, and that Revoke also blocks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac2",
+            "title": "docs/ACCOUNT-SERVICE.md lists SIGNUP_MODE in the Configuration table, signup and signup-global in the Rate limits table, and both /admin/blocks routes in the API table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md contains an 'Opening sign-up' runbook that requires PAN-5828 first, says to commit \"SIGNUP_MODE\": \"open\" in wrangler.jsonc vars and deploy, says to apply 0005_open_signup.sql before deploying, and names anywhere.mdx, introduction.mdx, shared-sessions.mdx, remote-access.mdx and linked-machines.mdx as pages to update at launch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac4",
+            "title": "changelog.d/pan-5455.md exists with one '#### New' section and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-schema",
+        "to": "wi3-blocks",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-schema",
+        "to": "wi4-admission",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-config",
+        "to": "wi4-admission",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-blocks",
+        "to": "wi4-admission",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-admission",
+        "to": "wi5-purge",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-admission",
+        "to": "wi6-refusal-pages",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-refusal-pages",
+        "to": "wi7-account-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-admission",
+        "to": "wi8-admin-mode-line",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-admin-mode-line",
+        "to": "wi9-admin-blocks",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-blocks",
+        "to": "wi9-admin-blocks",
+        "type": "blocks"
+      },
+      {
+        "from": "wi9-admin-blocks",
+        "to": "wi10-admin-cap",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5455-overdeck-anywhere-open-overdeck-ai-sign-up-to-the-public-free-accounts-without-an-invite.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

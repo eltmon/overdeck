@@ -44,8 +44,9 @@ import {
   HerdrApiClient,
   HerdrApiError,
 } from './herdr-api.js';
+import { herdrPaneReadText } from './herdr-pane-read.js';
 import { controlTerminal, observeTerminal, sizeHerdrTerminal } from './herdr-stream.js';
-import { pasteAndSubmitHerdrPane } from './herdr-submit.js';
+import { HERDR_BLOCKED_AFTER_PASTE, pasteAndSubmitHerdrPane } from './herdr-submit.js';
 import { adoptIssueWorkspace, listIssueWorkspaces, type HerdrWorkspaceInfo } from './herdr-workspaces.js';
 import { checkPrompt } from './prompt-guard.js';
 import { registerTerminalBackend } from './registry.js';
@@ -521,13 +522,13 @@ export async function readHerdrPaneText(
   source: 'recent' | 'visible' = 'recent', // `visible` includes a full-screen TUI's alternate screen
   api: HerdrApiClient = getHerdrApiClient(),
 ): Promise<string> {
-  const result = await api.call<{ text?: string }>('pane.read', {
+  const result = await api.call('pane.read', {
     pane_id: paneId,
     source,
     lines,
     strip_ansi: true,
   });
-  return result.text ?? '';
+  return herdrPaneReadText(result);
 }
 
 /** Detection-wait knobs. Production uses the defaults; tests shorten them. */
@@ -603,18 +604,12 @@ export class HerdrBackend implements TerminalBackend {
         keys: ['enter'],
       });
 
-      // Detection is what makes the pane addressable: only a detected agent can
-      // be renamed, and every caller addresses the pane by the Overdeck agent
-      // id. A timeout therefore has to be a LAUNCH FAILURE — returning the
-      // intended name for a pane that never took it hands the caller a
-      // reference no prompt, wait or close can reach.
+      // Detection makes the pane addressable (only a detected agent can be renamed), so a
+      // timeout is a LAUNCH FAILURE: the intended name on a pane that never took it is unreachable.
       if (!await this.waitForAgentDetection(pane.pane_id)) {
-        // Diagnose BEFORE closing: the pane is the only witness. Herdr's
-        // detector keys on the pane's FOREGROUND PROCESS, so the process line
-        // is what names the cause outright — a wrapper (`node
-        // pty-supervisor.js claude …`, PAN-3917 W12) hides the harness behind
-        // its own pty and can never be detected, while a launcher that died
-        // early leaves its error in the pane text.
+        // Diagnose BEFORE closing: the pane is the only witness. Herdr detects by FOREGROUND
+        // PROCESS, so a wrapper (`node pty-supervisor.js claude …`, PAN-3917 W12) can never be
+        // detected, while a launcher that died early leaves its error in the pane text.
         const diagnosis = await this.diagnoseDetectionFailure(pane.pane_id);
         await this.api.call('pane.close', { pane_id: pane.pane_id }).catch(() => {});
         throw new Error(
@@ -622,11 +617,16 @@ export class HerdrBackend implements TerminalBackend {
           + `the pane could not be bound to ${agentName} and was closed.${diagnosis}`,
         );
       }
-      // Bind the Overdeck agent id as the live agent name so `agent.prompt`
-      // and `agent.wait` address it the way every caller already names it.
-      await this.api.call('agent.rename', { target: pane.pane_id, name: agentName });
-
-      await this.stampPaneIdentity(pane.pane_id, agentName, spec.tokens);
+      // Bind the Overdeck agent id as the live agent name so `agent.prompt` and `agent.wait`
+      // address it the way every caller names it. A failed bind closes THIS pane only: the
+      // name may belong to another live agent (`agent_name_taken`, PAN-5243).
+      try {
+        await this.api.call('agent.rename', { target: pane.pane_id, name: agentName });
+        await this.stampPaneIdentity(pane.pane_id, agentName, spec.tokens);
+      } catch (error) {
+        await this.api.call('pane.close', { pane_id: pane.pane_id }).catch(() => {});
+        throw error;
+      }
 
       return {
         backend: BACKEND,
@@ -715,13 +715,13 @@ export class HerdrBackend implements TerminalBackend {
     }
 
     try {
-      const read = await this.api.call<{ text?: string }>('pane.read', {
+      const read = await this.api.call('pane.read', {
         pane_id: paneId,
         source: 'recent_unwrapped',
         lines: DETECTION_FAILURE_LINES,
         strip_ansi: true,
       });
-      const text = (read.text ?? '').trimEnd();
+      const text = herdrPaneReadText(read).trimEnd();
       parts.push(
         text
           ? `Last ${DETECTION_FAILURE_LINES} lines of pane output:\n${text}`
@@ -806,7 +806,8 @@ export class HerdrBackend implements TerminalBackend {
         if (!info.agent?.pane_id) return unsupported('herdr steer needs a detected agent pane');
         if (info.agent.agent_status === 'blocked') return { refused: true, reason: 'agent_blocked' };
         const outcome = await pasteAndSubmitHerdrPane(this.api, info.agent.pane_id, text, options.submit ?? 'enter');
-        return outcome === 'blocked' ? { refused: true, reason: 'agent_blocked' } : { delivered: true, messageId: options.messageId };
+        // PAN-4242: blocked after the paste leaves the text unsent in the composer — not the pre-paste refusal above.
+        return outcome === 'blocked' ? { refused: true, reason: HERDR_BLOCKED_AFTER_PASTE } : { delivered: true, messageId: options.messageId };
       }
 
       const wait = options.wait

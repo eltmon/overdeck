@@ -83,6 +83,7 @@ export function registerWorkspaceCommands(program: Command): void {
     .option('--isolated', 'Create an isolated git worktree instead of sharing the project directory')
     .option('--parent-branch <branch>', 'Parent branch for the isolated worktree (default: inferred from the project\'s current branch)')
     .option('--target-path <dir>', 'Target an existing directory as the workspace path (rejects --isolated)')
+    .option('--origin <origin>', 'Who the workspace is for: operator (listed in the sidebar) or agent (hidden). Default: agent inside an Overdeck agent or conversation, else operator. Pass --origin operator when the operator asked for the workspace.')
     .option('--dry-run', 'Print the resolved intent as JSON and create nothing')
     .action(workspaceNewCommand);
 
@@ -156,10 +157,35 @@ export function registerWorkspaceCommands(program: Command): void {
 
   workspace
     .command('rebuild <issueId>')
-    .description('Tear down, re-render, and restart a single workspace Docker stack')
-    .action(async (issueId: string) => {
+    .description('Tear down, re-render, and restart a single workspace Docker stack (named volumes are kept)')
+    .option('--wipe-volumes', "Also delete the stack's named volumes, such as its database data (cannot be undone)")
+    .action(async (issueId: string, opts: { wipeVolumes?: boolean }) => {
       const { workspaceRebuildCommand } = await import('./workspace-rebuild.js');
-      await workspaceRebuildCommand(issueId);
+      await workspaceRebuildCommand(issueId, opts);
+    });
+
+  workspace
+    .command('up <issueId>')
+    .description("Start a workspace's stopped Docker containers (idle-stopped or reclaimed)")
+    .action(async (issueId: string) => {
+      const { workspaceUpCommand } = await import('./workspace-stack.js');
+      await workspaceUpCommand(issueId);
+    });
+
+  workspace
+    .command('pin <issueId>')
+    .description("Keep a workspace's Docker containers running: never stop them automatically")
+    .action(async (issueId: string) => {
+      const { workspacePinCommand } = await import('./workspace-stack.js');
+      await workspacePinCommand(issueId);
+    });
+
+  workspace
+    .command('unpin <issueId>')
+    .description("Allow automatic stops of a workspace's idle Docker containers again")
+    .action(async (issueId: string) => {
+      const { workspaceUnpinCommand } = await import('./workspace-stack.js');
+      await workspaceUnpinCommand(issueId);
     });
 
   workspace

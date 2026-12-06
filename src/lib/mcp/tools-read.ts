@@ -1,7 +1,7 @@
 /**
  * The read tools of the Overdeck MCP server (PAN-4649 FR-5, FR-6):
- * `list_machines`, `list_conversations`, `search_conversations` and
- * `read_conversation`. Each proxies one dashboard route; the route enforces
+ * `list_machines`, `list_conversations`, `search_conversations`,
+ * `read_conversation` and `get_plan_usage` (PAN-6054). Each proxies one dashboard route; the route enforces
  * the scope. PAN-4651 D-4651-18: they reach linked machines through this
  * one — `list_machines` reads `GET /api/fleet/machines`, conversation rows
  * carry their machine, search merges `GET /api/fleet/search`, and a linked
@@ -142,4 +142,16 @@ const readConversation: OverdeckTool = {
   },
 };
 
-export const READ_TOOLS: readonly OverdeckTool[] = [listMachines, listConversations, searchConversations, readConversation];
+/** PAN-6054 (D-6): plan usage is quota state, so read:state; the route redacts account emails (D-16). */
+const getPlanUsage: OverdeckTool = {
+  name: 'get_plan_usage',
+  description: 'Read plan usage: 5-hour, weekly and model-scoped limits, resets and credits for Claude and Codex accounts. Read-only; makes no model call.',
+  scope: 'read:state',
+  audience: 'any',
+  inputSchema: { type: 'object', properties: {} },
+  async run(_args, ctx) {
+    return routeResult(await ctx.api.request('GET', '/api/plan-usage'));
+  },
+};
+
+export const READ_TOOLS: readonly OverdeckTool[] = [listMachines, listConversations, searchConversations, readConversation, getPlanUsage];

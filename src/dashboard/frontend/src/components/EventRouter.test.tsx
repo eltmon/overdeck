@@ -1,12 +1,17 @@
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Schema } from 'effect'
+import { toast } from 'sonner'
 import type { DashboardSnapshot, DomainEvent } from '@overdeck/contracts'
-import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts'
-import { BOOTSTRAP_TIMEOUT_MS, EventRouter, eventRouterReconnectDelayMs } from './EventRouter'
+import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts'
+import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS } from './EventRouter'
 import { useDashboardStore } from '../lib/store'
 import { deriveConnectionPhase, useConnectionState } from '../lib/connectionState'
 import { installStrictFetchMock } from '../test-utils/strictFetchMock'
 import { BACKEND_RECONNECTED_EVENT, BACKEND_RECONNECTING_EVENT } from '../lib/backendConnectionEvents'
+import { NOTHING_SETTLED, useAgentPendingInputGate } from '../lib/agentPendingInputGate'
+import { useLivePendingAgentInputs } from '../App/hooks/useLivePendingAgentInputs'
+import { usePendingInputAnnouncements } from '../App/hooks/usePendingInputAnnouncements'
 
 const wsTransport = vi.hoisted(() => {
   const request = vi.fn()
@@ -17,7 +22,11 @@ const wsTransport = vi.hoisted(() => {
     currentTransport: { request, subscribe },
     resetTransport: vi.fn(),
     subscribed: null as ((event: DomainEvent) => void) | null,
-    subscribeOptions: null as { onReconnect?: () => void; onRetry?: (attempt: number) => void } | null,
+    subscribeOptions: null as {
+      onReconnect?: () => void
+      onRetry?: (attempt: number) => void
+      restartOnSilentReconnect?: boolean
+    } | null,
     unsubscribe: vi.fn(),
   }
   subscribe.mockImplementation((_connect, listener, options) => {
@@ -34,8 +43,12 @@ vi.mock('../lib/wsTransport', () => ({
   resetTransport: wsTransport.resetTransport,
 }))
 
+const snapshotCacheEntry = vi.hoisted(() => ({
+  current: null as { data: DashboardSnapshot; timestamp: string; issuesStripped: boolean } | null,
+}))
+
 vi.mock('../lib/snapshotCache', () => ({
-  loadSnapshotCacheEntry: () => null,
+  loadSnapshotCacheEntry: () => snapshotCacheEntry.current,
   saveSnapshotToCache: vi.fn(),
 }))
 
@@ -64,6 +77,8 @@ function resetConnectionState() {
     restarting: false,
     hasSnapshot: false,
     lastLiveAt: null,
+    liveSnapshot: false,
+    cachedIssuesStripped: false,
     reconnect: null,
   })
 }
@@ -113,6 +128,68 @@ function systemHeartbeatEvent(): DomainEvent {
   } as DomainEvent
 }
 
+/** PAN-5604: an agent fixture built from the reducer, so its shape matches production. */
+function agentWithAskUserQuestionFixture(agentId: string, toolUseId: string) {
+  const created = applyEvent(INITIAL_READ_MODEL_STATE, Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.created',
+    sequence: 0,
+    timestamp: '2026-05-16T11:59:00.000Z',
+    payload: { agentId, issueId: 'PAN-5058', agent: { id: agentId, issueId: 'PAN-5058', status: 'running' } },
+  }))
+  const enriched = applyEvent(created, Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.enrichment_changed',
+    sequence: 1,
+    timestamp: '2026-05-16T11:59:30.000Z',
+    payload: {
+      agentId,
+      pendingAskUserQuestion: {
+        toolUseId,
+        askedAt: '2026-05-16T11:59:30.000Z',
+        questions: [{ question: 'Ship it?', options: [{ label: 'Yes' }, { label: 'No' }] }],
+      },
+    },
+  }))
+  return enriched.agentsById[agentId]!
+}
+
+/** PAN-5604: clears an agent's pendingAskUserQuestion (the server's answer-received event). */
+function agentEnrichmentClearedEvent(sequence: number, agentId: string): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.enrichment_changed',
+    sequence,
+    timestamp: '2026-05-16T12:00:02.000Z',
+    payload: { agentId },
+  }) as DomainEvent
+}
+
+/** PAN-832: a live agent.created event, dispatched through the WS path (unlike the fixture above). */
+function agentCreatedEvent(sequence: number, agentId: string): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.created',
+    sequence,
+    timestamp: '2026-05-16T12:00:00.000Z',
+    payload: { agentId, issueId: 'PAN-5099', agent: { id: agentId, issueId: 'PAN-5099', status: 'running' } },
+  }) as DomainEvent
+}
+
+/** PAN-832: an emitOnly (sequence -1) live-figures update. */
+function agentLiveFiguresChangedEvent(agentId: string, costSoFar: number): DomainEvent {
+  return Schema.decodeUnknownSync(DomainEventSchema)({
+    type: 'agent.live_figures_changed',
+    sequence: -1,
+    timestamp: '2026-05-16T12:00:01.000Z',
+    payload: { agentId, costSoFar },
+  }) as DomainEvent
+}
+
+/** PAN-5604: mounted next to <EventRouter /> to watch agent pending input through the gate. */
+function PendingInputProbe(props: { askLengths: number[] }) {
+  const inputs = useLivePendingAgentInputs()
+  props.askLengths.push(inputs.agentsWithAskUserQuestion.length)
+  usePendingInputAnnouncements({ ...inputs, convRows: [], issueTitleById: {}, onOpen: () => undefined })
+  return null
+}
+
 /** PAN-4559: the RPC method name each `request()` call targeted, in call order. */
 function requestedMethods(): string[] {
   return request.mock.calls.map(([execute]: [(client: unknown) => unknown]) => {
@@ -145,6 +222,8 @@ describe('EventRouter memory updates', () => {
     document.body.innerHTML = ''
     resetDashboardStore()
     resetConnectionState()
+    useAgentPendingInputGate.setState({ held: NOTHING_SETTLED })
+    snapshotCacheEntry.current = null
   })
 
   afterEach(async () => {
@@ -170,6 +249,40 @@ describe('EventRouter memory updates', () => {
     })
 
     expect(useDashboardStore.getState().observationsByIssueId['PAN-1052']?.[0]?.id).toBe('obs-live')
+  })
+
+  it('a stripped cache entry marks cachedIssuesStripped (PAN-6156 D-4)', async () => {
+    snapshotCacheEntry.current = { data: { ...snapshot, sequence: 1 }, timestamp: '2026-05-16T12:00:00.000Z', issuesStripped: true }
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(useConnectionState.getState().cachedIssuesStripped).toBe(true)
+  })
+
+  it('applies a same-batch agent.live_figures_changed after agent.created, never dropping it (PAN-832)', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wsTransport.subscribed).not.toBeNull()
+
+    // Both land in the same debounced drain batch. Sorting by raw sequence
+    // would put the -1 figures event first (before its agent exists); the
+    // reducer would then silently discard it.
+    act(() => {
+      wsTransport.subscribed!(agentLiveFiguresChangedEvent('agent-pan-5099', 2.5))
+      wsTransport.subscribed!(agentCreatedEvent(1, 'agent-pan-5099'))
+    })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(16)
+    })
+
+    expect(useDashboardStore.getState().agentsById['agent-pan-5099']?.costSoFar).toBe(2.5)
   })
 
   it('does not show the fallback-expired overlay after bootstrap succeeds', async () => {
@@ -348,6 +461,17 @@ describe('EventRouter memory updates', () => {
 
     random.mockRestore()
     warn.mockRestore()
+  })
+
+  it('opts the domain stream out of silent-reconnect restarts (PAN-5767)', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(subscribe).toHaveBeenCalled()
+    expect(wsTransport.subscribeOptions?.restartOnSilentReconnect).toBe(false)
   })
 
   it('never shows the recovery overlay, however many stream retries fail', async () => {
@@ -746,6 +870,7 @@ describe('EventRouter memory updates', () => {
 
     expect(request).toHaveBeenCalledTimes(2)
     expect(useConnectionState.getState().streamLive).toBe(false)
+    expect(useAgentPendingInputGate.getState().held).not.toBeNull()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2_500)
@@ -807,6 +932,40 @@ describe('EventRouter memory updates', () => {
     error.mockRestore()
   })
 
+  it('bootstrapTimeoutMs is 20000 in the browser and 60000 when __OVERDECK_NATIVE__ is true', () => {
+    expect(bootstrapTimeoutMs()).toBe(BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(20_000)
+    ;(globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    expect(bootstrapTimeoutMs()).toBe(NATIVE_BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(60_000)
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
+  })
+
+  it('a native bootstrap still pending at 20 s does not fail', async () => {
+    (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    request.mockReturnValue(new Promise<DashboardSnapshot>(() => {}))
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_001)
+    })
+    expect(error).not.toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NATIVE_BOOTSTRAP_TIMEOUT_MS - 20_001 + 1)
+    })
+    expect(error).toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    error.mockRestore()
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
+  })
+
   it('keeps polling past three minutes without an overlay when getSnapshot keeps failing', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     request.mockRejectedValue(new Error('offline'))
@@ -838,6 +997,183 @@ describe('EventRouter memory updates', () => {
     expect(request.mock.calls.length).toBeGreaterThan(callsAtThreeMinutes)
     expect(recoveryOverlay()).toBeNull()
     error.mockRestore()
+  })
+
+  it('keeps agent pending input held until the post-snapshot replay applies', async () => {
+    let resolveSnapshot: (value: DashboardSnapshot) => void = () => undefined
+    const snapshotPromise = new Promise<DashboardSnapshot>((resolve) => {
+      resolveSnapshot = resolve
+    })
+    let resolveReplay: (events: DomainEvent[]) => void = () => undefined
+    const replayPromise = new Promise<DomainEvent[]>((resolve) => {
+      resolveReplay = resolve
+    })
+    request.mockReturnValueOnce(snapshotPromise).mockReturnValueOnce(replayPromise)
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wsTransport.subscribed).not.toBeNull()
+
+    act(() => {
+      wsTransport.subscribed!(memoryObservationEvent(11))
+    })
+
+    await act(async () => {
+      resolveSnapshot({ ...snapshot, sequence: 10 })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(useAgentPendingInputGate.getState().held).not.toBeNull()
+    expect(useConnectionState.getState().streamLive).toBe(true)
+
+    await act(async () => {
+      resolveReplay([memoryObservationEvent(11)])
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(useAgentPendingInputGate.getState().held).toBeNull()
+  })
+
+  it('leaves agent pending input held when the post-snapshot replay fails', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    let resolveSnapshot: (value: DashboardSnapshot) => void = () => undefined
+    const snapshotPromise = new Promise<DashboardSnapshot>((resolve) => {
+      resolveSnapshot = resolve
+    })
+    let rejectReplay: (err: Error) => void = () => undefined
+    const replayPromise = new Promise<DomainEvent[]>((_resolve, reject) => {
+      rejectReplay = reject
+    })
+    request.mockReturnValueOnce(snapshotPromise).mockReturnValueOnce(replayPromise)
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(wsTransport.subscribed).not.toBeNull()
+
+    act(() => {
+      wsTransport.subscribed!(memoryObservationEvent(11))
+    })
+
+    await act(async () => {
+      resolveSnapshot({ ...snapshot, sequence: 10 })
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    await act(async () => {
+      rejectReplay(new Error('replay offline'))
+      await vi.advanceTimersByTimeAsync(0)
+    })
+
+    expect(useAgentPendingInputGate.getState().held).not.toBeNull()
+    error.mockRestore()
+  })
+
+  it('settles agent pending input after a snapshot that needs no replay', async () => {
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    expect(useAgentPendingInputGate.getState().held).toBeNull()
+  })
+
+  it('never shows a question that the post-snapshot replay clears', async () => {
+    const infoSpy = vi.spyOn(toast, 'info')
+    const dismissSpy = vi.spyOn(toast, 'dismiss')
+    const askLengths: number[] = []
+    const agentQ1 = agentWithAskUserQuestionFixture('agent-pan-5058', 'tool-1')
+    let resolveSnapshot: (value: DashboardSnapshot) => void = () => undefined
+    const snapshotPromise = new Promise<DashboardSnapshot>((resolve) => {
+      resolveSnapshot = resolve
+    })
+    request.mockReturnValueOnce(snapshotPromise)
+    request.mockResolvedValueOnce([agentEnrichmentClearedEvent(11, 'agent-pan-5058')])
+
+    try {
+      render(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
+
+      await act(async () => {
+        await Promise.resolve()
+      })
+      expect(wsTransport.subscribed).not.toBeNull()
+
+      act(() => {
+        wsTransport.subscribed!(agentEnrichmentClearedEvent(11, 'agent-pan-5058'))
+      })
+
+      await act(async () => {
+        resolveSnapshot({ ...snapshot, sequence: 10, agents: [agentQ1] })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      expect(askLengths.every((n) => n === 0)).toBe(true)
+      expect(infoSpy).not.toHaveBeenCalled()
+    } finally {
+      infoSpy.mockRestore()
+      dismissSpy.mockRestore()
+    }
+  })
+
+  it('keeps an announced question through a reconnect and ignores a question its replay clears', async () => {
+    const infoSpy = vi.spyOn(toast, 'info')
+    const dismissSpy = vi.spyOn(toast, 'dismiss')
+    const askLengths: number[] = []
+    const agentQ1 = agentWithAskUserQuestionFixture('agent-pan-5058', 'tool-1')
+    const agentQ2 = agentWithAskUserQuestionFixture('agent-pan-5058-q2', 'tool-2')
+
+    try {
+      request.mockResolvedValueOnce({ ...snapshot, sequence: 10, agents: [agentQ1] })
+
+      render(<><EventRouter /><PendingInputProbe askLengths={askLengths} /></>)
+
+      await act(async () => {
+        await Promise.resolve()
+      })
+
+      expect(infoSpy).toHaveBeenCalledTimes(1)
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ id: 'agent::agent-pan-5058::tool-1' }),
+      )
+
+      let resolveSnapshot2: (value: DashboardSnapshot) => void = () => undefined
+      const snapshot2Promise = new Promise<DashboardSnapshot>((resolve) => {
+        resolveSnapshot2 = resolve
+      })
+      request.mockReturnValueOnce(snapshot2Promise)
+      request.mockResolvedValueOnce([agentEnrichmentClearedEvent(21, 'agent-pan-5058-q2')])
+
+      act(() => {
+        useConnectionState.getState().requestReconnect()
+      })
+      expect(wsTransport.subscribed).not.toBeNull()
+
+      act(() => {
+        wsTransport.subscribed!(agentEnrichmentClearedEvent(21, 'agent-pan-5058-q2'))
+      })
+
+      await act(async () => {
+        resolveSnapshot2({ ...snapshot, sequence: 20, agents: [agentQ1, agentQ2] })
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      expect(useAgentPendingInputGate.getState().held).toBeNull()
+      expect(infoSpy).toHaveBeenCalledTimes(1)
+      expect(dismissSpy).not.toHaveBeenCalled()
+      for (const call of infoSpy.mock.calls) {
+        expect(call[1]).not.toMatchObject({ id: expect.stringContaining('tool-2') })
+      }
+    } finally {
+      infoSpy.mockRestore()
+      dismissSpy.mockRestore()
+    }
   })
 })
 

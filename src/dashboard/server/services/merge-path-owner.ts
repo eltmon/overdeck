@@ -15,14 +15,16 @@
  *   1. the executor's kill switch (`OVERDECK_DISABLE_AUTO_MERGE=1`) is set
  *      => batch (the scheduler never schedules the feature);
  *   2. {@link module:auto-merge-scheduler.policyRefusal}-shaped: the door's
- *      forge-free policy check (`autoMergePolicyRefusal`, held/closed/train
- *      off) refuses => batch;
+ *      forge-free policy check (`autoMergePolicyRefusal`: closed, held for
+ *      UAT, or batch-routed — train on and normal priority, PAN-4753 D4)
+ *      refuses => batch. With the train off it never refuses for the train,
+ *      so every normal feature falls through to the per-PR rules below;
  *   3. the Deft human-merge hold applies => batch;
  *   4. the issue's newest `pending_auto_merges` row is `pending` or
  *      `merging` => per-pr: the scheduler already owns this one;
- *   5. the project is GitLab, or
- *   6. the project is polyrepo
- *      (the scheduler never schedules either) => batch;
+ *   5-6. the project is single-repo GitLab (the scheduler never schedules
+ *      it, PAN-6075) => batch. A polyrepo project is scheduled per merge set
+ *      since PAN-6070;
  *   7. the newest row is `cancelled` (the operator stopped it; only the
  *      operator re-schedules) => batch;
  *   8. the newest row is `failed` or `blocked`: per-pr only when
@@ -34,9 +36,9 @@
  *
  * `perPrTrainActiveForProject` folds rules 1, 5 and 6 into the project-level
  * question the scheduler itself answers before ever reading a PR: a kill
- * switch, a GitLab forge, or a polyrepo workspace all mean the scheduler
- * never runs for this project, so assigning a feature here to "per-pr" would
- * leave it with no merge path at all.
+ * switch or a single-repo GitLab forge means the scheduler never runs for
+ * this project, so assigning a feature here to "per-pr" would leave it with
+ * no merge path at all.
  *
  * This module never writes `pending_auto_merges` — it only reads state the
  * scheduler and the schedule door already own.
@@ -45,6 +47,8 @@ import type { ProjectConfig } from '../../../lib/projects.js';
 import type { PendingAutoMerge } from '../../../lib/overdeck/merge-sync.js';
 import type { PrFacts } from '../../../lib/cloister/pr-facts.js';
 import { latestAutoMergeAllowsSchedule } from '../../../lib/cloister/auto-merge-rearm.js';
+import { manualMergeReason } from '../../../lib/cloister/manual-merge-reason.js';
+import { polyrepoAutoMergeOptedIn } from '../../../lib/cloister/auto-merge-policy.js';
 
 export type MergePathOwner = 'per-pr' | 'batch';
 
@@ -82,7 +86,10 @@ async function defaultPolicyRefusal(): Promise<(issueId: string) => PolicyRefusa
 async function defaultPrOf(
   issueId: string,
   projectPath: string,
+  config?: ProjectConfig,
 ): Promise<Pick<PrFacts, 'url' | 'headSha'> | null> {
+  // PAN-6070: a polyrepo row's identity is its first member's artifact and the merge-set head.
+  if (config?.workspace?.type === 'polyrepo') return (await import('./merge-set-gate.js')).mergeSetPrOf(issueId);
   const { readOpenRepoPullRequests } = await import('./derived-issue-state.js');
   const branch = `feature/${issueId.toLowerCase()}`;
   const rows = (await readOpenRepoPullRequests(projectPath)) ?? [];
@@ -92,20 +99,26 @@ async function defaultPrOf(
 
 /**
  * Whether the per-PR scheduler can ever schedule anything for this project:
- * the kill switch is off, the forge is GitHub, and the workspace is not
- * polyrepo. Folds rules 1, 5 and 6 — the three reasons the scheduler itself
- * skips a project (`auto-merge-scheduler.ts`'s GitLab skip and kill switch;
- * `gh pr list` in a polyrepo wrapper path yields no PRs).
+ * the kill switch is off, and the project is polyrepo or its forge is
+ * GitHub. Folds rules 1, 5 and 6 — the reasons the scheduler itself skips a
+ * project (`auto-merge-scheduler.ts`'s kill switch and single-repo GitLab
+ * skip) — onto
+ * `manualMergeReason` (PAN-5965), the same leaf the merge-train board reads
+ * for `BoardProject.manualMerge`, so the page copy and this routing cannot
+ * disagree.
  */
 export async function perPrTrainActiveForProject(
   projectPath: string,
   config: ProjectConfig | undefined,
   deps: MergePathOwnerDeps = {},
 ): Promise<boolean> {
-  if ((deps.env ?? process.env).OVERDECK_DISABLE_AUTO_MERGE === '1') return false;
-  if (config?.workspace?.type === 'polyrepo') return false;
+  const env = deps.env ?? process.env;
+  const workspaceType = config?.workspace?.type;
+  // The kill switch and a polyrepo workspace answer without loading the forge module.
+  const polyrepoAutoMerge = polyrepoAutoMergeOptedIn(config);
+  if (manualMergeReason({ env, workspaceType, forge: () => 'github', polyrepoAutoMerge }) !== null) return false;
   const forgeOf = deps.forgeOf ?? (await defaultForgeOf());
-  return forgeOf(projectPath) !== 'gitlab';
+  return manualMergeReason({ env, workspaceType, forge: () => forgeOf(projectPath), polyrepoAutoMerge }) === null;
 }
 
 /**
@@ -146,7 +159,7 @@ export async function mergePathOwner(
 
   // Rule 8: a failed or blocked row re-arms only at a new PR head.
   if (latest?.status === 'failed' || latest?.status === 'blocked') {
-    const prOf = deps.prOf ?? defaultPrOf;
+    const prOf = deps.prOf ?? ((prIssueId: string, prProjectPath: string) => defaultPrOf(prIssueId, prProjectPath, config));
     const pr = await prOf(id, projectPath);
     if (pr && latestAutoMergeAllowsSchedule(latest, pr)) return 'per-pr';
     return 'batch';

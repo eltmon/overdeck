@@ -50,6 +50,8 @@ pan flywheel status --json
 pan flywheel stats --json
 ```
 
+`start --fresh` replaces a paused conversation. The old one is retired, not
+deleted, and its last tick reaches the new loop as `previousRun` (Phase 1).
 `stop` asks this loop to write its report, waits, then pauses the
 conversation; `abort` pauses without a report; `pause` stops the session and
 keeps the conversation; `resume` respawns it and re-sends `/pan-flywheel`
@@ -107,10 +109,23 @@ section is how they reach the loop. They bind every tick.
 1. Read the policies from `pan flywheel status --json` (the `.policies`
    object) — never assume their defaults. Read `.pan/flywheel/state.md` for
    what earlier runs learned.
+1a. On the first tick of this conversation, read `.previousRun` from the same
+   `pan flywheel status --json`. When it is not null, it is the run before this
+   one (a fresh start, a crash, a reboot), and its last tick is all that
+   survives of it. Add `.previousRun.lastTick.inFlight` to the set Phase 1b
+   drains, and drain those issues first. Carry every item of
+   `.previousRun.lastTick.needsYouItems` forward verbatim into your first tick
+   marker's `needs-you`, with the same wording, so the page keeps matching it.
+   Keep each item in later ticks until you verify it is resolved: an item you
+   leave out of a tick reads as resolved.
 2. Read `.pan/backlog/sequence.md` for the operator-set pickup order.
-3. If an order book is bound (started via `pan orders start`, or one is
-   `running`), read it with `pan orders show <book-id>` — its Lane A/B items
-   and prereqs take priority over the general backlog.
+3. If a book is active (`pan orders list` shows one book with phase `active`),
+   read it with `pan orders show <book-id>`: its Lane A/B items and prereqs
+   take priority over the general backlog. A
+   `/pan-flywheel <book-id> --project <key>` message that arrives while the
+   loop is running binds that book. On every later tick, read it with
+   `pan orders show <book-id> --project <key>` and work its lane items. Use the
+   unqualified `pan orders list` and `pan orders show` only when no book is bound.
 4. List in-flight work: `gh pr list --search "is:open"` for this repo,
    `pan status` for live sessions, and every issue with a workspace, branch,
    agent or PR (`GET /api/issues/resource-allocated` on the dashboard, the
@@ -128,7 +143,7 @@ Every tick, before picking anything new, walk every in-flight issue and ask
 | PR conflicts with `main` | `gh pr view <pr> --json mergeable` is `CONFLICTING` | tell the work agent to merge `main`; `pan sync-main` stops at conflicts and does not resolve them |
 | Review never reports | review requested, no verdict, no reviewer activity | `pan review restart <id>` |
 | Checks red | the PR's checks fail | if `main` is green, the PR broke it: tell the agent |
-| Merged, not closed out | PR merged, issue still open | `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first |
+| Merged, not closed out | PR merged, issue still open, issue NOT labeled `epic` | `pan close <id>`; a close-out refused on the deploy row needs `pan reload` first. Never `pan close` an `epic` issue because a PR merged: an epic lands in slices, a merged PR is one slice, and the close-out gate refuses it until the operator accepts `--accept-merged`. Close-out archives the issue's Claude Code handoff conversations (the successors you created with `pan handoff`) once their turns ended (other harnesses are kept), and removes their clean, pushed worktrees. Archive one by hand with `pan conversations archive <name>`, for example a successor whose issue was closed out earlier; for a GitHub issue already labelled `closed-out`, re-running `pan close <id> --force` also cleans it |
 | Merged, not deployed (Overdeck) | the deployed build lacks the merge | `pan reload` once the newest CI run on `main` succeeded (deploy rule); it waits for the operator's restart approval, so say so in `needs-you` |
 
 For every stall: form the root-cause hypothesis first (Doctrine), act once,
@@ -162,12 +177,12 @@ the pipeline. The one exception to "never block on the operator."
 `released` and `vetoed` are operator-only labels: this loop never adds or
 removes either one. The same holds for `auto-merge` and `hold-for-uat`. The
 Flywheel conversation's `gh` shim refuses these grant-label writes
-(`released`, `auto-merge`, `hold-for-uat`) and exits non-zero; when one seems
+(`released`, `auto-merge`, `hold-for-uat`, `vetoed`) and exits non-zero; when one seems
 needed, park the item and ask the operator.
 
 ## Phase 2 — Pick the next item
 
-Walk the backlog sequence (or the bound order book's next lane item whose
+Walk the backlog sequence (or the active order book's next lane item whose
 prereqs are terminal) and pick the first issue that is not already in flight,
 not blocked, and not parked. "Parked" means the tracker issue carries the
 `parked` label or is listed in `.pan/parked.md` — skip it silently, it was
@@ -267,7 +282,19 @@ flywheel-tick: tick=3 pick=PAN-3964 phase=watch in-flight=PAN-3964,PAN-3920 need
   `stopping`.
 - `in-flight` is a comma-separated list of the issues moving now, or `none`.
 - `needs-you` is `none` or a short plain sentence for the operator. It is
-  always the last key and may contain spaces.
+  always the last key and may contain spaces. Separate several items with
+  `; `; the Flywheel page shows one row per item and links each row to the
+  tick that first raised it. Keep an item's wording identical from tick to
+  tick until it is resolved: the page matches items by exact text, so a
+  reworded item looks newly raised. Always write a pull request outside this
+  project as `owner/repo#<n>` (for example `PR eltmon/overdeck-landing#7
+  merge`); a bare `#<n>` from another repo stays unlinked. When an item has a
+  place to act — a console page, a settings page, a PR or issue URL — end the
+  item with its URL in angle brackets: `upload AAB
+  <https://play.google.com/console/…>`. The page renders the item text as a
+  link to it. Only `http` and `https` URLs work, and the URL must contain no
+  spaces and no `;`. Adding or changing the URL does not make the item look
+  newly raised.
 
 The Flywheel page and `pan flywheel status` parse this line from the
 transcript; it is the only status this loop reports. Never `curl` or POST a
@@ -275,12 +302,18 @@ status anywhere. Draining in-flight work reports as `phase=watch`.
 
 ## Cadence
 
-Nothing outside this conversation wakes the loop, so every tick schedules the
-next one before it ends: run `sleep 450` as a background Bash command
-(`run_in_background`); its completion starts the next tick. Use 450 seconds
-while anything is in flight and 1000 seconds when idle. Never wait longer than
-1000 seconds: a gap past 20 minutes reads as a hung loop. Skip scheduling only
-when stopping.
+Every tick schedules the next one before it ends: run `sleep 450` as a
+background Bash command (`run_in_background`); its completion starts the next
+tick. Use 450 seconds while anything is in flight and 1000 seconds when idle.
+Never wait longer than 1000 seconds: a gap past 20 minutes reads as a hung
+loop. Skip scheduling only when stopping.
+
+If Claude Code stops that timer (it does under memory pressure), the Deacon's
+Flywheel watchdog sends `/pan-flywheel` to this conversation once the last
+tick is 20 minutes old and the conversation is idle, and it resumes the loop
+after a host reboot. A `/pan-flywheel` that arrives this way is an ordinary
+tick. Do not raise a needs-you item asking the operator to resume the loop
+because the timer stopped.
 
 ## State file
 

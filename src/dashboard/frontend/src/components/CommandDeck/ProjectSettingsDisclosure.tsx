@@ -2,8 +2,11 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
-import { shortName, useMergeTrainData } from '../merge-train/MergeTrainView';
+import { shortName } from '../merge-train/mergeTrainCopy';
+import type { BoardProject, UatGenerationPayload } from '../merge-train/train/boardTypes';
+import { projectTrainQueryKey, useApplyProjectTrainWrite, useMergeTrainBoard, type ProjectTrainWrite } from '../merge-train/train/useMergeTrainBoard';
 import { ProjectSkillsSection } from '../skills/SkillOverridesSections';
+import { useOptimisticProjectSetting } from './useOptimisticProjectSetting';
 
 interface VersionSyncConfig {
   set?: Array<{ path: string; json_field: string }>;
@@ -308,9 +311,123 @@ function VersionShipSettings({ projectKey }: { projectKey: string }) {
   );
 }
 
-/** PAN-1693/1695: per-project settings in the cockpit — currently the auto-merge default. */
-function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
+interface ProjectSastView {
+  value: 'off' | 'advisory' | 'blocking' | null;
+  effective: 'off' | 'advisory' | 'blocking';
+  reason: string;
+  semgrepEnabled: boolean;
+}
+
+/**
+ * PAN-4594: per-project Semgrep gate override (verification.sast). Writes
+ * through POST /api/projects/:projectKey/sast; never turns Semgrep on itself.
+ */
+function SastGateSetting({ projectKey }: { projectKey: string }) {
   const queryClient = useQueryClient();
+  const queryKey = ['project-sast', projectKey] as const;
+  const { data, isError, error: loadError, isFetching, refetch } = useQuery({
+    queryKey,
+    queryFn: async (): Promise<ProjectSastView> => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/sast`);
+      if (!res.ok) throw new Error(`Failed to load the Semgrep gate (HTTP ${res.status})`);
+      return res.json();
+    },
+    enabled: !!projectKey,
+  });
+  const [error, setError] = useState<string | null>(null);
+  const mutation = useMutation({
+    mutationFn: async (value: 'off' | 'advisory' | 'blocking' | null): Promise<ProjectSastView> => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/sast`, {
+        method: 'POST',
+        headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ value }),
+      });
+      const payload = await res.json().catch(() => ({})) as Partial<ProjectSastView> & { error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return payload as ProjectSastView;
+    },
+    onSuccess: async (view) => {
+      // A GET already in flight when this POST resolves could otherwise land after
+      // setQueryData and overwrite the saved value with a stale read.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, view);
+      setError(null);
+    },
+    onError: (err) => setError(err instanceof Error ? err.message : String(err)),
+  });
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+      <span className="text-[13px] text-foreground">Semgrep gate</span>
+      {isError ? (
+        <>
+          <span className="text-[11px] text-destructive" data-testid="sast-gate-load-error">
+            {loadError instanceof Error ? loadError.message : 'Failed to load the Semgrep gate'}
+          </span>
+          <button
+            type="button"
+            disabled={isFetching}
+            onClick={() => void refetch()}
+            className="text-[11px] font-medium text-primary hover:underline disabled:opacity-50"
+          >
+            {isFetching ? 'Retrying…' : 'Retry'}
+          </button>
+        </>
+      ) : (
+        <>
+          <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+            {[
+              { v: 'off' as const, label: 'Off' },
+              { v: 'advisory' as const, label: 'Advisory' },
+              { v: 'blocking' as const, label: 'Blocking' },
+              { v: null, label: 'Global default' },
+            ].map((o, i) => {
+              const active = (data?.value ?? null) === o.v;
+              return (
+                <button
+                  key={String(o.v)}
+                  type="button"
+                  aria-label={`Semgrep gate: ${o.label}`}
+                  aria-pressed={active}
+                  disabled={mutation.isPending}
+                  onClick={() => mutation.mutate(o.v)}
+                  style={{
+                    appearance: 'none',
+                    border: 0,
+                    borderLeft: i === 0 ? 0 : '1px solid var(--border)',
+                    padding: '6px 12px',
+                    fontSize: 12,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    background: active ? 'color-mix(in srgb, var(--primary) 16%, transparent)' : 'transparent',
+                    color: active ? 'var(--primary)' : 'var(--muted-foreground)',
+                  }}
+                >
+                  {o.label}
+                </button>
+              );
+            })}
+          </div>
+          {data && (
+            <span className="text-[11px] text-muted-foreground" data-testid="sast-gate-effective">
+              {data.semgrepEnabled === false
+                ? 'Semgrep is off for every project (Settings → Security)'
+                : `Effective: ${data.effective} (${data.reason})`}
+            </span>
+          )}
+        </>
+      )}
+      {error && (
+        <span className="text-[11px] text-destructive" data-testid="sast-gate-error">
+          Failed to save the Semgrep gate: {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** PAN-1693/1695: per-project settings in the cockpit — currently the auto-merge default. */
+export function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
   const { data } = useQuery({
     queryKey: ['project-auto-merge-default', projectKey],
     queryFn: async (): Promise<{ value: 'auto' | 'hold' | null }> => {
@@ -322,7 +439,22 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
   });
   const value = data?.value ?? null;
   const { data: swarmData } = useQuery({ queryKey: ['project-swarm-policy', projectKey], queryFn: async () => (await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`)).json() as Promise<{ configured: { mode?: 'off' | 'auto' | 'always' } | null }> });
-  const swarmMutation = useMutation({ mutationFn: async (mode: 'off' | 'auto' | 'always' | null) => { const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ value: mode ? { mode } : null }) }); if (!res.ok) throw new Error('Failed to save swarm policy'); }, onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-swarm-policy', projectKey] }) });
+  // PAN-5688: the selected swarm mode shows at once; a failed save puts back the old one.
+  const swarmMutation = useOptimisticProjectSetting<{ configured: { mode?: 'off' | 'auto' | 'always' } | null }, 'off' | 'auto' | 'always' | null, { configured: { mode?: 'off' | 'auto' | 'always' } | null }>({
+    queryKey: ['project-swarm-policy', projectKey],
+    mutationFn: async (mode) => {
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/swarm-policy`, {
+        method: 'POST',
+        headers: await dashboardMutationJsonHeaders(),
+        body: JSON.stringify({ value: mode ? { mode } : null }),
+      });
+      const payload = await res.json().catch(() => ({})) as { configured?: { mode?: 'off' | 'auto' | 'always' } | null; error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return { configured: payload.configured ?? null };
+    },
+    optimistic: (_previous, mode) => ({ configured: mode ? { mode } : null }),
+    errorLabel: 'Failed to save the swarm policy',
+  });
   const { data: mergeTrainData } = useQuery({
     queryKey: ['project-merge-train', projectKey],
     queryFn: async (): Promise<{ value: 'enabled' | 'disabled' | null; effective: boolean }> => {
@@ -332,30 +464,45 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
     },
     enabled: !!projectKey,
   });
-  const mergeTrainMutation = useMutation({
-    mutationFn: async (next: 'enabled' | 'disabled' | null) => {
+  const applyTrainWrite = useApplyProjectTrainWrite();
+  // PAN-5688: the clicked option shows at once; a failed save puts back the old
+  // one. The board is patched only once the server confirms the write.
+  const mergeTrainMutation = useOptimisticProjectSetting<ProjectTrainWrite, 'enabled' | 'disabled' | null, ProjectTrainWrite>({
+    queryKey: projectTrainQueryKey(projectKey),
+    mutationFn: async (next) => {
       const headers = await dashboardMutationJsonHeaders();
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/merge-train`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ value: next }),
       });
-      if (!res.ok) throw new Error('Failed to save merge-train setting');
-      return res.json();
+      const payload = await res.json().catch(() => ({})) as Partial<ProjectTrainWrite> & { error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return payload as ProjectTrainWrite;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-merge-train', projectKey] }),
+    optimistic: (previous, next) => ({
+      value: next,
+      effective: next === 'enabled' ? true : next === 'disabled' ? false : previous?.effective ?? false,
+    }),
+    // PAN-5363: refreshes the merge train board too, not only this panel.
+    onConfirmed: (write) => applyTrainWrite(projectKey, write),
+    errorLabel: 'Failed to save the merge train setting',
   });
-  const mutation = useMutation({
-    mutationFn: async (next: 'auto' | 'hold' | null) => {
+  // PAN-5688: the clicked option shows at once; a failed save puts back the old one.
+  const mutation = useOptimisticProjectSetting<{ value: 'auto' | 'hold' | null }, 'auto' | 'hold' | null, { value: 'auto' | 'hold' | null }>({
+    queryKey: ['project-auto-merge-default', projectKey],
+    mutationFn: async (next) => {
       const res = await fetch(`/api/projects/${encodeURIComponent(projectKey)}/auto-merge-default`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await dashboardMutationJsonHeaders(),
         body: JSON.stringify({ value: next }),
       });
-      if (!res.ok) throw new Error('Failed to save project setting');
-      return res.json();
+      const payload = await res.json().catch(() => ({})) as { value?: 'auto' | 'hold' | null; error?: string };
+      if (!res.ok) throw new Error(payload.error ?? `HTTP ${res.status}`);
+      return { value: payload.value ?? null };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['project-auto-merge-default', projectKey] }),
+    optimistic: (_previous, next) => ({ value: next }),
+    errorLabel: 'Failed to save the auto-merge default',
   });
   const options: Array<{ v: 'auto' | 'hold' | null; label: string; color: string }> = [
     { v: 'auto', label: '⚡ Auto', color: 'var(--success)' },
@@ -367,7 +514,7 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
       <div style={{ fontSize: 11, fontWeight: 650, textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted-foreground)' }}>Project settings</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13, color: 'var(--foreground)' }}>Auto-merge default</span>
-        <div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+        <div aria-busy={mutation.isPending} style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
           {options.map((o, i) => {
             const active = value === o.v;
             return (
@@ -379,7 +526,9 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
                 // two are indistinguishable to a screen reader (and to a query).
                 aria-label={`Auto-merge default: ${o.label}`}
                 aria-pressed={active}
-                disabled={mutation.isPending}
+                // FR-10: no click before the GET loads (there would be nothing to
+                // revert to), and none while a save is pending (no racing writes).
+                disabled={data === undefined || mutation.isPending}
                 onClick={() => mutation.mutate(o.v)}
                 style={{
                   appearance: 'none',
@@ -398,12 +547,30 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
             );
           })}
         </div>
+        {mutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="auto-merge-default-saving">Saving…</span>}
       </div>
       <div style={{ fontSize: 11, color: 'var(--muted-foreground)' }}>
         Applies to this project's issues that have no explicit per-issue auto-merge setting.
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Automatic swarming</span><select aria-label="Project swarm policy" className="rounded-md border border-input bg-background px-2 py-1.5 text-xs" value={swarmData?.configured?.mode ?? ''} onChange={e => { const value = e.target.value; swarmMutation.mutate(value === 'off' || value === 'auto' || value === 'always' ? value : null); }}><option value="">Inherit global</option><option value="off">Off</option><option value="auto">Auto</option><option value="always">Always</option></select><span className="text-[11px] text-muted-foreground">Future dispatches only</span></div>
-      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Merge train</span><div style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+        <span className="text-[13px] text-foreground">Automatic swarming</span>
+        <select
+          aria-label="Project swarm policy"
+          aria-busy={swarmMutation.isPending}
+          disabled={swarmData === undefined || swarmMutation.isPending}
+          className="rounded-md border border-input bg-background px-2 py-1.5 text-xs"
+          value={swarmData?.configured?.mode ?? ''}
+          onChange={e => { const value = e.target.value; swarmMutation.mutate(value === 'off' || value === 'auto' || value === 'always' ? value : null); }}
+        >
+          <option value="">Inherit global</option>
+          <option value="off">Off</option>
+          <option value="auto">Auto</option>
+          <option value="always">Always</option>
+        </select>
+        {swarmMutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="swarm-policy-saving">Saving…</span>}
+        <span className="text-[11px] text-muted-foreground">Future dispatches only</span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-3 border-t border-border pt-3"><span className="text-[13px] text-foreground">Merge train</span><div aria-busy={mergeTrainMutation.isPending} style={{ display: 'inline-flex', border: '1px solid var(--border)', borderRadius: 8, overflow: 'hidden' }}>
         {[
           { v: 'enabled' as const, label: 'Enabled' },
           { v: 'disabled' as const, label: 'Disabled' },
@@ -416,7 +583,7 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
               type="button"
               aria-label={`Merge train: ${o.label}`}
               aria-pressed={active}
-              disabled={mergeTrainMutation.isPending}
+              disabled={mergeTrainData === undefined || mergeTrainMutation.isPending}
               onClick={() => mergeTrainMutation.mutate(o.v)}
               style={{
                 appearance: 'none',
@@ -435,15 +602,19 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
           );
         })}
       </div>
+      {mergeTrainMutation.isPending && <span role="status" className="text-[11px] text-muted-foreground" data-testid="merge-train-saving">Saving…</span>}
       {/* PAN-1696 ac1: "Global default" alone does not tell the operator whether
           the train is actually running here, so resolve it from the endpoint's
-          effective field. An explicit Enabled/Disabled needs no gloss. */}
-      {mergeTrainData && mergeTrainData.value === null && (
+          effective field. An explicit Enabled/Disabled needs no gloss. PAN-5688:
+          hidden while a save is pending, because a pending null's effective
+          value is a guess. */}
+      {mergeTrainData && mergeTrainData.value === null && !mergeTrainMutation.isPending && (
         <span className="text-[11px] text-muted-foreground" data-testid="merge-train-effective">
-          Following the global default — currently {mergeTrainData.effective ? 'on' : 'off'} for this project.
+          {mergeTrainData.effective ? 'Global default: on while the merge train is on for all projects' : 'Off for this project'}
         </span>
       )}
       </div>
+      <SastGateSetting projectKey={projectKey} />
       <VersionShipSettings projectKey={projectKey} />
       <MergeTrainSummary projectKey={projectKey} />
       <ProjectSkillsSection projectKey={projectKey} />
@@ -451,11 +622,33 @@ function ProjectSettingsSection({ projectKey }: { projectKey: string }) {
   );
 }
 
-/** SPA navigation to a tab: the router keys off the path and listens for popstate. */
-function goToAwaitingMerge(event: React.MouseEvent): void {
+/**
+ * PAN-4753: scroll to the project's merge train card on the same page. The
+ * sparse project Home (no features) renders no card, so the link then opens
+ * Awaiting Merge, which always shows the merge train.
+ */
+function scrollToMergeTrain(event: React.MouseEvent): void {
   event.preventDefault();
+  const card = document.getElementById('merge-train');
+  if (card) {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
+  }
   window.history.pushState({}, '', '/awaiting-merge');
   window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+/** The project's board card and its newest testable batch (ready, then assembling, then superseded). */
+function useProjectTrain(projectKey: string): { card: BoardProject | undefined; current: UatGenerationPayload | undefined; waiting: number; isLoading: boolean } {
+  const { data, isLoading } = useMergeTrainBoard({ projectKey, active: false });
+  const card = data?.projects.find((p) => p.projectKey === projectKey);
+  const batches = card?.batches ?? [];
+  const current = batches.find((g) => g.status === 'ready')
+    ?? batches.find((g) => g.status === 'assembling')
+    ?? batches.find((g) => g.status === 'superseded');
+  const liveNames = new Set(batches.filter((g) => g.status === 'ready' || g.status === 'assembling').map((g) => g.name));
+  const waiting = (card?.cars ?? []).filter((car) => !car.liveBatch || !liveNames.has(car.liveBatch)).length;
+  return { card, current, waiting, isLoading };
 }
 
 /**
@@ -470,14 +663,7 @@ function MergeTrainSummary({ projectKey }: { projectKey: string }) {
   // the same react-query keys: duplicate definitions on one key mean whichever
   // component mounts first decides the fetcher and the polling interval, and the
   // two copies disagreed on error handling. One hook, one contract.
-  const { sections, isLoading } = useMergeTrainData(false);
-  const section = sections.find((s) => s.projectKey === projectKey);
-  const readyCount = section?.queue.length ?? 0;
-  const chain = section?.generations ?? [];
-  // Newest testable batch first — the same precedence the merge-train view uses.
-  const current = chain.find((g) => g.status === 'ready')
-    ?? chain.find((g) => g.status === 'assembling')
-    ?? chain.find((g) => g.status === 'superseded');
+  const { current, waiting: readyCount, isLoading } = useProjectTrain(projectKey);
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-3 text-[11px]" data-testid="merge-train-summary">
@@ -507,8 +693,7 @@ function ProjectSettingsSummary({ projectKey }: { projectKey: string }) {
   // PAN-1696 ac3: the merge-train state has to be legible while the disclosure is
   // COLLAPSED. The expanded panel's summary is invisible until the operator opens
   // it, so "the cockpit shows the ready-feature count" was only half true.
-  const { sections } = useMergeTrainData(false);
-  const trainSection = sections.find((sec) => sec.projectKey === projectKey);
+  const { card: trainSection, current: currentBatch, waiting: readyCount } = useProjectTrain(projectKey);
 
   if (!data || !swarmData) return null;
 
@@ -525,10 +710,6 @@ function ProjectSettingsSummary({ projectKey }: { projectKey: string }) {
         ? 'Swarm always'
         : 'Swarm inherit';
 
-  const readyCount = trainSection?.queue.length ?? 0;
-  const currentBatch = trainSection?.generations.find((g) => g.status === 'ready')
-    ?? trainSection?.generations.find((g) => g.status === 'assembling')
-    ?? trainSection?.generations.find((g) => g.status === 'superseded');
   // ac3 wants the ready count AND the current generation's STATUS legible without
   // opening the disclosure — a batch name alone does not say whether it is ready to
   // test, still assembling, or superseded.
@@ -545,11 +726,12 @@ function ProjectSettingsSummary({ projectKey }: { projectKey: string }) {
           anything inside a <summary> toggles the disclosure, so stop propagation
           as well as the default navigation. */}
       <a
-        href="/awaiting-merge"
-        onClick={(event) => { event.stopPropagation(); goToAwaitingMerge(event); }}
+        href="#merge-train"
+        onClick={(event) => { event.stopPropagation(); scrollToMergeTrain(event); }}
         className="shrink-0 font-medium text-primary hover:underline"
+        data-testid="project-settings-merge-train-link"
       >
-        Awaiting Merge →
+        Merge train ↓
       </a>
     </span>
   );

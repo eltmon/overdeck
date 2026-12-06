@@ -5,6 +5,7 @@
 // `push-result` frames; the directory serves them from W-CON2 (client role) and W-CON3 (push).
 // `PhonePushPayload` is the plaintext a machine seals into `push` (PAN-4843). PAN-4839 adds the
 // counts-only Live Activity: `push-activity` (machine) and `activity-register` / `activity-unregister` (phone).
+// PAN-6140 adds the integration intake frames (integration-*) for provider apps such as Linear.
 //
 // Runtime-import-free (like sharing.ts): the connect Worker imports this file by relative path, so it
 // may only `import type`. The dashboard's `GET /api/directory` view schemas live in connect-view.ts.
@@ -49,6 +50,53 @@ export const ACTIVITY_STALE_MS = 600_000
 export const ACTIVITY_REFRESH_MS = 240_000
 /** Live Activity pushes per account per minute, counted apart from alert pushes (NFR-1). */
 export const ACTIVITY_PUSH_RATE_PER_MINUTE = 60
+/** PAN-6140: providers the integration intake serves. Slack (PAN-6141) adds "slack". */
+export type IntegrationProvider = "linear"
+/** How long a held integration event waits for its machine (D-6140-8). */
+export const INTEGRATION_HOLD_MS = 86_400_000
+/** Held integration events per account, and their sealed bytes (D-6140-8). */
+export const INTEGRATION_MAX_PENDING = 500
+export const INTEGRATION_MAX_SEALED_BYTES = 33_554_432
+/** Largest provider webhook body the intake accepts. */
+export const INTEGRATION_BODY_MAX_BYTES = 262_144
+/** Allowlisted users per install, besides the installer (D-6140-12). */
+export const INTEGRATION_ALLOWLIST_MAX = 200
+export type IntegrationInstallStatus = "active" | "reconnect"
+export interface IntegrationUser { readonly id: string; readonly name: string }
+export interface IntegrationInstallView {
+  readonly provider: IntegrationProvider
+  readonly workspaceId: string
+  readonly workspaceName: string
+  readonly environmentId: string
+  readonly status: IntegrationInstallStatus
+  /** Unix milliseconds. */
+  readonly installedAt: number
+  readonly installer: IntegrationUser
+  readonly allowlist: readonly IntegrationUser[]
+}
+/** Plaintext sealed into `integration-event` (D-6140-6). */
+export interface IntegrationEventEnvelope {
+  readonly v: 1
+  readonly eventId: string
+  readonly provider: IntegrationProvider
+  readonly workspaceId: string
+  /** Unix milliseconds. */
+  readonly receivedAt: number
+  /** "created" or "prompted" for Linear AgentSessionEvent. */
+  readonly kind: "created" | "prompted"
+  readonly sessionId: string
+  /** The authorized Linear user (creatorId or agentActivity.userId). */
+  readonly actorId: string
+  /** The verified webhook body, unchanged (UTF-8 JSON text). */
+  readonly body: string
+}
+/** Plaintext sealed into `integration-token-result` (D-6140-11). */
+export interface IntegrationTokenPayload {
+  readonly accessToken: string
+  /** Unix milliseconds. */
+  readonly expiresAt: number
+  readonly appUserId: string
+}
 /** The whole content of the Live Activity (OD-1): two counts and nothing else. */
 export interface LiveActivityCounts { readonly needsYou: number; readonly running: number }
 
@@ -72,13 +120,35 @@ export const CONNECT_CLOSE_CODES = {
 } as const
 export type ConnectCloseCode = (typeof CONNECT_CLOSE_CODES)[keyof typeof CONNECT_CLOSE_CODES]
 
-/** Account plan as the directory sees it (`Entitlement.plan` of the account service). */
-export type ConnectPlan = "free" | "tester"
+/** Account plan as the directory sees it: `Entitlement.plan`, with `anywhere` split by the relay add-on (PAN-4294). */
+export type ConnectPlan = "free" | "tester" | "anywhere" | "anywhere_relay"
+export const CONNECT_PLANS: readonly ConnectPlan[] = ["free", "tester", "anywhere", "anywhere_relay"]
+export function isConnectPlan(value: unknown): value is ConnectPlan {
+  return typeof value === "string" && (CONNECT_PLANS as readonly string[]).includes(value)
+}
+export function planAllowsRelay(plan: ConnectPlan | null): boolean {
+  return plan === "tester" || plan === "anywhere_relay"
+}
+export function planAllowsInbox(plan: ConnectPlan | null): boolean {
+  return plan !== null && plan !== "free"
+}
+
+/**
+ * The plan sent to machines and phones in `welcome` / `welcome-client` (PAN-4294 D-13). Released dashboards gate the
+ * inbox and relay lines on `plan === "tester"`, so every paid plan is sent as `tester`; the exact plan travels in
+ * `tier`. Relay use follows `relayAllowed`, so a wire `tester` never grants the relay by itself.
+ */
+export type ConnectWirePlan = "free" | "tester"
+export function wirePlanOf(plan: ConnectPlan): ConnectWirePlan {
+  return plan === "free" ? "free" : "tester"
+}
 
 export type ConnectErrorCode =
   | "unauthorized" | "unsupported" | "machine_limit" | "peer_offline"
   | "approval_limit" | "approval_unknown" | "relay_not_allowed" | "relay_cap_reached"
   | "turn_unavailable" | "plan_required" | "bad_frame" | "client_limit"
+  | "integration_not_configured" | "unknown_install" | "not_target_machine" | "reconnect_required"
+  | "upstream_unavailable" | "allowlist_full" | "unknown_machine"
 
 /** An endpoint a machine advertises; structurally `AdvertisedEndpoint` of machines.ts. */
 export interface DirectoryEndpoint { readonly kind: "lan" | "tailnet"; readonly url: string }
@@ -151,6 +221,7 @@ export type MachineToDirectoryFrame =
     readonly endpoints: readonly DirectoryEndpoint[]
   }
   | { readonly type: "endpoints"; readonly endpoints: readonly DirectoryEndpoint[] }
+  /** Removes the sending machine; `environmentId` must be its own (PAN-5888). The account page removes others. */
   | { readonly type: "forget"; readonly environmentId: string }
   /** `requestId` is 32 lowercase hex; `to: null` asks every other machine of the account. */
   | { readonly type: "approval-request"; readonly requestId: string; readonly to: string | null }
@@ -187,13 +258,35 @@ export type MachineToDirectoryFrame =
   }
   /** One machine's counts for one phone's Live Activity (PAN-4839). Integers 0..ACTIVITY_COUNT_MAX; no answer frame. */
   | { readonly type: "push-activity"; readonly to: string; readonly needsYou: number; readonly running: number }
+  /**
+   * PAN-6140 integration requests. Each `requestId` is 1-64 of `[0-9A-Za-z_-]`; `workspaceId` and user
+   * ids likewise; names are 1-128 characters with no control characters.
+   */
+  | { readonly type: "integration-install-start"; readonly requestId: string; readonly provider: IntegrationProvider }
+  | { readonly type: "integration-list"; readonly requestId: string }
+  /** At most 50 entries in each of add and remove. */
+  | {
+    readonly type: "integration-allowlist"
+    readonly requestId: string
+    readonly provider: IntegrationProvider
+    readonly workspaceId: string
+    readonly add: readonly IntegrationUser[]
+    readonly remove: readonly string[]
+  }
+  | { readonly type: "integration-token"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string; readonly forceRefresh: boolean }
+  | { readonly type: "integration-uninstall"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string }
+  | { readonly type: "integration-ack"; readonly eventId: string }
+  /** `retryAfterSeconds` is 60–3600. */
+  | { readonly type: "integration-nack"; readonly eventId: string; readonly retryAfterSeconds: number }
 
 /** Directory → machine. */
 export type DirectoryToMachineFrame =
   | {
     readonly type: "welcome"
     readonly protocol: ConnectProtocolVersion
-    readonly plan: ConnectPlan
+    readonly plan: ConnectWirePlan
+    /** The exact plan (PAN-4294); absent from directories older than it. */
+    readonly tier?: ConnectPlan
     readonly maxMachines: number | null
     readonly relayAllowed: boolean
     readonly inboxAllowed: boolean
@@ -237,6 +330,22 @@ export type DirectoryToMachineFrame =
   /** The answer to one `push`; `no_registration` and `unknown_client` are not operator-facing errors. */
   | { readonly type: "push-result"; readonly requestId: string; readonly ok: true }
   | { readonly type: "push-result"; readonly requestId: string; readonly ok: false; readonly error: PushResultError }
+  | { readonly type: "integration-install-url"; readonly requestId: string; readonly url: string; readonly expiresAt: number }
+  /** The answer to integration-list, integration-allowlist and integration-uninstall: every install of the account. */
+  | { readonly type: "integration-installs"; readonly requestId: string; readonly installs: readonly IntegrationInstallView[] }
+  /** `sealed` is IntegrationTokenPayload sealed to the machine key, base64. */
+  | { readonly type: "integration-token-result"; readonly requestId: string; readonly sealed: string }
+  | {
+    readonly type: "integration-event"
+    readonly eventId: string
+    readonly provider: IntegrationProvider
+    readonly workspaceId: string
+    readonly receivedAt: number
+    /** IntegrationEventEnvelope sealed to the machine key, base64. */
+    readonly sealed: string
+  }
+  /** Sent to every machine of the account when an install is added, removed or changes status. */
+  | { readonly type: "integration-changed" }
   | {
     readonly type: "error"
     readonly code: ConnectErrorCode
@@ -289,7 +398,9 @@ export type DirectoryToClientFrame =
   | {
     readonly type: "welcome-client"
     readonly protocol: ConnectProtocolVersion
-    readonly plan: ConnectPlan
+    readonly plan: ConnectWirePlan
+    /** The exact plan (PAN-4294); absent from directories older than it. */
+    readonly tier?: ConnectPlan
     readonly relayAllowed: boolean
     readonly machines: readonly DirectoryMachine[]
   }

@@ -3,6 +3,7 @@ import { Route } from 'lucide-react';
 import { type Harness, type SettingsConfig, type TieredExecutionConfig } from '../types';
 import type { SaveStatus } from '../hooks/useAutosavePipeline';
 import { MODELS_BY_PROVIDER } from '../modelCatalog';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
 import {
   blendedCost as blendedCostFor,
   crewLabel as crewLabelFor,
@@ -39,7 +40,7 @@ interface EditableCrewState {
 }
 
 const ITEM_KINDS = ['docs', 'api', 'backend', 'frontend', 'infra', 'test', 'refactor', 'design', 'spike'] as const;
-const HARNESSES: Harness[] = ['claude-code', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok'];
+const HARNESSES: Harness[] = ['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity'];
 const CALLOUTS = ['off', 'notify', 'corroborate'] as const;
 // Defaults must NEVER be a frontier model (fable/opus). The first catalog
 // entries are premium models, and defaulting new crews/the supervisor to
@@ -133,6 +134,7 @@ export function TieredExecutionSection({
   saveStatus = 'idle',
   onSettingsChange,
 }: TieredExecutionSectionProps) {
+  const { formatPrice } = useMoneyFormat();
   const config = formData.tiered_execution;
   const normalizedConfig = normalizeTieredExecution(config);
   const normalizedConfigKey = configKey(normalizedConfig);
@@ -459,7 +461,7 @@ export function TieredExecutionSection({
                   {crew ? crewLabel(crew) : 'Choose a crew'}
                 </div>
                 <div className="mt-1 text-[11px] font-medium text-cyan-600 dark:text-cyan-400">
-                  {cost == null ? '—' : `≈ $${cost.toFixed(1)}/1M`}
+                  {cost == null ? '—' : `≈ ${formatPrice(cost)}/1M`}
                 </div>
               </div>
               );
@@ -556,7 +558,7 @@ export function TieredExecutionSection({
                         className="rounded-md border border-border bg-background px-2.5 py-2 text-left text-xs text-foreground hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         <span className="block font-medium">{crewLabel(heir)}</span>
-                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{cost == null ? 'cost unknown' : `≈ $${cost.toFixed(1)}/1M`}</span>
+                        <span className="mt-0.5 block text-[11px] text-muted-foreground">{cost == null ? 'cost unknown' : `≈ ${formatPrice(cost)}/1M`}</span>
                       </button>;
                     })}
                     {ownedDifficulties.length === 0 && ownedKinds.length > 0 && <button

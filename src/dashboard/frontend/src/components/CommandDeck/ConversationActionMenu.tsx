@@ -1,14 +1,15 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Star, Pencil, Sparkles, Share2, GitBranchPlus, Download, Copy, Check, Square, Archive, X, FileText, ExternalLink, Loader2, Columns2, Rows2, FolderInput } from 'lucide-react';
+import { Star, Pencil, Sparkles, Share2, GitBranchPlus, Download, Copy, Check, Square, Archive, X, FileText, ExternalLink, Loader2, Columns2, Rows2, FolderInput, PackagePlus } from 'lucide-react';
+import { getHarnessBehavior } from '@overdeck/contracts';
 import { toast } from 'sonner';
 import type { Conversation } from './ConversationList';
 import type { ConversationMutations } from './useConversationMutations';
 import { fetchRegisteredProjects } from './UnknownProjectState';
 import { resolveEffectiveProjectKey } from './projectsData';
 import { useConfirm } from '../DialogProvider';
-import { MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
+import { isScrollInsideMenu, MenuItemButton, MenuOverlay, MenuSeparator, MenuSurface } from '../shared/ContextMenu';
 import { PullRequestMenuItems } from './PullRequestMenuItems';
 import { ScheduleMenuItem } from '../chat/ConversationScheduleDialog';
 import { TriageMenuItems } from './TriageMenuItems';
@@ -57,12 +58,13 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
     const dismiss = () => onClose();
+    const onScroll = (e: Event) => { if (!isScrollInsideMenu(e)) onClose(); };
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', dismiss);
     return () => {
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', dismiss);
     };
   }, [onClose]);
@@ -284,6 +286,14 @@ export function ConversationActionMenu({ conversation, mutations, position, onCl
               >
                 <GitBranchPlus size={14} />
                 Create summary fork
+              </MenuItemButton>
+            )}
+            {getHarnessBehavior(conversation.harness).capabilities.conversationSkillApply !== null && (
+              <MenuItemButton
+                onClick={() => { mutations.openAddSkillsModal(conversation); onClose(); }}
+              >
+                <PackagePlus size={14} />
+                Add skills…
               </MenuItemButton>
             )}
             <MenuItemButton onClick={handleExport}>

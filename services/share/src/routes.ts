@@ -154,7 +154,7 @@ const joinSocket: Handler = async (req, rc) => {
   if (!verified.ok) return json({ error: verified.error }, verified.status);
   const shortCode = normalizeShortCode(rc.params['code'] ?? '');
   if (!shortCode) return json({ error: 'not_found' }, 404);
-  return forwardUpgrade(rc.env, shortCode, INTERNAL.join, { [HDR_IDENTITY]: JSON.stringify(verified.identity) });
+  return forwardUpgrade(rc.env, shortCode, INTERNAL.join, { [HDR_IDENTITY]: JSON.stringify({ ...verified.identity, deviceId: verified.deviceId }) });
 };
 
 /**
@@ -174,7 +174,7 @@ const webJoinSocket: Handler = async (req, rc) => {
   if (!verified.ok) return json({ error: verified.error }, verified.status);
   const shortCode = normalizeShortCode(rc.params['code'] ?? '');
   if (!shortCode) return json({ error: 'not_found' }, 404);
-  return forwardUpgrade(rc.env, shortCode, INTERNAL.join, { [HDR_IDENTITY]: JSON.stringify(verified.identity) });
+  return forwardUpgrade(rc.env, shortCode, INTERNAL.join, { [HDR_IDENTITY]: JSON.stringify({ ...verified.identity, deviceId: verified.deviceId }) });
 };
 
 /** GET /s/:code: the invite landing page. It never reveals room data. */
@@ -293,7 +293,8 @@ export async function handle(req: Request, env: Env, deps: Deps): Promise<Respon
   try {
     return withSecurityHeaders(await matched.route.handler(guarded.req, rc));
   } catch (error) {
-    console.error('share-service: unhandled error', pathname, error instanceof Error ? error.message : error);
+    // PAN-5701: the route pattern and the error type only: a path or message can carry a secret.
+    console.error('share-service: unhandled error', matched.route.pattern, error instanceof Error ? error.name : typeof error);
     return json({ error: 'internal_error' }, 500);
   }
 }

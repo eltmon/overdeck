@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
+import type { BackendPane, DerivedIssueState, OrderBook } from '@overdeck/contracts';
 
 import { deriveFlywheelStatus, freshnessFor, selectOpenStrikePr, type DeriveFlywheelStatusDeps } from '../../../../src/lib/flywheel/derive-status.js';
 import type { LegacyConversation } from '../../../../src/lib/overdeck/conversations.js';
@@ -23,7 +23,35 @@ vi.mock('../../../../src/lib/overdeck/derived-issue-state.js', () => ({
   mrFromGlabRow: vi.fn(() => null),
 }));
 
+// The default order-book summary reads books from disk and issue state from
+// the shared issue service; both are replaced so the default stays offline.
+const { mockListBooks } = vi.hoisted(() => ({ mockListBooks: vi.fn((): OrderBook[] => []) }));
+vi.mock('../../../../src/lib/orders/resolver.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/lib/orders/resolver.js')>();
+  const closed = new Set(['PAN-1']);
+  return {
+    ...actual,
+    listBooks: mockListBooks,
+    computeBookProgress: (book: OrderBook) => actual.computeBookProgress(book, (ids) => new Map(ids.map((id) => [
+      id.toUpperCase(),
+      { issue: id.toUpperCase(), open: !closed.has(id.toUpperCase()), parked: false },
+    ] as const))),
+    backfillUnknownOrderIssues: vi.fn(async () => {}),
+  };
+});
+
 const NOW = Date.parse('2026-09-23T10:00:00.000Z');
+
+/** The board fields of a backlog row nobody drives (PAN-5283). */
+const PLAN_ROW_BOARD = {
+  stage: 'plan',
+  stageSince: null,
+  owner: { kind: 'operator' },
+  agent: null,
+  blocker: null,
+  cost: null,
+  lastActivity: null,
+} as const;
 
 function conversation(overrides: Partial<LegacyConversation> = {}): LegacyConversation {
   return {
@@ -50,6 +78,7 @@ function baseDeps(overrides: DeriveFlywheelStatusDeps = {}): DeriveFlywheelStatu
     getConversation: () => conversation(),
     sessionAlive: async () => true,
     readTranscript: async () => [],
+    listRetiredConversations: () => [],
     resolveProjectPath: (dir) => dir,
     resolvePlanHome: (root) => root,
     listWorkspaces: () => [],
@@ -57,6 +86,17 @@ function baseDeps(overrides: DeriveFlywheelStatusDeps = {}): DeriveFlywheelStatu
     listPanes: () => [],
     loadStates: async () => new Map(),
     lastJournal: () => null,
+    isAgentAlive: async () => true,
+    // PAN-5283: every board read stubbed so no test reads the host.
+    listIssueConversations: () => [],
+    readStartedBy: () => null,
+    issueCost: () => null,
+    readGateQueue: async () => ({ slots: 2, owners: [], waiters: [] }),
+    readMemory: async () => null,
+    softReserveBytes: () => 0,
+    readAutoMerge: () => null,
+    listWindowGenerations: () => [],
+    batchingPausedUntil: () => null,
     policies: () => ({ auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: false }),
     runningBook: () => null,
     now: () => NOW,
@@ -116,8 +156,24 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
     expect(status.conversation).toMatchObject({ name: 'conv-flywheel', id: 42, model: 'claude-opus-5-5', sessionAlive: true });
     expect(status.lastTick).toEqual({
       tick: 2, pick: 'PAN-2', phase: 'launch', inFlight: ['PAN-1', 'PAN-2'], needsYou: 'decide the scope', at: '2026-09-23T09:59:30.000Z',
+      needsYouItems: [{ text: 'decide the scope', firstRaisedTick: 2, firstRaisedAt: '2026-09-23T09:59:30.000Z', context: 'done.' }],
     });
     expect(status.freshness).toBe('live');
+  });
+
+  it('lastTick carries needs-you items with their first-raised tick (PAN-5198)', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        readTranscript: async () => [
+          marker(1, '2026-09-23T09:00:00.000Z', 'pick=PAN-1 phase=watch in-flight=PAN-1 needs-you=merge PR #7'),
+          marker(2, '2026-09-23T09:30:00.000Z', 'pick=PAN-1 phase=watch in-flight=PAN-1 needs-you=merge PR #7'),
+          marker(3, '2026-09-23T09:59:30.000Z', 'pick=PAN-1 phase=watch in-flight=PAN-1 needs-you=merge PR #7'),
+        ],
+      }),
+    });
+    expect(status.lastTick?.needsYouItems).toEqual([
+      { text: 'merge PR #7', firstRaisedTick: 1, firstRaisedAt: '2026-09-23T09:00:00.000Z', context: 'done.' },
+    ]);
   });
 
   it('has lastTick null when the transcript has no marker', async () => {
@@ -169,8 +225,16 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         liveAgents: 0,
         inTick: false,
         lastJournal: { at: '2026-09-23T09:58:00.000Z', type: 'review.dispatched', source: 'pan-done' },
+        // PAN-5283 board fields: an in-review row with nobody driving it.
+        stage: 'review',
+        stageSince: '2026-09-23T09:58:00.000Z',
+        owner: { kind: 'operator' },
+        agent: null,
+        blocker: { kind: 'agent-question', severity: 'needs-you', text: 'agent is waiting for your answer', action: 'answer-agent' },
+        cost: null,
+        lastActivity: { at: '2026-09-23T09:58:00.000Z', label: 'review started' },
       },
-      { issueId: 'PAN-2', title: null, state: 'backlog', trackerUnknown: true, liveAgents: 0, inTick: false, lastJournal: null },
+      { issueId: 'PAN-2', title: null, state: 'backlog', trackerUnknown: true, liveAgents: 0, inTick: false, lastJournal: null, ...PLAN_ROW_BOARD },
     ]);
   });
 
@@ -209,6 +273,60 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
     expect(status.orderBook).toEqual({ id: 'book-1', name: 'Sept', status: 'running', landed: 1, total: 4 });
     expect(status.policies).toEqual({ auto_pickup_backlog: false, require_uat_before_merge: true, merge_train_enabled: false });
     expect(status.generatedAt).toBe('2026-09-23T10:00:00.000Z');
+  });
+
+  describe('default order-book summary (PAN-5597)', () => {
+    function orderBook(id: string, status: OrderBook['status'], issues: string[]): OrderBook {
+      const at = '2026-09-23T08:00:00.000Z';
+      return {
+        id,
+        name: `Book ${id}`,
+        status,
+        settings: { laneAConcurrency: 1, posture: 'open' },
+        items: issues.map((issue, index) => ({
+          issue, lane: 'A' as const, order: index + 1, prereqs: [], reVerify: false, addedAt: at, addedBy: 'operator',
+        })),
+        createdAt: at,
+        updatedAt: at,
+      };
+    }
+
+    it('reports a single ready book as the order book summary when nothing is running', async () => {
+      mockListBooks.mockReturnValueOnce([
+        orderBook('draft-1', 'draft', ['PAN-9']),
+        orderBook('ready-1', 'ready', ['PAN-1', 'PAN-2']),
+      ]);
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({ runningBook: undefined }),
+      });
+      expect(mockListBooks).toHaveBeenCalledWith('/repos/overdeck/.pan');
+      expect(status.orderBook).toEqual({ id: 'ready-1', name: 'Book ready-1', status: 'ready', landed: 1, total: 2 });
+    });
+
+    it('skips a finished first ready book and reports the next ready book', async () => {
+      mockListBooks.mockReturnValueOnce([
+        orderBook('ready-a', 'ready', ['PAN-1']),
+        orderBook('ready-b', 'ready', ['PAN-2']),
+      ]);
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({ runningBook: undefined }),
+      });
+      expect(status.orderBook).toEqual({ id: 'ready-b', name: 'Book ready-b', status: 'ready', landed: 0, total: 1 });
+    });
+
+    it('reports no order book when only draft and complete books exist', async () => {
+      mockListBooks.mockReturnValueOnce([
+        orderBook('draft-1', 'draft', ['PAN-9']),
+        orderBook('done-1', 'complete', ['PAN-1']),
+      ]);
+      const status = await deriveFlywheelStatus({
+        projectRoot: '/repos/overdeck',
+        deps: baseDeps({ runningBook: undefined }),
+      });
+      expect(status.orderBook).toBeNull();
+    });
   });
 
   describe('tracker facts (PAN-4199 FR-2, FR-3)', () => {
@@ -253,7 +371,7 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
         }),
       });
       expect(status.inFlight).toEqual([
-        { issueId: 'PAN-2', title: null, state: 'backlog', trackerUnknown: true, liveAgents: 0, inTick: false, lastJournal: null },
+        { issueId: 'PAN-2', title: null, state: 'backlog', trackerUnknown: true, liveAgents: 0, inTick: false, lastJournal: null, ...PLAN_ROW_BOARD },
       ]);
     });
 
@@ -381,6 +499,50 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
       });
       expect(status.agents.map((agent) => `${agent.issueId}/${agent.role}`))
         .toEqual(['PAN-1/work', 'PAN-2/review', 'PAN-2/work']);
+    });
+
+    it('a done pane whose agent is alive counts as a live agent', async () => {
+      const isAgentAlive = vi.fn(async () => true);
+      const status = await deriveFlywheelStatus({
+        deps: baseDeps({
+          listWorkspaces: () => [{ issueId: 'PAN-1', workspacePath: '/ws/feature-pan-1' }],
+          loadStates: async () => new Map<string, DerivedIssueState>([['PAN-1', { issueId: 'PAN-1', state: 'working' }]]),
+          listPanes: () => [{ ...pane('PAN-1', 'done'), agentId: 'agent-pan-1' }],
+          isAgentAlive,
+        }),
+      });
+      expect(isAgentAlive).toHaveBeenCalledWith('agent-pan-1');
+      expect(status.inFlight[0]?.liveAgents).toBe(1);
+      expect(status.agents).toEqual([
+        { issueId: 'PAN-1', role: 'work', harness: 'claude-code', model: 'claude-opus-5-5', state: 'done', agentId: 'agent-pan-1' },
+      ]);
+    });
+
+    it('a done pane whose agent is dead is excluded', async () => {
+      const status = await deriveFlywheelStatus({
+        deps: baseDeps({
+          listWorkspaces: () => [{ issueId: 'PAN-1', workspacePath: '/ws/feature-pan-1' }],
+          loadStates: async () => new Map<string, DerivedIssueState>([['PAN-1', { issueId: 'PAN-1', state: 'working' }]]),
+          listPanes: () => [pane('PAN-1', 'done')],
+          isAgentAlive: async () => false,
+        }),
+      });
+      expect(status.inFlight[0]?.liveAgents).toBe(0);
+      expect(status.agents).toEqual([]);
+    });
+
+    it('an exited pane is excluded without a probe', async () => {
+      const isAgentAlive = vi.fn(async () => true);
+      const status = await deriveFlywheelStatus({
+        deps: baseDeps({
+          listWorkspaces: () => [{ issueId: 'PAN-1', workspacePath: '/ws/feature-pan-1' }],
+          loadStates: async () => new Map<string, DerivedIssueState>([['PAN-1', { issueId: 'PAN-1', state: 'working' }]]),
+          listPanes: () => [pane('PAN-1', 'exited'), pane('PAN-1', 'working', 'review')],
+          isAgentAlive,
+        }),
+      });
+      expect(isAgentAlive).not.toHaveBeenCalled();
+      expect(status.inFlight[0]?.liveAgents).toBe(1);
     });
   });
 
@@ -627,3 +789,233 @@ describe('deriveFlywheelStatus (PAN-3964 FR-1)', () => {
     expect(Object.keys(spies).every((key) => !/^(set|write|create|mark|append|delete)/.test(key))).toBe(true);
   });
 });
+
+describe('previousRun (PAN-5666)', () => {
+  // The run that ended at tick 131 without a clean stop, then a fresh start.
+  const retired = conversation({
+    id: 41,
+    name: 'conv-flywheel~aaaaaaaa',
+    tmuxSession: 'conv-conv-flywheel~aaaaaaaa',
+    status: 'ended',
+    archivedAt: '2026-09-23T09:40:00.000Z',
+    endedAt: '2026-09-23T09:40:00.000Z',
+    claudeSessionId: 'old-session',
+  });
+  const previousTranscript = [
+    marker(130, '2026-09-23T09:20:00.000Z', 'pick=none phase=watch in-flight=PAN-5,PAN-6 needs-you=rotate the leaked secrets; keep the API docs public'),
+    marker(131, '2026-09-23T09:30:00.000Z', 'pick=none phase=watch in-flight=PAN-5,PAN-6 needs-you=rotate the leaked secrets; keep the API docs public; Semgrep tier decision'),
+  ];
+  const freshConv = conversation({ claudeSessionId: 'new-session', createdAt: '2026-09-23T09:50:00.000Z' });
+
+  function twoTranscripts(current: ReturnType<typeof marker>[]) {
+    return vi.fn(async (conv: LegacyConversation) => (conv.name === 'conv-flywheel' ? current : previousTranscript));
+  }
+
+  it('keeps the previous run\'s last tick and open needs-you items after a fresh start', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        getConversation: () => freshConv,
+        readTranscript: twoTranscripts([]),
+        listRetiredConversations: () => [retired],
+      }),
+    });
+
+    expect(status.lastTick).toBeNull();
+    expect(status.previousRun).toMatchObject({
+      conversation: { name: 'conv-flywheel~aaaaaaaa', id: 41, endedAt: '2026-09-23T09:40:00.000Z' },
+      lastTick: { tick: 131, phase: 'watch', inFlight: ['PAN-5', 'PAN-6'] },
+      stoppedCleanly: false,
+    });
+    expect(status.previousRun?.lastTick.needsYouItems?.map((item) => [item.text, item.firstRaisedTick])).toEqual([
+      ['rotate the leaked secrets', 130],
+      ['keep the API docs public', 130],
+      ['Semgrep tier decision', 131],
+    ]);
+    // The previous run's in-flight ids are not the new loop's board.
+    expect(status.inFlightSource).toBe('census');
+    expect(status.inFlight).toEqual([]);
+  });
+
+  it('still derives the previous run once the new run ticks', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        getConversation: () => freshConv,
+        readTranscript: twoTranscripts([marker(1, '2026-09-23T09:59:00.000Z', 'pick=none phase=watch in-flight=none needs-you=rotate the leaked secrets')]),
+        listRetiredConversations: () => [retired],
+      }),
+    });
+    expect(status.lastTick?.tick).toBe(1);
+    expect(status.previousRun?.lastTick.tick).toBe(131);
+  });
+
+  it('skips a retired row that never ticked (a failed start) and finds the run before it', async () => {
+    const failedStart = conversation({ id: 43, name: 'conv-flywheel~bbbbbbbb', status: 'ended', claudeSessionId: 'failed-session' });
+    const readTranscript = vi.fn(async (conv: LegacyConversation) => (conv.id === 41 ? previousTranscript : []));
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({ getConversation: () => null, readTranscript, listRetiredConversations: () => [failedStart, retired] }),
+    });
+    expect(status.run).toBe('idle');
+    expect(status.previousRun?.conversation.id).toBe(41);
+  });
+
+  it('marks a run that ended with phase=stopping as stopped cleanly', async () => {
+    const stopped = [marker(132, '2026-09-23T09:35:00.000Z', 'pick=none phase=stopping in-flight=none needs-you=none')];
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        getConversation: () => freshConv,
+        readTranscript: vi.fn(async (conv: LegacyConversation) => (conv.id === 41 ? stopped : [])),
+        listRetiredConversations: () => [retired],
+      }),
+    });
+    expect(status.previousRun?.stoppedCleanly).toBe(true);
+  });
+
+  it('is null when no retired row exists or the listing fails', async () => {
+    expect((await deriveFlywheelStatus({ deps: baseDeps() })).previousRun).toBeNull();
+    const failing = await deriveFlywheelStatus({
+      deps: baseDeps({ listRetiredConversations: () => { throw new Error('db locked'); } }),
+    });
+    expect(failing.previousRun).toBeNull();
+  });
+});
+
+describe('board fields (PAN-5283 WI-5)', () => {
+  const working = async () => new Map<string, DerivedIssueState>([['PAN-1', { issueId: 'PAN-1', state: 'working' }]]);
+  const ws = () => [{ issueId: 'PAN-1', workspacePath: '/ws/feature-pan-1' }];
+
+  function handoff(overrides: Partial<LegacyConversation> = {}): LegacyConversation {
+    return conversation({
+      id: 7,
+      name: '20261114-d9c5',
+      tmuxSession: 'conv-20261114-d9c5',
+      title: 'Handoff for PAN-1',
+      cwd: '/home/u/Projects/hoff-pan-1',
+      issueId: 'PAN-1',
+      totalCost: 0,
+      ...overrides,
+    } as Partial<LegacyConversation>);
+  }
+
+  it('a row whose gate is queued shows the gate-queue blocker and a waiting agent', async () => {
+    const waiter = { workspacePath: '/ws/feature-pan-1', gateName: 'tsc:tsconfig.json', createdAt: NOW - 20 * 60_000, footprintBytes: 2.2 * 1024 ** 3 };
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        readGateQueue: async () => ({ slots: 2, owners: [], waiters: [waiter] }),
+        readMemory: async () => ({ memAvailableBytes: 11.5 * 1024 ** 3, memTotalBytes: 64 * 1024 ** 3 }),
+        softReserveBytes: () => 12 * 1024 ** 3,
+      }),
+    });
+    const row = status.inFlight[0]!;
+    expect(row.stage).toBe('checks');
+    expect(row.blocker).toEqual({
+      kind: 'gate-queue',
+      severity: 'waiting',
+      text: 'typecheck queued: 11.5 GB free, needs 2.2 GB, gates keep 12.0 GB (20 min)',
+    });
+    expect(row.agent?.state).toBe('waiting');
+    expect(row.stageSince).toBe(new Date(NOW - 20 * 60_000).toISOString());
+  });
+
+  it('a handoff conversation is the issue\'s agent', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        listIssueConversations: (id) => (id === 'PAN-1' ? [handoff()] : []),
+        readStartedBy: () => 'operator:cli',
+      }),
+    });
+    const row = status.inFlight[0]!;
+    expect(row.agent).toMatchObject({ role: 'handoff', conversationName: '20261114-d9c5', model: 'claude-opus-5-5' });
+    expect(row.owner).toEqual({ kind: 'conversation', name: '20261114-d9c5', title: 'Handoff for PAN-1' });
+    expect(row.blocker).toBeNull();
+  });
+
+  it('a waiter in a hoff worktree maps to its issue through the conversation cwd', async () => {
+    const waiter = { workspacePath: '/home/u/Projects/hoff-pan-1', gateName: 'vitest', createdAt: NOW - 5 * 60_000 };
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        listIssueConversations: () => [handoff()],
+        readGateQueue: async () => ({ slots: 2, owners: [], waiters: [waiter] }),
+      }),
+    });
+    expect(status.inFlight[0]!.blocker).toEqual({ kind: 'gate-queue', severity: 'waiting', text: 'tests queued: waiting for CPU to settle (5 min)' });
+  });
+
+  it('an issue with no live agent in build shows the no-agent blocker', async () => {
+    const status = await deriveFlywheelStatus({ deps: baseDeps({ listWorkspaces: ws, loadStates: working }) });
+    const row = status.inFlight[0]!;
+    expect(row.stage).toBe('build');
+    expect(row.agent).toBeNull();
+    expect(row.blocker).toEqual({ kind: 'no-agent', severity: 'stuck', text: 'no agent running' });
+  });
+
+  it('rows carry cost from the aggregate and fall back to conversation cost', async () => {
+    const run = (issueCost: () => number | null) => deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        issueCost,
+        listIssueConversations: () => [handoff({ totalCost: 0.21 }), handoff({ name: 'b', totalCost: 0.25 })],
+      }),
+    });
+    expect((await run(() => 4.12)).inFlight[0]!.cost).toBe(4.12);
+    expect((await run(() => 0)).inFlight[0]!.cost).toBeCloseTo(0.46);
+  });
+
+  it('a board read that throws leaves the status intact with that fact unknown', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        readGateQueue: async () => { throw new Error('admission dir unreadable'); },
+        listIssueConversations: () => { throw new Error('db locked'); },
+        issueCost: () => { throw new Error('db locked'); },
+        journalTail: () => { throw new Error('torn journal'); },
+      }),
+    });
+    const row = status.inFlight[0]!;
+    expect(row.cost).toBeNull();
+    expect(row.lastActivity).toBeNull();
+    expect(row.lastJournal).toBeNull();
+    expect(row.blocker?.kind).toBe('no-agent');
+  });
+
+  it('a trailing stack.* housekeeping entry never becomes the journal tail (PAN-5623)', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: working,
+        journalTail: () => [
+          { at: '2026-09-23T09:50:00.000Z', type: 'review.requested', issueId: 'PAN-1', source: 'pan-done' },
+          { at: '2026-09-23T09:55:00.000Z', type: 'blocked.declared', issueId: 'PAN-1', data: { blockers: ['PAN-2'] } },
+          { at: '2026-09-23T09:58:00.000Z', type: 'stack.reclaimed', issueId: 'PAN-1', source: 'stack-reclaim' },
+        ],
+      }),
+    });
+    const row = status.inFlight[0]!;
+    expect(row.lastJournal?.type).toBe('blocked.declared');
+    expect(row.blocker?.kind).toBe('declared-blocked');
+  });
+
+  it('a pending auto-merge row puts the card in merge with its time', async () => {
+    const status = await deriveFlywheelStatus({
+      deps: baseDeps({
+        listWorkspaces: ws,
+        loadStates: async () => new Map<string, DerivedIssueState>([['PAN-1', { issueId: 'PAN-1', state: 'ready' }]]),
+        readAutoMerge: () => ({
+          id: 1, issueId: 'PAN-1', prUrl: 'u', projectKey: 'overdeck', forge: 'github', status: 'cancelled',
+          scheduledMergeAt: '2026-09-23T10:30:00.000Z', scheduledAt: '2026-09-23T09:30:00.000Z',
+        }),
+      }),
+    });
+    // The newest row is cancelled, so it does not pin the card.
+    expect(status.inFlight[0]!.stage).toBe('merge');
+    expect(status.inFlight[0]!.blocker).toBeNull();
+  });
+});
+

@@ -44,6 +44,7 @@ function fakeDirectory() {
 function envWith(over: Partial<Env> = {}): Env {
   return {
     DIRECTORY: fakeDirectory().ns,
+    INSTALLS: {} as DurableObjectNamespace,
     ACCOUNT: account(TESTER),
     PUBLIC_BASE_URL: BASE,
     STUN_URLS: 'stun:stun.cloudflare.com:3478',
@@ -56,13 +57,20 @@ const upgrade = (authorization?: string): RequestInit => ({
 });
 
 describe('connect routes (PAN-2356 WI-3)', () => {
+  it('answers 404 to /revoke-device on the public Worker: only the account Worker reaches it (PAN-5701)', async () => {
+    for (const method of ['GET', 'POST']) {
+      const res = await handle(new Request(`${BASE}/revoke-device`, { method, body: method === 'POST' ? '{"deviceId":null}' : undefined }), envWith(), deps);
+      expect(res.status, method).toBe(404);
+    }
+  });
+
   it('GET /healthz reports configuration and TURN without revealing values', async () => {
     const res = await handle(new Request(`${BASE}/healthz`), envWith(), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: false });
 
     const withTurn = await handle(new Request(`${BASE}/healthz`), envWith({ TURN_KEY_ID: 'k', TURN_KEY_API_TOKEN: 't' }), deps);
-    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false });
+    expect(await withTurn.json()).toEqual({ ok: true, configured: true, turn: true, apns: false, fcm: false, linear: false });
   });
 
   it('GET /healthz reports APNs and FCM when their secrets parse, without revealing values (PAN-4830)', async () => {
@@ -75,10 +83,26 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     };
     const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
     const text = await res.text();
-    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true });
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: true, fcm: true, linear: false });
     for (const value of ['apns-p8-secret-value', 'apns-key-id-value', 'apns-team-id-value', 'fcm-email-value', 'fcm-private-key-value', 'fcm-project-id-value']) {
       expect(text).not.toContain(value);
     }
+  });
+
+  it('GET /healthz reports Linear only when all four of its secrets are set, without revealing values (PAN-6140)', async () => {
+    const secrets = {
+      LINEAR_CLIENT_ID: 'linear-client-id-value',
+      LINEAR_CLIENT_SECRET: 'linear-client-secret-value',
+      LINEAR_WEBHOOK_SECRET: 'linear-webhook-secret-value',
+      INTEGRATION_TOKEN_KEYS: 'k1:token-keys-value',
+    };
+    const res = await handle(new Request(`${BASE}/healthz`), envWith(secrets), deps);
+    const text = await res.text();
+    expect(JSON.parse(text)).toEqual({ ok: true, configured: true, turn: false, apns: false, fcm: false, linear: true });
+    for (const value of Object.values(secrets)) expect(text).not.toContain(value);
+
+    const partial = await handle(new Request(`${BASE}/healthz`), envWith({ ...secrets, INTEGRATION_TOKEN_KEYS: ' ' }), deps);
+    expect(await partial.json()).toMatchObject({ linear: false });
   });
 
   it('answers an unknown path with 404 JSON and a wrong method with 405', async () => {
@@ -119,7 +143,8 @@ describe('connect routes (PAN-2356 WI-3)', () => {
     expect(dir.calls[0]?.name).toBe('u-1');
     expect(dir.calls[0]?.path).toBe('/socket');
     const identity = JSON.parse(dir.calls[0]?.headers.get(HDR_IDENTITY) ?? '{}') as ConnectIdentity;
-    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', plan: 'tester', maxDevices: null });
+    // PAN-5700: environmentId is null here because the fake account binding records none.
+    expect(identity).toEqual({ userId: 'u-1', githubId: 1, deviceId: 'd-1', environmentId: null, plan: 'tester', maxDevices: null });
   });
 
   it('answers 503 when PUBLIC_BASE_URL is unset, except /healthz', async () => {

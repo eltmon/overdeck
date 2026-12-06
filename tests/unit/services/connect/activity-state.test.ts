@@ -181,7 +181,7 @@ describe('Live Activity reducer (PAN-4839 WI-4)', () => {
     state = report(state, ENV_A, 2, 1).state;
     state = report(state, ENV_B, 1, 0).state;
     const forgetB: MachineToDirectoryFrame = { type: 'forget', environmentId: ENV_B };
-    state = reduce(state, { kind: 'frame', registeredAs: ENV_A, frame: forgetB }, ctx()).state;
+    state = reduce(state, { kind: 'frame', registeredAs: ENV_B, frame: forgetB }, ctx()).state;
     expect(state.activityReports.map((r) => r.environmentId)).toEqual([ENV_A]);
     state = reduceClient(state, { kind: 'client-frame', clientId: PHONE, frame: { type: 'forget-client' } }, ctx()).state;
     expect(state.activityReports).toEqual([]);

@@ -13,6 +13,8 @@
 import { createHash } from 'node:crypto';
 
 import { type CostEvent, readEventsSince } from './events.js';
+import { currentReadPricing, effectiveCost } from './read-pricing.js';
+import { ensureLiteLlmPrices } from './litellm-prices.js';
 
 export const REQUEST_DIGEST_CAP = 50_000;
 const MONTH_MS = 30 * 24 * 60 * 60 * 1000;
@@ -65,10 +67,16 @@ export interface UsageWindows {
   month: UsageWindow;
 }
 
-/** The three window starts `GET /api/costs/summary` uses (UTC dates). */
+/** Midnight of the server's local calendar day, as an ISO UTC instant (PAN-5288 D-10). */
+export function localDayStartIso(now: number = Date.now()): string {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).toISOString();
+}
+
+/** The three window starts `GET /api/costs/summary` uses: local-day "today", UTC dates for week and month. */
 export function usageWindowStarts(now: number = Date.now()): { today: string; week: string; month: string } {
   const day = (ms: number) => new Date(ms).toISOString().split('T')[0]!;
-  return { today: day(now), week: day(now - 7 * 24 * 60 * 60 * 1000), month: day(now - MONTH_MS) };
+  return { today: localDayStartIso(now), week: day(now - 7 * 24 * 60 * 60 * 1000), month: day(now - MONTH_MS) };
 }
 
 /** Which windows an event at `ts` (ISO or ms) falls in. */
@@ -87,13 +95,19 @@ export async function readLocalUsage(now: number = Date.now()): Promise<{ window
     week: { totalCost: 0, totalTokens: 0, entryCount: 0 },
     month: { totalCost: 0, totalTokens: 0, entryCount: 0 },
   };
+  // PAN-6056: effective cost, the same read-time pricing GET /api/costs/summary applies.
+  const pricing = currentReadPricing();
+  let sawUnpriced = false;
   for (const event of events) {
     const tokens = (event.input || 0) + (event.output || 0) + (event.cacheRead || 0) + (event.cacheWrite || 0);
+    const priced = effectiveCost(event, pricing);
+    if (priced.source === 'unpriced') sawUnpriced = true;
     for (const window of event.ts === undefined ? ['today', 'week', 'month'] as const : windowsOf(event.ts, now)) {
-      windows[window].totalCost += event.cost || 0;
+      windows[window].totalCost += priced.cost;
       windows[window].totalTokens += tokens;
       windows[window].entryCount += 1;
     }
   }
+  if (sawUnpriced) void ensureLiteLlmPrices(Date.now());
   return { windows, digest: buildRequestDigest(events, since) };
 }

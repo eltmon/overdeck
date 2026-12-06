@@ -583,6 +583,80 @@ describe('approval channel (PAN-2356 WI-13)', () => {
   });
 });
 
+describe('connector-request channel (PAN-5686 M-2)', () => {
+  const REQUEST_ID = 'cd'.repeat(16);
+
+  it('completes Noise XX with the SAS when takeConnectorRequest admits the request id', async () => {
+    const connector = freshKey();
+    const machine = freshKey();
+    const taken: string[] = [];
+    const responder = await startResponder({
+      localKey: machine,
+      isPinnedPeer: () => false,
+      takePairing: neverPairing,
+      onPairingFailure: () => undefined,
+      takeConnectorRequest: (id) => {
+        taken.push(id);
+        return true;
+      },
+    });
+
+    const channel = await openChannel(responder.url, { mode: 'connector-request', localKey: connector, requestId: REQUEST_ID });
+    cleanups.push(() => channel.destroy());
+    await vi.waitFor(() => expect(responder.accepted).toHaveLength(1));
+    const sas = channel.channel.approvalSas;
+    expect(sas).toMatch(/^\d{3} \d{3}$/);
+    expect(responder.accepted[0]!.channel).toEqual({
+      mode: 'connector-request',
+      remoteKeyHex: hex(connector),
+      pairingId: null,
+      requestId: REQUEST_ID,
+      approvalSas: sas,
+    });
+    expect(channel.channel).toEqual({
+      mode: 'connector-request',
+      remoteKeyHex: hex(machine),
+      pairingId: null,
+      requestId: REQUEST_ID,
+      approvalSas: sas,
+    });
+    expect(taken).toEqual([REQUEST_ID]);
+  });
+
+  it('refuses with code 03 when takeConnectorRequest returns false', async () => {
+    const responder = await startResponder({
+      localKey: freshKey(),
+      isPinnedPeer: () => false,
+      takePairing: neverPairing,
+      onPairingFailure: () => undefined,
+      takeConnectorRequest: () => false,
+    });
+    await expect(openChannel(responder.url, { mode: 'connector-request', localKey: freshKey(), requestId: REQUEST_ID })).rejects.toMatchObject({
+      code: 'pairing-refused',
+      message: 'The machine refused the connector request (it has too many pending requests, or the request expired)',
+    });
+    await vi.waitFor(() => expect(responder.acceptErrors[0]).toMatchObject({ code: 'approval-refused', mode: 'connector-request' }));
+    expect(responder.accepted).toHaveLength(0);
+  });
+
+  it('refuses connector-request mode on a responder without takeConnectorRequest', async () => {
+    const pairingFailures: number[] = [];
+    const responder = await startResponder({
+      localKey: freshKey(),
+      isPinnedPeer: () => false,
+      takePairing: neverPairing,
+      onPairingFailure: () => pairingFailures.push(1),
+      takeApproval: () => true,
+    });
+    await expect(openChannel(responder.url, { mode: 'connector-request', localKey: freshKey(), requestId: REQUEST_ID })).rejects.toMatchObject({
+      code: 'pairing-refused',
+    });
+    expect(responder.accepted).toHaveLength(0);
+    // A connector request never counts toward the pairing rate limiter.
+    expect(pairingFailures).toEqual([]);
+  });
+});
+
 describe('wire format (D-4645-5)', () => {
   it('round-trips the preamble', () => {
     const link = encodePreamble({ linkProtocol: 1, mode: 'link', pairingId: null });

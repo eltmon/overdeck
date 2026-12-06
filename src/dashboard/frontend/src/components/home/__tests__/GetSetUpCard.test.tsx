@@ -2,14 +2,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetSetUpCard } from '../GetSetUpCard';
+import { GetSetUpCard, hasRequiredFailing, type GetSetUpReport } from '../GetSetUpCard';
 import { useUiMode } from '../../../lib/simple/uiMode';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
-
-const DISMISS_KEY = 'overdeck:get-set-up-dismissed';
 
 function baseReport(overrides: Record<string, unknown> = {}) {
   return {
@@ -83,18 +81,18 @@ describe('GetSetUpCard', () => {
     await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/prerequisites?refresh=1'));
   });
 
-  it('renders nothing when dismissed and every required row passes', async () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+  it('renders no Hide (×) button (PAN-6033)', async () => {
     renderCard(baseReport());
-
-    await waitFor(() => expect(screen.queryByText('Get set up')).not.toBeInTheDocument());
+    await screen.findByText('Get set up');
+    expect(screen.queryByRole('button', { name: 'Hide' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.textContent?.trim())).not.toContain('');
   });
 
-  it('renders even when dismissed if Claude is not signed in', async () => {
-    localStorage.setItem(DISMISS_KEY, '1');
+  it('renders its rows while Claude is not signed in', async () => {
     renderCard(baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } }));
 
     expect(await screen.findByText('Get set up')).toBeInTheDocument();
+    expect(screen.getByText('Log in to Claude Code')).toBeInTheDocument();
   });
 
   it('shows the low-memory sentence when memory is low', async () => {
@@ -107,5 +105,44 @@ describe('GetSetUpCard', () => {
     renderCard(baseReport({ memory: null }));
     await screen.findByText('Get set up');
     expect(screen.queryByText(/Free memory/)).not.toBeInTheDocument();
+  });
+
+  describe('agent isolation rows (PAN-6073)', () => {
+    const APT = 'sudo apt-get update && sudo apt-get install -y bubblewrap';
+    const missing = {
+      ready: false,
+      bubblewrap: { found: false, command: APT },
+      socat: { ready: false, command: 'pan sync' },
+    };
+
+    it('shows no bubblewrap or socat row while agent isolation will not be used', async () => {
+      const report = baseReport({ isolation: { inUse: false, ...missing } });
+      renderCard(report);
+      await screen.findByText('Get set up');
+      expect(screen.queryByText(/bubblewrap/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/socat/)).not.toBeInTheDocument();
+      expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
+    });
+
+    it('shows each missing tool with its exact command while agent isolation will be used', async () => {
+      const report = baseReport({ isolation: { inUse: true, ...missing } });
+      renderCard(report);
+      expect(await screen.findByText('Install bubblewrap (agent isolation)')).toBeInTheDocument();
+      expect(screen.getByText('Install socat (agent isolation)')).toBeInTheDocument();
+      for (const button of screen.getAllByRole('button', { name: 'Set up' })) fireEvent.click(button);
+      expect(screen.getByText(APT)).toBeInTheDocument();
+      expect(screen.getByText('pan sync')).toBeInTheDocument();
+      expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(true);
+    });
+
+    it('marks both done, and nothing required, once they are installed', async () => {
+      const report = baseReport({
+        isolation: { inUse: true, ready: true, bubblewrap: { found: true, command: null }, socat: { ready: true, command: null } },
+      });
+      renderCard(report);
+      expect(await screen.findByText('bubblewrap is installed (agent isolation)')).toBeInTheDocument();
+      expect(screen.getByText('socat is installed (agent isolation)')).toBeInTheDocument();
+      expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
+    });
   });
 });

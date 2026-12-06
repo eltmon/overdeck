@@ -1,9 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import type { ComponentType, CSSProperties } from 'react';
-import { BacklogDAG, type SequenceResponse } from '../BacklogDAG';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ComponentType, CSSProperties, ReactNode } from 'react';
+import { BacklogDAG, RationaleSidePanel, type SequenceResponse } from '../BacklogDAG';
 
 vi.mock('reactflow/dist/style.css', () => ({}));
+
+// RationaleSidePanel's Actions and pickup-gate blocks are covered by their own
+// tests (BacklogIssueActions.test.tsx, PickupGateControls.test.tsx); these
+// tests only care about the PLANNED flag chip, not their live queries.
+vi.mock('../BacklogIssueActions', () => ({ BacklogIssueActions: () => null }));
+vi.mock('../PickupGateControls', () => ({ PickupGateControls: () => null }));
 
 vi.mock('@dagrejs/dagre', () => ({
   default: {
@@ -86,5 +93,29 @@ describe('BacklogDAG epic rendering', () => {
     expect(edge.getAttribute('data-stroke')).toContain('var(--primary)');
     expect(edge.getAttribute('data-stroke-width')).toBe('1.2');
     expect(edge.getAttribute('data-stroke-dasharray')).toBe('2 5');
+  });
+});
+
+function withQueryClient(children: ReactNode) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+}
+
+describe('RationaleSidePanel PLANNED flag (PAN-5928)', () => {
+  it("shows '✓ PLANNED' and never '✓ READY' for a spec-backed node (ac1)", () => {
+    const n = node('PAN-1', { ready: true, state: { ready: false, planned: true, parked: false, vetoed: false, blocksMain: false, inPipeline: false, released: false, objection: false, gate: 'auto' } });
+
+    render(withQueryClient(<RationaleSidePanel node={n} onClose={() => {}} />));
+
+    expect(screen.getByText('✓ PLANNED')).toBeTruthy();
+    expect(screen.queryByText('✓ READY')).toBeNull();
+  });
+
+  it("shows 'not yet planned' for a node with no flags (ac2)", () => {
+    const n = node('PAN-2', { ready: false });
+
+    render(withQueryClient(<RationaleSidePanel node={n} onClose={() => {}} />));
+
+    expect(screen.getByText('not yet planned')).toBeTruthy();
   });
 });

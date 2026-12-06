@@ -1,5 +1,21 @@
 import { createReadStream, promises as fs } from 'node:fs';
 
+/**
+ * Who put a user-role payload into the transcript (PAN-5850).
+ * - `prompt`: Claude Code recorded it as a human turn (typed or queued). This
+ *   includes `pan tell` text from other agents, which transcripts cannot tell apart.
+ * - `injected`: Overdeck, Claude Code or a parent agent put it there.
+ * Assistant chunks carry `null`.
+ */
+export type ChunkOrigin = 'prompt' | 'injected';
+
+/** Text openers that mark a user-role payload as injected rather than typed. */
+export const INJECTED_TEXT_PREFIXES = [
+  '<task-notification>', '<system-reminder>', '<overdeck-memory-context', '<!-- overdeck:',
+  'This session is being continued', '<command-name>', '<local-command-',
+  'Caveat: The messages below', '[Request interrupted',
+] as const;
+
 export interface ConversationChunkRecord {
   sessionId: string;
   projectId: string;
@@ -7,6 +23,8 @@ export interface ConversationChunkRecord {
   parentSessionId: string | null;
   role: string;
   ts: string | null;
+  /** `prompt` or `injected` for user chunks, `null` for assistant chunks (PAN-5850). */
+  origin: ChunkOrigin | null;
   /** Byte offset of this chunk's text payload inside the source JSONL file. */
   byteOffset: number;
   /** Byte length of this chunk's source text payload. */
@@ -33,20 +51,45 @@ export interface ChunkConversationJsonlOptions {
   signal?: AbortSignal;
 }
 
-interface JsonlLine {
+export interface JsonlLine {
   byteOffset: number;
   lineEndOffset: number;
   bytes: Buffer;
 }
 
+export interface ChunkJsonlLineContext {
+  sessionId: string;
+  projectId: string;
+  parentSessionId: string | null;
+  maxTokens: number;
+  overlapTokens: number;
+}
+
 interface TranscriptEntry {
   type?: unknown;
   timestamp?: unknown;
+  isMeta?: unknown;
+  isSidechain?: unknown;
+  origin?: unknown;
+  promptSource?: unknown;
   message?: {
     role?: unknown;
     content?: unknown;
     created_at?: unknown;
   };
+  attachment?: {
+    type?: unknown;
+    commandMode?: unknown;
+    prompt?: unknown;
+    origin?: unknown;
+  };
+}
+
+interface OriginRecordFields {
+  isMeta?: unknown;
+  isSidechain?: unknown;
+  origin?: unknown;
+  promptSource?: unknown;
 }
 
 interface TextWindow {
@@ -90,43 +133,137 @@ export async function* chunkConversationJsonl(
   const maxTokens = normalizeMaxTokens(options.maxTokens);
   const overlapTokens = normalizeOverlapTokens(options.overlapTokens, maxTokens);
 
+  const ctx: ChunkJsonlLineContext = {
+    sessionId: options.sessionId,
+    projectId: options.projectId,
+    parentSessionId: options.parentSessionId ?? null,
+    maxTokens,
+    overlapTokens,
+  };
+
   for await (const line of readCompleteJsonlLines(options.filePath, options.fromOffset ?? 0, options.toOffset, options.signal)) {
     throwIfAborted(options.signal);
-    const parsed = parseTranscriptEntry(line.bytes);
-    if (!parsed || parsed.type === 'tool_result') continue;
+    yield* chunkJsonlLine(line, ctx);
+  }
+}
 
-    const role = extractRole(parsed);
-    if (!role) continue;
+/**
+ * Chunk one complete JSONL line. Only conversation messages are indexed: `user`
+ * and `assistant` records, plus `attachment` records holding a queued message
+ * (`queued_command` with `commandMode: 'prompt'`). Every other record type,
+ * including `api-request-blob` copies of model requests, yields nothing (PAN-5850).
+ */
+export function chunkJsonlLine(line: JsonlLine, ctx: ChunkJsonlLineContext): ConversationChunkRecord[] {
+  const parsed = parseTranscriptEntry(line.bytes);
+  if (!parsed) return [];
 
-    const rawLine = line.bytes.toString('utf8');
-    const payloads = extractMessagePayloads(parsed.message?.content, rawLine);
-    if (payloads.length === 0) continue;
+  const rawLine = line.bytes.toString('utf8');
+  let role: string;
+  let payloads: TextPayload[];
+  let originRecord: OriginRecordFields;
+  if (parsed.type === 'user' || parsed.type === 'assistant') {
+    if (typeof parsed.message?.role !== 'string' || !parsed.message.role) return [];
+    role = parsed.message.role;
+    payloads = extractMessagePayloads(parsed.message.content, rawLine);
+    originRecord = parsed;
+  } else if (isQueuedPrompt(parsed)) {
+    role = 'user';
+    payloads = extractQueuedPromptPayloads(rawLine);
+    originRecord = { origin: parsed.attachment?.origin, isSidechain: parsed.isSidechain };
+  } else {
+    return [];
+  }
+  if (payloads.length === 0) return [];
 
-    const ts = extractTimestamp(parsed);
-    for (const payload of payloads) {
-      const leadingTrimChars = payload.text.length - payload.text.trimStart().length;
-      const text = payload.text.trim();
-      if (!text) continue;
+  const ts = extractTimestamp(parsed);
+  const records: ConversationChunkRecord[] = [];
+  for (const payload of payloads) {
+    const leadingTrimChars = role === 'user'
+      ? skipLeadingAttachmentLines(payload.text)
+      : payload.text.length - payload.text.trimStart().length;
+    const text = payload.text.slice(leadingTrimChars).trimEnd();
+    if (!text) continue;
 
-      for (const window of splitTextIntoWindows(text, maxTokens, overlapTokens)) {
-        const decodedStart = leadingTrimChars + window.charStart;
-        const decodedEnd = decodedStart + window.charLength;
-        const rawStart = payload.encodedStart + (payload.rawOffsetsByDecodedIndex[decodedStart] ?? payload.rawOffsetsByDecodedIndex[payload.rawOffsetsByDecodedIndex.length - 1] ?? 0);
-        const rawEnd = payload.encodedStart + (payload.rawOffsetsByDecodedIndex[decodedEnd] ?? payload.rawOffsetsByDecodedIndex[payload.rawOffsetsByDecodedIndex.length - 1] ?? 0);
-        yield {
-          sessionId: options.sessionId,
-          projectId: options.projectId,
-          parentSessionId: options.parentSessionId ?? null,
-          role,
-          ts,
-          byteOffset: line.byteOffset + Buffer.byteLength(rawLine.slice(0, rawStart), 'utf8'),
-          charLength: Buffer.byteLength(rawLine.slice(rawStart, rawEnd), 'utf8'),
-          text: window.text,
-          tokenCount: window.tokenCount,
-          sourceLineEndOffset: line.lineEndOffset,
-        };
-      }
+    const origin: ChunkOrigin | null = role === 'user'
+      ? classifyUserPayloadOrigin({ text, parentSessionId: ctx.parentSessionId, record: originRecord })
+      : null;
+
+    for (const window of splitTextIntoWindows(text, ctx.maxTokens, ctx.overlapTokens)) {
+      const decodedStart = leadingTrimChars + window.charStart;
+      const decodedEnd = decodedStart + window.charLength;
+      const rawStart = payload.encodedStart + (payload.rawOffsetsByDecodedIndex[decodedStart] ?? payload.rawOffsetsByDecodedIndex[payload.rawOffsetsByDecodedIndex.length - 1] ?? 0);
+      const rawEnd = payload.encodedStart + (payload.rawOffsetsByDecodedIndex[decodedEnd] ?? payload.rawOffsetsByDecodedIndex[payload.rawOffsetsByDecodedIndex.length - 1] ?? 0);
+      records.push({
+        sessionId: ctx.sessionId,
+        projectId: ctx.projectId,
+        parentSessionId: ctx.parentSessionId,
+        role,
+        ts,
+        origin,
+        byteOffset: line.byteOffset + Buffer.byteLength(rawLine.slice(0, rawStart), 'utf8'),
+        charLength: Buffer.byteLength(rawLine.slice(rawStart, rawEnd), 'utf8'),
+        text: window.text,
+        tokenCount: window.tokenCount,
+        sourceLineEndOffset: line.lineEndOffset,
+      });
     }
+  }
+  return records;
+}
+
+const PASTED_CONTENT_OPENER = /^<pasted_content id="[^"]*">\s*/;
+const KICKOFF_POINTER = /^Please read \S*\/\.overdeck\/agents\//;
+const ATTACHMENT_REFERENCE_LINE = /^@\/\S+[ \t]*$/;
+
+/**
+ * Decide whether a user-role payload is a human-turn prompt or injected text.
+ * Rules apply in order; the first match wins (PAN-5850 WI-1).
+ */
+export function classifyUserPayloadOrigin(input: {
+  text: string;
+  parentSessionId: string | null;
+  record?: OriginRecordFields;
+}): ChunkOrigin {
+  if (input.parentSessionId !== null) return 'injected';
+  const record = input.record;
+  if (record?.isMeta === true) return 'injected';
+  if (record?.isSidechain === true) return 'injected';
+  const recordOrigin = record?.origin;
+  if (isRecord(recordOrigin) && typeof recordOrigin.kind === 'string' && recordOrigin.kind !== 'human') return 'injected';
+  if (record?.promptSource === 'system') return 'injected';
+  const normalized = input.text.trimStart().replace(PASTED_CONTENT_OPENER, '');
+  if (INJECTED_TEXT_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return 'injected';
+  if (KICKOFF_POINTER.test(normalized)) return 'injected';
+  return 'prompt';
+}
+
+function isQueuedPrompt(entry: TranscriptEntry): boolean {
+  return entry.type === 'attachment'
+    && entry.attachment?.type === 'queued_command'
+    && entry.attachment.commandMode === 'prompt';
+}
+
+function extractQueuedPromptPayloads(rawLine: string): TextPayload[] {
+  const attachmentStart = findPropertyValueStart(rawLine, 0, 'attachment');
+  if (attachmentStart === null) return [];
+  const promptStart = findPropertyValueStart(rawLine, attachmentStart, 'prompt');
+  if (promptStart === null) return [];
+  return collectContentPayloads(rawLine, promptStart);
+}
+
+/**
+ * Count the leading characters to skip before windowing a user payload: leading
+ * whitespace plus every leading line that is only an absolute attachment
+ * reference (`@/home/.../a.png`) and the whitespace after it (FR-3a).
+ */
+function skipLeadingAttachmentLines(text: string): number {
+  let skip = text.length - text.trimStart().length;
+  for (;;) {
+    const newline = text.indexOf('\n', skip);
+    const lineEnd = newline === -1 ? text.length : newline;
+    if (lineEnd === skip || !ATTACHMENT_REFERENCE_LINE.test(text.slice(skip, lineEnd))) return skip;
+    const rest = text.slice(lineEnd);
+    skip = lineEnd + (rest.length - rest.trimStart().length);
   }
 }
 
@@ -143,7 +280,7 @@ export async function getLastCompleteJsonlOffset(
   return lastCompleteOffset;
 }
 
-async function* readCompleteJsonlLines(
+export async function* readCompleteJsonlLines(
   filePath: string,
   fromOffset: number,
   toOffset?: number,
@@ -232,12 +369,6 @@ function parseTranscriptEntry(bytes: Buffer): TranscriptEntry | null {
   } catch {
     return null;
   }
-}
-
-function extractRole(entry: TranscriptEntry): string | null {
-  if (typeof entry.message?.role === 'string' && entry.message.role) return entry.message.role;
-  if (typeof entry.type === 'string' && entry.type) return entry.type;
-  return null;
 }
 
 function extractTimestamp(entry: TranscriptEntry): string | null {

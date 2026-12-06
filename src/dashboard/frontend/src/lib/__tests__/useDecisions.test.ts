@@ -1,17 +1,37 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { BackendRestartRecoverySnapshot, DiskAlertSnapshot, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
+import type {
+  BackendRestartRecoverySnapshot,
+  DiskAlertSnapshot,
+  HarnessAutoUpdateSnapshot,
+  UsageLimitHoldEntry,
+  UsageLimitHoldSnapshot,
+} from '@overdeck/contracts';
 import { useDashboardStore } from '../store';
 import { describePendingInput } from '../pendingInput';
 import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY } from '../backendRestartRecovery';
-import { type AgentRequestRow, backendRestartDecisions, diskAlertDecisions, harnessUpdateDecisions, isBlockingDecision, useDecisions } from '../useDecisions';
+import { formatResetTime, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY } from '../usageLimitHold';
+import {
+  type AgentRequestRow,
+  backendRestartDecisions,
+  type Decision,
+  diskAlertDecisions,
+  fetchAgentRequests,
+  harnessUpdateDecisions,
+  isBlockingDecision,
+  useDecisions,
+  usageLimitHoldDecisions,
+  usePendingAgentRequestDecisions,
+  withPendingAgentRequests,
+  withPendingPaneChoices,
+} from '../useDecisions';
 import type { McpSignInApproval } from '../../components/Settings/anywhere/anywhereApi';
-import type { ConnectorNoticeRow } from '../../components/Settings/anywhere/botsApi';
+import type { ConnectorAccessRequestRow, ConnectorNoticeRow } from '../../components/Settings/anywhere/botsApi';
 
 interface RenderDecisionsOptions {
   /** PAN-4946: who the dashboard sees itself answering to; defaults to this machine's own session. */
@@ -19,6 +39,8 @@ interface RenderDecisionsOptions {
   mcpApprovals?: McpSignInApproval[];
   /** PAN-5070: the cached `/api/connectors/notices` rows. */
   connectorNotices?: ConnectorNoticeRow[];
+  /** PAN-5686: the cached `/api/connectors/access-requests` rows. */
+  connectorAccessRequests?: ConnectorAccessRequestRow[];
   /** PAN-4946 review: the raw `['anywhere-status']` body, overriding `viewerKind` — for a malformed/partial status. */
   anywhereStatus?: unknown;
   /** PAN-5093: the cached `/api/disk-alert` snapshot. */
@@ -27,6 +49,8 @@ interface RenderDecisionsOptions {
   harnessAutoUpdate?: HarnessAutoUpdateSnapshot | null;
   /** PAN-5091: the cached `/api/backend-restart-recovery` snapshot. */
   backendRestart?: BackendRestartRecoverySnapshot | null;
+  /** PAN-5856: the cached `/api/usage-limit-hold` snapshot. */
+  usageLimitHold?: UsageLimitHoldSnapshot | null;
 }
 
 function renderDecisions(
@@ -43,9 +67,11 @@ function renderDecisions(
   queryClient.setQueryData(['anywhere-status'], options.anywhereStatus ?? { viewer: { kind: options.viewerKind ?? 'root-session' } }); // PAN-4946
   queryClient.setQueryData(['mcp-oauth-approvals'], options.mcpApprovals ?? []); // PAN-4946
   queryClient.setQueryData(['anywhere-connector-notices'], options.connectorNotices ?? []); // PAN-5070
+  queryClient.setQueryData(['anywhere-connector-access-requests'], options.connectorAccessRequests ?? []); // PAN-5686
   queryClient.setQueryData(DISK_ALERT_QUERY_KEY, options.diskAlert ?? null); // PAN-5093
   queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, options.harnessAutoUpdate ?? null); // PAN-5108
   queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, options.backendRestart ?? null); // PAN-5091
+  queryClient.setQueryData(USAGE_LIMIT_HOLD_QUERY_KEY, options.usageLimitHold ?? null); // PAN-5856
 
   return renderHook(() => useDecisions(), {
     wrapper: ({ children }: { children: ReactNode }) =>
@@ -157,6 +183,7 @@ describe('useDecisions secret requests (PAN-4941)', () => {
     kind: 'secret',
     agentId: 'agent-pan-1',
     agentKind: 'agent',
+    issueId: 'PAN-1',
     label: 'agent-pan-1 · PAN-1',
     name: 'OPENAI_API_KEY',
     prompt: 'The key for the eval run',
@@ -179,14 +206,21 @@ describe('useDecisions secret requests (PAN-4941)', () => {
         name: 'OPENAI_API_KEY',
         prompt: 'The key for the eval run',
         agentId: 'agent-pan-1',
+        agentKind: 'agent',
+        issueId: 'PAN-1',
         expiresAt: '2026-11-04T00:10:00.000Z',
       },
     }]);
   });
 
+  it('PAN-5541: a row with no issueId maps to agentRequest.issueId null', () => {
+    const { result } = renderDecisions([], [{ ...secretRow, issueId: undefined }]);
+    expect(result.current[0]).toMatchObject({ agentRequest: { issueId: null } });
+  });
+
   it('gives a conversation requester the conversation source', () => {
     const { result } = renderDecisions([], [{ ...secretRow, agentId: 'abc', agentKind: 'conversation', label: 'abc' }]);
-    expect(result.current[0]).toMatchObject({ source: 'conversation', label: 'abc', agentRequest: { agentId: 'abc' } });
+    expect(result.current[0]).toMatchObject({ source: 'conversation', label: 'abc', agentRequest: { agentId: 'abc', agentKind: 'conversation' } });
   });
 
   it('labels the kind "Secret requested"', () => {
@@ -209,9 +243,23 @@ describe('useDecisions secret requests (PAN-4941)', () => {
       kinds: ['machineLink'],
       since: '2026-11-04T00:00:00.000Z',
       blocking: true,
-      agentRequest: { id: secretRow.id, kind: 'machine-link', hint: 'my desk Mac', agentId: 'agent-pan-1', expiresAt: '2026-11-05T00:00:00.000Z' },
+      agentRequest: {
+        id: secretRow.id,
+        kind: 'machine-link',
+        hint: 'my desk Mac',
+        agentId: 'agent-pan-1',
+        agentKind: 'agent',
+        issueId: 'PAN-1',
+        expiresAt: '2026-11-05T00:00:00.000Z',
+      },
     }]);
     expect(describePendingInput(['machineLink'])).toBe('Machine link requested');
+  });
+
+  it('PAN-5541: Decision.id is the request id, not the owner id', () => {
+    const { result } = renderDecisions([], [{ ...secretRow, agentId: 'abc', agentKind: 'conversation', label: 'abc' }]);
+    expect(result.current[0]?.id).toBe(secretRow.id);
+    expect(result.current[0]?.id).not.toBe('abc');
   });
 });
 
@@ -441,7 +489,9 @@ describe('useDecisions disk alert integration (PAN-5093)', () => {
 describe('backendRestartDecisions (PAN-5091)', () => {
   const offer = (overrides: Partial<BackendRestartRecoverySnapshot> = {}): BackendRestartRecoverySnapshot => ({
     lostAt: '2026-11-06T09:13:00.000Z',
+    cause: 'backend-restart',
     conversations: [{ name: 'a', title: 'Fernkite deploy' }, { name: 'b', title: null }],
+    agents: [],
     run: null,
     ...overrides,
   });
@@ -457,24 +507,351 @@ describe('backendRestartDecisions (PAN-5091)', () => {
     expect(rest).toEqual([]);
     expect(decision).toMatchObject({
       id: 'backend-restart',
-      label: '2 conversations stopped when the terminal backend restarted',
+      label: '2 sessions stopped when the terminal backend restarted',
       kinds: ['backendRestart'],
       blocking: false,
       since: '2026-11-06T09:13:00.000Z',
     });
     expect(backendRestartDecisions(offer({ conversations: [{ name: 'a', title: null }] }))[0]!.label)
-      .toBe('1 conversation stopped when the terminal backend restarted');
-    expect(describePendingInput(['backendRestart'])).toBe('Stopped by a terminal-backend restart');
+      .toBe('1 session stopped when the terminal backend restarted');
+    expect(describePendingInput(['backendRestart'])).toBe('Stopped by a restart or shutdown');
+  });
+
+  it('after a shutdown counts conversations and agents as the sessions shutdown stopped (PAN-5342)', () => {
+    const agents = [{ id: 'agent-pan-7', issueId: 'PAN-7', label: 'PAN-7 work agent' }];
+    expect(backendRestartDecisions(offer({ cause: 'shutdown', agents }))[0]!.label).toBe('Resume the 3 sessions shutdown stopped');
+    expect(backendRestartDecisions(offer({ cause: 'shutdown', conversations: [], agents }))[0]!.label).toBe('Resume the 1 session shutdown stopped');
+    const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'agent-pan-7', waitingForPressure: false, results: [] };
+    expect(backendRestartDecisions(offer({ cause: 'shutdown', lostAt: null, conversations: [], run }))[0]!.label)
+      .toBe('Resuming the sessions shutdown stopped');
   });
 
   it('stays while Resume all runs, even after the last conversation left the offer', () => {
     const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
     const [decision] = backendRestartDecisions(offer({ lostAt: null, conversations: [], run }));
-    expect(decision).toMatchObject({ label: 'Resuming conversations after a terminal-backend restart', since: run.startedAt });
+    expect(decision).toMatchObject({ label: 'Resuming sessions after a terminal-backend restart', since: run.startedAt });
+  });
+
+  it('labels an unclean restart and counts its agents (PAN-5803)', () => {
+    const agents = [{ id: 'agent-pan-7', issueId: 'PAN-7', label: 'PAN-7 work agent' }];
+    expect(backendRestartDecisions(offer({ cause: 'reboot', agents }))[0]!.label).toBe('3 sessions stopped by an unclean restart');
+    expect(backendRestartDecisions(offer({ cause: 'backend-restart', agents }))[0]!.label).toBe('3 sessions stopped when the terminal backend restarted');
+    const run = { state: 'running' as const, startedAt: '2026-11-06T09:20:00.000Z', finishedAt: null, current: 'b', waitingForPressure: false, results: [] };
+    expect(backendRestartDecisions(offer({ cause: 'reboot', lostAt: null, conversations: [], run }))[0]!.label)
+      .toBe('Resuming the sessions an unclean restart stopped');
   });
 
   it('reaches useDecisions from the cached snapshot', () => {
     const { result } = renderDecisions([], [], { backendRestart: offer() });
     expect(result.current.filter((d) => d.backendRestart).map((d) => d.id)).toEqual(['backend-restart']);
+  });
+});
+
+describe('fetchAgentRequests (PAN-5541 D12)', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('rejects on an HTTP 500 response', async () => {
+    global.fetch = vi.fn(async () => new Response('', { status: 500 })) as unknown as typeof fetch;
+    await expect(fetchAgentRequests()).rejects.toThrow();
+  });
+
+  it('rejects when the 200 body has no requests array', async () => {
+    global.fetch = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 })) as unknown as typeof fetch;
+    await expect(fetchAgentRequests()).rejects.toThrow();
+  });
+});
+
+describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
+  const originalFetch = global.fetch;
+  afterEach(() => {
+    global.fetch = originalFetch;
+  });
+
+  it('shares one fetch of /api/agent-requests with useDecisions via the common query key', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ requests: [] }), { status: 200 }));
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(['conv-ask-user-question'], []);
+    queryClient.setQueryData(['fleet-needs-you'], { machines: [], unreachable: [] });
+    queryClient.setQueryData(['anywhere-status'], { viewer: { kind: 'root-session' } });
+    queryClient.setQueryData(['mcp-oauth-approvals'], []);
+    queryClient.setQueryData(['anywhere-connector-notices'], []);
+    queryClient.setQueryData(DISK_ALERT_QUERY_KEY, null);
+    queryClient.setQueryData(HARNESS_AUTO_UPDATE_QUERY_KEY, null);
+    queryClient.setQueryData(BACKEND_RESTART_RECOVERY_QUERY_KEY, null);
+    const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
+
+    const decisionsHook = renderHook(() => useDecisions(), { wrapper });
+    const pendingHook = renderHook(() => usePendingAgentRequestDecisions(), { wrapper });
+
+    await waitFor(() => expect(pendingHook.result.current.isFetched).toBe(true));
+    expect(decisionsHook.result.current).toEqual([]);
+    expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/agent-requests'))).toHaveLength(1);
+  });
+});
+
+describe('withPendingAgentRequests (PAN-5541 D9)', () => {
+  function secretDecision(agentId: string): Decision {
+    return {
+      id: 'req-1',
+      source: 'conversation',
+      label: agentId,
+      kinds: ['secretRequest'],
+      since: '',
+      blocking: true,
+      agentRequest: { id: 'req-1', kind: 'secret', name: 'OPENAI_API_KEY', prompt: 'p', agentId, agentKind: 'conversation', issueId: null, expiresAt: '' },
+    };
+  }
+
+  it('folds secretRequest into the owning conversation with pendingInputCount 1 (AC1)', () => {
+    const conversations = [{ name: 'alpha' }, { name: 'beta' }];
+    const result = withPendingAgentRequests(conversations, [secretDecision('alpha')]);
+    expect(result[0]).toEqual({ name: 'alpha', pendingInputKinds: ['secretRequest'], pendingInputCount: 1 });
+    expect(result[1]).toBe(conversations[1]);
+  });
+
+  it('returns conversations without a request as the same objects (AC2)', () => {
+    const conversations = [{ name: 'alpha' }, { name: 'beta' }];
+    const result = withPendingAgentRequests(conversations, []);
+    expect(result[0]).toBe(conversations[0]);
+    expect(result[1]).toBe(conversations[1]);
+  });
+
+  it('does not duplicate a kind already present (AC3)', () => {
+    const conversations = [{ name: 'alpha', pendingInputKinds: ['secretRequest'] as const, pendingInputCount: 1 }];
+    const result = withPendingAgentRequests(conversations, [secretDecision('alpha')]);
+    expect(result[0]).toBe(conversations[0]);
+  });
+
+  it('ignores an agent-owned request (not a conversation owner)', () => {
+    const agentDecision: Decision = {
+      ...secretDecision('agent-pan-7'),
+      agentRequest: { id: 'req-2', kind: 'secret', name: 'K', prompt: 'p', agentId: 'agent-pan-7', agentKind: 'agent', issueId: 'PAN-7', expiresAt: '' },
+    };
+    const conversations = [{ name: 'agent-pan-7' }];
+    expect(withPendingAgentRequests(conversations, [agentDecision])[0]).toBe(conversations[0]);
+  });
+});
+
+// PAN-5681 — a conversation held by Claude Code's usage-limit menu.
+const USAGE_LIMIT_HEADLINE = "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)";
+const usageLimitChoice = {
+  signature: 'sig-limit',
+  title: USAGE_LIMIT_HEADLINE,
+  contextLines: [USAGE_LIMIT_HEADLINE, 'What do you want to do?'],
+  options: [
+    { number: 1, label: 'Stop and wait for limit to reset', recommended: false },
+    { number: 2, label: 'Wait here, then continue automatically at Dec 3, 2pm', recommended: false },
+    { number: 3, label: 'Switch to usage credits', recommended: false },
+  ],
+  selectedIndex: 0,
+  footerHint: 'Enter to confirm · Esc to cancel',
+  confidence: 'high' as const,
+  usageLimit: { headline: USAGE_LIMIT_HEADLINE, resetsAt: 'Dec 3, 2pm (America/New_York)' },
+};
+const resumeGateChoice = { ...usageLimitChoice, signature: 'sig-resume', title: 'This session is 4h old', contextLines: ['This session is 4h old'], usageLimit: undefined };
+
+describe('usage-limit menu in Needs-you (PAN-5681)', () => {
+  it('reports a blocking usageLimit decision, labelled as a usage limit', () => {
+    const { result } = renderDecisions([{ name: 'conv-flywheel', title: 'Flywheel', pendingPaneChoice: usageLimitChoice }]);
+    const decision = result.current.find((d) => d.id === 'conv-flywheel');
+    expect(decision).toMatchObject({ kinds: ['usageLimit'], blocking: true, pendingPaneChoice: usageLimitChoice });
+    expect(describePendingInput(decision!.kinds)).toBe('Blocked on usage limit — pick an option');
+  });
+
+  it('keeps the paneChoice kind for other menus', () => {
+    const { result } = renderDecisions([{ name: 'conv-x', pendingPaneChoice: resumeGateChoice }]);
+    expect(result.current.find((d) => d.id === 'conv-x')?.kinds).toEqual(['paneChoice']);
+  });
+});
+
+describe('withPendingPaneChoices (PAN-5681)', () => {
+  it('folds the usage-limit menu into the conversation row so it leaves the idle state', () => {
+    const conversations = [
+      { name: 'conv-flywheel', pendingInputCount: 0, pendingInputKinds: [] as string[] },
+      { name: 'conv-other', pendingInputCount: 0, pendingInputKinds: [] as string[] },
+    ];
+    const result = withPendingPaneChoices(conversations, [
+      { name: 'conv-flywheel', pendingPaneChoice: usageLimitChoice },
+      { name: 'conv-other', pendingAskUserQuestion: undefined },
+    ]);
+    expect(result[0]).toMatchObject({ pendingInputKinds: ['usageLimit'], pendingInputCount: 1 });
+    expect(result[1]).toBe(conversations[1]);
+  });
+
+  it('does not double-count a kind the row already reports', () => {
+    const row = { name: 'conv-x', pendingInputCount: 1, pendingInputKinds: ['paneChoice'] };
+    const [folded] = withPendingPaneChoices([row], [{ name: 'conv-x', pendingPaneChoice: resumeGateChoice }]);
+    expect(folded).toBe(row);
+  });
+});
+
+describe('connector access requests (PAN-5686 FR-12)', () => {
+  const requestRow: ConnectorAccessRequestRow = {
+    id: 'ab'.repeat(16),
+    name: 'desk-bot',
+    platform: 'hermes',
+    scopes: ['read:state', 'tell'],
+    code: '123 456',
+    createdAt: '2026-12-01T12:00:00.000Z',
+    expiresAt: '2026-12-01T12:30:00.000Z',
+  };
+
+  it('maps one pending request to one blocking connectorRequest decision for a root viewer', () => {
+    const { result } = renderDecisions([], [], { viewerKind: 'root-session', connectorAccessRequests: [requestRow] });
+    const requests = result.current.filter((d) => d.kinds.includes('connectorRequest'));
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      id: `connector-request:${requestRow.id}`,
+      kinds: ['connectorRequest'],
+      blocking: true,
+      since: requestRow.createdAt,
+      connectorRequest: requestRow,
+    });
+  });
+
+  it('emits none for a non-root viewer, even with cached rows', () => {
+    const { result } = renderDecisions([], [], { viewerKind: 'device', connectorAccessRequests: [requestRow] });
+    expect(result.current.some((d) => d.kinds.includes('connectorRequest'))).toBe(false);
+  });
+
+  it('labels the kind "Bot asks to connect" and treats it as blocking', () => {
+    expect(describePendingInput(['connectorRequest'])).toBe('Bot asks to connect');
+    expect(isBlockingDecision(['connectorRequest'])).toBe(true);
+  });
+});
+
+
+describe('usage-limit hold in Needs-you (PAN-5856)', () => {
+  const RESET = '2026-12-07T01:00:00.000Z';
+
+  function holdEntry(id: string, overrides: Partial<UsageLimitHoldEntry> = {}): UsageLimitHoldEntry {
+    return {
+      id,
+      kind: 'agent',
+      session: id,
+      label: id,
+      issueId: null,
+      role: 'work',
+      resumeMode: 'auto',
+      window: 'weekly',
+      headline: "You've hit your weekly limit · resets Dec 6, 8pm (America/New_York)",
+      resetsAt: RESET,
+      resetsAtText: 'Dec 6, 8pm (America/New_York)',
+      resetSource: 'quota-limits',
+      since: '2026-12-02T21:00:00.000Z',
+      state: 'blocked',
+      lastError: null,
+      ...overrides,
+    };
+  }
+
+  function hold(entries: UsageLimitHoldEntry[], run: UsageLimitHoldSnapshot['run'] = null): UsageLimitHoldSnapshot {
+    return { entries, run, autoResumeEnabled: true };
+  }
+
+  it('shows nothing without a snapshot, entries or a running run', () => {
+    expect(usageLimitHoldDecisions(null)).toEqual([]);
+    expect(usageLimitHoldDecisions(hold([]))).toEqual([]);
+  });
+
+  it('folds 17 weekly entries with one reset into one blocking decision', () => {
+    const entries = Array.from({ length: 17 }, (_, index) => holdEntry(`agent-pan-${index + 1}`, {
+      since: `2026-12-02T21:${String(index).padStart(2, '0')}:00.000Z`,
+    }));
+    const decisions = usageLimitHoldDecisions(hold(entries));
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]).toMatchObject({
+      id: 'usage-limit-hold',
+      kinds: ['usageLimit'],
+      blocking: true,
+      since: '2026-12-02T21:00:00.000Z',
+    });
+    expect(decisions[0]!.label.startsWith('17 agents stopped on the weekly usage limit, resets ')).toBe(true);
+    expect(decisions[0]!.label).toBe(`17 agents stopped on the weekly usage limit, resets ${formatResetTime(RESET)}`);
+  });
+
+  it('names a usage limit when the windows differ', () => {
+    const label = usageLimitHoldDecisions(hold([holdEntry('a'), holdEntry('b', { window: 'session' })]))[0]!.label;
+    expect(label).toBe(`2 agents stopped on a usage limit, resets ${formatResetTime(RESET)}`);
+  });
+
+  it('names the session limit and the first of several resets', () => {
+    const later = '2026-12-07T05:00:00.000Z';
+    const label = usageLimitHoldDecisions(hold([
+      holdEntry('a', { window: 'session', resetsAt: later }),
+      holdEntry('b', { window: 'session' }),
+    ]))[0]!.label;
+    expect(label).toBe(`2 agents stopped on the session usage limit, first resets ${formatResetTime(RESET)}`);
+  });
+
+  it('says the reset time is unknown when no entry knows it', () => {
+    const label = usageLimitHoldDecisions(hold([holdEntry('a', { resetsAt: null, window: 'other' })]))[0]!.label;
+    expect(label).toBe('1 agent stopped on a usage limit, reset time unknown');
+  });
+
+  it('keeps the decision while a run resumes the last entries', () => {
+    const run = {
+      trigger: 'operator' as const,
+      state: 'running' as const,
+      startedAt: '2026-12-02T22:00:00.000Z',
+      finishedAt: null,
+      current: 'a',
+      waitingForPressure: false,
+      total: 1,
+      results: [],
+    };
+    expect(usageLimitHoldDecisions(hold([], run))[0]).toMatchObject({
+      label: 'Resuming agents after the usage limit',
+      since: '2026-12-02T22:00:00.000Z',
+    });
+  });
+
+  it('keeps only the kinds that carry their own payload for a held session', () => {
+    expect(heldSubjectKinds(['usageLimit', 'paneQuestion', 'permissionRequest', 'rateLimit', 'agentTurnEnded'])).toEqual([]);
+    expect(heldSubjectKinds(['usageLimit', 'askUserQuestion'])).toEqual(['askUserQuestion']);
+  });
+
+  it('shows one hold row and no separate row for a held agent or conversation', () => {
+    setDashboardState(
+      {
+        'agent-pan-1': { id: 'agent-pan-1', issueId: 'PAN-1', pendingInputKinds: ['paneQuestion'] },
+        'agent-pan-2': { id: 'agent-pan-2', issueId: 'PAN-2', pendingInputKinds: ['askUserQuestion'] },
+      },
+      [],
+    );
+    const { result } = renderDecisions(
+      [{ name: 'conv-flywheel', title: 'Flywheel', pendingPaneChoice: usageLimitChoice }],
+      [],
+      {
+        usageLimitHold: hold([
+          holdEntry('agent-pan-1'),
+          holdEntry('conv-flywheel', { kind: 'conversation', session: 'conv-flywheel', role: null }),
+        ]),
+      },
+    );
+
+    expect(result.current.map((d) => d.id).sort()).toEqual(['agent-pan-2', 'usage-limit-hold']);
+    expect(result.current.find((d) => d.id === 'usage-limit-hold')?.usageLimitHold?.entries).toHaveLength(2);
+  });
+
+  it('keeps a held session’s own question as a separate row without its pane menu', () => {
+    const { result } = renderDecisions(
+      [{
+        name: 'conv-x',
+        title: 'X',
+        pendingPaneChoice: usageLimitChoice,
+        pendingAskUserQuestion: { toolUseId: 't1', askedAt: '2026-12-02T21:00:00.000Z', questions: [] },
+      }],
+      [],
+      { usageLimitHold: hold([holdEntry('conv-x', { kind: 'conversation', session: 'conv-conv-x', role: null })]) },
+    );
+    const row = result.current.find((d) => d.id === 'conv-x');
+    expect(row?.kinds).toEqual(['askUserQuestion']);
+    expect(row?.pendingPaneChoice).toBeUndefined();
   });
 });

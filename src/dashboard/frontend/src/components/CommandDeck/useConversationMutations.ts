@@ -158,7 +158,7 @@ type ApiForkMode = 'summary' | 'plain' | 'handoff';
 type ForkModeOption = ApiForkMode | 'fast-summary';
 type HandoffAuthor = 'source' | 'external';
 
-async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel: string; harness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok'; summaryHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<void> {
+export async function summaryForkConversation(opts: { conv: Conversation; model: string; summaryModel: string; throughMessageId?: string; expectedLastRowId?: string | null; harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; forkMode?: ApiForkMode; focus?: string; localSummaryOnly?: boolean; includeThinkingInSummary?: boolean; title?: string; handoffAuthor?: HandoffAuthor; handoffAuthorModel?: string; handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity'; projectKey?: string; handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean } }): Promise<{ id: number; name: string } | undefined> {
   const res = await fetch(`/api/conversations/${encodeURIComponent(opts.conv.name)}/summary-fork`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -181,12 +181,26 @@ async function summaryForkConversation(opts: { conv: Conversation; model: string
       ...(opts.handoffExtras?.packs?.length ? { packs: opts.handoffExtras.packs } : {}),
       ...(opts.handoffExtras?.hold ? { hold: true } : {}),
       ...(opts.handoffExtras?.fresh ? { fresh: true } : {}),
+      // PAN-5852: Fork from here — the server pins mode, model, harness and cwd to the source.
+      ...(opts.throughMessageId ? { throughMessageId: opts.throughMessageId, expectedLastRowId: opts.expectedLastRowId ?? null } : {}),
     }),
   });
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(data?.error || 'Failed to create summary fork');
   }
+  return data?.conversation ? { id: data.conversation.id, name: data.conversation.name } : undefined;
+}
+
+/** PAN-5852 D-23: fork a conversation through one response and open the new conversation. */
+export async function forkFromResponse(conversationName: string, throughMessageId: string, expectedLastRowId: string | null): Promise<{ id: number; name: string } | undefined> {
+  return summaryForkConversation({
+    conv: { name: conversationName } as Conversation,
+    model: '',
+    summaryModel: '',
+    throughMessageId,
+    expectedLastRowId,
+  });
 }
 
 export interface ConversationMutations {
@@ -208,12 +222,16 @@ export interface ConversationMutations {
   /** PAN-4653: set one conversation's auto-settle-on-merge override (no undo entry). */
   setAutoSettleOverride: (opts: { name: string; override: 'on' | 'off' | 'inherit' }) => void;
   openForkModal: (conv: Conversation, options?: { mode?: ForkModeOption; focus?: string }) => void;
-  submitFork: (conv: Conversation, launchModel: string, summaryModel: string, forkMode: ApiForkMode, localSummaryOnly: boolean, includeThinkingInSummary: boolean, title?: string, launchHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', summaryHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', focus?: string, handoffAuthor?: HandoffAuthor, handoffAuthorModel?: string, handoffAuthorHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', projectKey?: string, handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean }) => void;
+  submitFork: (conv: Conversation, launchModel: string, summaryModel: string, forkMode: ApiForkMode, localSummaryOnly: boolean, includeThinkingInSummary: boolean, title?: string, launchHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', focus?: string, handoffAuthor?: HandoffAuthor, handoffAuthorModel?: string, handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', projectKey?: string, handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean }) => void;
   forkTarget: Conversation | null;
   forkTargetMode: ForkModeOption | undefined;
   forkTargetFocus: string | undefined;
   closeForkModal: () => void;
   isForkPending: boolean;
+  /** PAN-5465: the conversation whose Add skills dialog is open. */
+  addSkillsTarget: Conversation | null;
+  openAddSkillsModal: (conv: Conversation) => void;
+  closeAddSkillsModal: () => void;
 }
 
 export function useConversationMutations(
@@ -224,6 +242,7 @@ export function useConversationMutations(
   const [forkTarget, setForkTarget] = useState<Conversation | null>(null);
   const [forkTargetMode, setForkTargetMode] = useState<ForkModeOption | undefined>(undefined);
   const [forkTargetFocus, setForkTargetFocus] = useState<string | undefined>(undefined);
+  const [addSkillsTarget, setAddSkillsTarget] = useState<Conversation | null>(null);
   const pendingFavoriteNamesRef = useRef(new Set<string>());
 
   const archiveMutation = useMutation({
@@ -283,13 +302,15 @@ export function useConversationMutations(
     },
   });
 
+  // The ref is the synchronous double-submit guard; the state copy is what
+  // render reads, so the memoized object below changes when it changes.
   const pendingRetitleNamesRef = useRef(new Set<string>());
-  const [retitleVersion, setRetitleVersion] = useState(0);
+  const [pendingRetitleNames, setPendingRetitleNames] = useState<ReadonlySet<string>>(() => new Set());
   const retitleMutation = useMutation({
     mutationFn: retitleConversation,
     onMutate: (name: string) => {
       pendingRetitleNamesRef.current.add(name);
-      setRetitleVersion(v => v + 1);
+      setPendingRetitleNames(new Set(pendingRetitleNamesRef.current));
     },
     onSuccess: (data, _name) => {
       queryClient.invalidateQueries({ queryKey: ['conversations'] });
@@ -300,7 +321,7 @@ export function useConversationMutations(
     },
     onSettled: (_data, _error, name) => {
       pendingRetitleNamesRef.current.delete(name);
-      setRetitleVersion(v => v + 1);
+      setPendingRetitleNames(new Set(pendingRetitleNamesRef.current));
     },
   });
 
@@ -467,7 +488,7 @@ export function useConversationMutations(
   // Depends on the stable `.mutate`, not the mutation result object, which
   // TanStack rebuilds every render (PAN-4560).
   const summaryForkMutate = summaryForkMutation.mutate;
-  const submitFork = useCallback((conv: Conversation, launchModel: string, summaryModel: string, forkMode: ApiForkMode, localSummaryOnly: boolean, includeThinkingInSummary: boolean, title?: string, launchHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', summaryHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', focus?: string, handoffAuthor?: HandoffAuthor, handoffAuthorModel?: string, handoffAuthorHarness?: 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok', projectKey?: string, handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean }) => {
+  const submitFork = useCallback((conv: Conversation, launchModel: string, summaryModel: string, forkMode: ApiForkMode, localSummaryOnly: boolean, includeThinkingInSummary: boolean, title?: string, launchHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', summaryHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', focus?: string, handoffAuthor?: HandoffAuthor, handoffAuthorModel?: string, handoffAuthorHarness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity', projectKey?: string, handoffExtras?: { skills?: string[]; packs?: string[]; hold?: boolean; fresh?: boolean }) => {
     summaryForkMutate({
       conv,
       model: launchModel,
@@ -492,8 +513,9 @@ export function useConversationMutations(
 
   // PAN-4560: one object per meaningful change, so the memoized conversation
   // list items do not all re-render on every list render. TanStack keeps each
-  // `.mutate` stable; retitleVersion is a dependency so isRetitlePending
-  // re-evaluates after pending changes, and pendingArchiveNames /
+  // `.mutate` stable; isRetitlePending reads pendingRetitleNames (state, not
+  // the ref: the React Compiler drops a dependency the body never reads), so
+  // it re-evaluates after pending changes, and pendingArchiveNames /
   // pendingStopNames are dependencies so isArchivePending / isStopPending do too.
   // PAN-4653 D10: the override is a preference, not a triage move — no undo entry, no success toast.
   const autoSettleOverrideMutation = useMutation({
@@ -547,7 +569,7 @@ export function useConversationMutations(
       if (pendingRetitleNamesRef.current.has(name)) return;
       retitleMutate(name);
     },
-    isRetitlePending: (name) => pendingRetitleNamesRef.current.has(name),
+    isRetitlePending: (name) => pendingRetitleNames.has(name),
     toggleFavorite: (opts) => {
       if (pendingFavoriteNamesRef.current.has(opts.name)) return;
       favoriteMutate(opts);
@@ -574,5 +596,8 @@ export function useConversationMutations(
     forkTargetFocus,
     closeForkModal: () => { setForkTarget(null); setForkTargetMode(undefined); setForkTargetFocus(undefined); },
     isForkPending,
-  }), [archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, retitleVersion]);
+    addSkillsTarget,
+    openAddSkillsModal: (conv: Conversation) => setAddSkillsTarget(conv),
+    closeAddSkillsModal: () => setAddSkillsTarget(null),
+  }), [archiveMutate, pendingArchiveNames, queryClient, stopMutate, pendingStopNames, renameMutate, retitleMutate, favoriteMutate, moveMutate, linkPullRequestMutate, unlinkPullRequestMutate, triageMutate, autoSettleOverrideMutate, openForkModal, submitFork, forkTarget, forkTargetMode, forkTargetFocus, isForkPending, pendingRetitleNames, addSkillsTarget]);
 }

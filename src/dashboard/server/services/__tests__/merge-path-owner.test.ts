@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ProjectConfig } from '../../../../lib/projects.js';
 import type { PendingAutoMerge, PendingAutoMergeStatus } from '../../../../lib/overdeck/merge-sync.js';
 import { mergePathOwner, perPrTrainActiveForProject, type MergePathOwnerDeps } from '../merge-path-owner.js';
+import { manualMergeReason } from '../../../../lib/cloister/manual-merge-reason.js';
 
 const derivedIssueStateMocks = vi.hoisted(() => ({
   readOpenRepoPullRequests: vi.fn(),
@@ -18,12 +19,18 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
   return { ...actual, readOpenRepoPullRequests: derivedIssueStateMocks.readOpenRepoPullRequests };
 });
 
+// PAN-6070: rule 8's default for a polyrepo project reads the merge set's identity.
+const mergeSetMocks = vi.hoisted(() => ({ mergeSetPrOf: vi.fn() }));
+vi.mock('../merge-set-gate.js', () => ({ mergeSetPrOf: mergeSetMocks.mergeSetPrOf }));
+
 const PROJECT_PATH = '/repos/overdeck';
 const ISSUE_ID = 'PAN-4970';
 const PR_URL = 'https://github.com/eltmon/overdeck/pull/42';
 
 const GITHUB_MONOREPO: ProjectConfig = { name: 'Overdeck', path: PROJECT_PATH };
 const POLYREPO: ProjectConfig = { name: 'Poly', path: PROJECT_PATH, workspace: { type: 'polyrepo' } };
+/** PAN-6070 review: a polyrepo project auto-merges only once it opts in. */
+const POLYREPO_OPTED_IN: ProjectConfig = { ...POLYREPO, auto_merge_polyrepo: true };
 
 function row(status: PendingAutoMergeStatus, overrides: Partial<PendingAutoMerge> = {}): PendingAutoMerge {
   return {
@@ -110,12 +117,14 @@ describe('mergePathOwner', () => {
   });
 
   // owner-rule.ac3
-  it('batches a GitLab forge, a polyrepo config, or a cancelled row with no active row; per-pr for merged or no row', async () => {
+  it('batches a single-repo GitLab forge, a polyrepo project not opted in, or a cancelled row; per-pr for an opted-in polyrepo, merged or no row', async () => {
     await expect(
       mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps({ forgeOf: () => 'gitlab' })),
     ).resolves.toBe('batch');
 
+    // PAN-6070: a polyrepo merge set auto-merges once its project opts in, so the scheduler owns it.
     await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO, deps())).resolves.toBe('batch');
+    await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO_OPTED_IN, deps())).resolves.toBe('per-pr');
 
     await expect(
       mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps({ latestAutoMerge: () => row('cancelled') })),
@@ -229,20 +238,112 @@ describe('mergePathOwner default prOf (PAN-5042)', () => {
 
     await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, d)).resolves.toBe('batch');
   });
+
+  it('reads a polyrepo row by its merge-set identity, not the wrapper listing (PAN-6070)', async () => {
+    mergeSetMocks.mergeSetPrOf.mockResolvedValue({ url: 'https://gitlab.com/org/fe/-/merge_requests/7', headSha: 'new-merge-set-head' });
+    derivedIssueStateMocks.readOpenRepoPullRequests.mockClear();
+    const d = deps({ latestAutoMerge: () => row('blocked', { headSha: 'old-merge-set-head', prUrl: 'https://gitlab.com/org/fe/-/merge_requests/7' }) });
+    delete d.prOf;
+
+    await expect(mergePathOwner(ISSUE_ID, PROJECT_PATH, POLYREPO_OPTED_IN, d)).resolves.toBe('per-pr');
+    expect(mergeSetMocks.mergeSetPrOf).toHaveBeenCalledWith(ISSUE_ID);
+    expect(derivedIssueStateMocks.readOpenRepoPullRequests).not.toHaveBeenCalled();
+  });
 });
 
 describe('perPrTrainActiveForProject', () => {
-  it('is false when the kill switch is set, the forge is GitLab, or the workspace is polyrepo', async () => {
+  it('is false when the kill switch is set or a single-repo forge is GitLab; true for polyrepo (PAN-6070)', async () => {
     await expect(
       perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } })),
     ).resolves.toBe(false);
     await expect(
       perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps({ forgeOf: () => 'gitlab' })),
     ).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO_OPTED_IN, deps())).resolves.toBe(true);
     await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps())).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO_OPTED_IN, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } }))).resolves.toBe(false);
   });
 
   it('is true for an unheld GitHub, single-repo project', async () => {
     await expect(perPrTrainActiveForProject(PROJECT_PATH, GITHUB_MONOREPO, deps())).resolves.toBe(true);
+  });
+
+  it('never calls a throwing forgeOf when the kill switch or polyrepo already decides', async () => {
+    const forgeOf = vi.fn(() => {
+      throw new Error('forgeOf must not be called');
+    });
+    await expect(
+      perPrTrainActiveForProject(
+        PROJECT_PATH,
+        GITHUB_MONOREPO,
+        deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, forgeOf }),
+      ),
+    ).resolves.toBe(false);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO_OPTED_IN, deps({ forgeOf }))).resolves.toBe(true);
+    await expect(perPrTrainActiveForProject(PROJECT_PATH, POLYREPO, deps({ forgeOf }))).resolves.toBe(false);
+    expect(forgeOf).not.toHaveBeenCalled();
+  });
+});
+
+describe('manualMergeReason (PAN-5965)', () => {
+  const github = () => 'github' as const;
+  const gitlab = () => 'gitlab' as const;
+
+  it('returns disabled when the kill switch is set, even with polyrepo and a GitLab forge', () => {
+    expect(
+      manualMergeReason({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, workspaceType: 'polyrepo', forge: gitlab }),
+    ).toBe('disabled');
+  });
+
+  it('returns polyrepo for a polyrepo workspace that has not opted in, null once it has (PAN-6070)', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab })).toBe('polyrepo');
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge: gitlab, polyrepoAutoMerge: true })).toBeNull();
+  });
+
+  it('returns null for a GitHub monorepo', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: undefined, forge: github })).toBeNull();
+  });
+
+  it('returns gitlab for a GitLab monorepo', () => {
+    expect(manualMergeReason({ env: {}, workspaceType: undefined, forge: gitlab })).toBe('gitlab');
+  });
+
+  it('never calls forge when the kill switch or polyrepo already decides', () => {
+    const forge = vi.fn(() => {
+      throw new Error('forge must not be called');
+    });
+    expect(manualMergeReason({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' }, workspaceType: undefined, forge })).toBe(
+      'disabled',
+    );
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge })).toBe('polyrepo');
+    expect(manualMergeReason({ env: {}, workspaceType: 'polyrepo', forge, polyrepoAutoMerge: true })).toBeNull();
+    expect(forge).not.toHaveBeenCalled();
+  });
+});
+
+describe('mergePathOwner with the PAN-4753 D4 route rule', () => {
+  async function ownerWith(opts: { trainOn: boolean; labels?: string[] }) {
+    const { autoMergePolicyRefusal } = await import('../auto-merge-door-policy.js');
+    const policyRefusal = (issueId: string) => autoMergePolicyRefusal(issueId, {
+      getIssueLabels: () => opts.labels ?? [],
+      getProjectAutoMergeDefault: () => 'auto',
+      isRequireUatBeforeMerge: () => false,
+      isIssueClosed: () => false,
+      isTrainOn: () => opts.trainOn,
+      droppedFromBatch: () => false,
+    });
+    return mergePathOwner(ISSUE_ID, PROJECT_PATH, GITHUB_MONOREPO, deps({ policyRefusal }));
+  }
+
+  it('gives every normal feature to the per-PR path while the train is off', async () => {
+    await expect(ownerWith({ trainOn: false })).resolves.toBe('per-pr');
+  });
+
+  it('gives a normal feature to the batch while the train is on', async () => {
+    await expect(ownerWith({ trainOn: true })).resolves.toBe('batch');
+  });
+
+  it('keeps a high-priority feature on the per-PR path while the train is on', async () => {
+    await expect(ownerWith({ trainOn: true, labels: ['blocks-main'] })).resolves.toBe('per-pr');
   });
 });

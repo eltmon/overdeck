@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import MobileApp, { readMobileRoute } from '../MobileApp';
 import { MobilePairScreen, parsePairingInput } from '../MobilePairScreen';
 import { useConnectionState } from '../../../lib/connectionState';
@@ -8,20 +8,27 @@ vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 // The shell is under test here; the screens have their own suites.
 vi.mock('../MobileNeedsYou', () => ({ MobileNeedsYou: () => <h2>Needs you</h2> }));
 vi.mock('../MobileConversations', () => ({ MobileConversations: () => <h2>Conversations</h2> }));
+vi.mock('../MobileUsage', () => ({ MobileUsage: () => <h2>Usage screen</h2> }));
 vi.mock('../MobilePipeline', () => ({
   MobilePipeline: ({ onOpen }: { onOpen: (id: string) => void }) => (
     <button type="button" onClick={() => onOpen('PAN-7')}>pipeline-row</button>
   ),
 }));
 vi.mock('../MobileIssueSheet', () => ({
-  MobileIssueSheet: ({ issueId, onBack }: { issueId: string; onBack: () => void }) => (
+  MobileIssueSheet: ({ issueId, event, onBack }: { issueId: string; event: { kind: string; at: string | null } | null; onBack: () => void }) => (
     <div>
       <h2>{`sheet ${issueId}`}</h2>
+      {event && <p data-testid="mobile-issue-event">{event.kind === 'stopped' ? 'Agent stopped responding' : event.kind}</p>}
       <button type="button" onClick={onBack}>Back</button>
     </div>
   ),
 }));
 vi.mock('../../push/TurnOnNotificationsButton', () => ({ TurnOnNotificationsButton: () => null }));
+vi.mock('../../NewBuildBanner', () => ({
+  NewBuildBanner: ({ safeAreaTop }: { safeAreaTop?: boolean }) => (
+    <div data-component="new-build-banner" data-safe-area-top={safeAreaTop ? 'true' : 'false'} />
+  ),
+}));
 
 const decodeQr = vi.fn<(data: Uint8ClampedArray, width: number, height: number) => { data: string } | null>(() => null);
 vi.mock('jsqr', () => ({ default: (data: Uint8ClampedArray, width: number, height: number) => decodeQr(data, width, height) }));
@@ -33,12 +40,33 @@ describe('readMobileRoute', () => {
     expect(readMobileRoute('?tab=conversations')).toEqual({ tab: 'conversations', subjectId: null, conversationId: null, issueId: null });
     expect(readMobileRoute('?conversation=42')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '42', issueId: null });
     expect(readMobileRoute('?conversation=%40env-a%2Fconv-9')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '@env-a/conv-9', issueId: null });
+    expect(readMobileRoute('?tab=usage', '/m')).toEqual({ tab: 'usage', subjectId: null, conversationId: null, issueId: null });
   });
 
   it('reads the D-4661-3 pipeline path, with the pipeline tab taking precedence over every other query parameter', () => {
     expect(readMobileRoute('', '/m/pipeline')).toEqual({ tab: 'pipeline', issueId: null, subjectId: null, conversationId: null });
     expect(readMobileRoute('?issue=PAN.1', '/m/pipeline/')).toEqual({ tab: 'pipeline', issueId: 'PAN.1', subjectId: null, conversationId: null });
     expect(readMobileRoute('?conversation=4', '/m/pipeline')).toEqual({ tab: 'pipeline', issueId: null, subjectId: null, conversationId: null });
+  });
+
+  it('reads the PAN-5219 event and at on a pipeline issue URL', () => {
+    expect(readMobileRoute('?issue=PAN-5&event=stopped&at=2026-11-13T19%3A43%3A00.000Z', '/m/pipeline')).toEqual({
+      tab: 'pipeline',
+      issueId: 'PAN-5',
+      subjectId: null,
+      conversationId: null,
+      issueEvent: { kind: 'stopped', at: '2026-11-13T19:43:00.000Z' },
+    });
+  });
+
+  it('drops an unknown event and ignores event on /m', () => {
+    expect(readMobileRoute('?issue=PAN-5&event=bogus', '/m/pipeline')).toEqual({
+      tab: 'pipeline',
+      issueId: 'PAN-5',
+      subjectId: null,
+      conversationId: null,
+    });
+    expect(readMobileRoute('?event=stopped')).toEqual({ tab: 'needs-you', subjectId: null, conversationId: null, issueId: null });
   });
 });
 
@@ -52,6 +80,8 @@ describe('MobileApp', () => {
   beforeEach(() => {
     window.history.replaceState(null, '', '/m');
     useConnectionState.setState({ sessionAuthFailed: false });
+    // The logo sting has its own cases below; keep it out of these.
+    sessionStorage.setItem('overdeck.logoSting.played', '1');
     register.mockClear();
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
     vi.stubEnv('DEV', false);
@@ -82,20 +112,66 @@ describe('MobileApp', () => {
     expect(register).not.toHaveBeenCalled();
   });
 
-  it('shows the Install button after beforeinstallprompt', () => {
+  it('shows the Install button in Settings after beforeinstallprompt', () => {
     setSecureContext(false);
     render(<MobileApp />);
     expect(screen.queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
+    // Dispatched before Settings opens: the event fires once near page load, long before a tap.
     const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => {}) });
     act(() => {
       window.dispatchEvent(event);
     });
     expect(event.defaultPrevented).toBe(true);
-    const install = screen.getByRole('button', { name: 'Install app' });
+    fireEvent.click(screen.getByRole('button', { name: 'Settings', exact: true }));
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    const install = within(dialog).getByRole('button', { name: 'Install app' });
     act(() => {
       install.click();
     });
     expect(event.prompt).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the Overdeck lockup and a Settings button that opens the settings sheet (PAN-5208)', () => {
+    setSecureContext(false);
+    localStorage.removeItem('overdeck.appearance');
+    render(<MobileApp />);
+    const header = screen.getByRole('banner');
+    expect(within(header).getByText('Overdeck')).toBeInTheDocument();
+    expect(within(header).queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
+    expect(within(header).queryByText('Notifications unavailable')).not.toBeInTheDocument();
+
+    fireEvent.click(within(header).getByRole('button', { name: 'Settings', exact: true }));
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    expect(within(dialog).getByRole('radiogroup', { name: 'Appearance' })).toBeInTheDocument();
+
+    document.documentElement.classList.add('dark');
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Light/ }));
+    expect(localStorage.getItem('overdeck.appearance')).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    localStorage.removeItem('overdeck.appearance');
+  });
+
+  it('shows the Setup hints banner with Install app after beforeinstallprompt (PAN-5208)', () => {
+    setSecureContext(false);
+    localStorage.removeItem('overdeck.m.hintsDismissed');
+    render(<MobileApp />);
+    const event = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: vi.fn(async () => {}) });
+    act(() => {
+      window.dispatchEvent(event);
+    });
+    const region = screen.getByRole('region', { name: 'Setup hints' });
+    expect(within(region).getByRole('button', { name: 'Install app' })).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
+  });
+
+  it('puts an aria-hidden icon in every tab and keeps aria-current on the active one (PAN-5208)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    for (const name of ['Needs you', 'Conversations', 'Pipeline', 'Usage']) {
+      const tab = screen.getByRole('button', { name, exact: true });
+      expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    }
+    expect(screen.getByRole('button', { name: 'Needs you', exact: true })).toHaveAttribute('aria-current', 'page');
   });
 
   it('switches tabs through the URL', () => {
@@ -106,6 +182,17 @@ describe('MobileApp', () => {
     });
     expect(window.location.search).toBe('?tab=conversations');
     expect(screen.getByRole('heading', { name: 'Conversations' })).toBeInTheDocument();
+  });
+
+  it('tapping the Usage tab writes ?tab=usage and shows the usage screen (PAN-6058)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    act(() => {
+      screen.getByRole('button', { name: 'Usage', exact: true }).click();
+    });
+    expect(window.location.search).toBe('?tab=usage');
+    expect(screen.getByRole('heading', { name: 'Usage screen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Usage', exact: true })).toHaveAttribute('aria-current', 'page');
   });
 
   it('tapping the Pipeline tab pushes /m/pipeline and marks it current', () => {
@@ -137,6 +224,82 @@ describe('MobileApp', () => {
     expect(window.location.search).toBe('');
     expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
   });
+
+  it('renders the What happened line for a notification URL with event and at', () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/pipeline?issue=PAN-5&event=stopped&at=2026-11-13T19%3A43%3A00.000Z');
+    render(<MobileApp />);
+
+    expect(screen.getByTestId('mobile-issue-event')).toHaveTextContent('Agent stopped responding');
+  });
+
+  it('tapping Back from a notification-opened sheet pushes /m/pipeline with no event or at', () => {
+    setSecureContext(false);
+    window.history.replaceState(null, '', '/m/pipeline?issue=PAN-5&event=stopped&at=2026-11-13T19%3A43%3A00.000Z');
+    render(<MobileApp />);
+
+    act(() => {
+      screen.getByRole('button', { name: 'Back' }).click();
+    });
+    expect(window.location.pathname).toBe('/m/pipeline');
+    expect(window.location.search).toBe('');
+  });
+});
+
+describe('MobileApp watermark and logo sting (PAN-5208)', () => {
+  const native = globalThis as { __OVERDECK_NATIVE__?: boolean };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/m');
+    useConnectionState.setState({ sessionAuthFailed: false });
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: false });
+    sessionStorage.setItem('overdeck.logoSting.played', '1');
+  });
+
+  afterEach(() => {
+    delete native.__OVERDECK_NATIVE__;
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/m');
+  });
+
+  it.each(['/m', '/m?tab=conversations', '/m/pipeline'])('renders the watermark outside main on %s', (path) => {
+    window.history.replaceState(null, '', path);
+    const { container } = render(<MobileApp />);
+    const watermark = container.querySelector('[data-component="logo-watermark"]');
+    expect(watermark).not.toBeNull();
+    const main = container.querySelector('main');
+    expect(main).not.toBeNull();
+    expect(main?.contains(watermark)).toBe(false);
+    expect(main?.classList.contains('overflow-y-auto')).toBe(true);
+  });
+
+  it.each(['/m?conversation=x', '/m/pipeline?issue=PAN-7'])('renders no watermark on the full-screen view %s', (path) => {
+    window.history.replaceState(null, '', path);
+    const { container } = render(<MobileApp />);
+    expect(container.querySelector('[data-component="logo-watermark"]')).toBeNull();
+  });
+
+  it('plays the sting on the first plain /m load of the session', () => {
+    sessionStorage.clear();
+    const { container } = render(<MobileApp />);
+    expect(container.querySelector('[data-component="logo-sting"]')).not.toBeNull();
+    expect(sessionStorage.getItem('overdeck.logoSting.played')).toBe('1');
+  });
+
+  it('skips the sting on a deep-link open and still marks it played', () => {
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/m?conversation=x');
+    const { container } = render(<MobileApp />);
+    expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
+    expect(sessionStorage.getItem('overdeck.logoSting.played')).toBe('1');
+  });
+
+  it('never plays the sting from MobileApp in the phone app', () => {
+    sessionStorage.clear();
+    native.__OVERDECK_NATIVE__ = true;
+    const { container } = render(<MobileApp headerSlot={<button type="button">desk ▾</button>} />);
+    expect(container.querySelector('[data-component="logo-sting"]')).toBeNull();
+  });
 });
 
 const CODE = `odp_${'ab12'.repeat(16)}`;
@@ -147,6 +310,7 @@ describe('MobileApp in the phone app (PAN-4837)', () => {
 
   beforeEach(() => {
     window.history.replaceState(null, '', '/m');
+    sessionStorage.setItem('overdeck.logoSting.played', '1');
     native.__OVERDECK_NATIVE__ = true;
     Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { register } });
@@ -175,6 +339,8 @@ describe('MobileApp in the phone app (PAN-4837)', () => {
     });
     expect(screen.getByRole('button', { name: 'desk ▾' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Install app' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Settings', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Setup hints' })).not.toBeInTheDocument();
     expect(register).not.toHaveBeenCalled();
   });
 });
@@ -279,5 +445,43 @@ describe('MobilePairScreen', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', `/m#pair=${CODE}`);
     expect(reload).toHaveBeenCalledTimes(1);
     expect(stopTrack).toHaveBeenCalled();
+  });
+});
+
+describe('MobileApp new-build banner (PAN-5236)', () => {
+  const native = globalThis as { __OVERDECK_NATIVE__?: boolean };
+
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/m');
+    useConnectionState.setState({ sessionAuthFailed: false });
+    sessionStorage.setItem('overdeck.logoSting.played', '1');
+  });
+
+  afterEach(() => {
+    delete native.__OVERDECK_NATIVE__;
+    window.history.replaceState(null, '', '/m');
+  });
+
+  function banner() {
+    return document.querySelector('[data-component="new-build-banner"]');
+  }
+
+  it('renders on the web shell list screen with safeAreaTop', () => {
+    const { container } = render(<MobileApp />);
+    const el = container.querySelector('[data-component="new-build-banner"]');
+    expect(el).not.toBeNull();
+    expect(el?.getAttribute('data-safe-area-top')).toBe('true');
+  });
+
+  it('renders on a full-screen conversation route', () => {
+    window.history.replaceState(null, '', '/m?conversation=x');
+    render(<MobileApp />);
+    expect(banner()).not.toBeNull();
+  });
+
+  it('renders none in the native phone app', () => {
+    native.__OVERDECK_NATIVE__ = true;
+    render(<MobileApp />);
+    expect(banner()).toBeNull();
   });
 });

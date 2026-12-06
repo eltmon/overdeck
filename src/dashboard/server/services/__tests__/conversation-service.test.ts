@@ -570,6 +570,31 @@ describe('parseConversationMessages', () => {
     expect(result.streaming).toBe(true);
   });
 
+  it('does NOT mark a fresh built-in command as streaming — it starts no model turn (PAN-5690 review: D4 amendment)', async () => {
+    const lines = [
+      {
+        type: 'user',
+        uuid: 'u-1',
+        timestamp: '2024-01-01T00:00:00.000Z',
+        message: {
+          content: '<command-name>/effort</command-name>\n            <command-message>effort</command-message>\n            <command-args>high</command-args>',
+        },
+      },
+    ];
+    mockReadFile.mockResolvedValue(makeBuffer(lines));
+    // File was modified 1 second ago — within the 5s streaming window
+    mockStat.mockImplementation(async () => {
+      const buf = await mockReadFile();
+      return { mtimeMs: Date.now() - 1_000, birthtimeMs: Date.now() - 1_000, size: buf.length };
+    });
+
+    const { parseConversationMessages } = await import('../conversation-service.js');
+    const result = await parseConversationMessages('/fake/session.jsonl');
+
+    expect(result.messages[0]).toMatchObject({ role: 'user', localCommand: true });
+    expect(result.streaming).toBe(false);
+  });
+
   it('does NOT mark as streaming when stop_reason is present', async () => {
     const lines = [
       {
@@ -609,6 +634,52 @@ describe('parseConversationMessages', () => {
     const result = await summarizeConversationActivity('/fake/session.jsonl');
 
     expect(result.streaming).toBe(false);
+    expect(result.isWorking).toBe(true);
+  });
+
+  it('does NOT mark a built-in command as working — it starts no model turn (PAN-5690 review: D4 amendment)', async () => {
+    const lines = [
+      {
+        type: 'user',
+        uuid: 'u-1',
+        timestamp: '2024-01-01T00:00:00.000Z',
+        message: {
+          content: '<command-name>/effort</command-name>\n            <command-message>effort</command-message>\n            <command-args>high</command-args>',
+        },
+      },
+      {
+        type: 'user',
+        uuid: 'u-2',
+        timestamp: '2024-01-01T00:00:01.000Z',
+        message: {
+          content: '<local-command-stdout>Set effort level to high</local-command-stdout>',
+        },
+      },
+    ];
+    mockReadFile.mockResolvedValue(makeBuffer(lines));
+
+    const { summarizeConversationActivity } = await import('../conversation-service.js');
+    const result = await summarizeConversationActivity('/fake/session.jsonl');
+
+    expect(result.isWorking).toBe(false);
+  });
+
+  it('still marks a skill/plugin slash command as working — it runs a real model turn (PAN-5690 review)', async () => {
+    const lines = [
+      {
+        type: 'user',
+        uuid: 'u-1',
+        timestamp: '2024-01-01T00:00:00.000Z',
+        message: {
+          content: '<command-message>pan-consolidate-conversations</command-message>\n<command-name>/pan-consolidate-conversations</command-name>\n<command-args>args</command-args>',
+        },
+      },
+    ];
+    mockReadFile.mockResolvedValue(makeBuffer(lines));
+
+    const { summarizeConversationActivity } = await import('../conversation-service.js');
+    const result = await summarizeConversationActivity('/fake/session.jsonl');
+
     expect(result.isWorking).toBe(true);
   });
 

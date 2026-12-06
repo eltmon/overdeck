@@ -12,7 +12,9 @@ import {
   type GenerationGitDeps,
   type GenerationStorePort,
   type ReadyFeature,
+  SUPERSEDED_REAP_AFTER_MS,
 } from '../../../../src/lib/cloister/uat-generation-engine.js';
+import { withUatGenerationPromoting } from '../../../../src/lib/cloister/uat-promote-inflight.js';
 import type { UatGeneration, UatGenerationStatus } from '../../../../src/lib/database/uat-generations-db.js';
 
 // ============== Fakes ==============
@@ -165,6 +167,22 @@ describe('assembleUatGeneration — happy path', () => {
 
     expect(store.rows.get('uat/pan-otter-0609')!.status).toBe('superseded');
     expect(store.rows.get(gen.name)!.status).toBe('ready');
+  });
+
+  it('PAN-5995: never supersedes a partially promoted ready generation', async () => {
+    const store = makeFakeStore([{
+      name: 'uat/pan-otter-0609', worktreePath: '/proj/workspaces/uat-pan-otter-0609',
+      projectRoot: '/proj', baseSha: 'old', status: 'ready',
+      members: [], heldOut: [], resolutions: [], stackStartedAt: null,
+      repos: [{
+        repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-otter-0609', baseSha: 'old', targetBranch: 'main',
+        worktreePath: '/proj/workspaces/uat-pan-otter-0609/fe', mergeOrder: 0, promotedAt: '2026-06-09T12:00:00.000Z', mergeSha: 'm1',
+      }],
+      createdAt: '2026-06-09T00:00:00.000Z', updatedAt: '',
+    }]);
+    await assembleUatGeneration(input(), deps(makeFakeGit(), store));
+
+    expect(store.rows.get('uat/pan-otter-0609')!.status).toBe('ready');
   });
 
   it('mints a unique daily branch and preserves the prior row on rebuild', async () => {
@@ -506,12 +524,11 @@ describe('cleanupUatGenerations', () => {
     };
   }
 
-  it('keeps the newest 3 live generations, trims the rest to invalidated, reaps dead rows', async () => {
+  it('PAN-5966: reaps dead rows, never a ready or assembling one', async () => {
     const store = makeFakeStore([
-      liveGen('uat/pan-a-0610', 'ready', '2026-06-10T05:00:00.000Z'),
-      liveGen('uat/pan-b-0610', 'superseded', '2026-06-10T04:00:00.000Z'),
-      liveGen('uat/pan-c-0610', 'superseded', '2026-06-10T03:00:00.000Z'),
-      liveGen('uat/pan-d-0610', 'superseded', '2026-06-10T02:00:00.000Z', true),
+      liveGen('uat/pan-a-0610', 'ready', '2026-06-10T05:00:00.000Z', true),
+      liveGen('uat/pan-g-0610', 'assembling', '2026-06-10T05:30:00.000Z'),
+      liveGen('uat/pan-d-0610', 'invalidated', '2026-06-10T02:00:00.000Z', true),
       liveGen('uat/pan-e-0610', 'promoted', '2026-06-10T01:00:00.000Z'),
       liveGen('uat/pan-f-0610', 'failed', '2026-06-10T00:30:00.000Z'),
     ]);
@@ -526,21 +543,110 @@ describe('cleanupUatGenerations', () => {
       teardownStack: async (g) => { teardowns.push(g.name); },
     });
 
-    // newest 3 live untouched
-    expect(store.rows.get('uat/pan-a-0610')!.status).toBe('ready');
-    expect(store.rows.get('uat/pan-b-0610')!.status).toBe('superseded');
-    expect(store.rows.get('uat/pan-c-0610')!.status).toBe('superseded');
-    // 4th live generation trimmed: stack torn down, branch+worktree gone, invalidated
-    expect(store.rows.get('uat/pan-d-0610')!.status).toBe('invalidated');
-    expect(store.rows.get('uat/pan-d-0610')!.cleanedAt).toBeTruthy();
+    // The live generations an operator may be testing are untouched.
+    expect(store.rows.get('uat/pan-a-0610')!).toMatchObject({ status: 'ready' });
+    expect(store.rows.get('uat/pan-a-0610')!.cleanedAt).toBeFalsy();
+    expect(store.rows.get('uat/pan-g-0610')!.status).toBe('assembling');
     expect(teardowns).toEqual(['uat/pan-d-0610']);
     // dead rows reaped but statuses preserved and marked cleaned so future ticks skip them
+    expect(store.rows.get('uat/pan-d-0610')!.status).toBe('invalidated');
+    expect(store.rows.get('uat/pan-d-0610')!.cleanedAt).toBeTruthy();
     expect(store.rows.get('uat/pan-e-0610')!.status).toBe('promoted');
     expect(store.rows.get('uat/pan-e-0610')!.cleanedAt).toBeTruthy();
     expect(store.rows.get('uat/pan-f-0610')!.status).toBe('failed');
     expect(store.rows.get('uat/pan-f-0610')!.cleanedAt).toBeTruthy();
     expect(deleted.sort()).toEqual(['uat/pan-d-0610', 'uat/pan-e-0610', 'uat/pan-f-0610']);
-    expect(removed).toHaveLength(3);
+    expect(removed).not.toContain('/proj/workspaces/uat-pan-a-0610');
+  });
+
+  it('PAN-5966: reaps a superseded batch only with no stack running and 24 h after it was superseded', async () => {
+    const NOW = Date.parse('2026-06-12T12:00:00.000Z');
+    const supersededAt = (hoursAgo: number) => new Date(NOW - hoursAgo * 3_600_000).toISOString();
+    const store = makeFakeStore([
+      // Being tested: stack running, superseded two days ago — kept.
+      { ...liveGen('uat/pan-s1-0610', 'superseded', '2026-06-10T05:00:00.000Z', true), updatedAt: supersededAt(48) },
+      // No stack, but superseded only an hour ago — kept.
+      { ...liveGen('uat/pan-s2-0610', 'superseded', '2026-06-10T04:00:00.000Z'), updatedAt: supersededAt(1) },
+      // No stack, timestamp unreadable — kept.
+      { ...liveGen('uat/pan-s3-0610', 'superseded', '2026-06-10T03:30:00.000Z'), updatedAt: '' },
+      // No stack, superseded 25 h ago — reaped, keeping why it was replaced.
+      { ...liveGen('uat/pan-s4-0610', 'superseded', '2026-06-10T03:00:00.000Z'), updatedAt: supersededAt(25), statusReason: 'replaced by uat/pan-s1-0610' },
+    ]);
+    const deleted: string[] = [];
+    const teardowns: string[] = [];
+
+    await cleanupUatGenerations('/proj', {
+      store,
+      removeWorktree: async () => {},
+      deleteBranch: async (b) => { deleted.push(b); },
+      teardownStack: async (g) => { teardowns.push(g.name); },
+      now: () => NOW,
+    });
+
+    expect(deleted).toEqual(['uat/pan-s4-0610']);
+    expect(teardowns).toEqual([]);
+    for (const kept of ['uat/pan-s1-0610', 'uat/pan-s2-0610', 'uat/pan-s3-0610']) {
+      expect(store.rows.get(kept)).toMatchObject({ status: 'superseded' });
+      expect(store.rows.get(kept)!.cleanedAt).toBeFalsy();
+    }
+    expect(store.rows.get('uat/pan-s4-0610')).toMatchObject({
+      status: 'invalidated',
+      statusReason: 'replaced by uat/pan-s1-0610; cleaned up: a superseded batch can no longer merge',
+    });
+    expect(store.rows.get('uat/pan-s4-0610')!.cleanedAt).toBeTruthy();
+    expect(SUPERSEDED_REAP_AFTER_MS).toBe(24 * 3_600_000);
+  });
+
+  it('PAN-5966: leaves cleanedAt unset when a branch delete fails, so a later tick retries', async () => {
+    const store = makeFakeStore([liveGen('uat/pan-d-0610', 'invalidated', '2026-06-10T02:00:00.000Z')]);
+    let clock = Date.parse('2026-06-10T03:00:00.000Z');
+    const deps = {
+      store,
+      removeWorktree: async () => {},
+      deleteBranch: vi.fn(async () => { throw new Error('git push origin --delete uat/pan-d-0610 failed (timed out)'); }),
+      now: () => clock,
+    };
+
+    await cleanupUatGenerations('/proj', deps);
+    expect(store.rows.get('uat/pan-d-0610')!.cleanedAt).toBeFalsy();
+
+    // PAN-5995: the retry waits out the 1-minute backoff.
+    clock += 60_000;
+    deps.deleteBranch.mockResolvedValueOnce(undefined);
+    await cleanupUatGenerations('/proj', deps);
+    expect(deps.deleteBranch).toHaveBeenCalledTimes(2);
+    expect(store.rows.get('uat/pan-d-0610')!.cleanedAt).toBeTruthy();
+  });
+
+  it('PAN-5966: never reaps a generation a promote is merging', async () => {
+    const store = makeFakeStore([liveGen('uat/pan-p-0610', 'invalidated', '2026-06-10T02:00:00.000Z')]);
+    const deleted: string[] = [];
+
+    await withUatGenerationPromoting('uat/pan-p-0610', () => cleanupUatGenerations('/proj', {
+      store, removeWorktree: async () => {}, deleteBranch: async (b) => { deleted.push(b); },
+    }));
+
+    expect(deleted).toEqual([]);
+    expect(store.rows.get('uat/pan-p-0610')!.cleanedAt).toBeFalsy();
+  });
+
+  it('PAN-5966: never reaps a ready generation however long the chain grows', async () => {
+    const store = makeFakeStore([
+      liveGen('uat/pan-r1-0610', 'ready', '2026-06-10T05:00:00.000Z'),
+      liveGen('uat/pan-r2-0610', 'ready', '2026-06-10T04:00:00.000Z'),
+      liveGen('uat/pan-r3-0610', 'ready', '2026-06-10T03:00:00.000Z'),
+      liveGen('uat/pan-r4-0610', 'ready', '2026-06-10T02:00:00.000Z'),
+    ]);
+    const deleted: string[] = [];
+
+    await cleanupUatGenerations('/proj', {
+      store,
+      removeWorktree: async () => {},
+      deleteBranch: async (b) => { deleted.push(b); },
+    });
+
+    expect(deleted).toEqual([]);
+    expect([...store.rows.values()].every((g) => g.status === 'ready' && !g.cleanedAt)).toBe(true);
   });
 
   it('does not reprocess dead generations already marked cleaned', async () => {

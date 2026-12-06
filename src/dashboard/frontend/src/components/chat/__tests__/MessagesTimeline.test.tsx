@@ -10,7 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MessagesTimeline, type RoundMarker } from '../MessagesTimeline';
 import type { ChatMessage, WorkLogEntry } from '../chat-types';
@@ -121,6 +121,32 @@ describe('MessagesTimeline — search', () => {
     expect(screen.getByText('Not delivered: refused: agent_blocked')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resend' }));
     expect(retry).toHaveBeenCalledWith('not-delivered', 'BTW How can I launch Orca?');
+  });
+
+  it('renders Cancelled with Resend for a cancelled entry (PAN-5237)', () => {
+    const retry = vi.fn();
+    render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+      failedMessages={[
+        { id: 'cancelled', text: 'never mind', kind: 'prompt', createdAt: '', code: 'cancelled', deliveryUnknown: false, retryable: true },
+      ]} onRetryFailed={retry} />);
+    expect(screen.getByText('Cancelled')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resend' }));
+    expect(retry).toHaveBeenCalledWith('cancelled', 'never mind');
+  });
+
+  it('offers Cancel on an offline-held entry and keeps Discard (PAN-5237)', async () => {
+    const { useComposerStore } = await import('../../../lib/composerStore');
+    const cancelHeldOffline = vi.spyOn(useComposerStore.getState(), 'cancelHeldOffline').mockImplementation(() => {});
+    try {
+      render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+        failedMessages={[{ id: 'held', text: 'held ping', kind: 'prompt', createdAt: '', retryable: true, heldOffline: true }]} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(cancelHeldOffline).toHaveBeenCalledWith('held');
+      expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+    } finally {
+      cancelHeldOffline.mockRestore();
+    }
   });
 
   it('labels a held message and offers Retry only once the server is live (PAN-4279)', () => {
@@ -790,6 +816,56 @@ describe('MessagesTimeline — bookmark jump (PAN-4498 WI-7)', () => {
   });
 });
 
+describe('MessagesTimeline — target jump flash (PAN-5239)', () => {
+  const outlineOf = (el: HTMLElement) => `${el.style.outlineWidth} ${el.style.outlineStyle} ${el.style.outlineColor}`;
+  const expectedOutline = (() => {
+    const div = document.createElement('div');
+    div.style.outline = '2px solid var(--color-primary)';
+    return `${div.style.outlineWidth} ${div.style.outlineStyle} ${div.style.outlineColor}`;
+  })();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Mirrors AgentPane.tsx: clears targetMessageId once the timeline reports the jump handled. */
+  function TargetWrapper({ messages }: { messages: ChatMessage[] }) {
+    const [target, setTarget] = useState<{ messageId: string; nonce: number } | undefined>({ messageId: 'a1', nonce: 1 });
+    return (
+      <MessagesTimeline
+        messages={messages}
+        workLog={[]}
+        streaming={false}
+        targetMessageId={target?.messageId}
+        targetMessageNonce={target?.nonce}
+        onTargetMessageHandled={() => setTarget(undefined)}
+      />
+    );
+  }
+
+  it('flashes the target row for 3000 ms after a handled target jump', async () => {
+    const messages: ChatMessage[] = [makeMessage('u1', 'user', 0, 'hi'), makeMessage('a1', 'assistant', 1000, 'hello')];
+    render(<TargetWrapper messages={messages} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    const row = document.querySelector('[data-search-row-id="a1"]') as HTMLElement;
+    expect(row).toBeTruthy();
+    expect(row).toHaveAttribute('data-flash', 'true');
+    expect(outlineOf(row)).toBe(expectedOutline);
+
+    await act(() => vi.advanceTimersByTimeAsync(2999));
+    expect(row).toHaveAttribute('data-flash', 'true');
+
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(row).not.toHaveAttribute('data-flash');
+    expect(outlineOf(row)).not.toBe(expectedOutline);
+  });
+});
+
 describe('MessagesTimeline — older history (PAN-4558)', () => {
   function scrollContainer(): HTMLElement {
     return document.querySelector('[class*="messagesTimelineInner"]')!.parentElement as HTMLElement;
@@ -914,3 +990,36 @@ describe('MessagesTimeline — older history (PAN-4558)', () => {
     expect(screen.getByText(/compacted/i)).toBeInTheDocument();
   });
 });
+
+describe('MessagesTimeline — find shortcut (PAN-5329)', () => {
+  it('opens the search input on plain Ctrl+F', () => {
+    render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} />);
+    fireEvent.keyDown(window, { key: 'f', ctrlKey: true });
+    expect(screen.getByPlaceholderText('Search conversation…')).toBeInTheDocument();
+  });
+
+  it('leaves Ctrl+Shift+F unhandled so the dock shortcut can claim it', () => {
+    render(<MessagesTimeline messages={[]} workLog={[]} streaming={false} />);
+    const event = new KeyboardEvent('keydown', { key: 'F', ctrlKey: true, shiftKey: true, cancelable: true });
+    window.dispatchEvent(event);
+    expect(screen.queryByPlaceholderText('Search conversation…')).not.toBeInTheDocument();
+    expect(event.defaultPrevented).toBe(false);
+  });
+});
+
+describe('MessagesTimeline — bounded conversation notice (PAN-5211)', () => {
+  const notice = /Large conversation: the dashboard keeps recent history in memory/;
+
+  it('renders the notice when the history is bounded', () => {
+    render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+      history={{ hasOlder: true, loadingOlder: false, bounded: true }} />);
+    expect(screen.getByText(notice)).toBeInTheDocument();
+  });
+
+  it('renders no notice when the history is not bounded', () => {
+    render(<MessagesTimeline messages={[]} workLog={[]} streaming={false}
+      history={{ hasOlder: true, loadingOlder: false }} />);
+    expect(screen.queryByText(notice)).not.toBeInTheDocument();
+  });
+});
+

@@ -7,6 +7,7 @@
 
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { formatUsd } from '@overdeck/contracts';
 import { homedir } from 'os';
 import { claudeProjectsRoot, encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { appendCostEvent, CostEvent, eventsFileExists, getLastEventMetadata } from './events.js';
@@ -467,7 +468,7 @@ export function migrateAllSessions(): MigrationStats {
   console.log(`  Session files: ${stats.sessionFilesProcessed}`);
   console.log(`  Subagent files: ${stats.subagentFilesProcessed}`);
   console.log(`  Events created: ${stats.eventsCreated}`);
-  console.log(`  Total cost: $${stats.totalCost.toFixed(4)}`);
+  console.log(`  Total cost: ${formatUsd(stats.totalCost)}`);
   console.log(`  Total tokens: ${stats.totalTokens.toLocaleString()}`);
   console.log(`  Errors: ${stats.errors.length}`);
   console.log(`  Warnings: ${stats.warnings.length}`);

@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { listRunningAgentsSync, getAgentDir, type AgentState } from '../../lib/agents.js';
 import { isAlive, type LivenessVerdict } from '../../lib/agents/liveness.js';
+import { applyAgentLiveFigures, readAgentLiveFigures } from '../../lib/agents/agent-live-figures.js';
+import { formatDisplayCost } from '../../lib/currency/display.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
 import { isNoResumeValueEnabled } from '../../lib/boot-no-resume.js';
 import {
@@ -14,6 +16,7 @@ import {
 import type { DockerContainerLifecycle } from '../../lib/docker-stats.js';
 import { detectConcurrentRestartWriters, readRestartEvents, readRestartStatus, type RestartStatus } from '../../lib/restart-status.js';
 import { readRestartGate, type RestartGateSnapshot } from '../../lib/restart-gate-client.js';
+import { gateStarvationStatusLine } from '../../lib/cloister/gate-starvation.js';
 
 interface StatusOptions {
   json?: boolean;
@@ -176,6 +179,7 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   const agents = await withLiveness(listRunningAgentsSync().filter(agent =>
     agent.id && agent.issueId && agent.workspace
   ));
+  const liveFigures = await readAgentLiveFigures(agents, { includeRuntime: (agent) => agent.alive === true });
   const noResumeModeActive = await isBootNoResumeModeActive();
   const dockerContainers = await Effect.runPromise(
     collectDockerContainerLifecycleSnapshot().pipe(Effect.orElseSucceed(() => [] as DockerContainerLifecycle[])),
@@ -192,19 +196,23 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
   const stackHealthByIssue = new Map(await Promise.all(
     Array.from(issueIds, async ([key, issueId]) => [
       key,
-      await Effect.runPromise(getWorkspaceStackHealth(issueId, { containers: dockerContainers })),
+      await Effect.runPromise(getWorkspaceStackHealth(issueId, { containers: dockerContainers, reclaimAware: true })),
     ] as const)
   ));
   const agentIssueKeys = new Set(agents.map(agent => issueKey(agent.issueId!)));
-  const brokenStacksWithoutAgent = Array.from(issueIds)
+  const issuesWithoutAgent = Array.from(issueIds)
     .filter(([key]) => !agentIssueKeys.has(key))
     .map(([key, issueId]) => ({ issueId, stackHealth: stackHealthByIssue.get(key) }))
-    .filter((entry): entry is { issueId: string; stackHealth: NonNullable<typeof entry.stackHealth> } => Boolean(entry.stackHealth && !entry.stackHealth.healthy));
+    .filter((entry): entry is { issueId: string; stackHealth: NonNullable<typeof entry.stackHealth> } => Boolean(entry.stackHealth));
+  const brokenStacksWithoutAgent = issuesWithoutAgent.filter((entry) => !entry.stackHealth.healthy);
+  // PAN-5648 (r4672667670): a reclaim can leave a stack `healthy` (it is
+  // stopped on purpose), so it was invisible here — neither broken nor shown.
+  const reclaimedStacksWithoutAgent = issuesWithoutAgent.filter((entry) => (entry.stackHealth.reclaimed?.length ?? 0) > 0);
 
   if (options.json) {
     const agentsWithShadow = await Promise.all(agents.map(async agent => {
       return {
-        ...agent,
+        ...applyAgentLiveFigures(agent, liveFigures.get(agent.id) ?? {}),
         stackHealth: agent.issueId ? stackHealthByIssue.get(issueKey(agent.issueId)) : undefined,
         gatingReason: formatGatingReason(agent, noResumeModeActive) || undefined,
         ...(options.context ? { contextPercent: readContextPercent(agent.id) } : {}),
@@ -222,7 +230,13 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     console.log('');
   }
 
-  if (agents.length === 0 && brokenStacksWithoutAgent.length === 0) {
+  const starvationLine = await gateStarvationStatusLine();
+  if (starvationLine) {
+    console.log(chalk.yellow(starvationLine));
+    console.log('');
+  }
+
+  if (agents.length === 0 && brokenStacksWithoutAgent.length === 0 && reclaimedStacksWithoutAgent.length === 0) {
     console.log(chalk.dim('No running agents.'));
     console.log(chalk.dim('Use "pan start <id>" to spawn one.'));
     return;
@@ -262,11 +276,18 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     }
     console.log(`  Role:     ${agent.role}`);
     console.log(`  Duration: ${duration} min`);
+    const figures = liveFigures.get(agent.id) ?? {};
+    console.log(`  Spend:    ${figures.costSoFar !== undefined ? formatDisplayCost(figures.costSoFar) : '--'}`);
+    console.log(`  Last activity: ${figures.lastActivity ?? '--'}`);
     console.log(`  Workspace: ${chalk.dim(agent.workspace)}`);
 
     const stackHealth = agent.issueId ? stackHealthByIssue.get(issueKey(agent.issueId)) : undefined;
     if (stackHealth && !stackHealth.healthy) {
       console.log(`  Stack:    ${chalk.red('STACK BROKEN')} ${stackHealth.reasons.join('; ')}`);
+    }
+    // PAN-5623: containers a memory reclaim stopped on purpose.
+    if (stackHealth?.reclaimed?.length) {
+      console.log(`  Stack:    ${chalk.yellow('stopped to free memory')}: ${stackHealth.reclaimed.join(', ')}; starts again when the issue needs it`);
     }
 
     console.log('');
@@ -277,6 +298,15 @@ export async function statusCommand(options: StatusOptions): Promise<void> {
     for (const { issueId, stackHealth } of brokenStacksWithoutAgent) {
       console.log(`${chalk.cyan(issueId)}`);
       console.log(`  Stack:    ${chalk.red('STACK BROKEN')} ${stackHealth.reasons.join('; ')}`);
+      console.log('');
+    }
+  }
+
+  if (reclaimedStacksWithoutAgent.length > 0) {
+    console.log(chalk.bold('Stacks Stopped To Free Memory\n'));
+    for (const { issueId, stackHealth } of reclaimedStacksWithoutAgent) {
+      console.log(`${chalk.cyan(issueId)}`);
+      console.log(`  Stack:    ${chalk.yellow('stopped to free memory')}: ${stackHealth.reclaimed!.join(', ')}; starts again when the issue needs it`);
       console.log('');
     }
   }

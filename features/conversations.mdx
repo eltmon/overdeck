@@ -1,45 +1,337 @@
 ---
 title: Conversations & Handoff
-description: 'Spawn agents, talk to them, branch a conversation to try another approach, and carry context across the context wall with a deliberate handoff — all from Command Deck'
+description: "Start agents, talk to them while they work, branch a conversation to try another approach, and hand off to a fresh conversation that keeps the context."
 ---
 
 import { ThemedImage } from "/snippets/themed-image.mdx";
 
-# Conversations & Handoff
-
 Overdeck is as much a tool for **managing conversations with agents** as it is a
 workflow engine. Command Deck treats every agent session as a first-class
 conversation: you spawn it, watch it work, talk to it mid-task, branch it to try
-a different approach, and — when it nears the context wall or you want to switch
-models — hand it off to a fresh conversation that inherits the context that
+a different approach, and (when it nears the context wall or you want to switch
+models) hand it off to a fresh conversation that inherits the context that
 matters.
 
 <ThemedImage
   light="/images/dashboard/command-deck-hero-light.png"
   dark="/images/dashboard/command-deck-hero-dark.png"
-  alt="Command Deck with a live conversation: project and conversation sidebar, issue tree, the agent's turn-by-turn tool calls, and the awareness rail"
+  alt="Command Deck on a project's home tab: the conversation list in the left column, and the project's agents, Needs you queue and pipeline in the main pane"
 />
 
 ## The conversation surface
 
 Each conversation has a live **Conversation** view and a **Terminal** view of the
-same session. The conversation pane streams the agent's turns — reasoning, tool
-calls, file reads and edits, command output — as they happen. Below it sits the
+same session. The conversation pane streams the agent's turns (reasoning, tool
+calls, file reads and edits, command output) as they happen. Below it sits the
 composer, where you type to steer the agent the way you'd pair-program with a
 colleague.
 
 | Control | What it does |
 |:--------|:-------------|
-| **Composer** | Send a message to the running agent mid-task — correct its approach, point it at a file, or tell it to stop and rethink |
-| **Model picker** | Hot-swap the model for the next message — Sonnet → Opus → Kimi/GPT/Gemini — without losing the conversation |
-| **Reasoning effort** | Tune how hard the model thinks per message (e.g. *Extra High*) |
-| **Conversation / Terminal toggle** | Switch between the rendered conversation and the raw terminal of the same session (the native CLI for OpenCode and Codex) |
-| **Copy link** | Grab the `overdeck.localhost/conv/<id>` URL to share or reopen a conversation |
-| **Context window meter** | See how much of the window is used — your cue that a handoff is coming |
-| **Bookmarks** | Mark a message by clicking the icon beside it, then reopen the list from the header to jump back to it |
+| **Composer** | Send a message to the running agent mid-task: correct its approach, point it at a file, or tell it to stop and rethink |
+| **Model picker** | Shows the conversation's model. In the dashboard, the model is fixed once a conversation starts; click the button to see why, and hand off to a new conversation to use another model |
+| **Reasoning effort** | The `Thinking: <level>` button changes how hard the model thinks while the session runs (e.g. *Extra High*); see [Changing effort while a conversation runs](#changing-effort-while-a-conversation-runs) |
+| **Conversation / Terminal toggle** | Switch between the rendered conversation and the raw terminal of the same session (the native CLI for OpenCode and Codex). Shown only while the session is live |
+| **Copy link** | ⋯ → Copy link copies the `overdeck.localhost/conv/<id>` URL; ⋯ → Open in new window opens the conversation in its own window |
+| **Context window meter** | See how much of the window is used, your cue that a handoff is coming |
+| **Bookmarks** | Mark a message by clicking the icon beside it, then reopen the list from ⋯ → Bookmarks to jump back to it |
 | **Citations** | Select text in a reply (or your own message), click **Cite** (or press `C`), add an optional comment, and it goes out with your next prompt |
 
-A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and the Command Deck sidebar. The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
+### The header and status line
+
+The first row of the conversation header holds the title, the Conversation /
+Terminal toggle, and these buttons on the right:
+
+- **Changes** shows how many lines the conversation added and removed (`+86 −1`)
+  and opens the side panel on its Changes tab, with the **This conversation**
+  chip selected. `Ctrl Shift G` (`⌘⇧G` on a Mac) shows or hides the same tab.
+- **Files** opens the side panel on its Files tab. `Ctrl Shift E` (`⌘⇧E`) shows
+  or hides it.
+- **⋯** opens the conversation menu. A right-click on the header opens it too.
+- A Pi conversation that is working also shows **Stop**, which stops the current turn.
+
+Changes and Files open the panel for the conversation whose header you click.
+They appear only when the conversation is a tab in the Command Deck; a popped-out
+window, the phone app and the issue drawer have no side panel, so they do not
+show them.
+
+The second row is the status line. It says, in words and in this order: the
+state (for example "Working"), the machine a linked conversation runs on, the
+folder (with your home directory shortened to `~`), the branch and its pull
+request, **N commits pushed**, **N commits not pushed**, **N files not
+committed**, and the cost. The commit and file counts
+show only in a Command Deck tab, and a count of zero is left out. In a Command
+Deck tab the folder opens the Files tab, the commit counts open the Changes tab on
+**This conversation**, and **N files not committed** opens it on **Not
+committed**. In a detached checkout the branch reads **detached**. When the
+checkout has no upstream branch, as in a detached checkout, a commit counts
+as pushed when any remote branch has it.
+
+The ⋯ menu lists, in groups:
+
+1. **About this conversation**, **Bookmarks**, **Show tool calls** (on or off),
+   and **Subagents** (with their count, only when the conversation has some)
+   to show or hide the agents rail. The rail starts collapsed to a narrow
+   **Agents** strip until you open it; the dashboard then remembers your
+   choice in this browser. On a narrow screen, such as a phone, the rail
+   opens over the conversation instead of beside it; tap outside it, or
+   pick an agent, to close it.
+2. **Open folder in** an editor, one item for each editor on this machine (a linked
+   conversation lists the editors that work over remote SSH), **Copy
+   conversation id** (the conversation's name), **Copy session id** (the agent's
+   session id, shown only when it differs from the name), **Copy link**,
+   **Open in new window**, and **Full diff in a new window**, which opens the
+   [diff window](#reviewing-changes-in-the-diff-window) for the conversation.
+   A linked conversation or a read-only vault copy does not show it.
+3. **Favorite**, **Regenerate title**, and the pull request items.
+4. **Hand off to new conversation**, **Create summary fork** (not for Pi),
+   **Add skills…** (Claude Code and Codex), **Export transcript**, pulling the
+   conversation here, **Continue on another device**, **Share**, and the
+   handoff doc and target.
+5. **Advanced** → **Delivery method** (Claude Code conversations only).
+6. **Archive conversation** and **Stop the agent**.
+
+You can also archive from the terminal with `pan conversations archive <name>`
+and restore with `pan conversations unarchive <name>`. Agents use the MCP tools
+`archive_conversation` and `unarchive_conversation`. Archiving stops the
+conversation's session; unarchiving brings the row back without restarting it.
+
+`⌘⇧O` (`Ctrl Shift O`) still opens the conversation's folder in your favorite
+editor while the menu is closed.
+
+### The turn card
+
+When a turn changes files, a card under the turn's last reply shows what
+changed. A turn is everything from one message you send to the next one. Files
+the turn changed through shell commands count too. The card shows how many
+files changed, the lines added and removed (`+86 −1`), and
+then, only when there are any: **N commits pushed**, **N commits not
+pushed**, and **N not committed**. **N not committed** is the only amber tag,
+because those edits are not saved in git yet. Below the header each file has
+one row; the first eight show, and **Show all N files** shows the rest. A file
+that the turn both committed and still has uncommitted edits shows once, as
+not committed, and the `+/−` on the card adds up those rows.
+
+Inside a Command Deck tab:
+
+- **Review** opens the side panel's Changes tab on the turn's first file. `J`
+  and `K` step through the turn's files, and the back arrow
+  (**Back to the list**) shows the This conversation list.
+- **Show in files** opens the Files tab with **Only what this conversation
+  changed** selected.
+- Click a row to open that file's diff. Hover a row for **Open the file beside
+  the chat** and **Reveal in files**.
+
+Outside a Command Deck tab (a popped-out window, a drawer or the phone app),
+the card shows the same files and counts, and **Review** and the rows open the
+[diff window](#reviewing-changes-in-the-diff-window). There is no side panel
+there, so **Show in files** is not shown, and the row's beside and reveal
+actions are greyed out.
+
+### File paths in replies
+
+A file path in a reply, or in a tool's output (for example "The file
+/home/you/repo/src/app.ts has been updated."), shows as a chip. A path in
+`code` formatting stays plain text. Inside a Command Deck tab,
+when the path is inside the conversation's repository:
+
+- a file the conversation changed opens its diff in the side panel;
+- any other file opens beside the chat, at the line the path names;
+- a Markdown file the conversation did not change opens where you last chose
+  to open Markdown files.
+
+Right-click a chip for **Open diff** (changed files only), **Open beside** and
+**Reveal in files** at the top of the menu, followed by the usual editor,
+browser, folder and copy items. Outside a Command Deck tab, and for a path
+outside the repository, a click opens the file in your editor as before. The
+path that a Read, Write or Edit row shows when you expand it is plain text;
+the chip is in the tool's output.
+
+### Composer triggers
+
+The composer's placeholder lists the triggers the conversation supports, for
+example "Ask anything. @ files, &#36; skills, / commands".
+
+- Type `@` at the start of a word to search the files of the conversation's
+  project or workspace. Picking one inserts `@<path>`, with the path relative
+  to that project or workspace.
+- Type `$` at the start of a word to pick one of the conversation's enabled
+  skills. It is inserted the way the harness runs a skill: `/<skill-name>` on
+  Claude Code and `$<skill-name>` on Codex. Other harnesses show no `$` menu.
+- Type `/` at the start of a word for commands. `/usage-limits` is answered by the
+  dashboard, not sent to the agent: it opens a banner with the conversation's
+  plan windows, **Open usage** and **Manage usage**.
+
+Arrow keys move through a menu, Enter or Tab inserts the selected row, and
+Escape closes it. In the `/` menu, Tab closes the menu instead. A trigger
+inside a word opens nothing, so an email address or `src/` stays plain text.
+The `$` menu also opens only while the text after `$` is empty or starts with
+a lowercase letter, as skill names do, so `$HOME` and `$5` stay plain text.
+The `@` menu is not offered for a linked conversation, a
+conversation whose folder is outside every project, or a conversation opened
+outside a project tab.
+
+### Sending to a busy agent
+
+The composer's **Send** menu sets how your next message reaches an agent that
+is busy with a turn. It reads `Send: <mode>`:
+
+- **normally**: the message is delivered the usual way for this agent.
+- **interrupt now**: the current turn stops and the message is sent at once
+  (`Ctrl Enter`, or `⌘ Enter` on a Mac, does this for one message).
+- **after this turn**: the message waits until the current turn ends. Pi
+  conversations only.
+- **when the limit resets**: the server holds the message until your usage
+  limit resets. Shown only when Overdeck can tell when the limit resets.
+
+The menu shows for harnesses that can steer (Claude Code and Pi); see
+[Steering a running turn](/configuration/harnesses#steering-a-running-turn).
+⋯ → **Advanced** → **Delivery method** is a different setting: it sets how
+Overdeck types into a Claude Code session, not when the message arrives.
+
+The effort button next to it reads `Thinking: <level>`, for example
+`Thinking: high`. Hover it to see where the level came from.
+
+On a conversation that has started, the model button cannot change the model.
+Click it to see why: the model is fixed once a conversation starts, so hand
+off to a new conversation (⋯ → **Hand off to new conversation**) to use
+another model. An agent's
+model is fixed when the agent starts.
+
+A new conversation's effort is chosen with an effort picker next to the model picker, both on the Home composer and in the left column's **New conversation** caret menu. The **New conversation with options…** dialog (below) has its own effort field, which defaults to the effort the conversation would get anyway and shows where that default comes from, for example `Default: high (default)` or `Default: medium (project)`.
+
+### Cancelling a message that is still sending
+
+Messages you send go out one at a time, in order. While a message reads **Sending…** it has a **Cancel** link:
+
+- A message still waiting its turn is never sent. If the composer is empty, the text goes back into it so you can edit it. If you have already typed something new, the text goes to the failed-message list below the conversation, marked **Cancelled**, with **Resend**, **Copy** and **Discard**.
+- A message already on its way is stopped if the agent has not received it yet, and its text comes back the same way. If the agent already has it, the message says "Already delivered, can't cancel". If the dashboard cannot tell, it says "Couldn't confirm the cancel" and you can try again.
+- A message waiting on a permission prompt, or one waiting for the server to reconnect, also has **Cancel**.
+
+Messages sent to an agent's own session (not a conversation) can be cancelled only before they start sending.
+
+## Edit from here
+
+Every message you sent from the dashboard has a pencil button, **Edit from here**, next to its time. Use it to try a message again with different wording, or to undo a direction you no longer want. The conversation is rewound to just before that message: the agent's own memory, the transcript Overdeck follows, and the timeline all end there. Your message's text goes back to the composer, after anything you had already typed, and its attachments are added again as new uploads.
+
+The dialog offers two choices:
+
+- **Revert and keep changes** rewinds the conversation only. Files stay as they are.
+- **Revert files too** also puts the conversation's folder back the way it was just before you sent that message, including edits you made yourself since then. Overdeck takes a snapshot of the folder every time you send a message from the dashboard, and restores from it.
+
+Nothing is deleted. The old transcript file stays exactly as it was, and the rewound conversation continues in a new copy, so the discarded turns are still on disk.
+
+**When you can use it.** The button is disabled while the agent is working: interrupt the turn first. It is not offered on a conversation that has ended, a read-only copy from another machine, or a conversation that is being forked. It works only for messages after the conversation's last compaction. Messages you typed directly in the terminal can be rewound to, but their files cannot be reverted, because no snapshot was taken for them.
+
+**When files cannot be reverted.** **Revert files too** is disabled, with the reason under it, when:
+
+- no snapshot exists for that message (it was typed in the terminal, or the folder is not a git repository);
+- the conversation runs in the project's primary checkout, which other sessions share;
+- another conversation or a running agent works in the same folder, a parent folder or a subfolder;
+- a git merge, rebase, cherry-pick or revert is in progress.
+
+**Commits stay.** A file revert never moves the branch: commits made after that message stay in the history, and the revert shows their changes as uncommitted edits. The dialog says so when the branch has moved. If you sent the message while an earlier turn was still running, the snapshot is from the moment you sent it, so **Revert files too** also undoes what that earlier turn changed afterwards.
+
+**Undo a file revert.** Before restoring, Overdeck saves the current files as a safety snapshot and shows its name (`rw-pre-…`). To get those files back, run this in the conversation's folder, with the conversation's session name (`conv-…`) and the safety snapshot name:
+
+```bash
+git restore --source=refs/pan/turn/<conversation session>/<safetyRef> --worktree --staged -- . && git reset --quiet
+```
+
+**Harnesses.** How a rewind works depends on the harness:
+
+| Harness | Edit from here and Fork from this response | How |
+| --- | --- | --- |
+| Claude Code | Yes | The transcript is copied up to the chosen message and the conversation resumes the copy. |
+| Pi | Yes | The session is copied up to the chosen message and the conversation resumes the copy. |
+| ACP, OpenCode, Grok, Antigravity | Yes | The conversation starts a fresh session, and the history up to the chosen message is sent to it as a context message. The previous transcript is kept, renamed aside. |
+| Codex | No | Codex keeps a reverted or forked thread's history in a form Overdeck's timeline cannot show yet. |
+| Kimi Code | No | A Kimi resume reopens its own pinned session, so the discarded turns would come back. |
+| Oh My Pi, Muse, Prime Agent | No | Not supported. |
+
+### Choice menus and the usage-limit menu
+
+Some Claude Code prompts are menus drawn in the terminal, not messages in the
+transcript: the session-resume gate, and the menu Claude Code shows when your
+account hits its usage limit ("You've hit your weekly limit · resets …").
+The conversation shows these as a card at the end of the timeline, so you can
+answer without opening the terminal. This works on Herdr and on tmux.
+
+The usage-limit card shows the limit, when it resets, and one button per
+choice: **Stop and wait for limit to reset**, **Wait here, then continue
+automatically at …**, and **Switch to usage credits**. A click sends that
+choice to the session. No choice is pre-selected, because switching to usage
+credits spends money. While the menu is up, the conversation row and Needs you
+show **Blocked on usage limit**, and the row sorts into Needs you.
+
+When the limit stops several sessions at once, Needs you shows one **Usage
+limit** row for all of them, agents and conversations, with when the limit
+resets (for example "17 agents stopped on the weekly usage limit, resets Sat,
+Dec 6, 8:00 PM"). Each session in the row says what happens next. Agents, the
+Flywheel and lanes resume by themselves a minute after the reset: Overdeck
+picks **Stop and wait for limit to reset** in the menu, then tells the session
+to continue. Your own conversations wait for you. If you reset usage early,
+press **Resume all now** to continue every stopped session at once; **Stop**
+ends a run before its next session. Overdeck never picks **Switch to usage
+credits**. To turn off the automatic resumes on a machine, start the dashboard
+with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`; the row and **Resume all
+now** still work.
+
+#### Usage limits on every harness
+
+Overdeck detects a usage limit for Claude Code, Codex, OpenCode, Grok, ACP and
+Kimi Code sessions, not only Claude Code's menu. Claude Code is read from its
+menu, or from its transcript when no menu is on screen (for example a Kimi
+model that answers HTTP 403 "usage limit"). Codex, OpenCode, Grok and ACP are
+read from the transcript: Codex's `usage_limit_exceeded` turn, and an ACP
+`prompt_failed` record whose text names a usage or rate limit. Kimi Code
+prints the error to its terminal only, so Overdeck reads the pane. Pi, Muse
+and Prime Agent have no detection.
+
+The reset time comes from the most precise source: Claude's `quotaLimits` or
+the Codex rollout's window at 100 %, then the plan-usage snapshot's used-up
+window, then the error text ("resets 9am", "try again at 2:48 PM", "try again
+in 5 minutes"). A reset more than 31 days ahead counts as unknown.
+
+A held conversation shows a **Usage limit reached** card at the end of its
+timeline: the provider and window, when it resets and how long that is, and
+**Resume now** (once the reset has passed, or when it is unknown), **Switch
+model**, **Hand off**, **Copy error** and **Snooze until reset** / **Wake
+now**. A started conversation cannot change model, so **Switch model** opens
+the handoff dialog with the launch model set to your fallback model (or the
+first model whose plan still has room). A ChatGPT workspace cap or used-up
+ChatGPT credits get their own copy, with **Copy request for admin** and
+**Manage usage**. Under Claude Code's own menu card, the same actions appear
+without **Resume now**, because the menu's choices already resume.
+
+Conversations continue automatically at the reset, like agents: a minute after
+the reset Overdeck sends "The usage limit has reset; continue where you
+stopped." The card says "Auto-continue is on · Overdeck will continue this
+conversation at …" with **Cancel**; a cancelled entry says "Auto-continue is
+off · Turn on", and the choice survives a dashboard restart. Set
+`usage.auto_continue: false` to make your own conversations wait for you
+again. Nothing resumes automatically when the reset time is unknown, when the
+limit record was already older than 30 minutes past its reset when Overdeck
+first saw it, or after three automatic resumes of one session within 24 hours.
+With `usage.snooze_limited: true`, a held conversation is snoozed until its
+reset.
+
+Held conversation rows read **Limited** with a gauge mark, and agent rows show
+the same mark; its tooltip says when the session continues. A new hold also
+raises a toast, one activity entry and, with `usage.notify` on, a desktop
+notification and a spoken line.
+
+#### Compact and send
+
+A Claude Code conversation's prompt cache lasts 60 minutes. When an idle
+conversation has 200,000 or more context tokens and its last turn is older
+than that, the next message re-reads the whole history at full price. The
+composer then offers **Keep 250k** / **Compact 250k**, on Keep by default.
+Choose Compact and the send becomes **Compact and send**: Overdeck sends
+`/compact`, waits for the compaction to finish (at most 10 minutes) and then
+sends your message. With `usage.idle_compaction: before_cache_expiry` Overdeck
+compacts such a conversation by itself when its last turn is 50 to 60 minutes
+old; `never` turns the offer off.
 
 ### Changing effort while a conversation runs
 
@@ -47,16 +339,17 @@ Pick a level in the composer's effort picker while the session runs. For Claude
 Code, Overdeck sends `/effort <level>` to the session and keeps the new level
 only after Claude Code confirms it in the transcript; a session that is mid-turn
 is refused, so try again when it is idle. While the change applies the picker
-reads `Applying…`, and then it shows the level and where it came from, such as
-`High · default` or `Low · set`. `terminal` means the session was changed with
-`/effort` in the native CLI. Claude Code also saves `low` through `xhigh` as the
+reads `Applying…`, and then it reads the level, such as `Thinking: high`. Hover
+it to see where the level came from, such as `Source: default` or `Source: set`.
+`terminal` means the session was changed with `/effort` in the native CLI. Claude Code also saves `low` through `xhigh` as the
 default for your own new sessions of that model in `~/.claude/settings.json`;
 Overdeck's sessions always launch with an explicit effort, so they are not
 affected.
 
-The model picker spans the harness (Claude Code, Pi, Codex) and every routed
-provider, each with live per-million pricing — so a mid-conversation swap is one
-click:
+The model and harness picker spans the harness (Claude Code, Pi, Codex) and
+every routed provider, each with live per-million pricing. It picks the model
+for a new conversation (on the Home composer and in the **New conversation**
+caret menu); once a conversation starts, the dashboard keeps its model fixed:
 
 <ThemedImage
   light="/images/dashboard/model-picker-light.png"
@@ -64,14 +357,31 @@ click:
   alt="The composer model and harness picker, showing Claude Code / Pi / Codex harnesses over Anthropic and other provider models with per-million pricing"
 />
 
+### Adding skills to a running conversation
+
+To give a running conversation more pack skills, open **Add skills…** in the
+conversation tab menu or the conversation header menu, or run
+`pan skills add <conversation> --pack <id>`. A Claude Code conversation loads
+them in place and keeps its context. A Codex conversation, and some packs on
+Claude Code, must restart to load them; **Restart and load** (or `--restart`)
+resumes the conversation with its history. An agent can add skills to itself
+with the `add_skills` MCP tool; they arrive after its current turn. See
+[Adding skills to a running conversation](/features/skill-packs#for-one-conversation)
+for the outcomes and which packs need a restart.
+
 ### New conversation with options
 
-The `+` in the Command Deck header is a split button:
+**New conversation** in the left column is a split button:
 
-- **The `+` itself** is quick create. It starts a conversation at once with the
-  sidebar's model, harness and effort. No dialog opens.
-- **The caret beside it** opens a menu with one item, **New conversation with
-  options…**. The command palette has the same action.
+- **The main part** is quick create. It starts a conversation at once in the
+  selected project, with the model, harness and effort from the caret menu. No
+  dialog opens. Press `N` anywhere outside a text field to do the same. A
+  second line under the button names what it will spawn with: the model, the
+  harness when it is not Claude Code, and the effort.
+- **The caret beside it** opens a menu with the model and harness picker, the
+  effort picker and the Retrospective button, which set the defaults for quick
+  create, and **New conversation with options…**. The command palette has the
+  same action.
 
 The dialog sets options for one conversation. Nothing you choose in it changes
 what the next quick create uses. Its fields are:
@@ -79,6 +389,9 @@ what the next quick create uses. Its fields are:
 - **Project** and **Working directory.** The project starts as the deck's
   project. The working directory starts as the project path, and you can point
   it at any directory inside the project, such as a package in a monorepo.
+- **Machine.** This machine (the default), **Auto**, a linked machine, or
+  **Fly (new VM)**, which needs a project. On another machine, that machine
+  picks the working directory from its copy of the project.
 - **Model** and **Harness.**
 - **Effort.** It lists the levels the model supports and starts at the default
   effort, with its source shown beside it. A model with no effort setting
@@ -114,27 +427,30 @@ Both Simple and Advanced Home carry a composer at the top of the page, so you
 can start a conversation or a terminal without opening the Command Deck or
 picking a project first:
 
-- **Enter** asks the composer's current agent, exactly as typed — no seed
-  prompt, no project required.
+- **Enter** asks the composer's current agent, exactly as typed, with no seed
+  prompt and no project required.
 - **Ctrl+Enter** (or choosing "Run in terminal:") opens the terminal drawer in
   the relevant deck and runs the typed text as a command in a fresh shell.
 - **"Talk it through first:"** (Simple mode only) sends the same text through
   a discuss-then-file prompt: the agent asks clarifying questions and files an
   issue only once you say it's ready.
 
-The composer's project chip lists every registered project, a **no project**
-choice, and **Add a project…**. Choosing no project — or having none
-registered yet — starts the conversation or terminal in your home folder
+The composer's project chip lists every registered project, grouped by owner,
+with the same status word as the project switcher, plus a **no project**
+choice and **Add a project…**. Choosing no project (or having none
+registered yet) starts the conversation or terminal in your home folder
 (`~/Projects` if it exists, otherwise your home directory) instead of blocking
 you. In the Command Deck, that same no-project state is the **No project**
-deck, always reachable from the sidebar's Projects section, and offered as
+deck, always reachable from the **No project** item in the project switcher's
+menu, and offered as
 "Start without a project" when nothing else is selected. The app bar reads
 **No project** when the No project deck is selected, never its internal key.
 
-If a conversation ends up outside any project — started from Home before a
-project existed, say — its pane shows a "Not in a project · Move to
+If a conversation ends up outside any project (started from Home before a
+project existed, say), its pane shows a "Not in a project · Move to
 project…" chip so you can attach it to a project later without losing the
-conversation.
+conversation. To move any conversation to another project, open its row menu
+in the left column and pick the project from **Move**.
 
 ### Native OpenCode CLI in Terminal
 
@@ -221,9 +537,9 @@ When the native CLI is not available, Terminal says why and nothing restarts:
 
 You can attach files to a composer message in three ways:
 
-- **Paperclip button** — click the attach icon in the composer toolbar and select one or more files.
-- **Drag and drop** — drop files directly onto the composer area.
-- **Paste** — paste an image from your clipboard (screenshots, copied files, etc.).
+- **Paperclip button**: click the attach icon in the composer toolbar and select one or more files.
+- **Drag and drop**: drop files directly onto the composer area.
+- **Paste**: paste an image from your clipboard (screenshots, copied files, etc.).
 
 Supported attachments include images (`png`, `jpg`, `gif`, `webp`) and text/code/PDF
 files such as `md`, `json`, `ts`, `py`, `log`, `csv`, `yaml`, and `pdf`. Files are
@@ -254,8 +570,8 @@ vision-capable model (for example, Claude Sonnet 5.5) to include images.
 
 ## Citations
 
-To push back on part of a reply, select the text — in an assistant message or
-your own — and click the **Cite** button that appears over the selection (or
+To push back on part of a reply, select the text (in an assistant message or
+your own) and click the **Cite** button that appears over the selection (or
 press `C` while nothing else has focus). Write an optional comment explaining
 what's wrong or what to change, then save. The citation becomes a chip above
 the composer; the quoted text stays highlighted in its row until the citation
@@ -263,7 +579,7 @@ is sent or removed.
 
 Chips can be expanded to show the full quote and edit the comment, or removed
 with the ✕. Citations persist across switching conversations and reloading the
-page — they live in the browser, not the agent's transcript, so they survive
+page: they live in the browser, not the agent's transcript, so they survive
 until you send or remove them.
 
 On send, every pending citation is prepended to your prompt as a block:
@@ -280,9 +596,9 @@ Please revise.
 
 Numbering follows add order; a quote with no comment gets no comment line. If
 the send fails, the citations stay attached to the retry-outbox entry rather
-than being lost — Retry resends the same block. Typing a slash command (for
+than being lost; Retry resends the same block. Typing a slash command (for
 example `/compact`) sends the bare command and leaves any pending citations
-untouched. You can only cite settled message text — not tool output, plan
+untouched. You can only cite settled message text, not tool output, plan
 cards, choice cards, or a reply still streaming in.
 
 Cite is offered only when the conversation has a composer: it does not appear
@@ -298,7 +614,9 @@ reply. The citation becomes a chip in that origin conversation's composer,
 labeled with the file name, and a toast confirms **Citation added** with an
 **Open conversation** action that jumps back to it.
 
-Cite is not offered in **Edit** — only in **Preview** — and not while the
+To browse and edit any file of a project, use the [file explorer](/features/file-explorer).
+
+Cite is not offered in **Edit** (only in **Preview**), and not while the
 file has unsaved changes (save first; the agent reads the file from disk, not
 your draft). It is also not offered for a tab opened from somewhere other
 than a conversation, since there is nowhere for the citation to go. Opening
@@ -323,14 +641,13 @@ URLs) are not included.
 
 Click the icon beside an assistant or user message to bookmark it, using its
 first line as the label. The icon turns into a filled bookmark; clicking it
-again opens a popover to rename or remove the bookmark. The **Bookmarks**
-header button opens a list showing each bookmark's label and time — clicking
+again opens a popover to rename or remove the bookmark. ⋯ → **Bookmarks** opens a list showing each bookmark's label and time; clicking
 a label scrolls the timeline to that message and outlines it briefly.
 
 Bookmarks survive reloads and new messages because they point at the
 transcript message's stable id, not its position in the list. They are
 stored by Overdeck and never written into the agent's own transcript, and
-they stay with this conversation — a handoff or fork does not copy them. If
+they stay with this conversation; a handoff or fork does not copy them. If
 a bookmarked message is no longer in the loaded transcript, its row in the
 list shows "This message is not in the loaded transcript."
 
@@ -407,8 +724,8 @@ on. When the context window fills up, that knowledge is the most expensive thing
 to lose. A naive "summarize and continue" throws away the nuance.
 
 A **handoff** is a deliberate context transfer. Instead of a passive summary, an
-agent reads the conversation and writes a structured Markdown handoff document —
-capturing the dead ends, the important files, and the suggested next steps — and
+agent reads the conversation and writes a structured Markdown handoff document,
+capturing the dead ends, the important files, and the suggested next steps, and
 that document becomes the seed message for a brand-new conversation. The new
 agent starts with a clean context window but inherits what mattered.
 
@@ -424,21 +741,17 @@ Claude-Code-compatible session.
 
 ## Continue: the three ways to start a new conversation
 
-Open the **Continue** dialog from a conversation's action menu, or type
+Open the dialog (titled **Continue in a new conversation**) from a
+conversation's menu: **Hand off to new conversation** opens it on Agent
+handoff, **Create summary fork** on Fresh summary. Or type
 `/handoff` (optionally followed by focus text) in the composer to jump straight
 to handoff mode. The dialog presents three intents, ordered richest to lightest:
 
-<ThemedImage
-  light="/images/handoff/continue-modal-light.png"
-  dark="/images/handoff/continue-modal-dark.png"
-  alt="The Continue dialog with Agent handoff selected, a new-conversation name, harness and launch-model pickers, and a focus field"
-/>
-
 | Intent | What it does | Best for |
 |:-------|:-------------|:---------|
-| **Fresh summary** *(recommended)* | An LLM distills the prior context into a seed message. For very large conversations the history is chunked, each chunk building on the previous summary. | Most cases — a clean, structured starting point |
+| **Fresh summary** *(recommended)* | An LLM distills the prior context into a seed message. For very large conversations the history is chunked, each chunk building on the previous summary. | Most cases: a clean, structured starting point |
 | **Agent handoff** | An agent writes a Markdown handoff document, optionally focused on a specific next task, that becomes the seed message. | Deliberate handoffs where dead ends, key files, and next steps matter |
-| **Exact copy** | Copies the raw conversation history verbatim — no summary generated. | Picking up exactly where you left off, **same model only** |
+| **Exact copy** | Copies the raw conversation history from the last compaction point, with no summary. Only a Claude Code conversation can be copied, and the copy launches under Claude Code. | Picking up exactly where you left off, **same model only** |
 
 The **Project** picker controls where the successor appears in the project tree,
 independently of its working directory. It defaults to **Same as source**, so an
@@ -446,10 +759,21 @@ isolated handoff worktree stays associated with the source conversation's
 project. Choose another registered project only when the successor belongs
 somewhere else.
 
+When an issue is closed out, Overdeck archives the Flywheel's handoff
+successors for that issue: the conversations `pan handoff` created from the
+Flywheel to work on it. It archives one only when its Claude Code transcript
+shows the last turn ended, so a successor that is mid-turn, waiting for an
+answer, or running on another harness is kept and named in the close-out
+output. Each archived successor's handoff worktree is removed only when it is
+clean, every commit is on a remote, and its only gitignored content is
+rebuildable (`node_modules`, `dist`, `.cache` and similar). A worktree with
+ignored notes, such as a `.tmp/` folder, is kept and the reason is printed.
+Handoffs you start yourself are never archived.
+
 <Note>
 **Fast summary** is an advanced toggle under *Fresh summary* that skips the LLM
 and extracts a bullet list of user messages, files modified, and tools used
-directly from the history — cheaper and instant, but rougher.
+directly from the history. It is cheaper and instant, but rougher.
 </Note>
 
 <Warning>
@@ -462,33 +786,28 @@ signed thinking blocks) that won't validate on a different provider. Use a
 
 Two model choices live in this dialog, and they are independent:
 
-- **Launch model** — the model the *new conversation* will run on. Defaults to the parent conversation's model.
-- **Authoring model** — the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations.
+- **Launch model**: the model the *new conversation* will run on. Defaults to the parent conversation's model.
+- **Authoring model**: the model that *writes the summary or handoff document*. Independent of the launch model; cheaper models like Haiku work well for straightforward cases, larger models for nuanced conversations.
 
 ## Progressive disclosure: Advanced options
 
 The dialog keeps the common case to one screen. Everything else lives behind
 **Advanced options**, which expands to reveal the authoring controls:
 
-<ThemedImage
-  light="/images/handoff/continue-modal-advanced-light.png"
-  dark="/images/handoff/continue-modal-advanced-dark.png"
-  alt="The Continue dialog with Advanced options expanded, showing the authored-by choice (external vs source), authoring harness, and authoring model"
-/>
-
 | Authored by | Behavior |
 |:------------|:---------|
-| **External session** *(default)* | A clean session reads the transcript from disk and writes the document. The source conversation is never touched — its context stays clean, and the source can even be ended. Pick the authoring model and harness here. |
-| **Source session** | The live source agent writes the document in-conversation. This adds the prompt and document to the source's context, and uses whatever model the source is running. Right when the source has live state — open files, recent commands, in-flight reasoning — a transcript reader would miss. |
+| **External session** *(default)* | A clean session reads the transcript from disk and writes the document. The source conversation is never touched: its context stays clean, and the source can even be ended. Pick the authoring model here; the dialog has no harness picker. |
+| **Source agent** | The live source agent writes the document in-conversation. This adds the prompt and document to the source's context, and uses whatever model the source is running. Right when the source has live state (open files, recent commands, in-flight reasoning) that a transcript reader would miss. Offered only for a Claude Code source, and Continue stays disabled until the source conversation is running. |
 
-If a source-authored handoff stalls or produces an invalid document, Overdeck
-falls back to a summary fork automatically.
+If authoring fails (the document never arrives or fails validation, or the
+authoring request errors), Overdeck falls back to a summary fork automatically,
+whoever authors it. A missing authoring model is the exception: that handoff fails.
 
 Under **Agent handoff**, a **Fresh start** checkbox sits beside Hold. Checking it skips authoring entirely: the Focus field relabels to "First message", the Authored-by controls disappear, and Continue creates a root conversation with no parent link whose first message is the focus text verbatim.
 
 ## The help panel
 
-Every option in the dialog is explained inline — click the **?** to open the
+Every option in the dialog is explained inline. Click the **?** to open the
 *Continue Options* reference without leaving the flow:
 
 <ThemedImage
@@ -499,22 +818,23 @@ Every option in the dialog is explained inline — click the **?** to open the
 
 ## Handing off from the CLI
 
-The dialog is the visual front-end for `pan handoff`. The CLI does exactly what
-the dialog does, and the two are interchangeable.
+`pan handoff` is the CLI form of the dialog's **Agent handoff**, including Fresh
+start and Hold. Fresh summary is `pan fork <conv>`, and Exact copy is
+`pan fork <conv> --plain`.
 
 ```bash
 pan handoff [conv] [focus...]
 ```
 
-The trailing text after the conversation reference becomes the **focus** — no
+The trailing text after the conversation reference becomes the **focus**, with no
 flag required.
 
 ### Hand off the conversation you're in
 
 If you're an agent inside a conversation and want to hand off *your own*
 conversation, omit `<conv>` (or pass `self`). The command identifies your
-conversation deterministically from the session you're running in — no scanning,
-no guessing.
+conversation deterministically from the session you're running in, with no scanning
+and no guessing.
 
 ```bash
 pan handoff                               # hand off this conversation, no focus
@@ -522,7 +842,7 @@ pan handoff self wire the Stripe webhook  # hand off this conversation, with foc
 ```
 
 Because focus text is positional, prefer the explicit `self` token whenever you
-pass focus — a bare first word like `pan handoff continue the wiring` is read as
+pass focus: a bare first word like `pan handoff continue the wiring` is read as
 a *conversation reference* named "continue", not as focus. `self` removes the
 ambiguity. Run `pan conv current` (alias `pan conv whoami`) to print exactly
 which conversation you resolve to.
@@ -533,9 +853,8 @@ which conversation you resolve to.
 pan handoff 42
 pan handoff source-conv continue the API wiring
 pan handoff source-conv --model claude-sonnet-4-6
-pan handoff source-conv --harness pi
-pan handoff source-conv --cwd /path/to/project
-pan handoff source-conv --cwd ../isolated-worktree --project mind-your-now
+pan handoff source-conv --cwd ~/Projects/myapp/workspaces/feature-myapp-42
+pan handoff source-conv --cwd ~/worktrees/isolated --project mind-your-now
 pan handoff source-conv --author source uses-source-agent-and-pollutes-its-context
 pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap clean handoff
 ```
@@ -545,24 +864,28 @@ pan handoff source-conv --author external --author-model claude-haiku-4-5 cheap 
 | Option | Description |
 |:-------|:------------|
 | `[conv]` | Conversation id or name. Omit (or pass `self`) to hand off the conversation you're in. |
-| `[focus...]` | Positional focus text — what the successor should concentrate on. **≤ 10,000 characters.** |
+| `[focus...]` | Positional focus text: what the successor should concentrate on. **≤ 10,000 characters.** |
 | `--model <model>` | Model for the new (forked) conversation. Defaults to the parent's model. |
 | `--effort <level>` | Reasoning effort for the new conversation (`low`, `medium`, `high`, `xhigh`, `max`). Defaults to the source conversation's effort, clamped to the new model. |
-| `--harness <harness>` | Harness for the new conversation: `claude-code` or `pi`. |
-| `--cwd <path>` | Working directory for the new conversation. |
+| `--harness <harness>` | Accepted and ignored with a printed notice: the new conversation's harness follows its model's provider. |
+| `--cwd <path>` | An absolute path to an existing directory under your home directory and, except with `--fresh`, inside a git working tree. A project's primary checkout is refused: use a worktree, or pass `--allow-primary`. |
 | `--project <key-or-name>` | Registered project for the successor. Defaults to inheriting the source conversation's project, even when `--cwd` points outside that project's directory. |
+| `--allow-primary` | Operator only: allow `--cwd` to be a project's primary checkout. Refused for agent sessions. |
+| `--issue <id>` | Issue ID to associate with the new conversation. Without `--cwd`, the new conversation starts in the issue's workspace when one exists. |
+| `--role <role>` | Pane role for the new conversation: `conversation` (default), `work`, `review`, `test` or `plan`. With `--issue`, `review` makes the handoff the issue's Review row. |
+| `--title <title>` | Title for the new conversation. Defaults to `Handoff: <focus>` (the first ~70 characters of the focus), or `Handoff: <source title>` without focus. |
 | `--author <who>` | Who authors the handoff doc: `external` (default) or `source`. |
-| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Falls back to `conversations.handoff_author_model` in `config.yaml` when omitted — there is no built-in default, so set one of the two or the handoff fails with a clear error. |
-| `--author-harness <harness>` | Harness for the external authoring session: `claude-code` or `pi` (external only). |
+| `--author-model <model>` | Model for the external authoring session (only when `--author=external`). Falls back to `conversations.handoff_author_model` in `config.yaml` when omitted. There is no built-in default, so set one of the two or the handoff fails with a clear error. |
+| `--author-harness <harness>` | Accepted and ignored with a printed notice; there is no authoring harness choice. |
 | `--skill <name>` | Turn this skill on for the new conversation only (repeatable). `<name>` is a native skill name or a pack skill id `<pack>/<skill>`. Claude Code and Codex only; a Pi successor stores the values but never applies them. |
 | `--pack <id>` | Turn on every non-opt-in skill of this cached skill pack, for the new conversation only (repeatable). Claude Code and Codex only; a Pi successor stores the values but never applies them. The values are a snapshot of the pack at creation. |
+| `--group <name>` | Turn on every cached pack of this [pack group](/features/skill-packs#pack-groups) (for example `video`), for the new conversation only (repeatable). Each member pack that is not added or not cached is skipped with a note. |
 | `--hold` | Create and launch the new conversation without sending the kickoff. Start it with Send in the dashboard composer, or `pan handoff start <conv>`. |
-| `--fresh` | Start a clean conversation: no handoff document, no summary, no parent link. The focus becomes its first message. Project, cwd, model and effort still default from the source. |
+| `--fresh` | Start a clean conversation: no handoff document, no summary, no parent link. The focus becomes its first message. Project, cwd, model and effort still default from the source. Cannot be combined with `--author source` or `--author-model`; with `--hold` it needs focus text. |
 
 <Note>
-**Focus is hard-capped at 10,000 characters** (PAN-3737; multi-line is fine). A longer focus is rejected with
-`focus must be 10000 characters or fewer` and no
-conversation is created. Keep it short and task-oriented — the detail belongs in
+**Focus is hard-capped at 10,000 characters** (PAN-3737; multi-line is fine). `pan handoff` refuses a longer focus before anything is created; the dashboard API refuses it with `focus must be 10000 characters or fewer`. No
+conversation is created. Keep it short and task-oriented: the detail belongs in
 the transcript the author reads; the focus only steers what the author
 emphasizes.
 </Note>
@@ -578,53 +901,83 @@ pan handoff self --hold Read .pan/handoff-brief.md FIRST and follow it exactly.
 
 The successor's dashboard composer shows a waiting notice with the kickoff
 text already filled in; pressing Send there starts it. From the terminal, run
-`pan handoff start <conv>` (id or name) instead — it sends the held kickoff
+`pan handoff start <conv>` (id or name) instead; it sends the held kickoff
 exactly once. A second `pan handoff start` on the same conversation, or one on
 a conversation that was never held, exits 1 with "No held kickoff: the
 conversation was already started or was never held".
 
 If the held conversation's session ends before you start it, its page shows
-**Held handoff — kickoff not sent** with the focus, the working directory, the
+a **Held handoff** notice that the kickoff was not sent, with the focus, the working directory, the
 handoff doc and the kickoff text. **Start** there does the same as
 `pan handoff start <conv>`: it relaunches the session and sends the kickoff.
 Resume Session is not offered, because a resume would start the agent without
-its kickoff. Held conversations, alive or ended, are listed in Awareness →
-Needs you under **Waiting** until you start or archive them; their **Open**
+its kickoff. Held conversations, alive or ended, are listed in the **Feed**
+tab on `/activity`, in the Needs you scope, under **Waiting** until you start or archive them; their **Open**
 button takes you to the conversation.
 
 ### Starting fresh
 
-`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort — not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no `continues ← #<id>`). The focus is delivered verbatim as the successor's first message:
+`--fresh` starts a clean conversation that takes only the source's project, cwd, model and effort, not its context. No handoff document is authored, no summary is generated, the source transcript is never read, and the successor has no parent link (no `continues ← #<id>`). The focus is delivered verbatim as the successor's first message:
 
 ```bash
 pan handoff self --fresh build a new Dwarf Fortress fort
 ```
 
-This is the right tool for starting unrelated work from a conversation you're already in — e.g. kicking off a fort-building session on a cheaper model from a research conversation — without carrying any of that context forward.
+This is the right tool for starting unrelated work from a conversation you're already in (for example, kicking off a fort-building session on a cheaper model from a research conversation) without carrying any of that context forward.
 
 ### Fallback behavior
 
 `pan handoff <conv>` always tries to create a usable new conversation. If the
-live-agent handoff can't complete, Overdeck falls back to a summary fork and
+handoff can't be authored, Overdeck falls back to a summary fork and
 prints the reason:
 
 | Reason | Meaning |
 |:-------|:--------|
-| `source-ended` | The source conversation is already ended. |
-| `handoff-timeout` | The source didn't write both the document and its `.done` sentinel in time. |
-| `handoff-validation` | The document didn't satisfy the handoff contract. |
-| `source-workspace-devcontainer` | The source can't write to the host handoff directory from inside a workspace container. |
+| `source-ended` | The source conversation is already ended (source-authored handoffs only). |
+| `handoff-timeout` | A source-authored handoff: the source didn't write both the document and its `.done` sentinel within 5 minutes. |
+| `handoff-validation` | The document didn't satisfy the handoff contract, or the external authoring session never wrote it. |
+| `handoff-request-failed` | Any other authoring failure, for example the external authoring session erroring or timing out. |
+| `source-workspace-devcontainer` | The source can't write to the host handoff directory from inside a workspace container (source-authored handoffs only). |
 
-A successful handoff prints the new conversation id, tmux session, model,
-harness, dashboard link, and the handoff document path. Fallbacks print the same
+A successful handoff prints the new conversation id, terminal session, model, effort,
+harness, project (when set), issue, handoff document path and dashboard link. Fallbacks print the same
 details plus a yellow fallback notice.
 
 ## Branch to explore
 
-A handoff isn't only for the context wall — it's also how you **branch**. Fork a
+A handoff isn't only for the context wall. It's also how you **branch**. Fork a
 conversation to try an alternative approach, keep the original intact, compare
 both, and continue with the one you like. Cheaper than restarting from scratch,
 and the original's context is never lost.
+
+To branch from an earlier point, use **Fork from this response**: the fork button
+next to the time of any finished reply. One click starts a new conversation
+whose history ends with that reply, in the same folder, on the same model and
+harness, linked to the original as its parent, and opens it. The original
+conversation is not changed. It works on the harnesses listed in the table under
+[Edit from here](#edit-from-here).
+
+## What a conversation changed
+
+The work dock's **Changes** tab lists the commits and uncommitted edits each conversation made.
+Commits are tied to a conversation exactly by the `Overdeck-Conversation`
+trailer that Overdeck adds to every commit a conversation makes. Older commits,
+made before the trailer existed, are found from the `git commit` output in the
+conversation's own shell.
+
+Uncommitted edits come from git. Overdeck snapshots the conversation's folder
+when each turn starts and when it ends, so a turn's changes include edits made
+through shell commands (heredocs, `sed`, scripts) as well as edits made with
+edit tools. When several conversations share a checkout, a conversation's own
+edit records and the shell commands that name a file decide whose change it is;
+a change that another conversation could have made in the same moment is
+credited to neither. On a shared file the `+/−` counts only this conversation's
+lines, and the row says how many other uncommitted lines came from elsewhere.
+Turns from before this change, and turns whose snapshots failed, fall back to
+edit records, which only Claude Code writes.
+
+A project's spend on its Home page now includes its conversations, and
+"today" follows the clock of the machine the dashboard runs on.
 
 ## Pull requests on conversations
 
@@ -649,14 +1002,14 @@ checkout goes back to the default branch. The same sweep refreshes the stored
 state of linked PRs, so the badge renders without a live GitHub call. Open PRs
 refresh on every sweep, closed PRs at most every 15 minutes, and merged PRs are
 final and never re-read. A linked PR the project listing doesn't include (older
-than its 100 most recent PRs, in another repository, or on a conversation
+than the 100 most recent open and 100 most recent closed PRs it lists, in another repository, or on a conversation
 outside any GitHub project) is read on its own. After three failed reads in a
 row, Overdeck skips that repository for 15 minutes.
 
 ### Linking a pull request by hand
 
 Open a conversation's actions (the row's `⋮`, the open conversation's header
-`⋮`, or a right-click on the row, the header, or its tab) and choose **Link pull
+`⋯`, or a right-click on the row, the header, or its tab) and choose **Link pull
 request…**. Type a PR URL, a
 GitLab merge request URL, `#42`, or `owner/repo#42`, then press Enter. `#42`
 means PR 42 of the conversation's project repository. When the conversation
@@ -685,14 +1038,13 @@ pan conv prs <query> [--json]                      # * marks the PR shown
 `link-pr` records the source `agent` when it runs inside an agent
 (`OVERDECK_AGENT_ID` is set) and `manual` otherwise. The verbs go through the
 dashboard, so every open client updates at once. With the dashboard down they
-write the link directly. They exit 2 when no conversation matches, and 1 on any
+write the link directly. They exit 2 when no conversation matches or the match is ambiguous, and 1 on any
 other error.
 
 An Overdeck agent over MCP links a pull request with the `link_pull_request`
 tool instead (source `agent`), and can watch it with `watch_pull_request` to
 get a message here when its checks, review state, mergeability, or merged/closed
-state changes — see [`configuration/mcp.mdx`](../configuration/mcp.mdx)
-("Pull requests").
+state changes. See [MCP server: Pull requests](/configuration/mcp#pull-requests).
 
 Rules:
 
@@ -719,9 +1071,9 @@ by hand, linked by an agent, or on the same branch). Click one to open it.
 
 ### Issue links
 
-Clicking an issue link in a conversation transcript — a GitHub issue of a
+Clicking an issue link in a conversation transcript (a GitHub issue of a
 registered project, or a Linear issue whose prefix belongs to a registered
-project — opens that issue's drawer in the dashboard instead of leaving the
+project) opens that issue's drawer in the dashboard instead of leaving the
 page. The drawer still opens old closed issues the dashboard no longer lists,
 loading them on open. If the dashboard cannot load an issue, the drawer still
 shows the Issue button that opens the link's tracker page. Ctrl/Cmd-click,
@@ -732,11 +1084,30 @@ that mounts the issue drawer; in a pop-out window (`/popout/conversation/<id>`,
 `/popout/flywheel-conversation`) or the mobile app (`/m`), an issue link always
 opens the tracker in a new tab.
 
+### Conversation links
+
+Inside a conversation transcript, text that names another conversation
+renders as a link once the dashboard resolves it: a name (`20261113-6031`,
+or `conv-20261113-6031`), a numbered form (`conv 3904`, `conversation 3904`,
+`conv #3904`), or a `/conv/<id>` path, written as plain text, as the whole
+value of an inline code span, or as a hand-written Markdown link. The link's
+tooltip is the conversation's title, or its name when it has none. Fenced
+code never links, and a name the dashboard can't resolve (or hasn't resolved
+yet) stays plain text; archived conversations still resolve and link. The
+conversation currently being viewed is never turned into a link.
+
+A plain click opens the conversation in the dashboard, the same way clicking
+its row in the left column does, with no page reload. Ctrl/Cmd-click,
+middle-click and the browser's right-click menu open it in a new tab
+instead. As with issue links, this in-dashboard behaviour only applies to
+the main layout: in a pop-out window, the mobile app (`/m`), or the issue
+drawer, a plain click opens a new tab too.
+
 ### On issue and workspace rows
 
-The issue's row in Command Deck's project tree, and its row in the sidebar
-Workspaces rail, show the same badge as a conversation's — the PR's number,
-colored by state and review, with a `×` for failing checks — read from the
+The issue's row in the left column's Issues section (when you expand it), and
+its row in the Workspaces section, show the same badge as a conversation's (the PR's number,
+colored by state and review, with a `×` for failing checks), read from the
 issue's derived state rather than a conversation's link. It appears within
 seconds of `pan done` opening the PR. A PR that closed without merging is not
 shown there.
@@ -768,7 +1139,7 @@ GitLab merge request status, the Pull requests page, and search by PR number.
 
 ## Conversations from your other machines
 
-Arrives in the next release (v0.65.0), and needs Session Vault set up on this machine
+Needs Session Vault set up on this machine
 ([Session Vault](/configuration/session-vault)).
 
 Claude Code and Codex conversations that another machine saved to the vault appear in the
@@ -801,7 +1172,7 @@ for the CLI path instead of repeating it.
 ### Conversations that run on a linked machine
 
 With a [machine link](/configuration/linked-machines), the conversations another machine
-runs appear in the list live, with an "on `<machine>`" chip, and open at
+runs appear in the list live, with a chip naming the machine (tooltip "Runs on `<machine>`"), and open at
 `/conv/@<environment-id>/<name>`. You control them as if they ran here; the title bar
 shows which machine owns each one.
 
@@ -827,12 +1198,27 @@ pan conv reclaim conv-20261101-1234 --force  # even when the other machine canno
 `reclaim` answers `still-running-there` while the other machine lists the conversation
 live (pull it back instead) and `target-offline` when it cannot be asked.
 
-## Reviewing changes in the diff panel
+## Reviewing changes in the diff window
 
-Open the diff panel from a conversation to review what changed. Besides
-**All turns**, **vs main** and the per-turn chips, it has a **Compare…** view
-for any two points in the conversation's repository. It works in a local-only
-repository too: no remote and no pull request are needed.
+Open ⋯ → **Full diff in a new window** to review everything a conversation
+changed. The diff window opens beside the dashboard; it no longer opens as a
+panel beside the chat. A turn card outside a Command Deck tab opens the same
+window (see [The turn card](#the-turn-card)). Besides **All turns**, **vs
+main** and the per-turn chips, the window has a **Compare…** view for any two
+points in the conversation's repository. It works in a local-only repository
+too: no remote and no pull request are needed.
+
+**All turns** lists the files this conversation changed (its own commits and
+the uncommitted files its edits touched, the same list as the Changes tab's
+**This conversation**) and nothing other agents changed in the same
+checkout; **vs main** and **Compare…** show the wider comparisons. A file
+changed through a shell command is listed under All turns when its turn has
+snapshots. The per-turn chips still list only files changed with edit tools.
+Opening a file under All turns shows only this conversation's own changes to
+it, and its +/− counts are the sum of those changes. When another agent changed
+the same file between this conversation's commits, the file appears once per
+commit, headed by the commit's short SHA and subject, and once more under
+**Uncommitted** for edits not yet committed.
 
 1. Click **Compare…**.
 2. Pick a **base** and a **head**. Each box suggests branches, tags and recent
@@ -841,37 +1227,47 @@ repository too: no remote and no pull request are needed.
    only the head's changes since the two diverged.
 4. Click **Compare** (or press Enter), then pick a file to read its diff.
 
-The selection is part of the page URL. Use the pop-out button to open the
-comparison in its own window, and bookmark that URL to come back to the same
-comparison later.
+The selection is part of the window's URL, so you can bookmark it to come back
+to the same comparison later.
 
-The **ignore whitespace** toggle in the panel header hides changes that only
+The **ignore whitespace** toggle in the window header hides changes that only
 re-indent or re-space lines, so a reformatted block no longer hides the real
-change. It applies to the diff in every view, and the panel remembers it in this
-browser. A turn's file list can still name a file whose only change was
+change. It applies to the diff in every view, and the window remembers it in
+this browser. A turn's file list can still name a file whose only change was
 whitespace; opening it then shows no net changes.
+
+When you pick a Markdown file, the bar above its diff shows a **Diff** and
+**Preview** switch. Preview renders the document as text, as it is after the
+change: the current file for All turns and a turn, and the committed file for
+vs main. In Compare it shows the current file with the note "Showing the
+current file", since Compare can point at an arbitrary ref the window cannot
+read directly. A deleted file has no Preview. The bar's **Open file** action
+is not available in the diff window; inside a Command Deck tab, use the turn
+card's rows or a file path in the reply to open a file beside the chat.
+Relative links in the preview show as plain text in the diff window, which has
+no pane to open a file in; a link to a file that does not exist shows as not found.
 
 ## Settling and snoozing conversations
 
 The conversation list groups rows into four sections, top to bottom: **Needs
 you**, **Inbox**, **Snoozed**, and **Settled**. A group with any pending
 question, plan-mode prompt, or approval request always shows in Needs you,
-regardless of its stored settle or snooze state — the group returns to
+regardless of its stored settle or snooze state; the group returns to
 Snoozed or Settled once the question is answered. Inbox has no header.
 Snoozed and Settled each show a count and are collapsed by default; click
 the header to expand.
 
-**Settling** marks a conversation done for now without stopping it — the
+**Settling** marks a conversation done for now without stopping it: the
 session keeps running, and nothing about it changes except where it sits in
 the list. This is different from [stopping or archiving](#stopping-or-archiving-a-conversation),
 which end the session. Settle (and Unsettle) are available from the row's
 checkbox, the row's overflow menu, and the tab menu.
 
 **Snoozing** hides a conversation until a chosen time, after which it moves
-back to Inbox on its own — there is no server timer and no dashboard restart
+back to Inbox on its own. There is no server timer and no dashboard restart
 can lose or delay it, since the wake check runs on the client against the
 stored time. Choose **Snooze** from either menu for presets (1 hour, this
-evening, tomorrow morning, next week) or **Custom…** for any future date and
+evening, tomorrow morning, next week) or the date and time field under them, then **Snooze**, for any future date and
 time; **Unsnooze** clears it early. A snoozed row shows when it comes back,
 such as "back tomorrow 09:00".
 
@@ -879,9 +1275,11 @@ Every settle, unsettle, snooze, and unsnooze shows a toast with an **Undo**
 action, and `Cmd+Z`/`Ctrl+Z` undoes the most recent one while focus is
 anywhere in the list (but not while typing in a text field).
 
-Shift-click and `Cmd`/`Ctrl`-click select multiple rows; with a selection
-active, a bulk bar above the list offers Settle, Unsettle, and Snooze for
-every selected conversation in one action.
+Shift-click selects multiple rows; with a selection active, a bulk bar above
+the list offers Settle, Unsettle, and Snooze for every selected conversation
+in one action. In the left column, `Cmd`/`Ctrl`-click opens the conversation
+beside the focused pane instead (see
+[All projects and side-by-side conversations](/features/mission-control#all-projects-and-side-by-side-conversations)).
 
 ### Settling idle conversations automatically
 
@@ -908,24 +1306,127 @@ it off. Conversations also settle themselves when their pull requests merge
 ([PAN-4653](https://github.com/eltmon/overdeck/issues/4653)); see
 [Pull requests on conversations](#pull-requests-on-conversations).
 
+Settling hides a conversation but leaves its unfinished work inside it. To
+have one conversation read the settled ones and take that work over, see
+[Consolidating conversations](#consolidating-conversations).
+
 A [scheduled run](#scheduled-runs) delivering its prompt also clears any
-settle or snooze on that conversation — settling or snoozing never buries a
+settle or snooze on that conversation, so settling or snoozing never buries a
 conversation past its next scheduled run.
+
+A conversation the idle sweep settled for being idle returns to Inbox on its
+own as soon as it is used again: immediately when you send it a message
+(from the conversation itself, or from any successor or lane in its group),
+and within about 15 minutes when new activity appears in its transcript
+while its terminal is still running (for example work typed directly into
+the terminal, or a resume). Conversations you settled yourself, and ones
+that settled because their pull requests merged, stay settled
+([PAN-5611](https://github.com/eltmon/overdeck/issues/5611)).
 
 ## Stopping or archiving a conversation
 
-Stop is the `X` on the row or "Stop agent" in the row menu, the tab menu, or
-the conversation header menu; Archive is in those same menus. After you stop
+Stop is the `X` on the row, "Stop agent" in the tab menu, or
+"Stop the agent" in the conversation header menu; Archive is in the row menu, the tab menu, and the header menu ("Archive conversation"). After you stop
 or confirm archive, the row dims and stops responding to clicks, and its
 second line reads "Stopping…" or "Archiving…" (a nested row shows the label
 after the title instead); the row's `X` becomes a spinner. The conversation
 header shows the same status. The row stays dimmed until the conversation
-list has refreshed — then a stopped row shows its stopped (gray) dot, and an
+list has refreshed. Then a stopped row shows its stopped (gray) dot, and an
 archived row leaves the list with a toast reading `Archived "<title>"` and
 its tab closes. On failure, an error toast shows the server's message and
-the row returns to normal. Both end the session; settling (above) does not
-— a settled conversation keeps running and can still be unsettled back to
+the row returns to normal. Both end the session; settling (above) does not:
+a settled conversation keeps running and can still be unsettled back to
 Inbox.
+
+## Consolidating conversations
+
+Consolidation makes one conversation the owner of everything a project's
+other conversations were doing. The agent reads every other unarchived
+conversation in the project, works out what each one still owed you, checks
+each of those items against the live state of the repository, the tracker
+and CI, takes over the ones that are still open, and archives the
+conversations it has emptied. It finishes with a ledger: one row per
+archived conversation, saying what it owned, where that work stands now, and
+what the consolidating conversation owns in its place.
+
+Settling and archiving only tidy the list. Consolidation reads each
+conversation before it archives it, and carries forward the commitments it
+finds there.
+
+### When to use it
+
+- **Your list has outgrown your memory.** A project collects conversations
+  quickly: several titled "New conversation", a few that each started an
+  issue, one steering a long-running fix, and a Settled section of twenty or
+  more that the idle sweep put away while they still had follow-ups pending.
+  Once you can no longer say which conversation handles what, consolidate.
+  The ledger answers that question, and the list shrinks to the
+  conversations that are actually working.
+- **You are returning to a project after a break.** Open a new conversation
+  in the project and consolidate from it. The ledger is a briefing on where
+  every work stream stopped, checked against what has happened since (merged
+  pull requests, CI on `main`, issue state), so you start from current facts
+  instead of reopening old conversations one at a time.
+
+### Running it
+
+Consolidation is the `pan-consolidate-conversations` skill, not a `pan`
+command. Run it in a Claude Code conversation; the conversation you run it
+in becomes the owner. Start it in either way:
+
+- Type `/pan-consolidate-conversations` in the composer. Typing `/pan-cons`
+  is enough to find it under **Skills** in the menu.
+- Ask in plain words, for example "take over all the conversations in this
+  project" or "consolidate conversations".
+
+Run it from a conversation in the project you want to consolidate. The
+dashboard must be running, because archiving goes through it.
+
+### What it does
+
+1. **Scopes the project.** It takes every unarchived conversation whose
+   project is yours, plus conversations with no project whose working
+   directory is inside your project. That second rule catches the rows a
+   `/clear` continuation leaves behind. Settled and snoozed conversations
+   are included, because settling only moves a row and does not finish its
+   work.
+2. **Leaves running conversations alone.** A conversation that is mid-turn,
+   or whose agent still has background work such as a watch loop or a long
+   build, stays open. The ledger names each one and says why.
+3. **Digests each conversation.** It reads your messages and the agent's
+   last replies and lists the pending commitments: promised follow-ups,
+   items waiting on a deploy or an approval, agents the conversation was
+   steering, and questions you never answered.
+4. **Verifies before it adopts.** A conversation's last report can be hours
+   or days old, so each commitment is checked against live state (`pan
+   show`, the pull request, the newest decisive CI run on `main`, the
+   deployed build) before the agent takes it over. Work that finished in the
+   meantime is reported as done.
+5. **Archives.** It archives the conversations that are not running and
+   then refetches the list to confirm only the expected rows remain.
+6. **Acts and reports.** It does the next step of each adopted commitment
+   that is its to do, and it brings every decision that belongs to you back
+   as a question. It does not decide those for you.
+
+### What it never touches
+
+- **Itself**, and **system conversations**: rows whose names do not start
+  with a `YYYYMMDD-` date, such as `sequencer-runner`.
+- **Running conversations**, as described in step 2.
+- **Other projects.** Only conversations in the current project's scope are
+  read or archived.
+- **Conversations on other machines.** Rows listed from a linked machine
+  have no transcript on this machine, so they are left as they are.
+
+### Undoing it
+
+Archiving stops a conversation's agent session, but its row and transcript
+stay on disk. Restore any archived conversation with
+`pan unarchive-conversation <name>`, then [resume it](#resuming-a-stopped-conversation).
+The ledger lists every archived name so you can find it again.
+
+Agents that were reporting to an archived conversation with `pan tell` keep
+running but now have no listener. Check on them with `pan show`.
 
 ## Resuming a stopped conversation
 
@@ -972,14 +1473,195 @@ conversations stay stopped and you can still resume each one. It covers
 Herdr hosts, where the dashboard sees the backend's event stream drop and come
 back. See [Terminal backends](https://github.com/eltmon/overdeck/blob/main/docs/TERMINAL-BACKENDS.md#after-a-session-server-restart-pan-5091) for the details.
 
+After `pan shutdown`, the same Needs you row offers the sessions the shutdown stopped (`Resume the <N> sessions shutdown stopped`), and Resume all resumes those conversations, then the work agents.
+
+## Search your conversations
+
+The command palette (`⌘K` / `Ctrl+K`, or `⌘J` / `Ctrl+J` to open it on conversations; see [Command palette](/features/keyboard-shortcuts#command-palette))
+searches conversation titles and transcript text. From the command line, `pan conv` searches a
+separate catalog instead, built by scanning and enriching your sessions; see
+[Search from the command line](#search-from-the-command-line) below.
+
+### Find a conversation
+
+Press `⌘J` (macOS) or `Ctrl+J` (Linux and Windows) to open the command palette with the
+**Conversations** chip already selected (see
+[Command palette](/features/keyboard-shortcuts#command-palette)). Each result is one row, labelled
+by the conversation's title, or by the matching text when it has none, with the best-matching
+excerpt highlighted. A row's chips show the project (and workspace), the issue id when the
+transcript belongs to an issue workspace, where it came from (a named conversation, a Claude
+session, or a subagent), the date of the latest match, the role, the number of matching chunks when
+there is more than one, and `archived` for archived conversations.
+
+Each row also says who started the conversation. **You** marks a conversation you started from the
+dashboard, a paired device or your phone, or with `pan` in your own terminal. **Agent** marks one an
+agent started: a handoff or fork run from inside a conversation or agent pane (the Flywheel's
+included), an MCP `start_conversation` call, a gauntlet lane, a subagent transcript, or a session
+that has no Overdeck conversation. When Overdeck knows which conversation started it, the label also
+names that conversation, for example `Agent · from Flywheel`. **Pipeline** marks review, test and
+other pipeline agents. Conversations from before this change that Overdeck cannot attribute, and ones
+started by a script that does not identify itself, have no label.
+
+The **Mine**, **Agents** and **All** buttons in the palette footer filter the conversation results.
+**Mine** shows conversations you started plus unlabelled ones. **Agents** shows agent and pipeline
+conversations. **All** shows everything. All is the default, and your browser remembers the choice.
+The filter also applies to results from linked machines.
+
+Results rank in three tiers, in this order:
+
+1. **Title matches.** Every query term starts a word of the conversation's title.
+2. **Text matches.** The query matched prose in the transcript.
+3. **Path matches.** The query matched only inside code, inline code or a file path.
+
+The **Newest first** button in the palette footer shows the conversations that matched most
+recently, newest first inside each tier; tiers still come first. The search itself picks the
+newest matches, so a conversation from yesterday appears even when older conversations match the
+query more strongly. Turn it off to rank by how well each conversation matches. It is on by
+default, and your browser remembers the choice.
+
+Choosing a conversation row opens it in the Command Deck and scrolls to the matching message; a
+title-only match opens the conversation without one. Opening a subagent match opens its parent
+conversation with that subagent selected. Results from a linked machine appear under a group headed
+`On <machine label>` and open on that machine instead.
+
+Messages typed into a conversation rank above replies and tool output, including messages sent
+while the agent was still working. Task notifications, Overdeck kickoff prompts and the prompts a
+parent agent gives its subagents get no boost. A message another agent sends with `pan tell` still
+counts as typed until [PAN-5866](https://github.com/eltmon/overdeck/issues/5866) ships, because the
+transcript records it the same way. Choosing a match on a message sent mid-turn scrolls to that
+message.
+
+Text search covers only Claude Code transcripts, including subagent transcripts. Conversations on
+other harnesses still match by title.
+
+### Set up semantic search
+
+Transcript text search is on by default, using OpenAI's `text-embedding-3-small` model. To set it up
+or change it:
+
+1. Add an OpenAI key under **Settings → Providers → OpenAI**, or set the `OPENAI_API_KEY`
+   environment variable on the server.
+2. Open **Settings → Conversations → Conversation Search** and check the key status.
+3. Pick a model: `text-embedding-3-small` (recommended, &#36;0.02 per 1M tokens), `text-embedding-3-large`
+   (higher quality, &#36;0.13 per 1M tokens), or `text-embedding-ada-002` (legacy, kept for existing
+   indexes).
+4. Run **Estimate & reindex all conversations** to index transcripts from before search was turned
+   on, or after changing the model.
+
+Without an OpenAI key, the palette returns title matches only: it finds no transcript text matches
+at all, not even keyword ones, and new transcripts go unindexed. Changing the model runs a full
+reindex, because vectors from one model cannot be reused with another.
+
+Turn conversation search off with the card's switch, or in `~/.overdeck/config.yaml`:
+
+```yaml
+conversationSearch:
+  enabled: true
+  provider: openai
+  model: text-embedding-3-small
+  # apiKeyRef: OPENAI_API_KEY   # name of the env var that holds the key
+```
+
+With it off, indexing stops and conversation text hits drop out of the palette; title matches still
+work.
+
+### After updating
+
+Overdeck upgrades an existing search index in the background after an update. There is no reindex,
+and no new embedding cost except for messages that were sent while an agent was working, which the
+upgrade indexes for the first time. Meaning-based matches return when the first two upgrade steps
+finish, usually within minutes. Until then the palette shows the "being prepared" notice described
+in [When search is not working](#when-search-is-not-working), and keyword and title matches still
+return.
+
+### See indexing progress
+
+While conversation search indexes transcripts, the top bar shows an **Indexing N/M** chip. Hover it
+to see the kind of indexing, how many files and chunks are done, and how long it has been running.
+Click it for the file being indexed now, how many files are queued and in flight, the start time,
+the last error if one happened, and an **Open conversation search settings** link.
+
+A short run of new-transcript updates — under 3 seconds — never shows the chip, so routine background
+indexing stays quiet. The chip disappears 2 seconds after indexing finishes.
+
+### When search is not working
+
+Conversation search shows a banner in the system notices row when it is enabled but cannot serve
+queries, in one of three cases:
+
+- **Missing key.** A `Conversation search needs an OpenAI API key` banner, with an `Add OpenAI key`
+  button that opens Settings → Providers with the OpenAI key field ready to fill in. Until you add
+  one, `⌘K` / `Ctrl+K` finds conversations by title only.
+- **Recent embedding failures**, such as exhausted credits, billing or quota problems, or a network
+  error. A `Conversation search is not working` banner names the reason, with an `OpenAI billing`
+  link when the reason points to credits, billing or quota.
+- **Transcript indexing is paused.** The watcher that indexes new transcripts has stopped. If
+  restarts have also stopped, restart the dashboard or save the conversation search settings to
+  bring it back; otherwise it keeps retrying on its own.
+
+The palette has its own error states while a search is running: after 10 seconds without an answer
+it shows `Search timed out after 10 s. Try again.`, and a failed request shows `Search unavailable`
+with the reason, instead of an empty result list.
+
+- **Meaning-based search did not run for this query.** The palette shows one line above the
+  results, and keyword and title matches still return:
+  - `Keyword and title matches only. Meaning-based search took too long and was skipped.`
+  - `Keyword and title matches only. Meaning-based search failed for this query.`
+  - `Keyword and title matches only. Meaning-based search is being prepared (N% done).` This
+    one appears while the search index upgrades after an update.
+
+If none of this explains what you are seeing, ask in the
+[Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file a
+[GitHub issue](https://github.com/eltmon/overdeck/issues).
+
+### Search from the command line
+
+`pan conv` works on a separate catalog from the palette: a **discovered sessions** table in
+Overdeck's own database, built by scanning your Claude Code transcripts. Because of that,
+`pan conv embed` does not change what `⌘K` / `Ctrl+K` finds, and the palette's own index does not
+help `pan conv search --semantic` or `--similar`.
+
+The usual workflow:
+
+1. `pan conv scan` finds sessions and records them.
+2. `pan conv enrich` writes an AI summary and tags for each one.
+3. `pan conv search "<words>"` searches those summaries, tags and touched files.
+4. `pan conv embed`, then `pan conv search --semantic "<text>"` or `--similar <id>`, for
+   meaning-based search.
+
+| Command | What it does | Main options |
+| --- | --- | --- |
+| `pan conv scan [dirs...]` | Scans `~/.claude/projects/` (default) and records sessions | `--watched`, `--system`, `--dry-run`, `--max-parallel <n>` |
+| `pan conv enrich [ids...]` | Writes AI summaries and tags | `--tier <n>` (1 quick, 2 detailed, 3 deep), `--deep`, `--upgrade`, `--full`, `--with <model>`, `--prompt <text>`, `--limit <n>`, `--workspace <path>`, `--since <time>`, `--yes` |
+| `pan conv search [query]` | Keyword search over summaries, tags and files; add `--semantic` or `--similar` for meaning-based search | `--workspace`, `--model`, `--since`/`--after`/`--before`, `--tag`, `--tool`, `--file`, `--issue`, `--semantic <query>`, `--similar <id>`, `--format table\|json\|brief\|ids` |
+| `pan conv embed [ids...]` | Generates one vector per enriched session, needed for `--semantic` and `--similar` | `--status`, `--regenerate`, `--provider openai\|voyage\|ollama`, `--model <name>` |
+
+`pan conv enrich` asks for confirmation when the estimated cost passes a threshold (&#36;1 by
+default); pass `--yes` to skip the prompt.
+
+The Settings → Conversations card also has a **Semantic embeddings** switch, off by default, with
+**Embedding provider** (OpenAI, Voyage AI or Ollama), **Embedding model**, **Auto-embed after deep
+enrichment** and **Test connection**. `conversations.embeddings` turns this on; with
+`embedding_auto_on_deep` also on, it embeds a session right after a tier 2 or 3 `pan conv enrich`
+run. The automatic embed also needs **Settings → Background AI → Session embeddings** on (off by default) and low-cost mode off. In `~/.overdeck/config.yaml` under `conversations:`, the matching keys are `embeddings`
+(defaults to `false`), `embedding_provider` (`openai`, `voyage` or `ollama`), `embedding_model` and
+`embedding_auto_on_deep`.
+
+For keys: OpenAI uses the key saved in Settings → Providers → OpenAI, or the `OPENAI_API_KEY`
+environment variable. Voyage has no Providers row; set `VOYAGE_API_KEY` in the environment instead.
+Ollama needs no key. `pan` loads `~/.overdeck.env` before anything else, so a key stored there works
+for every `pan conv` command too.
+
 ## See also
 
-- [Mission Control](/features/mission-control) — the project tree and activity timeline around your conversations
-- [Cloister](/features/cloister) — model routing, stuck-agent detection, and lifecycle management
-- [Harnesses](/configuration/harnesses) — `claude-code` vs `pi`, and the ToS rules that gate them
-- `pan conv current` (alias `pan conv whoami`) — print the conversation you're running inside
-- `pan fork [conv]` — create a summary or plain fork without asking the source agent to author a handoff
+- [Conversation Commands](/cli/conversation-commands): full CLI reference for `pan conv`, `pan handoff`, `pan fork`, `pan tell`, `pan resume`, `pan unarchive-conversation`, `pan open` and `pan share`
+- [Command Deck](/features/mission-control): the deck, panes and project tree around your conversations
+- [Cloister](/features/cloister): model routing, stuck-agent detection, and lifecycle management
+- [Harnesses](/configuration/harnesses): `claude-code` vs `pi`, and the ToS rules that gate them
+- `pan conv current` (alias `pan conv whoami`): print the conversation you're running inside
+- `pan fork [conv]`: create a summary or plain fork without asking the source agent to author a handoff
 - [Session Vault](/configuration/session-vault): save conversations off-machine and continue them elsewhere
+- [Command palette](/features/keyboard-shortcuts#command-palette): find actions, issues, files and conversations with Ctrl+K
 
 ## Subagent activity and direct messages
 

@@ -74,10 +74,10 @@ If you discover mid-strike that the issue is broader than expected, **abort the 
    Closes #<n>
    EOF
    ```
-   Your kickoff prompt gives the exact command with the forge CLI (`gh pr create` on GitHub, `glab mr create` on GitLab), base branch, repo, and issue reference filled in; use that command. The body ends with `Closes #<n>` only for an issue tracked in GitHub Issues on the same repo. Pipeline PRs deliberately avoid closing keywords because close-out closes their issues; a strike never calls `pan done`, so the closing keyword is what closes its issue when the operator merges. For an issue tracked anywhere else (Linear, GitLab, Rally), the body ends with `Issue: <id>`, which closes nothing.
+   Your kickoff prompt gives the exact command with the forge CLI (`gh pr create` on GitHub, `glab mr create` on GitLab), base branch, repo, and issue reference filled in; use that command. The body ends with `Closes #<n>` only for an issue tracked in GitHub Issues on the same repo. Pipeline PRs deliberately avoid closing keywords because close-out closes their issues; a strike never calls `pan done`, so the closing keyword is what closes its issue when the pull request merges. For an issue tracked anywhere else (Linear, GitLab, Rally), the body ends with `Issue: <id>`, which closes nothing.
 8. **Print the pull request URL as your final message, then stop.** The pull request is the completion handoff and replaces any Flywheel tell. Do not wait for a reply.
 
-The operator reviews and merges the pull request (the human-merge step in [docs/MERGE-WORKFLOW.md](../docs/MERGE-WORKFLOW.md)). No Deacon routine, server merge door, or readiness command lands a pushed strike branch; a strike that stops after `git push` without opening a PR is never merged.
+Overdeck dispatches one bot review of the PR when its checks are green, once per pushed head. If the review approves and the project does not hold for UAT, the merge train merges it on its own, ahead of the queue, after the 5-minute cancel window; otherwise it waits in the strike lane for the operator's Merge button (the human-merge step in [docs/MERGE-WORKFLOW.md](../docs/MERGE-WORKFLOW.md), "Strike PRs"). If the review requests changes, the strike stops: nothing reworks it automatically, and the operator decides what happens next. Only the pull request lands a strike; a strike that stops after `git push` without opening a PR is never merged.
 
 Cleanup is part of completion, and Overdeck does it, not you. When the pull request merges, Overdeck stops the strike agent, removes the strike worktree, and deletes `strike/<id>` once its content is on the base branch. Do not remove the worktree or delete the branch yourself.
 
@@ -96,16 +96,17 @@ If you are about to **stop short of landing your fix** — self-abort the strike
    (for an issue tracked outside GitHub, the same comment through that tracker's tool).
    The tracker comment is the one channel that survives session death and parked
    orchestrators; it is what operators and the orchestrator's next tick read.
-2. Then, optionally, accelerate it: `pan tell flywheel-orchestrator "strike <issue>: <one-line summary>"`.
-   Fire-and-forget — a failed or queued tell is acceptable *only because* the
-   issue comment above already carries the full signal.
+2. Then raise it on the dashboard's Needs-you list, which the operator and the Flywheel read:
+   `pan ask <ISSUE-ID> "strike: <one-line summary>. How should this proceed?" --option "<label>" --option "<label>"`.
+   Do not `pan tell` the Flywheel: a strike agent's messages reach only its own issue's agents,
+   its parent and the agents it started, so the dashboard refuses that tell.
 
-Under full autonomy nobody is watching your prompt. A silent park leaves the issue Pending forever — and a park whose only signal is a `pan tell` is just as invisible when the orchestrator is parked or in failure backoff: the message sits in a queue nobody drains (2026-08-04: two strike self-aborts vanished exactly this way and were only discovered by transcript forensics). The durable comment makes that impossible.
+Under full autonomy nobody is watching your prompt. A silent park leaves the issue Pending forever — and a park whose only signal is a chat message is just as invisible when the orchestrator is parked or in failure backoff: the message sits in a queue nobody drains (2026-08-04: two strike self-aborts vanished exactly this way and were only discovered by transcript forensics). The durable comment makes that impossible.
 
 The four push-back shapes that require this signal:
 
 - **Self-abort** — you've decided the strike can't or shouldn't proceed as scoped.
-- **Refuse to fix-forward** — the post-merge suite is red for reasons orthogonal to your change and you won't chase them (see Boundaries). Example: `pan tell flywheel-orchestrator "strike PAN-1682: code fix done + committed, but main is pre-existing-RED (model-count/schema fixtures stale, orthogonal). Per scope contract I won't fix-forward. Need main green or a green-light to land my orthogonal change."`
+- **Refuse to fix-forward** — the post-merge suite is red for reasons orthogonal to your change and you won't chase them (see Boundaries). Example: `pan ask PAN-1682 "strike: code fix done + committed, but main is pre-existing-RED (model-count/schema fixtures stale, orthogonal). Per scope contract I won't fix-forward. How should this land?" --option "Wait for main green" --option "Land it anyway"`
 - **Full-pipeline-needed** — the issue is broader than a precision fix; it should go through `plan → work → review → test → ship`.
 - **Blocking question** — you genuinely need an operator decision before continuing.
 

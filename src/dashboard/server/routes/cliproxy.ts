@@ -12,6 +12,11 @@ import {
   readPidFile,
   CliproxyError,
 } from '../../../lib/cliproxy.js';
+import {
+  getPoolSnapshot,
+  readPoolSnapshot,
+} from '../../../lib/cliproxy-routing.js';
+import { PLAN_USAGE_FIXTURE_ENV, startPlanUsageService } from '../services/plan-usage-service.js';
 
 /** Run one cliproxy lifecycle step in a route, keeping its message in a 500 body. */
 const cliproxyStep = (operation: string, run: () => Promise<void>) =>
@@ -87,13 +92,24 @@ export function startCliproxyWatchdog(): void {
   setInterval(() => void tick(), intervalMs);
 }
 
-/** Host dashboards supervise CLIProxy; read-only peer dashboards do not. */
+/**
+ * Host dashboards supervise CLIProxy and run the plan-usage service, which
+ * reads the pool and applies reset-first routing (PAN-5278, PAN-6054).
+ * Read-only peer dashboards do neither, except that a peer started with
+ * OVERDECK_PLAN_USAGE_FIXTURE runs the service in fixture mode (no upstream
+ * calls, no routing) so UAT can screenshot the usage widget (D-17).
+ */
 export function startCliproxyWatchdogForDashboard(
   isPeerDashboard: boolean,
   startWatchdog: () => void = startCliproxyWatchdog,
+  startRouting: () => void = startPlanUsageService,
 ): boolean {
-  if (isPeerDashboard) return false;
+  if (isPeerDashboard) {
+    if (process.env[PLAN_USAGE_FIXTURE_ENV]) startRouting();
+    return false;
+  }
   startWatchdog();
+  startRouting();
   return true;
 }
 
@@ -111,6 +127,34 @@ const getCliproxyStatusRoute = HttpRouter.add(
         checkedAt: new Date().toISOString(),
       };
       return jsonResponse(status);
+    }),
+  ),
+);
+
+/** The accounts route reads upstream usage at most once per this age (PAN-5278). */
+export const CLIPROXY_ACCOUNTS_MAX_AGE_MS = 5 * 60_000;
+
+/**
+ * GET /api/cliproxy/accounts — the CLIProxy pool snapshot (accounts, usage
+ * windows, priorities). Serves the in-memory snapshot while it is younger than
+ * 5 minutes; `?refresh=1`, no snapshot yet, or an older one reads a fresh one.
+ * Read-only: only the controller tick on a host dashboard writes priorities.
+ */
+const getCliproxyAccountsRoute = HttpRouter.add(
+  'GET',
+  '/api/cliproxy/accounts',
+  httpHandler(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const urlOpt = HttpServerRequest.toURL(request);
+      const refresh = Option.isSome(urlOpt) && urlOpt.value.searchParams.get('refresh') === '1';
+      const cached = getPoolSnapshot();
+      const fresh = cached !== null
+        && Date.now() - Date.parse(cached.checkedAt) < CLIPROXY_ACCOUNTS_MAX_AGE_MS;
+      const snapshot = refresh || !cached || !fresh
+        ? yield* Effect.promise(() => readPoolSnapshot())
+        : cached;
+      return jsonResponse(snapshot);
     }),
   ),
 );
@@ -151,5 +195,6 @@ const postCliproxyRestartRoute = HttpRouter.add(
 
 export const cliproxyRouteLayer = Layer.mergeAll(
   getCliproxyStatusRoute,
+  getCliproxyAccountsRoute,
   postCliproxyRestartRoute,
 );

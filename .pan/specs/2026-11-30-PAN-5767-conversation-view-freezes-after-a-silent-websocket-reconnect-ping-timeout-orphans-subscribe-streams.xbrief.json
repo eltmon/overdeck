@@ -1,0 +1,462 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T22:59:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5767: Conversation view freezes after a silent WebSocket reconnect (ping timeout orphans subscribe() streams)",
+    "updated": "2026-11-30T23:08:45.124Z"
+  },
+  "plan": {
+    "id": "pan-5767",
+    "title": "Conversation view freezes after a silent WebSocket reconnect (ping timeout orphans subscribe() streams)",
+    "status": "running",
+    "uid": "b3b3955a-a0c5-46dd-97d8-70053fc7cf07",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-30T22:59:00Z",
+    "updated": "2026-11-30T23:08:45.124Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5767",
+        "label": "PAN-5767",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5767.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "websocket",
+      "rpc",
+      "reconnect",
+      "conversation"
+    ],
+    "narratives": {
+      "Problem": "Effect's RpcClient socket protocol (retryTransientErrors: true) reconnects silently after a ping timeout or failed open: it broadcasts no ClientProtocolError, so every stream request in flight on the old socket is orphaned. WsTransport.subscribe() retries only on failure or end, so the conversation view (and every other live tail) freezes until a page reload. The domain stream recovers only through EventRouter's 35 s staleness watchdog.",
+      "Proposal": "Add a pure SocketGenerationTracker (lib/socketGenerations.ts) fed by RpcClient.ConnectionHooks (onConnect bumps an open generation, onDisconnect marks the socket down). Each subscribe() attempt records the generation its request goes out on; on reopen, attempts sent on an older generation are re-issued exactly once by racing the stream against a per-attempt orphan signal inside the existing Effect.forever loop (never by cancelling the fiber, which would reset the pool). Attempts that already failed (loud server close) or started during the gap are untouched, so a server close still resubscribes once. A restart fires onReconnect, not onRetry. EventRouter's heavy domain stream opts out with restartOnSilentReconnect: false and keeps its watchdog. A fully faked /ws/rpc Playwright spec proves the behavior; docs and changelog record it.",
+      "NonGoals": "- Do not flip retryTransientErrors off or change the ping interval/timeout\n- Do not reduce domain chunk or snapshot sizes, or the ~157 s mass stream re-issue (why pongs go late)\n- Do not recover orphaned unary request() or one-shot requestStream() calls\n- Do not backfill events non-conversation live tails missed during the gap\n- Do not restart the domain stream on a silent reconnect or change EventRouter's staleness watchdog\n- No server-side, RPC contract, or OKF knowledge-bundle changes\n- Never restart a subscription by calling its runCallback cancel (onExit would call pool.reset)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Exempt EventRouter's domain stream (restartOnSilentReconnect: false) instead of restarting it",
+        "rationale": "The issue allows exempting or coordinating; its onReconnect re-bootstraps a ~5.5 MB getSnapshot, the very load that makes pongs late. Its existing staleness watchdog already recovers it with one bootstrap, so AC3 (at most one bootstrap per reconnect) holds without new coordination."
+      },
+      {
+        "summary": "Restart rule keyed on the open generation each request went out on, bumped in onConnect, with connected state cleared in onDisconnect",
+        "rationale": "Satisfies both the ping-timeout restart and the no-double-resubscribe-on-server-close criteria: loud closes fail in-flight attempts before the reopen, and writes during the gap wait for the next open (Socket.js latch.whenOpen), so they are never restarted."
+      },
+      {
+        "summary": "A silent restart fires onReconnect but not onRetry",
+        "rationale": "Parity with the loud-reconnect path for onReconnect consumers (explorer refresh); onRetry drives the degraded-mode banner, and no failure was observed."
+      },
+      {
+        "summary": "The end-to-end spec fakes /ws/rpc entirely rather than proxying to the isolated dashboard",
+        "rationale": "The isolated fixture cannot host a live conversation and pan-4523-river-bands notes its /ws/rpc handshake fails in a fresh context; a fake server makes frame drops and counts deterministic."
+      },
+      {
+        "summary": "Unary request()/requestStream() orphaning is left as a non-goal",
+        "rationale": "The issue scopes the fix to subscribe() streams; bootstrap's getSnapshot already has a 20 s timeout. It should be tracked as a separate issue."
+      }
+    ],
+    "items": [
+      {
+        "id": "socket-generation-tracker",
+        "title": "Add the pure SocketGenerationTracker that decides which in-flight attempts a silent reconnect orphaned",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:59:00Z",
+        "metadata": {
+          "issueLabel": "pan-5767",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "transport-silent-restart"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/socketGenerations.ts",
+            "src/dashboard/frontend/src/lib/__tests__/socketGenerations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/socketGenerations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "socketGenerations.test.ts: 6 tests pass",
+            "typecheck completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-5767.md). Create src/dashboard/frontend/src/lib/socketGenerations.ts exporting TrackedAttempt and SocketGenerationTracker exactly as the PRD's code block: begin() records openGeneration when connected, openGeneration+1 when not; end() deletes; onDisconnect() sets connected=false; onConnect() increments openGeneration, sets connected=true, then deletes and calls orphan() (try/catch) for every attempt whose recorded generation is lower; size getter. No Effect or socket imports. Add the six named tests in src/dashboard/frontend/src/lib/__tests__/socketGenerations.test.ts (no timers needed)."
+        },
+        "items": [
+          {
+            "id": "socket-generation-tracker.ac1",
+            "title": "Given an attempt begun before the first open, when onConnect() runs once, then orphan() is not called and size returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "socket-generation-tracker.ac2",
+            "title": "Given an attempt begun while connected, when onDisconnect() then onConnect() run, then orphan() is called exactly once and a second disconnect/connect cycle does not call it again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "socket-generation-tracker.ac3",
+            "title": "Given an attempt begun while the socket is down (after onDisconnect), when onConnect() runs, then orphan() is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "socket-generation-tracker.ac4",
+            "title": "Given an attempt that end() removed before the reopen, or a failed open that only ran onDisconnect(), when onConnect() runs, then orphan() is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "socket-generation-tracker.ac5",
+            "title": "Given two orphaned attempts where the first orphan() throws, when onConnect() runs, then the second orphan() is still called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transport-silent-restart",
+        "title": "Wire ConnectionHooks into WsTransport and re-issue orphaned subscribe() attempts inside the retry loop",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:59:00Z",
+        "metadata": {
+          "issueLabel": "pan-5767",
+          "inspectionDepth": "deep",
+          "difficulty": "complex",
+          "kind": "frontend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "eventrouter-domain-opt-out",
+            "e2e-silent-reconnect-spec"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/wsTransport.ts",
+            "src/dashboard/frontend/src/lib/__tests__/wsTransport-silent-reconnect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-7",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/wsTransport-silent-reconnect.test.ts src/lib/__tests__/wsTransport.test.ts src/lib/__tests__/linkedConversation.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "wsTransport-silent-reconnect.test.ts: 5 tests pass; existing wsTransport and linkedConversation tests still pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 steps 1-6. createPanRpcProtocolLayer(tracker, url) provides Layer.succeed(RpcClient.ConnectionHooks)({onConnect: Effect.sync(() => tracker.onConnect()), onDisconnect: Effect.sync(() => tracker.onDisconnect())}) merged with the socket and serialization layers; retryTransientErrors stays true. WsTransport gets `readonly socketGenerations = new SocketGenerationTracker()`. SubscribeOptions gets `restartOnSilentReconnect?: boolean` (default true). In subscribe(), each attempt (inside the existing Effect.flatMap((client) => ...)) creates a Deferred orphan signal and a TrackedAttempt whose orphan() sets hasConnectedOnce = true and completes the Deferred; it wraps the existing Stream.runForEach body in Effect.acquireUseRelease(begin on `transport.socketGenerations` — the pool.current() transport, not `this` — / runStream(client).pipe(Effect.raceFirst(Deferred.await(orphaned))) / end). Never restart by calling currentCancel(): onExit treats an interrupt as failure and calls pool.reset (PAN-3778 stampede). Do not call onRetry or touch reconnectAttempts on a silent restart. Implementation checkpoint: if the ConnectionHooks layer form does not typecheck or the hook never fires (test 5), use the fallbacks named in the PRD and say so in the commit message. Add the five named tests in wsTransport-silent-reconnect.test.ts using a stubbed fetch, a FakeWebSocket global, a test TransportPool with reset = vi.fn(), and direct calls to transport.socketGenerations.onDisconnect()/onConnect(). Test hygiene: dispose() the transport in afterEach and wait for the first connect call before counting."
+        },
+        "items": [
+          {
+            "id": "transport-silent-restart.ac1",
+            "title": "Given a live subscription, when socketGenerations.onDisconnect() then onConnect() run, then connect(client) is called a second time and pool.reset and onRetry are not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transport-silent-restart.ac2",
+            "title": "Given a silently restarted subscription, when two values arrive, then onReconnect is called exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transport-silent-restart.ac3",
+            "title": "Given restartOnSilentReconnect: false, when the same disconnect/connect cycle runs, then connect(client) is called only once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transport-silent-restart.ac4",
+            "title": "Given an unsubscribed subscription, when a disconnect/connect cycle runs, then socketGenerations.size returns 0 and connect is not called again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transport-silent-restart.ac5",
+            "title": "Given a FakeWebSocket instance, when it dispatches open, then socketGenerations.onConnect is called once and wsTransport.ts still passes retryTransientErrors: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eventrouter-domain-opt-out",
+        "title": "Opt EventRouter's domain stream out of silent-reconnect restarts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:59:00Z",
+        "metadata": {
+          "issueLabel": "pan-5767",
+          "inspectionDepth": "fast",
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/EventRouter.tsx",
+            "src/dashboard/frontend/src/components/EventRouter.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/EventRouter.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "EventRouter.test.tsx passes including the new PAN-5767 case",
+            "typecheck completes without errors"
+          ],
+          "acJustification": "A one-line option change; one behavior assertion plus one regression check cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In subscribeToDomainEvents() in EventRouter.tsx (getTransport().subscribe at about line 402) add `restartOnSilentReconnect: false` to the options with the PRD's two-line comment. In EventRouter.test.tsx widen state.subscribeOptions' type with restartOnSilentReconnect?: boolean and add it('opts the domain stream out of silent-reconnect restarts (PAN-5767)')."
+        },
+        "items": [
+          {
+            "id": "eventrouter-domain-opt-out.ac1",
+            "title": "Given EventRouter mounts, when it subscribes to pan.subscribeDomainEvents, then the options it passes carry restartOnSilentReconnect: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eventrouter-domain-opt-out.ac2",
+            "title": "Given the first staleness strike in EventRouter.test.tsx, when the watchdog fires, then EventRouter still resubscribes the domain stream without calling resetTransport",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "e2e-silent-reconnect-spec",
+        "title": "Add a Playwright spec that drops /ws/rpc frames and proves the conversation stream is re-issued once with resume",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:59:00Z",
+        "metadata": {
+          "issueLabel": "pan-5767",
+          "inspectionDepth": "fast",
+          "difficulty": "complex",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-5767-silent-reconnect.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6"
+          ],
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-5767-silent-reconnect.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "pan-5767-silent-reconnect.spec.ts: 3 tests pass"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create tests/pan-5767-silent-reconnect.spec.ts against startIsolatedDashboard() with a fresh browser context per test, page.route HTTP mocks for conversation id 5767 (harness claude-code, endedAt null), and a fully fake /ws/rpc via page.routeWebSocket that never calls connectToServer(): answers Ping with Pong unless that connection is dropping (the drop is a per-connection flag set on connection 1 only, held until the page closes it; never a global timed drop, because Effect's pinger cadence carries across reconnects and a timed drop can time out connection 2 too), getSnapshot with a minimal DashboardSnapshot Exit, replayEvents with [], heartbeats on subscribeDomainEvents every 5 s, and a first conversation snapshot chunk with window.transcript '1:5767' and a message with sequence 1. Log every page->server Request per connection. Implement the PRD's three tests. Append the spec path to the test:playwright script in src/dashboard/frontend/package.json so CI runs it. Verify tag strings against WS_METHODS in packages/contracts/src/rpc.ts. Assert per-stream counts as 'connection 2 count equals connection 1 count'. Implementation checkpoint: log unanswered Request tags and answer the unary ones that gate /conv/5767 if it does not render within 20 s. The mocked HTTP /messages response returns the same window (transcript '1:5767') as the stream snapshot."
+        },
+        "items": [
+          {
+            "id": "e2e-silent-reconnect-spec.ac1",
+            "title": "Given the fake stops answering connection 1 until the page closes it, when the page opens connection 2, then within 5 s connection 2 receives as many pan.subscribeConversationMessages requests as connection 1 did, each with payload.resume.afterSequence 1 and transcript '1:5767'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-silent-reconnect-spec.ac2",
+            "title": "Given that re-issued request, when the fake server sends a chunk with the text 'After the reconnect.', then the page renders it without a reload",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-silent-reconnect-spec.ac3",
+            "title": "Given the route closes the page socket with code 1001, when connection 2 opens, then within 6 s it receives as many pan.subscribeConversationMessages requests as connection 1 and exactly one pan.subscribeDomainEvents request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-silent-reconnect-spec.ac4",
+            "title": "Given a silent reconnect of connection 1, when 45 s pass after connection 2 opens, then the page sends at most one pan.getSnapshot after connection 1 and never opens a connection 3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "e2e-silent-reconnect-spec.ac5",
+            "title": "Given src/dashboard/frontend/package.json, when the test:playwright script runs, then it includes tests/pan-5767-silent-reconnect.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-changelog",
+        "title": "Document silent-reconnect recovery in DASHBOARD-ARCHITECTURE.md and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:59:00Z",
+        "metadata": {
+          "issueLabel": "pan-5767",
+          "inspectionDepth": "fast",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5767.md"
+          ],
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'socketGenerations.ts' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'restartOnSilentReconnect' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "both greps print at least one line"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Replace the `wsTransport.ts` bullet (about line 175 of docs/DASHBOARD-ARCHITECTURE.md) with the PRD's description of silent-reconnect re-issue, the socketGenerations.ts rule and the domain-stream opt-out. Add a 'Silent reconnect (PAN-5767)' bullet under '## Degraded mode (PAN-4279)'. Create changelog.d/pan-5767.md with the exact #### Fixed entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-and-changelog.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when a reader opens the wsTransport.ts bullet, then it states that in-flight streams are re-issued after a ping timeout, names lib/socketGenerations.ts, and says a server close still resubscribes once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac2",
+            "title": "Given the Degraded mode section, when a reader looks for silent reconnect, then a 'Silent reconnect (PAN-5767)' bullet explains that the domain stream recovers through the 35 s staleness watchdog with restartOnSilentReconnect: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-changelog.ac3",
+            "title": "Given changelog.d/pan-5767.md, when npm run lint:docs runs, then it accepts the file's #### Fixed entry linking issue #5767",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "socket-generation-tracker",
+        "to": "transport-silent-restart",
+        "type": "blocks"
+      },
+      {
+        "from": "transport-silent-restart",
+        "to": "eventrouter-domain-opt-out",
+        "type": "blocks"
+      },
+      {
+        "from": "transport-silent-restart",
+        "to": "e2e-silent-reconnect-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "eventrouter-domain-opt-out",
+        "to": "e2e-silent-reconnect-spec",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-11-30-PAN-5767-conversation-view-freezes-after-a-silent-websocket-reconnect-ping-timeout-orphans-subscribe-streams.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

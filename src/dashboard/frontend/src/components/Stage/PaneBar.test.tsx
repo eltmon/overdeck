@@ -1,5 +1,6 @@
-import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, within } from '@testing-library/react'
+import { Terminal } from 'lucide-react'
 import { PaneBar } from './PaneBar'
 import type { WorkspacePane } from '../../lib/panesStore'
 
@@ -16,7 +17,12 @@ function makeAgentPane(conversationId: string): WorkspacePane {
 }
 
 describe('PaneBar', () => {
-  it('renders a tab per pane in order, HOME first with a ⌘1 hint', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('renders a tab per pane in order, HOME first, with no shortcut chip on any platform (PAN-5295)', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     render(
       <PaneBar
         panes={makePanes()}
@@ -29,9 +35,50 @@ describe('PaneBar', () => {
     const tabs = screen.getAllByRole('tab')
     expect(tabs).toHaveLength(3)
     expect(tabs[0]).toHaveTextContent('Home')
-    expect(tabs[0]).toHaveTextContent('⌘1')
     expect(tabs[1]).toHaveTextContent('Terminal')
-    expect(tabs[1]).toHaveTextContent('⌘2')
+    for (const tab of tabs) expect(tab.textContent).not.toContain('⌘')
+  })
+
+  it('N tabs ▾ lists every tab and selecting one calls onSelect (PAN-5295)', () => {
+    const onSelect = vi.fn()
+    render(<PaneBar panes={makePanes()} activePaneId="h" onSelect={onSelect} onClose={() => {}} onAdd={() => {}} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '3 tabs, list all tabs' }))
+    const items = screen.getAllByRole('menuitemradio')
+    expect(items.map((item) => item.textContent)).toEqual(['Home', 'Terminal', 'Docs'])
+    expect(items[0]).toHaveAttribute('aria-checked', 'true')
+    expect(items[1]).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(items[1])
+    expect(onSelect).toHaveBeenCalledWith('t')
+    expect(screen.queryByRole('menu', { name: 'All tabs' })).toBeNull()
+  })
+
+  it('a long label carries its full text in title, with no scroll arrows (PAN-5295)', () => {
+    const label = 'A conversation title that runs well past sixty characters long'
+    const panes = [...makePanes(), { paneId: 'l', paneType: 'agent' as const, label, createdAt: 5 }]
+    render(<PaneBar panes={panes} activePaneId="h" onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
+
+    expect(label.length).toBeGreaterThanOrEqual(60)
+    expect(screen.getAllByRole('tab')[3]).toHaveAttribute('title', label)
+    expect(screen.queryByRole('button', { name: /Scroll tabs (left|right)/ })).toBeNull()
+  })
+
+  it('shows no ⌘N hint on Linux (PAN-5287 S-D9)', () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('Linux x86_64')
+    render(
+      <PaneBar
+        panes={makePanes()}
+        activePaneId="h"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onAdd={() => {}}
+      />,
+    )
+    const tabs = screen.getAllByRole('tab')
+    expect(tabs[0]).toHaveTextContent('Home')
+    expect(tabs[0]).not.toHaveTextContent('⌘1')
+    expect(screen.queryByText('⌘2')).toBeNull()
   })
 
   it('marks the active tab with aria-selected', () => {
@@ -189,4 +236,60 @@ describe('PaneBar', () => {
     fireEvent.dragEnd(docsTab, { dataTransfer: { dropEffect: 'none' } })
     expect(onTabDetach).not.toHaveBeenCalled()
   })
+
+  it('Escape closes the N tabs list and focuses its trigger (PAN-5408)', () => {
+    render(<PaneBar panes={makePanes()} activePaneId="h" onSelect={() => {}} onClose={() => {}} onAdd={() => {}} />)
+
+    fireEvent.click(screen.getByRole('button', { name: '3 tabs, list all tabs' }))
+    expect(screen.getByRole('menu', { name: 'All tabs' })).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByRole('menu', { name: 'All tabs' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '3 tabs, list all tabs' }))
+  })
+
+  it('Escape closes the + menu and focuses its trigger (PAN-5408)', () => {
+    const onActionSelect = vi.fn()
+    render(
+      <PaneBar
+        panes={makePanes()}
+        activePaneId="h"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onAdd={() => {}}
+        newActions={[{ key: 'terminal', label: 'Terminal', icon: Terminal, onSelect: onActionSelect }]}
+      />,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open new tab' }))
+    const action = screen.getByRole('menuitem', { name: 'Terminal' })
+    expect(action).toBeTruthy()
+
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    expect(screen.queryByRole('menuitem', { name: 'Terminal' })).toBeNull()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Open new tab' }))
+    expect(onActionSelect).not.toHaveBeenCalled()
+  })
 })
+
+describe('PaneBar tab prefix (PAN-5343 H-D9)', () => {
+  it('renders the prefix before each tab label', () => {
+    render(
+      <PaneBar
+        panes={makePanes()}
+        activePaneId="h"
+        onSelect={() => {}}
+        onClose={() => {}}
+        onAdd={() => {}}
+        renderTabPrefix={(pane) => <span data-testid={`prefix-${pane.paneId}`}>P</span>}
+      />,
+    )
+    const tab = screen.getAllByRole('tab')[1]!
+    const prefix = within(tab).getByTestId('prefix-t')
+    const label = within(tab).getByText('Terminal')
+    expect(prefix.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+

@@ -1,0 +1,410 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T22:53:12Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5448: Left column: add a Files item that opens the Files dock (Ctrl+Shift+E has no always-visible button)",
+    "updated": "2026-12-02T23:01:04.966Z"
+  },
+  "plan": {
+    "id": "pan-5448",
+    "title": "Left column: add a Files item that opens the Files dock (Ctrl+Shift+E has no always-visible button)",
+    "status": "running",
+    "uid": "ab7df48f-135e-46e4-a206-2d0a503d4ebc",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T22:53:12Z",
+    "updated": "2026-12-02T23:01:04.966Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5448",
+        "label": "PAN-5448",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5448.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "left-column",
+      "work-dock",
+      "discoverability"
+    ],
+    "narratives": {
+      "Problem": "The work dock's Files explorer opens from the Ctrl+Shift+E shortcut, a conversation header, project Home and the Stage + menu, but the left column (on every page) has no Files entry, so new users cannot find the explorer from an issue tab, code tab or a non-deck page.",
+      "Proposal": "Add a Files item (FolderTree icon, keycap hint, testid left-nav-files) to LeftNav directly under Project home, shown under the same single-project condition. Off the Command Deck a click opens the selected deck's dock on Files and shows the deck through the deck door openInDeck({ projectKey }) (URL /command-deck/<project>, active pane kept); on the deck it toggles with the Ctrl+Shift+E rule via useWorkDockStore.toggleTab. The item is current only on the deck while the dock is open on Files. The toggle rule is shared by extending toggleTab with an optional shownTab argument that WorkDock passes. Docs: features/file-explorer.mdx, features/mission-control.mdx, docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-5448.md.",
+      "NonGoals": "- No change to the Ctrl+Shift+E shortcut, the conversation-header Files button, the project Home Files button, the Stage + menu, or the dock UI itself\n- No Files item for the All projects deck and no Files control on the system Home page body\n- No Live-tab awareness in LeftNav: LeftNav must not call useLiveTab or useLiveDockItems; a stored 'live' tab with nothing live is a known divergence (first click switches stored tab to files)\n- No Changes item in the left column\n- No new manual memoization (useMemo/useCallback/memo) and no new module for the toggle helper"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Off the Command Deck, the Files click always opens the dock on Files (never closes it).",
+        "rationale": "The issue's step 2 says switch-then-toggle, but its acceptance line requires a click from Flywheel to land on the deck with Files open; with a persisted open-on-Files dock switch-then-toggle would close it. The acceptance line wins."
+      },
+      {
+        "summary": "Show the deck through openInDeck({ projectKey }) via a new LeftNav prop onOpenProjectDeck wired in LeftColumn, instead of onTabChange('command-deck').",
+        "rationale": "Verified: onTabChange is App.setActiveTab, which pushes bare /command-deck (App/routes.ts TAB_PATHS); a bare /command-deck never restores the project on reload. openInDeck is the documented single door into the deck (PAN-5293 F-D2), writes /command-deck/<project>, and keeps the active pane (selectProject would force Home)."
+      },
+      {
+        "summary": "The shared toggle helper is the existing useWorkDockStore.toggleTab, extended with an optional shownTab argument; WorkDock.toggleShown calls it.",
+        "rationale": "toggleTab already encodes the rule but had no production caller and compared the stored tab; one optional argument lets WorkDock keep its shown-tab (live->files fallback) behavior while LeftNav reuses the same rule. No new module."
+      },
+      {
+        "summary": "Keycap text comes from formatSpec: 'Ctrl Shift E' off macOS, '⌘⇧E' on macOS.",
+        "rationale": "Matches the existing project Home Files keycap in HomeActions.tsx, which uses formatSpec; the issue's literal 'Ctrl+Shift+E' would be inconsistent with every other keycap."
+      },
+      {
+        "summary": "Files is current only when activeTab === 'command-deck' and the stored dock is open on Files; it may be current together with Project home.",
+        "rationale": "The dock is not on screen off the deck, so showing Files as current on the Flywheel page would be false; NavButton maps active to aria-current, and two current items is an accepted consequence of the issue's 'active prop' instruction."
+      },
+      {
+        "summary": "The Files item shows for the No project deck, like Project home.",
+        "rationale": "The issue specifies the same condition as Project home (selectedProject && selectedProject !== ALL_PROJECTS_KEY); the dock there still follows a conversation tab's folder or shows its existing no-project message."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5448-left-column-add-a-files-item-that-opens-the-files-dock-ctrl-shift-e-has-no-always-visible-button.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "dock-toggle-shown",
+        "title": "Share the Files toggle rule: toggleTab(deckKey, tab, shownTab?) used by WorkDock",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:53:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-5448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/workDockStore.ts",
+            "src/dashboard/frontend/src/components/dock/WorkDock.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/workDockStore.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/dock/__tests__/workDockStore.test.ts src/components/dock/__tests__/WorkDock.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "workDockStore.test.ts and WorkDock.test.tsx pass, including the new 'toggleTab compares the shown tab when given one' case and the existing persisted-live-tab Ctrl+Shift+E case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In workDockStore.ts change the interface and implementation of toggleTab to toggleTab(deckKey, tab, shownTab?: DockTab): close when deck.open && (shownTab ?? deck.tab) === tab, else openDock(deckKey, { tab }); update its doc comment as in the PRD. In WorkDock.tsx replace the body of the existing toggleShown useCallback with `useWorkDockStore.getState().toggleTab(deckKey, target, shownRef.current.tab)` (keep the existing useCallback and its comment; add no new memo). Add the test 'toggleTab compares the shown tab when given one' to workDockStore.test.ts next to the existing toggleTab test."
+        },
+        "items": [
+          {
+            "id": "dock-toggle-shown.ac1",
+            "title": "Given a dock stored open on 'live', when toggleTab('alpha','files','files') runs, then byDeck.alpha.open becomes false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-toggle-shown.ac2",
+            "title": "Given a dock stored open on 'live', when toggleTab('alpha','files') runs without shownTab, then byDeck.alpha matches { open: true, tab: 'files' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dock-toggle-shown.ac3",
+            "title": "WorkDock.toggleShown calls useWorkDockStore.getState().toggleTab with the shown tab, and the existing WorkDock.test.tsx case 'shows Files for a persisted live tab while Live has nothing to watch, and Ctrl+Shift+E closes it' passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "left-nav-files",
+        "title": "LeftNav Files item under Project home, opening the deck's dock on Files through the deck door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T22:53:12Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftColumn.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftNav.test.tsx src/components/frame/__tests__/LeftColumn.test.tsx",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "LeftNav.test.tsx passes including the six 'LeftNav Files item (PAN-5448)' cases; LeftColumn.test.tsx passes including 'the Files item opens the selected deck through openInDeck (PAN-5448)'",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new manual memo"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, steps 1-5 plus the LeftColumn wiring and tests exactly as written there. LeftNav gets a required prop onOpenProjectDeck; LeftColumn passes () => { if (selectedProject) openInDeck({ projectKey: selectedProject }) } using useDeckNavigation(). The Files NavButton (testId left-nav-files, icon FolderTree, label Files, trailing keycap span with class 'keycap ml-auto text-[11px] text-muted-foreground' and aria-hidden, text formatSpec(platform==='mac'?'Meta+Shift+E':'Ctrl+Shift+E', platform)) renders immediately after Project home under the same singleProject condition. Click: on the deck -> useWorkDockStore.getState().toggleTab(singleProject,'files'); off the deck -> openDock(singleProject,{tab:'files'}) then onOpenProjectDeck(). active = activeTab==='command-deck' && stored dock open on 'files'. Do not edit workDockStore.ts; do not import useLiveTab/useLiveDockItems; add no useMemo/useCallback. Update the LeftNav.tsx header comment to list Files. Tests reset useWorkDockStore.setState({ byDeck: {} }) and localStorage in afterEach."
+        },
+        "items": [
+          {
+            "id": "left-nav-files.ac1",
+            "title": "Given a single project selected and an expanded column, LeftNav renders left-nav-files as the next sibling of left-nav-project-home with text 'Files' and keycap 'Ctrl Shift E'; collapsed it renders title='Files' and no keycap text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-nav-files.ac2",
+            "title": "Given selectedProject '__all-projects__' or null, LeftNav renders no left-nav-files element",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-nav-files.ac3",
+            "title": "Given activeTab 'flywheel' and a dock already stored open on Files, when Files is clicked, then onOpenProjectDeck is called once, onTabChange is not called, and byDeck.overdeck still matches { open: true, tab: 'files' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-nav-files.ac4",
+            "title": "Given activeTab 'command-deck', the first click opens the dock on Files and sets aria-current='page' on left-nav-files, the second click sets open false and removes aria-current, and onOpenProjectDeck is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "left-nav-files.ac5",
+            "title": "Given LeftColumn rendered with activeTab 'flywheel' and project 'alpha', when left-nav-files is clicked, then TestDeckNavigationProvider records { method: 'openInDeck', target: { projectKey: 'alpha' } } and byDeck.alpha matches { open: true, tab: 'files' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user",
+        "title": "User docs and changelog describe the left-column Files item",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:53:12Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/file-explorer.mdx",
+            "features/mission-control.mdx",
+            "changelog.d/pan-5448.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'the \\*\\*Files\\*\\* item in the left column' features/file-explorer.mdx",
+            "grep -n '\\*\\*Files\\*\\* (shown with Project home' features/mission-control.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "each grep prints exactly one matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, using the exact sentences given there: insert the new first bullet in features/file-explorer.mdx 'Opening Files' list; replace the first sentence of the Navigation bullet in features/mission-control.mdx 'Left column' (dropping the now-false 'the only one of the two current' phrasing) and keep the rest of that bullet; create changelog.d/pan-5448.md with the exact #### Improved entry."
+        },
+        "items": [
+          {
+            "id": "docs-user.ac1",
+            "title": "features/file-explorer.mdx 'Opening Files' list renders a first bullet naming the **Files** item in the left column under **Project home**",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac2",
+            "title": "features/mission-control.mdx Navigation bullet lists **Files** between **Project home** and **Flywheel** and no longer contains 'the only one of the two current'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user.ac3",
+            "title": "changelog.d/pan-5448.md exists with one '#### Improved' heading and one bullet linking #5448, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dev",
+        "title": "DASHBOARD-ARCHITECTURE.md documents the Files nav item and the shared toggleTab rule",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-02T22:53:12Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n 'PAN-5448' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "grep prints the Nav list line and the activeDock-and-shortcuts line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4: add the Files clause to list item '2. **Nav** (`LeftNav.tsx`)' (~line 2588) and append the toggleTab sentence to the '### activeDock and shortcuts' paragraph (~line 2958), using the PRD's exact wording."
+        },
+        "items": [
+          {
+            "id": "docs-dev.ac1",
+            "title": "grep -n 'PAN-5448' docs/DASHBOARD-ARCHITECTURE.md returns the Nav entry line, which renders **Files** with openInDeck({ projectKey }) for the off-deck click and toggleTab(deck, 'files') on the deck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dev.ac2",
+            "title": "The '### activeDock and shortcuts' section of docs/DASHBOARD-ARCHITECTURE.md renders a sentence stating that useWorkDockStore.toggleTab(deckKey, tab, shownTab?) is the shared Files toggle rule and the dock passes the shown tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat-left-nav-files",
+        "title": "Browser acceptance: Files from Flywheel opens the deck dock, toggles closed, hidden for All projects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:53:12Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5448",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "Playwright (isolated browser profile) against the workspace dashboard: /flywheel -> click [data-testid=left-nav-files] -> click again -> switch to All projects"
+          ],
+          "expected_outputs": [
+            "after the first click the URL is /command-deck/<project> and [data-testid=work-dock-closed] is absent",
+            "after the second click [data-testid=work-dock-closed] is present",
+            "with All projects selected [data-testid=left-nav-files] is absent; screenshots of each state saved"
+          ],
+          "readiness": "ready",
+          "acJustification": "Verification-only item; it changes no files (files_scope names the file under test).",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Use an isolated Playwright browser instance/profile (never another agent's session; any setup reproducible inside it). With one project selected, open /flywheel, confirm Files with its keycap under Project home, click it, confirm the URL /command-deck/<project> and the open dock on Files, click again and confirm the dock closes, then select All projects and confirm the item is gone. Attach screenshots to the PR."
+        },
+        "items": [
+          {
+            "id": "uat-left-nav-files.ac1",
+            "title": "Given one project selected on /flywheel, when Files is clicked, then the browser shows /command-deck/<project> with the work dock open on Files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-left-nav-files.ac2",
+            "title": "When Files is clicked again on the Command Deck, then the work dock closes ([data-testid=work-dock-closed] renders)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat-left-nav-files.ac3",
+            "title": "Given All projects selected, the left column renders no [data-testid=left-nav-files]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "dock-toggle-shown",
+        "to": "uat-left-nav-files",
+        "type": "blocks"
+      },
+      {
+        "from": "left-nav-files",
+        "to": "uat-left-nav-files",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

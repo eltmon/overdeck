@@ -10,7 +10,13 @@ import { resolveProjectForIssue } from '../overdeck/issue-projects.js';
 import { listLiveAgentIds } from '../terminal-backends/inventory.js';
 import { isIssueClosed } from './issue-closed.js';
 import { withGitHubCaller } from '../github-quota/caller-context.js';
-import { reapIssueResidue } from './reap-issue-residue.js';
+import { reapIssueResidue, type ReapIssueResidueOptions } from './reap-issue-residue.js';
+import {
+  collectClosedIssueResidueSnapshot,
+  createBranchRefIndex,
+  hasClosedIssueResidue,
+  issueDockerResidue,
+} from './closed-issue-residue.js';
 import { listFeatureDevnetIssueIds } from './merged-docker-reconcile.js';
 
 // Sessions reaped by NAME as a backstop: inspect sessions never have agent
@@ -71,11 +77,12 @@ async function reapClosedIssueResidue(
   issueId: string,
   actions: string[],
   reapedIssueKeys: Set<string>,
+  options?: ReapIssueResidueOptions,
 ): Promise<void> {
   const key = `${projectPath}:${issueId}`;
   if (reapedIssueKeys.has(key)) return;
   reapedIssueKeys.add(key);
-  actions.push(...await reapIssueResidue(projectPath, issueId));
+  actions.push(...await reapIssueResidue(projectPath, issueId, options));
   residueReapedAt.set(issueId, Date.now());
 }
 
@@ -83,6 +90,7 @@ async function reapResolvedIssueResidue(
   issueId: string,
   actions: string[],
   reapedIssueKeys: Set<string>,
+  options?: ReapIssueResidueOptions,
 ): Promise<void> {
   const project = resolveProjectForIssue(issueId);
   if (!project) {
@@ -91,7 +99,7 @@ async function reapResolvedIssueResidue(
     residueReapedAt.set(issueId, Date.now());
     return;
   }
-  await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys);
+  await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, options);
 }
 
 function listConfiguredProjects(): Array<{ path: string }> {
@@ -221,8 +229,18 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
     closedIssueIds.add(issueId);
   }
 
+  // PAN-6066: one Docker snapshot, one session list and one `git for-each-ref`
+  // per project answer "does this issue have residue?" for the whole pass,
+  // instead of a tracker read and merge check for every `agent-<issue>` dir.
+  const residue = await collectClosedIssueResidueSnapshot(sessionNames);
+  const hasBranch = createBranchRefIndex();
+  const reapOptions = (issueId: string): ReapIssueResidueOptions => ({
+    dockerResidue: issueDockerResidue(residue, issueId),
+    silentWhenNothingDone: true,
+  });
+
   for (const issueId of closedIssueIds) {
-    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys);
+    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, reapOptions(issueId));
   }
 
   for (const project of listConfiguredProjects()) {
@@ -231,15 +249,18 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
       const issueId = issueIdFromFeatureWorkspace(entryName);
       if (!issueId || residueRecentlyReaped(issueId)) continue;
       if (!await isClosedIssue(issueId, closedChecks)) continue;
-      await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys);
+      await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, reapOptions(issueId));
     }
   }
 
   for (const entryName of listDirectoryNames(AGENTS_DIR)) {
     const issueId = issueIdFromAgentDir(entryName);
     if (!issueId || residueRecentlyReaped(issueId)) continue;
+    const project = resolveProjectForIssue(issueId);
+    if (!project) continue; // PAN-6066 D8: nothing on disk can be reaped without a project.
+    if (!await hasClosedIssueResidue(residue, hasBranch, project.path, issueId)) continue;
     if (!await isClosedIssue(issueId, closedChecks)) continue;
-    await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys);
+    await reapClosedIssueResidue(project.path, issueId, actions, reapedIssueKeys, reapOptions(issueId));
   }
 
   // PAN-3917 FR-11: the reaper's trigger is the tracker saying "closed". The
@@ -255,7 +276,7 @@ async function reconcileClosedIssueAgentsMetered(): Promise<string[]> {
         closed: await isClosedIssue(issueId, closedChecks),
       })));
       for (const { issueId, closed } of closureResults) {
-        if (closed) await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys);
+        if (closed) await reapResolvedIssueResidue(issueId, actions, reapedIssueKeys, reapOptions(issueId));
       }
     }
   }

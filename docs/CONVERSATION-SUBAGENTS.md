@@ -194,10 +194,25 @@ these as `subagent` entries under their parent (`src/dashboard/server/services/a
 ## Agents rail collapse (PAN-4222)
 
 `SubagentRail`'s collapsed state persists to `localStorage['overdeck.ui.agentsRailCollapsed']`,
-read on mount and written on every toggle — except when the rail is given
+read on mount and written on every toggle. An unset key means collapsed (PAN-5295 D2-15): only a
+stored `'false'` opens the rail on mount, and a stored `'true'` keeps it collapsed — except when the rail is given
 `defaultCollapsed`: it then starts at that state instead of reading localStorage, and toggling it
 never writes back. The Agents page preview (Live's preview pane, and History's detail pane)
 passes `defaultCollapsed`, so it always starts with the rail collapsed at its default 1280px
 width without disturbing whatever collapsed/expanded state the user left on the conversation's
 own full page.
+
+In a narrow pane the rail collapses on its own (PAN-5329). `SubagentRail` measures its parent row
+(the conversation pane row in `ConversationPanel`) with a `ResizeObserver`; below 760 px
+(`NARROW_PANE_PX`) it shows the 30 px strip. That automatic collapse never writes
+`overdeck.ui.agentsRailCollapsed`. Opening or closing the rail while the pane is narrow is a
+pane-local choice, also never written, and it is cleared once the pane is 760 px or wider, where
+the stored preference (or `defaultCollapsed`) applies again. A width of 0 (hidden pane) is ignored.
+
+On a narrow pane the open rail is an overlay (PAN-5585), not an inline sibling that squeezes the
+timeline: it draws `absolute` over the right of the conversation row at `min(100%, 320px)`, above a
+scrim that dims the rest of the row. The 30 px strip stays in flow underneath, so the timeline and
+composer keep their width instead of shrinking to make room for the rail. Tapping the scrim, the
+rail's own X, or any agent row closes the overlay — a row tap selects that agent first. Wide panes
+are unaffected: the rail still renders as the 256 px inline sibling.
 

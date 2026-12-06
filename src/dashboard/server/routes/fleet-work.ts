@@ -57,9 +57,11 @@ import { type LinkActorInit, linkFetch } from '../../../lib/anywhere/link-client
 import { listLinks, type MachineLink } from '../../../lib/anywhere/link-store.js';
 import { currentMachineProfile, TAG_PATTERN } from '../../../lib/anywhere/machine-capabilities.js';
 import { gitOriginOf } from '../../../lib/anywhere/project-origin.js';
+import type { ConversationStartOrigin } from '../../../lib/overdeck/conversation-started-by.js';
 import { ensureEnvironmentIdentity } from '../../../lib/environment-identity.js';
 import { getProjectSync, resolveProjectFromIssue } from '../../../lib/projects.js';
 import { channelOfRequest } from '../channel-peer.js';
+import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { jsonResponse } from '../http-helpers.js';
 import { actorForSender, SENDER_HEADER, tokenLinkActor } from '../linked-conversation-proxy.js';
 import type { FlySpawn } from '../services/fleet-fly-target.js';
@@ -71,6 +73,7 @@ import { connectingStatusSource, type LinkStatusSource } from '../services/machi
 import { currentMachineLoad } from '../services/machine-load.js';
 import { spawnIssueAgentForRoute } from './agents/spawn-issue.js';
 import { credentialScopes, type DashboardCredential, rejectUnauthorizedDashboardRequest, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
+import { httpHandler } from './http-handler.js';
 import { refuseFleetRequest } from './machines-fleet.js';
 import { readJsonResponse } from './machines-work.js';
 import { parseStartWorkerBody } from './workers.js';
@@ -109,6 +112,8 @@ export interface FleetCaller {
   viaToken?: boolean;
   /** A connector caller (PAN-4950 D-5): only this machine may be the target. */
   localOnly?: boolean;
+  /** PAN-5849: who starts a conversation through this call; set by the conversations route only. */
+  startOrigin?: ConversationStartOrigin;
 }
 
 export function fleetCaller(credential: DashboardCredential | null, sender: string | undefined): FleetCaller | null {
@@ -129,12 +134,12 @@ export interface FleetSpawnDeps {
   resolveTarget: (machine: string | undefined, gitOrigin: string | null, needs: readonly string[], spawn?: FlySpawn) => Promise<FleetTarget>;
   projectOrigin: (projectKey: string) => { gitOrigin: string | null } | null;
   thisLabel: () => Promise<string>;
-  createLocal: (body: Record<string, unknown>) => Promise<{ status: number; body: unknown }>;
+  createLocal: (body: Record<string, unknown>, startOrigin?: ConversationStartOrigin) => Promise<{ status: number; body: unknown }>;
   fetchPeer: (environmentId: string, path: string, init: { method: string; body: unknown; actor: LinkActorInit; ceiling?: AccessTokenScope[]; signal: AbortSignal }) => Promise<{ status: number; json: unknown }>;
   refreshLinked: (link: MachineLink) => Promise<void>;
 }
 
-async function defaultCreateLocal(body: Record<string, unknown>): Promise<{ status: number; body: unknown }> {
+async function defaultCreateLocal(body: Record<string, unknown>, startOrigin?: ConversationStartOrigin): Promise<{ status: number; body: unknown }> {
   const [{ handleConversationCreate }, { generateAiTitle }, { conversationReadDependencies }] = await Promise.all([
     import('../../../lib/overdeck/conversation-runtime.js'),
     import('../../../lib/overdeck/conversation-reads.js'),
@@ -142,6 +147,7 @@ async function defaultCreateLocal(body: Record<string, unknown>): Promise<{ stat
   ]);
   return readJsonResponse(await handleConversationCreate(body, {
     generateAiTitle: (name, message) => generateAiTitle(name, message, conversationReadDependencies),
+    ...(startOrigin ? { startOrigin } : {}),
   }));
 }
 
@@ -242,7 +248,7 @@ export async function handleFleetConversation(raw: unknown, caller: FleetCaller,
   if (!target.ok) return jsonResponse(target.body, { status: target.status });
   const message = body['message'];
   if (target.self) {
-    const created = await deps.createLocal({ ...options, message, ...(projectKey ? { projectKey } : {}) });
+    const created = await deps.createLocal({ ...options, message, ...(projectKey ? { projectKey } : {}) }, caller.startOrigin);
     const name = (created.body as { name?: unknown } | null)?.name;
     if (created.status !== 201 || typeof name !== 'string') return jsonResponse(created.body, { status: created.status });
     return jsonResponse({ conversation: name, machine: machineOf(target), reason: target.reason }, { status: 201 });
@@ -352,8 +358,9 @@ export function handleFleetIssueStart<R>(
   raw: unknown,
   caller: FleetCaller,
   deps: FleetIssueStartDeps<R>,
-): Effect.Effect<HttpServerResponse.HttpServerResponse, unknown, R> {
-  return Effect.gen(function* () {
+): Effect.Effect<HttpServerResponse.HttpServerResponse, never, R> {
+  // PAN-5489: any failure becomes a logged `500 {"error": <message>}`.
+  return httpHandler(Effect.gen(function* () {
     const body = asObject(raw) ?? {};
     const fields = optionalStrings(body, ['machine', 'model', 'harness', 'effort']);
     if (typeof fields === 'string') return jsonResponse({ error: fields }, { status: 400 });
@@ -382,7 +389,7 @@ export function handleFleetIssueStart<R>(
     }
     const started = answer.json as { issueId?: unknown; agentId?: unknown } | null;
     return jsonResponse({ issueId: started?.issueId ?? issueId.toUpperCase(), agentId: started?.agentId ?? null, machine: machineOf(target), reason: target.reason });
-  });
+  }));
 }
 
 export interface FleetWorkerStopDeps {
@@ -491,7 +498,8 @@ const conversationsRoute = HttpRouter.add(
     const caller = yield* fleetCallerOf;
     if (!caller) return jsonResponse({ error: `invalid ${SENDER_HEADER} header` }, { status: 400 });
     const body = yield* readFleetBody;
-    return yield* Effect.promise(() => handleFleetConversation(body, caller));
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    return yield* Effect.promise(() => handleFleetConversation(body, { ...caller, startOrigin: conversationStartOriginForRequest(request) }));
   }),
 );
 

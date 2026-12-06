@@ -129,6 +129,14 @@ describe('overdeck schema top-ups', () => {
     expect(plan.some((row) => row.detail.includes('idx_cost_agent_id'))).toBe(true);
   });
 
+  it('adds pending_auto_merges.kind with default feature (PAN-4753)', () => {
+    const db = getOverdeckDatabase(makeDbPath());
+    const column = db
+      .prepare(`SELECT name, dflt_value, [notnull] AS not_null FROM pragma_table_info('pending_auto_merges') WHERE name = 'kind'`)
+      .get<{ name: string; dflt_value: string; not_null: number }>();
+    expect(column).toEqual({ name: 'kind', dflt_value: "'feature'", not_null: 1 });
+  });
+
   it('creates the live issue-referencing tables WITHOUT the dead issues FK in a fresh database (PAN-3963)', () => {
     const db = getOverdeckDatabase(makeDbPath());
     for (const table of [
@@ -250,6 +258,63 @@ describe('overdeck schema top-ups', () => {
         .all<{ name: string }>()
         .map((column) => column.name),
     ).toContain('effort');
+  });
+
+  it('adds uat_generations.status_reason on a fresh and on a pre-existing database (PAN-4753)', () => {
+    const columns = (db: SqliteDatabase) => db
+      .prepare('PRAGMA table_info(`uat_generations`)')
+      .all<{ name: string }>()
+      .map((column) => column.name);
+    const dbPath = makeDbPath();
+    const fresh = getOverdeckDatabase(dbPath);
+    expect(columns(fresh)).toContain('status_reason');
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `status_reason`');
+    closeOverdeckDatabase();
+
+    expect(columns(getOverdeckDatabase(dbPath))).toContain('status_reason');
+  });
+
+  it('adds uat_generations.voided_by on a fresh and on a pre-existing database (PAN-5364)', () => {
+    const columns = (db: SqliteDatabase) => db
+      .prepare('PRAGMA table_info(`uat_generations`)')
+      .all<{ name: string }>()
+      .map((column) => column.name);
+    const dbPath = makeDbPath();
+    const fresh = getOverdeckDatabase(dbPath);
+    expect(columns(fresh)).toContain('voided_by');
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `voided_by`');
+    closeOverdeckDatabase();
+
+    expect(columns(getOverdeckDatabase(dbPath))).toContain('voided_by');
+  });
+
+  it('adds the uat_generations cleanup backoff columns on a fresh and on a pre-existing database (PAN-5995)', () => {
+    const columns = (db: SqliteDatabase) => db
+      .prepare('PRAGMA table_info(`uat_generations`)')
+      .all<{ name: string }>()
+      .map((column) => column.name);
+    const dbPath = makeDbPath();
+    const fresh = getOverdeckDatabase(dbPath);
+    expect(columns(fresh)).toEqual(expect.arrayContaining(['cleanup_attempts', 'cleanup_next_attempt_at']));
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `cleanup_attempts`');
+    fresh.exec('ALTER TABLE `uat_generations` DROP COLUMN `cleanup_next_attempt_at`');
+    closeOverdeckDatabase();
+
+    expect(columns(getOverdeckDatabase(dbPath))).toEqual(expect.arrayContaining(['cleanup_attempts', 'cleanup_next_attempt_at']));
+  });
+
+  it('adds uat_generation_repos.head_sha on a fresh and on a pre-existing database (PAN-5995)', () => {
+    const columns = (db: SqliteDatabase) => db
+      .prepare('PRAGMA table_info(`uat_generation_repos`)')
+      .all<{ name: string }>()
+      .map((column) => column.name);
+    const dbPath = makeDbPath();
+    const fresh = getOverdeckDatabase(dbPath);
+    expect(columns(fresh)).toContain('head_sha');
+    fresh.exec('ALTER TABLE `uat_generation_repos` DROP COLUMN `head_sha`');
+    closeOverdeckDatabase();
+
+    expect(columns(getOverdeckDatabase(dbPath))).toContain('head_sha');
   });
 
   it('logs a missing-table top-up failure while startup and later top-ups continue', () => {

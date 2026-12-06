@@ -1,6 +1,6 @@
 ---
 name: pan-conversations
-description: "pan conversations scan/search/list/show/current/cost/enrich/embed/move/link-pr/schedule/pull/reclaim/resume: discover, index, search, reassign, link PRs to, schedule prompts in, resume, and pull conversations between machines in Claude Code session history"
+description: "pan conversations scan/search/list/show/current/cost/enrich/embed/move/link-pr/schedule/pull/reclaim/resume/archive/unarchive: discover, index, search, reassign, link PRs to, schedule prompts in, resume, archive, and pull conversations between machines in Claude Code session history"
 triggers:
   - pan conversations
   - pan conv
@@ -12,6 +12,8 @@ triggers:
   - conv pull
   - conv reclaim
   - conv resume
+  - conv archive
+  - conv unarchive
 allowed-tools:
   - Bash
   - Read
@@ -47,6 +49,8 @@ pan conversations schedule rm <id>
 pan conversations pull <conv> [--stop-turn] [--json]
 pan conversations reclaim <conv> [--force]
 pan conversations resume <name> [--json]
+pan conversations archive <name> [--json]
+pan conversations unarchive <name> [--json]
 pan conversations current [--json]
 pan conversations cost [--since <time>] [--workspace <path>] [--by <field>] [--json]
 pan conversations embed [ids...] [--regenerate] [--status] [--provider <name>] [--model <name>] [--max-parallel <n>]
@@ -101,7 +105,9 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   primary dashboard settles an operator conversation (reason `idle`) after that
   many days with no transcript activity, operator message or resume; never
   agent conversations, snoozed ones, or ones waiting on you. Unsettling
-  restarts the clock. Works with the dashboard down.
+  restarts the clock. An idle settle ends by itself when the conversation is
+  used again (a message, or new transcript activity while it runs); manual
+  and merge settles stay. Works with the dashboard down.
 - **`schedule`** (PAN-4640) runs a prompt in a conversation on a recurring
   schedule. `<conv>` accepts `self` (also `.`, `current`, `me`) for the
   conversation you are running in, a conversation number, a name, or a unique
@@ -129,6 +135,14 @@ pan conversations enrich [ids...] [--tier <n>] [--deep] [--full] [--upgrade] [--
   dashboard's Resume button uses. A conversation that still runs is reattached, not
   started twice; `@<machine>/<name>` resumes one on a linked machine. Exit codes: 0
   resumed or already running, 1 refused or failed, 2 not found.
+- **`archive`** / **`unarchive`** (PAN-5853) post to the dashboard's
+  `POST /api/conversations/:name/archive` and `/unarchive` routes (scope `operate`),
+  the doors of the dashboard's conversation menu. Archiving stops the conversation's
+  session and hides the row; unarchiving restores the row and does not restart it
+  (use `resume` for that). `@<machine>/<name>` targets one on a linked machine. Exit
+  codes: 0 done, 1 refused (for example already archived) or the dashboard is down,
+  2 not found. The older `pan unarchive-conversation <query>` (title match, writes
+  the database directly) still exists.
 - **`enrich`**/**`embed`** call out to an LLM/embedding provider and cost money;
   `enrich` prompts for confirmation unless `--yes` is passed. `--tier 3`
   (`--deep`) and `--full` are the expensive, most-thorough options.

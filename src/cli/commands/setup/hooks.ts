@@ -5,7 +5,6 @@ import {
   writeFileSync,
   existsSync,
   mkdirSync,
-  copyFileSync,
   chmodSync,
   mkdtempSync,
   renameSync,
@@ -16,6 +15,7 @@ import { execFileSync, execSync } from 'child_process';
 import { arch as osArch, homedir, platform as osPlatform, tmpdir } from 'os';
 import { createHash } from 'crypto';
 import { readSettingsOrAbort, backupSettings, pruneBackups, atomicWriteJson, diffJson } from './safe-settings.js';
+import { copyFileAtomicSync } from '../../../lib/atomic-copy.js';
 import { SYNC_SOURCES } from '../../../lib/paths.js';
 import { retireTldrHooks } from '../../../lib/retired-hooks.js';
 import { listCandidateCheckouts } from '../../../lib/legacy-tldr-cleanup.js';
@@ -335,8 +335,7 @@ export async function setupHooksCommand(opts: SetupHooksOptions = {}): Promise<v
       return exitCli(1);
     }
 
-    copyFileSync(sourcePath, scriptDest);
-    chmodSync(scriptDest, 0o755); // Make executable
+    copyFileAtomicSync(sourcePath, scriptDest, 0o755);
   }
 
   console.log(chalk.green('✓ Installed hook scripts (pre-tool, post-tool, stop)'));

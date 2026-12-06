@@ -66,7 +66,7 @@ import { parseAcpConversationMessages } from '../../dashboard/server/services/ac
 import { isCompacting } from '../../dashboard/server/services/conversation-compaction.js';
 import { listCodexSubagents, resolveCodexSubagentTranscript } from '../../dashboard/server/services/conversation/codex-subagents.js';
 import { listSubagentMetas, subagentTranscriptPath } from '../../dashboard/server/services/conversation/subagents.js';
-import { selectInitialWindow, selectPageBefore, transcriptIdOf } from '../../dashboard/server/services/conversation/window.js';
+import { selectInitialWindow, transcriptIdOf } from '../../dashboard/server/services/conversation/window.js';
 import {
   resolveAcpTranscriptPath,
   resolveCodexRolloutPath,
@@ -80,12 +80,14 @@ import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
 import { resolveConversationClaudeSessionId } from './conversation-claude-session.js';
 import { claudeConversationPaneChoice, type PendingPaneChoice } from './conversation-pane-choice.js';
-import { conversationPendingPermission, readConversationPermission, type PendingPermission } from './conversation-permission.js';
+import { readConversationPermission, type PendingPermission } from './conversation-permission.js';
 import { findClaudeSessionFileById } from './claude-session-file-search.js';
 import { ACP_TRANSCRIPT_FILE } from '../runtimes/storage/acp.js';
 import { isKimiWirePath } from '../runtimes/storage/kimi-code.js';
 import { isBrowsableVaultId, vaultBrowseFilePath } from '../vault/browse.js';
 import { vaultIdFromBrowseName } from './conversation-vault-rows.js';
+import { resolveToolBodyEntry, selectHistoryPageBefore } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
+export { toolBodyQuery } from '../../dashboard/server/services/conversation/codex-transcript-ranges.js';
 
 export interface ConversationReadResult {
   body: unknown;
@@ -362,6 +364,11 @@ export async function getCachedMessages(
   return parsed;
 }
 
+/** The cached parse of `sessionFile`, or null; never parses (PAN-5288 D-5: name others only from warm parses). */
+export function peekCachedMessages(sessionFile: string): ConversationMessagesParseResult | null {
+  return messagesCache.get(`${sessionFile}:false`)?.result ?? null;
+}
+
 // ─── Pending input helpers ───────────────────────────────────────────────────
 
 export function askUserQuestionSnapshotFromScan(
@@ -429,11 +436,10 @@ export async function getConversationsPendingInputFeed(
         // decision surface shows at a time.
         const permission = await readConversationPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
         const pendingPermission = permission.pendingPermission;
-        let paneChoice: PendingPaneChoice | null = null;
-        if (!pending && !pendingPlan && !pendingPermission) {
-          const sharedPane = permission.tmuxPaneText;
-          paneChoice = await claudeConversationPaneChoice(conv, sharedPane !== null ? { capture: async () => sharedPane } : {});
-        }
+        // PAN-5681: the same screen serves Herdr and tmux, so a menu is seen on either.
+        const paneChoice: PendingPaneChoice | null = !pending && !pendingPlan && !pendingPermission
+          ? claudeConversationPaneChoice(conv, permission.paneText)
+          : null;
         if (!pending && !pendingPlan && !paneChoice && !pendingPermission) return null;
         return {
           name: conv.name,
@@ -485,35 +491,38 @@ export async function getConversationRead(
     const conv = resolveConversationKey(rawId);
     if (!conv) return result({ error: 'Conversation not found' }, 404);
 
-    const sessionAlive = conv.status === 'active' && !conv.forkStatus && await deps.tmuxSessionExists(conv.tmuxSession);
-    const convSf = await deps.resolveSessionFile(conv);
-    let contextUsage = null;
-    if (convSf && existsSync(convSf)) {
-      try {
-        contextUsage = await computeContextUsage(convSf, conv.model);
-      } catch {
-        contextUsage = null;
-      }
-    }
-    const gitInfo = await resolveConversationGitInfo(conv.cwd);
+    // PAN-5805: each awaited read costs at least one event-loop turn, and on a
+    // busy dashboard a turn took 40-80 ms. The reads below do not depend on
+    // each other, so run them together: the route costs the slowest read, not
+    // the sum (the Flywheel page waited 3-6 s on this route).
+    const [sessionAlive, convSf] = await Promise.all([
+      conv.status === 'active' && !conv.forkStatus ? deps.tmuxSessionExists(conv.tmuxSession) : Promise.resolve(false),
+      deps.resolveSessionFile(conv),
+    ]);
+    const transcript = convSf && existsSync(convSf) ? convSf : null;
+    const [contextUsage, gitInfo, scan, permission, inputTarget, needsTerminal] = await Promise.all([
+      transcript ? computeContextUsage(transcript, conv.model).catch(() => null) : Promise.resolve(null),
+      resolveConversationGitInfo(conv.cwd),
+      sessionAlive && transcript ? scanPendingInputs(transcript).catch(() => null) : Promise.resolve(null),
+      // PAN-4278 — a terminal permission prompt on the pane (or a hook entry
+      // for one) blocks the conversation whatever else is pending.
+      sessionAlive ? readConversationPermission(conv, { legacyTmuxFallback: false }) : Promise.resolve(null), // PAN-5169
+      readConversationInputTarget(conv, sessionAlive, convSf), // PAN-4268
+      conversationNeedsTerminal(conv, sessionAlive, convSf),
+    ]);
     let pendingInputCount = 0;
     let pendingInputKinds: PendingInputKind[] = [];
     let pendingAskUserQuestion: PendingAskUserQuestionSnapshot | undefined;
-    if (sessionAlive && convSf && existsSync(convSf)) {
-      try {
-        const scan = await scanPendingInputs(convSf);
-        const kinds: PendingInputKind[] = [];
-        if (scan.askUserQuestions.length > 0) {
-          kinds.push('askUserQuestion');
-          pendingAskUserQuestion = askUserQuestionSnapshotFromScan(scan);
-        }
-        if (scan.exitPlanModePending) kinds.push('exitPlanMode');
-        if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
-        pendingInputKinds = kinds;
-        pendingInputCount = kinds.length;
-      } catch {
-        // non-fatal
+    if (scan) {
+      const kinds: PendingInputKind[] = [];
+      if (scan.askUserQuestions.length > 0) {
+        kinds.push('askUserQuestion');
+        pendingAskUserQuestion = askUserQuestionSnapshotFromScan(scan);
       }
+      if (scan.exitPlanModePending) kinds.push('exitPlanMode');
+      if (scan.enterPlanModeOpen && !scan.exitPlanModePending) kinds.push('enterPlanMode');
+      pendingInputKinds = kinds;
+      pendingInputCount = kinds.length;
     }
     if (pendingInputCount === 0) {
       const codex = await codexConversationPendingInput(conv, sessionAlive, new Date().toISOString());
@@ -523,28 +532,24 @@ export async function getConversationRead(
         if (codex.approval) pendingAskUserQuestion = codex.approval;
       }
     }
-    // PAN-4278 — a terminal permission prompt on the pane (or a hook entry
-    // for one) blocks the conversation whatever else is pending.
-    let pendingPermission: PendingPermission | null = null;
-    if (sessionAlive) {
-      pendingPermission = await conversationPendingPermission(conv, { legacyTmuxFallback: false }); // PAN-5169
-      if (pendingPermission) {
-        pendingInputKinds = [...pendingInputKinds, 'permissionRequest'];
-        pendingInputCount = pendingInputKinds.length;
-      }
+    const pendingPermission: PendingPermission | null = permission?.pendingPermission ?? null;
+    const paneText: string | null = permission?.paneText ?? null;
+    if (pendingPermission) {
+      pendingInputKinds = [...pendingInputKinds, 'permissionRequest'];
+      pendingInputCount = pendingInputKinds.length;
     }
     // PAN-3113 — pane choice menus are pane-only; check them when nothing
     // else is pending so one decision surface shows at a time.
+    // PAN-5681: one screen read serves the permission and pane-choice checks.
     let pendingPaneChoice: PendingPaneChoice | null = null;
     if (sessionAlive && pendingInputCount === 0) {
-      pendingPaneChoice = await claudeConversationPaneChoice(conv);
+      pendingPaneChoice = claudeConversationPaneChoice(conv, paneText);
       if (pendingPaneChoice) {
-        pendingInputKinds = [...pendingInputKinds, 'paneChoice'];
+        pendingInputKinds = [...pendingInputKinds, pendingPaneChoice.usageLimit ? 'usageLimit' : 'paneChoice'];
         pendingInputCount = pendingInputKinds.length;
       }
     }
     const pullRequests = listConversationPullRequests(conv.name); // PAN-3822
-    const inputTarget = await readConversationInputTarget(conv, sessionAlive, convSf); // PAN-4268
     return result({
       ...conv,
       sessionAlive,
@@ -560,7 +565,7 @@ export async function getConversationRead(
       ...(pendingPaneChoice ? { pendingPaneChoice } : {}),
       ...(pendingPermission ? { pendingPermission } : {}),
       transcriptMissing: conversationTranscriptMissing(conv, sessionAlive, convSf),
-      needsTerminal: await conversationNeedsTerminal(conv, sessionAlive, convSf),
+      needsTerminal,
     });
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -637,7 +642,7 @@ export async function getConversationMessagesRead(
       const parsed = await getCachedMessages(sessionFile, false);
       if (options.mode === 'page') {
         const transcript = transcriptIdOf(await stat(sessionFile));
-        return result(selectPageBefore(parsed, options.before, options.limit, transcript));
+        return result(await selectHistoryPageBefore(parsed, sessionFile, options.before, options.limit, transcript));
       }
       if (agentId === undefined && conv && !browseCopy && (parsed.totalCost > 0 || parsed.totalTokens > 0)) {
         updateConversationCost(name, parsed.totalCost, parsed.totalTokens);
@@ -685,7 +690,7 @@ export async function getConversationToolBodyRead(
   name: string,
   toolUseId: string,
   deps: Pick<ConversationReadDependencies, 'resolveSessionFile'>,
-  agentId?: string,
+  agentId?: string, seq?: number,
 ): Promise<ConversationReadResult> {
   const notFound = result({ error: 'Tool entry not found' }, 404);
   try {
@@ -699,8 +704,7 @@ export async function getConversationToolBodyRead(
       if ((parseErr as { code?: string })?.code === 'ENOENT') return notFound;
       throw parseErr;
     }
-    const entry = parsed.workLog.find((candidate) => candidate.id === toolUseId)
-      ?? parsed.pendingToolUse.get(toolUseId);
+    const entry = await resolveToolBodyEntry(target.sessionFile, parsed, toolUseId, seq);
     return entry ? result({ entry }) : notFound;
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
@@ -783,7 +787,8 @@ export async function generateAiTitle(
 
 const MAX_TITLE_LENGTH = 200;
 
-function resolveConversationKey(key: string): Conversation | null {
+/** A conversation by numeric id, stored name, or `conv-` session name (PAN-5516: the resume route uses it too). */
+export function resolveConversationKey(key: string): Conversation | null {
   const numericId = Number(key);
   if (!Number.isNaN(numericId) && /^\d+$/.test(key)) {
     return getConversationById(numericId);

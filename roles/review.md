@@ -222,13 +222,15 @@ For Pi sessions, end with exactly one matching sentinel:
 
 ## Signal the flywheel before you stall
 
-If you are about to **stop short of your deliverable** — self-abort, refuse to fix-forward an orthogonal failure, decide the work needs a different path, or park on a question for the operator — you MUST first notify the orchestrator, *before* you park:
+If you are about to **stop short of your deliverable** — self-abort, refuse to fix-forward an orthogonal failure, decide the work needs a different path, or park on a question for the operator — you MUST first raise it with `pan ask`, *before* you park:
 
 ```bash
-pan tell flywheel-orchestrator "review <issue>: <what I'm NOT doing and why> — <what's needed to unblock>"
+pan ask <ISSUE-ID> "review: <what I'm NOT doing and why>. How should this proceed?" \
+  --option "<short label>" --option "<short label>" \
+  --context $'- <what is needed to unblock>\n- **<label>:** <what happens if they pick it>'
 ```
 
-Under full autonomy nobody is watching the `❯` prompt. A silent park leaves the issue Pending forever and the orchestrator never learns you pushed back — it only finds out if a human happens to ask. The one-line tell lets it follow through in the same tick instead of waiting on a human. This is fire-and-forget: it no-ops gracefully when no Flywheel run is active — the message just lands in an idle or absent session. If the tell itself fails (an error, or "not running"), fall back to posting the same analysis as a comment on the issue — that is the durable channel the orchestrator checks on its next tick.
+Under full autonomy nobody is watching the `❯` prompt. A silent park leaves the issue Pending forever and the orchestrator never learns you pushed back — it only finds out if a human happens to ask. `pan ask` puts the push-back on the dashboard's Needs-you list, which the operator and the Flywheel read; then stop and wait for the answer. For a push-back rather than a plain question, also post the same analysis as a comment on the issue (for an issue tracked outside GitHub, through that tracker's tool), so it stays on record. Do not `pan tell` the Flywheel or another conversation for this: a pipeline agent's messages reach only its own issue's agents, its parent and the agents it started, so the dashboard refuses that tell.
 
 The four push-back shapes that require this signal: **self-abort** (review can't proceed — e.g. context is missing and unrecoverable), **refuse-to-fix-forward** (a gate is red for reasons orthogonal to your change and you won't chase them), **full-pipeline-needed** (the work is broader than this role's path), and **blocking question** (you genuinely need an operator decision before continuing). A normal blocked verdict signalled through `pan admin specialists done review ... --status blocked` is *not* a stall — the pipeline already consumes it; this rule covers the cases where you would otherwise park silently without signalling anyone.
 

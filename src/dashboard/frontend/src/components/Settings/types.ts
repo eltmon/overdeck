@@ -6,10 +6,19 @@ import type { ConfigurableProvider } from '../../../../../lib/configurable-provi
 export type Provider = ConfigurableProvider;
 
 export type ModelId = string;
-export type Harness = 'claude-code' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'muse' | 'opencode' | 'prime-agent' | 'grok';
+export type Harness = 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'muse' | 'opencode' | 'prime-agent' | 'grok' | 'antigravity';
 export type HarnessOverride = Harness | '';
 export type XBriefDifficulty = 'trivial' | 'simple' | 'medium' | 'complex' | 'expert';
 export type XBriefItemKind = 'docs' | 'api' | 'backend' | 'frontend' | 'infra' | 'test' | 'refactor' | 'design' | 'spike';
+
+/** One `usage.model_prices` row (PAN-6056): a read-time price override or model mapping, USD per 1M tokens. */
+export interface ModelPriceRow {
+  map_to?: string;
+  input?: number;
+  output?: number;
+  cache_read?: number;
+  cache_write?: number;
+}
 
 export interface ProvidersConfig {
   anthropic: boolean;
@@ -347,5 +356,20 @@ export interface SettingsConfig {
   dashboard?: { require_token_mint?: boolean };
   /** PAN-5108: machine-wide automatic coding-agent CLI updates (default true). */
   harnesses?: { auto_update?: boolean };
+  /** PAN-6010: the currency/locale costs display in. */
+  display?: { currency?: string; locale?: string };
+  usage?: {
+    claude_polling?: boolean;
+    refresh_minutes?: number;
+    zai_site?: 'z.ai' | 'bigmodel'; // PAN-6055
+    // PAN-6057: limit settings
+    warn_percent?: number;
+    notify?: boolean;
+    auto_continue?: boolean;
+    snooze_limited?: boolean;
+    fallback_model?: string | null;
+    idle_compaction?: 'on_return' | 'before_cache_expiry' | 'never';
+    model_prices?: Record<string, ModelPriceRow>; // PAN-6056
+  }; // PAN-6054, PAN-6055, PAN-6056, PAN-6057
   tiered_execution?: TieredExecutionConfig;
 }

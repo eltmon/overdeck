@@ -1,0 +1,7 @@
+plan-digest: b7abb2dd85254bb5ebffcefaa573a79df865c8024de056f3ee89dd1662cf606b
+
+## blocks-the-design: ETag does not bind the policy to the served bytes
+
+FR-3 and WI-4 say that matching the response ETag to a fresh read of `index.html` proves the hashes cover the response body. The server calls `HttpServerResponse.file(path)` at `src/dashboard/server/server.ts:384` and `:392`. Effect calculates the ETag from a separate `stat(path)` at `node_modules/effect/src/unstable/http/HttpPlatform.ts:99-113`, then Node opens a stream by pathname at `node_modules/@effect/platform-node/src/NodeHttpPlatform.ts:43-48`. A replacement between the desktop's matching read and the server stream opening can therefore send different bytes under the old ETag and the old CSP, blocking the inline boot scripts. Even without a race, Effect's ETag is only size plus millisecond mtime (`node_modules/effect/src/unstable/http/Etag.ts:104-109`); its own documentation says this metadata cannot guarantee byte identity (`:9-22`, `:126-130`). The PRD's residual case understates this: a same-size replacement with preserved mtime also collides. WI-2's fake ETag tests and WI-3's stable-file browser proof cannot detect either case.
+
+Smallest resolution: for desktop mode, make the server construct the dashboard response body and CSP hashes from one immutable read of `index.html`, then send those same bytes. Test a file replacement between the metadata lookup and response streaming, or remove the metadata-based identity claim and fail open when exact bytes cannot be established.

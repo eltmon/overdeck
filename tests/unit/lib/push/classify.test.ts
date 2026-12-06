@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import { phoneIssueSheetPath } from '@overdeck/contracts';
 import {
   edgeNotificationFromEvent,
   pendingItemsFromConversationRow,
@@ -72,13 +73,37 @@ describe('push classifier (PAN-2354)', () => {
     ['merge.failed', 'failed', 'Merge failed.'],
     ['review.stall-escalated', 'failed', 'A review stalled and needs you.'],
     ['conflict.repair-escalated', 'failed', 'A conflict repair needs you.'],
-  ])('maps pipeline.journal %s to %s with url /m', (type, kind, body) => {
+    ['verification.deferral-escalated', 'failed', 'Checks could not run (the stack is down) and need you.'],
+  ])('maps pipeline.journal %s to %s with a link to the issue sheet', (type, kind, body) => {
     const n = edgeNotificationFromEvent({
       type: 'pipeline.journal',
       timestamp: NOW,
       payload: { issueId: 'PAN-9', entry: { type, issueId: 'PAN-9', at: NOW } },
     });
-    expect(n).toEqual(expect.objectContaining({ kind, category: kind, body, url: '/m', tag: `journal:PAN-9:${type}:${NOW}`, title: expect.stringContaining('PAN-9') }));
+    expect(n).toEqual(expect.objectContaining({
+      kind,
+      category: kind,
+      body,
+      url: phoneIssueSheetPath('PAN-9', { kind: type as never, at: NOW }),
+      tag: `journal:PAN-9:${type}:${NOW}`,
+      title: expect.stringContaining('PAN-9'),
+    }));
+  });
+
+  it('uses the journal entry at when present, and the event timestamp when the entry only carries a head sha', () => {
+    const withAt = edgeNotificationFromEvent({
+      type: 'pipeline.journal',
+      timestamp: NOW,
+      payload: { issueId: 'PAN-9', entry: { type: 'merge.completed', at: '2026-11-13T19:43:00.000Z' } },
+    });
+    expect(withAt?.url).toBe(phoneIssueSheetPath('PAN-9', { kind: 'merge.completed', at: '2026-11-13T19:43:00.000Z' }));
+
+    const withHeadOnly = edgeNotificationFromEvent({
+      type: 'pipeline.journal',
+      timestamp: NOW,
+      payload: { issueId: 'PAN-9', entry: { type: 'merge.completed', data: { head: 'abc1234' } } },
+    });
+    expect(withHeadOnly?.url).toBe(phoneIssueSheetPath('PAN-9', { kind: 'merge.completed', at: NOW }));
   });
 
   it('ignores verification.failed and other journal types', () => {
@@ -87,10 +112,21 @@ describe('push classifier (PAN-2354)', () => {
     }
   });
 
-  it('maps agent.heartbeat_dead to failed and ignores agent.stopped', () => {
+  it('maps agent.heartbeat_dead to failed, linking to the issue sheet, and ignores agent.stopped', () => {
     expect(edgeNotificationFromEvent({ type: 'agent.heartbeat_dead', timestamp: NOW, payload: { agentId: 'agent-pan-5', issueId: 'PAN-5' } }))
-      .toEqual(expect.objectContaining({ kind: 'failed', category: 'stopped', tag: `dead:agent-pan-5:${NOW}`, body: 'The agent stopped responding.', url: '/m' }));
+      .toEqual(expect.objectContaining({
+        kind: 'failed',
+        category: 'stopped',
+        tag: `dead:agent-pan-5:${NOW}`,
+        body: 'The agent stopped responding.',
+        url: phoneIssueSheetPath('PAN-5', { kind: 'stopped', at: NOW }),
+      }));
     expect(edgeNotificationFromEvent({ type: 'agent.stopped', timestamp: NOW, payload: { agentId: 'agent-pan-5' } })).toBeNull();
+  });
+
+  it('keeps url /m for agent.heartbeat_dead without an issueId', () => {
+    expect(edgeNotificationFromEvent({ type: 'agent.heartbeat_dead', timestamp: NOW, payload: { agentId: 'agent-pan-5' } }))
+      .toEqual(expect.objectContaining({ url: '/m' }));
   });
 
   // PAN-5074: an agent whose stop was already recorded ended normally.
@@ -135,5 +171,60 @@ describe('push classifier (PAN-2354)', () => {
     const n = toNotification(items[0]!, { includePreview: true, now: NOW });
     expect(n.body.length).toBeLessThanOrEqual(140);
     expect(n.body.endsWith('…')).toBe(true);
+  });
+
+  describe('issue titles in the private title only (PAN-6118)', () => {
+    it('stamps the title onto a pipeline.journal merge.failed title, leaving the public title and tag bare', () => {
+      const withTitle = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      expect(withTitle?.title).toBe('Failed · PAN-6038 (Browser stream protocol)');
+      expect(withTitle?.publicTitle).toBe('Failed · PAN-6038');
+
+      const withoutTitle = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+      );
+      expect(withTitle?.tag).toBe(withoutTitle?.tag);
+    });
+
+    it('stamps the title onto an agent.heartbeat_dead title, leaving the public title bare', () => {
+      const withTitle = edgeNotificationFromEvent(
+        { type: 'agent.heartbeat_dead', timestamp: NOW, payload: { agentId: 'agent-pan-6038', issueId: 'PAN-6038' } },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      expect(withTitle?.title).toBe('Failed · PAN-6038 (Browser stream protocol)');
+      expect(withTitle?.publicTitle).toBe('Failed · PAN-6038');
+    });
+
+    it('produces a Question title with the issue title and role; without issueTitle every existing case still holds', () => {
+      const { items } = pendingItemsFromEnrichment(
+        {
+          agentId: 'agent-pan-6038',
+          issueId: 'PAN-6038',
+          role: 'work',
+          pendingAskUserQuestion: { toolUseId: 'toolu_01', askedAt: NOW, questions: [{ question: QUESTION_TEXT }] },
+        },
+        { issueTitle: () => 'Browser stream protocol' },
+      );
+      const n = toNotification(items[0]!, { includePreview: false, now: NOW });
+      expect(n.title).toBe('Question · PAN-6038 (Browser stream protocol) work');
+      expect(n.publicTitle).toBe('Question · PAN-6038');
+    });
+
+    it('never calls issueTitle for an enrichment payload with no pending AUQ, plan or permission', () => {
+      const issueTitle = vi.fn(() => 'Browser stream protocol');
+      const { items } = pendingItemsFromEnrichment({ agentId: 'agent-pan-6038', issueId: 'PAN-6038' }, { issueTitle });
+      expect(items).toEqual([]);
+      expect(issueTitle).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the bare id when issueTitle throws', () => {
+      const n = edgeNotificationFromEvent(
+        { type: 'pipeline.journal', timestamp: NOW, payload: { issueId: 'PAN-6038', entry: { type: 'merge.failed', at: NOW } } },
+        { issueTitle: () => { throw new Error('boom'); } },
+      );
+      expect(n?.title).toBe('Failed · PAN-6038');
+    });
   });
 });

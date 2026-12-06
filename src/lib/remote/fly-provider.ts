@@ -17,12 +17,19 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { parse } from 'yaml';
 import { Effect, Stream } from 'effect';
-import { getIsolatedPlaywrightMcpConfig } from '../claude-mcp.js';
-import { BYPASS_PERMISSION_MODE, buildClaudeUserSettings } from '../claude-permissions.js';
 import { listFlyMachines } from '../anywhere/fly/machine-store.js';
 import { FlyApiClient, createFlyApiClient, FlyApiError } from './fly-api.js';
 import type { RemoteProvider, VmInfo, VmStatus, ExecResult } from './interface.js';
 import { RemoteError } from './interface.js';
+import {
+  configureClaudeCode,
+  copySkillsToVm,
+  syncAllCredentials,
+  syncClaudeCredentials,
+  syncGitHubAuth,
+  syncGitLabAuth,
+  type VmRun,
+} from './vm-setup.js';
 
 const execAsync = promisify(exec);
 
@@ -507,156 +514,39 @@ export class FlyProvider implements RemoteProvider {
   // Credential Sync & Configuration (ported from ExeProvider)
   // ============================================================================
 
-  /**
-   * Sync Claude Code credentials to the remote VM.
-   * Linux stores them at ~/.claude/.credentials.json; macOS in the Keychain.
-   */
+  /** Sync Claude Code credentials to the remote VM. */
   async syncClaudeCredentials(vmName: string): Promise<boolean> {
-    try {
-      let credentials = '';
-      const credFile = join(homedir(), '.claude', '.credentials.json');
-      if (existsSync(credFile)) {
-        credentials = readFileSync(credFile, 'utf-8');
-      } else {
-        const { stdout } = await execAsync(
-          'security find-generic-password -s "Claude Code-credentials" -w 2>/dev/null',
-          { encoding: 'utf-8', timeout: 10000 }
-        );
-        credentials = stdout;
-      }
-      if (!credentials?.trim()) return false;
-
-      const b64 = Buffer.from(credentials.trim()).toString('base64');
-      await this.sshImpl(vmName, `mkdir -p ~/.claude && echo '${b64}' | base64 -d > ~/.claude/.credentials.json`);
-      return true;
-    } catch {
-      return false;
-    }
+    return syncClaudeCredentials(this.vmRun(vmName));
   }
 
-  /**
-   * Sync GitHub CLI authentication to the remote VM.
-   *
-   * Copying hosts.yml is not enough: gh commonly stores the token in the OS
-   * keyring, leaving hosts.yml token-less. Export the live token via
-   * `gh auth token` and log in on the VM, then wire gh as the git https
-   * credential helper so clone/push authenticate.
-   */
+  /** Sync GitHub CLI authentication to the remote VM. */
   async syncGitHubAuth(vmName: string): Promise<boolean> {
-    try {
-      const { stdout } = await execAsync('gh auth token', { timeout: 10000 });
-      const token = stdout.trim();
-      if (!token) return false;
-
-      const b64 = Buffer.from(token).toString('base64');
-      const result = await this.sshImpl(
-        vmName,
-        `echo '${b64}' | base64 -d | gh auth login --with-token && gh auth setup-git`
-      );
-      return result.exitCode === 0;
-    } catch {
-      return false;
-    }
+    return syncGitHubAuth(this.vmRun(vmName));
   }
 
   /** Sync GitLab CLI (glab) authentication to the remote VM */
   async syncGitLabAuth(vmName: string): Promise<boolean> {
-    const glabConfigPath = join(homedir(), '.config', 'glab-cli', 'config.yml');
-    if (!existsSync(glabConfigPath)) return false;
-
-    try {
-      const content = readFileSync(glabConfigPath, 'utf-8');
-      const b64 = Buffer.from(content).toString('base64');
-      await this.sshImpl(vmName, `mkdir -p ~/.config/glab-cli && echo '${b64}' | base64 -d > ~/.config/glab-cli/config.yml`);
-      return true;
-    } catch {
-      return false;
-    }
+    return syncGitLabAuth(this.vmRun(vmName));
   }
 
   /** Sync all credentials needed for remote workspace operation */
   async syncAllCredentials(vmName: string): Promise<{ claude: boolean; github: boolean }> {
-    const [claude, github] = await Promise.all([
-      this.syncClaudeCredentials(vmName),
-      this.syncGitHubAuth(vmName),
-    ]);
-    return { claude, github };
+    return syncAllCredentials(this.vmRun(vmName));
   }
 
   /** Configure Claude Code on a VM for autonomous operation */
   async configureClaudeCode(vmName: string): Promise<void> {
-    await this.sshImpl(vmName, 'mkdir -p ~/.claude');
-
-    // Set onboarding complete + pre-trust /workspace so the agent doesn't
-    // hang at the "do you trust this folder?" dialog on first launch, and
-    // pre-acknowledge the Bypass Permissions disclaimer (default "No, exit"),
-    // as preTrustDirectory() does for local workspaces (PAN-4295 smoke test).
-    // Also dismiss the one-shot "Make auto mode your default permission mode?"
-    // nudge: settings.json below always sets a non-auto defaultMode, so an
-    // eligible account sees it on every fresh VM and it swallows the first
-    // message (PAN-4738). Key verified in Claude Code 2.1.293 and 2.1.316.
-    const onboardingScript = `
-import json, os
-path = os.path.expanduser("~/.claude.json")
-data = {}
-if os.path.exists(path):
-    with open(path) as f:
-        data = json.load(f)
-data["hasCompletedOnboarding"] = True
-data["lastOnboardingVersion"] = "2.0.50"
-data["${BYPASS_PERMISSION_MODE}ModeAccepted"] = True
-data["hasSeenAutoDefaultNudge"] = True
-projects = data.setdefault("projects", {})
-ws = projects.setdefault("/workspace", {})
-ws["hasTrustDialogAccepted"] = True
-with open(path, "w") as f:
-    json.dump(data, f, indent=2)
-`;
-    const scriptB64 = Buffer.from(onboardingScript).toString('base64');
-    await this.sshImpl(vmName, `echo '${scriptB64}' | base64 -d | python3`);
-
-    // Write ~/.claude/settings.json honoring the user's Overdeck permission mode.
-    // The defaultMode here is the fallback applied to any `claude` invocation on the
-    // VM that doesn't pass --permission-mode; hardcoding bypass would silently
-    // escalate any unflagged invocation even when the user has chosen Auto.
-    const settings = JSON.stringify(buildClaudeUserSettings());
-    const settingsB64 = Buffer.from(settings).toString('base64');
-    await this.sshImpl(vmName, `echo '${settingsB64}' | base64 -d > ~/.claude/settings.json`);
-
-    const localMcpPath = join(homedir(), '.claude', 'mcp.json');
-    if (existsSync(localMcpPath)) {
-      try {
-        const localMcpConfig = JSON.parse(readFileSync(localMcpPath, 'utf-8'));
-        const remoteMcpConfig = getIsolatedPlaywrightMcpConfig(localMcpConfig);
-        if (remoteMcpConfig) {
-          const mcpB64 = Buffer.from(JSON.stringify(remoteMcpConfig, null, 2) + '\n').toString('base64');
-          await this.sshImpl(vmName, `echo '${mcpB64}' | base64 -d > ~/.claude/mcp.json`);
-        }
-      } catch {
-        // Non-fatal: remote Claude Code can still run without local MCP mirroring
-      }
-    }
+    return configureClaudeCode(this.vmRun(vmName));
   }
 
   /** Copy essential skills from local ~/.overdeck/skills/ to remote VM */
   async copySkillsToVm(vmName: string): Promise<void> {
-    const skillsDir = join(homedir(), '.overdeck', 'skills');
-    if (!existsSync(skillsDir)) return;
+    return copySkillsToVm(this.vmRun(vmName));
+  }
 
-    await this.sshImpl(vmName, 'mkdir -p ~/.claude/skills');
-
-    try {
-      const entries = readdirSync(skillsDir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-        const localPath = join(skillsDir, entry.name);
-        const content = readFileSync(localPath, 'utf-8');
-        const b64 = Buffer.from(content).toString('base64');
-        await this.sshImpl(vmName, `echo '${b64}' | base64 -d > ~/.claude/skills/${entry.name}`);
-      }
-    } catch {
-      // Non-fatal: skills are optional
-    }
+  /** The shared VM setup's `run` callback for one machine (PAN-5838 D-11). */
+  private vmRun(vmName: string): VmRun {
+    return (command) => this.sshImpl(vmName, command);
   }
 
   /** Get the configured app name */

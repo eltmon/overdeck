@@ -19,10 +19,12 @@ import type {
   MemoryStatus,
   ProjectCiSnapshot,
   ProjectDeploySnapshot,
+  ShutdownSnapshot,
   ResetMarker,
   ResourceStats,
   RestartGateSnapshot,
   GitHubQuotaSnapshot,
+  PlanUsageSnapshot,
 } from '@overdeck/contracts'
 import {
   type ReadModelState,
@@ -32,6 +34,7 @@ import {
   applyEvents as applyEventsShared,
 } from '@overdeck/contracts'
 import { saveSnapshotToCache } from './snapshotCache'
+import type { PermissionPromptView } from './permissionPromptView'
 
 // ─── State shape ──────────────────────────────────────────────────────────────
 
@@ -40,6 +43,8 @@ export type DrawerState = {
   tab: string
   // PAN-4717: fallback tracker URL for issues absent from the dashboard snapshot.
   trackerUrl?: string
+  // Agent to select in the Conversation/Terminal panes (`?agent=` deep link).
+  agentId?: string
 }
 
 export interface DashboardState extends ReadModelState {
@@ -158,9 +163,12 @@ function replaceDrawerUrl(drawer: DrawerState) {
   if (drawer.issueId) {
     url.searchParams.set('issue', drawer.issueId)
     url.searchParams.set('tab', drawer.tab)
+    if (drawer.agentId) url.searchParams.set('agent', drawer.agentId)
+    else url.searchParams.delete('agent')
   } else {
     url.searchParams.delete('issue')
     url.searchParams.delete('tab')
+    url.searchParams.delete('agent')
   }
   window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`)
 }
@@ -169,9 +177,13 @@ function readDrawerFromUrl(): DrawerState {
   if (typeof window === 'undefined') return { issueId: null, tab: 'overview' }
 
   const params = new URLSearchParams(window.location.search)
+  const agentId = params.get('agent')
+  const issueId = params.get('issue')
   return {
-    issueId: params.get('issue'),
-    tab: params.get('tab') || 'overview',
+    issueId,
+    // PAN-5244: a link without ?tab= opens conversation-first, like openIssue().
+    tab: params.get('tab') || (issueId ? 'conversation' : 'overview'),
+    ...(agentId ? { agentId } : {}),
   }
 }
 
@@ -222,11 +234,11 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
   openIssueFromRoute: (issueId, parentPath, routePath) => {
     directIssueRoute = { parentPath, routePath }
     // PAN-2908 C-DETAIL: the drawer opens conversation-first — but an explicit
-    // ?tab= in the URL is a deep-link and always wins.
-    const urlTab = typeof window !== 'undefined'
-      ? new URLSearchParams(window.location.search).get('tab')
-      : null
-    set({ drawer: { issueId, tab: urlTab || 'conversation' } })
+    // ?tab= in the URL is a deep-link and always wins; ?agent= selects the agent.
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
+    const urlTab = params?.get('tab')
+    const agentId = params?.get('agent')
+    set({ drawer: { issueId, tab: urlTab || 'conversation', ...(agentId ? { agentId } : {}) } })
   },
 
   closeIssue: () => {
@@ -250,9 +262,10 @@ export const useDashboardStore = create<DashboardStore>((set) => ({
 
   setDrawerTab: (tab) =>
     set((state) => {
-      const drawer = state.drawer.trackerUrl
+      const drawer: DrawerState = state.drawer.trackerUrl
         ? { issueId: state.drawer.issueId, tab, trackerUrl: state.drawer.trackerUrl }
         : { issueId: state.drawer.issueId, tab }
+      if (state.drawer.agentId) drawer.agentId = state.drawer.agentId
       replaceDrawerUrl(drawer)
       return { drawer }
     }),
@@ -506,8 +519,12 @@ export interface PendingInputSubject {
   permissionSummary?: string
   /** PAN-4466 — the command line to show under the summary. */
   permissionCommand?: string
-  /** PAN-4466 — whether the pending permission can be answered from the dashboard. */
-  permissionAnswerable?: boolean
+  /**
+   * PAN-6014 — where a pending permission prompt is answered: 'inline' from the
+   * card in the conversation view, 'terminal' in the session's terminal. Absent
+   * when no permission prompt is waiting. See lib/permissionPromptView.ts.
+   */
+  permissionView?: PermissionPromptView
   /** PAN-4466 — the conversation's title, for the Needs-you row label. */
   conversationTitle?: string
   /** Oldest blocking timestamp for stable ordering. */
@@ -613,6 +630,9 @@ export const selectPendingInputSubjects = deriveMemo<
         pendingAskUserQuestion: a.pendingAskUserQuestion,
         pendingProposedPlan: a.pendingProposedPlan,
         permissionRequestIds: agentPerms.map((p) => p.requestId),
+        // PAN-6014: a pane-detected prompt is never parsed, so it is answered in the terminal.
+        // A Channels request has its own dialog and needs no terminal.
+        ...(agentPerms.length === 0 && hasDetectedToolPermission(a) ? { permissionView: 'terminal' as const } : {}),
         since,
         pendingQuestionPrompt: a.pendingQuestionPrompt,
         pendingQuestionReason: a.pendingQuestionReason,
@@ -682,6 +702,9 @@ export const selectProjectCi = (projectKey: string) =>
 export const selectProjectDeploy = (projectKey: string) =>
   (s: DashboardState): ProjectDeploySnapshot | undefined => s.deployByProjectKey[projectKey]
 
+/** PAN-5342 — the safe-shutdown drain, pushed by `system.shutdown_changed`; null when none runs. */
+export const selectShutdown = (s: DashboardState): ShutdownSnapshot | null => s.shutdown
+
 /**
  * PAN-3729 — the voluntary-restart approval gate, delivered by the snapshot on
  * connect and by `restart_gate.changed` events after that. Null until the
@@ -695,6 +718,13 @@ export const selectRestartGate = (s: DashboardState): RestartGateSnapshot | null
  * publisher first reports (and always on a peer dashboard).
  */
 export const selectGitHubQuota = (s: DashboardState): GitHubQuotaSnapshot | null => s.githubQuota
+
+/**
+ * PAN-6054 — subscription plan usage, delivered by the snapshot on connect
+ * and by `plan_usage.changed` events after that. Null until the server's
+ * plan-usage service first reports.
+ */
+export const selectPlanUsage = (s: DashboardState): PlanUsageSnapshot | null => s.planUsage
 
 export const selectResources = (s: DashboardState): ResourceStats | null => s.resources
 

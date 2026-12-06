@@ -3,8 +3,8 @@ import { KNOWN_HARNESSES } from '@overdeck/contracts';
 import { normalizeHarness } from '../conversations.js';
 
 describe('normalizeHarness', () => {
-  it("normalizes legacy 'pi' to 'ohmypi'", () => {
-    expect(normalizeHarness('pi')).toBe('ohmypi');
+  it("reads a stored 'pi' as 'pi' (PAN-5212)", () => {
+    expect(normalizeHarness('pi')).toBe('pi');
   });
 
   it("accepts 'ohmypi' and returns it unchanged", () => {
@@ -25,6 +25,10 @@ describe('normalizeHarness', () => {
 
   it("accepts 'kimi-code' and returns it unchanged", () => {
     expect(normalizeHarness('kimi-code')).toBe('kimi-code');
+  });
+
+  it("accepts 'antigravity' and returns it unchanged (PAN-5587)", () => {
+    expect(normalizeHarness('antigravity')).toBe('antigravity');
   });
 
   it('returns null for unknown harness values', () => {

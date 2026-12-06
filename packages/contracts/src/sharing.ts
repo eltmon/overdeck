@@ -81,7 +81,7 @@ export type ServiceToViewerFrame =
 /** WebSocket close codes the share service uses. */
 export type ShareCloseCode =
   | 1000 /* normal: viewer sent leave */
-  | 4001 /* unauthorized (never sent post-upgrade; reserved) */
+  | 4001 /* unauthorized: the viewer's device was revoked (PAN-5701) */
   | 4003 /* blocked: githubId is on the room's block list */
   | 4004 /* room-ended */
   | 4008 /* replaced: same githubId connected again */

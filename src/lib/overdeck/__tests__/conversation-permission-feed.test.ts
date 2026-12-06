@@ -64,7 +64,7 @@ beforeEach(() => {
   resetPermissionRegistryForTests();
   paneRead.mockReset();
   paneChoice.mockReset();
-  paneChoice.mockResolvedValue(null);
+  paneChoice.mockReturnValue(null);
   resolveAgentPaneIo.mockClear();
 });
 
@@ -256,8 +256,28 @@ describe('pending-input feed and conversation read', () => {
     const rows = (await getConversationsPendingInputFeed(feedDeps)).body as Array<Record<string, unknown>>;
     expect(rows).toEqual([]);
     expect(paneRead).toHaveBeenCalledTimes(1);
-    const capture = paneChoice.mock.calls[0]![1].capture as () => Promise<string>;
-    expect(await capture()).toBe(screen);
+    expect(paneChoice.mock.calls[0]![1]).toBe(screen);
+  });
+
+  it('PAN-5681: feed shares a Herdr pane read with the pane-choice check too', async () => {
+    const screen = fixture('permission-answered.txt');
+    paneRead.mockResolvedValue(screen);
+    resolveAgentPaneIo.mockResolvedValueOnce({ backend: 'herdr' as never, read: paneRead, sendKey: vi.fn() });
+    await getConversationsPendingInputFeed(feedDeps);
+    expect(paneRead).toHaveBeenCalledTimes(1);
+    expect(paneChoice.mock.calls[0]![1]).toBe(screen);
+  });
+
+  it('PAN-5681: conversation read reuses the permission read for the pane-choice check', async () => {
+    const screen = fixture('permission-answered.txt');
+    paneRead.mockResolvedValue(screen);
+    await getConversationRead('perm-feed', {
+      resolveSessionFile: async () => null,
+      tmuxSessionExists: async () => true,
+    });
+    // The pane-choice check takes the permission read's screen; it reads nothing itself.
+    expect(paneChoice).toHaveBeenCalledTimes(1);
+    expect(paneChoice.mock.calls[0]![1]).toBe(screen);
   });
 
   it('conversation read lists permissionRequest and returns pendingPermission', async () => {

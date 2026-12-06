@@ -121,10 +121,10 @@ describe('conformance gate: single menu skin (C-ACTIONS §3.9)', () => {
 
 describe('conformance gate: one phase vocabulary (C-VOCAB §3.9)', () => {
   // Quoted literals in PRODUCTION source only — comments may reference
-  // history, and test fixtures may seed legacy-shaped data. WorkspaceStatusCard's
-  // 'Building' is a workspace build status (a different domain), allowlisted.
+  // history, and test fixtures may seed legacy-shaped data. The allowlist is
+  // empty since PAN-6033 deleted WorkspaceStatusCard; keep the check.
   const LEGACY_LABEL = /['"`](Triaged|Implemented|Reviewed|Building|Reviewing)['"`]/;
-  const ALLOWLIST = new Set(['components/CommandDeck/WorkspaceStatusCard.tsx']);
+  const ALLOWLIST = new Set<string>([]);
 
   it('legacy phase label sets never re-enter the tree', () => {
     const offenders: string[] = [];

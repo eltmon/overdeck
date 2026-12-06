@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   /** Results the next fresh workers write, in order; then `passed`. */
   results: [] as Array<Record<string, unknown>>,
   failConsumptionWrite: false,
+  announceVerificationFailure: vi.fn(),
 }));
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -43,6 +44,10 @@ vi.mock('../../project-repos.js', () => ({
     isPolyrepo: false,
   }],
 }));
+vi.mock('../verification-escalation.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../verification-escalation.js')>()),
+  announceVerificationFailure: mocks.announceVerificationFailure,
+}));
 vi.mock('../../config-yaml/load.js', () => ({
   loadConfigSync: () => ({ config: { resources: { verificationCpuWeight: 100 } } }),
 }));
@@ -61,6 +66,7 @@ vi.mock('../verification-worker-launcher.js', () => ({
 import { createRequestReviewPipeline, registerRequestReviewStarter } from '../request-review-pipeline.js';
 import { adoptSurvivingVerificationWorkers } from '../verification-boot-adoption.js';
 import { confirmResumedDispatch } from '../verification-resume-dispatch.js';
+import { recordReviewSkippedAsMerged } from '../review-merged-skip.js';
 import {
   clearVerificationDispatchOwed,
   listAdoptableVerificationWorkers,
@@ -165,6 +171,7 @@ beforeEach(() => {
   mocks.launches = [];
   mocks.results = [];
   mocks.failConsumptionWrite = false;
+  mocks.announceVerificationFailure.mockReset();
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['clone', '-q', origin, mocks.workspace], { stdio: 'ignore' });
   git('checkout', '-q', '-b', 'main');
@@ -359,6 +366,31 @@ describe('adopting an unconsumed result (PAN-4532)', () => {
   });
 });
 
+describe('an infrastructure error (PAN-5766)', () => {
+  it('is announced once by the supervising process, however many doors share the run', async () => {
+    commit('a');
+    mocks.results = [{ outcome: 'error', message: 'docker is not running' }];
+
+    const [first, second] = await Promise.all([review(), review()]);
+
+    expect(first).toEqual({ outcome: 'error', message: 'docker is not running' });
+    expect(second).toBe(first);
+    expect(mocks.announceVerificationFailure).toHaveBeenCalledTimes(1);
+    expect(mocks.announceVerificationFailure).toHaveBeenCalledWith('PAN-1', 'infrastructure', 'Verification infrastructure error: docker is not running');
+  });
+
+  it('announces nothing for a pass or a failure: the worker journals a failure, deacon-lite announces it', async () => {
+    commit('a');
+    mocks.results = [{ outcome: 'failed', failedCheck: 'lint', cycleCount: 1, maxCycles: 3 }];
+
+    expect(await review()).toMatchObject({ outcome: 'failed' });
+    commit('b');
+    expect(await review()).toEqual({ outcome: 'passed' });
+
+    expect(mocks.announceVerificationFailure).not.toHaveBeenCalled();
+  });
+});
+
 describe('re-attaching on dashboard boot (PAN-4532)', () => {
   it('lists running and unconsumed request-review workers only', () => {
     const head = commit('a');
@@ -445,10 +477,10 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
   };
 
   /** A boot starter that runs the real pipeline the way the resumed door does. */
-  function resumingStarter() {
+  function resumingStarter(dispatch: () => void = () => clearVerificationDispatchOwed('PAN-1')) {
     const pipeline = createRequestReviewPipeline();
     const pushBranch = vi.fn(async () => undefined);
-    const dispatchReview = vi.fn(async () => clearVerificationDispatchOwed('PAN-1'));
+    const dispatchReview = vi.fn(async () => dispatch());
     const starter = vi.fn(async (issueId: string) => ({
       started: pipeline.start(issueId, {
         verify: review,
@@ -502,6 +534,32 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(mocks.launches).toHaveLength(1);
   });
 
+  it('PAN-5851: a dispatch skipped as merged is journalled once and not re-adopted on the next boot', async () => {
+    registerFinishedWorker(commit('a'));
+    // The previous dashboard took the pass, then died before dispatching.
+    expect(await review()).toEqual({ outcome: 'passed' });
+    // The door's dispatch, when the merged-PR guard refuses it (review-pipeline.ts).
+    const { pipeline, dispatchReview, starter } = resumingStarter(
+      () => recordReviewSkippedAsMerged('PAN-1', mocks.workspace, 'GitHub PR #1 is merged'),
+    );
+    const skips = () => readFileSync(join(mocks.workspace, '.overdeck', 'pipeline.jsonl'), 'utf-8')
+      .trim().split('\n').filter((line) => JSON.parse(line).type === 'review.skipped-merged');
+
+    // First boot: the owed dispatch is adopted and refused as merged.
+    expect(await adoptSurvivingVerificationWorkers()).toEqual(['PAN-1']);
+    await vi.waitFor(() => expect(pipeline.isInFlight('PAN-1')).toBe(false));
+    expect(dispatchReview).toHaveBeenCalledTimes(1);
+    expect(journalTail()).toMatchObject({
+      type: 'review.skipped-merged', source: 'request-review', data: { reason: 'GitHub PR #1 is merged' },
+    });
+    expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeUndefined();
+
+    // Second boot: nothing is owed, so nothing is adopted and the skip is not journalled again.
+    expect(await adoptSurvivingVerificationWorkers()).toEqual([]);
+    expect(starter).toHaveBeenCalledTimes(1);
+    expect(skips()).toHaveLength(1);
+  });
+
   it('a moved head clears the marker and re-verifies the new head', async () => {
     registerFinishedWorker(commit('a'));
     await review();
@@ -542,7 +600,7 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(await confirmResumedDispatch('PAN-1', mocks.workspace, dirtyError)).toBe(false);
     expect(journalTail()).toMatchObject({
       type: 'review.resume-declined',
-      data: { reason: 'the working tree has uncommitted changes', head: head.slice(0, 8) },
+      data: { reason: 'dirty', head: head.slice(0, 8) },
     });
   });
 
@@ -587,9 +645,58 @@ describe('a review dispatch owed across a restart (PAN-4622)', () => {
     expect(journalTail()).toMatchObject({
       type: 'review.resume-declined',
       source: 'verification-adoption',
-      data: { reason: 'the working tree has uncommitted changes', head: git('rev-parse', 'HEAD').slice(0, 8) },
+      data: { reason: 'dirty', head: git('rev-parse', 'HEAD').slice(0, 8) },
     });
     // The pass stays owed, so the recovered request dispatches without re-running the gates.
     expect(readVerificationWorkerState('PAN-1')?.dispatchOwed).toBeDefined();
+  });
+});
+
+describe('reusing a result only at the PR head (PAN-5619 FR-4)', () => {
+  /** Push a commit to the PR branch from another checkout, as a handoff worktree does. */
+  function pushFromElsewhere(file: string): string {
+    const other = join(root, 'handoff');
+    execFileSync('git', ['clone', '-q', '-b', 'feature/pan-1', join(root, 'origin.git'), other], { stdio: 'ignore' });
+    const run = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: other, encoding: 'utf-8' }).trim();
+    writeFileSync(join(other, file), file);
+    run('add', file);
+    run('commit', '-q', '-m', file);
+    run('push', '-q', 'origin', 'feature/pan-1');
+    return run('rev-parse', 'HEAD');
+  }
+
+  /** The PAN-5601 sequence: a pass at A is owed a dispatch, then the PR head moves to B from elsewhere. */
+  async function owedPassThenRemotePush(): Promise<{ headA: string; headB: string }> {
+    const headA = commit('a');
+    git('push', '-q', 'origin', 'feature/pan-1');
+    registerFinishedWorker(headA);
+    expect(await review()).toEqual({ outcome: 'passed' });
+    expect(readVerificationWorkerState('PAN-1')?.dispatchOwed?.head).toBe(headA);
+    return { headA, headB: pushFromElsewhere('b') };
+  }
+
+  it('fast-forwards a stale workspace and verifies the PR head instead of "already passed" on the stale one', async () => {
+    const { headB } = await owedPassThenRemotePush();
+
+    expect(await review()).toEqual({ outcome: 'passed' });
+
+    expect(git('rev-parse', 'HEAD')).toBe(headB);
+    expect(mocks.launches).toHaveLength(1);
+    expect(readVerificationWorkerState('PAN-1')?.dispatchOwed?.head).toBe(headB);
+    const logged = vi.mocked(console.log).mock.calls.map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes('verification already passed on this head'))).toBe(false);
+  });
+
+  it('reuses nothing when the workspace has diverged from the PR head, and leaves it where it is', async () => {
+    const { headA } = await owedPassThenRemotePush();
+    const local = commit('c');
+
+    await review();
+
+    expect(git('rev-parse', 'HEAD')).toBe(local);
+    expect(local).not.toBe(headA);
+    expect(mocks.launches).toHaveLength(1);
+    const logged = vi.mocked(console.log).mock.calls.map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes('not at the PR head'))).toBe(true);
   });
 });

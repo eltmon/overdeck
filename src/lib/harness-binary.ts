@@ -64,6 +64,7 @@ export function isWindowsInteropPath(path: string, roots: readonly string[] = wi
 
 const HARNESS_BINARY_BY_RUNTIME: Record<RuntimeName, string> = {
   'claude-code': 'claude',
+  pi: 'pi',
   ohmypi: 'omp',
   codex: 'codex',
   acp: 'kimi',
@@ -72,6 +73,7 @@ const HARNESS_BINARY_BY_RUNTIME: Record<RuntimeName, string> = {
   muse: 'muse',
   'prime-agent': 'prime-agent',
   grok: 'grok',
+  antigravity: 'agy',
 };
 
 export type ExecutableCommandRunner = (command: string, args: string[]) => Promise<string>;

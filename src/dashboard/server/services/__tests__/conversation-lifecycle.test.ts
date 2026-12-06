@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync, mkdirSync, utimesSync } from 'fs';
+import { mkdtempSync, writeFileSync, mkdirSync, utimesSync, appendFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { Effect } from 'effect';
@@ -15,9 +15,10 @@ const mockListPaneValues = vi.fn();
 const mockGetRuntimeCensus = vi.fn();
 const mockRefreshRuntimeCensus = vi.fn();
 const mockCreateConversation = vi.fn();
-const mockGetConversationByClaudeSessionId = vi.fn();
 const mockGetConversationByName = vi.fn();
 const mockSetClearedToConvId = vi.fn();
+const mockListConversationLocators = vi.fn(() => new Set<string>());
+const mockIsConversationLocatorOwned = vi.fn(() => false);
 // PAN-4739: the sessions the latest census mock returned, so the
 // conversation-liveness door can agree with the census by default.
 let lastCensusSessions = new Set<string>();
@@ -53,16 +54,26 @@ vi.mock('../../../../lib/overdeck/conversations.js', () => ({
   markConversationEnded: mockMarkConversationEnded,
   markConversationRunning: mockMarkConversationRunning,
   createConversation: mockCreateConversation,
-  getConversationByClaudeSessionId: mockGetConversationByClaudeSessionId,
   getConversationByName: mockGetConversationByName,
   setClearedToConvId: mockSetClearedToConvId,
 }));
 
-// PAN-2652: fork adoption has its own suite; keep the real /clear sentinel reader.
-vi.mock('../../../../lib/overdeck/conversation-fork-adoption.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../lib/overdeck/conversation-fork-adoption.js')>()),
-  adoptForkedClaudeSessions: vi.fn(async () => undefined),
+vi.mock('../../../../lib/overdeck/conversation-batch-lookup.js', () => ({
+  listConversationLocators: mockListConversationLocators,
+  isConversationLocatorOwned: mockIsConversationLocatorOwned,
 }));
+
+// PAN-2652: fork adoption has its own suite; keep the real /clear sentinel reader,
+// wrapped in a counting mock so the PAN-2215 seen-cache test can assert it is
+// not re-read for a transcript already proven not to be a /clear orphan.
+vi.mock('../../../../lib/overdeck/conversation-fork-adoption.js', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../lib/overdeck/conversation-fork-adoption.js')>();
+  return {
+    ...original,
+    adoptForkedClaudeSessions: vi.fn(async () => undefined),
+    readFirstClearTimestamp: vi.fn((path: string) => original.readFirstClearTimestamp(path)),
+  };
+});
 
 vi.mock('../conversation-attachments.js', () => ({
   cleanupUnreferencedConversationAttachments: mockCleanupUnreferencedConversationAttachments,
@@ -88,9 +99,11 @@ vi.mock('../../../../lib/tmux.js', () => ({
   listPaneValues: mockListPaneValues,
 }));
 
+const mockGetRuntimeCensusSnapshot = vi.fn((): { error: string | null } | null => null);
 vi.mock('../../../../lib/runtime-census.js', () => ({
   getRuntimeCensus: mockGetRuntimeCensus,
   refreshRuntimeCensus: mockRefreshRuntimeCensus,
+  getRuntimeCensusSnapshot: mockGetRuntimeCensusSnapshot,
   runtimeCensusHasHarnessProcess: (_census: unknown, sessionName: string) =>
     mockIsHarnessProcessAlive(sessionName),
 }));
@@ -118,6 +131,19 @@ vi.mock('../pending-respawn.js', () => ({
 const mockCloseCompanionTerminalForOwner = vi.fn(async (_ownerSession: string) => undefined);
 vi.mock('../../../../lib/overdeck/companion-terminal/index.js', () => ({
   closeCompanionTerminalForOwner: mockCloseCompanionTerminalForOwner,
+}));
+
+// PAN-5804: the boot repair and the agent pass have their own suites; here the
+// repair has already run unless a case says otherwise.
+const mockRepairStaleConversationRows = vi.fn(async () => ({ ran: true, ended: 0 } as {
+  ran: boolean; ended: number; skipped?: 'backend-unanswered' | 'census-unknown';
+}));
+vi.mock('../conversation-row-repair.js', () => ({
+  repairStaleConversationRows: mockRepairStaleConversationRows,
+}));
+const mockPollAgentConversationRows = vi.fn(async (_view: unknown) => ({ ended: 0, revived: 0 }));
+vi.mock('../agent-row-lifecycle.js', () => ({
+  pollAgentConversationRows: mockPollAgentConversationRows,
 }));
 
 // Mock node:child_process so no real tmux processes are spawned
@@ -286,8 +312,9 @@ describe('ConversationLifecycleService — pollConversations', () => {
       mockListConversations.mockReturnValue([row]);
       mockGetConversationByName.mockReturnValue(row);
       mockListSessionNames.mockReturnValue(Effect.succeed(['conv-just-exited']));
-      // The cached census still shows the harness; the fresh probe does not.
-      mockIsHarnessProcessAlive.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      // The cached census still shows the harness (the gone check, then PAN-5804's
+      // listedAlive); the fresh probe does not.
+      mockIsHarnessProcessAlive.mockResolvedValueOnce(true).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
 
       const { pollConversations } = await import('../conversation-lifecycle.js');
       await pollConversations();
@@ -343,7 +370,10 @@ describe('ConversationLifecycleService — pollConversations', () => {
     const { pollConversations } = await import('../conversation-lifecycle.js');
 
     await expect(pollConversations()).resolves.toBeUndefined();
-    expect(mockListSessionNames).not.toHaveBeenCalled();
+    // PAN-5804: the tick still reads the view for the agent pass, but touches no conversation row.
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    expect(mockPollAgentConversationRows).toHaveBeenCalledTimes(1);
   });
 
   it('marks only gone sessions when multiple active conversations', async () => {
@@ -733,6 +763,9 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
     vi.clearAllMocks();
     // Default: harness alive in sessions that exist (corpse cases set false explicitly).
     mockIsHarnessProcessAlive.mockResolvedValue(true);
+    // Default: nothing owned, so tests opt in to the locators they need.
+    mockListConversationLocators.mockReturnValue(new Set<string>());
+    mockIsConversationLocatorOwned.mockReturnValue(false);
     fakeHome = mkdtempSync(join(tmpdir(), 'pan-clear-orphan-'));
     cwd = '/work/myproj';
     // encodeClaudeProjectDir(/work/myproj) → -work-myproj (slashes/dots collapse to dashes)
@@ -810,9 +843,7 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
 
     mockListConversations.mockReturnValue([parent]);
     mockListSessionNames.mockReturnValue(Effect.succeed(['conv-parent']));
-    mockGetConversationByClaudeSessionId.mockImplementation((id: string) =>
-      id === parentSessionId ? parent : null,
-    );
+    mockListConversationLocators.mockReturnValue(new Set([parentSessionId]));
     mockCreateConversation.mockReturnValue({ id: 200, name: 'parent-conv-post-clear-bbbbbbbb' });
 
     const { pollConversations } = await import('../conversation-lifecycle.js');
@@ -859,7 +890,7 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
       { id: 1, name: 'p', tmuxSession: 'conv-p', status: 'active', cwd, claudeSessionId: 'parent-uuid', harness: 'claude-code', title: null },
     ]);
     mockListSessionNames.mockReturnValue(Effect.succeed(['conv-p']));
-    mockGetConversationByClaudeSessionId.mockReturnValue({ id: 999 }); // every session lookup says "known"
+    mockListConversationLocators.mockReturnValue(new Set([known])); // every session lookup says "known"
 
     const { pollConversations } = await import('../conversation-lifecycle.js');
     await pollConversations();
@@ -885,7 +916,6 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
     // No active conversation has this cwd
     mockListConversations.mockReturnValue([]);
     mockListSessionNames.mockReturnValue(Effect.succeed([]));
-    mockGetConversationByClaudeSessionId.mockReturnValue(null);
 
     const { pollConversations } = await import('../conversation-lifecycle.js');
     await pollConversations();
@@ -913,7 +943,7 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
       { id: 1, name: 'p', tmuxSession: 'conv-p', status: 'active', cwd, claudeSessionId: parent, harness: 'claude-code', title: 'parent' },
     ]);
     mockListSessionNames.mockReturnValue(Effect.succeed(['conv-p']));
-    mockGetConversationByClaudeSessionId.mockImplementation((id: string) => (id === parent ? { id: 1 } : null));
+    mockListConversationLocators.mockReturnValue(new Set([parent]));
 
     const { pollConversations } = await import('../conversation-lifecycle.js');
     await pollConversations();
@@ -941,12 +971,11 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
       { id: 1, name: 'was-here', tmuxSession: 'conv-was-here', status: 'ended', cwd, claudeSessionId: 'gone-uuid', harness: 'claude-code', title: null, createdAt: '2026-05-24T19:00:00.000Z' },
     ]);
     mockListSessionNames.mockReturnValue(Effect.succeed([]));
-    mockGetConversationByClaudeSessionId.mockReturnValue(null);
 
     const { pollConversations } = await import('../conversation-lifecycle.js');
     await pollConversations();
 
-    expect(mockGetConversationByClaudeSessionId).not.toHaveBeenCalled();
+    expect(mockListConversationLocators).not.toHaveBeenCalled();
     expect(mockCreateConversation).not.toHaveBeenCalled();
   });
 
@@ -976,15 +1005,211 @@ describe('ConversationLifecycleService — detectOrphanedClaudeCodeSessions (PAN
       { id: 1, name: 'p', tmuxSession: 'conv-p', status: 'active', cwd, claudeSessionId: parent, harness: 'claude-code', title: 'parent' },
     ]);
     mockListSessionNames.mockReturnValue(Effect.succeed(['conv-p']));
-    mockGetConversationByClaudeSessionId.mockImplementation((id: string) => (id === parent ? { id: 1 } : null));
+    mockListConversationLocators.mockReturnValue(new Set([parent]));
 
+    const { readFirstClearTimestamp } = await import('../../../../lib/overdeck/conversation-fork-adoption.js');
     const { pollConversations } = await import('../conversation-lifecycle.js');
     await pollConversations();
     await pollConversations();
 
-    const peerLookups = mockGetConversationByClaudeSessionId.mock.calls.filter(([id]) => id === peer);
-    expect(peerLookups).toHaveLength(1);
+    const peerReads = vi.mocked(readFirstClearTimestamp).mock.calls.filter(([path]) => path.includes(peer));
+    expect(peerReads).toHaveLength(1);
     expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
+  it('skips every owned transcript via the per-tick locator Set, even at scale (4000 transcripts)', async () => {
+    const parentSessionId = 'owned-parent-aaaa-aaaa-aaaaaaaaaaaa';
+    const owned = new Set<string>([parentSessionId]);
+    for (let i = 0; i < 4000; i++) {
+      const sessionId = `owned-${String(i).padStart(6, '0')}-0000-0000-0000-000000000000`;
+      writeFileSync(
+        join(projectDir, `${sessionId}.jsonl`),
+        JSON.stringify({ type: 'user', message: { role: 'user', content: 'hi' }, timestamp: '2026-05-24T19:30:00.000Z' }),
+        'utf-8',
+      );
+      owned.add(sessionId);
+    }
+
+    mockListConversations.mockReturnValue([
+      { id: 1, name: 'p', tmuxSession: 'conv-p', status: 'active', cwd, claudeSessionId: parentSessionId, harness: 'claude-code', title: 'parent' },
+    ]);
+    mockListSessionNames.mockReturnValue(Effect.succeed(['conv-p']));
+    mockListConversationLocators.mockReturnValue(owned);
+
+    const { readFirstClearTimestamp } = await import('../../../../lib/overdeck/conversation-fork-adoption.js');
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+    await pollConversations();
+    await pollConversations();
+
+    expect(mockListConversationLocators).toHaveBeenCalledTimes(2);
+    expect(mockIsConversationLocatorOwned).not.toHaveBeenCalled();
+    expect(vi.mocked(readFirstClearTimestamp)).not.toHaveBeenCalled();
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('skips a /clear orphan that the mid-tick re-check reports as already owned', async () => {
+    const parentSessionId = 'aaaaaaaa-1111-1111-1111-aaaaaaaaaaaa';
+    const orphanSessionId = 'bbbbbbbb-2222-2222-2222-bbbbbbbbbbbb';
+
+    writeJsonl(
+      `${parentSessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'hello world' }, timestamp: '2026-05-24T19:30:00.000Z' }],
+      Date.parse('2026-05-24T19:48:00.000Z'),
+    );
+    writeJsonl(
+      `${orphanSessionId}.jsonl`,
+      [
+        { type: 'file-history-snapshot', messageId: 'x', snapshot: {}, isSnapshotUpdate: false },
+        {
+          type: 'user',
+          message: { role: 'user', content: '<command-name>/clear</command-name>\n<command-message>clear</command-message>' },
+          timestamp: '2026-05-24T19:50:00.000Z',
+        },
+      ],
+      Date.parse('2026-05-24T19:50:30.000Z'),
+    );
+
+    mockListConversations.mockReturnValue([
+      { id: 1, name: 'parent-conv', tmuxSession: 'conv-parent', status: 'active', cwd, claudeSessionId: parentSessionId, harness: 'claude-code', title: 'Original work' },
+    ]);
+    mockListSessionNames.mockReturnValue(Effect.succeed(['conv-parent']));
+    mockListConversationLocators.mockReturnValue(new Set([parentSessionId]));
+    mockIsConversationLocatorOwned.mockImplementation((id: string) => id === orphanSessionId);
+
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+    await pollConversations();
+
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
+  it('adopts a shared-project-dir orphan only once per tick when two cwds encode to the same dir', async () => {
+    const parentASessionId = 'aaaa1111-0000-0000-0000-000000000001';
+    const parentBSessionId = 'bbbb2222-0000-0000-0000-000000000002';
+    const orphanSessionId = 'cccc3333-0000-0000-0000-000000000003';
+
+    writeJsonl(
+      `${parentASessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'hi from A' }, timestamp: '2026-05-24T19:30:00.000Z' }],
+      Date.parse('2026-05-24T19:48:00.000Z'),
+    );
+    writeJsonl(
+      `${parentBSessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'hi from B' }, timestamp: '2026-05-24T19:30:00.000Z' }],
+      Date.parse('2026-05-24T19:47:00.000Z'),
+    );
+    writeJsonl(
+      `${orphanSessionId}.jsonl`,
+      [
+        { type: 'file-history-snapshot', messageId: 'x', snapshot: {}, isSnapshotUpdate: false },
+        {
+          type: 'user',
+          message: { role: 'user', content: '<command-name>/clear</command-name>\n<command-message>clear</command-message>' },
+          timestamp: '2026-05-24T19:50:00.000Z',
+        },
+      ],
+      Date.parse('2026-05-24T19:50:30.000Z'),
+    );
+
+    mockListConversations.mockReturnValue([
+      { id: 1, name: 'parent-a', tmuxSession: 'conv-parent-a', status: 'active', cwd: '/work/myproj', claudeSessionId: parentASessionId, harness: 'claude-code', title: 'A' },
+      { id: 2, name: 'parent-b', tmuxSession: 'conv-parent-b', status: 'active', cwd: '/work.myproj', claudeSessionId: parentBSessionId, harness: 'claude-code', title: 'B' },
+    ]);
+    mockListSessionNames.mockReturnValue(Effect.succeed(['conv-parent-a', 'conv-parent-b']));
+    mockListConversationLocators.mockReturnValue(new Set([parentASessionId, parentBSessionId]));
+    mockCreateConversation.mockReturnValue({ id: 999, name: 'sibling' });
+
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+    await pollConversations();
+
+    expect(mockCreateConversation).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-reads an unowned short transcript only when its stat changes (PAN-5369)', async () => {
+    const parentSessionId = 'short-parent-aaaa-aaaa-aaaaaaaaaaaa';
+    const shortOrphanSessionId = 'short-orphan-bbbb-bbbb-bbbbbbbbbbbb';
+
+    writeJsonl(
+      `${parentSessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'hi' }, timestamp: '2026-05-24T19:30:00.000Z' }],
+      Date.parse('2026-05-24T19:48:00.000Z'),
+    );
+    const shortPath = writeJsonl(
+      `${shortOrphanSessionId}.jsonl`,
+      [
+        { type: 'user', message: { role: 'user', content: 'line 1' }, timestamp: '2026-05-24T19:50:00.000Z' },
+        { type: 'user', message: { role: 'user', content: 'line 2' }, timestamp: '2026-05-24T19:50:05.000Z' },
+      ],
+      Date.parse('2026-05-24T19:50:30.000Z'),
+    );
+
+    mockListConversations.mockReturnValue([
+      { id: 1, name: 'p', tmuxSession: 'conv-p', status: 'active', cwd, claudeSessionId: parentSessionId, harness: 'claude-code', title: 'parent' },
+    ]);
+    mockListSessionNames.mockReturnValue(Effect.succeed(['conv-p']));
+    mockListConversationLocators.mockReturnValue(new Set([parentSessionId]));
+
+    const { readFirstClearTimestamp } = await import('../../../../lib/overdeck/conversation-fork-adoption.js');
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+    await pollConversations();
+    await pollConversations();
+
+    let reads = vi.mocked(readFirstClearTimestamp).mock.calls.filter(([path]) => path === shortPath);
+    expect(reads).toHaveLength(1);
+
+    appendFileSync(
+      shortPath,
+      '\n' + JSON.stringify({ type: 'user', message: { role: 'user', content: 'line 3' }, timestamp: '2026-05-24T19:50:10.000Z' }),
+    );
+    const laterMtimeSec = Date.parse('2026-05-24T19:50:40.000Z') / 1000;
+    utimesSync(shortPath, laterMtimeSec, laterMtimeSec);
+
+    await pollConversations();
+
+    reads = vi.mocked(readFirstClearTimestamp).mock.calls.filter(([path]) => path === shortPath);
+    expect(reads).toHaveLength(2);
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+  });
+
+  it('adopts a short transcript once it gains the /clear sentinel after a stat change (PAN-5369)', async () => {
+    const parentSessionId = 'short-adopt-parent-aaaa-aaaaaaaaaaaa';
+    const orphanSessionId = 'short-adopt-orphan-bbbb-bbbbbbbbbbbb';
+
+    writeJsonl(
+      `${parentSessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'hi' }, timestamp: '2026-05-24T19:30:00.000Z' }],
+      Date.parse('2026-05-24T19:48:00.000Z'),
+    );
+    const orphanPath = writeJsonl(
+      `${orphanSessionId}.jsonl`,
+      [{ type: 'user', message: { role: 'user', content: 'not yet cleared' }, timestamp: '2026-05-24T19:50:00.000Z' }],
+      Date.parse('2026-05-24T19:50:05.000Z'),
+    );
+
+    mockListConversations.mockReturnValue([
+      { id: 1, name: 'parent-conv', tmuxSession: 'conv-parent', status: 'active', cwd, claudeSessionId: parentSessionId, harness: 'claude-code', title: 'Original work' },
+    ]);
+    mockListSessionNames.mockReturnValue(Effect.succeed(['conv-parent']));
+    mockListConversationLocators.mockReturnValue(new Set([parentSessionId]));
+    mockCreateConversation.mockReturnValue({ id: 321, name: 'parent-conv-post-clear' });
+
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+    await pollConversations();
+    expect(mockCreateConversation).not.toHaveBeenCalled();
+
+    appendFileSync(
+      orphanPath,
+      '\n' + JSON.stringify({
+        type: 'user',
+        message: { role: 'user', content: '<command-name>/clear</command-name>\n<command-message>clear</command-message>' },
+        timestamp: '2026-05-24T19:50:30.000Z',
+      }),
+    );
+    const clearedMtimeSec = Date.parse('2026-05-24T19:50:45.000Z') / 1000;
+    utimesSync(orphanPath, clearedMtimeSec, clearedMtimeSec);
+
+    await pollConversations();
+
+    expect(mockCreateConversation).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -1120,6 +1345,109 @@ describe('ConversationLifecycleService — pollConversations on a Herdr host (PA
     expect(mockCloseCompanionTerminalForOwner).not.toHaveBeenCalled();
   });
 
+  describe('resurrection needs positive evidence (PAN-5804)', () => {
+    const latched = {
+      name: 'latched', tmuxSession: 'conv-latched', status: 'ended', endedAt: secondsAgo(200),
+      clearedToConvId: null, cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300),
+    };
+
+    it('does not resurrect an ended row Herdr does not list while the census is unknown', async () => {
+      mockListConversations.mockReturnValue([latched]);
+      mockGetConversationByName.mockReturnValue(latched);
+      mockListHerdrAgents.mockResolvedValue([]);
+      // An indeterminate Herdr probe reads alive through the door.
+      mockConversationHarnessAlive.mockResolvedValue(true);
+      const timedOut = async () => ({
+        sampledAt: Date.now(),
+        available: false,
+        error: 'Command failed: tmux list-panes -a: timed out',
+        sessionNames: new Set<string>(),
+        panesBySession: new Map(),
+      });
+      mockGetRuntimeCensus.mockImplementation(timedOut);
+      mockRefreshRuntimeCensus.mockImplementation(timedOut);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    });
+
+    it('still resurrects an ended row Herdr lists alive', async () => {
+      mockListConversations.mockReturnValue([latched]);
+      mockGetConversationByName.mockReturnValue(latched);
+      mockListHerdrAgents.mockResolvedValue([{ agentId: 'conv-latched', state: 'idle' }]);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationRunning).toHaveBeenCalledTimes(1);
+      expect(mockMarkConversationRunning).toHaveBeenCalledWith('latched');
+    });
+  });
+
+  describe('legacy tmux vouching (PAN-5804)', () => {
+    const censusFailing = (error: string) => {
+      const census = async () => ({
+        sampledAt: Date.now(),
+        available: false,
+        error,
+        sessionNames: new Set<string>(),
+        panesBySession: new Map(),
+      });
+      mockGetRuntimeCensus.mockImplementation(census);
+      mockRefreshRuntimeCensus.mockImplementation(census);
+    };
+    const oldRow = () => mockListConversations.mockReturnValue([
+      { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
+    ]);
+
+    it('a Herdr host with no tmux binary ends a conversation Herdr does not list', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('spawn tmux ENOENT (skipped: not on PATH)');
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    });
+
+    it('a Herdr host whose census timed out keeps a conversation Herdr does not list', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('Command failed: tmux -L overdeck -u list-panes -a timed out');
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
+    it('a permission-denied socket error does not vouch for legacy tmux', async () => {
+      oldRow();
+      mockListHerdrAgents.mockResolvedValue([]);
+      censusFailing('Command failed: tmux list-panes -a\nerror connecting to /tmp/tmux-1000/overdeck (Permission denied)');
+
+      const { readConversationLivenessView } = await import('../conversation-liveness-view.js');
+      expect((await readConversationLivenessView(false))?.legacyKnown).toBe(false);
+
+      const { pollConversations } = await import('../conversation-lifecycle.js');
+      await pollConversations();
+
+      expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    });
+
+    it('a tmux view built from an available census vouches for legacy tmux', async () => {
+      mockHostBackend.mockResolvedValue('tmux');
+      mockListSessionNames.mockReturnValue(Effect.succeed([]));
+      mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+
+      const { readConversationLivenessView } = await import('../conversation-liveness-view.js');
+      expect((await readConversationLivenessView(false))?.legacyKnown).toBe(true);
+    });
+  });
+
   it('marks nothing when Herdr does not answer', async () => {
     mockListConversations.mockReturnValue([
       { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null, createdAt: secondsAgo(300) },
@@ -1166,6 +1494,10 @@ describe('ConversationLifecycleService — peer dashboard', () => {
   it('starts the poller in the primary dashboard', async () => {
     vi.stubEnv('OVERDECK_DISABLE_DEACON', '');
     mockListConversations.mockReturnValue([]);
+    // PAN-5804: the tick reads the view before the conversation list, so give it a census that answers.
+    mockHostBackend.mockResolvedValue('tmux');
+    mockListSessionNames.mockReturnValue(Effect.succeed([]));
+    mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
 
     const { startConversationLifecycleService } = await import('../conversation-lifecycle.js');
     expect(startConversationLifecycleService()).toBe(true);
@@ -1212,5 +1544,99 @@ describe('ConversationLifecycleService — rollback to tmux (PAN-3921)', () => {
     await pollConversations();
 
     expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+  });
+});
+
+describe('ConversationLifecycleService — poll tick order (PAN-5804)', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockGetConversationByName.mockReset();
+    mockHostBackend.mockResolvedValue('tmux');
+    mockIsRespawnPending.mockReturnValue(false);
+    mockIsHarnessProcessAlive.mockResolvedValue(true);
+    mockListPaneValues.mockResolvedValue([]);
+    mockGetRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+    mockRefreshRuntimeCensus.mockImplementation(buildRuntimeCensusMock);
+    mockListHerdrAgents.mockRejectedValue(new Error('no herdr socket'));
+    mockConversationHarnessAlive.mockImplementation(doorAgreesWithCensus);
+    mockListSessionNames.mockReturnValue(Effect.succeed([]));
+    mockRepairStaleConversationRows.mockReset().mockResolvedValue({ ran: true, ended: 0 });
+    const { resetConversationLifecycleForTests } = await import('../conversation-lifecycle.js');
+    resetConversationLifecycleForTests();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  const goneRow = () => mockListConversations.mockReturnValue([
+    { name: 'gone', tmuxSession: 'conv-gone', status: 'active', cwd: '/tmp/work', claudeSessionId: null },
+  ]);
+
+  it('runs the boot repair before the conversation pass on the first tick, and not again after it ran', async () => {
+    goneRow();
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(1);
+    expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    expect(mockRepairStaleConversationRows.mock.invocationCallOrder[0])
+      .toBeLessThan(mockMarkConversationEnded.mock.invocationCallOrder[0]!);
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends and revives nothing while the boot repair reports backend-unanswered, then runs both passes once it succeeds', async () => {
+    goneRow();
+    mockRepairStaleConversationRows.mockResolvedValueOnce({ ran: false, ended: 0, skipped: 'backend-unanswered' });
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
+    expect(mockMarkConversationRunning).not.toHaveBeenCalled();
+    expect(mockPollAgentConversationRows).not.toHaveBeenCalled();
+
+    await pollConversations();
+    expect(mockRepairStaleConversationRows).toHaveBeenCalledTimes(2);
+    expect(mockMarkConversationEnded).toHaveBeenCalledWith('gone');
+    expect(mockPollAgentConversationRows).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the agent pass even when there are no conversation rows', async () => {
+    mockListConversations.mockReturnValue([]);
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+
+    expect(mockPollAgentConversationRows).toHaveBeenCalledWith(expect.objectContaining({ legacyKnown: true }));
+  });
+
+  it('logs a skipped tick at most once per five minutes', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));
+    goneRow();
+    mockRepairStaleConversationRows.mockResolvedValue({ ran: false, ended: 0, skipped: 'census-unknown' });
+    mockGetRuntimeCensusSnapshot.mockReturnValue({ error: 'list-panes timed out' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const skipped = () => log.mock.calls.filter(([line]) => String(line).includes('skipped tick')).length;
+    const { pollConversations } = await import('../conversation-lifecycle.js');
+
+    await pollConversations();
+    await pollConversations();
+    expect(skipped()).toBe(1);
+    expect(log).toHaveBeenCalledWith(
+      '[conversation-lifecycle] skipped tick: boot repair not run (census-unknown) (census error=list-panes timed out)',
+    );
+
+    vi.setSystemTime(new Date('2026-12-01T12:04:59.000Z'));
+    await pollConversations();
+    expect(skipped()).toBe(1);
+
+    vi.setSystemTime(new Date('2026-12-01T12:05:00.000Z'));
+    await pollConversations();
+    expect(skipped()).toBe(2);
+    expect(mockMarkConversationEnded).not.toHaveBeenCalled();
   });
 });

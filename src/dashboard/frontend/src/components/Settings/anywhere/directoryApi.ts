@@ -68,7 +68,3 @@ export function approveApproval(requestId: string): Promise<ApiResult<{ approvin
 export function rejectApproval(requestId: string): Promise<ApiResult<{ ok: true }>> {
   return post(`/api/directory/approvals/${enc(requestId)}/reject`);
 }
-
-export function forgetDirectoryMachine(environmentId: string): Promise<ApiResult<{ ok: true }>> {
-  return post('/api/directory/forget', { environmentId });
-}

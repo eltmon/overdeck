@@ -14,6 +14,7 @@ import {
   ResourceStats,
   RestartGateSnapshot,
   ProjectDeploySnapshot,
+  ShutdownSnapshot,
   Role,
   SequenceNumber,
   TurnEndAssessment,
@@ -21,6 +22,8 @@ import {
 } from "./types"
 import { DerivedIssueState } from "./derived-issue-state"
 import { GitHubQuotaSnapshot } from "./github-quota"
+import { PlanUsageSnapshot } from "./plan-usage"
+import { ConversationSearchActivitySnapshot } from "./conversation-search-activity"
 import { PullRequestLink } from "./pull-request-links"
 import { BackendPane } from "./backend-pane"
 import {
@@ -149,6 +152,21 @@ export const GitHubQuotaChangedEvent = Schema.Struct({
 export type GitHubQuotaChangedEvent = typeof GitHubQuotaChangedEvent.Type
 
 /**
+ * The subscription plan-usage view changed (PAN-6054).
+ *
+ * The payload is the complete snapshot, so the reducer is a plain replace.
+ * The plan-usage service emits it in-memory only, like `github_quota.changed`:
+ * it is never persisted and never replayed at boot.
+ */
+export const PlanUsageChangedEvent = Schema.Struct({
+  type: Schema.Literal("plan_usage.changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: PlanUsageSnapshot,
+})
+export type PlanUsageChangedEvent = typeof PlanUsageChangedEvent.Type
+
+/**
  * The set of in-flight project deploys changed (PAN-3751).
  *
  * The payload is the COMPLETE projection keyed by project key, so the reducer
@@ -165,6 +183,33 @@ export const ProjectDeployChangedEvent = Schema.Struct({
   }),
 })
 export type ProjectDeployChangedEvent = typeof ProjectDeployChangedEvent.Type
+
+/**
+ * PAN-5342 — the safe-shutdown drain snapshot; `null` when no drain runs.
+ * The dashboard's drain service emits it in-memory only (`emitOnly`), like
+ * `project.deploy_changed`: never persisted, never replayed at boot.
+ */
+export const SystemShutdownChangedEvent = Schema.Struct({
+  type: Schema.Literal("system.shutdown_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    shutdown: Schema.NullOr(ShutdownSnapshot),
+  }),
+})
+export type SystemShutdownChangedEvent = typeof SystemShutdownChangedEvent.Type
+
+/**
+ * PAN-5609 — conversation-search indexing activity; complete snapshot, plain replace.
+ * Emitted in memory only (`emitOnly`), like `system.shutdown_changed`.
+ */
+export const ConversationSearchActivityChangedEvent = Schema.Struct({
+  type: Schema.Literal("conversation_search.activity_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({ activity: ConversationSearchActivitySnapshot }),
+})
+export type ConversationSearchActivityChangedEvent = typeof ConversationSearchActivityChangedEvent.Type
 
 // ─── Agent Events ─────────────────────────────────────────────────────────────
 
@@ -343,6 +388,23 @@ export const AgentEnrichmentChangedEvent = Schema.Struct({
 })
 export type AgentEnrichmentChangedEvent = typeof AgentEnrichmentChangedEvent.Type
 
+/**
+ * PAN-832 — derived per-agent spend/activity, pushed by the dashboard
+ * enrichment poller through `emitOnly` (never persisted, never replayed).
+ * null clears the field; undefined (payload key absent) leaves it alone.
+ */
+export const AgentLiveFiguresChangedEvent = Schema.Struct({
+  type: Schema.Literal("agent.live_figures_changed"),
+  sequence: SequenceNumber,
+  timestamp: Schema.String,
+  payload: Schema.Struct({
+    agentId: AgentId,
+    costSoFar: Schema.optional(Schema.NullOr(Schema.Number)),
+    lastActivity: Schema.optional(Schema.NullOr(Schema.String)),
+  }),
+})
+export type AgentLiveFiguresChangedEvent = typeof AgentLiveFiguresChangedEvent.Type
+
 /** New — agent created in database */
 export const AgentCreatedEvent = Schema.Struct({
   type: Schema.Literal("agent.created"),
@@ -482,6 +544,8 @@ export const AgentModelSetEvent = Schema.Struct({
     claudeSessionId: Schema.optional(Schema.NullOr(Schema.String)),
     sessionModel: Schema.optional(Schema.String),
     sessionHarness: Schema.optional(Schema.String),
+    /** The sender already appended this session to sessions.json (the pi/omp extensions, PAN-5223); the server must not index it again. */
+    sessionIndexed: Schema.optional(Schema.Boolean),
   }),
 })
 export type AgentModelSetEvent = typeof AgentModelSetEvent.Type
@@ -1555,9 +1619,13 @@ export const DomainEvent = Schema.Union([
   ProjectCiHeadObservedEvent,
   RestartGateChangedEvent,
   GitHubQuotaChangedEvent,
+  PlanUsageChangedEvent,
   ProjectDeployChangedEvent,
+  SystemShutdownChangedEvent,
+  ConversationSearchActivityChangedEvent,
   AgentCreatedEvent,
   AgentEnrichmentChangedEvent,
+  AgentLiveFiguresChangedEvent,
   AgentStartedEvent,
   AgentStoppedEvent,
   AgentHeartbeatDeadEvent,

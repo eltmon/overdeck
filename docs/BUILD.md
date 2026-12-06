@@ -9,18 +9,34 @@ How Overdeck's TypeScript source is built into distributable artifacts.
 | `npm run build` | Full build: CLI + scripts + dashboard (frontend + server) |
 | `npm run build:cli` | CLI via tsdown → `dist/cli/index.js`, `dist/index.js` |
 | `npm run build:contracts` | Contracts via tsdown → `packages/contracts/dist/` (ESM + CJS) |
-| `npm run build:scripts` | Helper scripts via tsdown → `scripts/record-cost-event.js` |
+| `npm run build:scripts` | Hook bundles via tsdown → `sync-sources/hooks/{record-cost-event,gh-issue-trailer-hook,semgrep-edit-hook}.js` (committed; see [Hook bundles](#hook-bundles-are-generated-and-ci-checked)) |
 | `npm run build:dashboard` | Dashboard frontend (Vite) + server (tsdown) |
 | `npm run build:dashboard:frontend` | React frontend → `dist/dashboard/public/` |
 | `npm run build:dashboard:server` | Effect server → `dist/dashboard/server.js` + copies prompt templates |
 | `npm run dev` | Development mode via tsx watch (runs from source, no build needed) |
 | `npm run lint:dist-externals` | Verify every bare import left external in `dist/` is a declared runtime dependency |
+| `npm run lint:hook-bundles` | Rebuild the hook bundles into a temp dir and fail if a committed bundle differs or imports a package |
 
 ## Running the CLI from a checkout
 
-A source checkout has no npm-managed bin link for `pan`/`overdeck`, unlike an `npm install -g` install. `src/lib/pan-cli-shim.ts` (PAN-2630) renders an exec shim for both names into `~/.overdeck/cli-bin`, run as the generating process's own `node` by absolute path (never a `#!/usr/bin/env node` shebang, so it can't pick up a missing or stale `node` from PATH). Every non-remote launcher, `pan install`, and `pan sync` (re)write it — the launcher at spawn time, so agents always run the same CLI build as the process that spawned them.
+A source checkout has no npm-managed bin link for `pan`/`overdeck`, unlike an `npm install -g` install. `src/lib/pan-cli-shim.ts` (PAN-2630) renders an exec shim for both names into `~/.overdeck/cli-bin`, run as the generating process's own `node` by absolute path (never a `#!/usr/bin/env node` shebang, so it can't pick up a missing or stale `node` from PATH). Every non-remote launcher, `pan install`, `pan sync`, and `pan reload` activation (re)write it — the launcher at spawn time, so agents always run the same CLI build as the process that spawned them. Reload rewrites it to the activated generation because the shim is first on PATH (ahead of the npm-global link PAN-3538 repoints) and so shadows it — before PAN-5225 a reload left the shell `pan` on the previous generation until the next agent launch or `pan sync`.
+
+## Shared hook scripts (~/.overdeck/bin)
+
+Four writers copy `sync-sources/hooks/` into `~/.overdeck/bin/`, the directory every Claude Code session on the host runs its hook scripts from: `pan sync`; `pan install` (and `pan admin hooks install`); the launch-time provisioning that runs before every Claude Code agent launch and at desktop boot; and `scripts/postinstall.mjs` on `bun install`/`npm install`. Every writer replaces each script atomically — a temp file in the same directory, then a rename over the target — so a hook that runs during a write reads the whole old script or the whole new one, never a half-written file (PAN-6029).
+
+`scripts/postinstall.mjs` writes the shared hooks only from the primary checkout, a `pan reload` generation, a linked worktree on `main`, or an installed npm package. In a feature workspace (`workspaces/feature-*`), a `.swarm` worktree, or any other linked worktree not on `main`, it prints one `left ~/.overdeck/bin unchanged` line and writes nothing, so an unmerged branch's edited hook *scripts* (`sync-sources/hooks/*`) never replace the shared ones. This guard only covers which hook scripts land in `~/.overdeck/bin`: it does not sandbox the install itself. The verification gate's `bun install` still runs that branch's own `scripts/postinstall.mjs`, `package.json`, and other install-time code unsandboxed, so a branch that edits the installer, `package.json`, or a dependency's install script is not contained by this check. Sandboxing install-time code at the verification gate is tracked in [#6004](https://github.com/eltmon/overdeck/issues/6004).
 
 ## Build Gates
+
+### Hook bundles are generated and CI-checked
+
+`sync-sources/hooks/record-cost-event.js`, `gh-issue-trailer-hook.js` and `semgrep-edit-hook.js` (and their `.d.ts` files) are build output of `npm run build:scripts`, committed because `pan sync` copies them to `~/.overdeck/bin/`. Never edit them by hand. Each bundle inlines a large slice of `src/lib` (`record-cost-event.js` carries the pricing table and the `cost_events` insert path), so a change to any inlined module, or a lockfile bump of an inlined package, changes the bundle even when no hook `.ts` file changed.
+
+`npm run lint:hook-bundles` (`scripts/check-hook-bundles.mjs`, part of `npm run lint` and so of CI's lint job) rebuilds the hooks into a temp directory and fails when a committed `.js` or `.d.ts` differs, or when a bundle still imports a package. tsdown's output is byte-stable; the check only normalises the install-layout path inside `//#region` comments. When it fails, run `npm run build:scripts` and commit the result. Two PRs can each pass it and still leave `main` stale after both merge, because each rebuilt against its own base. Every later PR then fails the check until one of them commits the rebuild, so fix a stale `main` with a one-commit `npm run build:scripts` PR. The cheaper pre-push guard (`scripts/guard-hook-bundle-freshness.sh`) only catches a hook `.ts` edit without its bundle.
+
+Why it exists: the cost hook bundle went stale for 2.5 months. It kept checking for the dropped `agents` table, so it never wrote Claude Code costs to `cost_events` ([PAN-5879](https://github.com/eltmon/overdeck/issues/5879)), and it priced Fable 5.1 and 5.2 as Fable 5 ([PAN-5104](https://github.com/eltmon/overdeck/issues/5104)).
+
 
 ### Externalized imports must be declared dependencies (PAN-3209)
 
@@ -108,9 +124,10 @@ All TypeScript bundling uses [tsdown](https://tsdown.dev/) (powered by Rolldown,
 - **Type declarations**: `.d.mts`
 - Note: TypeScript consumers still import from raw source (`./src/index.ts`) via the `exports` map. Only the CJS `require` path uses compiled output.
 
-**Cost Script** — `scripts/tsdown.config.ts`
-- **Entry point**: `record-cost-event.ts` → `scripts/record-cost-event.js`
-- **Standalone**: Bundles the script and shared SQLite driver adapter for deployment to `~/.overdeck/bin/`
+**Hook bundles** — `sync-sources/hooks/tsdown.config.ts`
+- **Entry points**: `record-cost-event.ts`, `gh-issue-trailer-hook.ts`, `semgrep-edit-hook.ts` → the sibling `.js` and `.d.ts` files
+- **Standalone**: every dependency is inlined (`noExternal`), and `@overdeck/contracts` is aliased to its source, because the bundles run from `~/.overdeck/bin/` with no `node_modules`
+- **Generated and CI-checked**: see [Hook bundles are generated and CI-checked](#hook-bundles-are-generated-and-ci-checked)
 
 ### Vite (Dashboard Frontend)
 
@@ -246,7 +263,9 @@ Each `dist:*` command also stamps the generated `latest*.yml`/`beta*.yml` manife
 
 ### macOS Signing and Notarization
 
-Packaging uses electron-builder 26, with Electron exact-pinned to `40.10.6` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand).
+Packaging uses electron-builder 26, with Electron exact-pinned to `43.8.13` in `apps/desktop/package.json` (an exact version, not a range, because `bun update` does not move exact pins — bumping Electron requires editing the pin by hand). Electron 43 embeds Node 24.22 (module ABI 148). Pick the lowest Electron major that is still supported (it shipped releases alongside the newest one) and clears every open advisory for the `electron` npm package, at its newest patch.
+
+Since Electron 42 the `electron` package no longer downloads its binary in `postinstall`. `require("electron")` downloads it on first use instead, synchronously, into `node_modules/electron/dist`. So the first `prepare-server-resources.mjs` load check, the first `start`, or the first launch of an npx/global `@overdeck/desktop` install fetches it. That needs network access and a writable `node_modules/electron`; for a root-owned global install, run `npx install-electron --no` once as the installing user, from inside the installed `electron` package directory (for example `cd "$(npm root -g)/@overdeck/desktop/node_modules/electron"`). The `overdeck-desktop` launcher prints that directory when the download fails. `electron-builder` downloads its own copy for packaging.
 
 `build.mac` sets `notarize: false`, which disables electron-builder's built-in notarization. Notarization instead runs in the `afterSign` hook (`apps/desktop/scripts/notarize.cjs`), and only when all three App Store Connect API-key environment variables are present:
 
@@ -260,9 +279,9 @@ These are set by the macOS runner in `.github/workflows/release.yml`. Without th
 
 ### Native Addon Rebuild
 
-After packaging, `scripts/afterPack.cjs` runs `electron-rebuild` to recompile `node-pty` against the Electron Node.js version. This is required because the addon is compiled for the system Node.js version during `bun install`, which differs from Electron's embedded Node.js ABI.
+The native addons the packaged server loads, `@lydell/node-pty`, `sodium-native` and `@parcel/watcher`, ship Node-API prebuilds, so one binary works under both the system Node and Electron's embedded Node; no ABI-specific rebuild is needed. `scripts/prepare-server-resources.mjs` proves it before packaging: it loads node-pty and the sodium-native channel stack under the real Electron binary (`ELECTRON_RUN_AS_NODE=1`) and fails the build if either does not load, or if the Electron binary itself cannot be fetched.
 
-The `postinstall` script in `apps/desktop/package.json` also runs `electron-rebuild` after `bun install`.
+`scripts/afterPack.cjs` and the `postinstall` script still call `electron-rebuild` on a best-effort basis; a failure there is logged and ignored, and nothing depends on it.
 
 ### Extra Resources
 

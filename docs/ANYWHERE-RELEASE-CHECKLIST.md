@@ -98,8 +98,8 @@ iptables -A OUTPUT -p udp -j DROP; iptables -A INPUT -p udp -j DROP
 Tailscale: the operator runs **Set up Tailscale** on home (it installs system software and
 signs into the operator's tailnet), then links a machine over the tailnet.
 
-**Cleanup.** VM `pan account logout`; home `pan machines unlink <label>` and
-`pan machines forget <label>`; `pan machines directory --json` lists only home; destroy the VM.
+**Cleanup.** VM `pan machines forget <its label>`, then `pan account logout`; home
+`pan machines unlink <label>`; `pan machines directory --json` lists only home; destroy the VM.
 
 **2026-11-02:** failed — direct passed (`online rtc://…`, Tailscale on neither). With UDP
 blocked the relay never connected: werift keeps only the first TURN URL (UDP) and ignores the
@@ -264,7 +264,7 @@ peer; POST a `ping` with `X-Hub-Signature-256: sha256=<HMAC-SHA256(body, generat
 starts within 60 s. Storage half: `node scripts/anywhere/directory-smoke.mjs`, step `inbox`.
 
 **Cleanup.** Stop the conversations, `pan triggers remove <id>`,
-`pan machines forget <peer env>` on home, `pan account logout` on the peer, stop it.
+`pan machines forget <peer env>` on the peer, then `pan account logout` there, stop it.
 
 **2026-11-02:** passed (`ac-11-webhook-inbox.md`).
 

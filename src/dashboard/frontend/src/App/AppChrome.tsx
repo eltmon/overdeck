@@ -1,27 +1,35 @@
-import { AlertTriangle, History, Search, StopCircle } from 'lucide-react';
-import { DeaconPauseToggle } from '../components/DeaconPauseToggle';
+import { AlertTriangle, Menu, Moon, Search, Sun } from 'lucide-react';
+import { DeaconFrozenChip, DeaconPauseToggle } from '../components/DeaconPauseToggle';
 import { DegradedModeBanner } from '../components/DegradedModeBanner';
+import { NewBuildBanner } from '../components/NewBuildBanner';
 import { LowCostModePill } from '../components/LowCostModePill';
-import { DecisionsIndicator } from '../components/DecisionsIndicator';
 import { NeedsYouIndicator } from '../components/flywheel/NeedsYouIndicator';
-import { SystemMenu } from '../components/SystemMenu';
+import { CloisterStatusBar } from '../components/CloisterStatusBar';
 import { StoppedAgentsBanner } from '../components/StoppedAgentsBanner';
-import { RunningAgentsPill } from '../components/RunningAgentsPill';
 import { CodexAuthBanner } from '../components/CodexAuthBanner';
 import { ConversationSearchBanner } from '../components/ConversationSearchBanner';
 import { InotifyPressureBanner } from '../components/InotifyPressureBanner';
 import { LinearMcpAuthBanner } from '../components/LinearMcpAuthBanner';
 import { RestartApprovalBanner } from '../components/RestartApprovalBanner';
 import { GitHubRateLimitBanner } from '../components/GitHubRateLimitBanner';
-import { GitHubQuotaPill } from '../components/GitHubQuotaPill';
+import { GitHubQuotaSection } from '../components/GitHubQuotaPill';
 import { SetupChecklistBanner } from '../components/SetupChecklistBanner';
 import { ClaudeCodeUpgradeBanner } from '../components/ClaudeCodeUpgradeBanner';
 import { SyncRequiredBanner } from '../components/SyncRequiredBanner';
-import { SystemHealthPill } from '../components/SystemHealthPill';
+import { HiddenWhenShutDown, ShutdownBanner } from '../components/ShutdownBanner';
+import { ShutdownSystemControl } from '../components/ShutdownDialog';
+import { HealthSection, SystemHealthPill } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
-import { triggerEmergencyStop, EMERGENCY_STOP_HOTKEY_LABEL } from '../components/EmergencyStopOverlay';
+import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
 import type { Tab } from '../components/Header';
-import { projectCrumbLabel, searchButtonText } from './appChromeLabels';
+import { useTheme } from '../hooks/useTheme';
+import { useOverdeckBusy } from '../hooks/useOverdeckBusy';
+import { OverdeckMark } from '../components/OverdeckMark';
+import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
+import { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } from './appChromeLabels';
+import { AgentsMenu } from './topbar/AgentsMenu';
+import { ResumeOfferButton } from './topbar/ResumeOfferButton';
+import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
 import type { CreatedProject } from '../components/project/new/projectCreateTypes';
 import type { TrackerStatusItem } from './api';
@@ -35,49 +43,46 @@ interface DashboardLifecycleView {
 interface AppChromeProps {
   activeTab: Tab;
   selectedProjectKey: string | null;
-  runningAgentCount: number;
   dashboardLifecycle: DashboardLifecycleView;
   missingKeyTrackers: TrackerStatusItem[];
   trackerBannerDismissed: boolean;
   showCliproxyBanner: boolean | undefined;
   isRestartBackendPending: boolean;
   isRestartCliproxyPending: boolean;
-  isSessionFeedSidebarOpen: boolean;
-  onSearchOpen: () => void;
+  /** Open the command palette (the top bar's search box, PAN-5292 E-D15). */
+  onPaletteOpen: () => void;
   onOpenSettings: () => void;
   onDismissTrackerBanner: () => void;
   onRestartBackend: () => void;
   onRestartCliproxy: () => void;
-  onToggleSessionFeedSidebar: () => void;
-  /** Open the Flywheel page; the indicator has already asked it to reveal the block. */
-  onNavigateNeedsYou?: () => void;
   /** A project was added through the Add-project modal this chrome hosts. */
   onProjectCreated: (project: CreatedProject) => void;
+  /** The brand cell opens Home (PAN-5293 F-D14). */
+  onGoHome: () => void;
 }
 
 export function AppChrome({
   activeTab,
   selectedProjectKey,
-  runningAgentCount,
   dashboardLifecycle,
   missingKeyTrackers,
   trackerBannerDismissed,
   showCliproxyBanner,
   isRestartBackendPending,
   isRestartCliproxyPending,
-  isSessionFeedSidebarOpen,
-  onSearchOpen,
+  onPaletteOpen,
   onOpenSettings,
   onDismissTrackerBanner,
   onRestartBackend,
   onRestartCliproxy,
-  onToggleSessionFeedSidebar,
-  onNavigateNeedsYou,
   onProjectCreated,
+  onGoHome,
 }: AppChromeProps) {
   return (
     <>
       <AddProjectDialogHost onCreated={onProjectCreated} />
+      {/* PAN-5342: the safe-shutdown drain, on every page while it runs. */}
+      <ShutdownBanner />
       {/* PAN-2908 C-FRESH: system notices render in ONE slim row instead of
           stacked full-width banners. */}
       <div data-component="system-notices-row" className="flex flex-wrap items-stretch border-b border-border">
@@ -116,11 +121,17 @@ export function AppChrome({
 
       {/* Degraded mode (PAN-4279) — the one outage indicator: restarting,
           unreachable, delayed live updates, then a brief "Reconnected". */}
-      <DegradedModeBanner
-        lifecycle={dashboardLifecycle}
-        onRestartBackend={onRestartBackend}
-        isRestartBackendPending={isRestartBackendPending}
-      />
+      {/* Hidden once a safe shutdown completes, so the reconnect loop never shows (PAN-5342 D-12). */}
+      <HiddenWhenShutDown>
+        <DegradedModeBanner
+          lifecycle={dashboardLifecycle}
+          onRestartBackend={onRestartBackend}
+          isRestartBackendPending={isRestartBackendPending}
+        />
+      </HiddenWhenShutDown>
+
+      {/* PAN-5236: this tab runs older frontend code than the server — offer Reload. */}
+      <NewBuildBanner />
 
       {/* Missing Tracker API Key Banner */}
       {missingKeyTrackers.length > 0 && !trackerBannerDismissed && (
@@ -167,72 +178,94 @@ export function AppChrome({
         </div>
       )}
 
-      {/* App bar (PAN-1591) — project crumb · centered search · status pills.
-          Replaces the persistent deacon/mem chrome with a compact strip. */}
-      <div className="relative flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-3">
-        {/* left: active-project crumb */}
-        <div className="flex shrink-0 items-center gap-2 text-sm font-semibold text-foreground">
-          {selectedProjectKey ? (
-            <>
-              <span className="h-3.5 w-3.5 rounded-[4px] bg-primary/40" aria-hidden="true" />
-              {projectCrumbLabel(selectedProjectKey)}
-            </>
-          ) : (
-            <span className="text-muted-foreground">All projects</span>
-          )}
-        </div>
-
-        {/* center: search (project-scoped placeholder — wired to global search today) */}
+      {/* App bar (PAN-5292) — crumb · search box (opens the palette) · agents
+          menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
+          store selector: every count lives in its own leaf component (E-D1),
+          including the shutdown banner and its HiddenWhenShutDown gate. */}
+      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-border bg-background px-3">
+        {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"
-          onClick={onSearchOpen}
-          className="mx-auto flex w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
+          aria-label="Open navigation"
+          data-testid="topbar-open-navigation"
+          onClick={() => window.dispatchEvent(new Event(OPEN_LEFT_COLUMN_EVENT))}
+          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground min-[900px]:hidden"
+        >
+          <Menu className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <BrandHome onGoHome={onGoHome} />
+        <Breadcrumb activeTab={activeTab} selectedProjectKey={selectedProjectKey} />
+
+        <button
+          type="button"
+          onClick={onPaletteOpen}
+          className="mx-auto flex w-auto sm:w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
           title="Search"
+          data-testid="topbar-search"
         >
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{searchButtonText(selectedProjectKey)}</span>
-          <kbd className="ml-auto rounded border border-border px-1.5 text-[11px]">/</kbd>
+          <span className="truncate max-sm:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
+          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-sm:hidden">{paletteKeycap()}</kbd>
         </button>
 
-        {/* right: status pills */}
-        <div className="flex shrink-0 items-center gap-2">
-          <DeaconPauseToggle compact />
-          <RunningAgentsPill />
-          {runningAgentCount > 0 && (
-            <button
-              type="button"
-              onClick={triggerEmergencyStop}
-              title={`Emergency stop — kill all agents and freeze auto-resume (${EMERGENCY_STOP_HOTKEY_LABEL})`}
-              aria-label="Emergency stop all agents"
-              className="inline-flex items-center gap-1.5 rounded-full border border-destructive/40 bg-destructive/10 px-2.5 py-1 text-xs font-medium text-destructive hover:bg-destructive/20 transition-colors"
-            >
-              <StopCircle className="h-3.5 w-3.5" /> Stop all
-            </button>
-          )}
-          <StoppedAgentsBanner variant="pill" />
-          <LowCostModePill onOpenSettings={onOpenSettings} />
-          <StaleBuildChip />
-          <GitHubQuotaPill />
-          <SystemHealthPill />
-          <DecisionsIndicator />
-          <NeedsYouIndicator onActivate={onNavigateNeedsYou} />
-          <SystemMenu onOpenSettings={onOpenSettings} />
-          {/* The Command Deck has the always-on Awareness rail, so the global
-              feed toggle only appears on other pages (PAN-1591). */}
-          {activeTab !== 'command-deck' && (
-            <button
-              type="button"
-              aria-label="Toggle activity feed"
-              aria-pressed={isSessionFeedSidebarOpen}
-              title="Activity Feed"
-              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-              onClick={onToggleSessionFeedSidebar}
-            >
-              <History className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <AgentsMenu />
+          <NeedsYouIndicator />
+          <ResumeOfferButton />
+          {/* Exception chips: each renders only while its condition is true (E-D9). */}
+          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
+            <DeaconFrozenChip />
+            <StoppedAgentsBanner variant="pill" />
+            <LowCostModePill onOpenSettings={onOpenSettings} />
+            <StaleBuildChip />
+            <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
+          </div>
+          <SystemHealthPill>
+            <GitHubQuotaSection />
+            <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
+            <StoppedAgentsBanner variant="section" />
+            <HealthSection title="System controls">
+              <CloisterStatusBar onOpenSettings={onOpenSettings} />
+              <ShutdownSystemControl />
+            </HealthSection>
+          </SystemHealthPill>
+          <ThemeToggleButton />
         </div>
       </div>
     </>
+  );
+}
+
+/** PAN-5293 F-D14: the brand at the left of the app bar; the mark orbits while Overdeck is busy. */
+function BrandHome({ onGoHome }: { onGoHome: () => void }) {
+  const busy = useOverdeckBusy();
+  return (
+    <button
+      type="button"
+      onClick={onGoHome}
+      title="Go to Home"
+      data-testid="topbar-brand"
+      className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
+    >
+      <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
+      <span className="font-display text-base font-semibold text-foreground max-sm:hidden">Overdeck</span>
+    </button>
+  );
+}
+
+function ThemeToggleButton() {
+  const { theme, toggleTheme } = useTheme();
+  const label = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={label}
+      title={label}
+      data-testid="topbar-theme"
+      className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+    >
+      {theme === 'dark' ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
+    </button>
   );
 }

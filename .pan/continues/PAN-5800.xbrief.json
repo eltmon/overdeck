@@ -1,0 +1,159 @@
+{
+  "version": "1",
+  "issueId": "PAN-5800",
+  "created": "2026-12-03T03:51:39.771Z",
+  "updated": "2026-12-03T04:00:47.043Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "migration-0008": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:51:39.771Z",
+      "doneAt": "2026-12-03T03:52:42.277Z"
+    },
+    "migration-0008.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:52:42.277Z"
+    },
+    "migration-0008.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:52:42.277Z"
+    },
+    "migration-0008.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:52:42.277Z"
+    },
+    "picker-markup": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:53:08.945Z",
+      "doneAt": "2026-12-03T03:53:57.696Z"
+    },
+    "picker-markup.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:53:57.696Z"
+    },
+    "picker-markup.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:53:57.696Z"
+    },
+    "picker-markup.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:53:57.696Z"
+    },
+    "picker-markup.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:53:57.696Z"
+    },
+    "device-code-pick-flag": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:53:59.181Z",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "device-code-pick-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:54:59.470Z"
+    },
+    "token-response-target": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:55:01.391Z",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "token-response-target.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:55:55.488Z"
+    },
+    "pick-grant-github-picker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:55:57.209Z",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "pick-grant-github-picker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:57:31.471Z"
+    },
+    "activate-machine-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:57:32.975Z",
+      "doneAt": "2026-12-03T03:59:47.783Z"
+    },
+    "activate-machine-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:59:47.783Z"
+    },
+    "activate-machine-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:59:47.783Z"
+    },
+    "activate-machine-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:59:47.783Z"
+    },
+    "activate-machine-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T03:59:47.783Z"
+    },
+    "docs-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5800",
+      "claimedAt": "2026-12-03T03:59:51.560Z",
+      "doneAt": "2026-12-03T04:00:47.042Z"
+    },
+    "docs-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:47.042Z"
+    },
+    "docs-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:47.042Z"
+    },
+    "docs-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:47.042Z"
+    },
+    "docs-and-changelog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T04:00:47.042Z"
+    }
+  }
+}

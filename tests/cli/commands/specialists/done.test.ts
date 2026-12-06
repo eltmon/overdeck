@@ -38,6 +38,14 @@ const {
   mockEmitActivityEntry: vi.fn(),
 }));
 
+// PAN-5614: one GitHub target at the workspace, independent of this host's projects.yaml.
+vi.mock('../../../../src/lib/cloister/review-artifact-targets.js', () => ({
+  resolveReviewArtifactTargets: vi.fn(async (issueId: string, cwd: string) => ({
+    polyrepo: false,
+    targets: [{ repoKey: 'repo', forge: 'github', cwd, sourceBranch: `feature/${issueId.toLowerCase()}` }],
+  })),
+  readMemberMrFacts: vi.fn(),
+}));
 vi.mock('../../../../src/lib/activity-logger.js', () => ({
   emitActivityEntry: mockEmitActivityEntry,
 }));
@@ -84,6 +92,9 @@ vi.mock('../../../../src/lib/cloister/pipeline-journal.js', () => ({
 vi.mock('../../../../src/lib/overdeck/issue-projects.js', () => ({
   getIssueWorkspacePath: mockGetIssueWorkspacePath,
 }));
+
+// PAN-4753 WI-5: no strike workspace unless a test says so (done-strike-target.test.ts covers it).
+vi.mock('../../../../src/lib/cloister/review-target.js', () => ({ resolveReviewTarget: () => null }));
 
 vi.mock('../../../../src/lib/cloister/review-verdict-feedback.js', () => ({
   deliverReviewVerdictFeedback: mockDeliverReviewVerdictFeedback,

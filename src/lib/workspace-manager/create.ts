@@ -1,5 +1,5 @@
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, realpathSync, rmSync, unlinkSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, realpathSync, rmSync, unlinkSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { exec } from 'child_process';
@@ -21,6 +21,9 @@ import {
   PAN_SESSIONS_FILENAME,
 } from '../pan-dir/index.js';
 import { copyOverdeckSettingsToWorkspace, ensurePanGitignore } from './migration.js';
+import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+export { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+import { ensureWorkspaceSyncExclude } from './sync-exclude.js';
 import {
   assignPort,
   copyProjectTemplateDirs,
@@ -34,6 +37,7 @@ import {
 import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
+import { setupStepError } from './step-failure.js';
 import type { WorkspaceCreateOptions, WorkspaceCreateResult } from './types.js';
 import {
   clearWorkspaceSetupIncomplete,
@@ -54,115 +58,6 @@ export { isHarnessNativeTarget } from '../context-layers/native-instructions.js'
 
 const execAsync = promisify(exec);
 
-interface PolyrepoWorkspaceRepoRef {
-  name: string;
-}
-
-/**
- * PAN-2386: ensure a polyrepo scaffold workspace has a .gitignore that excludes
- * sub-repository directories. The scaffold repo is separate from the sub-repos;
- * without these entries, git status shows hundreds of untracked files and blocks
- * agent auto-start.
- *
- * Returns the entries that were added (the `removed` half is kept in the return
- * shape for callers that still report it; nothing is removed any more).
- */
-export function ensurePolyrepoWorkspaceGitignore(
-  workspacePath: string,
-  repos: readonly PolyrepoWorkspaceRepoRef[],
-): { added: string[]; removed: string[] } {
-  const gitignorePath = join(workspacePath, '.gitignore');
-  let content = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf-8') : '';
-  const removed: string[] = [];
-
-  const normalizedLines = content.split('\n').map(l => l.trim()).filter(Boolean);
-  const added: string[] = [];
-
-  for (const repo of repos) {
-    const entry = `${repo.name}/`;
-    if (!normalizedLines.includes(entry) && !normalizedLines.includes(repo.name)) {
-      added.push(entry);
-    }
-  }
-
-  // PAN-2541: the workspace .overdeck/ dir is disposable issue runtime
-  // (continue.json, transcripts, feedback). Without this entry the scaffold
-  // repo shows `?? .overdeck/` and agents invent local .git/info/exclude edits.
-  const runtimeEntries: string[] = [];
-  if (!normalizedLines.includes('.overdeck/') && !normalizedLines.includes('.overdeck')) {
-    runtimeEntries.push('.overdeck/');
-  }
-  // Generated devcontainer harness (`pan workspace render-devcontainer`):
-  // `.devcontainer/` (rendered compose/config) and `dev` (symlink into it).
-  // These are reproducible runtime artifacts, never commit targets — without
-  // the entries, `pan done` preflight fails on the untracked files and agents
-  // try to delete workspace infrastructure to unblock it (MIN-896/MIN-898).
-  if (!normalizedLines.includes('.devcontainer/') && !normalizedLines.includes('.devcontainer')) {
-    runtimeEntries.push('.devcontainer/');
-  }
-  if (!normalizedLines.includes('dev')) {
-    runtimeEntries.push('dev');
-  }
-
-  if (added.length === 0 && runtimeEntries.length === 0 && removed.length === 0) {
-    return { added, removed };
-  }
-
-  if (content && !content.endsWith('\n')) {
-    content += '\n';
-  }
-  if (added.length > 0) {
-    if (!normalizedLines.some(l => l.includes('Polyrepo') || l.includes('polyrepo'))) {
-      content += '\n# Polyrepo sub-repositories\n';
-    }
-    content += added.join('\n') + '\n';
-  }
-  if (runtimeEntries.length > 0) {
-    content += '\n# Overdeck workspace runtime (PAN-2541: disposable issue runtime; devcontainer harness is generated)\n';
-    content += runtimeEntries.join('\n') + '\n';
-    added.push(...runtimeEntries);
-  }
-  writeFileSync(gitignorePath, content, 'utf-8');
-  return { added, removed };
-}
-
-/**
- * PAN-2386: commit a freshly-written polyrepo workspace .gitignore so the file
- * itself does not show as untracked and block agent auto-start. Non-fatal: if
- * the commit cannot be made, the workspace is still usable and the caller can
- * surface the warning.
- */
-export async function commitPolyrepoWorkspaceGitignoreAsync(workspacePath: string): Promise<string | null> {
-  if (!existsSync(join(workspacePath, '.git'))) return null;
-
-  try {
-    await execAsync('git add .gitignore', { cwd: workspacePath });
-    try {
-      await execAsync('git diff --cached --quiet', { cwd: workspacePath });
-      return null;
-    } catch {
-      // There are staged changes — commit them.
-    }
-
-    await execAsync(
-      'git commit -m "chore(workspace): add polyrepo scaffold .gitignore"',
-      {
-        cwd: workspacePath,
-        env: {
-          ...process.env,
-          GIT_AUTHOR_NAME: 'Overdeck',
-          GIT_AUTHOR_EMAIL: 'agent@overdeck.ai',
-          GIT_COMMITTER_NAME: 'Overdeck',
-          GIT_COMMITTER_EMAIL: 'agent@overdeck.ai',
-        },
-      },
-    );
-    return 'Committed polyrepo workspace .gitignore';
-  } catch (err: any) {
-    return `Warning: could not commit workspace .gitignore: ${err.message}`;
-  }
-}
-
 /**
  * Create a new workspace (git worktree + scaffolding). The disk reservation
  * taken for its host (and optional stack) phase is released when it returns,
@@ -175,6 +70,16 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
   } finally {
     await hold.release();
   }
+}
+
+/**
+ * Write the workspace `.env` owner-only (PAN-5743): it can hold credentials. The `mode`
+ * option applies only when the file is created, so an existing file is chmodded too.
+ */
+export function writeWorkspaceEnvFile(workspacePath: string, content: string): void {
+  const envPath = join(workspacePath, '.env');
+  writeFileSync(envPath, content, { mode: 0o600 });
+  chmodSync(envPath, 0o600);
 }
 
 async function createWorkspaceHoldingReservation(
@@ -260,8 +165,8 @@ async function createWorkspaceHoldingReservation(
   // succeeds — for polyrepo, that's the container directory itself (set
   // right after `mkdirSync`, below), since a later sub-repo failing after an
   // earlier one succeeded still leaves real worktrees/symlinks under it. For
-  // monorepo, `createWorktree` either creates the whole thing atomically or
-  // not, so the single post-loop checkpoint is correct there.
+  // monorepo, `createWorktree` removes a worktree when post-add setup fails,
+  // so the single post-loop checkpoint is correct there.
   let createdWorkspaceRowId: string | null = null;
   let worktreeCreated = false;
   if (!getWorkspaceForIssue(issueId)) {
@@ -415,6 +320,15 @@ async function createWorkspaceHoldingReservation(
       // Non-fatal — log but do not block workspace creation
       result.steps.push(`Warning: could not create workspace .gitignore: ${gitignoreErr.message}`);
     }
+  }
+
+  // PAN-5395: a single-repo workspace's .claude/ sync output must not read as
+  // user changes (dirty start gate, pan done preflight) or be swept up by
+  // `git add -A`. Hide it in this worktree only; never fatal.
+  if (workspaceConfig.type !== 'polyrepo') {
+    const syncExclude = await ensureWorkspaceSyncExclude(workspacePath);
+    if (syncExclude.status === 'written') result.steps.push('Hid Overdeck sync output (.claude/) from git in this worktree');
+    if (syncExclude.warning) result.steps.push(`Warning: could not hide Overdeck sync output from git: ${syncExclude.warning}`);
   }
 
   progress('Creating git worktree', 'Worktree ready', 'complete');
@@ -672,7 +586,7 @@ async function createWorkspaceHoldingReservation(
   // Generate .env file
   if (workspaceConfig.env?.template) {
     const envContent = replacePlaceholders(workspaceConfig.env.template, placeholders);
-    writeFileSync(join(workspacePath, '.env'), envContent);
+    writeWorkspaceEnvFile(workspacePath, envContent);
     result.steps.push('Created .env file');
   }
 
@@ -706,13 +620,16 @@ async function createWorkspaceHoldingReservation(
     const tunnelResult = await addTunnelIngress(workspaceConfig.tunnel, placeholders);
     result.steps.push(...tunnelResult.steps);
     if (!tunnelResult.success) {
-      result.errors.push('Tunnel setup had failures (see steps for details)');
+      result.errors.push(setupStepError('Tunnel setup', tunnelResult.steps));
     }
   }
 
   // Create Hume EVI config and write env file for Docker (before Docker so containers pick up the config ID)
+  let humeFailed = false;
   if (workspaceConfig.hume) {
-    const humeResult = await createHumeConfig(workspaceConfig.hume, placeholders);
+    const humeResult = await createHumeConfig(workspaceConfig.hume, placeholders, {
+      project: { key: projectConfig.name, config: projectConfig },
+    });
     result.steps.push(...humeResult.steps);
     if (humeResult.configId) {
       writeFileSync(
@@ -722,7 +639,8 @@ async function createWorkspaceHoldingReservation(
       result.steps.push('Wrote .hume-config with Hume EVI config ID');
     }
     if (!humeResult.success) {
-      result.errors.push('Hume EVI config setup had failures (see steps for details)');
+      humeFailed = true;
+      result.errors.push(setupStepError('Hume EVI config setup', humeResult.steps));
     }
   }
 
@@ -832,8 +750,10 @@ async function createWorkspaceHoldingReservation(
   }
 
   // PAN-4171: every setup step has run. Soft failures above (ports, tunnel,
-  // Hume, Docker) are reported in `errors` but are not re-run on a retry.
-  clearWorkspaceSetupIncomplete(workspacePath);
+  // Docker) are reported in `errors` but are not re-run on a retry. PAN-5489:
+  // a failed Hume step keeps the marker, so the next create re-runs it and
+  // writes .hume-config (the step reuses an existing config by name).
+  if (!humeFailed) clearWorkspaceSetupIncomplete(workspacePath);
 
   result.success = result.errors.length === 0;
   return result;

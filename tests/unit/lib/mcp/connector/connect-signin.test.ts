@@ -142,6 +142,35 @@ describe('ensureSignedIn (PAN-5069 FR-3)', () => {
     expect(form.get('target_name')).toBe('studio');
   });
 
+  it('asks overdeck.ai for a machine with pickMachine and sends no target_name (PAN-5799)', async () => {
+    await signIn(recordingIo(), { pickMachine: true, targetName: undefined });
+    const form = deviceCodeCalls()[0]!.body;
+    expect(form.get('pick_machine')).toBe('1');
+    expect(form.get('client_name')).toBe('grok-bot');
+    expect(form.has('target_name')).toBe(false);
+  });
+
+  it('stores the target a token answer names on account.json (PAN-5799)', async () => {
+    await writePendingSignIn(home, pending());
+    tokenAnswer = () => json(200, {
+      access_token: DEVICE_TOKEN, token_type: 'Bearer', device_id: 'dev-9', label: 'bot box',
+      target_environment_id: 'env-1', target_label: 'studio',
+    });
+    const result = signIn(recordingIo());
+    await advanceAfterPolling(5_000);
+    expect((await result).ok).toBe(true);
+    expect((await readAccount(home))?.target).toEqual({ environmentId: 'env-1', label: 'studio' });
+  });
+
+  it('writes no target key when the token answer names no target (PAN-5799)', async () => {
+    await writePendingSignIn(home, pending());
+    tokenAnswer = () => json(200, { access_token: DEVICE_TOKEN, token_type: 'Bearer', device_id: 'dev-9', label: 'bot box' });
+    const result = signIn(recordingIo());
+    await advanceAfterPolling(5_000);
+    expect((await result).ok).toBe(true);
+    expect(await readAccount(home)).not.toHaveProperty('target');
+  });
+
   it('finishes an approved pending sign-in: writes account.json and removes the pending file', async () => {
     await writePendingSignIn(home, pending());
     tokenAnswer = () => json(200, { access_token: DEVICE_TOKEN, token_type: 'Bearer', device_id: 'dev-9', label: 'bot box' });

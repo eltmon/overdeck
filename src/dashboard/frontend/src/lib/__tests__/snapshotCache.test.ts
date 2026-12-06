@@ -54,6 +54,39 @@ describe('loadSnapshotFromCache', () => {
   })
 })
 
+describe('loadSnapshotCacheEntry issuesStripped (PAN-6156 D-4, D-6)', () => {
+  it('a quota-stripped save loads with issuesStripped true', () => {
+    const originalSetItem = Storage.prototype.setItem
+    let calls = 0
+    Storage.prototype.setItem = function (key: string, value: string) {
+      calls++
+      if (calls === 1) throw new DOMException('Quota exceeded', 'QuotaExceededError')
+      return originalSetItem.call(this, key, value)
+    }
+    try {
+      saveSnapshotToCache(makeSnapshot(1, 120_000))
+      expect(loadSnapshotCacheEntry()?.issuesStripped).toBe(true)
+    } finally {
+      Storage.prototype.setItem = originalSetItem
+    }
+  })
+
+  it('a normal save loads with issuesStripped false', () => {
+    saveSnapshotToCache(makeSnapshot(1, 3))
+    expect(loadSnapshotCacheEntry()?.issuesStripped).toBe(false)
+  })
+
+  it('an old entry with no flag and no issues loads as stripped', () => {
+    localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data: makeSnapshot(1, 0), timestamp: new Date().toISOString() }))
+    expect(loadSnapshotCacheEntry()?.issuesStripped).toBe(true)
+  })
+
+  it('an old entry with no flag but real issues does not load as stripped', () => {
+    localStorage.setItem('pan-snapshot-cache-v1', JSON.stringify({ data: makeSnapshot(1, 3), timestamp: new Date().toISOString() }))
+    expect(loadSnapshotCacheEntry()?.issuesStripped).toBe(false)
+  })
+})
+
 describe('loadSnapshotCacheEntry', () => {
   it('returns the snapshot with the ISO timestamp it was stored at', () => {
     const storedAt = '2026-09-27T23:30:00.000Z'

@@ -22,13 +22,15 @@ import type {
 } from '@overdeck/contracts';
 import { getOverdeckDatabase } from './infra.js';
 import { parseSkillOverridesColumn } from './conversation-launch-context.js';
-import { vacateConversationName } from './conversation-replace.js';
+import { retireConversationName, vacateConversationName } from './conversation-replace.js';
 import { resolveWorkspaceForCwd } from '../workspaces/resolver.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { ensureDiscoveredSessionsSchema } from './discovered-sessions.js';
 import { localEnvironmentId } from './conversation-environment.js';
+import { defaultConversationStartOrigin, resolveStarterConversationId, type ConversationStartOrigin } from './conversation-started-by.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { notifyConversationSessionChanged } from './conversation-session-events.js';
+import { KNOWN_HARNESSES } from '@overdeck/contracts';
 
 // ── Local Drizzle table definitions ──────────────────────────────────────────
 // Mirror locked schema (docs/overdeck-remodel/overdeck-schema.ts:97-163).
@@ -42,9 +44,8 @@ export type  ConversationId   = typeof ConversationId.Type;
 const ConversationName = Schema.String.pipe(Schema.brand('ConversationName'));
 export type  ConversationName = typeof ConversationName.Type;
 
-// Includes legacy 'pi' (pre-rename alias for 'ohmypi', see normalizeHarness) so
-// decoding old DB rows never throws; 'pi' is never written by current code.
-export const Harness     = Schema.Literals(['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok']);
+// 'pi' is a live harness again (PAN-5212); its pre-PAN-1989 rows really ran on pi.
+export const Harness     = Schema.Literals(['claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity']);
 export type  Harness     = typeof Harness.Type;
 
 export const TitleSource = Schema.Literals(['manual', 'auto', 'ai', 'ai-refined', 'ai-explicit', 'default']);
@@ -234,6 +235,8 @@ export interface ForkRequest {
   /** PAN-4499: launch without sending the kickoff. */
   hold?: boolean;
   /** PAN-4565: no summary, no author, no parent link; the focus is the kickoff. */ fresh?: boolean;
+  /** PAN-5852: Fork from here — recovery re-locates this response in the source, never copies everything. */
+  throughMessageId?: string;
 }
 
 /** Gauntlet lane roles (PAN-4223 glossary). Stored verbatim in `conversations.lane_role`. */
@@ -459,11 +462,9 @@ export function toMillis(value: Date | string | number = new Date()): number {
   return new Date(value).getTime();
 }
 
-/** Map a raw DB harness string to a canonical RuntimeName, normalizing legacy 'pi' to 'ohmypi' on read. */
+/** Map a raw DB harness string to a canonical RuntimeName; unknown values read as null. */
 export function normalizeHarness(harness: string | null): RuntimeName | null {
-  if (harness === 'pi' || harness === 'ohmypi') return 'ohmypi';
-  if (harness === 'claude-code' || harness === 'codex' || harness === 'acp' || harness === 'kimi-code' || harness === 'opencode' || harness === 'muse' || harness === 'prime-agent' || harness === 'grok') return harness;
-  return null;
+  return harness && KNOWN_HARNESSES.has(harness) ? harness as RuntimeName : null;
 }
 
 function legacyRowIdForConversationId(id: string | null): number | null {
@@ -573,6 +574,27 @@ export function listConversations(options?: { limit?: number; offset?: number })
   return rows.map(rowToLegacyConversation);
 }
 
+/**
+ * PAN-5271: the unarchived operator-side conversations linked to an issue,
+ * newest first — e.g. the `pan handoff` conversation that owns an adopted PR.
+ * Agent, planning and specialist rows (which also carry the issue) and lanes
+ * (their parent owns the work) are left out.
+ */
+export function listIssueConversations(issueId: string): LegacyConversation[] {
+  const rows = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE UPPER(c.issue_id) = ?
+        AND c.archived_at IS NULL
+        AND c.name NOT LIKE 'agent-%'
+        AND c.name NOT LIKE 'planning-%'
+        AND c.name NOT LIKE 'specialist-%'
+        AND c.lane_role IS NULL
+        AND c.origin <> 'vault'
+      ORDER BY c.created_at DESC`)
+    .all(issueId.toUpperCase()) as LegacyConversationRow[];
+  return rows.map(rowToLegacyConversation);
+}
+
 /** PAN-4436: Session Vault browse copies, never returned by listConversations(). */
 export function listVaultBrowseConversations(): LegacyConversation[] {
   const rows = overdeckDb()
@@ -598,10 +620,10 @@ export function getConversationById(id: number): LegacyConversation | null {
 export function getConversationByClaudeSessionId(claudeSessionId: string): LegacyConversation | null {
   const row = overdeckDb()
     .prepare(`${LEGACY_CONVERSATION_SELECT}
-      WHERE EXISTS (
-        SELECT 1 FROM conversation_files cf
-        WHERE cf.conversation_id = c.id AND cf.locator = ?
-      )`)
+      WHERE c.id IN (
+        SELECT cf.conversation_id FROM conversation_files cf WHERE cf.locator = ?
+      )
+      ORDER BY c.rowid LIMIT 1`)
     .get(claudeSessionId) as LegacyConversationRow | undefined;
   return row ? rowToLegacyConversation(row) : null;
 }
@@ -714,6 +736,8 @@ export function createConversation(opts: {
   remoteLaunch?: boolean;
   /** PAN-4638 D-4638-2: refuse an existing name instead of vacating it. */
   refuseExistingName?: boolean;
+  /** PAN-5849: who started this row; omitted = defaultConversationStartOrigin (pipeline names, lanes, the Flywheel). Written once. */
+  startOrigin?: ConversationStartOrigin;
 }): LegacyConversation {
   if (opts.name.startsWith('vault-')) throw new Error('conversation names starting with "vault-" are reserved for Session Vault browse copies');
   const db = overdeckDb();
@@ -738,6 +762,8 @@ export function createConversation(opts: {
     criticOfId = getConversationUuidByName(opts.lane.criticOfName);
     if (!criticOfId) throw new Error(`critic target ${opts.lane.criticOfName} not found`);
   }
+  const origin = opts.startOrigin ?? defaultConversationStartOrigin({ name: opts.name, lane: Boolean(opts.lane || opts.remoteLaunch), parentName: opts.parentName });
+  const starterId = origin.startedBy === 'agent' ? resolveStarterConversationId(db, origin.callerName) : null;
 
   db.transaction(() => {
     vacateConversationName(db, opts.name, now);
@@ -746,8 +772,8 @@ export function createConversation(opts: {
         (id, name, cwd, issue_id, harness, model, effort, title, title_source, created_at, archived_at,
          tmux_session, status, fork_status, fork_retry_count, delivery_method, spawn_error, workspace_id, project_key,
          bare_context, skip_claude_md, skill_overrides, parent_conversation_id, gauntlet_run, lane_key, lane_role, critic_of_conversation_id,
-         environment_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         environment_id, started_by, started_by_conversation_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 'active', ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       opts.name,
@@ -774,6 +800,8 @@ export function createConversation(opts: {
       opts.lane?.role ?? null,
       criticOfId,
       localEnvironmentId(),
+      origin.startedBy,
+      starterId,
     );
     if (opts.claudeSessionId) {
       db.prepare(`
@@ -828,7 +856,8 @@ export function reactivateConversationForSpawn(opts: {
   if (!id) return;
   db.prepare(`
     UPDATE conversations
-    SET cwd = ?, issue_id = ?, model = ?, harness = ?, archived_at = NULL
+    SET cwd = ?, issue_id = ?, model = ?, harness = ?, archived_at = NULL, stopped_on_purpose_at = NULL,
+      status = 'active', ended_at = NULL
     WHERE id = ?
   `).run(opts.cwd, opts.issueId ?? null, nullIfEmpty(opts.model), opts.harness ?? null, id);
   if (opts.claudeSessionId) {
@@ -866,6 +895,23 @@ export function archiveConversation(name: string): void {
   db.prepare(`DELETE FROM favorites WHERE type = 'conversation' AND item_id = ?`).run(name);
 }
 
+/** PAN-5666: archive the row under `<name>~<id8>` so a new row can take `name`; see retireConversationName. */
+export function retireConversation(name: string): string | null {
+  return retireConversationName(overdeckDb(), name, toMillis());
+}
+
+/** PAN-5666: the rows retired from `name` (named `<name>~…`), newest first. */
+export function listRetiredConversations(name: string, limit = 5): LegacyConversation[] {
+  const prefix = `${name}~`;
+  const rows = overdeckDb()
+    .prepare(`${LEGACY_CONVERSATION_SELECT}
+      WHERE substr(c.name, 1, ?) = ?
+      ORDER BY c.created_at DESC, c.rowid DESC
+      LIMIT ?`)
+    .all(prefix.length, prefix, limit) as LegacyConversationRow[];
+  return rows.map(rowToLegacyConversation);
+}
+
 export function unarchiveConversation(name: string): void {
   overdeckDb().prepare(`UPDATE conversations SET archived_at = NULL, spawn_error = NULL WHERE name = ?`).run(name);
 }
@@ -878,6 +924,12 @@ export function updateConversationCost(name: string, totalCost: number, totalTok
 
 export function setConversationModel(name: string, model: string): void {
   overdeckDb().prepare(`UPDATE conversations SET model = ? WHERE name = ?`).run(model, name);
+}
+
+/** PAN-5465: replace the conversation skill map (PAN-4486); an empty map stores NULL. */
+export function setConversationSkillOverrides(name: string, overrides: Record<string, boolean> | null): void {
+  overdeckDb().prepare(`UPDATE conversations SET skill_overrides = ? WHERE name = ?`)
+    .run(overrides && Object.keys(overrides).length > 0 ? JSON.stringify(overrides) : null, name);
 }
 
 export function setConversationEffort(name: string, effort: string | null): void {

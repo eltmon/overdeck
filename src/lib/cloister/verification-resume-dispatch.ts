@@ -8,7 +8,8 @@
  * files modified for a moment, and refusing there made the gates run again
  * from scratch. The check moves here, to the moment before the push. The head
  * must still be the head the pass was taken on (`dispatchOwed.head`) and the
- * tree must be clean. A pass with no marker (no verified head was readable
+ * tree must be clean; only the issue's own continue file, which a resume
+ * appends to without committing, does not count (PAN-5925). A pass with no marker (no verified head was readable
  * when it was taken) has no head to compare, so only the tree is checked, as the door did
  * before. If a check fails, nothing is pushed or dispatched, the reason is
  * journalled as `review.resume-declined`, and deacon-lite's
@@ -35,11 +36,12 @@ export async function confirmResumedDispatch(
   const owed = readVerificationDispatchOwed(issueId);
   const head = await snapshotWorkspaceHeads(issueId, workspacePath).catch(() => undefined);
   // Decline only on evidence: a marker whose head differs, or a dirty tree.
+  // PAN-5881: journal `dirtyError()`'s own message (which names the dirty or
+  // unreadable member repo) rather than a fixed "uncommitted changes" string
+  // that hid an unreadable-tree failure as if it were ordinary dirt.
   const reason = owed && head !== owed.head
     ? 'the head moved after verification passed'
-    : await dirtyError()
-      ? 'the working tree has uncommitted changes'
-      : null;
+    : await dirtyError();
   if (!reason) return true;
 
   const canonicalIssueId = issueId.toUpperCase();

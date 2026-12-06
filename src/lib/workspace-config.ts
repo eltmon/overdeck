@@ -29,6 +29,12 @@ export interface RepoConfig {
    * quality gates own its dependencies). Runs only when the repo directory has a package.json.
    */
   package_manager?: 'bun' | 'npm' | 'pnpm';
+  /**
+   * PAN-5637: `none` says this repo runs no CI. The merge train then counts a
+   * GitLab MR here with no pipeline as passing; red and pending still block.
+   * Any other value is ignored. Remove it when the repo gains CI.
+   */
+  ci?: 'none';
 }
 
 export interface DnsConfig {
@@ -119,9 +125,13 @@ export interface TestConfig {
  * with or without a matrix suffix) as the test gate; `local` runs it on the
  * host. Unset = `ci` when the project has a `github_repo` and a
  * `.github/workflows/` directory, else `local`.
+ *
+ * PAN-4590: `sast` overrides `security.semgrep.gate` for this project only.
+ * It cannot turn Semgrep on: with `security.semgrep.enabled: false` no scan runs.
  */
 export interface ProjectVerificationConfig {
   tests?: 'ci' | 'local';
+  sast?: 'off' | 'advisory' | 'blocking';
 }
 
 export interface QualityGateConfig {

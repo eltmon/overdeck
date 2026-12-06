@@ -1,0 +1,228 @@
+/* The notes tray and page pins (PAN-6040, SPEC design.tray). Pins use --ring (selection affordance). */
+.tray {
+  position: absolute;
+  top: 56px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 9;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-overlay, var(--shadow-floating));
+  font-size: 12.5px;
+  color: var(--body-foreground);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.muted {
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.head .iconButton {
+  margin-left: auto;
+}
+
+.list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.empty {
+  margin: 8px 6px;
+  color: var(--muted-foreground);
+}
+
+.page {
+  margin: 8px 6px 2px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  display: flex;
+  gap: 8px;
+  padding: 8px 6px;
+  border-radius: var(--radius-sm);
+}
+
+.note + .note {
+  border-top: 1px solid var(--border);
+}
+
+.pin,
+.floatingPin {
+  display: inline-flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--surface-overlay);
+  border-radius: 50%;
+  background: var(--ring);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.floatingPin {
+  position: absolute;
+  z-index: 7;
+  padding: 0;
+  box-shadow: var(--shadow-sm, none);
+  cursor: pointer;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.badge {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  text-transform: capitalize;
+}
+
+.chip {
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11px;
+}
+
+.text {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.textOpen {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.targets {
+  margin: 0;
+  padding-left: 16px;
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11px;
+}
+
+.thumb {
+  max-width: 100%;
+  max-height: 96px;
+  object-fit: contain;
+  align-self: flex-start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.rowActions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.iconButton {
+  display: inline-flex;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.iconButton:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--border);
+}
+
+.button,
+.ghost,
+.primary {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.primary {
+  margin-left: auto;
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.button:disabled,
+.ghost:disabled,
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

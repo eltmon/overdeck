@@ -1,0 +1,960 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T02:40:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6174: Dashboard spawn storm, part 2: workspace readers, du, tmux and per-caller spawn counts",
+    "updated": "2026-12-06T02:59:05.987Z"
+  },
+  "plan": {
+    "id": "pan-6174",
+    "title": "Dashboard spawn storm, part 2: workspace readers, du, tmux, a spawn concurrency cap, and a health-collection timeout (PAN-6151 follow-up)",
+    "status": "running",
+    "uid": "a5625bd5-a322-4947-8043-67dcfdc79ee8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T02:40:45Z",
+    "updated": "2026-12-06T02:59:05.987Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6174",
+        "label": "PAN-6174",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6174.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6176",
+        "label": "PAN-6176 (split: concurrency cap)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6177",
+        "label": "PAN-6177 (split: health-collection timeouts)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "performance",
+      "dashboard",
+      "child-process",
+      "spawn",
+      "tmux",
+      "git",
+      "disk-breakdown"
+    ],
+    "narratives": {
+      "Problem": "A 15 s profile of the dashboard on 2026-12-05 (build aaac2893a) put 59.4% of main-thread time in child_process.spawn. PAN-6151 (#6167) removed the per-issue readBranchWithGit rows. What remains: the workspace detail route spawns about 10 children per request per viewer every 30 s (3+2 git through exec shells, docker ps and inspect, gh pr view, git stash list per worktree, tmux list-sessions and an unconditional capture-pane), the agents listing runs three piped shells per agent, the agent output service captures tmux every 3 s for subscribed agents that have no pane, the tmux-policy inventory runs one list-panes per session, every worktree's du comes due on the same tick every 15 minutes, and #6167's spawn counts name only the binary, not the caller. Three review notes on #6167 also remain: the branch map caches transient failures, the git version probe is not single-flight, and a failed prerequisite refresh drops the cached report.",
+      "Proposal": "Add one cached, single-flight workspace status reader (git status and ahead/behind through execFile, Docker names from the collector snapshot or one shared docker ps, per-issue container status and MR URL caches) and use it in the workspace detail route and the agents listing; read the stash list once per repo via its common git dir; check the 2 s tmux session snapshot before any capture in the route and the agent output service; probe tmux with one list-panes -a; give each worktree a fixed minute in the 15-minute du cycle; attribute every spawn to its command and caller from the spawn's stack and show the top 8 per minute on the event-loop sample and warning; fix the three review notes. Items 4 (concurrency cap) and 5 (health-collection timeouts) were split into #6176 and #6177 to keep the plan under the finalize file limit.",
+      "NonGoals": "- A child-process concurrency cap or spawn queue (moved to #6176)\n- Health-collection phase timeouts, a sampler collect timeout, the finishedSpecialistRefresh hang fix, or the 'spawn gate fresh within 60 s' acceptance (moved to #6177)\n- Changing forge listing cadence (gh pr list, glab mr list, glab api), docker stats or the ps census (PAN-5972)\n- Any edit to src/lib/tmux.ts, or changes to tmux callers other than the workspace detail route, the agent output service and the tmux-policy inventory probe\n- Changing disk breakdown cadences, the 2-wide du limiter, or skipping the first-tick measurement after a restart\n- Reordering getMrUrlAsync or changing the JSON the workspace detail route returns\n- Serving the cached stash list to stash mutations (dropStash, recovery branches, stash-clean routes)\n- Tagging spawn call sites by hand\n- Editing scripts/file-size-allowlist.txt"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split item 4 (concurrency cap) into #6176 and item 5 (health-collection timeouts, with the 'fresh within 60 s' acceptance) into #6177; commented on PAN-6174.",
+        "rationale": "With them the plan touched about 29 files, over the 25-file finalize limit; both are independent of the spawn readers, and the planning contract prefers independently shippable sibling issues over sizeJustification."
+      },
+      {
+        "summary": "Item 6 is not satisfied by #6167: add per-caller attribution from the spawn's stack frames.",
+        "rationale": "#6167 counts by binary only (tmux, docker, du, ps land in 'other'); the PAN-6151 23:36Z comment asked for the count broken down by callers. Stack capture at the synchronous diagnostics-channel publish covers every spawn without editing call sites, at well under 0.1% of main-thread time."
+      },
+      {
+        "summary": "du keeps its 15-minute cadence; each worktree gets a fixed minute slot; the first tick after restart still measures all.",
+        "rationale": "du already runs in the PAN-5846 background job; the remaining cost is that every worktree comes due on the same tick every 15 minutes, which a 20 s profile can land on. Slots remove the burst without making the boot snapshot incomplete. PAN-5972 was told it lost its du row."
+      },
+      {
+        "summary": "Keep getMrUrlAsync's order (gh pr view first) and cache its result 30 s per issue.",
+        "rationale": "The derived door may miss PRs that gh pr view finds; caching removes the per-request spawn without changing answers."
+      },
+      {
+        "summary": "Change only the three tmux callers proven wasteful by code reading; use the new caller counts after deploy to find any others.",
+        "rationale": "No saved profile has caller stacks and the live dashboard predates #6167; changing other tmux callers blind risks liveness and delivery paths."
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6174-dashboard-spawn-storm-part-2-workspace-readers-du-tmux-a-spawn-concurrency-cap-and-a-health-collection-timeout-pan-6151-follow-up.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "workspace-status-reader",
+        "title": "Add the cached workspace status reader module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "acJustification": "One new module holding five independent caches (git status, ahead/behind, docker names, container status, MR URL); each cache behavior needs its own observable criterion.",
+          "foundationFor": [
+            "container-status-shared-ps",
+            "workspace-detail-route",
+            "agents-listing-git-status"
+          ],
+          "files_scope": [
+            "src/dashboard/server/services/workspace-status-reader.ts",
+            "src/dashboard/server/services/__tests__/workspace-status-reader.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/workspace-status-reader.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "workspace-status-reader.test.ts reports all cases passing",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/server/services/workspace-status-reader.ts exactly as the PRD snippet: parsePorcelainV2Status, readWorkspaceGitStatus (git status --porcelain=v2 --branch --no-ahead-behind + git log -1 --format=%s via execFile, 10 s settled-TTL cache per repo dir), readWorkspaceAheadBehind (rev-list --left-right --count HEAD...origin/HEAD, git remote only on failure), readDockerContainerNames(options = {}) (Docker lifecycle snapshot when <=15 s old, else one shared docker ps cached 5 s; { fresh: true } skips both and runs its own docker ps -a), readContainerStatusCached(key, load) (10 s per key; the caller builds the key from the issue and its pending stack operation), readMrUrlCached (30 s per issue), _resetWorkspaceStatusReaderForTests. Reuse createSettledTtlPromiseCache from src/lib/concurrency.ts. Write the six test cases in the PRD with a promisify.custom execFile mock and fake timers."
+        },
+        "items": [
+          {
+            "id": "workspace-status-reader.ac1",
+            "title": "Given two concurrent readWorkspaceGitStatus('/r') calls, the execFile mock records exactly two git spawns (status --porcelain=v2 --branch --no-ahead-behind and log -1 --format=%s) and no exec/shell spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-status-reader.ac2",
+            "title": "Given a settled git status read, a call 9,999 ms later spawns nothing and a call at 10,000 ms spawns two git children again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-status-reader.ac3",
+            "title": "Given rev-list fails and git remote prints only 'upstream', readWorkspaceAheadBehind returns { ahead: 0, behind: 0, hasOrigin: false }; given rev-list prints '3\\t1' it returns { ahead: 3, behind: 1, hasOrigin: true } after one spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-status-reader.ac4",
+            "title": "Given a Docker lifecycle snapshot observed 5 s ago, readDockerContainerNames returns its names with zero spawns; given one observed 16 s ago, two concurrent calls spawn exactly one docker ps -a --format {{.Names}}\\t{{.Status}}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-status-reader.ac5",
+            "title": "Given a Docker snapshot observed 2 s ago, readDockerContainerNames({ fresh: true }) spawns docker ps -a and returns its output instead of the snapshot; a rejected docker read is not cached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-status-reader.ac6",
+            "title": "Given a settled readMrUrlCached answer of null, a call at 29,999 ms reuses it and a call at 30,000 ms calls its loader again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "stash-list-per-repo",
+        "title": "Read the stash list once per repo through execFile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/stashes.ts",
+            "src/lib/__tests__/stashes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/stashes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "stashes.test.ts reports all cases passing",
+            "grep -n execAsync src/lib/stashes.ts prints nothing"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In src/lib/stashes.ts switch listStashes to execFile argv (git stash list --format=%gd%x09%H%x09%cI%x09%gs), add resolveGitCommonDir (reads .git file/dir and commondir without spawning), STASH_LIST_TTL_MS = 15_000, listStashesCached keyed by the common git dir (display only), _resetStashListCacheForTests, and invalidate the cached key after a successful dropStash. Do not change resolveStashOperationRef or stash-clean.ts. In stashes.test.ts split the child_process mock into execMock (execFile) and a separate shellExecMock (exec), update the matchers and add the PRD cases."
+        },
+        "items": [
+          {
+            "id": "stash-list-per-repo.ac1",
+            "title": "Given separate execFile and exec spies, listStashes('/tmp/workspace') issues 'git stash list --format=%gd%x09%H%x09%cI%x09%gs' through execFile and the exec spy (shellExecMock) records no call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stash-list-per-repo.ac2",
+            "title": "Given a temp main checkout and a worktree whose .git file points at main/.git/worktrees/w1 with commondir '../..', resolveGitCommonDir returns <main>/.git for both paths",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stash-list-per-repo.ac3",
+            "title": "Given listStashesCached is called for the main checkout and then for its worktree, exactly one git stash list spawn is recorded; a call 15,000 ms later records a second",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "stash-list-per-repo.ac4",
+            "title": "Given dropStash succeeds for the main checkout, the next listStashesCached for the worktree records a new git stash list spawn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "container-status-shared-ps",
+        "title": "Container status reads the shared docker ps",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/unit/dashboard/server/routes/workspace-removal-guard.test.ts src/dashboard/server/routes/__tests__/workspaces-uat-context.test.ts",
+            "wc -l src/dashboard/server/routes/workspaces.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "both route test files report passing",
+            "wc prints 1331 or fewer lines"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In getContainerStatusAsync (src/dashboard/server/routes/workspaces.ts line ~506) add a third optional parameter options: { fresh?: boolean } = {} and replace the per-request docker ps -a call and its line parsing with a loop over await readDockerContainerNames(options) from ../services/workspace-status-reader.js, matching names by the lower-cased issue id. Keep docker inspect, port probes and the catch-returns-{} behavior unchanged. The file must not exceed 1331 lines."
+        },
+        "items": [
+          {
+            "id": "container-status-shared-ps.ac1",
+            "title": "Given the change, grep -n \"'ps', '-a'\" src/dashboard/server/routes/workspaces.ts prints nothing and getContainerStatusAsync reads names from readDockerContainerNames",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "container-status-shared-ps.ac2",
+            "title": "Given the diff, the existing catch block of getContainerStatusAsync that returns {} is unchanged and wc -l src/dashboard/server/routes/workspaces.ts prints 1331 or fewer lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "workspace-detail-route",
+        "title": "Workspace detail route uses the cached readers and checks tmux before capturing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/workspaces/workspace-data.ts",
+            "src/dashboard/server/routes/__tests__/workspace-detail-facts.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/workspace-detail-facts.test.ts tests/unit/dashboard/server/routes/get-persisted-branch-fallback.test.ts src/dashboard/server/routes/__tests__/workspaces-uat-context.test.ts",
+            "npm run typecheck",
+            "wc -l src/dashboard/server/routes/workspaces/workspace-data.ts"
+          ],
+          "expected_outputs": [
+            "the three test files report passing",
+            "typecheck completes without errors",
+            "wc prints fewer than 900 lines"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/dashboard/server/routes/workspaces/workspace-data.ts delete getGitStatusAsync and getRepoGitStatusAsync, add the exported readWorkspaceDetailFacts from the PRD snippet (cached git status, ahead/behind, container status read live while a stack operation runs and otherwise cached under '<ISSUE>|<op type:status:startedAt or none>', with getContainerStatusAsync called with { fresh: true } whenever any pending operation exists, readMrUrlCached around the unchanged getMrUrlAsync, tmuxSessionNameSnapshot, capture only when the session exists), read getPendingOperation before the facts and delete the later duplicate read, use it in GET /api/workspaces/:issueId alongside getWorkspaceStackHealth, switch listStashes to listStashesCached, and remove imports left unused. Add workspace-detail-facts.test.ts with the PRD mocks and cases."
+        },
+        "items": [
+          {
+            "id": "workspace-detail-route.ac1",
+            "title": "Given the tmux snapshot lacks agent-pan-1, readWorkspaceDetailFacts({ issueId: 'PAN-1', ... }) resolves hasTmuxSession false and paneOutput '' and capturePane is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-detail-route.ac2",
+            "title": "Given the tmux snapshot holds agent-pan-1, readWorkspaceDetailFacts calls capturePane exactly once with ('agent-pan-1', 50)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-detail-route.ac3",
+            "title": "Given hasDocker true and no pending operation, readContainerStatusCached is called with 'PAN-1|none'; given hasDocker false neither it nor getContainerStatusAsync is called; readWorkspaceGitStatus and readWorkspaceAheadBehind receive the workspace path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-detail-route.ac4",
+            "title": "Given hasDocker true and a running start-stack operation, getContainerStatusAsync is called directly with { fresh: true } and readContainerStatusCached is not; given the same operation completed with startedAt 'T1', readContainerStatusCached is called with 'PAN-1|start-stack:completed:T1' and its loader calls getContainerStatusAsync with { fresh: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "workspace-detail-route.ac5",
+            "title": "Given the change, grep -n \"execAsync\\|listSessionNames()\" src/dashboard/server/routes/workspaces/workspace-data.ts prints nothing and the route calls listStashesCached",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agents-listing-git-status",
+        "title": "Agents listing reads the shared git status reader",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/agents/shared.ts"
+          ],
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/unit/dashboard/server/routes/get-persisted-branch-fallback.test.ts",
+            "wc -l src/dashboard/server/routes/agents/shared.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "test file reports passing",
+            "wc prints fewer than 839 lines"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Replace the body of getGitStatusAsync in src/dashboard/server/routes/agents/shared.ts (lines 506-527) with the PRD snippet: existsSync guard, readWorkspaceGitStatus(resolvePrimaryWorkspaceRepoDir(issueId, workspacePath)), null when no branch, latestCommit truncated to 60 chars plus '...'. Keep the exported execAsync constant."
+        },
+        "items": [
+          {
+            "id": "agents-listing-git-status.ac1",
+            "title": "Given the change, grep -n 'git status --porcelain 2>/dev/null' src/dashboard/server/routes/agents/shared.ts prints nothing and getGitStatusAsync calls readWorkspaceGitStatus",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agents-listing-git-status.ac2",
+            "title": "Given the diff, getGitStatusAsync passes resolvePrimaryWorkspaceRepoDir(issueId, workspacePath) to readWorkspaceGitStatus, returns null for a null status or empty branch, keeps the 60-character latestCommit truncation, and npm run typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-output-skip-dead-capture",
+        "title": "Agent output service skips tmux captures that cannot succeed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/agent-output-service.ts",
+            "src/dashboard/server/services/__tests__/agent-output-service.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/agent-output-service.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-output-service.test.ts reports all cases passing, the existing #4109 cases included"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In src/dashboard/server/services/agent-output-service.ts add the inventoryKnown parameter to captureAgentPane and captureInterestedAgent (default false), return '' when the inventory was read, the agent is not in it, and tmuxSessionNameSnapshot() does not list it; pass panes !== null from pollOnce and panes != null from retainAgentOutputInterest. In the test file mock tmux-session-snapshot.js (default has() -> true) and add the three PRD cases."
+        },
+        "items": [
+          {
+            "id": "agent-output-skip-dead-capture.ac1",
+            "title": "Given listLiveAgentPanes returns [] and the tmux snapshot is empty, one poll for subscribed agent-pan-9 never calls capturePane",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-output-skip-dead-capture.ac2",
+            "title": "Given the tmux snapshot contains agent-pan-9, the same poll calls capturePane('agent-pan-9', 50) once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-output-skip-dead-capture.ac3",
+            "title": "Given listLiveAgentPanes returns null (unreadable) and an empty snapshot, the poll still calls capturePane for the subscribed agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tmux-inventory-one-list-panes",
+        "title": "tmux inventory probe uses one list-panes -a",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/backend-inventory.ts",
+            "src/dashboard/server/services/__tests__/backend-inventory.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/backend-inventory.test.ts"
+          ],
+          "expected_outputs": [
+            "backend-inventory.test.ts reports all cases passing"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In src/dashboard/server/services/backend-inventory.ts add the exported pure tmuxProbesFromPaneRows(sessionNames, rows) from the PRD and rewrite probeTmuxPanes to run listSessions() plus one tmuxExecAsync(['-u','list-panes','-a','-F','#{session_name}\\t#{pane_dead}\\t#{pane_activity}\\t#{pane_current_path}']). Do not edit src/lib/tmux.ts. Add the PRD test cases."
+        },
+        "items": [
+          {
+            "id": "tmux-inventory-one-list-panes.ac1",
+            "title": "Given rows 'agent-pan-1-review\\t0\\t1700000000\\t/w/a' then 'agent-pan-1-review\\t1\\t1\\t/w/b', tmuxProbesFromPaneRows returns a probe for agent-pan-1-review with dead false, activityMs 1700000000000 and cwd '/w/a'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-inventory-one-list-panes.ac2",
+            "title": "Given a session name with no row, tmuxProbesFromPaneRows returns { session, dead: true, activityMs: null } for it; given empty rows every session reads dead",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tmux-inventory-one-list-panes.ac3",
+            "title": "Given the change, probeTmuxPanes contains no per-session listPaneValues call (grep -n listPaneValues src/dashboard/server/services/backend-inventory.ts prints nothing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "du-worktree-slots",
+        "title": "Give each worktree its own minute in the 15-minute du cycle",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/resources/disk-breakdown-service.ts",
+            "tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-disk-breakdown-service.test.ts"
+          ],
+          "expected_outputs": [
+            "resources-disk-breakdown-service.test.ts reports all cases passing"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In src/dashboard/server/routes/resources/disk-breakdown-service.ts add WORKTREE_SLOTS, the exported nextWorktreeSlot(tickStart, slot), a worktreeSlots path->slot map on CollectorState (new paths take the least-used slot; refreshListing drops unlisted paths), and set nextDue to nextWorktreeSlot(tickStart, worktreeSlot(current, path)) in the runTick worktree loop. Keep the first-tick measurement of every worktree and the resample path. Extend the header comment. Add the PRD tests and rewrite the existing 15-minute case."
+        },
+        "items": [
+          {
+            "id": "du-worktree-slots.ac1",
+            "title": "Given t in [0, 1234567, 900000] and s in [0, 1, 14], nextWorktreeSlot(t, s) returns a value greater than t, at most t + 900000, and (value - s*60000) is a multiple of 900000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "du-worktree-slots.ac2",
+            "title": "Given 30 worktrees and fake timers, the first tick calls measureWorktree 30 times and each of the next 15 one-minute ticks calls it exactly 2 times",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "du-worktree-slots.ac3",
+            "title": "Given the same run, each worktree is measured exactly once across minutes 1-15 and Docker still re-reads at minute 5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "du-worktree-slots.ac4",
+            "title": "Given worktrees w10..w39 and a listing change that adds w00 (sorts first) and removes w20 between cycles, every path listed in both listings is measured exactly once in the next 15 ticks and w20 is never measured again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spawn-caller-attribution",
+        "title": "Attribute each spawn to its command and caller in the spawn counter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/child-spawn-counter.ts",
+            "src/dashboard/server/services/__tests__/child-spawn-counter.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/child-spawn-counter.test.ts"
+          ],
+          "expected_outputs": [
+            "child-spawn-counter.test.ts reports all cases passing, the existing classifyChildSpawn cases included"
+          ],
+          "traces": [
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In src/dashboard/server/services/child-spawn-counter.ts add commandArgv, spawnCommandName (classifyChildSpawn uses it, same results), spawnSubcommand (skips options and the values of -L -S -f -C -c), attributeSpawnCaller(stack) with the PLUMBING_FRAMES set (childSpawnListener, execFileAsync, execAsync, runGit, git, runDu, tmuxExecAsync, get, try, catch), childSpawnCallerKey '<command> <subcommand> <caller>', a named childSpawnListener that captures a 16-frame stack synchronously before the microtask, recordCaller with a 200-key cap and '(other callers)' overflow, takeChildSpawnCallers(limit = 8), formatChildSpawnCallers, _recordChildSpawnCallerForTests, and reset of callerCounts. Add the PRD tests."
+        },
+        "items": [
+          {
+            "id": "spawn-caller-attribution.ac1",
+            "title": "Given the PRD's planning-probe stack (six node frames, git, loadGitStatus, <anonymous>, get, readWorkspaceGitStatus), attributeSpawnCaller returns 'loadGitStatus<readWorkspaceGitStatus'; a stack whose app frames are only tmuxExecAsync and async try returns 'unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-caller-attribution.ac2",
+            "title": "Given tmux argv ['tmux','-L','overdeck','-f','/x.conf','capture-pane','-t','a'], spawnSubcommand returns 'capture-pane'; given ['git','-C','/r','status'] it returns 'status'; given /bin/sh -c 'tmux list-sessions', spawnCommandName returns 'tmux' and spawnSubcommand returns 'list-sessions'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-caller-attribution.ac3",
+            "title": "Given the counter is started and async spawnFromNamedTestCaller awaits a local wrapper named execFileAsync that runs execFile(process.execPath, ['-e', '']), after it finishes takeChildSpawnCallers() returns one entry with count 1 whose caller starts with 'node spawnFromNamedTestCaller', and the next take returns []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spawn-caller-attribution.ac4",
+            "title": "Given 200 distinct keys already recorded, a new 201st key counts under '(other callers)'; given keys recorded 5, 3 and 3 times, takeChildSpawnCallers(2) returns the 5-count key then the alphabetically first 3-count key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "event-loop-spawn-callers",
+        "title": "Carry the top spawn callers on the event-loop sample and warning",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/event-loop-monitor.ts",
+            "src/dashboard/server/services/__tests__/event-loop-monitor.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/event-loop-monitor.test.ts src/dashboard/server/services/__tests__/event-loop-monitor-stall.test.ts"
+          ],
+          "expected_outputs": [
+            "both event-loop monitor test files report passing"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In src/dashboard/server/services/event-loop-monitor.ts add childSpawnCallers to EventLoopDelaySample and EMPTY_SAMPLE, a takeChildSpawnCallers dep, set it in sampleEventLoopDelay, and append '; top spawn callers: <formatChildSpawnCallers>' to the p99 warning when non-empty. Update the existing toEqual expectation and add the PRD case."
+        },
+        "items": [
+          {
+            "id": "event-loop-spawn-callers.ac1",
+            "title": "Given injected callers [git status loadGitStatus<readWorkspaceGitStatus x40, tmux capture-pane capturePane x12] and p99 over the threshold, the warning ends with '; top spawn callers: git status loadGitStatus<readWorkspaceGitStatus=40, tmux capture-pane capturePane=12'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "event-loop-spawn-callers.ac2",
+            "title": "Given the same sample, getEventLoopDelaySample().childSpawnCallers equals the injected list, and a sample with no callers emits a warning that still ends with 'other=7'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "branch-map-failure-caching",
+        "title": "Branch map caches only deterministic git failures; version probe is single-flight",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/feature-branch-cache.ts",
+            "tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/derived-issue-state-batch.test.ts"
+          ],
+          "expected_outputs": [
+            "derived-issue-state-batch.test.ts reports all cases passing, the existing cache cases included"
+          ],
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In src/lib/overdeck/feature-branch-cache.ts make runGit return { ok, stdout } | { ok: false, deterministic } using the D-9 regex and ENOENT, make readExact report its failure kind, add BranchRead and readFeatureBranchesRead (a transient exact failure is never cacheable; readFeatureBranchesWithGit keeps its Map signature), add FEATURE_BRANCH_TRANSIENT_RETRY_MS = 1_000 and a ttlMs field on BranchMapEntry, rewrite readFeatureBranchesCached so a cacheable read keeps the 5 s TTL and a transient failure serves lastGoodBranchMaps (or the empty map) for the 1 s retry floor, and make gitSupportsAheadBehind single-flight via aheadBehindProbe. Reset clears the new state. Extend the batch test git mock with { fail } and add the PRD cases."
+        },
+        "items": [
+          {
+            "id": "branch-map-failure-caching.ac1",
+            "title": "Given the legacy listing fails with stderr 'fatal: not a git repository', a second readFeatureBranchesCached 1 ms after the first settles issues no git listing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-map-failure-caching.ac2",
+            "title": "Given an earlier good read and then a transient failure (plain error), the failed read returns that earlier map's branches and aheadOfMain; reads at 1, 500 and 999 ms after it settles issue no listing and a read at 1,000 ms issues the listing again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-map-failure-caching.ac3",
+            "title": "Given two concurrent gitSupportsAheadBehind() calls on a fresh cache, exactly one git --version spawn is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-map-failure-caching.ac4",
+            "title": "Given git 2.43.0, a good exact read with feature/pan-1 aheadOfMain 3, then after the TTL a transient exact failure while the legacy pair succeeds, the read returns aheadOfMain 3 and a read 1,000 ms later issues the exact listing again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "branch-map-failure-caching.ac5",
+            "title": "Given no earlier good read, a failed listing still returns an empty map (the existing 'treats a failed listing as branch-less' case keeps passing)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "prerequisites-keep-last-good",
+        "title": "A failed prerequisite check keeps the last good report",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/misc/prerequisites-report.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/prerequisites-report.test.ts"
+          ],
+          "expected_outputs": [
+            "prerequisites-report.test.ts reports all cases passing"
+          ],
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. In readCatalogReport (src/dashboard/server/routes/misc/prerequisites-report.ts line ~84) remember the settled entry being replaced and restore it when the new check rejects (delete only when there is none); the forced request still rejects. Update the comment and add the PRD test."
+        },
+        "items": [
+          {
+            "id": "prerequisites-keep-last-good.ac1",
+            "title": "Given a good catalog read at clock 0 and a refresh:true read whose check rejects with 'probe failed', the refresh read rejects and a refresh:false read at clock 1000 resolves to the first report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "prerequisites-keep-last-good.ac2",
+            "title": "Given that sequence, checkPrerequisites was called exactly twice, and a first-ever failed check is still not cached (the existing ac3 case)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the part-3 spawn work and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T02:40:45Z",
+        "metadata": {
+          "issueLabel": "pan-6174",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6174.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6174' docs/DASHBOARD-ARCHITECTURE.md",
+            "grep -n 'top spawn callers' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "both greps print at least one line"
+          ],
+          "traces": [
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add '## Main-thread load, part 3 (PAN-6174)' to docs/DASHBOARD-ARCHITECTURE.md after the PAN-6151 section's Live check (before '## Work dock (PAN-5289)'), with the intro, one bullet per change listed in the PRD, the sibling-issue sentence (#6176, #6177) and a '### Live check' with the four steps of PRD section 7. Create changelog.d/pan-6174.md with the PRD text."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given the change, docs/DASHBOARD-ARCHITECTURE.md contains a section titled 'Main-thread load, part 3 (PAN-6174)' that names workspace-status-reader.ts, listStashesCached, nextWorktreeSlot and childSpawnCallers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given that section, its '### Live check' lists the p99 under 200 ms and spawn under 10% targets and routes forge-listing misses to PAN-5972",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given the change, changelog.d/pan-6174.md exists with a '#### Fixed' heading and a bullet linking https://github.com/eltmon/overdeck/issues/6174, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "workspace-status-reader",
+        "to": "container-status-shared-ps",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-status-reader",
+        "to": "workspace-detail-route",
+        "type": "blocks"
+      },
+      {
+        "from": "workspace-status-reader",
+        "to": "agents-listing-git-status",
+        "type": "blocks"
+      },
+      {
+        "from": "stash-list-per-repo",
+        "to": "workspace-detail-route",
+        "type": "blocks"
+      },
+      {
+        "from": "spawn-caller-attribution",
+        "to": "event-loop-spawn-callers",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -15,12 +15,26 @@
  *      `mcp.public.enabled` on (PAN-4947), it also reaches exactly the nine
  *      public MCP surfaces in `PUBLIC_MCP_SURFACES` (`src/lib/mcp/public-mcp.ts`),
  *      matched on the raw path.
+ *  0a. An overdeck.ai relay request (a socket tagged by `markRelaySocket`, whatever
+ *      its headers, PAN-5492) reaches only those nine surfaces, and only while
+ *      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid relay hostname
+ *      all hold (`isPublicIngressOpen('relay')`). Every other path, `POST /hooks/*`
+ *      included, gets 404. The tag is read before any header, because a relay
+ *      visitor can send the Funnel header itself.
  *  0b. With `OVERDECK_PUBLIC_LINK_ONLY=1` (a linked Fly machine, PAN-4652
  *      FR-5), a request that is neither a secure-channel request nor a
  *      loopback peer without a proxy forwarding header gets 404 on every
  *      path, the static SPA included. The `/ws/link` upgrade is handled
  *      before this gate, so home still links in.
  *   1. The path is not under `/api/` or `/events/` (the static SPA): pass.
+ *  1b. A browser request from another site gets 403 `{ "code": "cross-site" }`
+ *      (PAN-5687 F-1): an `Origin` header that is not a trusted origin, or no
+ *      `Origin` with `Sec-Fetch-Site: cross-site` or `same-site`. Every
+ *      browser sends `Origin` on a cross-site POST, so this stops a web page
+ *      from driving routes whose handler has no CSRF check. A request that
+ *      carries `Authorization: Bearer` or the internal-token header is exempt: a
+ *      browser cannot attach either cross-site without a preflight the server
+ *      does not grant. CLI, hook and agent callers send no `Origin` and pass.
  *   2. `METHOD path` is on REMOTE_GATE_ALLOWLIST: pass.
  *   3. The request carries a dashboard credential: pass when its scopes satisfy
  *      the route-scope table (`route-scopes.ts`; unlisted routes need `admin`),
@@ -31,6 +45,14 @@
  *      browser, or the host-local Traefik) is local, except that with
  *      `dashboard.require_token_mint` a loopback peer carrying a proxy
  *      forwarding header is remote, and a Funnel request is never local.
+ *      The `Host` header must also name this machine (PAN-5687 F-2), else
+ *      403 `{ "code": "host-not-allowed" }`: a DNS-rebinding page reaches the
+ *      dashboard from a loopback peer with its own domain in `Host`, and
+ *      without this check it could read every GET route. Allowed: no `Host`,
+ *      an IP literal, `localhost` and `*.localhost`, the Docker host names,
+ *      `*.ts.net` (Tailscale Serve), this machine's hostname (and
+ *      `<hostname>.local`), the host of any trusted origin, and the
+ *      comma-separated `OVERDECK_ALLOWED_HOSTS` (a leading `.` matches a suffix).
  *   5. Otherwise: 401 `{ "error": "unauthorized" }`.
  *
  * Secure channels (PAN-4645 WI-4): a request whose socket is a `ChannelSocket`
@@ -53,20 +75,27 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { scopeSatisfies, type AccessTokenScope } from '../../lib/access-tokens.js';
-import { isPublicMcpEnabled, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
-import { readRemoteAccessConfig } from '../../lib/remote-access/config.js';
+import { isPublicIngressOpen, publicMcpSurface } from '../../lib/mcp/public-mcp.js';
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
+import { publicIngressOf } from './public-ingress.js';
+import { isolatedAgentFence, ISOLATED_FENCED_MESSAGE } from './isolated-agent-fence.js';
 import { AGENT_FENCED_MESSAGE, linkActorFence } from './link-fence.js';
-import { gatePathname, requiredScopeFor } from './route-scopes.js';
+import {
+  hostnameOfHostHeader,
+  isAllowedLocalHost as isAllowedLocalHostFor,
+  isCrossSiteBrowserRequest as isCrossSiteBrowserRequestFor,
+} from '../../lib/browser-request-guard.js';
+import { gatePathnameCased, requiredScopeFor } from './route-scopes.js';
 import {
   credentialScopes,
+  ensurePeerIdentityFresh,
   hasProxyForwardingHeader,
   isLoopbackPeer,
-  isTailscaleFunnelRequest,
+  isTrustedLocalCaller,
   resolveDashboardCredential,
 } from './routes/dashboard-auth.js';
-import { getHeaderFromMap, type HeaderMap } from './routes/origin-validation.js';
+import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './routes/origin-validation.js';
 
 export { gatePathname } from './route-scopes.js';
 
@@ -81,7 +110,8 @@ export const REMOTE_GATE_ALLOWLIST: ReadonlySet<string> = new Set([
   'POST /api/webhooks/github',
 ]);
 
-function isGatedPath(pathname: string): boolean {
+/** True for the paths the gate judges: `/api`, `/events` and everything under them. */
+export function isGatedPath(pathname: string): boolean {
   const lower = pathname.toLowerCase();
   return lower === '/api' || lower === '/events' || lower.startsWith('/api/') || lower.startsWith('/events/');
 }
@@ -95,24 +125,48 @@ function hasEventsStreamToken(headers: HeaderMap): boolean {
   return timingSafeEqual(digest(token), digest(expected));
 }
 
+/**
+ * `METHOD path` pairs that other sites call on purpose, so rule 1b skips them:
+ * the share-probe answers the Shared Sessions page with its own CORS check,
+ * and GitHub webhooks are HMAC-verified by their route.
+ */
+export const CROSS_SITE_ALLOWLIST: ReadonlySet<string> = new Set([
+  'GET /api/share-probe',
+  'OPTIONS /api/share-probe',
+  'POST /api/webhooks/github',
+]);
+
+export const CROSS_SITE_MESSAGE = 'cross-site request refused: open the dashboard from a trusted origin';
+
+/** Rule 1b (PAN-5687 F-1): a browser on another site sent this request (`src/lib/browser-request-guard.ts`). */
+export function isCrossSiteBrowserRequest(headers: HeaderMap): boolean {
+  return isCrossSiteBrowserRequestFor(headers, getTrustedOrigins());
+}
+
+export const HOST_NOT_ALLOWED_MESSAGE =
+  'Host not allowed: open the dashboard at localhost, or add this host as a trusted origin or to OVERDECK_ALLOWED_HOSTS';
+
+export { hostnameOfHostHeader };
+
+/** Rule 4's Host check (PAN-5687 F-2): `host` names this machine (`src/lib/browser-request-guard.ts`). */
+export function isAllowedLocalHost(host: string | undefined, env: NodeJS.ProcessEnv = process.env): boolean {
+  return isAllowedLocalHostFor(host, getTrustedOrigins(), env);
+}
+
 /** True when this server answers only secure channels and local callers (rule 0b). */
 export function publicLinkOnly(env: NodeJS.ProcessEnv = process.env): boolean {
   return env['OVERDECK_PUBLIC_LINK_ONLY'] === '1';
-}
-
-/** True when the request is a trusted local caller under the current config. */
-export function isTrustedLocalRequest(request: HttpServerRequest.HttpServerRequest): boolean {
-  if (!isLoopbackPeer(request)) return false;
-  const headers = request.headers as HeaderMap;
-  if (isTailscaleFunnelRequest(headers)) return false;
-  return !(readRemoteAccessConfig().requireTokenMint && hasProxyForwardingHeader(headers));
 }
 
 export type RemoteGateRejection =
   | { status: 401 }
   | { status: 403; missingScope: AccessTokenScope }
   | { status: 403; code: 'agent-fenced' }
-  | { status: 404 };
+  | { status: 403; code: 'isolated-fenced' }
+  | { status: 403; code: 'cross-site' }
+  | { status: 403; code: 'host-not-allowed' }
+  | { status: 404 }
+  | { status: 400 };
 
 /** `METHOD path` pairs a pairing-mode channel may reach without a credential (PAN-4645, PAN-4835, PAN-4927). */
 export const PAIRING_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set([
@@ -123,22 +177,38 @@ export const PAIRING_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set([
 ]);
 /** `METHOD path` pairs an approval-mode channel may reach without a credential (PAN-2356 D-2356-9). */
 export const APPROVAL_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set(['GET /api/environment', 'POST /api/machines/approval-exchange']);
-const MACHINES_EXCHANGE = 'POST /api/machines/exchange';
-const APPROVAL_EXCHANGE = 'POST /api/machines/approval-exchange';
-const PHONES_EXCHANGE = 'POST /api/phones/exchange';
-const CONNECTORS_EXCHANGE = 'POST /api/connectors/exchange';
+/** `METHOD path` pairs a connector-request channel may reach without a credential (PAN-5686). */
+export const CONNECTOR_REQUEST_CHANNEL_ALLOWLIST: ReadonlySet<string> = new Set(['GET /api/environment', 'POST /api/connectors/access-request']);
+/**
+ * `METHOD path` pairs reachable only inside a pairing, approval or connector-request channel:
+ * every other socket gets 401, before the cross-site and Host checks can judge it.
+ */
+export const CHANNEL_ONLY_SURFACES: ReadonlySet<string> = new Set([
+  'POST /api/machines/exchange',
+  'POST /api/machines/approval-exchange',
+  'POST /api/phones/exchange',
+  'POST /api/connectors/exchange',
+  'POST /api/connectors/access-request',
+]);
 
 /** The gate decision for one request: `null` lets it through. */
 export function remoteGateRejection(
   request: HttpServerRequest.HttpServerRequest,
   channel: ChannelMarker | null = channelOfRequest(request),
 ): RemoteGateRejection | null {
-  const pathname = gatePathname(request.url);
-  if (pathname === null) return { status: 401 };
-  if (isTailscaleFunnelRequest(request.headers as HeaderMap)) {
+  const casedPath = gatePathnameCased(request.url);
+  // PAN-5687: a path the gate cannot judge exactly as the router matches it is refused outright.
+  if (casedPath === null) return { status: 400 };
+  const pathname = casedPath.toLowerCase();
+  const ingress = publicIngressOf(request);
+  if (ingress === 'relay') {
+    // PAN-5492 FR-3: the relay serves Public MCP only, never /hooks/*, and only while all three switches hold.
+    return isPublicIngressOpen('relay') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+  }
+  if (ingress === 'funnel') {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;
     // PAN-4927 D-16 (PAN-4947): the public MCP surface, exact raw path, only while the operator has it on.
-    return isPublicMcpEnabled() && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    return isPublicIngressOpen('funnel') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
   }
   if (publicLinkOnly() && channel === null
     && !(isLoopbackPeer(request) && !hasProxyForwardingHeader(request.headers as HeaderMap))) {
@@ -148,13 +218,19 @@ export function remoteGateRejection(
   const surface = `${request.method} ${pathname}`;
   if (channel?.mode === 'pairing') return PAIRING_CHANNEL_ALLOWLIST.has(surface) ? null : { status: 401 };
   if (channel?.mode === 'approval') return APPROVAL_CHANNEL_ALLOWLIST.has(surface) ? null : { status: 401 };
-  if (surface === MACHINES_EXCHANGE || surface === APPROVAL_EXCHANGE || surface === PHONES_EXCHANGE || surface === CONNECTORS_EXCHANGE) return { status: 401 };
+  if (channel?.mode === 'connector-request') return CONNECTOR_REQUEST_CHANNEL_ALLOWLIST.has(surface) ? null : { status: 401 };
+  if (channel === null && !CROSS_SITE_ALLOWLIST.has(surface) && isCrossSiteBrowserRequest(request.headers as HeaderMap)) {
+    return { status: 403, code: 'cross-site' };
+  }
+  if (CHANNEL_ONLY_SURFACES.has(surface)) return { status: 401 };
   if (REMOTE_GATE_ALLOWLIST.has(surface)) return null;
   const headers = request.headers as HeaderMap;
   const credential = resolveDashboardCredential(headers, channel);
   if (credential !== null) {
     // PAN-4650 D-4650-7: an agent on a linked machine reads conversations but never changes them.
-    if (linkActorFence(credential, request.method, pathname)) return { status: 403, code: 'agent-fenced' };
+    if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
+    // PAN-5754: an isolated agent's token never drives an unisolated session.
+    if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };
     // PAN-2351 D-7: a registry credential is judged by its scopes, never by the peer.
     const required = requiredScopeFor(request.method, pathname);
     return scopeSatisfies(credentialScopes(credential), required) ? null : { status: 403, missingScope: required };
@@ -162,7 +238,9 @@ export function remoteGateRejection(
   // A channel request is never a trusted local caller (D-4645-10).
   if (channel !== null) return { status: 401 };
   if (pathname === '/events/stream' && hasEventsStreamToken(headers)) return null;
-  if (isTrustedLocalRequest(request)) return null;
+  if (isTrustedLocalCaller(request)) {
+    return isAllowedLocalHost(getHeaderFromMap(headers, 'host')) ? null : { status: 403, code: 'host-not-allowed' };
+  }
   return { status: 401 };
 }
 
@@ -170,14 +248,22 @@ export const remoteRequestGateLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
+      // PAN-5697: the peer-trust checks below and in every route behind this
+      // gate read a cached managed-Traefik identity; refresh it first.
+      yield* Effect.promise(() => ensurePeerIdentityFresh(request));
       const rejection = remoteGateRejection(request);
       if (rejection?.status === 403 && 'code' in rejection) {
-        return jsonResponse({ error: AGENT_FENCED_MESSAGE, code: rejection.code }, { status: 403 });
+        const error = rejection.code === 'cross-site' ? CROSS_SITE_MESSAGE
+          : rejection.code === 'host-not-allowed' ? HOST_NOT_ALLOWED_MESSAGE
+          : rejection.code === 'isolated-fenced' ? ISOLATED_FENCED_MESSAGE
+          : AGENT_FENCED_MESSAGE;
+        return jsonResponse({ error, code: rejection.code }, { status: 403 });
       }
       if (rejection?.status === 403) {
         return jsonResponse({ error: 'insufficient_scope', missingScope: rejection.missingScope }, { status: 403 });
       }
       if (rejection?.status === 404) return jsonResponse({ error: 'not found' }, { status: 404 });
+      if (rejection?.status === 400) return jsonResponse({ error: 'bad request path' }, { status: 400 });
       if (rejection) return jsonResponse({ error: 'unauthorized' }, { status: 401 });
       return yield* httpEffect;
     }),

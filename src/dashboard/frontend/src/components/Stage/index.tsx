@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useCallback, useState, type ReactNode } from 'react'
 import {
   usePanesStore,
+  openBrowserPane,
   selectPanesForWorkspace,
   selectActivePaneId,
   type WorkspacePane,
@@ -12,7 +13,7 @@ import type { SessionNode as SessionNodeType } from '@overdeck/contracts'
 import { useConversationMutations } from '../CommandDeck/useConversationMutations'
 import { ConversationActionMenu } from '../CommandDeck/ConversationActionMenu'
 import { PaneTabMenu } from './PaneTabMenu'
-import { PaneLayoutView } from './PaneLayoutView'
+import { PaneLayoutView, type DropZone } from './PaneLayoutView'
 import {
   leaf,
   isSplit,
@@ -24,12 +25,17 @@ import {
   pruneToValid,
   replaceLeaf,
   updateRatio,
-  isValidLayout,
   type PaneLayout,
   type SplitPath,
 } from '../../lib/paneLayout'
+import { selectDeckLayout, useDeckLayoutStore } from '../../lib/deckLayoutStore'
+import { ALL_PROJECTS_KEY } from '../../lib/deckKeys'
+import { LayoutPresetBar } from './LayoutPresetBar'
+import { useConversationDragStore } from './conversationDragStore'
+import { openConversationBeside, showConversation } from './openConversationInDeck'
 import { ForkModal } from '../CommandDeck/ForkModal'
-import { Bot, Terminal as TerminalIcon, Globe } from 'lucide-react'
+import { AddSkillsModal } from '../CommandDeck/AddSkillsModal'
+import { Bot, Terminal as TerminalIcon, Globe, FolderTree, GitCompare, Search } from 'lucide-react'
 import { PaneBar, type NewPaneAction } from './PaneBar'
 import { useStageShortcuts } from './useStageShortcuts'
 import { TerminalDrawer } from '../terminal/TerminalDrawer'
@@ -40,12 +46,21 @@ import { CommitsPane } from './panes/CommitsPane'
 import { PlanPane } from './panes/PlanPane'
 import { DocsPane } from './panes/DocsPane'
 import { AgentPane } from './panes/AgentPane'
-import { ExplorerPane } from '../explorer/ExplorerPane'
 import { BrowserPane } from './panes/BrowserPane'
+import { BrowserFloatingPlayer } from './BrowserFloatingPlayer'
 import { EditorPane } from './panes/EditorPane'
 import { CodePaneSlot } from '../explorer/code/CodePaneSlot'
 import type { StageContext, PaneWrapperProps, StageApi } from './types'
-import { StageDeckProvider, type StageDeckContextValue } from './StageDeckContext'
+import { StageDeckProvider, type StageDeckContextValue, type OpenBesideInput, type OpenBrowserBesideInput, type OpenDockInput } from './StageDeckContext'
+import { layoutBeside } from './stageBesideLayout'
+import { openCodePane } from '../explorer/openCodePane'
+import { useWorkDockStore } from '../dock/workDockStore'
+import { WorkDock } from '../dock/WorkDock'
+import { useRootContext } from '../explorer/rootForConversation'
+import { findRegisteredProject } from '../CommandDeck/UnknownProjectState'
+import { NO_PROJECT_LABEL, resolveEffectiveProjectKey } from '../CommandDeck/projectsData'
+import { ProjectMark } from '../frame/ProjectMark'
+import { currentPlatform } from '../../lib/shortcuts/keys'
 import styles from './stage.module.css'
 
 export type { StageContext, PaneWrapperProps, StageApi } from './types'
@@ -115,8 +130,6 @@ function renderPane(pane: WorkspacePane, ctx: StageContext) {
       return <DocsPane pane={pane} ctx={ctx} />
     case 'agent':
       return <AgentPane pane={pane} ctx={ctx} />
-    case 'files':
-      return <ExplorerPane pane={pane} ctx={ctx} />
     case 'browser':
       return <BrowserPane pane={pane} ctx={ctx} />
     case 'editor':
@@ -218,17 +231,19 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     const current = usePanesStore.getState().panesByWorkspace[deckKey] ?? []
     const seenConversationIds = new Set<string>()
     const ISSUE_SCOPED = new Set<PaneType>(['commits', 'plan', 'docs'])
+    let migratedRoot: string | null = null
     for (const p of current) {
       // Terminals are drawer-only now.
       if (p.paneType === 'terminal') {
         closePane(deckKey, p.paneId)
         continue
       }
-      // PAN-5186: the Files pane is the explorer, keyed by root. Migrate the
-      // legacy issue-scoped pane; close one with neither field.
-      if (p.paneType === 'files' && !p.explorerRootId) {
-        if (p.issueId) updatePane(deckKey, p.paneId, { explorerRootId: `issue:${p.issueId}` })
-        else closePane(deckKey, p.paneId)
+      // PAN-5289 (PAN-5284 D-3): the explorer is the dock's Files tab. Close every
+      // persisted Files pane; the last one with a root becomes the dock's root.
+      if (p.paneType === 'files') {
+        const root = p.explorerRootId ?? (p.issueId ? `issue:${p.issueId}` : null)
+        closePane(deckKey, p.paneId)
+        if (root) migratedRoot = root
         continue
       }
       // Issue-scoped panes created at project scope (no issueId) were broken —
@@ -243,7 +258,13 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
         else seenConversationIds.add(p.conversationId)
       }
     }
-  }, [deckKey, closePane, updatePane])
+    // The override belongs to the pane that is active after the closes (B-D17).
+    if (migratedRoot) {
+      const anchor = selectActivePaneId(deckKey)(usePanesStore.getState()) ?? undefined
+      useWorkDockStore.getState().setRootOverride(deckKey, migratedRoot, anchor)
+      useWorkDockStore.getState().openDock(deckKey, { tab: 'files' })
+    }
+  }, [deckKey, closePane])
 
   useStageShortcuts(deckKey)
 
@@ -304,9 +325,13 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     [deckKey, setActivePane, addPane, updatePane],
   )
 
+  // The mounted WorkDock reads the store (PAN-5289).
+  const openDock = useCallback((input: OpenDockInput) => {
+    useWorkDockStore.getState().openDock(deckKey, input)
+  }, [deckKey])
   const api: StageApi = useMemo(
-    () => ({ deckKey, openPane, openTypedPane, openIssue, openOrFocusAgentPane, toggleTerminal, openTerminalDrawer }),
-    [deckKey, openPane, openTypedPane, openIssue, openOrFocusAgentPane, toggleTerminal, openTerminalDrawer],
+    () => ({ deckKey, openPane, openTypedPane, openIssue, openOrFocusAgentPane, toggleTerminal, openTerminalDrawer, openDock }),
+    [deckKey, openPane, openTypedPane, openIssue, openOrFocusAgentPane, toggleTerminal, openTerminalDrawer, openDock],
   )
 
   const ctx: StageContext = useMemo(
@@ -334,31 +359,25 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
 
   // Pane layout (PAN-1591): a binary split tree arranging the deck's visible
   // panes into arbitrary grids. A null / single-leaf layout means "no split" —
-  // the deck renders just the active pane. Persisted per project across reloads.
-  const layoutKey = `pan-layout:${deckKey}`
-  const [layout, setLayoutState] = useState<PaneLayout | null>(null)
+  // the deck renders just the active pane. Persisted per deck across reloads.
+  // PAN-5343 H-D14: the layout lives in deckLayoutStore so the list, the crumb
+  // and the deck openers can read and change it from outside the Stage. The
+  // Stage reads null until its mount effect re-reads storage, exactly as it
+  // did when the layout was local state.
+  const [hydratedDeck, setHydratedDeck] = useState<string | null>(null)
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(`pan-layout:${deckKey}`)
-      const parsed = raw ? (JSON.parse(raw) as unknown) : null
-      setLayoutState(isValidLayout(parsed) && leafCount(parsed) > 1 ? parsed : null)
-    } catch {
-      setLayoutState(null)
-    }
+    useDeckLayoutStore.getState().hydrateLayout(deckKey)
+    setHydratedDeck(deckKey)
   }, [deckKey])
+  const storeLayout = useDeckLayoutStore(selectDeckLayout(deckKey))
+  const layout = hydratedDeck === deckKey ? storeLayout : null
   const setLayout = useCallback(
-    (next: PaneLayout | null) => {
-      const effective = next && leafCount(next) > 1 ? next : null
-      setLayoutState(effective)
-      try {
-        if (effective) localStorage.setItem(layoutKey, JSON.stringify(effective))
-        else localStorage.removeItem(layoutKey)
-      } catch {
-        /* ignore */
-      }
-    },
-    [layoutKey],
+    (next: PaneLayout | null) => useDeckLayoutStore.getState().setLayout(deckKey, next),
+    [deckKey],
   )
+  useEffect(() => {
+    if (activeId) useDeckLayoutStore.getState().noteFocus(deckKey, activeId)
+  }, [deckKey, activeId])
 
   // Selecting a tab focuses its pane. While split: if the pane is already a
   // visible region, focus it; otherwise load it into the focused region (the
@@ -387,10 +406,6 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
       setActivePane(deckKey, paneId)
     },
     [layout, activeId, deckKey, setActivePane, setLayout],
-  )
-  const deckContextValue: StageDeckContextValue = useMemo(
-    () => ({ deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane }),
-    [deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane],
   )
   const handleClosePane = useCallback(
     (paneId: string) => closePane(deckKey, paneId),
@@ -442,6 +457,26 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   // PAN-1561: the "+" opens a menu of what to create, so it's explicit rather
   // than guessing. Fallback (⌘T / no menu) toggles the terminal drawer.
   const handleAddPane = useCallback(() => toggleTerminal(), [toggleTerminal])
+  // B-D11: the deck's project, found by key or name.
+  const registeredProjects = useRootContext().projects
+  const deckProject = findRegisteredProject(registeredProjects, deckKey)
+  // PAN-5343 H-D9: in the All deck, agent tabs and split headers carry their
+  // conversation's project mark (muted for No project).
+  const renderPaneMark = useMemo(() => {
+    if (deckKey !== ALL_PROJECTS_KEY) return undefined
+    return (pane: WorkspacePane): ReactNode => {
+      if (pane.paneType !== 'agent' || !pane.conversationId) return null
+      const conv = conversations.find((c) => c.name === pane.conversationId)
+      if (!conv) return null
+      const key = resolveEffectiveProjectKey(conv, registeredProjects)
+      const project = key ? registeredProjects.find((p) => p.key === key) : undefined
+      return project
+        ? <ProjectMark size="sm" name={project.name ?? project.key} projectKey={project.key} />
+        : <ProjectMark size="sm" name={NO_PROJECT_LABEL} muted />
+    }
+  }, [deckKey, conversations, registeredProjects])
+  // PAN-5295 D2-17: create actions first, then a separator, then the drawers;
+  // each shows its registered shortcut's keycap for this platform.
   const newActions = useMemo<NewPaneAction[]>(() => {
     const actions: NewPaneAction[] = []
     if (onCreateConversation) {
@@ -449,6 +484,7 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
         key: 'conversation',
         label: 'New conversation',
         icon: Bot,
+        shortcutId: 'deck.new-conversation',
         onSelect: () => {
           void onCreateConversation('claude-code').then((result) => {
             if ('name' in result) openOrFocusAgentPane(result.name, 'Agent')
@@ -456,20 +492,38 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
         },
       })
     }
+    // PAN-5289 (§6.10, FR-3): the work dock's entry points.
+    actions.push({ key: 'files', label: 'Files', icon: FolderTree, shortcutId: 'dock.files', onSelect: () => openDock({ tab: 'files' }) })
+    if (deckProject) {
+      actions.push({
+        key: 'changes',
+        label: `Changes in ${deckProject.name || deckProject.key}`,
+        icon: GitCompare,
+        shortcutId: 'dock.changes',
+        onSelect: () => {
+          useWorkDockStore.getState().setRootOverride(deckKey, `project:${deckProject.key}`, activeId || undefined)
+          openDock({ tab: 'changes' })
+        },
+      })
+    }
+    actions.push({ key: 'go-to-file', label: 'Go to file…', icon: Search, shortcutId: 'explorer.quick-open', onSelect: () => useWorkDockStore.getState().setQuickOpen(deckKey, true) })
     actions.push({
       key: 'terminal',
-      label: 'New terminal',
+      label: 'Terminal',
       icon: TerminalIcon,
+      shortcutId: 'stage.toggle-terminal',
+      separatorBefore: true,
       onSelect: () => setTerminalOpen(deckKey, true),
     })
     actions.push({
       key: 'web',
-      label: 'Web',
+      label: 'Browser',
       icon: Globe,
-      onSelect: () => openPane({ paneType: 'browser', label: 'Web' }),
+      // PAN-6038 D-13: the Stage "+" menu opens a floating browser tab.
+      onSelect: () => openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } }),
     })
     return actions
-  }, [onCreateConversation, openOrFocusAgentPane, setTerminalOpen, deckKey, openPane])
+  }, [onCreateConversation, openOrFocusAgentPane, setTerminalOpen, deckKey, openPane, openDock, deckProject, activeId])
 
   // Display panes: drop `terminal` panes (drawer-only now) and resolve agent
   // tab labels from the live conversation title so tabs are distinguishable
@@ -497,12 +551,10 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
           const conv = conversations.find((c) => c.name === p.conversationId)
           const title = conv?.title?.trim()
           // The server seeds untitled chats with the literal title "New
-          // conversation"; treat that as untitled and disambiguate by a short
-          // id so a row of brand-new chats isn't a wall of identical tabs.
+          // conversation"; an untitled chat's tab reads exactly that (PAN-5295
+          // D2-18) — the full label is in the tab's title and the "N tabs" list.
           const isPlaceholder = !title || title.toLowerCase() === 'new conversation'
-          const label = isPlaceholder
-            ? `Chat ${(p.conversationId ?? '').split('-').pop() ?? ''}`.trim()
-            : title
+          const label = isPlaceholder ? 'New conversation' : title
           return label === p.label ? p : { ...p, label }
         }),
     [panes, conversations, resolveSession],
@@ -527,6 +579,62 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   const splitActive = isSplit(layout)
   const panesById = useMemo(() => new Map(displayPanes.map((p) => [p.paneId, p] as const)), [displayPanes])
   const layoutLeafIds = useMemo(() => (layout ? collectLeafIds(layout) : []), [layout])
+
+  // PAN-5287 §6.2: open a file beside a pane (the chat by default). The beside
+  // pane is read before openCodePane, which makes the new pane active.
+  const openBeside = useCallback(
+    (input: OpenBesideInput): string => {
+      const beside = input.besidePaneId ?? activeId
+      const id = openCodePane(deckKey, { rootId: input.rootId, path: input.path, line: input.line, preview: input.preview })
+      // A region already showing a code pane is reused before any other, so the chat keeps its region.
+      // With no explicit beside pane, an active code pane is that region (the next file replaces it).
+      const next = layoutBeside({
+        layout,
+        beside,
+        id,
+        prefer: (leafId) => panesById.get(leafId)?.paneType === 'code',
+        besideExplicit: input.besidePaneId !== undefined,
+      })
+      if (next) setLayout(next)
+      setActivePane(deckKey, id)
+      return id
+    },
+    [deckKey, activeId, layout, panesById, setActivePane, setLayout],
+  )
+  // PAN-6038 D-11, D-13: a conversation's or issue's browser pane beside the pane that opened it;
+  // a second open focuses the same pane.
+  const openBrowserBeside = (input: OpenBrowserBesideInput): string => {
+    const beside = input.besidePaneId ?? activeId
+    const id = openBrowserPane(deckKey, input.owner, input.url)
+    const next = layoutBeside({
+      layout,
+      beside,
+      id,
+      prefer: (leafId) => panesById.get(leafId)?.paneType === 'browser',
+      besideExplicit: input.besidePaneId !== undefined,
+    })
+    if (next) setLayout(next)
+    setActivePane(deckKey, id)
+    return id
+  }
+  // PAN-5290 C-D3: a code pane's scoped conversation is the first other layout leaf bound to a known conversation.
+  const conversationBeside = useCallback(
+    (paneId: string): Conversation | null => {
+      for (const leafId of layoutLeafIds) {
+        if (leafId === paneId) continue
+        const pane = panesById.get(leafId)
+        if (pane?.paneType !== 'agent' || !pane.conversationId) continue
+        const conv = conversations.find((c) => c.name === pane.conversationId)
+        if (conv) return conv
+      }
+      return null
+    },
+    [layoutLeafIds, panesById, conversations],
+  )
+  const deckContextValue: StageDeckContextValue = useMemo(
+    () => ({ deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openBrowserBeside, openDock, conversationBeside }),
+    [deckKey, openOrFocusEditorPane, openOrFocusAgentPane, revealPane, openBeside, openBrowserBeside, openDock, conversationBeside],
+  )
   // The focused leaf follows the active tab when it's in the layout.
   const focusedPaneId = splitActive
     ? layoutLeafIds.includes(activeId)
@@ -584,6 +692,31 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     [layout, activeId, deckKey, setActivePane, setLayout],
   )
 
+  // PAN-5343 H-D8: a conversation row dragged onto a pane. The All deck takes
+  // any conversation; a project deck takes only its own. The centre replaces
+  // the target leaf; an edge opens the conversation beside it.
+  const conversationDrag = useConversationDragStore((s) => s.dragging)
+  const draggingConversation = conversationDrag !== null && (deckKey === ALL_PROJECTS_KEY || conversationDrag.deckKey === deckKey)
+  const onDropConversation = useCallback(
+    (targetPaneId: string, name: string, zone: DropZone) => {
+      useConversationDragStore.getState().end()
+      setActivePane(deckKey, targetPaneId)
+      const label = conversations.find((c) => c.name === name)?.title ?? 'Agent'
+      if (zone === 'center') showConversation(deckKey, name, label)
+      else openConversationBeside(deckKey, name, label)
+    },
+    [deckKey, conversations, setActivePane],
+  )
+
+  // PAN-5343 H-D19: the split header's ⤢ — show only this pane; the others stay as tabs.
+  const makeOnlyPane = useCallback(
+    (paneId: string) => {
+      setLayout(null)
+      setActivePane(deckKey, paneId)
+    },
+    [deckKey, setActivePane, setLayout],
+  )
+
   const onRatioChange = useCallback(
     (path: SplitPath, ratio: number) => {
       setLayout(layout ? updateRatio(layout, path, ratio) : null)
@@ -621,6 +754,14 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
     [layout, activePane, deckKey, setActivePane, setLayout],
   )
   const effectiveLayout = layout ?? (activePane ? leaf(activePane.paneId) : null)
+  // PAN-5343 H-D7: the Layout presets, in the All projects deck only. Memoized so the memo'd PaneBar keeps equal props.
+  const activePaneIdForBar = activePane?.paneId ?? null
+  const layoutPresetBar = useMemo(
+    () => (deckKey === ALL_PROJECTS_KEY
+      ? <LayoutPresetBar deckKey={deckKey} panes={displayPanes} layout={layout} activePaneId={activePaneIdForBar} />
+      : undefined),
+    [deckKey, displayPanes, layout, activePaneIdForBar],
+  )
 
   // Close every closable tab (HOME/permanent panes stay). Also clears any split.
   const closeAllPanes = useCallback(() => {
@@ -655,36 +796,52 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
   return (
     <StageDeckProvider value={deckContextValue}>
       <div className={styles.stage}>
-        <PaneBar
-          panes={displayPanes}
-          activePaneId={activePane?.paneId ?? activePaneId}
-          onSelect={handleSelectPane}
-          onClose={handleClosePane}
-          onAdd={handleAddPane}
-          newActions={newActions}
-          onPaneContextMenu={handlePaneContextMenu}
-          onTabDragStart={setDraggingPaneId}
-          onTabDragEnd={() => setDraggingPaneId(null)}
-          onTabDetach={handleTabDetach}
-        />
-        <div className={styles.paneArea}>
-          {effectiveLayout && (
-            <PaneLayoutView
-              node={effectiveLayout}
-              path={[]}
-              panesById={panesById}
-              renderPaneContent={renderPaneContent}
-              focusedPaneId={focusedPaneId}
-              showHeaders={splitActive}
-              draggingPaneId={draggingPaneId}
-              onFocus={(id) => setActivePane(deckKey, id)}
-              onCloseLeaf={closeLeaf}
-              onRatioChange={onRatioChange}
-              onDropTab={onDropTab}
-            />
-          )}
+        <div className={styles.stageMain}>
+          <PaneBar
+            panes={displayPanes}
+            activePaneId={activePane?.paneId ?? activePaneId}
+            onSelect={handleSelectPane}
+            onClose={handleClosePane}
+            onAdd={handleAddPane}
+            newActions={newActions}
+            onPaneContextMenu={handlePaneContextMenu}
+            onTabDragStart={setDraggingPaneId}
+            onTabDragEnd={() => setDraggingPaneId(null)}
+            onTabDetach={handleTabDetach}
+            trailing={layoutPresetBar}
+            renderTabPrefix={renderPaneMark}
+          />
+          <div className={styles.paneArea}>
+            {/* PAN-5343 H-D10: the Home-less All deck with nothing open. */}
+            {deckKey === ALL_PROJECTS_KEY && displayPanes.length === 0 && (
+              <div data-testid="all-projects-empty" className="flex flex-1 items-center justify-center p-8 text-center text-sm text-muted-foreground">
+                {`Pick conversations on the left. ${currentPlatform() === 'mac' ? 'Cmd' : 'Ctrl'}+Click opens one beside another.`}
+              </div>
+            )}
+            {effectiveLayout && (
+              <PaneLayoutView
+                node={effectiveLayout}
+                path={[]}
+                panesById={panesById}
+                renderPaneContent={renderPaneContent}
+                focusedPaneId={focusedPaneId}
+                showHeaders={splitActive}
+                draggingPaneId={draggingPaneId}
+                onFocus={(id) => setActivePane(deckKey, id)}
+                onCloseLeaf={closeLeaf}
+                onRatioChange={onRatioChange}
+                onDropTab={onDropTab}
+                onMakeOnly={makeOnlyPane}
+                renderHeaderPrefix={renderPaneMark}
+                draggingConversation={draggingConversation}
+                onDropConversation={onDropConversation}
+              />
+            )}
+          </div>
+          {terminalOpen && <TerminalDrawer threadId={deckKey} cwd={terminalCwd} />}
         </div>
-        {terminalOpen && <TerminalDrawer threadId={deckKey} cwd={terminalCwd} />}
+        <WorkDock deckKey={deckKey} activePane={activePane} layoutLeafIds={layoutLeafIds} panesById={panesById} conversations={conversations} />
+        <BrowserFloatingPlayer deckKey={deckKey} />
 
         {tabMenu && tabMenuConv && (
           <ConversationActionMenu
@@ -735,6 +892,9 @@ export function Stage({ deckKey, conversations = [], resolveSession, terminalCwd
               convMutations.submitFork(conv, launchModel, summaryModel, forkMode, localSummaryOnly, includeThinkingInSummary, title, launchHarness, summaryHarness, focus, handoffAuthor, handoffAuthorModel, handoffAuthorHarness, projectKey)
             }}
           />
+        )}
+        {convMutations.addSkillsTarget && (
+          <AddSkillsModal conversation={convMutations.addSkillsTarget} onClose={convMutations.closeAddSkillsModal} />
         )}
       </div>
     </StageDeckProvider>

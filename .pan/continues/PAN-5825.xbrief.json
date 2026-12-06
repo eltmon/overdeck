@@ -1,0 +1,143 @@
+{
+  "version": "1",
+  "issueId": "PAN-5825",
+  "created": "2026-12-02T04:36:02.970Z",
+  "updated": "2026-12-02T06:02:12.675Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "gitlab-merge-status-classifier": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:36:02.970Z",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "gitlab-merge-status-classifier.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:38:09.427Z"
+    },
+    "pr-facts-gitlab-mapping": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:38:37.025Z",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "pr-facts-gitlab-mapping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:45:08.265Z"
+    },
+    "merge-gate-blocked-wording": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:45:33.833Z",
+      "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "merge-gate-blocked-wording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "merge-gate-blocked-wording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "merge-gate-blocked-wording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "merge-gate-blocked-wording.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:54:46.740Z"
+    },
+    "listing-mapping": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T04:54:55.338Z",
+      "doneAt": "2026-12-02T05:03:09.027Z"
+    },
+    "listing-mapping.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:03:09.027Z"
+    },
+    "listing-mapping.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:03:09.027Z"
+    },
+    "listing-mapping.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:03:09.027Z"
+    },
+    "board-blocker-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T05:03:22.447Z",
+      "doneAt": "2026-12-02T05:13:13.247Z"
+    },
+    "board-blocker-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:13:13.247Z"
+    },
+    "board-blocker-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:13:13.247Z"
+    },
+    "board-blocker-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:13:13.247Z"
+    },
+    "conflict-repair-regression": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T05:13:21.459Z",
+      "doneAt": "2026-12-02T05:40:00.797Z"
+    },
+    "conflict-repair-regression.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:40:00.797Z"
+    },
+    "conflict-repair-regression.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T05:40:00.797Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5825",
+      "claimedAt": "2026-12-02T05:40:05.867Z",
+      "doneAt": "2026-12-02T06:02:12.675Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T06:02:12.675Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T06:02:12.675Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T06:02:12.675Z"
+    }
+  }
+}

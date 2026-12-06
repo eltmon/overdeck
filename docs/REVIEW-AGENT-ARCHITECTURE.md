@@ -85,6 +85,92 @@ GitLab: approval is `glab mr approve`, which the gate reads as a named approver
 in `approved_by` (#4066 review; a green, conflict-free MR nobody approved is
 not approved). A rejection is an MR note, and there is no marker.
 
+**Polyrepo.** The verdict goes on every writable member's open PR/MR (PAN-5614,
+PAN-5638), GitHub members included. Every member is read first, so nothing is
+posted unless all of them could be read. On a GitHub member PR the operator
+opened, GitHub refuses the self-review the way it does everywhere else, and
+`postReviewVerdict` falls back to the `overdeck-verdict` marker comment.
+Polyrepo markers carry no `sha=`: a polyrepo review run id hashes the full
+composite anchor, not a single commit, so `reviewedHeadSha` never names a
+member head. A rejection is delivered to the work agent once any member, read
+again at verdict time, reports it — `getPrFacts` cannot see a GitHub member of
+a Linear- or GitLab-tracked project at all, so this re-read, not that single-PR
+lookup, is what drives the agent for a GitHub-only polyrepo issue.
+
+**Polyrepo reviewed heads (PAN-5782, PAN-5786).** A polyrepo approval also
+records the head of every repo the review read. The forge cannot hold it: a
+GitLab MR reports only that it is approved, never at which commit. The record
+is the dashboard server's, in `overdeck.db` (`review_run_records`,
+[`review-run-records.ts`](../src/lib/cloister/review-run-records.ts)), never
+the workspace journal or an agent's `state.json`, which the work agent can
+write as the same OS user:
+
+- **Dispatch.** `spawnReviewRoleForIssue` records a `dispatched` row for every
+  review run it starts or resumes, full or quick, before the reviewer is
+  spawned or resumed (so its verdict cannot arrive first), with the workspace
+  snapshot the run id hashes (`agent-<issue>-review-<sha1(snapshot)[:8]>`). A quick
+  review still journals no `review.dispatched` entry, so deacon-lite's
+  stalled-review recovery, `recoverUndispatchedReviews`, synthesis recovery
+  and the Flywheel board, which read that entry as a signal, are unchanged.
+- **Verdict.** `pan admin specialists done review` sends a polyrepo verdict to
+  `POST /api/review/:issueId/verdict-record` before it posts it on the forge.
+  The body names only the run id and the verdict. The server records nothing
+  unless the run is the newest one it dispatched. For an approval it reads
+  the workspace heads itself and records that snapshot verbatim only when it
+  hashes to the run id and equals the snapshot recorded at dispatch;
+  otherwise it records the approval as unproven, with the reason. A
+  rejection is recorded too, so it supersedes an earlier approval. Posting
+  the same verdict again for a run (a replayed deferred verdict) returns the
+  first record, except an unproven approval, which is proven again (a
+  transient read failure must not cost a new review). When the dashboard does
+  not record a rejection, the command warns that an earlier approval may
+  still stand. The route has no `route-scopes.ts` row, so it needs `admin`:
+  root credentials only, never an agent's MCP token. The posted verdict names
+  the recorded heads (`Reviewed heads: …`), and the journal's `review.verdict`
+  entry keeps `reviewedRunId` and, when unproven, `reviewedHeadsUnproven`, for
+  display only.
+- **Read.** Both merge paths, the per-issue merge route (`triggerMerge`) and
+  the UAT batch promote, read `reviewedHeadsForMerge`
+  ([`reviewed-heads-record.ts`](../src/lib/cloister/reviewed-heads-record.ts)).
+  The newest dispatched run decides: its newest verdict, recorded after it
+  was dispatched, must be an approval with proven heads, re-hashed from the
+  stored snapshot in its original repo order. An earlier run's approval never
+  stands in, and a run dispatched again after its verdict needs a new one.
+  Heads are always full SHAs.
+
+There is no operator bypass by design: a pass, the operator's included,
+records heads only against a review run at the heads that merge. When an
+approval's heads are unproven (the workspace moved during the review, or the
+dashboard could not be reached), the operator re-requests review
+(`pan review request <id>`). Then they let that run pass, or record the pass
+themselves with `pan admin specialists done review <id> --status passed
+--run-id <that run>` while the workspace is still at the heads it read.
+
+**Approvals made before PAN-5786.** The first time a dashboard runs this code
+it imports, once, each polyrepo workspace's waiting approval from its journal
+under the PAN-5782 rule (`review-records-legacy-import.ts`): the entry must
+come from `pan admin specialists done`, its run must have been dispatched (a
+`review.dispatched` entry or the review agent's `reviewRunId`), and its
+`reviewedHeads` must hash to the run id, or, for an approval older than
+PAN-5782, the current workspace snapshot must still hash to it. A review run
+that was dispatched but had no verdict yet is imported as a dispatch when the
+workspace still hashes to its run id. An issue's rows are written in one
+transaction, and only while the server holds no record for it, so a dispatch
+recorded during the import is never superseded by a legacy approval; a
+dispatch also waits for the import before it is recorded. A workspace whose
+import fails is logged and needs a new review: the marker is still written,
+because retrying on a later boot would read a journal written after the
+change shipped. After the import finishes, no journal is read as evidence
+again.
+
+**Boundary.** The work agent runs as the same OS user as the dashboard, so it
+could still open `overdeck.db` or call the route with the internal token. What
+it can no longer do is make the merge trust a line in its own workspace, and
+the server never records heads it did not read itself against a run it did not
+dispatch. A stronger boundary needs the work agent to run without access to
+`~/.overdeck`: a separate OS user, or a sandbox that denies it the internal
+token and the database.
+
 ---
 
 ## Review modes

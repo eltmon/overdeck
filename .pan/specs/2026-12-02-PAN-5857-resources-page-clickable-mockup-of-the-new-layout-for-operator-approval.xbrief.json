@@ -1,0 +1,1350 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T23:12:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5857: Resources page: clickable mockup of the new layout for operator approval",
+    "updated": "2026-12-02T23:18:28.644Z"
+  },
+  "plan": {
+    "id": "pan-5857",
+    "title": "Resources page: clickable mockup of the new layout for operator approval",
+    "status": "running",
+    "uid": "2771a82c-e723-4455-9afb-69cd90fa25c3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T23:12:25Z",
+    "updated": "2026-12-02T23:18:28.644Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5857",
+        "label": "PAN-5857",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5848",
+        "label": "Epic #5848",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "resources-page",
+      "mockup",
+      "design",
+      "dashboard",
+      "impeccable"
+    ],
+    "narratives": {
+      "Problem": "The Resources page (/resources, MachineRoom.tsx) is unrecognizable: on 2026-12-02 it listed 111 agent rows (57 bare Herdr panes), showed disk 0 and Docker 0 on a 98%-full host with 91 containers, and spans about 13,700 px. Four feature issues (#5840, #5845, #5846, #5847) change this one page and need one approved layout first.",
+      "Proposal": "Build a clickable, offline HTML mockup in tracked docs/design/resources-page/ (plain HTML/CSS/JS, base64 Geist fonts, Broadsheet tokens copied from index.css) fed by real /api/resources captures plus a provenance-tagged overlay that doubles as the proposed payload contract. Three fixtures (many-panes, empty, disk-full); seven sections in the epic's order, each in its own file so they build in parallel; every #5845/#5846 action opens a confirmation or refusal step. Refine with impeccable (shape, critique, adapt, polish) and pan-style-guide, verify with Playwright screenshots at 1600x1000 and 390x844 in light and dark, write SPEC.md, get the operator's approval by AskUserQuestion, and record the approved layout on #5857 and the sibling issues. The approval item copies the tree to .tmp/design/resources-page/ so the operator opens it from .tmp/ as the issue asks; authoring happens in docs/ because swarm slot worktrees and the review/test roles cannot see a workspace's gitignored .tmp/, and the reaper deletes it at close.",
+      "NonGoals": "- No change to any file under src/ (no component, route, collector, type or test).\n- No action is wired: no new pan verbs, REST routes, route scopes or no-loss-matrix rows (owned by #5845 and #5846).\n- No fix of #5839, #5842, #5843 or #5844; the mockup shows post-fix data through a provenance-tagged overlay.\n- No real list virtualization; long groups are only collapsed.\n- No PRODUCT.md, DESIGN.md or .impeccable/ committed at the repo root.\n- No Mintlify page and no changelog.d entry.\n- No deep-wipe entry point anywhere in the mockup.\n- No POST or DELETE request to any dashboard route while capturing fixtures.\n- Raw payload captures are never committed (they stay in .tmp/design/resources-page/fixtures/raw/)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Author and commit the mockup in docs/design/resources-page/; copy it to .tmp/design/resources-page/ for the operator's preview in the approval item.",
+        "rationale": "The issue asks for .tmp/, but .swarm/<item> slot worktrees and the review/test roles (project root) cannot see the workspace's gitignored .tmp/, pan task done needs pushed commits with Item trailers, the closed-issue reaper deletes the workspace at close, and the style guide puts mockups in docs/design/. The preview copy keeps the issue's .tmp/ requirement."
+      },
+      {
+        "summary": "Narrow viewport is 390x844.",
+        "rationale": "It is the repo's phone convention (src/dashboard/frontend/tests/pan-2355-mobile.spec.ts line 21) and the dashboard ships mobile layouts."
+      },
+      {
+        "summary": "Embed Geist and Geist Mono as base64 data URLs in fonts.css.",
+        "rationale": "The mockup must open from file:// and Chromium blocks web fonts loaded from other file:// paths; #5844 is itself about this page's fallback font, so fonts must provably load."
+      },
+      {
+        "summary": "Use the 2026-12-02 111-row capture as the '97-pane case'.",
+        "rationale": "Same failure on the same day (57 bare panes); the count grew between the operator's look and the capture. SPEC.md states it."
+      },
+      {
+        "summary": "Recommend a local-only page with an 'Other linked machines' strip; render a read-only header switcher as a toggleable alternative; the operator picks in the approval question.",
+        "rationale": "Anywhere forwards only conversation routes (linked-conversation-proxy.ts, /api/conversations/@<machine>/...); a switcher would need a new proxied /api/resources and forwarded destructive machine-level actions over the link, a new remote-control surface. The strip needs neither."
+      },
+      {
+        "summary": "Turned the impeccable skill pack on for PAN-5857 only (pan skills set --pack impeccable on --issue PAN-5857).",
+        "rationale": "The issue requires impeccable; the pack was registered but off, so the work agent would not have had it. Issue-scoped and reversible."
+      },
+      {
+        "summary": "Do not create PRODUCT.md or DESIGN.md; the shape brief lives in .tmp notes.",
+        "rationale": "The issue ships no production code and design/style-guide/STYLE-GUIDE.md is already the visual authority."
+      },
+      {
+        "summary": "Fly prices: $13.39/month for shared-cpu-2x 2 GB (from #5840), $/h = monthly / 730; other sizes from fly.io pricing page or fall back to that size.",
+        "rationale": "Fly cost tracking (#5841) has not landed, so paid rows are sample data; one cited price keeps them plausible."
+      }
+    ],
+    "items": [
+      {
+        "id": "capture-fixtures",
+        "title": "Build the many-panes, empty and disk-full fixtures from live captures plus a provenance-tagged overlay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/fixtures/many-panes.js",
+            "docs/design/resources-page/fixtures/empty.js",
+            "docs/design/resources-page/fixtures/disk-full.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/fixtures/many-panes.js",
+            "node --check docs/design/resources-page/fixtures/empty.js",
+            "node --check docs/design/resources-page/fixtures/disk-full.js",
+            "node -e \"const vm=require('vm'),fs=require('fs');const c={window:{}};for(const f of ['many-panes','empty','disk-full'])vm.runInNewContext(fs.readFileSync('docs/design/resources-page/fixtures/'+f+'.js','utf8'),c);const F=c.window.MOCK_FIXTURES;const u=a=>a.filter(x=>x.harness==='unknown').length;console.log(F['many-panes'].payload.agents.length,u(F['many-panes'].payload.agents),u(F['disk-full'].payload.agents),F.empty.payload.agents.length)\""
+          ],
+          "expected_outputs": [
+            "each node --check exits 0",
+            "the vm script prints four numbers: >=97, >=50, 0, 0 (e.g. '111 57 0 0')"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-7",
+            "FR-11",
+            "NFR-7"
+          ],
+          "foundationFor": [
+            "section-attention",
+            "section-paying",
+            "section-capacity",
+            "section-history",
+            "section-held-by-issue",
+            "section-agent-groups",
+            "section-disk",
+            "section-system",
+            "section-machines",
+            "spec-doc"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Delete the 401 body /home/eltmon/Projects/overdeck/workspaces/feature-pan-5857/.tmp/design/resources-page/fixtures/raw/live-2026-12-02-fleet-machines.json. Take fresh read-only captures (GET only) and measure overlays with read-only commands (df, du with timeout, docker system df -v, docker ps -a). Write the three fixture files assigning window.MOCK_FIXTURES['<name>'] = { meta, payload, overlay } with every overlay value tagged { value, source: 'measured'|'sample' }. Overlay keys and per-fixture content are fixed in PRD WI-1 step 4 and the action catalog states in PRD section 6 (merge-running issue, failed Docker collector, 2 Fly Machines + 1 Sprite, 2 linked machines in many-panes only). Fly prices per PRD D-7. Raw captures live only in /home/eltmon/Projects/overdeck/workspaces/feature-pan-5857/.tmp/design/resources-page/fixtures/raw/ (gitignored; read by absolute path so a .swarm slot worktree can reach them) and are never committed. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: capture-fixtures'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "capture-fixtures.ac1",
+            "title": "Given the three fixture files, when node --check runs on each, then each exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-fixtures.ac2",
+            "title": "Given the fixtures loaded in a vm context, when agents are counted, then many-panes has >= 97 agent rows with >= 50 harness 'unknown', disk-full has 0 harness 'unknown' rows and empty has 0 agents.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-fixtures.ac3",
+            "title": "Every value under overlay carries source 'measured' or 'sample', and many-panes overlay contains paid.machines (2), paid.sprites (1), one issue with mergeRunning true, collectors.docker.ok false and linkedMachines (2).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "capture-fixtures.ac4",
+            "title": "git ls-files docs/design/resources-page returns no path containing '/raw/' and /home/eltmon/Projects/overdeck/workspaces/feature-pan-5857/.tmp/design/resources-page/fixtures/raw/live-2026-12-02-fleet-machines.json no longer exists.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mockup-shell",
+        "title": "Build the mockup shell: index.html, base64 fonts, Broadsheet tokens, Mock API and smoke tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/index.html",
+            "docs/design/resources-page/fonts.css",
+            "docs/design/resources-page/tokens.css",
+            "docs/design/resources-page/base.css",
+            "docs/design/resources-page/app.js",
+            "docs/design/resources-page/OFL-Geist.txt",
+            "docs/design/resources-page/OFL-GeistMono.txt",
+            "docs/design/resources-page/tools/*.mjs",
+            "docs/design/resources-page/notes/shape-brief.md",
+            "docs/design/resources-page/sections/attention.js",
+            "docs/design/resources-page/sections/paying.js",
+            "docs/design/resources-page/sections/capacity.js",
+            "docs/design/resources-page/sections/history.js",
+            "docs/design/resources-page/sections/held-by-issue.js",
+            "docs/design/resources-page/sections/agent-groups.js",
+            "docs/design/resources-page/sections/disk.js",
+            "docs/design/resources-page/sections/system.js",
+            "docs/design/resources-page/sections/machines.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node docs/design/resources-page/tools/build-fonts.mjs",
+            "node docs/design/resources-page/tools/smoke.mjs"
+          ],
+          "expected_outputs": [
+            "build-fonts writes fonts.css with two data:font/woff2;base64 @font-face rules",
+            "smoke prints one OK line per fixture (many-panes, empty, disk-full) and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "section-attention",
+            "section-paying",
+            "section-capacity",
+            "section-history",
+            "section-held-by-issue",
+            "section-agent-groups",
+            "section-disk",
+            "section-system",
+            "section-machines"
+          ],
+          "parallelSafeReason": "Runs alone in its dependency wave (after capture-fixtures, before the nine section items), so nothing runs beside it."
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and D-2..D-5. Create (all under docs/design/resources-page/) tools/build-fonts.mjs, fonts.css (Geist Variable + Geist Mono Variable as base64 data URLs; Chromium refuses web fonts across file:// paths), tokens.css (verbatim Broadsheet light/dark blocks and pattern classes from src/dashboard/frontend/src/index.css, line 375 onward), base.css, index.html (control bar, seven sections in FR-2 order, the nine data-slot ids, script tags for fixtures, app.js and all nine section files), app.js (window.Mock API exactly as PRD D-5, hash-persisted state, confirm modal modelled on components/shared/Modal.tsx, toast, 'Section pending' placeholder for unregistered slots), tools/smoke.mjs (fresh headless Chromium, no persistent profile; --section <slot> mode), notes/shape-brief.md from /impeccable shape, and nine one-line stub section files ('// stub — replaced by <item-id>') so every script tag resolves before the section items land. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: mockup-shell'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "mockup-shell.ac1",
+            "title": "Given index.html opened from file:// in a fresh headless Chromium, when it loads each fixture, then no console error or failed request occurs and document.fonts.check('500 13px \"Geist Variable\"') returns true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac2",
+            "title": "The page renders seven section elements with ids attention, paying, capacity, held, disk, system, machines in that order, and slots with no registered renderer render 'Section pending'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac3",
+            "title": "When the control bar changes fixture, theme or machines variant, then location.hash updates and reloading with that hash restores the same state; theme dark adds the .dark class to <html>.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockup-shell.ac4",
+            "title": "When Mock.openConfirm is called, then a role=dialog panel renders the title, targets and impact, and Escape closes it; calling it with refusal renders the refusal text and no Confirm button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-attention",
+        "title": "Needs attention section (FR-5)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/attention.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/attention.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section attention"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the attention slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Write sections/attention.js which calls Mock.registerSection('attention', render) and injects its own <style data-section=\"attention\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-attention'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-attention.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the attention slot lists one row each for disk >= 95% (red rail), leftover panes (count of harness 'unknown' rows), the idle paid Fly machine and the failed Docker collector, and each row renders exactly one button with a data-action starting 'attention-'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-attention.ac2",
+            "title": "Given the empty fixture, when the page renders, then the attention slot renders exactly one line reading 'Nothing needs attention' with an emerald dot and no buttons.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-attention.ac3",
+            "title": "Given the disk-full fixture, when the page renders, then the first attention row is the disk entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-attention.ac4",
+            "title": "node docs/design/resources-page/tools/smoke.mjs --section attention exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-paying",
+        "title": "What you're paying for band (FR-6)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/paying.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/paying.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section paying"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the paying slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Write sections/paying.js which calls Mock.registerSection('paying', render) and injects its own <style data-section=\"paying\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-paying'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-paying.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then #paying renders 2 Fly Machine rows and 1 Sprite row, each showing state, size, region, age, owner, $/h and month to date, plus a total $/h and month-to-date line.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-paying.ac2",
+            "title": "Given the empty or disk-full fixture, when the page renders, then #paying has the hidden attribute and no heading of the band is visible.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-paying.ac3",
+            "title": "Given any Fly or Sprite row, when its Stop or Destroy button (data-action fly-stop, fly-destroy, sprite-stop, sprite-destroy) is clicked, then a role=dialog confirmation opens naming the machine id and the $/h saved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-paying.ac4",
+            "title": "Given any money value in the band, when the page renders, then it renders in the --signal-cost color with tabular numerals, and no other element in the band renders in --signal-cost.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-capacity",
+        "title": "Capacity vitals tiles and spawn gate (FR-7)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/capacity.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/capacity.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section capacity-vitals"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the capacity-vitals slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Write sections/capacity.js which calls Mock.registerSection('capacity-vitals', render) and injects its own <style data-section=\"capacity-vitals\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-capacity'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-capacity.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the capacity-vitals slot renders five tiles (CPU, Memory, Disk, Docker, Spawn gate) and the Docker tile reads 'unavailable' instead of 0 because its collector failed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-capacity.ac2",
+            "title": "Given the disk-full fixture, when the page renders, then the Disk tile shows the measured percentage in red (>= 95%) and its tooltip names the largest diskBreakdown entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-capacity.ac3",
+            "title": "The Spawn gate tile renders the sentence 'can start N more agents' with N computed per PRD WI-5, and a line 'Disk full in about X days at the current rate' renders under the tiles.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-capacity.ac4",
+            "title": "node docs/design/resources-page/tools/smoke.mjs --section capacity-vitals exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-history",
+        "title": "History chart with axes, legend, ranges, annotations (FR-8)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/history.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/history.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section capacity-history"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the capacity-history slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Write sections/history.js which calls Mock.registerSection('capacity-history', render) and injects its own <style data-section=\"capacity-history\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-history'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-history.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the capacity-history slot renders an inline SVG chart with a labeled y-axis unit, time-axis ticks and a legend listing CPU %, memory used, swap, disk used, running agents and Docker containers.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-history.ac2",
+            "title": "When a legend entry is clicked, then that series toggles on or off; when 1h, 24h or 7d is clicked, then the x-axis domain changes to that range.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-history.ac3",
+            "title": "When an annotation marker or its list entry is clicked, then Mock.highlight scrolls to and flashes the named data-row-id in Held by issue or System.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-history.ac4",
+            "title": "When the pointer hovers the plot, then a vertical rule and a readout of every visible series value render.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-held-by-issue",
+        "title": "Held by issue rows with release-everything (FR-9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/held-by-issue.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/held-by-issue.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section held-issues"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the held-issues slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Write sections/held-by-issue.js which calls Mock.registerSection('held-issues', render) and injects its own <style data-section=\"held-issues\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-held-by-issue'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-held-by-issue.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the held-issues slot renders one row per issue holding agents, a stack, a workspace or a Fly machine, sorted by RAM, each with data-row-id 'issue:<ID>' and agents labeled by role, never by Herdr pane id.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-held-by-issue.ac2",
+            "title": "When a non-merging issue's Release everything (data-action issue-release-all) is clicked, then a dialog lists its agents, stack, panes and Fly machine and the RAM, disk and $/h freed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-held-by-issue.ac3",
+            "title": "When the merging issue's Release everything is clicked, then a refusal dialog renders 'Refused: a merge run is in progress for <issue> (#5834)' with no Confirm button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-held-by-issue.ac4",
+            "title": "Buttons with data-action stack-stop, stack-teardown, agent-stop and agent-open-issue render on issue rows and each opens its confirmation dialog or navigation toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-agent-groups",
+        "title": "Conversations, Finished and leftover-pane groups with bulk select (FR-9)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/agent-groups.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/agent-groups.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section held-groups"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the held-groups slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Write sections/agent-groups.js which calls Mock.registerSection('held-groups', render) and injects its own <style data-section=\"held-groups\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-agent-groups'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-agent-groups.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the held-groups slot renders three groups (Conversations, Finished collapsed, Terminal panes with no agent collapsed) and no agent id appears in both held-issues and held-groups.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-agent-groups.ac2",
+            "title": "Pane rows render the cwd as their label, and a group longer than 10 rows renders 10 rows plus a 'Show all N' control that expands it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-agent-groups.ac3",
+            "title": "When one or more row checkboxes are checked, then a bulk action bar renders and its button (data-action bulk-action) opens a dialog listing every selected target.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-agent-groups.ac4",
+            "title": "Buttons with data-action finished-release-all, agent-release, panes-close-all-idle, pane-close, agent-stop and agent-open-conversation render and each opens its dialog or navigation toast.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-disk",
+        "title": "Disk breakdown and reclaim (FR-11)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/disk.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/disk.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section disk"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the disk slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Write sections/disk.js which calls Mock.registerSection('disk', render) and injects its own <style data-section=\"disk\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-disk'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-disk.ac1",
+            "title": "Given the disk-full fixture, when the page renders, then the disk slot renders a ranked list of workspaces, Docker images, anonymous volumes, named volumes, build cache, package caches and Overdeck data with sizes and newest-change ages, topped by 'Reclaimable now: X GB of Y GB used'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-disk.ac2",
+            "title": "Harness transcripts, the restic cache and .pan/ render with a 'Protected' label and no button, even when one of them is the largest entry.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-disk.ac3",
+            "title": "Buttons with data-action reclaim-docker-volumes, reclaim-docker-images, reclaim-docker-build-cache, reclaim-workspace, reclaim-venv, reclaim-cache-npm, reclaim-cache-bun and reclaim-cache-uv render and each opens a dialog stating the bytes freed.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-disk.ac4",
+            "title": "Given the many-panes fixture, when the merging issue's reclaim-workspace is clicked, then a refusal dialog renders with no Confirm button.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-system",
+        "title": "System: core services and unowned host processes (FR-12)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/system.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/system.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section system"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the system slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Write sections/system.js which calls Mock.registerSection('system', render) and injects its own <style data-section=\"system\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-system'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-system.ac1",
+            "title": "Given the many-panes fixture, when the page renders, then the system slot renders the dashboard, Deacon and support-fleet rows with status, CPU and memory, plus event-loop p99 for the dashboard and last tick age for Deacon.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-system.ac2",
+            "title": "Given the many-panes fixture, when the page renders, then host process rows render only processes with no agent owner, each with data-row-id 'process:<id>', CPU, memory, peak and pid count.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-system.ac3",
+            "title": "When Kill (data-action process-kill) is clicked, then a dialog renders the pid, command and 'SIGTERM now, SIGKILL offered after 10 s'; when Kill tree (process-kill-tree) is clicked, then a dialog lists every pid in the tree.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-system.ac4",
+            "title": "node docs/design/resources-page/tools/smoke.mjs --section system exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "section-machines",
+        "title": "Other linked machines strip and switcher alternative (FR-13)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/sections/machines.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node --check docs/design/resources-page/sections/machines.js",
+            "node docs/design/resources-page/tools/smoke.mjs --section machines"
+          ],
+          "expected_outputs": [
+            "node --check exits 0",
+            "smoke exits 0 and reports the machines slot rendered for every fixture"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Write sections/machines.js which calls Mock.registerSection('machines', render) and injects its own <style data-section=\"machines\">. Read notes/shape-brief.md first. Every action button carries data-action from PRD section 6 and calls Mock.openConfirm with targets and impact filled from the fixture (never placeholder text). Do not edit index.html, base.css, app.js or any other section file. Follow the Broadsheet rules restated in PRD section 8. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: section-machines'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "section-machines.ac1",
+            "title": "Given the many-panes fixture with the strip variant, when the page renders, then the machines slot renders one row per linked machine with name, online/offline dot, last seen and an 'Open its Resources page' link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-machines.ac2",
+            "title": "Given machines=switcher in the hash, when the page renders, then section 7 is hidden and a read-only machine switcher renders in the page header with the banner 'Viewing <machine> — read-only; actions run only on the machine you are on'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-machines.ac3",
+            "title": "Given the empty fixture, when the page renders, then the machines section is hidden in both variants.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "section-machines.ac4",
+            "title": "node docs/design/resources-page/tools/smoke.mjs --section machines exits 0.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "impeccable-pass",
+        "title": "Run impeccable critique, adapt and polish over the whole mockup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/notes/critique.md",
+            "docs/design/resources-page/index.html",
+            "docs/design/resources-page/base.css",
+            "docs/design/resources-page/app.js",
+            "docs/design/resources-page/sections/attention.js",
+            "docs/design/resources-page/sections/paying.js",
+            "docs/design/resources-page/sections/capacity.js",
+            "docs/design/resources-page/sections/history.js",
+            "docs/design/resources-page/sections/held-by-issue.js",
+            "docs/design/resources-page/sections/agent-groups.js",
+            "docs/design/resources-page/sections/disk.js",
+            "docs/design/resources-page/sections/system.js",
+            "docs/design/resources-page/sections/machines.js"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node docs/design/resources-page/tools/smoke.mjs",
+            "grep -rnE 'font-weight:\\s*(700|800|bold)|\\bInter\\b|slate-|border-radius:\\s*9999' docs/design/resources-page --include=*.js --include=*.css --include=*.html | grep -v -e display-xl -e display-lg || echo CLEAN"
+          ],
+          "expected_outputs": [
+            "smoke exits 0",
+            "the forbidden-pattern grep prints CLEAN"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Run /impeccable critique on the mockup across all three fixtures and both themes; write findings and each finding's disposition to docs/design/resources-page/notes/critique.md. Fix findings that do not conflict with PRD section 6 or pan-style-guide. Run /impeccable adapt for 390x844 and /impeccable polish. Do not edit fixtures. If any impeccable command writes PRODUCT.md, DESIGN.md or .impeccable/ at the repo root, delete those literal paths before committing (PRD D-10). Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: impeccable-pass'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "impeccable-pass.ac1",
+            "title": "Given notes/critique.md, when it is read, then every listed finding has a disposition (fixed, or kept with the rule that outranks it).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-pass.ac2",
+            "title": "When the forbidden-pattern grep runs over docs/design/resources-page, then it prints CLEAN, and hex colors appear only inside tokens.css.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-pass.ac3",
+            "title": "Given many-panes at 390x844, when the page renders, then document.documentElement.scrollWidth is <= 390.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "impeccable-pass.ac4",
+            "title": "When git status --porcelain runs after the pass, then it prints no PRODUCT.md, DESIGN.md or .impeccable/ path at the repo root.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "screenshots",
+        "title": "Capture the 10 Playwright screenshots and run the mechanical checks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/screenshots/*.png",
+            "docs/design/resources-page/tools/*.mjs"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "node docs/design/resources-page/tools/shoot.mjs",
+            "ls docs/design/resources-page/screenshots/*.png | wc -l"
+          ],
+          "expected_outputs": [
+            "shoot.mjs prints PASS for every check and exits 0",
+            "the ls count prints 10"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14",
+            "FR-10",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Write docs/design/resources-page/tools/shoot.mjs (fresh headless Chromium, no persistent profile) producing exactly the 10 PNGs named in PRD WI-13 and running every check listed there (fonts, console errors, 390 px width, < 6000 px height for many-panes at 1600, every section-6 action id present and opening a dialog or navigation toast, no deep-wipe text outside the reclaim-workspace dialog, #paying hidden in empty and disk-full). Read every PNG yourself with the Read tool and fix any rendering problem in the mockup files, then re-run the script. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: screenshots'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "screenshots.ac1",
+            "title": "Given the mockup, when node docs/design/resources-page/tools/shoot.mjs runs, then it exits 0 and writes 10 PNGs: 6 at 1600 (3 fixtures x light/dark), 2 at 390 (many-panes light/dark), 1 confirmation and 1 refusal.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac2",
+            "title": "The script prints PASS for both document.fonts.check calls, zero console errors, scrollWidth <= 390 at 390 px and scrollHeight < 6000 for many-panes at 1600.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac3",
+            "title": "The script prints PASS for every action id of PRD section 6 found as [data-action] and opening role=dialog or a navigation toast, and PASS for '#paying hidden' in empty and disk-full.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "screenshots.ac4",
+            "title": "The script prints PASS for 'no deep-wipe text outside the reclaim-workspace dialog'.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "spec-doc",
+        "title": "Write the written spec docs/design/resources-page/SPEC.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/SPEC.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c -E 'agent-stop|issue-release-all|reclaim-docker-volumes|process-kill-tree|fly-destroy' docs/design/resources-page/SPEC.md",
+            "grep -n -E '^Status: ' docs/design/resources-page/SPEC.md"
+          ],
+          "expected_outputs": [
+            "the action-id grep prints a count >= 5",
+            "the status grep prints 'Status: awaiting operator approval'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Write SPEC.md with: status line 'Status: awaiting operator approval'; how to open the mockup (.tmp preview path, docs durable path, hash parameters); the seven sections in order and their content; the full action catalog of PRD section 6 with confirmation contents; the proposed payload additions (overlay keys with types) mapped to their delivering issues (#5839, #5843, #5840/#5841/#5838, #5846, #5847, #5845); thresholds (PRD D-8); the linked-machines recommendation and alternative (PRD D-11); the 111-vs-97 panes note (PRD D-6); conformance deltas from pan-style-guide; which section each sibling issue owns; and an empty 'Approval record' section that operator-approval fills. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: spec-doc'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "spec-doc.ac1",
+            "title": "Given SPEC.md, when it is read, then it names the seven sections in the order Needs attention, What you're paying for, Capacity, Held by issue, Disk breakdown and reclaim, System, Other linked machines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac2",
+            "title": "Given SPEC.md, when grep runs for each data-action id of PRD section 6, then every id prints at least one match together with its confirmation content.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac3",
+            "title": "Given SPEC.md, when it is read, then it contains a table mapping each overlay key (disk, docker, collectors, paid, issues, diskBreakdown, linkedMachines, history7d) to the issue that delivers it.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "spec-doc.ac4",
+            "title": "When grep -n '^Status: ' runs on SPEC.md, then it prints 'Status: awaiting operator approval', and SPEC.md contains an empty 'Approval record' section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "operator-approval",
+        "title": "Get operator approval through AskUserQuestion, iterate, and record the approved layout on the issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:12:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "design",
+          "issueLabel": "pan-5857",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/resources-page/SPEC.md",
+            "docs/design/resources-page/app.js",
+            "docs/design/resources-page/screenshots/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "gh issue view 5857 --comments | grep -c 'docs/design/resources-page'",
+            "rsync -a docs/design/resources-page/ .tmp/design/resources-page/ && diff -r --exclude=raw docs/design/resources-page .tmp/design/resources-page && echo PREVIEW-OK",
+            "git diff --name-only origin/main...HEAD -- src/ | wc -l"
+          ],
+          "expected_outputs": [
+            "the gh grep count is >= 1",
+            "diff prints nothing and PREVIEW-OK prints",
+            "the src/ diff count prints 0"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-15",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. First refresh the preview copy with rsync -a docs/design/resources-page/ .tmp/design/resources-page/ (the issue asks the operator to open the mockup from .tmp/). Then run pan tell conv-flywheel 'work PAN-5857: mockup ready, waiting on operator approval via AskUserQuestion' (on failure comment the same on #5857). Then one AskUserQuestion call with the two self-contained questions of PRD WI-15 step 2, each listing the absolute .tmp index.html path and every screenshot path. Any answer other than 'Approve as is' means: apply the changes, re-run shoot.mjs, ask again (re-running the rsync); record every exchange in the 'Approval record' section at the end of docs/design/resources-page/SPEC.md. On approval: set SPEC.md 'Status: approved by the operator on <date>', record the linked-machines answer (make the switcher the default in app.js and re-shoot only if chosen), comment on #5857 with the mirror path, section order, linked-machines decision and spec summary, and post one pointer comment each on #5848, #5840, #5845, #5846 and #5847 naming the section it owns. Write files under docs/design/resources-page/ (tracked; never author in .tmp/), git add only this item's own paths (never git add -A, never anything under src/), and commit with the body line 'Item: operator-approval'. Read the PAN-5857 PRD (.pan/drafts/, sections 5-8) first; it is the full spec."
+        },
+        "items": [
+          {
+            "id": "operator-approval.ac1",
+            "title": "Given the operator's AUQ answer, when it is not an approval, then the mockup is changed, shoot.mjs is re-run and the question is asked again, and each exchange is recorded in the Approval record section of docs/design/resources-page/SPEC.md.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac2",
+            "title": "When the operator approves, then SPEC.md's status line reads 'Status: approved by the operator on <date>' and names the chosen linked-machines variant.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac3",
+            "title": "When gh issue view 5857 --comments runs, then it shows a comment naming docs/design/resources-page/ and the linked-machines decision, and gh issue view on #5848, #5840, #5845, #5846 and #5847 each shows a pointer comment naming SPEC.md and that issue's section.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "operator-approval.ac4",
+            "title": "After the final rsync, diff -r --exclude=raw docs/design/resources-page .tmp/design/resources-page prints nothing, and git diff --name-only origin/main...HEAD -- src/ prints 0 lines.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "capture-fixtures",
+        "to": "mockup-shell",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-attention",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-attention",
+        "type": "blocks"
+      },
+      {
+        "from": "section-attention",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-paying",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-paying",
+        "type": "blocks"
+      },
+      {
+        "from": "section-paying",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-capacity",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-capacity",
+        "type": "blocks"
+      },
+      {
+        "from": "section-capacity",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-history",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-history",
+        "type": "blocks"
+      },
+      {
+        "from": "section-history",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-held-by-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-held-by-issue",
+        "type": "blocks"
+      },
+      {
+        "from": "section-held-by-issue",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-agent-groups",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-agent-groups",
+        "type": "blocks"
+      },
+      {
+        "from": "section-agent-groups",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-disk",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-disk",
+        "type": "blocks"
+      },
+      {
+        "from": "section-disk",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-system",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-system",
+        "type": "blocks"
+      },
+      {
+        "from": "section-system",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "capture-fixtures",
+        "to": "section-machines",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "section-machines",
+        "type": "blocks"
+      },
+      {
+        "from": "section-machines",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-pass",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-pass",
+        "to": "spec-doc",
+        "type": "blocks"
+      },
+      {
+        "from": "screenshots",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "spec-doc",
+        "to": "operator-approval",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "impeccable-pass",
+        "type": "blocks"
+      },
+      {
+        "from": "mockup-shell",
+        "to": "screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "impeccable-pass",
+        "to": "operator-approval",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5857-resources-page-clickable-mockup-of-the-new-layout-for-operator-approval.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

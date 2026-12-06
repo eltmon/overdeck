@@ -15,6 +15,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
+import { SUPERVISOR_PASSTHROUGH_ENV } from './supervisor.js';
+
 export const SUPERVISOR_AGENT_LABEL = 'ai.overdeck.supervisor';
 
 const LAUNCHCTL_TIMEOUT_MS = 10_000;
@@ -32,6 +34,8 @@ export interface RenderSupervisorPlistOptions {
   /** The operator's PATH, so the supervisor's `pan restart` finds node and the harness CLIs. */
   path: string;
   logPath: string;
+  /** PAN-5714: where SUPERVISOR_PASSTHROUGH_ENV values are read; defaults to process.env. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
 export interface LaunchdDeps {
@@ -112,6 +116,8 @@ export function renderSupervisorPlist(o: RenderSupervisorPlistOptions): string {
     `    ${plistString(String(o.supervisorPort))}`,
     '    <key>PATH</key>',
     `    ${plistString(o.path)}`,
+    // PAN-5714: the supervisor trusts the same origins and CSRF override as the dashboard.
+    ...SUPERVISOR_PASSTHROUGH_ENV.filter((name) => (o.env ?? process.env)[name]).flatMap((name) => [`    <key>${name}</key>`, `    ${plistString((o.env ?? process.env)[name]!)}`]),
     '  </dict>',
     '  <key>RunAtLoad</key>',
     '  <true/>',
@@ -185,15 +191,55 @@ export async function installSupervisorAgent(
   const current = await isSupervisorAgentLoaded(d);
   if (current.loaded && current.domain) {
     if (!written) return { path, written, domain: current.domain };
-    try {
-      await d.execFile('launchctl', ['bootout', `${current.domain}/${SUPERVISOR_AGENT_LABEL}`], { timeout: LAUNCHCTL_TIMEOUT_MS });
-    } catch {
-      // Already gone; the bootstrap below reports a real failure.
-    }
-    // A bootstrap while launchd still holds the label fails with "5: Input/output error".
-    for (let poll = 0; poll < BOOTOUT_SETTLE_POLLS && (await isSupervisorAgentLoaded(d)).loaded; poll += 1) {
-      await d.sleep(BOOTOUT_SETTLE_POLL_MS);
-    }
+    await bootoutAndSettle(current.domain, d);
   }
   return { path, written, domain: await bootstrapAgent(path, d) };
+}
+
+/** bootout, then wait (at most 5 s) until launchd has released the label. */
+async function bootoutAndSettle(domain: string, d: LaunchdDeps): Promise<void> {
+  try {
+    await d.execFile('launchctl', ['bootout', `${domain}/${SUPERVISOR_AGENT_LABEL}`], { timeout: LAUNCHCTL_TIMEOUT_MS });
+  } catch {
+    // Already gone; the bootstrap that follows reports a real failure.
+  }
+  // A bootstrap while launchd still holds the label fails with "5: Input/output error".
+  for (let poll = 0; poll < BOOTOUT_SETTLE_POLLS && (await isSupervisorAgentLoaded(d)).loaded; poll += 1) {
+    await d.sleep(BOOTOUT_SETTLE_POLL_MS);
+  }
+}
+
+/** The plist's ProgramArguments as renderSupervisorPlist writes them: node, then the bundle. */
+const SUPERVISOR_PROGRAM_ARGUMENTS = /(<key>ProgramArguments<\/key>\s*<array>\s*<string>[^<]*<\/string>\s*<string>)([^<]*)(<\/string>)/;
+
+/**
+ * PAN-5729: point the loaded agent at `supervisorBundle` and restart it. Only
+ * the bundle string changes: the plist's node, PATH and passthrough env are
+ * the operator's `pan connect` values, which a reload's environment must not
+ * replace. A changed plist is booted out and bootstrapped again; an unchanged
+ * one is restarted with `launchctl kickstart -k`. `unexpected` leaves a
+ * hand-edited plist alone and restarts nothing.
+ */
+export async function retargetSupervisorAgent(
+  supervisorBundle: string,
+  deps?: Partial<LaunchdDeps>,
+): Promise<{ result: 'retargeted' | 'unchanged' | 'missing' | 'unexpected'; domain: string | null }> {
+  const d = resolveDeps(deps);
+  const path = supervisorAgentPath(d.homedir());
+  const existing = await d.readFile(path);
+  if (existing === null) return { result: 'missing', domain: null };
+  if (!SUPERVISOR_PROGRAM_ARGUMENTS.test(existing)) return { result: 'unexpected', domain: null };
+  const updated = existing.replace(SUPERVISOR_PROGRAM_ARGUMENTS, (_all, head: string, _bundle: string, tail: string) => `${head}${xmlEscape(supervisorBundle)}${tail}`);
+
+  const current = await isSupervisorAgentLoaded(d);
+  if (updated === existing) {
+    if (current.loaded && current.domain) {
+      await d.execFile('launchctl', ['kickstart', '-k', `${current.domain}/${SUPERVISOR_AGENT_LABEL}`], { timeout: LAUNCHCTL_TIMEOUT_MS });
+      return { result: 'unchanged', domain: current.domain };
+    }
+    return { result: 'unchanged', domain: await bootstrapAgent(path, d) };
+  }
+  await d.writeFile(path, updated);
+  if (current.loaded && current.domain) await bootoutAndSettle(current.domain, d);
+  return { result: 'retargeted', domain: await bootstrapAgent(path, d) };
 }

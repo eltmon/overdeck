@@ -52,14 +52,16 @@ const LANE_STOP_PATH = /^\/api\/lanes\/([^/]+)\/stop$/;
 
 /** `'/api/lanes/<ref>/stop'` → the names the route may resolve `<ref>` to (it strips a `conv-` prefix); null otherwise. */
 function laneStopNamesOf(pathname: string): string[] | null {
-  const ref = LANE_STOP_PATH.exec(pathname)?.[1];
+  if (!LANE_STOP_PATH.test(pathname.toLowerCase())) return null;
+  // The route's param keeps its case, so the name comes from the path as sent.
+  const ref = pathname.split('/')[3];
   if (!ref) return null;
   return ref.startsWith('conv-') ? [ref, ref.slice('conv-'.length)] : [ref];
 }
 
-/** `'/api/conversations/<name>[/…]'` → `<name>`; null for any other path. */
+/** `'/api/conversations/<name>[/…]'` → `<name>` in the case sent; null for any other path. */
 function conversationNameOf(pathname: string): string | null {
-  if (!pathname.startsWith(CONVERSATION_PREFIX)) return null;
+  if (!pathname.toLowerCase().startsWith(CONVERSATION_PREFIX)) return null;
   const name = pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '';
   return name === '' ? null : name;
 }
@@ -72,7 +74,12 @@ function startedByCaller(name: string, environmentId: string, deps: LinkActorFen
   }
 }
 
-/** `'agent-fenced'` when this request must be refused, else null. */
+/**
+ * `'agent-fenced'` when this request must be refused, else null. `pathname` is the
+ * gate's path in the case the client sent (`gatePathnameCased`): fixed segments
+ * compare case-insensitively, as the router matches them, and a conversation or
+ * lane name is looked up as the handler receives it (PAN-5747).
+ */
 export function linkActorFence(
   credential: DashboardCredential | null,
   method: string,
@@ -80,11 +87,12 @@ export function linkActorFence(
   deps: LinkActorFenceDeps = DEFAULT_DEPS,
 ): typeof AGENT_FENCED | null {
   if (credential?.kind !== 'machine' || credential.actor === 'operator') return null;
-  if (FENCED_SOCKETS.has(pathname)) return AGENT_FENCED;
-  if (FENCED_CREATES.has(`${method} ${pathname}`)) return AGENT_FENCED;
+  const lower = pathname.toLowerCase();
+  if (FENCED_SOCKETS.has(lower)) return AGENT_FENCED;
+  if (FENCED_CREATES.has(`${method} ${lower}`)) return AGENT_FENCED;
   if (method === 'GET' || method === 'HEAD') return null;
-  if (pathname === '/api/conversations') return AGENT_FENCED;
-  if (method === 'POST' && LANE_REAP_PATH.test(pathname)) return AGENT_FENCED;
+  if (lower === '/api/conversations') return AGENT_FENCED;
+  if (method === 'POST' && LANE_REAP_PATH.test(lower)) return AGENT_FENCED;
   const laneStop = method === 'POST' ? laneStopNamesOf(pathname) : null;
   if (laneStop) return laneStop.some((candidate) => startedByCaller(candidate, credential.environmentId, deps)) ? null : AGENT_FENCED;
   const name = conversationNameOf(pathname);

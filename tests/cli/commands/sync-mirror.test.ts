@@ -32,7 +32,10 @@ const mockRunMultiToolSync = vi.fn().mockReturnValue([]);
 const mockResolveAlsoSyncTools = vi.fn().mockReturnValue([]);
 const mockEnsurePlaywrightIsolation = vi.fn().mockReturnValue(false);
 const mockEnsureExcalidrawMcp = vi.fn().mockReturnValue(false);
-const mockCreateBackup = vi.fn().mockReturnValue({ targets: [], timestamp: 'now' });
+const mockBackupBeforeSync = vi
+  .fn()
+  .mockReturnValue({ backup: { targets: [], timestamp: 'now', path: '' }, pruned: 0 });
+const mockTightenOverdeckHome = vi.fn().mockResolvedValue({ tightened: [] });
 const mockCleanupAgentDirectories = vi.fn().mockResolvedValue({ totalOrphaned: 0, removed: [], protected: [], wouldRemove: [] });
 const mockStartupSyncNeeded = vi.fn().mockReturnValue({ needed: true, reason: 'test' });
 const mockProvisionClaudeHooks = vi.fn().mockResolvedValue({
@@ -103,7 +106,8 @@ vi.mock('../../../src/lib/claude-mcp.js', () => ({
 }));
 
 vi.mock('../../../src/lib/backup.js', () => ({
-  createBackup: mockCreateBackup,
+  backupBeforeSync: mockBackupBeforeSync,
+  resolveBackupKeep: () => 10,
 }));
 
 vi.mock('../../../src/lib/agent-directory-cleanup.js', () => ({
@@ -114,7 +118,13 @@ vi.mock('../../../src/lib/claude-hooks-provision.js', () => ({
   provisionClaudeHooks: mockProvisionClaudeHooks,
 }));
 
+// PAN-5743: the owner-only sweep is mocked, so this test never changes a real mode.
+vi.mock('../../../src/lib/home-permissions.js', () => ({
+  tightenOverdeckHome: mockTightenOverdeckHome,
+}));
+
 vi.mock('../../../src/lib/paths.js', () => ({
+  getOverdeckHome: () => '/tmp/pan-sync-mirror-test-home',
   SYNC_TARGET: { skills: '/tmp/skills', commands: '/tmp/commands', agents: '/tmp/agents' },
   SYNC_SOURCES: { root: '/tmp/sync-sources', gitHooks: '/tmp/git-hooks', hooks: '/tmp/hooks', skills: '/tmp/src-skills' },
   SKILLS_DIR: '/tmp/pan-skills',
@@ -126,6 +136,12 @@ vi.mock('../../../src/lib/paths.js', () => ({
   // root is not one.
   packageRoot: '/tmp/package-root',
   isDeploymentGenerationRoot: vi.fn().mockReturnValue(false),
+}));
+
+// PAN-6073: the agent-isolation step downloads socat and probes package managers; never here.
+vi.mock('../../../src/lib/isolation-prereqs/step.js', () => ({
+  installIsolationPrerequisites: vi.fn().mockResolvedValue(undefined),
+  isolationPrerequisitesReady: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock('ora', () => ({
@@ -344,5 +360,12 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     expect(mockStartupSyncNeeded).not.toHaveBeenCalled();
     expect(mockRefreshCache).toHaveBeenCalledTimes(1);
     expect(mockMirrorProjectSkills).toHaveBeenCalledWith(process.cwd());
+  });
+
+  it('PAN-5743: makes the Overdeck home owner-only on every sync', async () => {
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    mockTightenOverdeckHome.mockClear();
+    await syncCommand({});
+    expect(mockTightenOverdeckHome).toHaveBeenCalledWith('/tmp/pan-sync-mirror-test-home');
   });
 });

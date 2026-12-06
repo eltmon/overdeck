@@ -1,7 +1,9 @@
 /** Shared verification contracts used by the runner and its process supervisor. */
+
 export type VerificationRunnerOutcome =
   | { outcome: 'passed' }
-  | { outcome: 'skipped'; reason: string }
+  /** `merged`: the PR merged while verification ran (`skipMergedVerification`, PAN-5771). */
+  | { outcome: 'skipped'; reason: string; merged?: true }
   | {
     outcome: 'deferred';
     reason: string;

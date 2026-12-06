@@ -269,6 +269,26 @@ describe('pack states (PAN-4334)', () => {
     expect(list.packs[0]).toMatchObject({ id: 'sageox', disclosure: SAGEOX_DISCLOSURE });
   });
 
+  it('carries KNOWN_PACKS metadata on the pack row, and none for an unknown pack (PAN-6152)', async () => {
+    vi.mocked(listPackCatalog).mockResolvedValueOnce([
+      {
+        id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'main', commit: 'e'.repeat(40),
+        adapter: 'claude-plugin', cached: false, manifest: null,
+      },
+      {
+        id: 'impeccable', url: 'https://github.com/example/impeccable', ref: 'main', commit: 'f'.repeat(40),
+        adapter: 'plain', cached: false, manifest: null,
+      },
+    ]);
+    const list = await listSkillStates({});
+    const pstack = list.packs.find(pack => pack.id === 'pstack');
+    expect(pstack).toMatchObject({ author: 'poteto', displayName: 'pstack' });
+    expect(pstack?.aliases).toContain('poteto');
+    expect(list.packs.find(pack => pack.id === 'impeccable')).toMatchObject({
+      displayName: null, author: null, aliases: [], summary: null,
+    });
+  });
+
   it('lists every pack skill off by default', async () => {
     const list = await listSkillStates({});
     expect(list.packs).toHaveLength(1);
@@ -323,6 +343,13 @@ describe('pack states (PAN-4334)', () => {
     const list = await listSkillStates({ projectKey: 'tst' });
     expect(list.packs[0]).toMatchObject({ project: false, enabled: false, source: 'project' });
     expect(await listLowerLevelPackOverrides()).toEqual({ mattpocock: { projects: ['tst'], issues: [] } });
+  });
+});
+
+describe('conversation overrides (PAN-5347)', () => {
+  it('resolves a catalog skill from conversationOverrides as the narrowest layer', async () => {
+    const list = await listSkillStates({ conversationOverrides: { grilling: false } });
+    expect(list.skills.find(skill => skill.name === 'grilling')).toMatchObject({ enabled: false, source: 'conversation' });
   });
 });
 

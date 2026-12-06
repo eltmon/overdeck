@@ -5,9 +5,10 @@
  * `GET *` stub standing in for the SPA so a missing route would answer HTML.
  * Real access-token registry and store under a temporary OVERDECK_HOME.
  */
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -30,6 +31,8 @@ const { _resetAccessTokensForTests, _settleAccessTokenWritesForTests } = await i
 const { _resetMcpOAuthStoreForTests } = await import('../../../lib/mcp/oauth-store.js');
 const { createMcpOAuthService } = await import('../../../lib/mcp/oauth-service.js');
 const { _resetTrustedOriginsForTests } = await import('../routes/origin-validation.js');
+const { invalidatePublicMcpConfig } = await import('../../../lib/mcp/public-mcp.js');
+const { markRelaySocket } = await import('../public-ingress.js');
 const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { issuerFor, makeMcpOAuthRouteLayer } = await import('../routes/mcp-oauth.js');
 
@@ -135,6 +138,87 @@ describe('discovery and registration (PAN-4945)', () => {
   });
 });
 
+describe('relay requests (PAN-5492)', () => {
+  const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+
+  beforeEach(() => {
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: true\n      hostname: ${HOST}\n`,
+    );
+    invalidatePublicMcpConfig();
+  });
+
+  afterEach(() => {
+    rmSync(join(home, 'config.yaml'), { force: true });
+    invalidatePublicMcpConfig();
+  });
+
+  it('answers metadata whose issuer is the configured relay hostname, not the Host header', async () => {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    const base = HttpServerRequest.fromWeb(new Request('http://evil.example/.well-known/oauth-authorization-server', { headers: { host: 'evil.example' } }));
+    Object.defineProperty(base.source, 'socket', { value: socket });
+    const request = base.modify({ remoteAddress: Option.some(LOOPBACK) });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    const raw = response as unknown as { status: number; body: { body?: Uint8Array } };
+    expect(raw.status).toBe(200);
+    const json = JSON.parse(new TextDecoder().decode(raw.body.body)) as { issuer: string; token_endpoint: string };
+    expect(json.issuer).toBe(`https://${HOST}`);
+    expect(json.token_endpoint).toBe(`https://${HOST}/oauth/mcp/token`);
+  });
+});
+
+describe('registration refusal audit (PAN-5058 W-1)', () => {
+  let entries: Array<{ source: string; level: string; message: string; details?: string }>;
+  const JSON_TYPE = { 'content-type': 'application/json' };
+
+  beforeEach(() => {
+    entries = [];
+    app = Layer.mergeAll(
+      remoteRequestGateLayer,
+      makeMcpOAuthRouteLayer({ service, issuerFor, audit: (entry) => { entries.push(entry); } }),
+    );
+  });
+
+  function onlyEntryDetails(): { error: string; redirectOrigins: string[] } {
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ source: 'dashboard', level: 'warn', message: 'MCP client registration refused' });
+    return JSON.parse(entries[0]!.details ?? '{}') as { error: string; redirectOrigins: string[] };
+  }
+
+  it('logs only the scheme://host of a refused redirect URI', async () => {
+    const response = await send('POST', '/oauth/mcp/register', JSON_TYPE, JSON.stringify({ client_name: 'Cursor', redirect_uris: ['cursor://anysphere.cursor-mcp/oauth/callback?x=1'] }));
+    expect(response.status).toBe(400);
+    expect(onlyEntryDetails().redirectOrigins).toEqual(['cursor://anysphere.cursor-mcp']);
+    expect(entries[0]!.details).not.toContain('/oauth/callback');
+    expect(entries[0]!.details).not.toContain('x=1');
+  });
+
+  it('logs [] for a refusal made before the body was parsed', async () => {
+    const bodies: Array<[Record<string, string>, string]> = [
+      [{ 'content-type': 'text/plain' }, JSON.stringify({ redirect_uris: [REDIRECT] })],
+      [JSON_TYPE, JSON.stringify({ redirect_uris: [REDIRECT], pad: 'x'.repeat(17 * 1024) })],
+      [JSON_TYPE, '{nope'],
+    ];
+    for (const [headers, body] of bodies) {
+      entries = [];
+      const response = await send('POST', '/oauth/mcp/register', headers, body);
+      expect(response.status).toBe(400);
+      expect(onlyEntryDetails()).toEqual({ error: 'invalid_client_metadata', redirectOrigins: [] });
+    }
+  });
+
+  it('writes no entry for an accepted registration', async () => {
+    const response = await send('POST', '/oauth/mcp/register', JSON_TYPE, JSON.stringify({ client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }));
+    expect(response.status).toBe(201);
+    expect(entries).toEqual([]);
+  });
+});
+
 function authorizePath(clientId: string, extra: Record<string, string> = {}): string {
   const query = new URLSearchParams({ client_id: clientId, redirect_uri: REDIRECT, response_type: 'code', code_challenge: CHALLENGE, code_challenge_method: 'S256', ...extra });
   return `/oauth/mcp/authorize?${query.toString()}`;
@@ -219,5 +303,74 @@ describe('the token and revocation endpoints (PAN-4945)', () => {
   it('answers 200 for an unknown token at the revocation endpoint', async () => {
     await expect(send('POST', '/oauth/mcp/revoke', FORM, 'token=odk_unknown')).resolves.toMatchObject({ status: 200, json: {} });
     await expect(send('POST', '/oauth/mcp/revoke', FORM, 'token=garbage&token_type_hint=refresh_token')).resolves.toMatchObject({ status: 200, json: {} });
+  });
+});
+
+describe('hosted app registration (PAN-5954)', () => {
+  let entries: Array<{ source: string; level: string; message: string; details?: string }>;
+  const JSON_TYPE = { 'content-type': 'application/json' };
+  const RESOURCE = 'http://localhost:3011/mcp';
+
+  beforeEach(() => {
+    entries = [];
+    app = Layer.mergeAll(
+      remoteRequestGateLayer,
+      makeMcpOAuthRouteLayer({ service, issuerFor, audit: (entry) => { entries.push(entry); } }),
+    );
+  });
+
+  // The redirect URIs each vendor documents (Claude: claude.com/docs/connectors/building/authentication;
+  // ChatGPT: developers.openai.com/apps-sdk/build/auth). Overdeck does not advertise RFC 9207, so
+  // ChatGPT uses the per-connector /connector/oauth/{callback_id} form.
+  it.each([
+    ['Claude', 'https://claude.ai/api/mcp/auth_callback'],
+    ['Claude', 'https://claude.com/api/mcp/auth_callback'],
+    ['ChatGPT', 'https://chatgpt.com/connector_platform_oauth_redirect'],
+    ['ChatGPT', 'https://chatgpt.com/connector/oauth/abc123def456'],
+  ])('registers %s with %s, authorizes with a resource and exchanges the code', async (clientName, uri) => {
+    const registered = await send('POST', '/oauth/mcp/register', JSON_TYPE, JSON.stringify({
+      client_name: clientName,
+      redirect_uris: [uri],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    }));
+    expect(registered).toMatchObject({ status: 201, json: { token_endpoint_auth_method: 'none', redirect_uris: [uri] } });
+    const clientId = (registered.json as { client_id: string }).client_id;
+
+    const query = new URLSearchParams({
+      client_id: clientId, redirect_uri: uri, response_type: 'code', code_challenge: CHALLENGE,
+      code_challenge_method: 'S256', state: 's1', resource: RESOURCE,
+    });
+    const page = await send('GET', `/oauth/mcp/authorize?${query.toString()}`);
+    expect(page.status).toBe(200);
+    expect(page.headers['content-type']).toContain('text/html');
+
+    const [approval] = service.listApprovals();
+    service.decideApproval(approval!.id, 'approve', 'read');
+    const status = await send('GET', `/oauth/mcp/authorize/status?request=${approval!.id}`);
+    const redirect = new URL((status.json as { redirect: string }).redirect);
+    expect(redirect.origin + redirect.pathname).toBe(uri);
+    expect(redirect.searchParams.get('state')).toBe('s1');
+    const code = redirect.searchParams.get('code')!;
+    expect(code).toBeTruthy();
+
+    const form = new URLSearchParams({
+      grant_type: 'authorization_code', code, client_id: clientId, redirect_uri: uri, code_verifier: VERIFIER, resource: RESOURCE,
+    });
+    const token = await send('POST', '/oauth/mcp/token', FORM, form.toString());
+    expect(token).toMatchObject({ status: 200, json: { token_type: 'Bearer', scope: 'read' } });
+    expect(entries.filter((entry) => entry.message === 'MCP client registration refused')).toEqual([]);
+  });
+
+  it('registers a public client that omits token_endpoint_auth_method', async () => {
+    const registered = await send('POST', '/oauth/mcp/register', JSON_TYPE, JSON.stringify({
+      client_name: 'ChatGPT',
+      redirect_uris: ['https://chatgpt.com/connector/oauth/abc123def456'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    }));
+    expect(registered.status).toBe(201);
+    expect(entries).toEqual([]);
   });
 });

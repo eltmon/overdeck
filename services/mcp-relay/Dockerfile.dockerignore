@@ -1,0 +1,5 @@
+*
+!packages/contracts/package.json
+!packages/contracts/src/mcp-relay.ts
+!services/mcp-relay/package.json
+!services/mcp-relay/src/**

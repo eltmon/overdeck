@@ -32,6 +32,7 @@ function deps(overrides: Partial<DiscoverEndpointsDeps> = {}): DiscoverEndpoints
   return {
     port: 3011,
     environmentId: 'env-self',
+    bindHost: '0.0.0.0',
     networkInterfaces: () => INTERFACES,
     execFile: vi.fn(async () => { throw Object.assign(new Error('spawn tailscale ENOENT'), { code: 'ENOENT' }); }),
     fetch: vi.fn(async () => ({ ok: true, json: async () => ({ environmentId: 'env-self' }) })),
@@ -61,6 +62,26 @@ describe('advertised endpoints (PAN-4645 WI-19)', () => {
     ]);
     expect(d.execFile).toHaveBeenCalledWith('tailscale', ['status', '--json'], { timeout: 5000 });
     expect(d.fetch).not.toHaveBeenCalled();
+  });
+
+  it('a loopback-only bind advertises no interface endpoint (PAN-5758)', () => {
+    expect(interfaceEndpoints(3011, INTERFACES, '127.0.0.1')).toEqual([]);
+  });
+
+  it('a specific-address bind advertises only that address (PAN-5758)', () => {
+    expect(interfaceEndpoints(3011, INTERFACES, '192.168.1.5')).toEqual([
+      { kind: 'lan', url: 'tcp://192.168.1.5:3011' },
+    ]);
+  });
+
+  it('a loopback-only bind still advertises a working Tailscale Serve endpoint (PAN-5758)', async () => {
+    const d = deps({
+      bindHost: '127.0.0.1',
+      execFile: vi.fn(async () => tailscaleStatus),
+    });
+    await expect(discoverEndpoints(d)).resolves.toEqual([
+      { kind: 'tailnet', url: 'wss://desk.tail1234.ts.net/ws/link' },
+    ]);
   });
 
   it('advertises nothing under OVERDECK_ANYWHERE_NO_ADVERTISE=1 (PAN-2356 directory smoke)', async () => {

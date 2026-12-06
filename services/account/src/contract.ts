@@ -5,14 +5,14 @@
  */
 import type { Entitlement } from './entitlement.ts';
 
-export type { Entitlement } from './entitlement.ts';
+export type { Entitlement, Lapse } from './entitlement.ts';
 export { quotaDecision, DEFAULT_STORAGE_CAP_BYTES } from './entitlement.ts';
 export type { AccountDataHolder } from './env.ts';
 
 export type VerifyError = 'invalid_token' | 'device_revoked' | 'grant_expired' | 'account_deleted';
 
 export type VerifyResult =
-  | { ok: true; userId: string; githubId: number; githubLogin: string; deviceId: string; entitlement: Entitlement }
+  | { ok: true; userId: string; githubId: number; githubLogin: string; deviceId: string; /** PAN-5700: '' when none was recorded. */ environmentId: string; entitlement: Entitlement }
   | { ok: false; error: VerifyError };
 
 /** AccountRpc.redeemWebCode input (PAN-4481 FR-3): the share Worker redeems a code issued to its callback. */
@@ -29,3 +29,6 @@ export type RedeemResult =
 
 /** AccountRpc.signOutDevice result (PAN-4481 FR-4). */
 export type SignOutResult = { ok: true } | { ok: false; error: VerifyError };
+
+/** AccountRpc.deviceStatus (PAN-5701): whether a device id may still hold open sockets. */
+export type DeviceStatusResult = { active: true } | { active: false; reason: 'unknown_device' | 'device_revoked' | 'account_deleted' };

@@ -64,6 +64,7 @@ import { isAbsolute, join, resolve } from 'path';
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml';
 import { Effect } from 'effect';
 import { ConfigParseError, FsError } from './errors.js';
+import { configLoadErrorSummary } from './config-yaml/load-error-summary.js';
 import { OVERDECK_HOME } from './paths.js';
 import {
   atomicWriteProjectsConfigSync,
@@ -107,7 +108,7 @@ export interface WorkspaceConfig {
   repos?: RepoConfig[];
   dns?: { domain: string; entries: string[]; sync_method?: 'wsl2hosts' | 'hosts_file' | 'dnsmasq' };
   ports?: Record<string, { range: [number, number] }>;
-  docker?: { traefik?: string; compose_template?: string };
+  docker?: { traefik?: string; compose_template?: string; idle_stop?: { minutes?: number; services?: string[] } };
   database?: DatabaseConfig;
   agent?: { template_dir: string; templates?: Array<{ source: string; target: string }>; copy_dirs?: string[]; symlinks?: string[] };
   env?: { template?: string; secrets_file?: string; load?: boolean };
@@ -480,12 +481,14 @@ export interface ProjectConfig {
    * Unset = fall through to the global require-UAT setting.
    */
   auto_merge_default?: 'auto' | 'hold';
+  /** PAN-6070: `true` opts a polyrepo project in to automatic merge-set merges; unset, none merge on their own. */
+  auto_merge_polyrepo?: boolean;
   /**
-   * PAN-1696: per-project merge-train enable/disable override. When set to
-   * 'enabled' or 'disabled', this value overrides the global merge_train.enabled
-   * flag for this project only. Unset/absent = fall through to the global setting
-   * (default OFF). Merge-train reconciles ready siblings after a merge by
-   * rebasing onto the new main.
+   * PAN-1696: per-project merge-train opt-out. The global merge_train.enabled
+   * flag is the master switch (PAN-4753 R6): 'disabled' turns the train off for
+   * this project only; 'enabled' and absent both follow the global flag. With
+   * the train on, normal-priority PRs batch and ready siblings are rebased after
+   * a merge; with it off, every ready PR merges on its own.
    */
   merge_train?: 'enabled' | 'disabled';
   /** Merge checks: pre-push quality gates and main-verification fallback requirements. */
@@ -600,6 +603,10 @@ export function invalidateProjectsConfigCache(): void {
   notifyProjectsConfigInvalidated();
 }
 
+/** PAN-5743: a YAML parse error quotes the file's lines, so only its code and position leave here. */
+const projectsParseMessage = (cause: unknown): string =>
+  cause instanceof Error && !cause.name.startsWith('YAML') ? cause.message : configLoadErrorSummary(cause);
+
 export function loadProjectsConfigSync(): ProjectsConfig {
   if (!existsSync(PROJECTS_CONFIG_FILE)) {
     return { projects: {} };
@@ -615,8 +622,8 @@ export function loadProjectsConfigSync(): ProjectsConfig {
     _projectsCache = { mtime, config };
     return config;
   } catch (error: any) {
-    console.error(`Failed to parse projects.yaml: ${error.message}`);
-    throw error;
+    console.error(`Failed to parse projects.yaml: ${projectsParseMessage(error)}`);
+    throw String(error?.name).startsWith('YAML') ? new Error(`Failed to parse projects.yaml: ${projectsParseMessage(error)}`) : error;
   }
 }
 
@@ -636,8 +643,7 @@ function parseProjectsConfigForUpdate(content: string): ProjectsConfig {
   } catch (cause) {
     throw new ConfigParseError({
       path: PROJECTS_CONFIG_FILE,
-      message: cause instanceof Error ? cause.message : String(cause),
-      cause,
+      message: projectsParseMessage(cause),
     });
   }
 }
@@ -1119,8 +1125,7 @@ export const loadProjectsConfig = (): Effect.Effect<ProjectsConfig, ConfigParseE
       catch: (cause) =>
         new ConfigParseError({
           path: PROJECTS_CONFIG_FILE,
-          message: cause instanceof Error ? cause.message : String(cause),
-          cause,
+          message: projectsParseMessage(cause),
         }),
     });
     _projectsCache = { mtime, config };

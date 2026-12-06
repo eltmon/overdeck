@@ -70,7 +70,7 @@ describe('stopWorkspaceDocker — canonical resolver (PAN-3049)', () => {
     const stopDocker = await loadStopDocker();
 
     await expect(stopDocker(workspacePath, 'min-901')).resolves.not.toThrow();
-    expect(commandsOf()).toContain('docker compose -f ' + join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml') + ' -p myn-feature-min-901 down -v --remove-orphans');
+    expect(commandsOf()).toContain('docker compose -f ' + join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml') + ' -p myn-feature-min-901 down --remove-orphans');
   });
 
   it('ac2: falls back to the overdeck- prefix when nothing declares a name', async () => {
@@ -79,7 +79,7 @@ describe('stopWorkspaceDocker — canonical resolver (PAN-3049)', () => {
 
     await stopDocker(workspacePath, 'min-901');
 
-    expect(commandsOf()).toContain('docker compose -f ' + join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml') + ' -p overdeck-feature-min-901 down -v --remove-orphans');
+    expect(commandsOf()).toContain('docker compose -f ' + join(workspacePath, '.devcontainer', 'docker-compose.devcontainer.yml') + ' -p overdeck-feature-min-901 down --remove-orphans');
   });
 
   it('passes the compose project name as an argv entry, never interpolated into a shell string', async () => {

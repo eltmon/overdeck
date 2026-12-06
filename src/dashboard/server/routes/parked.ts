@@ -29,7 +29,7 @@
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter } from 'effect/unstable/http';
-import type { DerivedIssueState } from '@overdeck/contracts';
+import { isPaneStateLive, type DerivedIssueState } from '@overdeck/contracts';
 
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { summarizeParked, type ParkedRow } from '../../../lib/parked/resolver.js';
@@ -94,7 +94,7 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
   const rows: ParkedRow[] = [];
   for (const [issueId, state] of derived) {
     const issuePanes = panesByIssue.get(issueId) ?? [];
-    const livePanes = issuePanes.filter((pane) => pane.state !== 'exited' && pane.state !== 'done');
+    const livePanes = issuePanes.filter((pane) => isPaneStateLive(pane.state));
 
     if (state.state === 'closed' || state.state === 'merged') {
       for (const pane of livePanes) {
@@ -123,7 +123,10 @@ export async function resolveDerivedParkedRows(deps: ResolveParkedDeps = {}): Pr
     }
 
     if (state.attention === 'stuck') {
-      const idlePane = livePanes.find((pane) => pane.state === 'idle') ?? livePanes[0];
+      // The stuck pane is the longest-idle one; PAN-5013: a `done` pane is idle too.
+      const idlePane = livePanes
+        .filter((pane) => pane.state === 'idle' || pane.state === 'done')
+        .sort((a, b) => (a.stateSince ?? now) - (b.stateSince ?? now))[0] ?? livePanes[0];
       const since = idlePane?.stateSince ?? now;
       rows.push({
         issueId,

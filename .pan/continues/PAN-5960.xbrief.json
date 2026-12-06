@@ -1,0 +1,77 @@
+{
+  "version": "1",
+  "issueId": "PAN-5960",
+  "created": "2026-12-04T14:47:26.750Z",
+  "updated": "2026-12-04T15:39:38.641Z",
+  "gitState": {},
+  "decisions": [
+    {
+      "id": "D-test-waived",
+      "summary": "Test gate waived: Docs-only change (concepts.mdx + changelog.d). 'smoke test' in the issue means running the work agent on a Fly Machine, recorded in evidence commit 607c71427cc (Fly-Machine: 8d99229f161458); npm run lint:docs covers the docs.",
+      "recordedAt": "2026-12-04T15:39:38.641Z"
+    }
+  ],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "concepts-remote-subsection": {
+      "status": "completed",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:47:26.750Z",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "concepts-remote-subsection.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "concepts-remote-subsection.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "concepts-remote-subsection.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "concepts-remote-subsection.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "concepts-remote-subsection.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:47:54.671Z"
+    },
+    "changelog-entry": {
+      "status": "completed",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:47:59.206Z",
+      "doneAt": "2026-12-04T14:48:05.604Z"
+    },
+    "changelog-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:48:05.604Z"
+    },
+    "changelog-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:48:05.604Z"
+    },
+    "fly-run-evidence": {
+      "status": "completed",
+      "claimedBy": "conv-20261203-8731",
+      "claimedAt": "2026-12-04T14:48:12.110Z",
+      "doneAt": "2026-12-04T14:48:22.618Z"
+    },
+    "fly-run-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:48:22.618Z"
+    },
+    "fly-run-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:48:22.618Z"
+    },
+    "fly-run-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-04T14:48:22.618Z"
+    }
+  }
+}

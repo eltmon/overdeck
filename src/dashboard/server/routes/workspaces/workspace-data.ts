@@ -14,7 +14,7 @@
  * stay owned by ../workspaces.js and are imported here.
  */
 
-import { exec, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -35,10 +35,11 @@ import {
   getWorkspaceStackHealth,
 } from '../../../../lib/workspace/stack-health.js';
 import type { DockerContainerLifecycle } from '../../../../lib/docker-stats.js';
-import { listSessionNames, capturePane } from '../../../../lib/tmux.js';
+import { capturePane } from '../../../../lib/tmux.js';
+import { tmuxSessionNameSnapshot } from '../../../../lib/tmux-session-snapshot.js';
 import { getActiveSessionModel } from '../../../../lib/cost-parsers/jsonl-parser.js';
 import type { AgentState } from '../../../../lib/agents/agent-state.js';
-import { listStashes, isSalvageableStash } from '../../../../lib/stashes.js';
+import { listStashesCached, isSalvageableStash } from '../../../../lib/stashes.js';
 import { VcsError } from '../../../../lib/errors.js';
 import { findPlan, isPlanningComplete, mergeContinueItemStatuses, readPlan, serializeXBriefDocument } from '../../../../lib/xbrief/io.js';
 import { getCostsForIssue } from '../../../../lib/costs/index.js';
@@ -63,8 +64,13 @@ import {
   spawnPanCommand,
   requireTrustedMutationOrigin,
 } from '../workspaces.js';
+import {
+  readContainerStatusCached,
+  readMrUrlCached,
+  readWorkspaceAheadBehind,
+  readWorkspaceGitStatus,
+} from '../../services/workspace-status-reader.js';
 
-const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
 function getWorkspaceLocation(issueId: string): 'local' | 'remote' | undefined {
@@ -73,48 +79,6 @@ function getWorkspaceLocation(issueId: string): 'local' | 'remote' | undefined {
     if (meta?.location) return meta.location as 'local' | 'remote';
   } catch { /* non-fatal */ }
   return undefined;
-}
-async function getGitStatusAsync(workspacePath: string): Promise<{
-  branch: string;
-  uncommittedFiles: number;
-  latestCommit: string;
-} | null> {
-  try {
-    const [branchResult, statusResult, logResult] = await Promise.all([
-      execAsync('git rev-parse --abbrev-ref HEAD', { cwd: workspacePath, encoding: 'utf-8' }),
-      execAsync('git status --porcelain', { cwd: workspacePath, encoding: 'utf-8' }),
-      execAsync('git log -1 --format="%s"', { cwd: workspacePath, encoding: 'utf-8' }),
-    ]);
-    return {
-      branch: branchResult.stdout.trim(),
-      uncommittedFiles: statusResult.stdout.trim() ? statusResult.stdout.trim().split('\n').length : 0,
-      latestCommit: logResult.stdout.trim(),
-    };
-  } catch {
-    return null;
-  }
-}
-async function getRepoGitStatusAsync(workspacePath: string): Promise<{
-  ahead: number;
-  behind: number;
-  hasOrigin: boolean;
-} | null> {
-  try {
-    const { stdout: remoteOut } = await execAsync('git remote -v', { cwd: workspacePath, encoding: 'utf-8' });
-    if (!remoteOut.includes('origin')) return { ahead: 0, behind: 0, hasOrigin: false };
-    const { stdout: revlistOut } = await execAsync(
-      'git rev-list --left-right --count HEAD...origin/HEAD 2>/dev/null || echo "0\t0"',
-      { cwd: workspacePath, encoding: 'utf-8' }
-    );
-    const parts = revlistOut.trim().split('\t');
-    return {
-      ahead: parseInt(parts[0] || '0', 10),
-      behind: parseInt(parts[1] || '0', 10),
-      hasOrigin: true,
-    };
-  } catch {
-    return null;
-  }
 }
 async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<string | null> {
   try {
@@ -138,8 +102,45 @@ async function getMrUrlAsync(issueId: string, workspacePath: string): Promise<st
 }
 
 /**
+ * PAN-6174: every process-backed read of the workspace detail route, each one
+ * cached or shared (workspace-status-reader.ts, the 2 s tmux snapshot). The
+ * pane is captured only when the tmux session exists.
+ */
+export async function readWorkspaceDetailFacts(input: {
+  issueId: string;
+  workspacePath: string;
+  projectPath: string;
+  hasDocker: boolean;
+  pendingOperation: { type: string; status: string; startedAt: string } | null;
+}) {
+  const agentSession = `agent-${input.issueId.toLowerCase()}`;
+  const op = input.pendingOperation;
+  // With any pending stack operation, read docker itself: the collector's snapshot may predate the operation's end.
+  const loadContainers = () => getContainerStatusAsync(input.issueId, input.projectPath, { fresh: op !== null });
+  // A running stack operation reads live; a started or finished one changes the key.
+  const containersRead = !input.hasDocker
+    ? Promise.resolve(null)
+    : op?.status === 'running'
+      ? loadContainers()
+      : readContainerStatusCached(
+        `${input.issueId.toUpperCase()}|${op ? `${op.type}:${op.status}:${op.startedAt}` : 'none'}`,
+        loadContainers,
+      );
+  const [shellGit, repoGit, containers, mrUrl, tmuxSessions] = await Promise.all([
+    readWorkspaceGitStatus(input.workspacePath),
+    readWorkspaceAheadBehind(input.workspacePath),
+    containersRead,
+    readMrUrlCached(input.issueId, () => getMrUrlAsync(input.issueId, input.workspacePath)),
+    tmuxSessionNameSnapshot(),
+  ]);
+  const hasTmuxSession = tmuxSessions.has(agentSession);
+  const paneOutput = hasTmuxSession ? await capturePane(agentSession, 50).catch(() => '') : '';
+  return { shellGit, repoGit, containers, mrUrl, hasTmuxSession, paneOutput };
+}
+
+/**
  * Fallback branch info for a workspace with no real `.git` checkout —
- * `getGitStatusAsync()` shells real git and returns null there. The
+ * `readWorkspaceGitStatus()` shells real git and returns null there. The
  * obviously-fake FIX-1 UAT fixture (PAN-3362) has a persisted work-agent
  * `branch` (written through the canonical agent-state write door) but no
  * on-disk checkout to shell against, so report that instead of nothing.
@@ -439,6 +440,7 @@ const getWorkspaceStackHealthBatchRoute = HttpRouter.add(
           projectConfig: { ...request.projectConfig, path: request.projectPath },
           workspacePath: request.workspacePath,
           containers,
+          reclaimAware: true,
         }));
 
         return [request.normalizedIssueId, {
@@ -596,30 +598,26 @@ const getWorkspaceRoute = HttpRouter.add(
 
         const canContainerize = false;
 
-        const agentSession = `agent-${issueLower}`;
-        const [shellGit, repoGit, containers, stackHealth, mrUrl] = yield* Effect.promise(() => Promise.all([
-          getGitStatusAsync(workspacePath),
-          getRepoGitStatusAsync(workspacePath),
-          hasDocker ? getContainerStatusAsync(issueId, projectPath) : Promise.resolve(null),
-          Effect.runPromise(getWorkspaceStackHealth(issueId, { projectConfig, emitTransitionActivity: true })),
-          getMrUrlAsync(issueId, workspacePath),
+        const pendingOperation = getPendingOperation(issueId);
+        const [facts, stackHealth] = yield* Effect.promise(() => Promise.all([
+          readWorkspaceDetailFacts({ issueId, workspacePath, projectPath, hasDocker, pendingOperation }),
+          Effect.runPromise(getWorkspaceStackHealth(issueId, { projectConfig, emitTransitionActivity: true, reclaimAware: true })),
         ]));
+        const { shellGit, repoGit, containers, mrUrl, paneOutput } = facts;
         // The issue-scoped DB read only runs when Git inspection actually
         // found nothing — every request with a real .git checkout skips it
         // entirely (review finding, PAN-3362 UAT cycle 4: it previously ran
         // unconditionally inside the Promise.all above, on every request).
         const git = shellGit ?? (yield* Effect.promise(() => getPersistedBranchFallbackAsync(issueId)));
-        const sessionNames = yield* listSessionNames();
-        const paneOutput = yield* Effect.promise(() => capturePane(agentSession, 50).catch(() => ''));
 
         let hasAgent = false;
         let agentSessionId: string | null = null;
         let agentModel: string | undefined;
         let agentModelFull: string | undefined;
 
-        if (sessionNames.includes(agentSession)) {
+        if (facts.hasTmuxSession) {
           hasAgent = true;
-          agentSessionId = agentSession;
+          agentSessionId = `agent-${issueLower}`;
 
           // Match Anthropic models: [Opus], [Sonnet 4.6], [Haiku 4.5]
           // Also match OpenAI models: [gpt-5.4], [oai@gpt-5.4], [o3], [cx@o3], [o4-mini]
@@ -632,7 +630,6 @@ const getWorkspaceRoute = HttpRouter.add(
           if (fullModel) agentModelFull = fullModel;
         }
 
-        const pendingOperation = getPendingOperation(issueId);
         const location = getWorkspaceLocation(issueId);
         // PAN-3917: a failed merge used to trigger a GitHub reconcile that
         // repaired the stored merge status. There is no stored merge status —
@@ -640,7 +637,7 @@ const getWorkspaceRoute = HttpRouter.add(
         // merge that actually landed shows as `merged` on the next read.
 
         const stashes = yield* Effect.tryPromise({
-          try: () => listStashes(workspacePath),
+          try: () => listStashesCached(workspacePath),
           catch: (cause) => new VcsError({
             operation: 'git stash list',
             message: cause instanceof Error ? cause.message : String(cause),

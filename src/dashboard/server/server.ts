@@ -1,3 +1,4 @@
+import type { Server as NodeServer } from 'node:http';
 import { jsonResponse } from "./http-helpers.js";
 /**
  * Dashboard HTTP server — Effect-based with dual-runtime support (PAN-428 B5)
@@ -32,6 +33,8 @@ import { AgentSpawnerLive } from './services/agent-spawner.js';
 import { WorkspaceServiceLive } from './services/workspace-service.js';
 import { OpenRouterServiceLive } from './services/openrouter-service.js';
 import { PanOpenLive } from './services/open.js';
+import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
+import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
@@ -39,6 +42,7 @@ import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/k
 import { setupVoiceWebSocket } from './ws-voice.js';
 import { setupAutoPresoWebSocket } from './ws-autopreso.js';
 import { installChannelListener } from './channel-listener.js';
+import { installAgentApiSocket } from './agent-api-socket.js';
 import { plainHttpNavigationGuard } from './plain-http-guard.js';
 import { recordPairingExchangeFailure, takePairingById } from './pairing-credentials.js';
 import { currentApprovalService } from './services/directory-approval.js';
@@ -59,6 +63,7 @@ import { agentDirectoryRouteLayer } from './routes/agent-directory.js'
 import { workersRegisterRouteLayer } from './routes/workers-register.js'
 import { workersRouteLayer } from './routes/workers.js'
 import { selfJobsRouteLayer } from './routes/self-jobs.js'
+import { selfCliRouteLayer } from './routes/self-cli.js'
 import { selfLanesRouteLayer } from './routes/self-lanes.js'
 import { selfWorkersRouteLayer } from './routes/self-workers.js'
 import { selfWorkflowRouteLayer } from './routes/self-workflow.js'
@@ -71,6 +76,7 @@ import { workspacesRouteLayer } from './routes/workspaces.js'
 import { workspaceRegistryRouteLayer } from './routes/workspace-registry.js'
 import { specialistsRouteLayer } from './routes/specialists.js'
 import { costsRouteLayer } from './routes/costs.js'
+import { usageRouteLayer } from './routes/usage.js'
 import { cloisterRouteLayer } from './routes/cloister.js'
 import { resourcesRouteLayer } from './routes/resources.js'
 import { commandDeckRouteLayer } from './routes/command-deck.js'
@@ -81,12 +87,15 @@ import { anywhereRouteLayer } from './routes/anywhere.js'
 import { machinesRouteLayer } from './routes/machines.js'
 import { machinesSshRouteLayer } from './routes/machines-ssh.js'
 import { machinesFlyRouteLayer, machinesFlyEnableRemoteRouteLayer } from './routes/machines-fly.js'
+import { machinesSpritesRouteLayer } from './routes/machines-sprites.js'
 import { remoteWorkAgentsRouteLayer } from './routes/remote-work-agents.js'
 import { versionsSelfRouteLayer } from './routes/versions-self.js'
 import { machinesFleetRouteLayer } from './routes/machines-fleet.js'
 import { machinesPeerRouteLayer } from './routes/machines-peer.js'
 import { phonesRouteLayer } from './routes/phones.js'
 import { connectorsRouteLayer } from './routes/connectors.js'
+import { connectorAccessRequestsRouteLayer } from './routes/connector-access-requests.js'
+import { canAdmitConnectorRequest } from './connector-access-requests.js'
 import { machinesWorkRouteLayer } from './routes/machines-work.js'
 import { machinesWorkLanesRouteLayer } from './routes/machines-work-lanes.js'
 import { fleetWorkRouteLayer } from './routes/fleet-work.js'
@@ -95,6 +104,7 @@ import { machinesProjectsRouteLayer } from './routes/machines-projects.js'
 import { fleetAwarenessRouteLayer } from './routes/fleet-awareness.js'
 import { needsYouRouteLayer } from './routes/needs-you.js'
 import { costsDigestRouteLayer } from './routes/costs-digest.js'
+import { displayCurrencyRouteLayer } from './routes/display-currency.js'
 import { fleetUsageRouteLayer } from './routes/fleet-usage.js'
 import { settingsResolvedRouteLayer } from './routes/settings-resolved.js'
 import { fleetSettingsRouteLayer } from './routes/fleet-settings.js'
@@ -108,12 +118,23 @@ import { mcpRouteLayer } from './routes/mcp.js'
 import { mcpOAuthRouteLayer } from './routes/mcp-oauth.js'
 import { mcpOAuthAdminRouteLayer } from './routes/mcp-oauth-admin.js'
 import { mcpPublicRouteLayer } from './routes/mcp-public.js';
+import { mcpRelayRouteLayer } from './routes/mcp-relay.js';
 import { remoteRequestGateLayer } from './remote-request-gate.js'
 import { linkedConversationProxyLayer } from './linked-conversation-proxy.js';
 import { publicMcpFunnelLayer } from './public-mcp-funnel.js';
 import { settingsRouteLayer } from './routes/settings.js'
 import { modelPresetsRouteLayer } from './routes/model-presets.js'
 import { jevRouteLayer } from './routes/jev.js'
+import { semgrepRouteLayer } from './routes/semgrep.js'
+import { computerUseRouteLayer } from './routes/computer-use.js'
+import { browserRouteLayer } from './routes/browser.js'
+import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
+import { browserSitesRouteLayer } from './routes/browser-sites.js'
+import { browserHistoryRouteLayer } from './routes/browser-history.js'
+import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
+import { browserDropRouteLayer } from './routes/browser-drop.js'
+import { browserStreamRouteLayer } from './routes/browser-stream.js'
+import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
 import { voiceRouteLayer } from './routes/voice.js';
@@ -129,15 +150,21 @@ import { linkedOpenRouteLayer } from './routes/linked-open.js';
 import { conversationBookmarksRouteLayer } from './routes/conversation-bookmarks.js';
 import { conversationTriageRouteLayer } from './routes/conversation-triage.js';
 import { conversationScheduledMessagesRouteLayer } from './routes/conversation-scheduled-messages.js';
+import { conversationDraftsRouteLayer } from './routes/conversation-drafts.js'; // PAN-6034
+import { conversationCompactSendRouteLayer } from './routes/conversation-compact-send.js'; // PAN-6057
+import { conversationMessageCancelRouteLayer } from './routes/conversation-message-cancel.js';
+import { sendNowRouteLayer } from './routes/send-now.js';
 import { conversationSchedulesRouteLayer } from './routes/conversation-schedules.js';
 import { conversationsRetrospectiveRouteLayer } from './routes/conversations-retrospective.js';
 import { conversationCompanionTerminalRouteLayer } from './routes/conversation-companion-terminal.js';
 import { conversationPullRequestRoutes } from './routes/conversation-pull-requests.js';
 import { conversationPermissionRoutes } from './routes/conversation-permission.js';
 import { conversationAttachmentRoutes } from './routes/conversation-attachments.js';
+import { conversationRewindRouteLayer } from './routes/conversation-rewind.js';
 import { eventsRouteLayer } from './routes/events.js';
 import { projectsRouteLayer } from './routes/projects.js';
 import { projectsMergeTrainRouteLayer } from './routes/projects-merge-train.js';
+import { projectChangesRouteLayer } from './routes/project-changes.js';
 import { mergeTrainRouteLayer } from './routes/merge-train.js';
 import { mergeTrainLanesRouteLayer } from './routes/merge-train-lanes.js';
 import { flywheelRouteLayer } from './routes/flywheel.js';
@@ -147,9 +174,16 @@ import { adminRouteLayer } from './routes/admin.js';
 import { prereqsRouteLayer } from './routes/prereqs.js';
 import { cliproxyRouteLayer } from './routes/cliproxy.js';
 import { githubQuotaRouteLayer } from './routes/github-quota.js';
+import { planUsageRouteLayer } from './routes/plan-usage.js';
+import { planUsageAccountsRouteLayer } from './routes/plan-usage-accounts.js';
+import { planUsageCreditsRouteLayer } from './routes/plan-usage-credits.js';
+import { planUsageReadoutsRouteLayer } from './routes/plan-usage-readouts.js';
+import { planUsageSetupRouteLayer } from './routes/plan-usage-setup.js';
 import { githubIdentitiesRouteLayer } from './routes/github-identities.js';
 import { diskAlertRouteLayer } from './routes/disk-alert.js';
 import { backendRestartRecoveryRouteLayer } from './routes/backend-restart-recovery.js';
+import { usageLimitHoldRouteLayer } from './routes/usage-limit-hold.js';
+import { shutdownRouteLayer } from './routes/shutdown.js';
 import { harnessAutoUpdateRouteLayer } from './routes/harness-auto-update.js';
 import { telemetryClientConfigRouteLayer } from './routes/telemetry-client-config.js';
 import { ttsRouteLayer } from './routes/tts.js';
@@ -172,12 +206,64 @@ import { backlogRouteLayer } from './routes/backlog.js';
 import { featureRegistryRouteLayer } from './routes/feature-registry.js';
 import { fsRouteLayer } from './routes/fs.js';
 import { explorerRouteLayer } from './routes/explorer.js';
+import { uiOpenRouteLayer } from './routes/ui-open.js';
+import { explorerEditWorkspacesRouteLayer } from './routes/explorer-edit-workspaces.js';
 import { internalEventsRouteLayer } from './routes/internal-events.js';
 import { restartGateRouteLayer } from './routes/restart-gate.js';
 import { dashboardSessionPreflightRouteLayer, dashboardSessionRouteLayer } from './routes/dashboard-session.js';
 import { emitActivityEntry, emitActivityTts } from '../../lib/activity-logger.js';
 import { holdRequestsUntilServed, retryDashboardBind } from './server-bind.js';
+import { setupWorkspaceWakeHost, workspaceWakeRouteLayer } from './routes/workspace-wake.js';
+import { setupRelayIngressGuard } from './relay-ingress-guard.js';
 import { buildDashboardHealthResponse } from './health-response.js';
+
+/**
+ * The raw Node listeners that see requests and upgrades before the Effect
+ * router (PAN-5687). Each one guards itself and is declared in
+ * `route-auth-policy.ts` (`RAW_NODE_HANDLERS`); the route auth guard test
+ * installs them on a bare server and fails when a listener appears that the
+ * declarations do not account for.
+ */
+export function installRawNodeHandlers(nodeServer: NodeServer): void {
+  // PAN-5492 D-6: first of all, so no upgrade listener registered after it runs for an MCP relay socket.
+  setupRelayIngressGuard(nodeServer);
+  // PAN-5649 D14: first among the rest, so a marked wake-host request reaches none of them.
+  setupWorkspaceWakeHost(nodeServer);
+  setupTerminalWebSocket(nodeServer);
+  setupLinkedWebSocket(nodeServer);
+  setupForwardWebSocket(nodeServer);
+  setupKnowledgeViewerProxy(nodeServer);
+  setupVoiceWebSocket(nodeServer);
+  setupAutoPresoWebSocket(nodeServer);
+  // PAN-4645: secure machine channels on the dashboard port (the primary, or a
+  // peer-mode dashboard that opted in; see hostsMachineLinks). An IK initiator is
+  // pinned when an active machine, phone or connector token is bound to its key
+  // (PAN-4835, PAN-4927); a pairing initiator must name a live `pan pair` credential.
+  installChannelListener(nodeServer, {
+    primary: hostsMachineLinks(),
+    localKey: ensureMachineKey,
+    isPinnedPeer: (remoteKeyHex) => findActiveChannelTokenByKey(remoteKeyHex) !== null,
+    takePairing: (pairingId) => {
+      const taken = takePairingById(pairingId);
+      return taken === 'unknown' || taken === 'expired' ? 'unknown' : taken;
+    },
+    onPairingFailure: recordPairingExchangeFailure,
+    serverVersion: getOverdeckVersion,
+    // PAN-2356: an approval channel only for this machine's own live join request.
+    takeApproval: (requestId) => currentApprovalService()?.takeApproval(requestId) ?? false,
+    onApprovalChannel: (channel) => currentApprovalService()?.onIncomingChannel(channel),
+    // PAN-5686: a connector-request channel for a live access request, or while fewer than 5 are pending.
+    takeConnectorRequest: canAdmitConnectorRequest,
+  });
+}
+
+/** PAN-5754 D-6: serve the HTTP app on the agent socket for as long as the dashboard server lives. */
+function bindAgentApiSocket(nodeServer: NodeServer): void {
+  installAgentApiSocket().then(
+    (close) => nodeServer.once('close', () => void close()),
+    (error: unknown) => console.warn(`[agent-api] could not bind the agent socket: ${(error as Error).message}`),
+  );
+}
 
 // ─── Dual-runtime layers ──────────────────────────────────────────────────────
 
@@ -196,30 +282,8 @@ const HttpServerLive = Layer.unwrap(
     const bind = retryDashboardBind(NodeHttpServer.make(() => {
       const nodeServer = NodeHttp.createServer();
       holdRequestsUntilServed(nodeServer);
-      setupTerminalWebSocket(nodeServer);
-      setupLinkedWebSocket(nodeServer);
-      setupForwardWebSocket(nodeServer);
-      setupKnowledgeViewerProxy(nodeServer);
-      setupVoiceWebSocket(nodeServer);
-      setupAutoPresoWebSocket(nodeServer);
-      // PAN-4645: secure machine channels on the dashboard port (the primary, or a
-      // peer-mode dashboard that opted in; see hostsMachineLinks). An IK initiator is
-      // pinned when an active machine, phone or connector token is bound to its key
-      // (PAN-4835, PAN-4927); a pairing initiator must name a live `pan pair` credential.
-      installChannelListener(nodeServer, {
-        primary: hostsMachineLinks(),
-        localKey: ensureMachineKey,
-        isPinnedPeer: (remoteKeyHex) => findActiveChannelTokenByKey(remoteKeyHex) !== null,
-        takePairing: (pairingId) => {
-          const taken = takePairingById(pairingId);
-          return taken === 'unknown' || taken === 'expired' ? 'unknown' : taken;
-        },
-        onPairingFailure: recordPairingExchangeFailure,
-        serverVersion: getOverdeckVersion,
-        // PAN-2356: an approval channel only for this machine's own live join request.
-        takeApproval: (requestId) => currentApprovalService()?.takeApproval(requestId) ?? false,
-        onApprovalChannel: (channel) => currentApprovalService()?.onIncomingChannel(channel),
-      });
+      installRawNodeHandlers(nodeServer);
+      if (hostsMachineLinks()) bindAgentApiSocket(nodeServer); // PAN-5754 D-6
       return nodeServer;
     }, {
       host: config.host,
@@ -397,6 +461,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workersRegisterRouteLayer,
   workersRouteLayer,
   selfJobsRouteLayer,
+  selfCliRouteLayer,
   selfWorkersRouteLayer,
   selfLanesRouteLayer,
   selfWorkflowRouteLayer,
@@ -409,6 +474,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   workspaceRegistryRouteLayer,
   specialistsRouteLayer,
   costsRouteLayer,
+  usageRouteLayer,
   cloisterRouteLayer,
   resourcesRouteLayer,
   commandDeckRouteLayer,
@@ -416,6 +482,16 @@ export const makeRoutesLayer = Layer.mergeAll(
   settingsRouteLayer,
   modelPresetsRouteLayer,
   jevRouteLayer,
+  semgrepRouteLayer,
+  computerUseRouteLayer,
+  browserRouteLayer,
+  browserProfilesRouteLayer, // PAN-6044
+  browserSitesRouteLayer, // PAN-6044
+  browserHistoryRouteLayer, // PAN-6039
+  browserDownloadsRouteLayer, // PAN-6039
+  browserDropRouteLayer, // PAN-6039
+  browserStreamRouteLayer,
+  browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
   voiceRouteLayer,
@@ -431,15 +507,21 @@ export const makeRoutesLayer = Layer.mergeAll(
   conversationBookmarksRouteLayer,
   conversationTriageRouteLayer,
   conversationScheduledMessagesRouteLayer,
+  conversationDraftsRouteLayer,
+  conversationCompactSendRouteLayer,
+  conversationMessageCancelRouteLayer,
+  sendNowRouteLayer,
   conversationSchedulesRouteLayer,
   conversationsRetrospectiveRouteLayer,
   conversationCompanionTerminalRouteLayer,
   conversationPullRequestRoutes,
   conversationPermissionRoutes,
   conversationAttachmentRoutes,
+  conversationRewindRouteLayer, // PAN-5852 Edit from here
   eventsRouteLayer,
   projectsRouteLayer,
   projectsMergeTrainRouteLayer,
+  projectChangesRouteLayer,
   mergeTrainRouteLayer,
   mergeTrainLanesRouteLayer,
   flywheelRouteLayer,
@@ -449,9 +531,16 @@ export const makeRoutesLayer = Layer.mergeAll(
   prereqsRouteLayer,
   cliproxyRouteLayer,
   githubQuotaRouteLayer,
+  planUsageRouteLayer,
+  planUsageAccountsRouteLayer,
+  planUsageCreditsRouteLayer,
+  planUsageReadoutsRouteLayer,
+  planUsageSetupRouteLayer,
   githubIdentitiesRouteLayer,
   diskAlertRouteLayer,
   backendRestartRecoveryRouteLayer,
+  usageLimitHoldRouteLayer,
+  shutdownRouteLayer,
   harnessAutoUpdateRouteLayer,
   telemetryClientConfigRouteLayer,
   ttsRouteLayer,
@@ -473,10 +562,13 @@ export const makeRoutesLayer = Layer.mergeAll(
   featureRegistryRouteLayer,
   fsRouteLayer,
   explorerRouteLayer,
+  uiOpenRouteLayer,
+  explorerEditWorkspacesRouteLayer,
   backlogRouteLayer,
   internalEventsRouteLayer,
   restartGateRouteLayer,
   knowledgeViewerRouteLayer,
+  workspaceWakeRouteLayer,
   environmentRouteLayer,
   pairingRouteLayer,
   anywhereRouteLayer,
@@ -484,12 +576,14 @@ export const makeRoutesLayer = Layer.mergeAll(
   machinesSshRouteLayer,
   machinesFlyRouteLayer,
   machinesFlyEnableRemoteRouteLayer,
+  machinesSpritesRouteLayer,
   remoteWorkAgentsRouteLayer,
   versionsSelfRouteLayer,
   machinesFleetRouteLayer,
   machinesPeerRouteLayer,
   phonesRouteLayer,
   connectorsRouteLayer,
+  connectorAccessRequestsRouteLayer,
   machinesWorkRouteLayer,
   machinesWorkLanesRouteLayer,
   fleetWorkRouteLayer,
@@ -498,6 +592,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   fleetAwarenessRouteLayer,
   needsYouRouteLayer,
   costsDigestRouteLayer,
+  displayCurrencyRouteLayer,
   fleetUsageRouteLayer,
   settingsResolvedRouteLayer,
   fleetSettingsRouteLayer,
@@ -511,6 +606,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   mcpOAuthRouteLayer,
   mcpOAuthAdminRouteLayer,
   mcpPublicRouteLayer,
+  mcpRelayRouteLayer,
   staticRouteLayer,
 );
 
@@ -552,6 +648,9 @@ const IssueLifecycleServiceLive = IssueLifecycleLive.pipe(
   Layer.provide(TrackerClientsLive),
 );
 
+// PAN-6044: BrowserProfiles reads the same ServerBrowser instance (layers are memoized).
+const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBrowserLive));
+
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
   AgentStateServiceLive,
@@ -564,6 +663,8 @@ const DomainServicesLive = Layer.mergeAll(
   OpenRouterServiceLive,
   PanOpenLive,
   OverdeckCostResolverLive,
+  ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
+  BrowserProfilesLive, // PAN-6044: browser profiles over the host
 );
 
 // ─── Full server layer ────────────────────────────────────────────────────────

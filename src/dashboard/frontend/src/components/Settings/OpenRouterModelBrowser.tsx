@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { Search, Star, StarOff, Loader2 } from 'lucide-react';
+import type { DisplayCurrency } from '@overdeck/contracts';
 import { cn } from '../../lib/utils';
+import { formatPrice, useMoneyFormat } from '../../lib/displayCurrency';
 
 export interface OpenRouterModel {
   id: string;
@@ -22,11 +24,9 @@ interface OpenRouterModelBrowserProps {
   onToggleFavorite: (modelId: string) => void;
 }
 
-function formatCost(costPer1M: number): string {
+function formatCost(costPer1M: number, display?: DisplayCurrency): string {
   if (costPer1M === 0) return 'Free';
-  if (costPer1M < 0.01) return `$${(costPer1M * 1000).toFixed(3)}/B`;
-  if (costPer1M < 1) return `$${costPer1M.toFixed(3)}/M`;
-  return `$${costPer1M.toFixed(2)}/M`;
+  return `${formatPrice(costPer1M, undefined, display)}/M`;
 }
 
 function formatContextLength(tokens: number): string {
@@ -44,6 +44,7 @@ function ModelCard({
   isFavorite: boolean;
   onToggleFavorite: (id: string) => void;
 }) {
+  const { display } = useMoneyFormat();
   const isFree = model.category === 'free' || (model.promptCostPer1M === 0 && model.completionCostPer1M === 0);
   const avgCost = model.promptCostPer1M === null || model.completionCostPer1M === null
     ? null : (model.promptCostPer1M + model.completionCostPer1M) / 2;
@@ -91,7 +92,7 @@ function ModelCard({
             </span>
           ) : (
             <span className="text-xs text-muted-foreground">
-              <span className="text-muted-foreground">{formatCost(avgCost)}</span> avg/1M tokens
+              <span className="text-muted-foreground">{formatCost(avgCost, display)}</span> avg/1M tokens
             </span>
           )}
           <span className="text-xs text-muted-foreground">

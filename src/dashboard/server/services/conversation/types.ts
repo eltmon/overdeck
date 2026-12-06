@@ -8,6 +8,12 @@ export interface CompactSummaryRecord {
   timestamp?: string;
 }
 
+/** PAN-5211: byte offset and byte length of one JSONL line on disk (before scrubbing). */
+export interface RecordLocation {
+  readonly offset: number;
+  readonly length: number;
+}
+
 export interface ParseResult {
   /** Worker-local accumulator generation; changes when a transcript is rebuilt. */
   transcriptGeneration?: number;
@@ -62,6 +68,10 @@ export interface ParseResult {
   countedUsageIds?: Set<string>;
   /** Most recent compaction summary record encountered while parsing (see CompactSummaryRecord). */
   latestCompactSummary?: CompactSummaryRecord;
+  /** PAN-5211: byte offset of the oldest record this result holds; > 0 means older history is only on disk. */
+  historyStartOffset?: number;
+  /** PAN-5211: byte location of each kept Codex tool result's record; server-internal. */
+  toolResultLocations?: ReadonlyMap<string, RecordLocation>;
 }
 
 /** State carried across incremental parseConversationMessages calls. */
@@ -95,6 +105,11 @@ export interface ConversationActivitySummary {
   messages: ChatMessage[];
   streaming: boolean;
   isWorking: boolean;
+  /**
+   * PAN-5853: the transcript affirmatively shows the last turn ended — never inferred
+   * from staleness. False while a turn is open, however old the file is.
+   */
+  turnEnded: boolean;
   /** Tool name of the most recently pending tool call, if any (e.g. "Bash", "Read"). */
   currentTool: string | null;
   /** Transcript mtime when an ACP turn has remained open without activity past the stall threshold. */
@@ -130,6 +145,8 @@ export interface JsonlEntry {
   requestId?: string;
   /** True on the user entry carrying a compaction summary written after a compact_boundary. */
   isCompactSummary?: boolean;
+  /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
+  scheduledTaskId?: string;
 }
 
 export interface ContentBlock {

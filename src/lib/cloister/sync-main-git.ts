@@ -41,11 +41,13 @@ interface SyncGitExecOptions {
   cwd: string;
   timeout: number;
   signal?: AbortSignal;
+  /** Bytes of output allowed before the command fails; exec's default (1 MiB) when unset. */
+  maxBuffer?: number;
 }
 
 const execDetached = exec as unknown as (
   command: string,
-  options: { cwd: string; encoding: BufferEncoding; detached: boolean; timeout: number },
+  options: { cwd: string; encoding: BufferEncoding; detached: boolean; timeout: number; maxBuffer?: number },
   callback: (error: ExecException | null, stdout: string, stderr: string) => void,
 ) => ChildProcess;
 
@@ -82,6 +84,7 @@ export function runSyncGitCommand(
       encoding: 'utf-8',
       detached: process.platform !== 'win32',
       timeout: options.timeout,
+      ...(options.maxBuffer ? { maxBuffer: options.maxBuffer } : {}),
     }, (error, stdout, stderr) => {
       clearTimeout(timeout);
       options.signal?.removeEventListener('abort', onAbort);

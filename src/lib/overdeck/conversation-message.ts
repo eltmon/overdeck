@@ -20,6 +20,7 @@ import type { DeliveryResult } from '../agents/delivery.js';
 import { ensureMainInputTarget, type EnsureMainResult } from '../agents/input-target.js';
 import { conversationPendingPermission, type PendingPermission } from './conversation-permission.js';
 import { conversationWriteRefusal } from './conversation-release.js';
+import { shutdownDrainingRefusal } from '../shutdown/refusal.js';
 import {
   ComposerCommandConfirmationError,
   composerCommandConfirmationFromBody,
@@ -28,6 +29,7 @@ import { ComposerCommandParseError } from '../composer-commands/parser.js';
 import {
   composerCommandResultHttpStatus,
   handleComposerCommandMessage,
+  isComposerCommandMessage,
 } from '../composer-commands/router.js';
 import {
   extractConversationAttachmentPaths,
@@ -38,12 +40,28 @@ import {
   removeConversationAttachment,
 } from '../../dashboard/server/services/conversation-attachments.js';
 import {
+  cancelledBeforeDeliveryResponse,
+  OPEN_DELIVERY_GATE,
+  type ConversationDeliveryGate,
+} from '../../dashboard/server/services/conversation-message-receipts.js';
+import {
   getConversationByName,
   setConversationClaudeSessionId,
   updateConversationTitle,
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
+import { captureRewindSnapshot, isRewindSnapshotTarget, parseRewindSnapshotId, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { captureTurnSnapshot, noteTurnBegin } from '../conversations/turn-snapshots.js';
+import { isRewinding } from '../conversations/rewind-lock.js';
+import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
+import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
+import {
+  isImageAttachmentPath,
+  MAX_ATTACHMENT_PATHS_PER_MESSAGE,
+  partitionAttachmentsForModel,
+  transformMessageForHarness,
+} from './conversation-attachment-stage.js';
 import {
   deliverConversationViaControlChannel,
   isPiControlChannelHarness,
@@ -53,7 +71,6 @@ import {
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const MAX_MESSAGE_LENGTH = 50_000;
-const MAX_ATTACHMENT_PATHS_PER_MESSAGE = 64;
 const ATTACHMENT_CHECK_BATCH_SIZE = 8;
 const MAX_FILENAME_LENGTH = 255;
 const UPLOAD_READ_TIMEOUT_MS = 10_000;
@@ -88,42 +105,10 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Map<string, string>([
   ['image/webp', '.webp'],
 ]);
 
-export const IMAGE_ATTACHMENT_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp'] as const;
-
-export const ALLOWED_ATTACHMENT_EXTENSIONS = [
-  '.txt',
-  '.md',
-  '.markdown',
-  '.json',
-  '.jsonl',
-  '.log',
-  '.csv',
-  '.tsv',
-  '.yaml',
-  '.yml',
-  '.toml',
-  '.xml',
-  '.html',
-  '.css',
-  '.js',
-  '.jsx',
-  '.ts',
-  '.tsx',
-  '.py',
-  '.sh',
-  '.bash',
-  '.sql',
-  '.diff',
-  '.patch',
-  '.ini',
-  '.conf',
-  '.cfg',
-  '.pdf',
-] as const;
-
-export function isImageAttachmentPath(path: string): boolean {
-  return IMAGE_ATTACHMENT_EXTENSIONS.includes(extname(path).toLowerCase() as typeof IMAGE_ATTACHMENT_EXTENSIONS[number]);
-}
+// PAN-5852: the lists live in a leaf so the attachment GET route's resolver can read them without a cycle.
+export { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS };
+// PAN-6034: the attachment stage lives in a leaf so the create handler can compose a first message without a cycle.
+export { isImageAttachmentPath, MAX_ATTACHMENT_PATHS_PER_MESSAGE, partitionAttachmentsForModel, transformMessageForHarness };
 
 export interface UploadValidationError {
   error: string;
@@ -218,6 +203,8 @@ export interface ConversationMessageDependencies {
   conversationPendingPermission?: (conv: Conversation) => Promise<PendingPermission | null>;
   /** PAN-4278: injectable for tests; the route inspects its DeliveryResult. */
   deliverAgentMessage?: typeof deliverAgentMessage;
+  /** PAN-5237: the receipt's cancel gate; absent = always deliver. */
+  deliveryGate?: ConversationDeliveryGate;
 }
 
 export function safeUploadExtension(filename: string, mimeType: string): string {
@@ -240,7 +227,20 @@ export async function handleConversationImageUpload(
 ): Promise<ReturnType<typeof jsonResponse>> {
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
+  return storeAttachmentUpload(name, filename, bytes, mimeType);
+}
 
+/**
+ * PAN-6034: validate one upload and write it into the attachment folder
+ * `dirName` (a conversation name or a draft's `draft-<id>`). Returns `{ path }`
+ * or the validation error the conversation upload route has always returned.
+ */
+export async function storeAttachmentUpload(
+  dirName: string,
+  filename: string,
+  bytes: Buffer,
+  mimeType: string,
+): Promise<ReturnType<typeof jsonResponse>> {
   if (!filename || !mimeType) {
     return jsonResponse({ error: 'filename and mimeType are required' }, { status: 400 });
   }
@@ -261,9 +261,7 @@ export async function handleConversationImageUpload(
   if (!extension) {
     return jsonResponse({ error: `Unsupported file type: ${extname(filename).toLowerCase() || mimeType}` }, { status: 400 });
   }
-  if (!getConversationByName(name)) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
-
-  const attachmentDir = await ensureConversationAttachmentDir(name);
+  const attachmentDir = await ensureConversationAttachmentDir(dirName);
   let resolvedDir: string;
   let attachmentsRoot: string;
   try {
@@ -332,19 +330,48 @@ export function checkConversationUploadRateLimit(remoteAddress: string): boolean
   return true;
 }
 
+function readUploadFile(filePath: string): Promise<Buffer> {
+  return Promise.race([
+    readFile(filePath),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Upload read timeout')), UPLOAD_READ_TIMEOUT_MS),
+    ),
+  ]);
+}
+
 export async function handleConversationImageUploadFile(
   name: string,
   filename: string,
   filePath: string,
   mimeType: string,
 ): Promise<ReturnType<typeof jsonResponse>> {
-  const bytes = await Promise.race([
-    readFile(filePath),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Upload read timeout')), UPLOAD_READ_TIMEOUT_MS),
-    ),
-  ]);
+  const bytes = await readUploadFile(filePath);
   return handleConversationImageUpload(name, filename, bytes, mimeType);
+}
+
+/** PAN-6034: upload into Home's draft folder `draft-<draftId>`, before any conversation exists. */
+export async function handleDraftImageUploadFile(
+  draftId: string,
+  filename: string,
+  filePath: string,
+  mimeType: string,
+): Promise<ReturnType<typeof jsonResponse>> {
+  if (!isValidDraftId(draftId)) return jsonResponse({ error: 'Invalid draftId' }, { status: 400 });
+  const bytes = await readUploadFile(filePath);
+  return storeAttachmentUpload(draftAttachmentDirName(draftId), filename, bytes, mimeType);
+}
+
+/** PAN-6034: the undo of a draft upload; removes only a file inside that draft's folder. */
+export async function handleDraftImageDelete(
+  draftId: string,
+  body: Record<string, unknown>,
+): Promise<ReturnType<typeof jsonResponse>> {
+  if (!isValidDraftId(draftId)) return jsonResponse({ error: 'Invalid draftId' }, { status: 400 });
+  const path = typeof body['path'] === 'string' ? body['path'].trim() : '';
+  if (!path) return jsonResponse({ error: 'path is required' }, { status: 400 });
+  const removed = await removeConversationAttachment(draftAttachmentDirName(draftId), path);
+  if (!removed) return jsonResponse({ error: 'Attachment not found for draft' }, { status: 404 });
+  return jsonResponse({ ok: true });
 }
 
 export async function handleConversationImageDelete(
@@ -364,47 +391,6 @@ export async function handleConversationImageDelete(
     return jsonResponse({ error: 'Attachment not found for conversation' }, { status: 404 });
   }
   return jsonResponse({ ok: true });
-}
-
-export function transformMessageForHarness(message: string, harness: RuntimeName, attachmentPaths: string[]): string {
-  if (getHarnessBehavior(harness).capabilities.attachmentDelivery === 'native') return message;
-  if (attachmentPaths.length === 0) return message;
-
-  let userText = message;
-  for (const path of attachmentPaths) {
-    userText = userText.split(`@${path}`).join('');
-  }
-  userText = userText.trim();
-  const attachments = attachmentPaths.map((path) => `- ${path}`).join('\n');
-  if (!userText) {
-    return `Use the Read tool to inspect these attached files, then describe what you see:\n${attachments}`;
-  }
-  return `Use the Read tool to inspect these attached files:\n${attachments}\n\nMessage:\n${userText}`;
-}
-
-export function partitionAttachmentsForModel(
-  message: string,
-  attachmentPaths: string[],
-  supportsImages: boolean,
-): { outboundMessage: string; effectiveAttachmentPaths: string[]; droppedImageCount: number } {
-  if (attachmentPaths.length === 0 || supportsImages) {
-    return { outboundMessage: message, effectiveAttachmentPaths: attachmentPaths, droppedImageCount: 0 };
-  }
-
-  const imagePaths = attachmentPaths.filter((p) => isImageAttachmentPath(p));
-  const nonImagePaths = attachmentPaths.filter((p) => !isImageAttachmentPath(p));
-
-  let outboundMessage = message;
-  for (const p of imagePaths) {
-    outboundMessage = outboundMessage.split(`@${p}`).join('');
-  }
-  outboundMessage = outboundMessage.trim();
-
-  return {
-    outboundMessage,
-    effectiveAttachmentPaths: nonImagePaths,
-    droppedImageCount: imagePaths.length,
-  };
 }
 
 const DEFAULT_MESSAGE_DEPENDENCIES: ConversationMessageDependencies = {
@@ -459,6 +445,8 @@ async function deliverConversationMessage(
   const conv = getConversationByName(name);
   if (!conv) return jsonResponse({ error: 'Conversation not found' }, { status: 404 });
   const refusal = conversationWriteRefusal(conv); if (refusal) return refusal;
+  const draining = shutdownDrainingRefusal(); if (draining) return draining; // PAN-5342
+  if (isRewinding(conv.name)) return jsonResponse({ error: 'Rewinding conversation', code: 'rewinding', retryable: true }, { status: 409 }); // PAN-5852 D-17
   if (conv.status === 'ended') {
     return jsonResponse({ error: 'Session has ended — start a new run to interact' }, { status: 422 });
   }
@@ -473,6 +461,10 @@ async function deliverConversationMessage(
   // attachments → harness delivery. Intercepting the portable namespace here
   // keeps operator commands out of prompt transforms, control channels, PTY/tmux
   // delivery, and harness transcripts while ordinary text follows the old path.
+  // PAN-5237: every irreversible step first claims the cancel gate (commit());
+  // after a commit, a cancel request answers `delivered`.
+  const gate = deps.deliveryGate ?? OPEN_DELIVERY_GATE;
+  if (isComposerCommandMessage(message) && !gate.commit()) return cancelledBeforeDeliveryResponse();
   try {
     const result = await handleComposerCommandMessage({
       message,
@@ -511,6 +503,7 @@ async function deliverConversationMessage(
     if (!compactSessionFile || !existsSync(compactSessionFile)) {
       return jsonResponse({ error: `No session file found for conversation ${conv.name}` }, { status: 400 });
     }
+    if (!gate.commit()) return cancelledBeforeDeliveryResponse();
     const compactResult = await compactConversationNative(compactSessionFile, conv.name);
     setConversationClaudeSessionId(conv.name, compactResult.forkedSessionId);
     // PAN-2652: the view now follows the compacted fork, so the live process must
@@ -594,11 +587,20 @@ async function deliverConversationMessage(
     );
   }
 
+  // PAN-5852: the "before this message" snapshot for Edit from here → Revert files too.
+  // PAN-6022: it is also the turn's begin snapshot; where rewind skips (primary checkouts) take a tb- one.
+  const rewindId = await captureRewindSnapshot(conv);
+  if (rewindId) {
+    noteTurnBegin(conv.tmuxSession, parseRewindSnapshotId(rewindId)!.capturedAtMs);
+    void pruneRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot prune failed for ${conv.name}:`, error));
+  } else if (!(await isRewindSnapshotTarget(conv.cwd))) {
+    await captureTurnSnapshot(conv, 'begin');
+  }
   const transformForHarness = deps.transformMessageForHarness ?? transformMessageForHarness;
   let deliveredMessage = transformForHarness(outboundMessage, harness, effectiveAttachmentPaths);
   if (behavior.injectsPromptTimeMemory) {
     deliveredMessage = await injectPiConversationMemory(
-      { cwd: conv.cwd, issueId: conv.issueId, conversationName: conv.name },
+      { cwd: conv.cwd, issueId: conv.issueId, conversationName: conv.name, harness },
       deliveredMessage,
     );
   }
@@ -606,11 +608,14 @@ async function deliverConversationMessage(
   let switchedFromSubagent: string | undefined;
   let steerDegraded: string | undefined;
   if (isPiControlChannelHarness(harness)) {
+    if (!gate.commit()) return cancelledBeforeDeliveryResponse();
     await deliverConversationViaControlChannel(conv, deliveredMessage, {
       source: 'operator',
       deliverAs: pickDeliverAs(body['deliverAs']),
     });
   } else {
+    // PAN-5237: a cancelled send does no pane work at all (no ensure-main keys).
+    if (gate.isCancelled()) return cancelledBeforeDeliveryResponse();
     if (behavior.capabilities.paneInputGuard) {
       // PAN-4278: never paste into a permission prompt. Checked BEFORE
       // ensure-main, whose Down/Enter would move the menu cursor and answer it.
@@ -651,19 +656,24 @@ async function deliverConversationMessage(
     try {
       const method = resolveConversationDeliveryMethod(conv);
       // PAN-4185: a bare Kimi conversation gets the operator's text without the context envelope.
+      let kimiSessionId: string | null = null;
       if (behavior.capabilities.contextChannel === 'initial-message-envelope' && !conv.bareContext) {
         // The composer enables the moment the tmux session exists, but the
         // spawn path may still be diffing Kimi's session bucket to capture the
         // session id (up to 60s). Wait for the pointer file — bounded under the
         // frontend's 20s request timeout — instead of failing the first
         // message with "captured kimi-session-id is missing".
-        const kimiSessionId = await waitForManagedKimiSessionId(conv.tmuxSession);
+        kimiSessionId = await waitForManagedKimiSessionId(conv.tmuxSession);
         if (!kimiSessionId) {
           return jsonResponse(
             { error: 'Kimi session is still starting (no captured kimi-session-id yet). Wait a moment and send again.' },
             { status: 503 },
           );
         }
+      }
+      // PAN-5237: the commit point for pane delivery, right before the paste.
+      if (!gate.commit()) return cancelledBeforeDeliveryResponse();
+      if (kimiSessionId) {
         delivery = await deliver(
           conv.tmuxSession,
           deliveredMessage,

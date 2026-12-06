@@ -13,7 +13,7 @@ import {
   DEFAULT_WORKHORSES,
   PARENT_MODEL_REF,
   loadConfigSync,
-  getGlobalConfigPath,
+  getGlobalConfigPath, rawSecretReferences, fileHeldSecrets, withoutEnvironmentOnlySecrets,
   clearConfigCache,
   mergeConfigs,
   RETIRED_SUB_ROLES,
@@ -24,7 +24,6 @@ import {
   type WeightedModelRef,
   type WorkhorsesConfig,
   type WorkhorseSlot,
-  type TtsDaemonConfig,
   type ConversationSearchConfig,
   type ProviderConfig,
   type DesignLanguage,
@@ -39,67 +38,18 @@ import type { RuntimeName } from './runtimes/types.js';
 import { getBuiltInDefaultHarness } from './providers.js';
 import { defaultBackgroundAiFeatures, type BackgroundAiFeature } from './background-ai/registry.js';
 import { hasModelCapability, MODEL_DEPRECATIONS, resolveModelId } from './model-capabilities.js';
-import { isEffortLevel } from '@overdeck/contracts';
+import { isEffortLevel, KNOWN_HARNESSES, restoreMaskedSecrets } from '@overdeck/contracts';
 import { effortConfigErrors } from './agents/effort-support.js';
 import { synchronizeAnalyticsServices } from './telemetry/service.js';
 import { ensureOperatorHash } from './telemetry/operator-hash.js';
 import { invalidateRemoteAccessConfig, readRemoteAccessConfig } from './remote-access/config.js';
 import { keepTokenMintWhileServing } from './tailscale/token-mint-guard.js';
-
-export type ApiTtsConfig = Omit<TtsDaemonConfig, 'daemonPort' | 'daemonHost'>;
-
-const API_TTS_KEYS = [
-  'enabled',
-  'voice',
-  'statusVoice',
-  'volume',
-  'rate',
-  'maxChars',
-  'dropInfoWhenFull',
-  'voiceMap',
-  'mutedSources',
-  'utteranceTemplates',
-  'mutedIssues',
-] as const satisfies readonly (keyof ApiTtsConfig)[];
-
-const API_TTS_KEY_SET = new Set<string>(API_TTS_KEYS);
-
-function unknownApiTtsKeys(tts: Record<string, unknown>): string[] {
-  return Object.keys(tts).filter((key) => !API_TTS_KEY_SET.has(key));
-}
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((entry) => typeof entry === 'string');
-}
-
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return isRecord(value) && Object.values(value).every((entry) => typeof entry === 'string');
-}
-
-function validateApiTtsConfigFields(tts: Record<string, unknown>, errors: string[]): void {
-  const unknownKeys = unknownApiTtsKeys(tts);
-  if (unknownKeys.length > 0) {
-    errors.push(`Unknown tts setting(s): ${unknownKeys.join(', ')}`);
-  }
-
-  if (tts.enabled !== undefined && typeof tts.enabled !== 'boolean') errors.push('tts.enabled must be a boolean');
-  if (tts.dropInfoWhenFull !== undefined && typeof tts.dropInfoWhenFull !== 'boolean') errors.push('tts.dropInfoWhenFull must be a boolean');
-  if (tts.voice !== undefined && typeof tts.voice !== 'string') errors.push('tts.voice must be a string');
-  if (tts.statusVoice !== undefined && typeof tts.statusVoice !== 'string') errors.push('tts.statusVoice must be a string');
-  if (tts.volume !== undefined && (typeof tts.volume !== 'number' || tts.volume < 0 || tts.volume > 1)) {
-    errors.push('tts.volume must be between 0 and 1');
-  }
-  if (tts.rate !== undefined && (typeof tts.rate !== 'number' || tts.rate <= 0)) {
-    errors.push('tts.rate must be greater than 0');
-  }
-  if (tts.maxChars !== undefined && (typeof tts.maxChars !== 'number' || tts.maxChars <= 0)) {
-    errors.push('tts.maxChars must be greater than 0');
-  }
-  if (tts.voiceMap !== undefined && !isStringRecord(tts.voiceMap)) errors.push('tts.voiceMap must be a string record');
-  if (tts.utteranceTemplates !== undefined && !isStringRecord(tts.utteranceTemplates)) errors.push('tts.utteranceTemplates must be a string record');
-  if (tts.mutedSources !== undefined && !isStringArray(tts.mutedSources)) errors.push('tts.mutedSources must be an array of strings');
-  if (tts.mutedIssues !== undefined && !isStringArray(tts.mutedIssues)) errors.push('tts.mutedIssues must be an array of strings');
-}
+import { API_TTS_KEYS, validateApiTtsConfigFields, toApiTtsConfig, type ApiTtsConfig } from './settings-api-tts.js';
+export type { ApiTtsConfig } from './settings-api-tts.js';
+import { displaySettingsFromConfig, validateDisplaySettings, type ApiDisplayConfig } from './settings-api-display.js';
+import { invalidateDisplayConfig } from './currency/display-config.js';
+import { usageSettingsFromConfig, validateUsageSettings, type ApiUsageConfig } from './settings-api-usage.js';
+import { invalidatePlanUsageConfig } from './plan-usage/config.js';
 
 function sanitizeApiTtsConfig(tts: ApiTtsConfig | undefined): ApiTtsConfig | undefined {
   if (tts === undefined) return undefined;
@@ -277,6 +227,8 @@ export interface ApiSettingsConfig {
   /** Dashboard access (PAN-4435). `require_token_mint` persists under `dashboard` in config.yaml. */
   dashboard?: { require_token_mint?: boolean };
   harnesses?: ApiHarnessesConfig; // PAN-5108, global config only
+  display?: ApiDisplayConfig; // PAN-6010
+  usage?: ApiUsageConfig; // PAN-6054
   tiered_execution?: ApiTieredExecutionConfig;
 }
 
@@ -330,22 +282,6 @@ function seededRoles(config: Pick<ReturnType<typeof loadConfigSync>['config'], '
     };
   }
   return roles;
-}
-
-function toApiTtsConfig(config: ReturnType<typeof loadConfigSync>['config']['tts']): ApiTtsConfig {
-  return {
-    enabled: config.enabled,
-    voice: config.voice,
-    statusVoice: config.statusVoice,
-    volume: config.volume,
-    rate: config.rate,
-    maxChars: config.maxChars,
-    dropInfoWhenFull: config.dropInfoWhenFull,
-    voiceMap: { ...config.voiceMap },
-    mutedSources: [...config.mutedSources],
-    utteranceTemplates: { ...config.utteranceTemplates },
-    mutedIssues: [...config.mutedIssues],
-  };
 }
 
 function pruneUndefined<T>(value: T): T {
@@ -513,8 +449,8 @@ function validateModelRef(
 
 function validateRoleFields(fieldPath: string, roleConfig: Record<string, unknown>, errors: string[]): void {
   const harness = roleConfig.harness;
-  if (harness !== undefined && harness !== null && harness !== '' && harness !== 'claude-code' && harness !== 'ohmypi' && harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'muse' && harness !== 'prime-agent' && harness !== 'grok') {
-    errors.push(`${fieldPath}.harness must be claude-code, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, null, or empty string`);
+  if (harness !== undefined && harness !== null && harness !== '' && !(typeof harness === 'string' && KNOWN_HARNESSES.has(harness))) {
+    errors.push(`${fieldPath}.harness must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity, null, or empty string`);
   }
 
   errors.push(...effortConfigErrors(fieldPath, roleConfig.effort, []));
@@ -770,6 +706,8 @@ export function loadSettingsApi(): ApiSettingsConfig {
     // config — a project .pan.yaml never reaches enforcement.
     dashboard: { require_token_mint: readRemoteAccessConfig().requireTokenMint },
     harnesses: { auto_update: config.harnesses?.autoUpdate ?? true },
+    display: displaySettingsFromConfig(),
+    usage: usageSettingsFromConfig(),
     tiered_execution: config.tieredExecution,
   };
 }
@@ -873,6 +811,9 @@ async function writeYamlConfigPreservingComments(yamlConfig: YamlConfig): Promis
   }
   // PAN-5108 D17: never delete the block when a PUT omits it, so a stale tab cannot turn auto-update back on.
   if (isRecord(config.harnesses)) setBlockMergePreserving(doc, ['harnesses'], config.harnesses as Record<string, unknown>);
+  // PAN-6010: never delete the block when a PUT omits it.
+  if (isRecord(config.display)) setBlockMergePreserving(doc, ['display'], config.display as Record<string, unknown>);
+  if (isRecord(config.usage)) setBlockMergePreserving(doc, ['usage'], config.usage as Record<string, unknown>);
 
   await writeFile(configPath, doc.toString({ lineWidth: 120 }), 'utf-8');
 }
@@ -938,6 +879,7 @@ async function saveSettingsApiPromiseUnlocked(
   { honorThemeFromSettings = false }: { honorThemeFromSettings?: boolean } = {},
 ): Promise<void> {
   const { config: currentConfig } = loadConfigSync();
+  settings = withoutEnvironmentOnlySecrets(restoreMaskedSecrets(settings, fileHeldSecrets(currentConfig), rawSecretReferences()), currentConfig); // PAN-5695/5738/5746: masks → values config.yaml holds, $VAR references kept, env-only keys never written
   // Convert API format to YAML format
   const yamlConfig: YamlConfig = {
     swarm: settings.swarm,
@@ -1066,6 +1008,8 @@ async function saveSettingsApiPromiseUnlocked(
     remote: settings.remote,
     dashboard: settings.dashboard,
     harnesses: settings.harnesses,
+    display: settings.display ? { currency: settings.display.currency?.toUpperCase(), locale: settings.display.locale } : undefined,
+    usage: settings.usage,
     tiered_execution: tieredExecutionConfigForSave(settings.tiered_execution, {
       providerAuth: currentConfig.providerAuth,
       workhorses: { ...currentConfig.workhorses, ...(settings.workhorses ?? {}) },
@@ -1077,6 +1021,8 @@ async function saveSettingsApiPromiseUnlocked(
   // Clear the cache because rapid writes or coarse filesystem mtime resolution can miss invalidation.
   clearConfigCache();
   invalidateRemoteAccessConfig();
+  invalidateDisplayConfig();
+  invalidatePlanUsageConfig();
   await synchronizeAnalyticsServices();
   // PAN-4264: turning operator grouping on derives the hash (one gh call).
   if (settings.telemetry?.operatorGrouping === true) void ensureOperatorHash();
@@ -1179,6 +1125,8 @@ async function updateSettingsApi(updates: Partial<ApiSettingsConfig>): Promise<A
     },
     dashboard: { ...current.dashboard, ...updates.dashboard },
     harnesses: { ...current.harnesses, ...updates.harnesses },
+    display: { ...current.display, ...updates.display },
+    usage: { ...current.usage, ...updates.usage },
   };
 
   // Save and return
@@ -1236,8 +1184,8 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
           errors.push(`Unknown provider harness entry "${provider}"`);
           continue;
         }
-        if (harness !== undefined && harness !== '' && harness !== 'claude-code' && harness !== 'ohmypi' && harness !== 'codex' && harness !== 'acp' && harness !== 'kimi-code' && harness !== 'opencode' && harness !== 'muse' && harness !== 'prime-agent' && harness !== 'grok') {
-          errors.push(`models.provider_harnesses.${provider} must be claude-code, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, or empty string`);
+        if (harness !== undefined && harness !== '' && !(typeof harness === 'string' && KNOWN_HARNESSES.has(harness))) {
+          errors.push(`models.provider_harnesses.${provider} must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, antigravity, or empty string`);
         }
       }
     }
@@ -1355,6 +1303,8 @@ export function validateSettingsApi(settings: ApiSettingsConfig): ValidationResu
     }
   }
   validateHarnessesSettings(settings.harnesses, errors);
+  validateDisplaySettings(settings.display, errors);
+  validateUsageSettings(settings.usage, errors);
 
   if (settings.tiered_execution !== undefined) {
     const { config: currentConfig } = loadConfigSync();

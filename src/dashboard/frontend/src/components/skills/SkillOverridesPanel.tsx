@@ -3,24 +3,28 @@
  *
  * - global (Skills page): a two-state switch per skill. Off stores an
  *   override; on clears it, because on is the default.
- * - project / issue: Inherit | On | Off. Inherit shows the value it inherits.
+ * - project / issue: one switch showing the effective state, the source
+ *   beside it, and Pin (store the inherited value) or Reset (clear the
+ *   stored value). Skills changed at this level are listed first (PAN-5245).
  *
  * The operator-approved UI decisions on the issue shape the details: core
  * skills collapse to one summary row below global, project-only skills are
- * tagged, the issue view opens filtered to what matters, the global page
- * names the projects and issues that override a skill, and a failed save
- * shows an inline error with Retry on its own row.
+ * tagged, every level opens on All, the global page names the projects and
+ * issues that override a skill, and a failed save shows an inline error
+ * with Retry on its own row.
  *
- * Skill packs (PAN-4334) render above the skill list in SkillPacksSection
+ * Skill packs (PAN-4334) render below the skill list in SkillPacksSection
  * when the response carries `packs`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Search, X } from 'lucide-react';
+import { packMetadataMatches } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
-import { GroupHeader, LevelChoice, RowError, SkillSwitch } from './SkillControls';
-import { SkillPacksSection, type PackState } from './SkillPacksSection';
+import { GroupHeader, LevelSwitch, RowError, SkillSwitch } from './SkillControls';
+import { SavingNote, SkillPacksSection, type PackState } from './SkillPacksSection';
+import { beginSkillOverridesSave, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
 export type SkillOverrideLevel = 'global' | 'project' | 'issue';
 type Source = 'core' | 'global' | 'project' | 'issue' | 'default';
@@ -69,15 +73,14 @@ interface SaveResult {
   reason?: string;
 }
 
-export const SKILL_OVERRIDES_QUERY_KEY = ['skill-overrides'] as const;
 const ENDPOINT = '/api/skills/overrides';
 
-type Filter = 'all' | 'off' | 'core' | 'below' | 'here' | 'relevant';
+type Filter = 'all' | 'off' | 'core' | 'below' | 'here';
 
 const FILTERS: Record<SkillOverrideLevel, Array<[Filter, string]>> = {
   global: [['all', 'All'], ['off', 'Off'], ['core', 'Core'], ['below', 'Overridden below']],
-  project: [['all', 'All'], ['here', 'Overridden here'], ['off', 'Off at launch']],
-  issue: [['relevant', 'Overridden here or off'], ['all', 'All']],
+  project: [['all', 'All'], ['here', 'Changed here'], ['off', 'Off at launch']],
+  issue: [['all', 'All'], ['here', 'Changed here'], ['off', 'Off']],
 };
 
 export interface SkillOverridesPanelProps {
@@ -133,21 +136,29 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
   const [filter, setFilter] = useState<Filter>(FILTERS[level][0][0]);
   const [openGroups, setOpenGroups] = useState<Partial<Record<GroupKey, boolean>>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  // PAN-6152 FR-12: the requested value per skill; `seen` is the list rendered when its save succeeded.
+  const [pending, setPending] = useState<Record<string, { value: boolean | null; seen?: SkillState[] }>>({});
+  const skillsRef = useRef<SkillState[] | undefined>(undefined);
   const [rowErrors, setRowErrors] = useState<Record<string, { message: string; enabled: boolean | null }>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [changed, setChanged] = useState(false);
+  const [resettingAll, setResettingAll] = useState(false);
   const packsRef = useRef<HTMLElement>(null);
 
   const query = useQuery({
-    queryKey: [...SKILL_OVERRIDES_QUERY_KEY, level, projectKey ?? null, issueId ?? null],
+    queryKey: skillOverridesKey(level, projectKey, issueId),
     queryFn: () => fetchSkillStates(projectKey, issueId),
     enabled,
     retry: false,
   });
 
-  const save = async (skill: string, value: boolean | null) => {
+  /** Resolves true when the write succeeded. `refresh: false` leaves the reload to the caller. */
+  const save = async (skill: string, value: boolean | null, refresh = true): Promise<boolean> => {
     setSaving(prev => ({ ...prev, [skill]: true }));
-    setRowErrors(({ [skill]: _cleared, ...rest }) => rest);
+    setPending(prev => ({ ...prev, [skill]: { value } }));
+    setRowErrors(prev => withoutKey(prev, skill));
+    // Reset all (refresh false) reloads once itself, so only a single save takes part in the overlap guard.
+    const cacheSave = refresh ? beginSkillOverridesSave(queryClient, skillOverridesKey(level, projectKey, issueId)) : null;
     try {
       const body = { level, skill, enabled: value, ...(projectKey ? { projectKey } : {}), ...(issueId ? { issueId } : {}) };
       const res = await fetch(ENDPOINT, {
@@ -159,24 +170,41 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
       if (!res.ok) throw new Error(result.error ?? `HTTP ${res.status}`);
       setNotice(result.committed && result.pushed === false ? `Saved locally; push pending: ${result.reason ?? 'unknown reason'}` : null);
       setChanged(true);
-      await queryClient.invalidateQueries({ queryKey: SKILL_OVERRIDES_QUERY_KEY });
+      // Mark before the cache write: its observers render later, with a new list.
+      setPending(prev => (prev[skill] ? { ...prev, [skill]: { value, seen: skillsRef.current ?? [] } } : prev));
+      await cacheSave?.succeed(result);
+      return true;
     } catch (error) {
+      void cacheSave?.fail();
+      setPending(prev => withoutKey(prev, skill));
       setRowErrors(prev => ({ ...prev, [skill]: { message: error instanceof Error ? error.message : String(error), enabled: value } }));
+      return false;
     } finally {
-      setSaving(({ [skill]: _done, ...rest }) => rest);
+      setSaving(prev => withoutKey(prev, skill));
     }
   };
 
   const data = query.data;
   const below = data?.overriddenBelow ?? {};
   const skills = useMemo(() => data?.skills ?? [], [data]);
+  skillsRef.current = data?.skills;
+  // Drop a succeeded request once the list it was saved over is replaced, or once the list agrees.
+  useEffect(() => {
+    setPending(prev => {
+      const kept = Object.entries(prev).filter(([name, entry]) => {
+        if (!entry.seen) return true;
+        const row = skills.find(skill => skill.name === name);
+        return entry.seen === data?.skills && !(row && levelValue(row, level) === entry.value);
+      });
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+    });
+  }, [data, skills, pending, level]);
   const counts = useMemo(() => ({
     all: skills.length,
     off: skills.filter(skill => !skill.enabled).length,
     core: skills.filter(skill => skill.core).length,
     below: skills.filter(skill => !skill.core && belowNote(below[skill.name])).length,
     here: skills.filter(skill => !skill.core && levelValue(skill, level) !== null).length,
-    relevant: skills.filter(skill => !skill.core && (levelValue(skill, level) !== null || !skill.enabled)).length,
   }), [skills, below, level]);
 
   // Decision #6: an issue no registered project owns has no skills section.
@@ -196,7 +224,6 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
       case 'core': return skill.core;
       case 'below': return !skill.core && belowNote(below[skill.name]) !== null;
       case 'here': return !skill.core && levelValue(skill, level) !== null;
-      case 'relevant': return !skill.core && (levelValue(skill, level) !== null || !skill.enabled);
       default: return true;
     }
   });
@@ -207,7 +234,27 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
   const isOpen = (key: GroupKey) => openGroups[key] ?? (narrowing || (key !== 'core' && key !== 'overdeck'));
   const resetGroups = () => setOpenGroups({});
   const packs = data?.packs;
+  // PAN-6152 FR-5: a search that finds no native skill but a pack points to the packs below.
+  const packMatch = needle !== '' && (packs ?? []).some(pack =>
+    packMetadataMatches(pack, needle)
+    || pack.skills.some(skill => skill.id.toLowerCase().includes(needle) || skill.description.toLowerCase().includes(needle)));
   const packsOn = packs?.filter(pack => pack.enabled).length ?? 0;
+  // PAN-5245: skills with a stored value at this level, listed first below global.
+  const changedHere = level === 'global' ? [] : skills.filter(skill => !skill.core && levelValue(skill, level) !== null);
+  const showChanged = level !== 'global' && !narrowing;
+  const resetAll = async () => {
+    // A snapshot: the list reloads under the loop.
+    const names = changedHere.map(skill => skill.name);
+    setResettingAll(true);
+    try {
+      for (const name of names) {
+        if (!(await save(name, null, false))) break;
+      }
+    } finally {
+      await queryClient.invalidateQueries({ queryKey: SKILL_OVERRIDES_QUERY_KEY });
+      setResettingAll(false);
+    }
+  };
 
   return (
     <div className="space-y-4" data-testid={`skill-overrides-${level}`}>
@@ -217,6 +264,12 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
             <span className="dot-metadata"><span className="text-foreground">{counts.all - counts.off}</span> on</span>
             <span aria-hidden>·</span>
             <span className="dot-metadata"><span className={cn(counts.off > 0 && 'text-foreground')}>{counts.off}</span> off</span>
+            {level !== 'global' && (
+              <>
+                <span aria-hidden>·</span>
+                <span className="dot-metadata"><span className={cn(counts.here > 0 && 'text-foreground')}>{counts.here}</span> changed here</span>
+              </>
+            )}
             <span aria-hidden>·</span>
             <span className="dot-metadata">{counts.core} core</span>
             {packs && packs.length > 0 && (
@@ -248,7 +301,10 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
       )}
       {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
       {changed && liveAgents.length > 0 && (
-        <p className="text-sm text-muted-foreground" data-testid="skills-changed-since-launch">
+        <p
+          className="rounded-md border px-3 py-2 text-sm badge-bg-warning badge-border-warning text-warning-foreground"
+          data-testid="skills-changed-since-launch"
+        >
           Skills changed since launch; applies next launch ({liveAgents.join(', ')} running).
         </p>
       )}
@@ -293,10 +349,63 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
             </div>
           </div>
 
+          {showChanged && (
+            <section
+              data-skill-group="changed"
+              aria-label={`Changed for this ${level}`}
+              className="overflow-hidden rounded-lg border border-border bg-card"
+            >
+              <div className="list-group-bar px-3 py-2">
+                <div className="flex min-h-7 items-center gap-3">
+                  <h3 className="text-[13px] font-medium text-foreground">Changed for this {level}</h3>
+                  <span className="ml-auto flex shrink-0 items-center gap-3">
+                    <span className="font-mono-ui text-xs tabular-nums text-muted-foreground" data-testid="skills-changed-count">{changedHere.length}</span>
+                    {changedHere.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={resettingAll || Object.keys(saving).length > 0}
+                        onClick={() => void resetAll()}
+                        title={`Return ${changedHere.length === 1 ? 'this skill' : `these ${changedHere.length} skills`} to what this ${level} inherits`}
+                        className="rounded px-1.5 py-0.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        Reset all
+                      </button>
+                    )}
+                  </span>
+                </div>
+              </div>
+              {changedHere.length === 0 ? (
+                <p className="border-t border-border px-3 py-3 text-sm text-muted-foreground">
+                  {level === 'issue'
+                    ? "Nothing is changed. This issue's agents launch with the project's skills."
+                    : "Nothing is changed. This project's agents launch with the global skills."}
+                </p>
+              ) : (
+                <div className="divide-y divide-border border-t border-border">
+                  {changedHere.map(skill => (
+                    <SkillRow
+                      key={skill.name}
+                      skill={skill}
+                      level={level}
+                      below={null}
+                      saving={saving[skill.name] === true || resettingAll}
+                      ownSaving={saving[skill.name] === true}
+                      pending={pending[skill.name]}
+                      error={rowErrors[skill.name]}
+                      onSave={value => void save(skill.name, value)}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             {groups.length === 0 && (
               <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-                No skills match {needle ? <>“{search.trim()}”</> : 'this filter'}.
+                {packMatch
+                  ? <>No Overdeck or personal skills match “{search.trim()}”. Matching skill packs are listed below.</>
+                  : <>No skills match {needle ? <>“{search.trim()}”</> : 'this filter'}.</>}
               </div>
             )}
             {groups.map((group, index) => {
@@ -326,7 +435,9 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
                           skill={skill}
                           level={level}
                           below={level === 'global' ? belowNote(below[skill.name]) : null}
-                          saving={saving[skill.name] === true}
+                          saving={saving[skill.name] === true || resettingAll}
+                          ownSaving={saving[skill.name] === true}
+                          pending={pending[skill.name]}
                           error={rowErrors[skill.name]}
                           onSave={value => void save(skill.name, value)}
                         />
@@ -374,20 +485,22 @@ interface SkillRowProps {
   level: SkillOverrideLevel;
   below: string | null;
   saving: boolean;
+  /** This row's own save is running (not just a Reset all elsewhere): shows Saving…. */
+  ownSaving?: boolean;
+  /** PAN-6152 FR-12: the requested value, shown until the list catches up. */
+  pending?: { value: boolean | null };
   error?: { message: string; enabled: boolean | null };
   onSave: (value: boolean | null) => void;
 }
 
-function SkillRow({ skill, level, below, saving, error, onSave }: SkillRowProps) {
-  const current = levelValue(skill, level);
+function SkillRow({ skill, level, below, saving, ownSaving = false, pending, error, onSave }: SkillRowProps) {
+  const current = pending ? pending.value : levelValue(skill, level);
   const inherit = inherited(skill, level);
   return (
     <div
       className={cn(
         'list-row grid items-start gap-x-4 gap-y-1 px-3 py-2',
-        level === 'global'
-          ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto]'
-          : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto_4.5rem]',
+        'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(11rem,15rem)_minmax(0,1fr)_auto]',
       )}
       data-skill={skill.name}
     >
@@ -403,31 +516,19 @@ function SkillRow({ skill, level, below, saving, error, onSave }: SkillRowProps)
       </div>
 
       <div className="col-start-2 row-span-2 row-start-1 flex items-center justify-end gap-2 self-center md:col-start-3 md:row-span-1">
+        {ownSaving && <SavingNote />}
         {level === 'global' ? (
           <SkillSwitch
-            checked={skill.core || skill.global !== false}
+            checked={skill.core || current !== false}
             label={skill.core ? `${skill.name} is a core skill, always on` : `${skill.name} global default`}
             locked={skill.core}
             disabled={saving}
-            onToggle={() => onSave(skill.global === false ? null : false)}
+            onToggle={() => onSave(current === false ? null : false)}
           />
         ) : (
-          <LevelChoice
-            label={`${skill.name} at ${level} level`}
-            current={current}
-            inheritLabel={`Inherit (${inherit.on ? 'on' : 'off'} via ${inherit.from})`}
-            saving={saving}
-            onSet={onSave}
-          />
+          <LevelSwitch skill={skill.name} level={level} current={current} inherited={inherit} saving={saving} onSet={onSave} />
         )}
       </div>
-
-      {level !== 'global' && (
-        <div className="hidden text-right font-mono-ui text-xs leading-5 md:block">
-          <span className={skill.enabled ? 'text-foreground' : 'text-muted-foreground'}>{skill.enabled ? 'on' : 'off'}</span>
-          <span className="block text-muted-foreground">{skill.source}</span>
-        </div>
-      )}
     </div>
   );
 }

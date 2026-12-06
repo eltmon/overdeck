@@ -63,6 +63,7 @@ import {
   sanitizeResourceAllocatedIssues,
 } from '../services/resource-discovery.js';
 import { httpHandler } from './http-handler.js';
+import { collectWorkspaceGitContext, containedChildPath, fail, invalidPlanningIssueId, statusReviewLogLine } from './command-deck-planning-guard.js';
 import { resolveJsonlPath } from './jsonl-resolver.js';
 import { buildReviewerNodes, readSynthesisRounds, type ReviewerRoundMetadata } from './reviewer-tree.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../lib/pan-dir/types.js';
@@ -195,6 +196,9 @@ const getMissionControlActivityRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const readModel = yield* ReadModelService;
     const issueId = params['issueId'] ?? '';
+    // PAN-5721: the id reaches workspace and agent paths; refuse anything that is not an issue id.
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const url = new URL(request.url, 'http://localhost');
     const includeTranscripts = url.searchParams.get('summary') !== '1';
     const snapshot = yield* readModel.getSnapshot;
@@ -275,7 +279,7 @@ export async function fetchActivityDataWithContext(
 
   // Shared workspace path for JSONL resolution (PAN-821)
   const projectPath = getProjectPath(issuePrefix);
-  const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
+  const workspacePath = containedChildPath(join(projectPath, 'workspaces'), `feature-${issueLower}`) ?? fail('Invalid issue ID'); // PAN-5687
 
   // Resolve once per request: canonical spec exists and planning has finished.
   const planningFinished = await Effect.runPromise(
@@ -296,7 +300,7 @@ export async function fetchActivityDataWithContext(
   const panesByAgent = indexPanesByAgentKey(issuePanes);
 
   for (const checkId of [planningAgentId, agentId, planRunAgentId, knowledgeAgentId, strikeAgentId]) {
-    const agentDir = join(agentsDir, checkId);
+    const agentDir = containedChildPath(agentsDir, checkId); if (agentDir === null) continue; // PAN-5687: one directory under agents/
     // PAN-1908: the agents registry decides whether a session exists — never
     // the ~/.overdeck/agents/<id>/ dir, which janitors remove after sessions end.
     const state = getAgentState(checkId);
@@ -608,6 +612,8 @@ const getMissionControlPlanningRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const url = new URL(request.url, 'http://localhost');
     const summaryOnly = url.searchParams.get('summary') === '1';
 
@@ -799,6 +805,8 @@ const postMissionControlStatusReviewRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const eventStore = yield* EventStoreService;
 
     const result = yield* Effect.tryPromise({
@@ -878,19 +886,7 @@ async function generateStatusReview(issueId: string): Promise<
     return { type: 'err', response: { error: 'No planning artifacts, discussions, transcripts, or issue data to review against' }, status: 400 };
   }
 
-  const execSafe = async (cmd: string, opts?: Parameters<typeof execAsync>[1]) => {
-    try {
-      const { stdout } = await execAsync(cmd, { encoding: 'utf-8', timeout: 10000, ...opts });
-      return stdout;
-    } catch { return ''; }
-  };
-
-  const [gitDiff, gitDiffFull, gitLog, filesChanged] = await Promise.all([
-    execSafe(`cd "${workspacePath}" && git diff --stat main 2>/dev/null || git diff --stat HEAD~5 2>/dev/null || echo "No git diff available"`),
-    execSafe(`cd "${workspacePath}" && git diff main 2>/dev/null || git diff HEAD~5 2>/dev/null || echo ""`, { timeout: 15000, maxBuffer: 2 * 1024 * 1024, encoding: 'utf-8' }),
-    execSafe(`cd "${workspacePath}" && git log --oneline -20 2>/dev/null || echo "No git log available"`),
-    execSafe(`cd "${workspacePath}" && git diff --name-only main 2>/dev/null || git diff --name-only HEAD~5 2>/dev/null || echo "No files changed"`),
-  ]);
+  const { gitDiff, gitDiffFull, gitLog, filesChanged } = await collectWorkspaceGitContext(workspacePath);
 
   // PAN-3917 FR-6: the status-review prompt describes the issue's DERIVED
   // position — the tracker, the PR, its checks, and the live panes — not two
@@ -974,7 +970,6 @@ Be specific: reference actual file names, function names, requirement text, disc
 
   // Build provider env vars for non-Anthropic models
   const { getProviderForModel, getProviderEnv } = await import('../../../lib/providers.js');
-  let providerEnvStr = '';
   let providerEnv: Record<string, string> = {};
   const statusProvider = getProviderForModel(statusModelId);
   if (statusProvider.name !== 'anthropic') {
@@ -982,12 +977,11 @@ Be specific: reference actual file names, function names, requirement text, disc
     const apiKey = config.apiKeys[statusProvider.name as keyof typeof config.apiKeys];
     if (apiKey) {
       providerEnv = getProviderEnv(statusProvider, apiKey);
-      providerEnvStr = Object.entries(providerEnv).map(([k, v]) => `${k}="${v}"`).join(' ') + ' ';
     }
   }
 
   await writeFile(promptFile, analysisPrompt, 'utf-8');
-  console.log(`[status-review] ${issueId}: generating with ${providerEnvStr}${cliCmd}${modelFlag}`);
+  console.log(statusReviewLogLine(issueId, statusProvider.name, providerEnv, cliCmd, modelFlag));
 
   try {
     const env = buildChildEnv(process.env, providerEnv);
@@ -1055,6 +1049,8 @@ const postMissionControlUploadRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const body = yield* readJsonBody;
 
     const { type, filename, content } = body as { type?: string; filename?: string; content?: string };
@@ -1264,6 +1260,8 @@ const postMissionControlPlanningInitRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
+    const invalidId = invalidPlanningIssueId(issueId);
+    if (invalidId) return invalidId;
     const body = yield* readJsonBody;
     const eventStore = yield* EventStoreService;
 
