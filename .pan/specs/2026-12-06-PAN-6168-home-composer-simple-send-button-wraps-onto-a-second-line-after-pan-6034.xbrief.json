@@ -4,17 +4,17 @@
     "created": "2026-12-06T01:34:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6168: Home composer (Simple): Send button wraps onto a second line after PAN-6034",
-    "updated": "2026-12-06T01:40:57.463Z"
+    "updated": "2026-12-06T01:42:13.303Z"
   },
   "plan": {
     "id": "pan-6168",
     "title": "Home composer (Simple): Send button wraps onto a second line after PAN-6034",
-    "status": "proposed",
+    "status": "running",
     "uid": "52980e1f-2d57-4919-bbea-131864234456",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T01:34:35Z",
-    "updated": "2026-12-06T01:40:57.463Z",
+    "updated": "2026-12-06T01:42:13.303Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6168",
@@ -500,5 +500,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
