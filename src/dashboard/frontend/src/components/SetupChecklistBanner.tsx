@@ -110,14 +110,16 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
 
   // PAN-6151: the server caches the host-tool catalog for five minutes, so
   // Re-check asks for a fresh one; a tool installed a moment ago shows as found.
-  const recheck = async () => {
+  // A promise chain, not try/finally: React Compiler skips a component with
+  // `try`/`finally` and no `catch`.
+  const recheck = () => {
     setIsRechecking(true);
-    try {
-      const res = await fetch('/api/prerequisites?refresh=1');
-      if (res.ok) queryClient.setQueryData(['prerequisites'], await res.json());
-    } finally {
-      setIsRechecking(false);
-    }
+    return fetch('/api/prerequisites?refresh=1')
+      .then(async (res) => {
+        if (res.ok) queryClient.setQueryData(['prerequisites'], await res.json());
+      })
+      .catch(() => { /* keep the current report; the next Re-check retries */ })
+      .finally(() => setIsRechecking(false));
   };
 
   const missingRequired = useMemo(
