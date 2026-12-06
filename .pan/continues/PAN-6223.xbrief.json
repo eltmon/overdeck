@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6223",
   "created": "2026-12-06T21:16:22.565Z",
-  "updated": "2026-12-06T21:20:18.658Z",
+  "updated": "2026-12-06T21:20:28.572Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,6 +36,11 @@
     "readout-box.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T21:20:18.658Z"
+    },
+    "readout-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:20:28.571Z"
     }
   }
 }
