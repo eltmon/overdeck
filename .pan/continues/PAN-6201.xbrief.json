@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6201",
   "created": "2026-12-06T15:56:42.396Z",
-  "updated": "2026-12-06T16:14:13.477Z",
+  "updated": "2026-12-06T16:14:21.557Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,11 @@
     "source-file-index.ac6": {
       "status": "completed",
       "doneAt": "2026-12-06T16:14:13.477Z"
+    },
+    "pin-background-group-by": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6201",
+      "claimedAt": "2026-12-06T16:14:21.557Z"
     }
   }
 }
