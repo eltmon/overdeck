@@ -1,11 +1,13 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T19:28:01Z · model: claude-opus-5-5 · open: 771_
+_Last sequenced: 2026-12-06T20:14:51Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6212 | M | high | ok |  |  | Cost reconciler skips nested <session>/subagents transcripts and throws on files over Node's max string; ~382k requests (~$34k) missing. |
+| 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
+| 2 | PAN-6220 | M | high | ok |  |  | Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7. |
+| 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -243,7 +245,7 @@ _Last sequenced: 2026-12-06T19:28:01Z · model: claude-opus-5-5 · open: 771_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  | PAN-6212 | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -376,7 +378,6 @@ _Last sequenced: 2026-12-06T19:28:01Z · model: claude-opus-5-5 · open: 771_
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
-| 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
@@ -779,9 +780,17 @@ _Last sequenced: 2026-12-06T19:28:01Z · model: claude-opus-5-5 · open: 771_
 
 ## Rationale detail
 
-### PAN-6212 (rank 1)
+### PAN-6218 (rank 1)
 
-New in-pipeline substrate bug, pinned at rank 1 (the slot PAN-6195 vacated on close). It names two verified code-level causes in reconciler.ts and blocks the PAN-6086 spend-report rerun.
+New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
+
+### PAN-6220 (rank 2)
+
+New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.
+
+### PAN-6219 (rank 3)
+
+New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.
 
 ### PAN-5566 (rank 7)
 
@@ -1091,14 +1100,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-6205 (rank 24)
-
-New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
-
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1106,21 +1107,49 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T19:28:01Z",
+  "generatedAt": "2026-12-06T20:14:51Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 771,
+  "openCount": 772,
   "nodes": [
     {
-      "issue": "PAN-6212",
+      "issue": "PAN-6218",
       "rank": 1,
-      "size": "M",
+      "size": "L",
       "importance": "high",
-      "score": 76,
+      "score": 74,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Cost reconciler skips nested <session>/subagents transcripts and throws on files over Node's max string; ~382k requests (~$34k) missing.",
-      "rationale": "New in-pipeline substrate bug, pinned at rank 1 (the slot PAN-6195 vacated on close). It names two verified code-level causes in reconciler.ts and blocks the PAN-6086 spend-report rerun.",
+      "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
+      "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6220",
+      "rank": 2,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7.",
+      "rationale": "New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6219",
+      "rank": 3,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6218"
+      ],
+      "why": "Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route.",
+      "rationale": "New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4197,9 +4226,7 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6212"
-      ],
+      "dependsOn": [],
       "why": "Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started.",
       "rationale": "Rank kept at 200; the only delta is the planning label, and the body is unchanged.",
       "gate": "auto",
@@ -5364,7 +5391,7 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "condition": "ok",
       "dependsOn": [],
       "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next.",
-      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed. P3 browser chrome (PAN-6039) merged and closed on 2026-12-06.",
+      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed. P3 browser chrome (PAN-6039) merged and closed on 2026-12-06. P6 agent browser control (PAN-6042) merged on 2026-12-06, and a new child, PAN-6219 (dashboard-link hand-off), was filed; rank held.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -5886,19 +5913,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "condition": "ok",
       "dependsOn": [],
       "why": "Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5496",
-      "rank": 340,
-      "size": "S",
-      "importance": "medium",
-      "score": 48,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked.",
-      "rationale": "Dependency PAN-5493 (S-D) closed, so the blocking edge is gone; rank held because S-E (PAN-5494) is only now in the pipeline.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11929,6 +11943,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
+      "from": "PAN-6035",
+      "to": "PAN-6219",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-6087",
       "to": "PAN-6086",
       "type": "informs",
@@ -12167,16 +12188,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.6
     },
     {
-      "from": "PAN-6212",
-      "to": "PAN-6086",
+      "from": "PAN-6218",
+      "to": "PAN-6219",
       "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6212",
-      "to": "PAN-6216",
-      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
