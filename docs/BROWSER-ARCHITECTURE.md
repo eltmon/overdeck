@@ -67,6 +67,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/tab-control.ts` | `control` messages, take/release/disconnect, auto-take, `claimForAgent`, re-offering prompts on a handoff, `runOnSystemLane`. |
 | `src/lib/browser/viewer-input.ts` | Viewer input dispatch through the tab's `human` lane; Fill resize. |
 | `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
+| `src/lib/browser/dashboard-handoff.ts`, `dashboard-handoff-match.ts`, `dashboard-handoff-script.ts` | Dashboard hand-off (PAN-6219): a viewer's click on an allow-listed dashboard link becomes a prompt; Open loads the route in the viewer's dashboard. |
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
 | `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
@@ -336,7 +337,7 @@ fallback route or main-world script was added.
 | `text` | `text` (1..10 000 chars: IME commit or paste) |
 | `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
 | `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
-| `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+| `selectMenu`, `externalApp`, `dashboardHandoff` | `id`, `index`; `id`, `open`; `id`, `open` |
 | `adjust` | optional `viewport`, zoom `in`/`out`/`reset`, `appearance` or `muted`; any viewer with `canOperate` |
 | `dropStart` | page CSS `x`, `y` and file `count`; controller only |
 | `find`, `findStop` | text, direction and find-next state; or stop; controller only |
@@ -354,6 +355,7 @@ fallback route or main-world script was added.
 | `viewport{width,height}` | on attach and after a controller resize |
 | `control{canOperate, controller, agent, generation, dialog}` | on attach and on every control or dialog change; `controller` is `you`, `another-viewer`, `agent` or `unclaimed` from this viewer's side |
 | `fileChooser`/`fileChooserClosed`, `selectMenu`/`selectMenuClosed`, `externalApp`/`externalAppClosed` | controller only |
+| `dashboardHandoff{id, route, connect, origin}`/`dashboardHandoffClosed{id}` | only the viewer whose click raised it; never re-offered on a handoff |
 | `popup{tabId}` | the tab adopted a popup |
 | `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
 | `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
@@ -399,6 +401,20 @@ Prompts are held on the server and offered to the controller; a handoff re-offer
 - **File chooser (`file-chooser.ts`):** a chooser that opens while a viewer controls the tab is offered to it (`accept` cut to 1024 chars); the upload route streams parts under `~/.overdeck/tmp/browser-uploads/<random>/`, hands them to the page as buffers and removes the directory. A chooser that opens with no controller is dropped, which leaves the input doing nothing, as in headless Chromium.
 - **`<select>` (`select-menu.ts`):** a controller's left press on a dropdown select is guarded (page handlers run, the native popup does not open); on release the visible options and the select's box go to that viewer as `selectMenu`. Multiple, list-box, disabled, customizable and over-10 000-option selects keep the real press. A main-frame navigation, release or handoff withdraws the menu.
 - **External apps (`external-app.ts`):** `Page.frameRequestedNavigation` on the main frame to a scheme other than `http`, `https`, `about`, `data` becomes an `externalApp` prompt; `DENIED_POPUP_SCHEMES` and `blob:` never prompt. Open makes the client call `window.open` on the viewer's device (D-14). **CP-C:** `external-app.slow.test.ts` proved the event fires in headless Chromium 153 for a `mailto:` link click and for `location.href = 'slack://open'`; the isolated-world fallback was not needed. Chromium emits a main-frame `request` for such a URL, so `tab-page.ts` ignores requests to schemes a tab cannot load, and the tab stays on its page.
+- **Dashboard hand-off (`dashboard-handoff.ts`, PAN-6219):** the navigation policy blocks every dashboard URL in a tab, so a link such as Bots Together's "Set up in Overdeck" (`https://overdeck.localhost/bots?connect=hermes`) would end on an error page. Instead, a document-start script (`dashboard-handoff-script.ts`) runs in its own isolated world `overdeck-handoff`, which page script cannot see, and reports through the world-scoped binding `__overdeckHandoff`. Only the top frame listens, with one `window` `click` listener in the bubble phase, so the page's own listeners run first. It cancels the click with `preventDefault()` and reports the URL only when the event is trusted and not already cancelled, uses the primary button with no modifier key, targets an `<a href>` without `download`, has an effective target (the anchor's, else `<base target>`) of `''`, `_self`, `_top` or `_parent`, and names a hand-off route. The allow-list has one route: path exactly `/bots`, no fragment, and a query that is empty or exactly one `connect` naming a Bots page platform (`BOT_PLATFORM_IDS` in contracts). Any other dashboard URL is not cancelled and stays blocked. A URL is a dashboard URL when its origin is a trusted origin or its host is one of the policy's blocked hosts on any port; the config is baked into the script when the tab is created, and the page matcher is a plain-JavaScript copy of `matchDashboardHandoff` (`dashboard-handoff-match.ts`), kept equal by a shared table test. The host re-validates each report, then offers a `dashboardHandoff` prompt only when the tab is not in the Agents profile (which never gets the script) and the controlling viewer released the left button or pressed Enter on the tab within the last 2 s (`activatedAt`, which `viewer-input.ts` stamps before it sends that input, because Chromium raises the click while it processes it). A report the host declines, such as an agent's click, is a no-op: nothing loads and nothing is replayed. The prompt is never re-offered to another controller; it closes when answered, when a newer hand-off replaces it, when the main frame navigates, and when the page closes. The wire carries the route and platform ids, never the page's URL, and Open makes the client build the path (`dashboardHandoffPath`) and load it with a full same-origin navigation (`window.location.assign('/bots?connect=hermes')`), so the route reads its own link as in an ordinary browser.
+
+  **CP-A (planning probe, Chromium 153 outside the host):** `Page.frameRequestedNavigation` fires for a link click, but reports `reason=anchorClick` for a script `a.click()` too, and a navigation allowed to start ends on the policy's error page. An isolated-world listener sees `event.isTrusted` and its `preventDefault()` keeps the tab on its page with no request issued, so the design uses it.
+
+  | Case | `frameRequestedNavigation` | Tab URL after 1.2 s | Dashboard reached |
+  | --- | --- | --- | --- |
+  | Trusted mouse click on the link | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `a.click()` | `anchorClick`, `currentTab` | `chrome-error://chromewebdata/` | no |
+  | Script `location.href = …` | `scriptInitiated` | `chrome-error://chromewebdata/` | no |
+  | Trusted click on a `target=_blank` link | none on the opener; a popup opened | opener unchanged | no |
+  | Isolated-world listener `preventDefault()` on a trusted click | none | unchanged | no |
+  | Same listener, script `a.click()` (untrusted, not cancelled) | `anchorClick` | `chrome-error://chromewebdata/` | no |
+
+  **WI-7 (real host, Chrome for Testing 153.0.8010.12):** `dashboard-handoff.slow.test.ts` drives the real host and viewer input against a stand-in dashboard that every policy layer blocks. A viewer click or Enter on the allow-listed link prompts once and the tab stays on its page; a page-script `a.click()` and a `/settings` link do not prompt and end on the blocked load error; a `target=_blank` link does not prompt on the opener; the stand-in dashboard receives no request. The planned path shipped: the world-scoped binding is added before the tab's first navigation, so no fallback was needed.
 
 ## CP-2 result
 
@@ -561,6 +577,10 @@ agent drives a tab. Enforcement layers:
    `Fetch` consumers (`document-fetch.ts`, `navigation-gate.ts`) fail a blocked document,
    redirect hops included (`isBlockedDocument`).
 4. **Named URLs** (`browser_open`, `browser_navigate`) are checked with DNS before navigating.
+
+The dashboard hand-off (PAN-6219, see Page prompts) changes none of these layers. It reads the
+clicked URL in the page and cancels the click before any request exists, so it adds no exception
+to any block: a dashboard page still never loads inside a tab.
 
 ### P6 checkpoint results
 
