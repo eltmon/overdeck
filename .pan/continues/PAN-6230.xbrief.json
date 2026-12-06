@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T23:08:09.351Z",
+  "updated": "2026-12-06T23:19:02.816Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -284,9 +284,26 @@
       "doneAt": "2026-12-06T23:07:59.867Z"
     },
     "rename-key-plan": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6230",
-      "claimedAt": "2026-12-06T23:08:09.351Z"
+      "claimedAt": "2026-12-06T23:08:09.351Z",
+      "doneAt": "2026-12-06T23:19:02.816Z"
+    },
+    "rename-key-plan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:19:02.816Z"
+    },
+    "rename-key-plan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:19:02.816Z"
+    },
+    "rename-key-plan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:19:02.816Z"
+    },
+    "rename-key-plan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:19:02.816Z"
     }
   }
 }
