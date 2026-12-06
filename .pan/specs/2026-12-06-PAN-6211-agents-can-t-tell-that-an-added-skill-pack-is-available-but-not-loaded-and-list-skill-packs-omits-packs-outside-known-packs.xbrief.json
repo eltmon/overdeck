@@ -4,17 +4,17 @@
     "created": "2026-12-06T18:32:57Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6211: Agents can't tell that an added skill pack is available but not loaded, and list_skill_packs omits packs outside KNOWN_PACKS",
-    "updated": "2026-12-06T18:40:21.465Z"
+    "updated": "2026-12-06T18:41:03.930Z"
   },
   "plan": {
     "id": "pan-6211",
     "title": "Agents can't tell that an added skill pack is available but not loaded, and list_skill_packs omits packs outside KNOWN_PACKS",
-    "status": "proposed",
+    "status": "running",
     "uid": "6950b911-7b0b-48fe-b9b8-a4c0d061135c",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T18:32:57Z",
-    "updated": "2026-12-06T18:40:21.465Z",
+    "updated": "2026-12-06T18:41:03.930Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6211",
@@ -895,5 +895,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
