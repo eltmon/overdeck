@@ -337,7 +337,7 @@ describe('connect service on real workerd (PAN-2356 WI-3)', () => {
   it('GET /healthz reports configured, turn, apns and fcm all true', async () => {
     const res = await req('/healthz');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true });
+    expect(await res.json()).toEqual({ ok: true, configured: true, turn: true, apns: true, fcm: true, linear: false });
   }, SLOW);
 
   it('answers 401 to a directory socket the account service rejects', async () => {
