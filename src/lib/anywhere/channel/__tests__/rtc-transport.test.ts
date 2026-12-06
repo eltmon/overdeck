@@ -480,4 +480,39 @@ describe('RtcTransport ICE restart (PAN-5046 FR-6)', () => {
     expect((await back).toString()).toBe('abcdefghij');
     await p.pc.close();
   }, 15_000);
+
+  it('a replacing offer logs the old and new session ids, the age and whether a channel opened (PAN-6156 FR-4)', async () => {
+    const dateNow = vi.spyOn(Date, 'now');
+    try {
+      dateNow.mockReturnValue(1_000_000);
+      const h = hub();
+      const bLogs = { log: vi.fn(), debug: vi.fn() };
+      const incoming: Duplex[] = [];
+      const b = new RtcTransport(h.port(B), (raw) => incoming.push(raw), bLogs);
+      transports.push(b);
+
+      const p1 = phone(h);
+      const opened = new Promise<void>((resolve) => p1.channel.stateChanged.subscribe((state) => state === 'open' && resolve()));
+      await p1.offer(false);
+      await opened;
+      await vi.waitFor(() => expect(incoming).toHaveLength(1));
+
+      dateNow.mockReturnValue(1_000_000 + 7_432);
+      const p2 = phone(h);
+      await p2.offer(false);
+      await vi.waitFor(() => expect(bLogs.log.mock.calls.some(([line]) => (line as string).includes('replaced it'))).toBe(true));
+
+      const lines = bLogs.log.mock.calls.map(([line]) => line as string);
+      const replaceLine = lines.find((line) => line.includes('replaced it'))!;
+      expect(replaceLine).toContain(p1.session.slice(0, 8));
+      expect(replaceLine).toContain(p2.session.slice(0, 8));
+      expect(replaceLine).toContain('age 7s');
+      expect(replaceLine).toContain('channel opened: yes');
+
+      await p1.pc.close();
+      await p2.pc.close();
+    } finally {
+      dateNow.mockRestore();
+    }
+  }, 15_000);
 });
