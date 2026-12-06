@@ -1,7 +1,7 @@
 {
   "id": "2026-11-14-workflow-redesign-pan-5284",
   "name": "Workflow redesign (PAN-5284)",
-  "status": "ready",
+  "status": "complete",
   "settings": {
     "laneAConcurrency": 2,
     "posture": "open",
@@ -294,5 +294,5 @@
     }
   ],
   "createdAt": "2026-11-14T19:17:57.102Z",
-  "updatedAt": "2026-11-16T15:44:57.641Z"
+  "updatedAt": "2026-12-05T00:27:43.857Z"
 }

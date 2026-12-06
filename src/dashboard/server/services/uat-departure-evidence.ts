@@ -88,6 +88,9 @@ export async function memberDepartureEvidence(
 ): Promise<string | null> {
   const polyrepo = (member.repos?.length ?? 0) > 0;
   const byKey = new Map(repos.map((r) => [r.repoKey, r]));
+  // A contribution in a repo no longer configured (or now read-only) cannot be
+  // read, so "every review closed" can never be concluded for this member.
+  const unresolved = (member.repos ?? []).filter((r) => !byKey.has(r.repoKey)).length;
   const branches = polyrepo
     ? (member.repos ?? []).flatMap((r) => {
       const repo = byKey.get(r.repoKey);
@@ -108,7 +111,7 @@ export async function memberDepartureEvidence(
       return polyrepo ? `branch gained commits in ${repo.repoKey}` : 'branch gained commits';
     }
   }
-  return open === 0 ? 'has no open PR or MR any more (closed or merged)' : null;
+  return open === 0 && unresolved === 0 ? 'has no open PR or MR any more (closed or merged)' : null;
 }
 
 /** The reconciler dep for one project: its member repos (polyrepo) or the project repo itself. */

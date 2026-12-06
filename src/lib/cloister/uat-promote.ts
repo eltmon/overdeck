@@ -23,7 +23,7 @@ import { execFile } from 'child_process';
 import type { UatGeneration, UatGenerationRepo, UatGenerationStatus } from '../overdeck/merge-sync.js';
 import type { VerifiedMergedRepo } from './merge-verification.js';
 import type { GenerationStorePort } from './uat-generation-engine.js';
-import { isUatGenerationPartiallyPromoted, withUatGenerationPromoting } from './uat-promote-inflight.js';
+import { isUatGenerationPartiallyPromoted, isUatGenerationPromoting, withUatGenerationPromoting } from './uat-promote-inflight.js';
 import { ABANDON_HINT, landedStampRefusal, movedUatHeads } from './uat-promote-resume.js';
 
 const execFileAsync = promisify(execFile);
@@ -222,6 +222,8 @@ export async function promoteUatGeneration(
   deps: UatPromoteDeps,
   options: { shipVersion?: string } = {},
 ): Promise<PromoteResult> {
+  // A second promote of the same batch (double click, a click racing auto-promote) is refused, never run alongside.
+  if (isUatGenerationPromoting(name)) return { success: false, reason: 'wrong-status', message: `${name} is already being merged to main` };
   return withUatGenerationPromoting(name, () => runPromote(name, projectRoot, deps, options));
 }
 

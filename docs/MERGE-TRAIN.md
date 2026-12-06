@@ -434,9 +434,10 @@ read as an empty ready set.
 `POST /api/merge-train/generations/:name/void`. The route is operator only: it
 has no row in `route-scopes.ts`, so it keeps the `admin` scope that no agent
 token holds. It voids a `ready` or `superseded` batch: the row becomes
-`invalidated` with the reason as its status reason, the UAT stack stops (the
-answer waits at most 120 seconds for that), and an activity entry journals the
-void. The journal entry is written before the teardown. Voiding a batch that is
+`invalidated` with the reason as its status reason, an activity entry journals
+the void, and the UAT stack teardown is attempted (the answer waits at most 120
+seconds and reports `stackTeardown: done | failed`; cleanup retries a failed
+teardown). The journal entry is written before the teardown. Voiding a batch that is
 already `invalidated` succeeds and changes nothing (`alreadyVoided: true`), so
 a retry after a lost answer is safe. It refuses an `assembling` batch, because
 the engine's final write would overwrite the void; a batch a promote is

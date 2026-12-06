@@ -8,8 +8,11 @@
  * ready set already read costs the derived state no GitLab request: every
  * read counts against GitLab's per-user burst limit (PAN-5680).
  *
- * Keyed `<repoPath>|<iid>|<sha>`, so a push re-reads. A failed read is not
- * kept. This module has no runtime import of the forge reader: it loads
+ * Keyed `<repoPath>|<iid>|<sha>`, so a push re-reads. A failed read is kept
+ * for 15 seconds only: the derived state is read on request paths that poll
+ * every few seconds, and a GitLab outage or rate limit must not start a
+ * `glab mr view` per MR on every poll. The ready set's minute tick still
+ * re-reads it on the next tick. This module has no runtime import of the forge reader: it loads
  * `pr-facts.js` on first use, as `ready-set.ts` did, so the derived-state
  * module graph does not pull it in.
  */
@@ -21,11 +24,12 @@ import type { GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 export type MrFactsRow = Omit<GitLabMergeRequestRow, 'source_branch'> & { source_branch?: string };
 
 const MR_FACTS_TTL_MS = 60_000;
+const FAILED_READ_TTL_MS = 15_000;
 
 const gitlabMrFactsCache = createSettledTtlPromiseCache<string, PrFacts>(
   MR_FACTS_TTL_MS,
   () => Date.now(),
-  (facts) => (facts.error ? 0 : MR_FACTS_TTL_MS),
+  (facts) => (facts.error ? FAILED_READ_TTL_MS : MR_FACTS_TTL_MS),
 );
 
 /** Reads one MR's facts from its listing row. */

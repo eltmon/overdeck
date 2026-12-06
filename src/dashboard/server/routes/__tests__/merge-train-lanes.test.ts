@@ -297,11 +297,11 @@ describe('GET /api/merge-train/board', () => {
   });
 });
 
-async function postVoid(name: string, body: unknown, headers: Record<string, string> = AUTHED) {
+async function postVoid(name: string, body: unknown, headers: Record<string, string> = AUTHED, raw?: string) {
   const request = HttpServerRequest.fromWeb(new Request(`http://localhost/api/merge-train/generations/${name}/void`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body),
+    body: raw ?? JSON.stringify(body),
   }));
   const response = await Effect.runPromise(
     Effect.scoped(
@@ -334,6 +334,13 @@ describe('POST /api/merge-train/generations/:name/void', () => {
     expect(mockVoidUatGeneration).toHaveBeenLastCalledWith('uat/min-dune-1128-3', 'api MR closed', undefined, { abandonPartial: true });
     expect((await postVoid('min-dune-1128-3', { reason: 'x', abandonPartial: 'yes' })).status).toBe(400);
     expect(mockVoidUatGeneration).toHaveBeenCalledTimes(1);
+  });
+
+  it('400s truncated JSON instead of voiding with no reason, and accepts an empty body', async () => {
+    expect((await postVoid('min-dune-1128-3', undefined, AUTHED, '{"reason": "gone')).status).toBe(400);
+    expect(mockVoidUatGeneration).not.toHaveBeenCalled();
+    expect((await postVoid('min-dune-1128-3', undefined, AUTHED, '')).status).toBe(200);
+    expect(mockVoidUatGeneration).toHaveBeenLastCalledWith('uat/min-dune-1128-3', '');
   });
 
   it('passes the service refusal through', async () => {
