@@ -8,8 +8,10 @@
 // see about an element: React fibers (FR-7, D-4). The host resolves the
 // selected element into the main world (D-6) and runs PAGE_WORLD_FUNCTION
 // (src/lib/browser/design/page-world.generated.ts) on it with
-// `Runtime.callFunctionOn`, so this code exists in the page only while a
-// capture runs. It combines react-grab's `getElementContext` (t3code
+// `Runtime.callFunctionOn`. CP-3: the same bundle is also installed at document
+// start (PAGE_WORLD_INSTALL) once Design Mode has started in the tab, and stays
+// for the tab's lifetime; docs/BROWSER-ARCHITECTURE.md "CP-3 result" lists what
+// it leaves in the page. It combines react-grab's `getElementContext` (t3code
 // PageWorld.ts; fields type-checked like PickPreload's `pageString` /
 // `toStackFrame`) with Orca's fiber walk (`getReactMetadata`: up to 6
 // component names and the `_debugSource` file:line:col). Everything here is

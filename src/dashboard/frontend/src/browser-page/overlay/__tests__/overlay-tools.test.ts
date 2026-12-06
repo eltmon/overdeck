@@ -110,7 +110,7 @@ describe('Design Mode overlay tools (PAN-6040 WI-6)', () => {
       expect(batch.events).toEqual([{ kind: 'picked', id: batch.state!.held!.id, label: 'button#a' }]);
     });
 
-    it('a right click emits menu at the pointer without changing the selection', () => {
+    it('a right click emits menu at the pointer and adds the element to the selection (Add a note)', () => {
       const a = addButton('a', 0, 0);
       const pageListener = vi.fn();
       a.addEventListener('contextmenu', pageListener);
@@ -119,7 +119,9 @@ describe('Design Mode overlay tools (PAN-6040 WI-6)', () => {
       const batch = overlay.drain();
       expect(pageListener).not.toHaveBeenCalled();
       expect(batch.events).toEqual([{ kind: 'menu', id: expect.any(String), label: 'button#a', x: 20, y: 10 }]);
-      expect(batch.state!.selection).toEqual([]);
+      expect(batch.state!.selection.map((t) => t.label)).toEqual(['button#a']);
+      expect(batch.state!.selection[0]!.id).toBe((batch.events[0] as { id: string }).id);
+      expect(batch.state!.held).toBeNull();
     });
 
     it('drops the held pick on a tool switch and when its element leaves the DOM', async () => {

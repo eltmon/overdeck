@@ -369,6 +369,15 @@ page that loaded before the first start still gets the component name, from the 
 the fiber chain (`nearestComponentName`), so the PRD's "Reload the page to capture React components."
 hint is not needed and is not shown.
 
+What the install leaves in the page (an exception to NFR-4, which covers the overlay): the script
+stays registered for the tab's lifetime, so after the first start every document of the tab gets, at
+document start, `__REACT_DEVTOOLS_GLOBAL_HOOK__` (bippy's), react-grab's pass-through
+`requestAnimationFrame`/`cancelAnimationFrame` wrappers and the non-enumerable `__overdeckPageWorld`;
+the first capture that reads default styles appends react-grab's off-screen style-probe `<iframe>` to
+`document.body`. The iframe is not removed after a capture: react-grab caches it, and a removed
+iframe breaks the next capture. A real-Chromium comparison showed no other DOM or stylesheet change.
+`features/browser.mdx` Limits states this for users.
+
 ## CP-D result
 
 Passed (`design-session.slow.test.ts`, 2026-12-05): `Runtime.addBinding` with

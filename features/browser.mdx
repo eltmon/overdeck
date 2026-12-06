@@ -137,3 +137,9 @@ a later release. Use **Copy all** for now.
 - Design Mode notes cannot be sent to an agent yet; copy them with **Copy all**. Design Mode does not
   reach inside cross-origin frames or closed shadow roots, and a note cannot be edited after it is
   added.
+- After Design Mode first starts in a tab, every later page of that tab loads a small Overdeck
+  script before its own scripts, so React component names can be read. It stays until the tab
+  closes, also after Done. It sets React's developer-tools hook (`__REACT_DEVTOOLS_GLOBAL_HOOK__`),
+  wraps `requestAnimationFrame` and `cancelAnimationFrame` (calls pass straight through), and the
+  first element capture on a page adds a hidden, off-screen `<iframe>` used to read default styles.
+  Nothing visible changes.

@@ -349,8 +349,12 @@ export function createDesignOverlay(): DesignOverlay {
     else if (event.type === 'contextmenu' && current.tool === 'grab') {
       const element = pick(current, pointer.clientX, pointer.clientY);
       if (!element) return;
+      // Like a Grab click, the right-clicked element joins the selection, so the menu's
+      // "Add a note" opens the editor for it (FR-10).
+      current.selection.add(element);
       const { id, label } = targetOf(element);
       emit({ kind: 'menu', id, label, x: pointer.clientX, y: pointer.clientY });
+      schedule();
     }
   };
 
