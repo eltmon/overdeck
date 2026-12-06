@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T21:01:29.705Z",
+  "updated": "2026-12-06T21:01:36.295Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "identity-detail-telemetry.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T21:01:29.704Z"
+    },
+    "link-retry-msg2": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:01:36.295Z"
     }
   }
 }
