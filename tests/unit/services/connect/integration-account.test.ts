@@ -5,6 +5,7 @@
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { ACCOUNT_PATHS } from '../../../../services/connect/src/account-view.ts';
 import { DirectoryHost } from '../../../../services/connect/src/directory.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
@@ -98,6 +99,7 @@ function setup(options: { linear?: boolean } = {}) {
     );
   }
   const clock = { now: NOW };
+  const alarm = { at: null as number | null };
   const sockets: FakeSocket[] = [];
   const installCalls: InstallCall[] = [];
   /** The stub install DO's answer per path; `/status` answers the workspace's view by default. */
@@ -106,6 +108,7 @@ function setup(options: { linear?: boolean } = {}) {
     '/allowlist': (call) => jsonAnswer(view(call.name.slice('linear:'.length))),
     '/uninstall': () => jsonAnswer({ ok: true, removed: true }),
     '/token': () => jsonAnswer({ accessToken: 'lin_access_token', expiresAt: NOW + 86_399_000, appUserId: 'app-user-1' }),
+    '/expired': () => jsonAnswer({ outcome: 'posted' }),
   };
   const INSTALLS = {
     idFromName: (name: string) => ({ name }),
@@ -128,9 +131,9 @@ function setup(options: { linear?: boolean } = {}) {
     id: { toString: () => DO_ID },
     storage: {
       sql,
-      getAlarm: async () => null,
-      setAlarm: async () => {},
-      deleteAlarm: async () => {},
+      getAlarm: async () => alarm.at,
+      setAlarm: async (at: number) => { alarm.at = at; },
+      deleteAlarm: async () => { alarm.at = null; },
     },
     getWebSockets: (tag?: string) => sockets.filter((s) => tag === undefined || s.tags.includes(tag)),
     setWebSocketAutoResponse: () => {},
@@ -167,10 +170,14 @@ function setup(options: { linear?: boolean } = {}) {
   return {
     db,
     clock,
+    alarm,
     host,
     installCalls,
     installAnswer,
     machine: (environmentId: string) => socket({ environmentId }),
+    /** A machine socket before its hello, bound to `environmentId` by the device token. */
+    unbound: (environmentId: string) =>
+      socket({ environmentId: null, identity: { userId: 'u', githubId: 1, deviceId: `d-${environmentId}`, environmentId, plan: 'free', maxDevices: 3 } }),
     phone: () => socket({ environmentId: null, clientId: PHONE }),
     /** Sends one frame and answers the last frame the socket received. */
     async request(ws: FakeSocket, frame: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
@@ -430,5 +437,198 @@ describe('integrations without Linear secrets (PAN-6140 D-6140-19)', () => {
     }
     expect(t.installCalls).toEqual([]);
     expect(t.db.prepare('SELECT * FROM integration_states').all()).toEqual([]);
+  });
+});
+
+const EVENT_1 = '11111111-1111-4111-8111-111111111111';
+
+function envelope(eventId: string, sessionId = 'session-1', kind: 'created' | 'prompted' = 'created'): Record<string, unknown> {
+  return { v: 1, eventId, provider: 'linear', workspaceId: 'org-1', receivedAt: NOW, kind, sessionId, actorId: 'user-1', body: '{"type":"AgentSessionEvent"}' };
+}
+
+function eventRequest(eventId = EVENT_1, over: Record<string, unknown> = {}): Record<string, unknown> {
+  const kind = (over['kind'] as 'created' | 'prompted' | undefined) ?? 'created';
+  const sessionId = (over['sessionId'] as string | undefined) ?? 'session-1';
+  return {
+    provider: 'linear',
+    workspaceId: 'org-1',
+    environmentId: ENV_1,
+    sessionId,
+    kind,
+    plaintextB64: Buffer.from(JSON.stringify(envelope(eventId, sessionId, kind))).toString('base64'),
+    ...over,
+  };
+}
+
+function heldRows(t: Setup): Array<{ event_id: string; environment_id: string; next_attempt_at: number | null }> {
+  return t.db.prepare('SELECT event_id, environment_id, next_attempt_at FROM integration_events ORDER BY event_id').all() as Array<{
+    event_id: string;
+    environment_id: string;
+    next_attempt_at: number | null;
+  }>;
+}
+
+function integrationEvents(ws: FakeSocket): Array<Record<string, unknown>> {
+  return ws.sent.filter((f) => f['type'] === 'integration-event');
+}
+
+async function hello(t: Setup, ws: FakeSocket, environmentId: string, keys: MachineKeyPair, label: string): Promise<void> {
+  await t.host.webSocketMessage(ws as unknown as WebSocket, JSON.stringify({
+    type: 'hello', protocol: 1, environmentId, label, publicKeyHex: keys.publicKey.toString('hex'), serverVersion: '0.93.0', linkProtocol: 1, endpoints: [],
+  }));
+}
+
+describe('held integration events (PAN-6140 WI-8, D-6140-8)', () => {
+  it('holds an event for an offline machine on a free plan and delivers it right after the welcome', async () => {
+    const t = setup();
+    expect(await t.internal(INTERNAL.integrationEvent, eventRequest())).toEqual({ status: 200, body: { delivered: false, label: 'Studio' } });
+    expect(heldRows(t)).toEqual([{ event_id: EVENT_1, environment_id: ENV_1, next_attempt_at: null }]);
+    expect(t.alarm.at).toBe(NOW + 86_400_000);
+    // Nothing but the sealed copy is stored.
+    const stored = t.db.prepare('SELECT * FROM integration_events').get() as Record<string, unknown>;
+    expect(Buffer.from(stored['sealed'] as Uint8Array).toString('latin1')).not.toContain('AgentSessionEvent');
+
+    const ws = t.unbound(ENV_1);
+    await hello(t, ws, ENV_1, KEYS_1, 'Studio');
+    const types = ws.sent.map((f) => f['type']);
+    expect(types[0]).toBe('welcome');
+    expect(types).toContain('integration-event');
+    const frame = integrationEvents(ws)[0];
+    expect(frame).toMatchObject({ type: 'integration-event', eventId: EVENT_1, provider: 'linear', workspaceId: 'org-1', receivedAt: NOW });
+    const opened = openSealed(Buffer.from(String(frame?.['sealed']), 'base64'), KEYS_1);
+    expect(JSON.parse(opened?.toString('utf8') ?? 'null')).toEqual(envelope(EVENT_1));
+  });
+
+  it('sends live to an online machine and deletes the row on integration-ack', async () => {
+    const t = setup();
+    const ws = t.machine(ENV_1);
+    const other = t.machine(ENV_2);
+    expect(await t.internal(INTERNAL.integrationEvent, eventRequest())).toEqual({ status: 200, body: { delivered: true, label: 'Studio' } });
+    expect(integrationEvents(ws)).toHaveLength(1);
+    expect(integrationEvents(other)).toHaveLength(0);
+
+    // Another machine cannot ack it.
+    await t.host.webSocketMessage(other as unknown as WebSocket, JSON.stringify({ type: 'integration-ack', eventId: EVENT_1 }));
+    expect(heldRows(t)).toHaveLength(1);
+    await t.host.webSocketMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'integration-ack', eventId: EVENT_1 }));
+    expect(heldRows(t)).toEqual([]);
+    expect(t.alarm.at).toBeNull();
+  });
+
+  it('re-sends after a 60 s nack through alarm()', async () => {
+    const t = setup();
+    const ws = t.machine(ENV_1);
+    await t.internal(INTERNAL.integrationEvent, eventRequest());
+    await t.host.webSocketMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'integration-nack', eventId: EVENT_1, retryAfterSeconds: 60 }));
+    expect(heldRows(t)[0]?.next_attempt_at).toBe(NOW + 60_000);
+    expect(t.alarm.at).toBe(NOW + 60_000);
+
+    t.clock.now = NOW + 59_999;
+    await t.host.alarm();
+    expect(integrationEvents(ws)).toHaveLength(1);
+    t.clock.now = NOW + 60_000;
+    await t.host.alarm();
+    expect(integrationEvents(ws)).toHaveLength(2);
+    expect(heldRows(t)[0]?.next_attempt_at).toBeNull();
+    expect(t.alarm.at).toBe(NOW + 86_400_000);
+  });
+
+  it('refuses a nack outside 60-3600 s and an ack without a UUID as bad_frame', async () => {
+    const t = setup();
+    const ws = t.machine(ENV_1);
+    for (const frame of [
+      { type: 'integration-nack', eventId: EVENT_1, retryAfterSeconds: 59 },
+      { type: 'integration-nack', eventId: EVENT_1, retryAfterSeconds: 3601 },
+      { type: 'integration-ack', eventId: 'not-a-uuid' },
+    ]) {
+      expect(await t.request(ws, frame)).toMatchObject({ type: 'error', code: 'bad_frame' });
+    }
+  });
+
+  it('expires a held created event after 24 hours and reports it once through the install DO', async () => {
+    const t = setup();
+    await t.internal(INTERNAL.integrationEvent, eventRequest(EVENT_1));
+    await t.internal(INTERNAL.integrationEvent, eventRequest('22222222-2222-4222-8222-222222222222', { kind: 'prompted', sessionId: 'session-2' }));
+    t.clock.now = NOW + 86_400_000 - 1;
+    await t.host.alarm();
+    expect(heldRows(t)).toHaveLength(2);
+    expect(t.installCalls).toEqual([]);
+
+    t.clock.now = NOW + 86_400_000;
+    await t.host.alarm();
+    expect(heldRows(t)).toEqual([]);
+    expect(t.installCalls).toEqual([{ name: 'linear:org-1', path: '/expired', accountDo: DO_ID, body: { sessionId: 'session-1', label: 'Studio' } }]);
+    await t.host.alarm();
+    expect(t.installCalls).toHaveLength(1);
+    expect(t.alarm.at).toBeNull();
+  });
+
+  it('answers 429 with the machine label once 500 events are held', async () => {
+    const t = setup();
+    const insert = t.db.prepare(
+      `INSERT INTO integration_events (event_id, provider, workspace_id, environment_id, session_id, kind, received_at, size, sealed)
+       VALUES (?, 'linear', 'org-1', ?, 's', 'created', ?, 1, x'00')`,
+    );
+    for (let i = 0; i < 500; i++) insert.run(`held-${i}`, ENV_1, NOW);
+    expect(await t.internal(INTERNAL.integrationEvent, eventRequest())).toEqual({ status: 429, body: { error: 'full', label: 'Studio' } });
+    expect(heldRows(t)).toHaveLength(500);
+  });
+
+  it('answers 404 unknown_machine for a machine the directory does not know', async () => {
+    const t = setup();
+    expect(await t.internal(INTERNAL.integrationEvent, eventRequest(EVENT_1, { environmentId: '00000000-0000-4000-8000-0000000000ff' })))
+      .toEqual({ status: 404, body: { error: 'unknown_machine' } });
+    expect(heldRows(t)).toEqual([]);
+  });
+
+  it('answers 400 to an envelope without a UUID event id', async () => {
+    const t = setup();
+    const bad = eventRequest(EVENT_1, { plaintextB64: Buffer.from(JSON.stringify({ eventId: 'nope' })).toString('base64') });
+    expect((await t.internal(INTERNAL.integrationEvent, bad)).status).toBe(400);
+    expect((await t.internal(INTERNAL.integrationEvent, eventRequest(EVENT_1, { kind: 'updated' }))).status).toBe(400);
+  });
+});
+
+describe('integration teardown (PAN-6140 WI-8, D-6140-14, FR-12)', () => {
+  async function withInstalls(): Promise<Setup> {
+    const t = setup();
+    await indexInstall(t, 'org-1', ENV_1);
+    await indexInstall(t, 'org-2', ENV_2);
+    await t.internal(INTERNAL.integrationEvent, eventRequest(EVENT_1));
+    await t.internal(INTERNAL.integrationEvent, eventRequest('33333333-3333-4333-8333-333333333333', { environmentId: ENV_2, workspaceId: 'org-2' }));
+    return t;
+  }
+
+  it('forget deletes the machine held events, uninstalls what targets it and drops the index row', async () => {
+    const t = await withInstalls();
+    const ws = t.machine(ENV_1);
+    await t.host.webSocketMessage(ws as unknown as WebSocket, JSON.stringify({ type: 'forget', environmentId: ENV_1 }));
+    expect(heldRows(t).map((r) => r.environment_id)).toEqual([ENV_2]);
+    expect(t.installCalls).toEqual([{ name: 'linear:org-1', path: '/uninstall', accountDo: DO_ID, body: { environmentId: ENV_1, revoke: true } }]);
+    expect(t.db.prepare('SELECT workspace_id FROM integration_installs').all()).toEqual([{ workspace_id: 'org-2' }]);
+  });
+
+  it('the account page Remove does the same', async () => {
+    const t = await withInstalls();
+    const res = await t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.removeMachine}`, { method: 'POST', body: JSON.stringify({ environmentId: ENV_1 }) }));
+    expect(res.status).toBe(200);
+    expect(heldRows(t).map((r) => r.environment_id)).toEqual([ENV_2]);
+    expect(t.installCalls).toEqual([{ name: 'linear:org-1', path: '/uninstall', accountDo: DO_ID, body: { environmentId: ENV_1, revoke: true } }]);
+    expect(t.db.prepare('SELECT workspace_id FROM integration_installs').all()).toEqual([{ workspace_id: 'org-2' }]);
+  });
+
+  it('/delete-account uninstalls every install, ignoring a failure, and empties the three tables', async () => {
+    const t = await withInstalls();
+    await t.internal(INTERNAL.integrationState, { op: 'create', provider: 'linear', environmentId: ENV_1 });
+    t.installAnswer['/uninstall'] = (call) => (call.name === 'linear:org-1' ? jsonAnswer({ error: 'boom' }, 500) : jsonAnswer({ ok: true, removed: true }));
+    const res = await t.host.fetch(new Request(`https://directory${ACCOUNT_PATHS.deleteAccount}`, { method: 'POST' }));
+    expect(res.status).toBe(200);
+    expect(t.installCalls.map((c) => [c.name, c.path, c.body])).toEqual([
+      ['linear:org-1', '/uninstall', { environmentId: null, revoke: true }],
+      ['linear:org-2', '/uninstall', { environmentId: null, revoke: true }],
+    ]);
+    for (const table of ['integration_installs', 'integration_states', 'integration_events']) {
+      expect(t.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get(), table).toEqual({ n: 0 });
+    }
   });
 });

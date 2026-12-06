@@ -183,6 +183,11 @@ export type DirectoryEffect =
   | { readonly kind: 'inbox-forget'; readonly environmentId: string }
   /** PAN-6140: one integration request, answered to the requesting socket (no plan check, D-6140-18). */
   | { readonly kind: 'integration-request'; readonly frame: IntegrationRequestFrame }
+  /** PAN-6140 WI-8: held integration events (D-6140-8) and machine teardown (D-6140-14). */
+  | { readonly kind: 'integration-ack'; readonly eventId: string }
+  | { readonly kind: 'integration-nack'; readonly eventId: string; readonly retryAfterSeconds: number }
+  | { readonly kind: 'integration-deliver' }
+  | { readonly kind: 'integration-forget'; readonly environmentId: string }
   | { readonly kind: 'register'; readonly environmentId: string }
   /** Phone registry (PAN-4829): upsert or delete a `clients` row, and bind the event's socket to a client. */
   | { readonly kind: 'put-client'; readonly row: ClientRow }
@@ -415,7 +420,7 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     const pending = approvalFrame(approval, next.machines);
     if (pending) effects.push({ kind: 'send', to: 'self', frame: pending });
   }
-  effects.push({ kind: 'inbox-deliver' });
+  effects.push({ kind: 'inbox-deliver' }, { kind: 'integration-deliver' });
   effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: existing ? 'updated' : 'registered' });
   return { state: next, effects };
 }
@@ -475,6 +480,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
           { kind: 'delete-machine', environmentId: self },
           ...dropped.map((r) => ({ kind: 'delete-approval', requestId: r.requestId }) as const),
           { kind: 'inbox-forget', environmentId: self },
+          { kind: 'integration-forget', environmentId: self },
           ...broadcastDirectory(toDirectoryMachines(next.machines, withOnline(ctx.online, null, self))),
           { kind: 'close', to: { environmentId: self }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
           { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
@@ -608,6 +614,16 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
     case 'integration-token':
     case 'integration-uninstall':
       return { state, effects: [{ kind: 'integration-request', frame: f }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
+    case 'integration-ack':
+      return { state, effects: [{ kind: 'integration-ack', eventId: f.eventId }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
+    case 'integration-nack':
+      return {
+        state,
+        effects: [
+          { kind: 'integration-nack', eventId: f.eventId, retryAfterSeconds: f.retryAfterSeconds },
+          { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
+        ],
+      };
   }
 }
 
@@ -636,6 +652,7 @@ function removeMachine(state: DirectoryState, event: Extract<DirectoryEvent, { k
       { kind: 'delete-machine', environmentId: target },
       ...dropped.map((r) => ({ kind: 'delete-approval', requestId: r.requestId }) as const),
       { kind: 'inbox-forget', environmentId: target },
+      { kind: 'integration-forget', environmentId: target },
       ...broadcastDirectory(toDirectoryMachines(next.machines, withOnline(ctx.online, null, target))),
       { kind: 'close', to: { environmentId: target }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
       { kind: 'log', type: 'remove-machine', environmentId: target, outcome: 'ok' },

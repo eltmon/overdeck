@@ -292,6 +292,14 @@ function build(obj: Obj): MachineToDirectoryFrame {
       };
     case 'integration-uninstall':
       return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE), provider: providerOf(obj), workspaceId: integrationIdOf(obj, 'workspaceId') };
+    case 'integration-ack':
+      return { type, eventId: str(obj, 'eventId', 36, EVENT_ID_RE) };
+    case 'integration-nack': {
+      const retryAfterSeconds = obj['retryAfterSeconds'];
+      if (typeof retryAfterSeconds !== 'number' || !Number.isSafeInteger(retryAfterSeconds)) fail();
+      if (retryAfterSeconds < 60 || retryAfterSeconds > 3600) fail();
+      return { type, eventId: str(obj, 'eventId', 36, EVENT_ID_RE), retryAfterSeconds };
+    }
     default:
       return fail();
   }

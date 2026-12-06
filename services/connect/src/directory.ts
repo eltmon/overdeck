@@ -33,7 +33,16 @@ import type { ConnectIdentity, Deps, Env } from './env.ts';
 import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
-import { handleIntegrationInternal, handleIntegrationRequest, INTEGRATION_INTERNAL_PATHS, IntegrationAccountStore } from './integrations/account-store.ts';
+import {
+  deliverIntegrationEvents,
+  forgetIntegrationMachine,
+  handleIntegrationInternal,
+  handleIntegrationRequest,
+  INTEGRATION_INTERNAL_PATHS,
+  IntegrationAccountStore,
+  integrationAlarm,
+  uninstallAllIntegrations,
+} from './integrations/account-store.ts';
 import type { IntegrationHost } from './integrations/account-store.ts';
 import { readCapped } from './inbox-intake.ts';
 import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
@@ -288,6 +297,7 @@ export class DirectoryHost {
     const due = this.inbox.dueRetries(now);
     this.sendEvents(due);
     this.inbox.markSent(due.map((e) => e.eventId));
+    await integrationAlarm(this.integrationHost(), now);
     await this.rearm();
   }
 
@@ -305,6 +315,8 @@ export class DirectoryHost {
    * every table and keeps the schema, which only the constructor creates. Idempotent.
    */
   private async deleteAccount(): Promise<Response> {
+    // PAN-6140 FR-12: revoke and wipe every integration install before the tables go.
+    await uninstallAllIntegrations(this.integrationHost());
     for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'account deleted');
     for (const table of ACCOUNT_TABLES) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
     await this.ctx.storage.deleteAlarm();
@@ -362,7 +374,8 @@ export class DirectoryHost {
   }
 
   private async rearm(): Promise<void> {
-    const at = this.inbox.nextAlarm();
+    const times = [this.inbox.nextAlarm(), this.integrations.nextAlarm()].filter((t): t is number => t !== null);
+    const at = times.length === 0 ? null : Math.min(...times);
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }
@@ -419,6 +432,16 @@ export class DirectoryHost {
       broadcastChanged: () => {
         for (const { ws } of this.registered()) safeSend(ws, { type: 'integration-changed' });
       },
+      machine: (environmentId) => {
+        const row = this.state.machines.find((m) => m.environmentId === environmentId);
+        return row ? { label: row.label, publicKeyHex: row.publicKeyHex } : null;
+      },
+      sendToMachine: (environmentId, frame) => {
+        const targets = this.registered().filter((r) => r.environmentId === environmentId);
+        for (const { ws } of targets) safeSend(ws, frame);
+        return targets.length > 0;
+      },
+      rearm: () => this.rearm(),
     };
   }
 
@@ -491,6 +514,8 @@ export class DirectoryHost {
       'inbox-ack': 0,
       'inbox-nack': 0,
       'inbox-forget': 0,
+      'integration-ack': 0,
+      'integration-nack': 0,
       'put-client': 0,
       'put-client-push': 0,
       'put-push-window': 0,
@@ -507,6 +532,8 @@ export class DirectoryHost {
       'inbox-create': 2,
       'inbox-deliver': 2,
       'integration-request': 2,
+      'integration-deliver': 2,
+      'integration-forget': 2,
       close: 3,
       log: 4,
     };
@@ -596,6 +623,27 @@ export class DirectoryHost {
           this.inbox.markSent(pending.map((p) => p.eventId));
           break;
         }
+        case 'integration-ack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.ack(e.eventId, self$);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-nack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.nack(e.eventId, self$, e.retryAfterSeconds);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-deliver': {
+          const self$ = selfEnv();
+          if (self$) deliverIntegrationEvents(this.integrationHost(), self$);
+          break;
+        }
+        case 'integration-forget':
+          await forgetIntegrationMachine(this.integrationHost(), e.environmentId);
+          inboxChanged = true;
+          break;
         case 'integration-request': {
           const self$ = selfEnv();
           if (!self || !self$) break;

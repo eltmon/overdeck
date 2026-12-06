@@ -275,6 +275,9 @@ export type MachineToDirectoryFrame =
   }
   | { readonly type: "integration-token"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string; readonly forceRefresh: boolean }
   | { readonly type: "integration-uninstall"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string }
+  | { readonly type: "integration-ack"; readonly eventId: string }
+  /** `retryAfterSeconds` is 60–3600. */
+  | { readonly type: "integration-nack"; readonly eventId: string; readonly retryAfterSeconds: number }
 
 /** Directory → machine. */
 export type DirectoryToMachineFrame =
