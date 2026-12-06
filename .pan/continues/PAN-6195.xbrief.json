@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:22:08.773Z",
+  "updated": "2026-12-06T15:22:16.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "wi3-card-inline.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi4-card-terminal-wording": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:22:16.115Z"
     }
   }
 }
