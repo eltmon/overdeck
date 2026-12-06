@@ -283,6 +283,29 @@ describe('select menus (WI-18)', () => {
   })
 })
 
+describe('dashboard hand-off (PAN-6219)', () => {
+  it('shows the hand-off prompt and closes it only for its own id', async () => {
+    routes = (call) => (call.url === '/api/browser/tabs/tab-8' ? { status: 200, body: snapshot('tab-8', 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserTabId: 'tab-8' })
+    const { findByRole, queryByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-8'))).toBe(true))
+    const socket = socketFor('tab-8')
+    act(() => {
+      socket.emit('open')
+      socket.emit('message', { data: JSON.stringify({ type: 'control', canOperate: true, controller: 'you', agent: null, generation: 1, dialog: null }) })
+      socket.emit('message', {
+        data: JSON.stringify({ type: 'dashboardHandoff', id: 'h1', route: 'bots', connect: 'hermes', origin: 'https://botstogether.overdeck.ai' }),
+      })
+    })
+    const name = "This page links to Overdeck's Bots page"
+    expect(await findByRole('dialog', { name })).toBeTruthy()
+    act(() => socket.emit('message', { data: JSON.stringify({ type: 'dashboardHandoffClosed', id: 'other' }) }))
+    expect(queryByRole('dialog', { name })).toBeTruthy()
+    act(() => socket.emit('message', { data: JSON.stringify({ type: 'dashboardHandoffClosed', id: 'h1' }) }))
+    await waitFor(() => expect(queryByRole('dialog', { name })).toBeNull())
+  })
+})
+
 describe('closing browser panes (D-12, PAN-6039 D-18)', () => {
   it("closes every tab of a floating pane's group and keeps the tabs of a conversation pane", async () => {
     routes = (call) =>
