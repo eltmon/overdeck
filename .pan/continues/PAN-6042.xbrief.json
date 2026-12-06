@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T14:58:41.447Z",
+  "updated": "2026-12-06T14:58:47.071Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "stream-and-ui-contracts.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T14:58:41.446Z"
+    },
+    "managed-policy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6042",
+      "claimedAt": "2026-12-06T14:58:47.071Z"
     }
   }
 }
