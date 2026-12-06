@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6152",
   "created": "2026-12-05T23:54:54.275Z",
-  "updated": "2026-12-06T00:15:42.760Z",
+  "updated": "2026-12-06T00:16:55.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -90,9 +90,18 @@
       "doneAt": "2026-12-06T00:15:41.558Z"
     },
     "add-skills-modal-search": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6152",
-      "claimedAt": "2026-12-06T00:15:42.760Z"
+      "claimedAt": "2026-12-06T00:15:42.760Z",
+      "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "add-skills-modal-search.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "add-skills-modal-search.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:55.114Z"
     }
   }
 }
