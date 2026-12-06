@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:53:06.224Z",
+  "updated": "2026-12-06T02:53:12.527Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -236,6 +236,11 @@
     "viewport-setting.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T02:53:06.223Z"
+    },
+    "zoom-appearance-host": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T02:53:12.527Z"
     }
   }
 }
