@@ -10,6 +10,7 @@ import { ConversationPanel } from '../ConversationPanel';
 import { DialogProvider } from '../../DialogProvider';
 import { MESSAGES_HTTP_FALLBACK_MS } from '../useMessagesHttpFallback';
 import { StageDeckProvider, type StageDeckContextValue } from '../../Stage/StageDeckContext';
+import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
 
 const streamTransportMock = vi.hoisted(() => ({
   listeners: new Map<string, (event: unknown) => void>(),
@@ -1857,5 +1858,69 @@ describe('ConversationPanel held handoff (PAN-4596)', () => {
     expect(screen.getByTestId('held-handoff-view')).toBeInTheDocument();
     expect(screen.getByText('The last start failed: spawn timed out')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start' })).not.toBeDisabled();
+  });
+});
+
+describe('ConversationPanel permission card Open terminal (PAN-6195)', () => {
+  // A clipped prompt: the card offers only Open terminal, never answer buttons.
+  const CLIPPED_PERMISSION: TerminalPendingPermission = {
+    signature: 'Bash command::rm::1:Yes|2:No',
+    answerable: true,
+    agentLabel: 'Main agent',
+    agentKey: 'main',
+    toolName: 'Bash',
+    header: null,
+    clipped: true,
+    inputPreview: null,
+    detailLines: ['rm -rf "$TMPD"/cache'],
+    reason: 'Dangerous rm operation on possibly-empty variable path: "$TMPD"/cache',
+    options: [{ choice: 'allow-once', label: 'Yes' }, { choice: 'deny', label: 'No' }],
+    since: '2024-01-01T00:00:00.000Z',
+  };
+
+  beforeEach(() => {
+    queryClients = [];
+    fetchControl = installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url.endsWith('/api/conversations/pending-input')) {
+        return Response.json([{ name: mockConversation.name, title: mockConversation.title, pendingPermission: CLIPPED_PERMISSION }]);
+      }
+      return defaultConversationResponse(method, url);
+    });
+    vi.clearAllMocks();
+    localStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  afterEach(async () => {
+    cleanup();
+    await Promise.all(queryClients.map((client) => client.cancelQueries()));
+    queryClients.forEach((client) => client.clear());
+    await fetchControl.assertNoUnexpectedRequests();
+    localStorage.clear();
+    vi.clearAllMocks();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('embedded panel with no view toggle offers Open terminal that opens the conversation terminal', async () => {
+    const pushState = vi.spyOn(window.history, 'pushState');
+    renderPanel(mockConversation, { embedded: true });
+    const button = await screen.findByRole('button', { name: 'Open terminal' });
+    fireEvent.click(button);
+    expect(pushState).toHaveBeenCalledWith({}, '', `/conv/${mockConversation.name}?view=terminal`);
+    pushState.mockRestore();
+  });
+
+  it('host onOpenTerminal wins', async () => {
+    const onOpenTerminal = vi.fn();
+    renderPanel(mockConversation, { onOpenTerminal });
+    const button = await screen.findByRole('button', { name: 'Open terminal' });
+    fireEvent.click(button);
+    expect(onOpenTerminal).toHaveBeenCalledTimes(1);
+  });
+
+  it('noTerminal shows the computer wording and no button', async () => {
+    renderPanel(mockConversation, { noTerminal: true });
+    expect(await screen.findByText(/Answer it from the dashboard on a computer/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open terminal' })).toBeNull();
   });
 });

@@ -217,7 +217,7 @@ function ConversationView({ conversationId, onBack }: { conversationId: string; 
             Couldn’t load this conversation. It may have been archived or deleted.
           </p>
         ) : (
-          <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={onBack} />
+          <ConversationPanel conversation={conversation} viewMode="conversation" onArchived={onBack} noTerminal />
         )}
       </div>
     </div>
