@@ -150,6 +150,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     <div
       ref={rootRef}
       className={styles.pane}
+      data-browser-pane
       tabIndex={-1}
       onKeyDownCapture={design.handleKeyDown}
       onKeyUpCapture={design.handleKeyUp}
@@ -240,7 +241,11 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                     onClose={() => setSelectMenu(null)}
                   />
                 ) : null}
-                <DesignLayer design={design} toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null} />
+                <DesignLayer
+                  design={design}
+                  toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
+                  viewport={snapshot?.viewport ?? null}
+                />
                 <BrowserPagePrompt
                   tabId={shownTabId}
                   control={control}

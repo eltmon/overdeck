@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []) }))
+vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []), captureBrowserDesign: vi.fn(() => new Promise(() => {})) }))
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 
 import { DesignLayer } from '../DesignLayer'
@@ -33,7 +33,7 @@ function Harness({ canOperate = true }: { readonly canOperate?: boolean }) {
       <DesignModeButton on={design.on} canOperate={canOperate} onStart={design.start} onStop={design.stop} />
       <textarea aria-label="Browser page" onKeyDown={streamKeyDown} />
       <textarea aria-label="Note comment" />
-      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} />
+      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} viewport={null} />
     </div>
   )
 }

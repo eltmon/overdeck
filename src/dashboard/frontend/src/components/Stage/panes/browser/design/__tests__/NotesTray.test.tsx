@@ -98,7 +98,7 @@ function Harness() {
   current = design
   return (
     <div ref={rootRef}>
-      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} />
+      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} viewport={null} />
     </div>
   )
 }

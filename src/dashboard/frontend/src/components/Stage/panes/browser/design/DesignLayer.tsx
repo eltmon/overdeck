@@ -12,6 +12,7 @@ import type { StreamBox } from '../BrowserStreamView'
 import styles from './DesignMode.module.css'
 import { DesignPalette } from './DesignPalette'
 import { GrabMenu } from './GrabMenu'
+import { MarkupEditor } from './MarkupEditor'
 import { NoteEditor } from './NoteEditor'
 import { NotePins } from './NotePins'
 import { NotesTray } from './NotesTray'
@@ -30,7 +31,16 @@ function unionOf(rects: readonly BrowserDesignRect[]): BrowserDesignRect | null 
   return { x: left, y: top, width: right - left, height: bottom - top }
 }
 
-export function DesignLayer({ design, toLocal }: { readonly design: DesignMode; readonly toLocal: PageBoxToLocal }) {
+export function DesignLayer({
+  design,
+  toLocal,
+  viewport,
+}: {
+  readonly design: DesignMode
+  readonly toLocal: PageBoxToLocal
+  /** The page viewport (CSS px); Draw's frozen frame covers its box on the stream. */
+  readonly viewport: { readonly width: number; readonly height: number } | null
+}) {
   const [regionEditor, setRegionEditor] = useState(false)
   if (!design.on) return null
   const state = design.state
@@ -41,6 +51,8 @@ export function DesignLayer({ design, toLocal }: { readonly design: DesignMode; 
   if (regionEditor && !hasTargets) setRegionEditor(false)
   const union = state ? unionOf([...state.selection.map((target) => target.rect), ...state.regions.map((region) => region.rect)]) : null
   const anchor = union ? toLocal(union) : null
+  const drawing = design.tool === 'draw' && !state?.unsupported
+  const frame = drawing && viewport ? toLocal({ x: 0, y: 0, width: viewport.width, height: viewport.height }) : null
   const byRegion = design.tool === 'region'
   const showEditor = hasTargets && (design.tool === 'select' || design.tool === 'erase' || (byRegion && regionEditor))
   const showRegionBar = hasTargets && byRegion && !regionEditor
@@ -53,6 +65,7 @@ export function DesignLayer({ design, toLocal }: { readonly design: DesignMode; 
         <RegionBar elements={elements} regions={regions} anchor={anchor} onAddNote={() => setRegionEditor(true)} onClear={design.clear} />
       ) : null}
       {showEditor ? <NoteEditor design={design} anchor={anchor} /> : null}
+      {drawing ? <MarkupEditor design={design} frame={frame} /> : null}
       {design.panels.includes('tray') ? <NotesTray design={design} /> : null}
       <GrabMenu design={design} toLocal={toLocal} />
     </div>

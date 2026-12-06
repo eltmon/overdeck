@@ -34,7 +34,7 @@ function Harness() {
   return (
     <div ref={rootRef} tabIndex={-1} onKeyDownCapture={design.handleKeyDown}>
       <textarea aria-label="Browser page" />
-      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} />
+      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} viewport={null} />
     </div>
   )
 }

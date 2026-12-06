@@ -86,9 +86,13 @@ export interface NoteEditorProps {
   readonly design: DesignMode
   /** The selection's union in pane coordinates, or null while it is off screen. */
   readonly anchor: StreamBox | null
+  /** Draw's composed PNG (FR-11): the note is a markup note, with no element or region targets. */
+  readonly markup?: Blob
+  /** Called after the note was added. */
+  readonly onAdded?: () => void
 }
 
-export function NoteEditor({ design, anchor }: NoteEditorProps) {
+export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps) {
   const state = design.state
   const editorRef = useRef<HTMLDivElement | null>(null)
   const commentRef = useRef<HTMLTextAreaElement | null>(null)
@@ -112,8 +116,8 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
 
   if (!state || !design.tabId) return null
   const tabId = design.tabId
-  const targets = state.selection
-  const regions: ReadonlyArray<{ readonly id: string; readonly rect: BrowserDesignRect }> = state.regions
+  const targets = markup ? [] : state.selection
+  const regions: ReadonlyArray<{ readonly id: string; readonly rect: BrowserDesignRect }> = markup ? [] : state.regions
 
   /** Inserts dictated text at the comment's cursor; answers the new comment. */
   const insertAtCursor = (text: string, base: string): string => {
@@ -140,17 +144,19 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
         voice.resetTranscript()
         if (dictated) text = insertAtCursor(dictated, comment)
       }
-      await createBrowserNote(tabId, {
+      const note = {
         comment: text,
         intent,
         priority,
         selection: targets.map((target) => target.id),
         regionIds: regions.map((region) => region.id),
         imageIds: images.map((image) => image.id),
-      })
+      }
+      await (markup ? createBrowserNote(tabId, note, markup) : createBrowserNote(tabId, note))
       setComment('')
       setImages([])
       design.refreshNotes()
+      onAdded?.()
     } catch (cause) {
       setError(
         cause instanceof BrowserNotesApiError && cause.code === 'notes_full'
@@ -229,7 +235,7 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
             </button>
           </span>
         ))}
-        <span className={styles.count}>{count} selected</span>
+        <span className={styles.count}>{markup ? 'Markup' : `${count} selected`}</span>
       </div>
       <div className={styles.body}>
         <textarea
