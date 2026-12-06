@@ -17,7 +17,7 @@
 import { readFile } from 'node:fs/promises';
 
 import { BROWSER_DESIGN_LIMITS, BrowserNoteCreate } from '@overdeck/contracts';
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 import * as Multipart from 'effect/unstable/http/Multipart';
 
@@ -47,8 +47,12 @@ const badRequest = (message: string) => jsonResponse({ error: 'bad_request', mes
 const tooLarge = (maxBytes: number) => jsonResponse({ error: 'upload_too_large', maxBytes }, { status: 413 });
 const png = (bytes: Uint8Array) => HttpServerResponse.uint8Array(bytes, { status: 200, contentType: 'image/png' });
 
+/** A rejected promise from Design Mode work, carried to {@link designErrorResponse}. */
+class DesignRouteFailure extends Data.TaggedError('DesignRouteFailure')<{ readonly cause: unknown }> {}
+
 /** Maps a Design Mode or host failure to its HTTP answer. */
-function designErrorResponse(error: unknown, tabId: string) {
+function designErrorResponse(failure: unknown, tabId: string) {
+  const error = failure instanceof DesignRouteFailure ? failure.cause : failure;
   if (error instanceof DesignInactiveError) return jsonResponse({ error: 'design_inactive', message: error.message }, { status: 409 });
   if (error instanceof DesignSelectionGoneError) return jsonResponse({ error: 'selection_gone', message: error.message }, { status: 409 });
   if (error instanceof NotesFullError) return jsonResponse({ error: 'notes_full', message: error.message }, { status: 409 });
@@ -71,7 +75,7 @@ const onLiveTab = (tabId: string, work: (tab: ServerTab) => Promise<HttpServerRe
   Effect.gen(function* () {
     const browser = yield* ServerBrowser;
     return yield* browser
-      .withTab(tabId, (tab) => Effect.tryPromise({ try: () => work(tab), catch: (cause) => cause }), { lane: 'system' })
+      .withTab(tabId, (tab) => Effect.tryPromise({ try: () => work(tab), catch: (cause) => new DesignRouteFailure({ cause }) }), { lane: 'system' })
       .pipe(Effect.catch((error: unknown) => Effect.succeed(designErrorResponse(error, tabId))));
   });
 
@@ -93,7 +97,7 @@ interface ReceivedFile {
   readonly bytes: Uint8Array;
 }
 
-class PartTooLarge extends Error {}
+class PartTooLarge extends Data.TaggedError('PartTooLarge')<{}> {}
 
 /** Reads a small multipart body into memory with exact per-file limits. */
 const readMultipart = (request: HttpServerRequest.HttpServerRequest, maxFileBytes: number) =>
@@ -247,7 +251,7 @@ const screenshotRoute = HttpRouter.add(
       Effect.flatMap((notes) => {
         const path = notes.find((note) => note.id === noteId)?.screenshot?.path;
         if (!path) return Effect.succeed(jsonResponse({ error: 'note_not_found', noteId }, { status: 404 }));
-        return Effect.tryPromise({ try: () => readFile(path), catch: (cause) => cause }).pipe(
+        return Effect.tryPromise({ try: () => readFile(path), catch: (cause) => new DesignRouteFailure({ cause }) }).pipe(
           Effect.map((bytes) => png(bytes)),
           Effect.catch(() => Effect.succeed(jsonResponse({ error: 'note_not_found', noteId }, { status: 404 }))),
         );
