@@ -332,6 +332,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
   { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
   { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
+  // PAN-6152: running conversations the Skills page's live-load notice can refresh; same scope as GET /api/conversations/:name/skills.
+  { method: 'GET', path: '/api/skills/running-conversations', scope: 'read:conversations' },
   // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
   { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },

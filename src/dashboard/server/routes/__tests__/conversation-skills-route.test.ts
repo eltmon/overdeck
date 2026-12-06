@@ -9,6 +9,11 @@ import type { DashboardCredential } from '../dashboard-auth.js';
 const mocks = vi.hoisted(() => ({
   getConversationByName: vi.fn(),
   applyConversationSkills: vi.fn(),
+  listRunningSkillConversations: vi.fn(),
+}));
+
+vi.mock('../../../../lib/overdeck/running-skill-conversations.js', () => ({
+  listRunningSkillConversations: mocks.listRunningSkillConversations,
 }));
 
 vi.mock('../../../../lib/overdeck/conversations.js', async importOriginal => ({
@@ -58,6 +63,16 @@ describe('conversation skill routes', () => {
     expect(requiredScopeFor('GET', '/api/conversations/conv-a/skills')).toBe('read:conversations');
     expect(requiredScopeFor('POST', '/api/conversations/conv-a/skills')).toBe('operate');
     expect(requiredScopeFor('POST', '/api/self/skills')).toBe('operate');
+    expect(requiredScopeFor('GET', '/api/skills/running-conversations')).toBe('read:conversations');
+  });
+
+  it('GET running-conversations passes the scope and answers the list (PAN-6152)', async () => {
+    const conversations = [{ name: 'conv-a', title: null, harness: 'claude-code', apply: 'hot' }];
+    mocks.listRunningSkillConversations.mockResolvedValue(conversations);
+    expect(await request('GET', '/api/skills/running-conversations?project=p1&issue=PAN-7')).toEqual({ status: 200, body: { conversations } });
+    expect(mocks.listRunningSkillConversations).toHaveBeenCalledWith({ projectKey: 'p1', issueId: 'PAN-7' });
+    await request('GET', '/api/skills/running-conversations');
+    expect(mocks.listRunningSkillConversations).toHaveBeenLastCalledWith({ projectKey: undefined, issueId: undefined });
   });
 
   it('GET of an unknown conversation answers 404', async () => {

@@ -13,6 +13,10 @@
  *   conversation, taken from its agent token. An agent-kind caller gets 409
  *   `not-a-conversation`; `restart: true` is refused with 400, because a
  *   conversation cannot restart itself mid-turn.
+ * - `GET /api/skills/running-conversations?project=<key>&issue=<id>`
+ *   (`read:conversations`, PAN-6152 FR-15) → `{ conversations }`: running
+ *   conversations in scope whose harness takes pack changes, each with
+ *   `apply: 'hot' | 'restart'`, for the Skills page's live-load notice.
  */
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
@@ -23,6 +27,7 @@ import {
   readConversationSkills,
   type SkillApplyRequest,
 } from '../../../lib/overdeck/conversation-skill-apply.js';
+import { listRunningSkillConversations } from '../../../lib/overdeck/running-skill-conversations.js';
 import { ConversationSkillFlagError } from '../../../lib/skill-overrides/conversation-flags.js';
 import { jsonResponse } from '../http-helpers.js';
 import { type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
@@ -126,8 +131,24 @@ const addSelfSkillsRoute = HttpRouter.add(
   })),
 );
 
+const getRunningSkillConversationsRoute = HttpRouter.add(
+  'GET',
+  '/api/skills/running-conversations',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
+    const url = new URL(request.url, 'http://localhost');
+    const projectKey = url.searchParams.get('project') || undefined;
+    const issueId = url.searchParams.get('issue') || undefined;
+    const conversations = yield* Effect.promise(() => listRunningSkillConversations({ projectKey, issueId }));
+    return jsonResponse({ conversations });
+  })),
+);
+
 export const conversationSkillRoutes = Layer.mergeAll(
   getConversationSkillsRoute,
+  getRunningSkillConversationsRoute,
   addConversationSkillsRoute,
   addSelfSkillsRoute,
 );
