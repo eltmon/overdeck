@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 
-// PAN-3917: the schema assertion is gone with the panopticon database it read.
+// PAN-3917: the schema assertion is gone with the legacy database it read.
 // What is left is the source guard: nothing in the read path may re-introduce
 // the cache.
 describe('projection_cache deletion is locked (PAN-1847)', () => {

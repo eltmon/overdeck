@@ -2,7 +2,7 @@
  * release-sync.ts — Sync accessors for the release-set domain.
  *
  * Routes release set reads/writes through the overdeck database door instead
- * of the legacy panopticon.db surface (PAN-399).
+ * of the legacy database surface (PAN-399).
  */
 
 import { getOverdeckDatabase } from './infra.js';

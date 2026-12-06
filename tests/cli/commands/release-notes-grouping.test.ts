@@ -66,7 +66,7 @@ describe('buildReleaseNotesMarkdown install command', () => {
     });
     // The package name is taken verbatim from the caller (sourced from package.json) and the
     // version is pinned, so a release's notes install THAT release under THAT package — even
-    // across the project's historical renames (panopticon-cli -> @panctl/cli -> @overdeck/core).
+    // across the project's historical renames (the pre-rename package name, then @panctl/cli, then @overdeck/core).
     expect(md).toContain('npm install -g @panctl/cli@1.2.3');
   });
 });

@@ -87,8 +87,8 @@ const dockerCompose = (args: string[], cwd: string): Effect.Effect<void, Error> 
 /**
  * PAN-1618: the workspace compose declares an external bridge network (`overdeck`)
  * so workspace containers share a network with the host stack. It is created by
- * `pan install`, but a host installed under the old `panopticon` name — or any
- * host whose install pre-dated the Panopticon→Overdeck network rename — won't have
+ * `pan install`, but a host installed under the pre-rename network name — or any
+ * host whose install pre-dated the network rename — won't have
  * it, and `docker compose up` then fails with "network overdeck declared as
  * external, but could not be found", silently blocking work-agent (auto-)start.
  * Ensure it idempotently right before bringing the stack up. `docker network

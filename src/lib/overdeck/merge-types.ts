@@ -2,7 +2,7 @@
  * Type definitions for the merge-sync layer (overdeck.db merge train).
  *
  * Relocated from the legacy src/lib/database/{pending-auto-merges-db,uat-generations-db}.ts
- * SQLite modules (PAN-1983) so those panopticon.db-backed modules can be deleted. These are
+ * SQLite modules (PAN-1983) so those legacy-database-backed modules can be deleted. These are
  * the canonical shapes; merge-sync.ts re-exports them so existing import paths keep working.
  */
 import type { ForgeType } from '../forge.js';
