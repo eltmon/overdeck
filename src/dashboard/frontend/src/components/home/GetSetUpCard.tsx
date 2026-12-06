@@ -314,6 +314,8 @@ export interface GetSetUpReportState {
   needsCodingAgent: boolean;
   /** Home shows the full card instead of the strip. */
   showCard: boolean;
+  /** A coding agent is ready but the default model's is not: its display name (PAN-6202 FR-8), else null. */
+  defaultAgentNotReady: string | null;
   /** The optional Docker check ran and Docker was not found. */
   dockerMissing: boolean;
   recheck: () => Promise<void>;
@@ -325,6 +327,7 @@ export interface GetSetUpReportState {
  * Shares the `['prerequisites']` query key with SetupChecklistBanner (D10).
  */
 export function useGetSetUpReport(): GetSetUpReportState {
+  const simple = useUiMode((state) => state.mode) === 'simple';
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { data: report } = useQuery({
@@ -342,6 +345,9 @@ export function useGetSetUpReport(): GetSetUpReportState {
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
   const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
   const showCard = requiredFailing || needsCodingAgent;
+  const codingAgents = valid ? report.codingAgents : null;
+  const defaultAgent = codingAgents?.state === 'ready' ? findDefaultAgent(codingAgents) : undefined;
+  const defaultAgentNotReady = defaultAgent && !defaultAgent.ready ? agentName(defaultAgent, simple) : null;
   const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
 
   const recheck = async () => {
@@ -357,7 +363,7 @@ export function useGetSetUpReport(): GetSetUpReportState {
     }
   };
 
-  return { report, valid, requiredFailing, needsCodingAgent, showCard, dockerMissing, recheck, isRefreshing };
+  return { report, valid, requiredFailing, needsCodingAgent, showCard, defaultAgentNotReady, dockerMissing, recheck, isRefreshing };
 }
 
 export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
