@@ -18,7 +18,7 @@ import type { ServerTab } from '../host-types.js';
 import { callOverlay } from './design-session.js';
 import { captureElements, DesignSelectionGoneError } from './element-capture.js';
 import { clampGrabPayload } from './grab-payload.js';
-import { countNotesOnPage, deleteNote, deleteTabNotes, insertNote, noteDir, noteScreenshotPath, saveNoteImage } from './note-store.js';
+import { countNotesOnPage, deleteNote, deleteTabNotes, insertNote, listNotes, noteDir, noteScreenshotPath, saveNoteImage } from './note-store.js';
 import { cropSelection, DesignScreenshotError, pngSize, type DesignScreenshot } from './screenshot.js';
 
 export class DesignInactiveError extends Schema.TaggedErrorClass<DesignInactiveError>()('DesignInactiveError', {}) {
@@ -152,6 +152,11 @@ export async function deleteTabNote(tab: ServerTab | undefined, tabId: string, n
   const deleted = await deleteNote(tabId, noteId);
   if (deleted && tab?.design?.active) await callOverlay(tab, 'unmarkNoted', noteId).catch(() => undefined);
   return deleted;
+}
+
+/** Deletes every note of the tab (the tray's Clear) and takes their pins off the page. */
+export async function clearTabNotes(tab: ServerTab | undefined, tabId: string): Promise<void> {
+  for (const note of await listNotes(tabId)) await deleteTabNote(tab, tabId, note.id);
 }
 
 /** The tab's page went away; a closed tab's notes go with it (FR-9). */
