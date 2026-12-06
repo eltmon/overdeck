@@ -24,14 +24,15 @@
  * so launcher-generator.ts never reaches this module or the store. The store
  * and project resolution load lazily inside resolveLaunchDisabledSkills.
  */
-import { chmod, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import type { PackMcpServer } from '../skill-packs/adapters.js';
 import type { SageoxLaunch } from '../sageox/launch.js';
 import type { MountSelection } from '../skill-packs/mount.js';
 import { resolveLaunchScope, type LaunchSkillContext } from './launch-scope.js';
 import type { SkillOverrideLayers } from './resolve.js';
-import type { UnloadedPack } from './unloaded-skills.js';
+import { claudeAvailableSkillsPath, codexAvailableSkillsPath } from './launcher-lines.js';
+import { renderUnloadedSkillsBlock, type UnloadedPack } from './unloaded-skills.js';
 
 /** A selected `claude-plugin` pack's declared MCP servers and whether the operator consented to them (PAN-5165). */
 export interface LaunchPackMcp {
@@ -169,23 +170,49 @@ export async function resolveLaunchPackSelection(
   return { selection, warnings, mcp, unloaded };
 }
 
+/** PAN-6211 FR-10: write the available-skills file atomically (temp file, mode 0600, rename). */
+export async function writeAvailableSkillsFile(path: string, content: string): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temp = `${path}.${process.pid}.tmp`;
+  await writeFile(temp, content, { mode: 0o600 });
+  await rename(temp, path);
+}
+
+/** NFR-4: a failed write of the available-skills file is a warning; it never drops the mounted packs. */
+async function writeAvailableSkillsFailOpen(path: string, content: string): Promise<string[]> {
+  try {
+    await writeAvailableSkillsFile(path, content);
+    return [];
+  } catch (error) {
+    return [`[launcher] WARNING: available skills not written: ${error instanceof Error ? error.message : String(error)}`];
+  }
+}
+
 /**
- * Build the mount and point the Claude plugin link at it (or remove the link).
+ * Build the mount and point the Claude plugin link at it (or remove the link), then write the
+ * "Skills you can load" block beside the link (PAN-6211).
  * `exclude` drops whole packs (SageOx when its wiring is off, PAN-2444). Returns warnings.
  */
 export async function applyClaudePacks(ctx: LaunchSkillContext, link: string, exclude?: ReadonlySet<string>): Promise<string[]> {
   const { buildMount, linkClaudeMount } = await import('../skill-packs/mount.js');
-  const { selection, warnings } = await resolveLaunchPackSelection(ctx, exclude);
+  const { selection, warnings, unloaded } = await resolveLaunchPackSelection(ctx, exclude);
   await linkClaudeMount(link, await buildMount(selection));
-  return warnings;
+  const block = renderUnloadedSkillsBlock(unloaded, { conversation: Boolean(ctx.conversation) });
+  return [...warnings, ...(await writeAvailableSkillsFailOpen(claudeAvailableSkillsPath(link), block))];
 }
 
-/** Build the mount and write the Codex pack block and plugin cache (or remove them). Returns warnings. */
+/**
+ * Build the mount and write the Codex pack block and plugin cache (or remove them), then write the
+ * "Skills you can load" block into `$CODEX_HOME` (PAN-6211). Returns warnings.
+ */
 export async function applyCodexPacks(ctx: LaunchSkillContext, codexHome: string, exclude?: ReadonlySet<string>): Promise<string[]> {
   const { buildMount, writeCodexPackBlock } = await import('../skill-packs/mount.js');
-  const { selection, warnings } = await resolveLaunchPackSelection(ctx, exclude);
+  const { selection, warnings, unloaded } = await resolveLaunchPackSelection(ctx, exclude);
   await writeCodexPackBlock(codexHome, await buildMount(selection));
-  return warnings;
+  const block = renderUnloadedSkillsBlock(unloaded, { conversation: Boolean(ctx.conversation) });
+  // The Codex launcher `cat`s its instruction files with no separator, so a non-empty block starts on its own paragraph.
+  const content = block ? `\n\n${block}` : '';
+  return [...warnings, ...(await writeAvailableSkillsFailOpen(codexAvailableSkillsPath(codexHome), content))];
 }
 
 /**

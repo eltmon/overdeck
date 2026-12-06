@@ -613,6 +613,51 @@ describe('skill pack launch (PAN-4334)', () => {
       expect(selection.packs[0]?.skills.map(skill => skill.name)).toEqual(['grilling']);
       expect(unloaded).toEqual([{ id: 'mattpocock', skills: [{ name: 'tdd', description: 'tdd.' }] }]);
     });
+
+    describe('available-skills file (PAN-6211 WI-7)', () => {
+      const availableFile = join(overdeckHome, 'launch', 'agent-1', 'available-skills.md');
+
+      it('writes the block beside the plugin link, and an empty file once the pack is on', async () => {
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        const text = await readFile(availableFile, 'utf8');
+        expect(text).toContain('## Skills you can load');
+        expect(text).toContain('  - impeccable: Polish frontend design.');
+        expect((await stat(availableFile)).mode & 0o777).toBe(0o600);
+
+        loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect(await readFile(availableFile, 'utf8')).toBe('');
+      });
+
+      it('tells a conversation to use add_skills and another agent to ask the operator', async () => {
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        await applyClaudePacks({ ...ctx, conversation: 'conv-x', conversationLayer: {} }, link);
+        const conversationText = await readFile(availableFile, 'utf8');
+        expect(conversationText).toContain('add_skills');
+
+        await applyClaudePacks(ctx, link);
+        const agentText = await readFile(availableFile, 'utf8');
+        expect(agentText).toContain('tell the operator');
+        expect(agentText).not.toContain('add_skills');
+      });
+
+      it('writes the block into CODEX_HOME after a blank line', async () => {
+        const codexHome = join(overdeckHome, 'codex-available');
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        expect(await applyCodexPacks(ctx, codexHome)).toEqual([]);
+        const text = await readFile(join(codexHome, 'overdeck-available-skills.md'), 'utf8');
+        expect(text.startsWith('\n\n## Skills you can load\n')).toBe(true);
+        expect(text).toContain('  - impeccable: Polish frontend design.');
+
+        loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+        await applyCodexPacks(ctx, codexHome);
+        expect(await readFile(join(codexHome, 'overdeck-available-skills.md'), 'utf8')).toBe('');
+      });
+    });
   });
 
   describe('gstack-runtime pack (PAN-4727)', () => {

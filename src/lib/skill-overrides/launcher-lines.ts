@@ -16,12 +16,30 @@
  * quoted when the launcher is generated, so the file never carries a path.
  * The working dir is used rather than `$PWD` because the launcher reads the
  * file before it changes into the working dir.
+ *
+ * Skills you can load (PAN-6211): the step also writes the per-launch
+ * available-skills file (Claude: `available-skills.md` beside the plugin link;
+ * Codex: `$CODEX_HOME/overdeck-available-skills.md`).
  */
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
 
 const WARNING = `echo "[launcher] WARNING: skill overrides not applied" >&2`;
+
+/** PAN-6211: the per-launch "Skills you can load" file names. */
+export const CLAUDE_AVAILABLE_SKILLS_FILE = 'available-skills.md';
+export const CODEX_AVAILABLE_SKILLS_FILE = 'overdeck-available-skills.md';
+
+/** Beside the plugin link: <OVERDECK_HOME>/launch/<key>/available-skills.md. */
+export function claudeAvailableSkillsPath(pluginLink: string): string {
+  return join(dirname(pluginLink), CLAUDE_AVAILABLE_SKILLS_FILE);
+}
+
+/** <CODEX_HOME>/overdeck-available-skills.md. */
+export function codexAvailableSkillsPath(codexHome: string): string {
+  return join(codexHome, CODEX_AVAILABLE_SKILLS_FILE);
+}
 
 /**
  * Bash that exports the allowlisted Deft env lines from `file` (already

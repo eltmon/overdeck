@@ -462,15 +462,28 @@ describe('pan skills launch-settings', () => {
     expect(mocks.applyClaudePacks).not.toHaveBeenCalled();
   });
 
-  it('fails open when applying Claude packs throws', async () => {
+  it('fails open when applying Claude packs throws, and empties the available-skills file (PAN-6211)', async () => {
+    const { mkdtemp, readFile, rm, writeFile, mkdir } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const dir = await mkdtemp(join(tmpdir(), 'available-skills-'));
+    const link = join(dir, 'launch', 'k', 'skill-packs');
+    const available = join(dir, 'launch', 'k', 'available-skills.md');
+    await mkdir(join(dir, 'launch', 'k'), { recursive: true });
+    await writeFile(available, '## Skills you can load\nSTALE_SENTINEL\n');
     mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
     mocks.applyClaudePacks.mockRejectedValue(new Error('disk full'));
-    await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--plugin-link', '/tmp/none/skill-packs');
-    expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
-    expect(errors).toEqual(['[launcher] WARNING: skill packs not applied: disk full']);
-    // PAN-5465 D-2: the fail-open re-points the link at the empty mount instead of removing it.
-    expect(mocks.linkClaudeMount).toHaveBeenCalledWith('/tmp/none/skill-packs', null);
-    expect(process.exit).not.toHaveBeenCalled();
+    try {
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--plugin-link', link);
+      expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
+      expect(errors).toEqual(['[launcher] WARNING: skill packs not applied: disk full']);
+      // PAN-5465 D-2: the fail-open re-points the link at the empty mount instead of removing it.
+      expect(mocks.linkClaudeMount).toHaveBeenCalledWith(link, null);
+      expect(await readFile(available, 'utf8')).toBe('');
+      expect(process.exit).not.toHaveBeenCalled();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it('applies Codex packs after the skill-override block and clears them on failure', async () => {
