@@ -57,8 +57,10 @@ runs these steps in order. Each step that fails returns early with the named
    `failedCheck`. When every gate so far passed and Semgrep is on, the built-in
    `sast` gate runs last — `failedCheck: sast` only in `blocking` mode. See
    [Semgrep sast gate](#semgrep-sast-gate-pan-4590).
-8. In `ci` tests mode, if the CI test job already failed on this head, record
-   a failed `test` result — `failedCheck: test`.
+8. In `ci` tests mode, if the newest CI test result for this head is red,
+   record a failed `test` result — `failedCheck: test` — and stamp the head
+   on the artifact as `ciTestHead` (PAN-6178, see
+   [A CI test job re-run green](#a-ci-test-job-re-run-green-pan-6178)).
 9. A gate that could not run at all (a missing container, Docker down) defers
    the run without counting an attempt against it, rather than failing it.
    A container gate's readiness door (PAN-5809) has already started a
@@ -414,13 +416,16 @@ the **CI test job on the PR head is the test gate**:
   resurrection ladder, which lifts any `needs-you:` pause (PAN-2461), this
   one included. A green CI test job (a `check_run` success for the test job,
   or a `status` success for a test status, confirmed against the PR checks)
-  records a passed CI artifact — the reset.
+  records a passed CI artifact — the reset. A green run after a red one on
+  the same head is the newest result for that head, so it re-opens the
+  verdict the red run failed (PAN-6178, next section).
   What is not counted (review of #3993): a red test job on a `strike/` or
   `bypass/` PR (it is not the work agent's branch; the relay falls back to the
   plain CI FAILED message, which reaches only a live work agent); a test job
   whose failing checks all ended `CANCELLED`, `TIMED_OUT`, `STARTUP_FAILURE`,
   `STALE` or `ACTION_REQUIRED` (only `FAILURE`/`ERROR` are verdicts on the
-  code); a test job whose failing checks are all failing on the default
+  code); an aggregate test check that failed only because the test jobs it
+  needs were cancelled (PAN-6178); a test job whose failing checks are all failing on the default
   branch too (inherited from a red `main`); and a failure while the default
   branch's test verdict is unknown. The default branch's verdict is its newest
   commit (of the last 10) whose test checks all finished decisively: main's CI
@@ -873,6 +878,46 @@ attempt, and once after the last gate, including a gate that failed:
    local gate failure: that failure stays the verdict.
 
 With CI passed or unknown, every gate runs as before.
+
+The stop is sticky, but the verdict is not: at the end of the run the newest
+CI test result for the verified head decides (`ciTestGateVerdict`). If the
+failed job was re-run green after the stop and every local gate still ran
+(`notRun` is empty), the run drops the CI failure and goes on to its other
+checks. If gates were skipped, nothing proved them, so the run ends as
+`superseded` on the same head and the supervisor starts a fresh run, which
+reads the green result and runs every gate.
+
+### A CI test job re-run green (PAN-6178)
+
+GitHub keeps the newest check run per check name, so a failed job re-run
+green on the same head turns the PR green. Verification follows the same
+rule: the newest completed CI test result per head wins.
+
+- **The record.** A green test check on the head writes a passed per-run CI
+  artifact, which is now the newest result for that head
+  (`readLatestCiTestResult`). It also drops the relay's in-process memo of the
+  red head, so a later red run on the same head is recorded and counted again.
+- **The verdict.** When the latest verification verdict failed at `test`
+  with `ciTestHead` equal to that head, and the PR is still open,
+  `recordCiTestGatePass` re-requests verification through the guarded review
+  door (`cloister/ci-test-reverify.ts`, source `webhook`). The new run reads
+  the green result, runs its gates and journals its own
+  `verification.passed` or `verification.failed`. The door refuses a run
+  already in flight; the next green test-check webhook for the head asks
+  again.
+- **Close-out.** DoD row 3 reads the PR's newest test checks for a verdict
+  failed this way; see "Close-out's DoD row 3" in
+  [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md). A row that passes this way never
+  ran the acceptance-criteria or checklist checks, which follow the gates;
+  the review and the merge are the evidence for those.
+
+A cancelled workflow run is not a red test job. Its jobs end `CANCELLED`,
+but the aggregate `test` job, which needs the test shards, runs anyway and
+concludes `FAILURE`. The relay does not count that failure when every
+same-prefix test check that failed with it (`test-…`, `test (…)`,
+`test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
+its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
+re-run went green.
 
 ### Verification survives a dashboard restart (PAN-4532)
 
