@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T16:20:56.469Z",
+  "updated": "2026-12-06T16:21:02.877Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "wi9-playwright.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T16:20:56.469Z"
+    },
+    "wi10-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T16:21:02.877Z"
     }
   }
 }
