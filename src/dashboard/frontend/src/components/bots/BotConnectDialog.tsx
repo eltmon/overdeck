@@ -39,9 +39,11 @@ export function BotConnectDialog({ facts, account, ready = true }: BotConnectDia
   const turnOnAndConnect = useBotsFlowStore((state) => state.turnOnAndConnect);
   const primaryRef = useRef<HTMLButtonElement & HTMLAnchorElement>(null);
 
-  // The primary action takes focus once the Modal has placed its own (it runs first, as a child).
+  // The primary action takes focus after the Modal has placed its own. One frame later, because
+  // under StrictMode the Modal's focus effect runs, cleans up and runs again after this one.
   useEffect(() => {
-    primaryRef.current?.focus();
+    const frame = requestAnimationFrame(() => primaryRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
   }, [dialog?.platform, dialog?.kind]);
 
   // A sign-in finished while the dialog was open: nothing is left to ask.
