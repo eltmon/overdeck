@@ -31,6 +31,7 @@ import type { CDPSession } from 'playwright-core';
 import type { ServerTab, ViewerHandle } from '../host-types.js';
 import { grabElements } from './element-capture.js';
 import { OVERLAY_SOURCE } from './overlay.generated.js';
+import { PAGE_WORLD_INSTALL } from './page-world.generated.js';
 
 /** The overlay's isolated world. */
 export const DESIGN_WORLD = 'overdeck-design';
@@ -167,11 +168,18 @@ export function onBindingCalled(
   }
 }
 
+/**
+ * Once per tab CDP session: the overlay's binding, and the page-world script for every new
+ * document. CP-3: react-grab (bippy) learns React's renderers only through the devtools hook it
+ * installs, so it must load before React; a page already loaded keeps the fiber-walk names.
+ */
 async function addBinding(tab: ServerTab): Promise<void> {
   if (bindingSessions.has(tab.cdp)) return;
   await tab.cdp.send('Runtime.addBinding', { name: DESIGN_BINDING, executionContextName: DESIGN_WORLD });
   tab.cdp.on('Runtime.bindingCalled', (event) => onBindingCalled(tab, event));
   bindingSessions.add(tab.cdp);
+  await tab.cdp.send('Page.enable');
+  await tab.cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_WORLD_INSTALL });
 }
 
 // ── Start, refuse, end ────────────────────────────────────────────────────

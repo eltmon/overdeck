@@ -256,29 +256,37 @@ tray and Draw. Nothing is injected into a tab until Design Mode starts on it.
 
 ## CP-3 result
 
-Pending. `src/lib/browser/__tests__/page-world.slow.test.ts` loads a React 19 development build in
-real Chromium and runs `PAGE_WORLD_FUNCTION` on a `CheckoutButton`; it could not run in the
-implementing agent's sandbox (Chromium's `socket()` is refused), and its result is recorded here
-when it runs.
+Run on 2026-12-05 against a React 19.3.1 development build in Chromium 153
+(`src/lib/browser/__tests__/page-world.slow.test.ts`). Without a document-start hook react-grab
+returns no component name and no stack: bippy learns React's renderers only through the devtools hook
+it installs, which must exist before React loads. So the PRD's fallback ships, with one addition:
+`design-session.ts` registers `PAGE_WORLD_INSTALL` with `Page.addScriptToEvaluateOnNewDocument` on the
+first Design Mode start of a tab, and the page-world bundle keeps one persistent, non-enumerable
+`__overdeckPageWorld` instance, because only the instance that installed the hook knows the renderers.
+After a reload react-grab names `CheckoutButton` and returns the component stack (`button`,
+`CheckoutButton`, `main`, `Cart`) without file names; `source` stays null on React 19, as expected. A
+page that loaded before the first start still gets the component name, from the nearest component on
+the fiber chain (`nearestComponentName`), so the PRD's "Reload the page to capture React components."
+hint is not needed and is not shown.
 
 ## CP-D result
 
-Pending, for the same reason. `design-session.slow.test.ts` starts Design Mode in real Chromium and
-expects a pointer move over a button to come back through the binding as `hover.label` starting with
-`button`. The `drain()` pull fallback exists in the overlay if the binding does not reach the world.
+Passed (`design-session.slow.test.ts`, 2026-12-05): `Runtime.addBinding` with
+`executionContextName: 'overdeck-design'` reaches the overlay's isolated world. A pointer move over a
+button came back through the binding as `hover.label` `button#pay.btn.primary`, a click selected it,
+and the page's own click listener did not run. The `drain()` pull fallback is not used.
 
 ## CP-E result
 
-Decided in code as document coordinates: `screenshot.ts` adds the visual viewport's scroll offset to
-the clip (`CLIP_IN_DOCUMENT_COORDINATES`), as Playwright's Chromium screenshotter does.
-`screenshot.slow.test.ts` proves it on a page scrolled 600 px by reading the crop's centre pixel;
-its run is pending.
+Passed (`screenshot.slow.test.ts`, 2026-12-05): `Page.captureScreenshot`'s `clip` is in document
+coordinates. On a page scrolled 600 px, the crop of a box at viewport y 100 (clip y = 100 − 20 + 600)
+is 240×80 and its centre pixel is the box's red. `CLIP_IN_DOCUMENT_COORDINATES` stays `true`.
 
 ## CP-F result
 
-Pending. `page-world.slow.test.ts` checks that the object `DOM.resolveNode` returns for the main
-world, with and without an explicit `executionContextId`, sees React's `__reactFiber$` expandos and
-that the isolated world's object does not. `element-capture.ts` ships the default-world path.
+Passed (`page-world.slow.test.ts`, 2026-12-05): the object `DOM.resolveNode` returns for the main
+world sees React's `__reactFiber$` expandos, both with the tracked main-world `executionContextId` and
+without one (the path `element-capture.ts` ships); the isolated world's object does not.
 
 ## CP-G result
 

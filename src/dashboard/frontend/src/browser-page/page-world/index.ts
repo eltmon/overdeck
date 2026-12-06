@@ -16,7 +16,8 @@
 // page-controlled data, so the server re-clamps it (grab-payload.ts).
 // Adaptations: no passkey bridge; a react-grab failure keeps the fiber walk;
 // the HTML preview is cut at 500 characters without splitting a surrogate
-// pair (PickPreload `captureElement`).
+// pair (PickPreload `captureElement`); when react-grab cannot name the component (its hook was
+// installed after React loaded) the nearest component on the fiber chain names it (CP-3).
 import { getElementContext } from 'react-grab/primitives';
 
 export interface PageWorldStackFrame {
@@ -178,6 +179,24 @@ export function getReactMetadata(el: Element): { reactComponents: string | null;
   }
 }
 
+/**
+ * Overdeck (CP-3): the nearest named component on the fiber chain. react-grab names the component
+ * only when its devtools hook was installed before React loaded; this names it either way.
+ */
+export function nearestComponentName(el: Element): string | null {
+  try {
+    let fiber = getFiberFromElement(el);
+    for (let depth = 0; fiber && depth < 35; depth += 1) {
+      const name = getComponentNameFromFiber(fiber);
+      if (name && !shouldSkipReactName(name)) return name;
+      fiber = fiber.return ?? null;
+    }
+  } catch {
+    // Page-controlled objects may throw on access.
+  }
+  return null;
+}
+
 // ── Entry ─────────────────────────────────────────────────────────────────
 
 /** Fibers and elements cannot cross back to the host, so only plain, checked fields are returned. */
@@ -193,7 +212,7 @@ export async function elementContext(element: Element): Promise<PageWorldContext
   return {
     selector: pageString(context, 'selector'),
     htmlPreview: htmlPreview(pageString(context, 'htmlPreview')),
-    componentName: pageString(context, 'componentName'),
+    componentName: pageString(context, 'componentName') ?? nearestComponentName(element),
     styles: pageString(context, 'styles'),
     stack: Array.isArray(stack) ? stack.slice(0, STACK_MAX_FRAMES).map(toStackFrame) : [],
     reactComponents: react.reactComponents,

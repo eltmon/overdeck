@@ -92,11 +92,22 @@ describe('page-world element context (PAN-6040 WI-9)', () => {
     expect(getElementContext).toHaveBeenCalledWith(button);
   });
 
-  it('keeps the fiber walk with a null component and an empty stack when react-grab throws', async () => {
+  it('names the component from the fiber chain when react-grab cannot', async () => {
+    getElementContext.mockResolvedValue({ componentName: null, stack: [] });
+    const context = await elementContext(withFibers(document.createElement('button')));
+    expect(context.componentName).toBe('CheckoutButton');
+  });
+
+  it('keeps an empty stack and no component when react-grab throws on an element without fibers', async () => {
+    getElementContext.mockRejectedValue(new Error('react-grab broke'));
+    expect(await elementContext(document.createElement('div'))).toMatchObject({ componentName: null, stack: [] });
+  });
+
+  it('keeps the fiber walk with an empty stack when react-grab throws', async () => {
     getElementContext.mockRejectedValue(new Error('react-grab broke'));
     const context = await elementContext(withFibers(document.createElement('button')));
     expect(context).toMatchObject({
-      componentName: null,
+      componentName: 'CheckoutButton',
       stack: [],
       selector: null,
       reactComponents: '<Cart> <CheckoutButton>',

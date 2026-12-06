@@ -6,15 +6,23 @@
  *
  * The button is found in the overlay's isolated world, resolved into the page's main world by
  * backend node id (D-6), and PAGE_WORLD_FUNCTION runs on it there. CP-F passes when the resolved
- * object reaches React's `__reactFiber$` expandos; CP-3 passes when react-grab names the
- * component without a document-start hook. The test logs what `source` (stack[0]) holds.
+ * object reaches React's `__reactFiber$` expandos.
+ *
+ * CP-3 result (2026-12-05, Chromium 153, React 19.3.1 development build): without a document-start
+ * hook react-grab returns no component and no stack, so the page-world script names the component
+ * from the fiber chain; with PAGE_WORLD_INSTALL registered for new documents (what
+ * design-session.ts does on the first start) and the page reloaded, react-grab names it and returns
+ * the component stack. Both are checked here; the test logs what `source` (stack[0]) holds.
  */
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
 import type { Browser, CDPSession, Page } from 'playwright-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER } from '../../config-yaml/browser.js';
 import { buildReactFixtureHtml } from '../../../../tests/fixtures/browser/react19-fixture/build.mjs';
-import { PAGE_WORLD_FUNCTION } from '../design/page-world.generated.js';
+import { PAGE_WORLD_FUNCTION, PAGE_WORLD_INSTALL } from '../design/page-world.generated.js';
 import { defaultEngineDeps, resolveEngine } from '../engine.js';
 
 interface ExecutionContextDescription {
@@ -26,6 +34,8 @@ describe('page-world script against real Chromium (PAN-6040 CP-3, CP-F)', () => 
   let browser: Browser;
   let page: Page;
   let cdp: CDPSession;
+  let server: Server;
+  let url: string;
   const contexts: ExecutionContextDescription[] = [];
 
   beforeAll(async () => {
@@ -37,13 +47,31 @@ describe('page-world script against real Chromium (PAN-6040 CP-3, CP-F)', () => 
     cdp = await page.context().newCDPSession(page);
     cdp.on('Runtime.executionContextCreated', ({ context }) => contexts.push(context));
     await cdp.send('Runtime.enable');
-    await page.setContent((await buildReactFixtureHtml()) as string);
+    const html = (await buildReactFixtureHtml()) as string;
+    server = createServer((_request, response) => response.writeHead(200, { 'content-type': 'text/html' }).end(html));
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    await page.goto(url);
     await page.waitForSelector('#checkout');
   }, 120_000);
 
   afterAll(async () => {
     await browser?.close();
+    server?.close();
   });
+
+  /** PAGE_WORLD_FUNCTION on the button, run in the page's main world. */
+  const captureButton = async () => {
+    const { result } = await cdp.send('Runtime.evaluate', { expression: 'document.querySelector("#checkout")' });
+    const called = await cdp.send('Runtime.callFunctionOn', {
+      objectId: result.objectId!,
+      functionDeclaration: PAGE_WORLD_FUNCTION,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    expect(called.exceptionDetails).toBeUndefined();
+    return called.result.value as { componentName: string | null; stack: Array<{ functionName: string | null }> };
+  };
 
   it('resolves the selected element into the main world and names its React component', async () => {
     const { frameTree } = await cdp.send('Page.getFrameTree');
@@ -99,5 +127,16 @@ describe('page-world script against real Chromium (PAN-6040 CP-3, CP-F)', () => 
     );
     expect(context.componentName).toBe('CheckoutButton');
     expect(context.reactComponents).toBe('<Cart> <CheckoutButton>');
+  }, 60_000);
+
+  it('names the component through react-grab, with its stack, once installed at document start', async () => {
+    await cdp.send('Page.enable');
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_WORLD_INSTALL });
+    await page.reload();
+    await page.waitForSelector('#checkout');
+    const context = await captureButton();
+    console.log(`[CP-3 installed] componentName=${context.componentName} stack=${JSON.stringify(context.stack.map((frame) => frame.functionName))}`);
+    expect(context.componentName).toBe('CheckoutButton');
+    expect(context.stack.map((frame) => frame.functionName)).toContain('CheckoutButton');
   }, 60_000);
 });
