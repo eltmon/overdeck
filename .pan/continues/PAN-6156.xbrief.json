@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T00:15:41.025Z",
+  "updated": "2026-12-06T00:27:06.892Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,30 @@
       "doneAt": "2026-12-06T00:15:28.250Z"
     },
     "phone-retry-responder-closed": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6156",
-      "claimedAt": "2026-12-06T00:15:41.024Z"
+      "claimedAt": "2026-12-06T00:15:41.024Z",
+      "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-retry-responder-closed.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-retry-responder-closed.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-retry-responder-closed.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-retry-responder-closed.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-retry-responder-closed.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:27:06.892Z"
     }
   }
 }
