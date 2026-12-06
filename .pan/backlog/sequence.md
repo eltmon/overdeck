@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T22:14:29Z · model: claude-opus-5-5 · open: 781_
+_Last sequenced: 2026-12-06T22:45:33Z · model: claude-opus-5-5 · open: 784_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -16,6 +16,8 @@ _Last sequenced: 2026-12-06T22:14:29Z · model: claude-opus-5-5 · open: 781_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
 | 7 | PAN-6237 | M | medium | ok |  |  | Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design. |
+| 7 | PAN-6239 | L | medium | ok |  |  | Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first. |
+| 7 | PAN-6240 | XL | high | ok |  |  | Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
@@ -390,6 +392,7 @@ _Last sequenced: 2026-12-06T22:14:29Z · model: claude-opus-5-5 · open: 781_
 | 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 342 | PAN-6227 | M | medium | needs-refinement |  |  | Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here. |
+| 343 | PAN-6238 | M | medium | needs-refinement |  | PAN-6235 | Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
@@ -833,6 +836,14 @@ New in-pipeline catalog work for Bots Together; self-contained packaging, so med
 
 New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.
 
+### PAN-6239 (rank 7)
+
+New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.
+
+### PAN-6240 (rank 7)
+
+New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.
+
 ### PAN-6131 (rank 8)
 
 New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
@@ -1101,14 +1112,6 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
 
 New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
 
-### PAN-4551 (rank 20)
-
-Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
-
-### PAN-5970 (rank 20)
-
-New substrate issue split out of PAN-5812: the first conversation-list request after a reload waits 3-29 s on a busy host. Well-scoped caching with call-count tests.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1116,10 +1119,10 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T22:14:29Z",
+  "generatedAt": "2026-12-06T22:45:33Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 781,
+  "openCount": 784,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1263,6 +1266,32 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "dependsOn": [],
       "why": "Hosted assistant catalogs: Phase 1 per-user address listings (Claude URL pattern submission); shared address left as a design.",
       "rationale": "New in-pipeline catalog work; Phase 1 is mostly submission material and benefits from the live connector checks in PAN-5602, so it is pinned beside PAN-6235.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6239",
+      "rank": 7,
+      "size": "L",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills button on conversation and issue-agent views: effective skill set, source, who can run it, add/remove; mockup first.",
+      "rationale": "New in-pipeline issue (planning); pinned with the other in-pipeline planning items at rank 7. It closes an operator-reported discoverability gap: the effective skill set is invisible today and only conversation overrides are editable via the hidden Add skills dialog.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6240",
+      "rank": 7,
+      "size": "XL",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Shared mcp.overdeck.ai gateway (OAuth, machine pick, opt-in, no body logging) plus the ChatGPT/Codex directory plugin.",
+      "rationale": "New in-pipeline issue (planning), split out of PAN-6237 to own the shared-address design and build; pinned at rank 7 next to PAN-6237. Operator approved it on 2026-12-06 to get Overdeck and MYN into the ChatGPT marketplace; deploys and submission stay with the lead conversation.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6077,6 +6106,21 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "dependsOn": [],
       "why": "Tracking log for bot-connection snags; its own fixes moved to PAN-6236 and PAN-6230, so nothing is left to implement here.",
       "rationale": "Rank held: the log's two own fixes now live in PAN-6236 and PAN-6230, so it stays needs-refinement as a tracking record, not workable alone.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6238",
+      "rank": 343,
+      "size": "M",
+      "importance": "medium",
+      "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-6235"
+      ],
+      "why": "Antigravity CLI plugin replacing the dropped Gemini CLI extension; scope says 'to be planned'; waits on PAN-6235's shared packaging.",
+      "rationale": "New issue placed with the bot-connection cluster; it depends on PAN-6235 (shared logo, manifest stamping, Claude Code package) and its scope is still open (own package vs agy import of the Claude Code plugin), so needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11726,6 +11770,13 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "confidence": 0.4
     },
     {
+      "from": "PAN-5497",
+      "to": "PAN-6239",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-5532",
       "to": "PAN-2344",
       "type": "informs",
@@ -11777,6 +11828,13 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
     {
       "from": "PAN-5602",
       "to": "PAN-6237",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-5602",
+      "to": "PAN-6240",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
@@ -12335,6 +12393,13 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "confidence": 0.8
     },
     {
+      "from": "PAN-6218",
+      "to": "PAN-6240",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6219",
       "to": "PAN-6234",
       "type": "informs",
@@ -12356,11 +12421,32 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "confidence": 1
     },
     {
+      "from": "PAN-6227",
+      "to": "PAN-6239",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-6235",
       "to": "PAN-6237",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6235",
+      "to": "PAN-6238",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6237",
+      "to": "PAN-6240",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
     },
     {
       "from": "PAN-750",
