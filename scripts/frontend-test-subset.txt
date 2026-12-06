@@ -8,6 +8,7 @@ src/App.test.tsx
 src/App/AppChrome.test.tsx
 src/App/AppLiveStoreHost.render-count.test.tsx
 src/App/BackendConnectionBoundary.test.tsx
+src/App/__tests__/StandaloneConversationPopoutRoute.test.tsx
 src/App/__tests__/StandaloneDiffPopoutRoute.test.tsx
 src/App/__tests__/countAgreement.test.tsx
 src/App/api.test.ts
