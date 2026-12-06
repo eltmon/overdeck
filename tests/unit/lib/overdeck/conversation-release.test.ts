@@ -21,6 +21,13 @@ vi.mock('../../../../src/lib/agents.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../src/lib/agents.js')>()),
   deliverAgentMessage: vi.fn(async () => ({ ok: true })),
 }));
+// PAN-6224: the resume surface wait polls a blank screen for 20s of real time
+// otherwise, since this file's capturePane mock returns ''.
+vi.mock('../../../../src/lib/overdeck/claude-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/overdeck/claude-readiness.js')>()),
+  waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' as const })),
+  confirmClaudeSurvivedResume: vi.fn(async () => undefined),
+}));
 
 const { setupOverdeckTestDb, teardownOverdeckTestDb } = await import('../../../helpers/overdeck-test-db.js');
 const { createConversation, getConversationByName } = await import('../../../../src/lib/overdeck/conversations.js');

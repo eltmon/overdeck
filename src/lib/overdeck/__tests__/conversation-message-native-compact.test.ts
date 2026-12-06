@@ -66,6 +66,14 @@ vi.mock('../../harness-resolve.js', () => ({ resolveHarness: vi.fn(async () => '
 
 vi.mock('../../workspace-manager.js', () => ({}));
 
+// PAN-6224: the resume surface wait polls a blank screen for 20s of real time
+// otherwise, since this file's capturePane mock returns ''.
+vi.mock('../claude-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../claude-readiness.js')>()),
+  waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' as const })),
+  confirmClaudeSurvivedResume: vi.fn(async () => undefined),
+}));
+
 vi.mock('../../../dashboard/server/event-store.js', () => ({
   getEventStore: vi.fn(() => ({ emitOnly: vi.fn() })),
 }));
