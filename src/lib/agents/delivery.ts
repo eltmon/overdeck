@@ -705,15 +705,13 @@ async function deliverKeyedAgentMessage(
   hostTransport: HostTransport | null,
   dedupKey: string,
 ): Promise<DeliveryResult> {
-  if (hostTransport) {
-    throw new Error(
-      `MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${hostDisplayName(hostTransport)} tier cannot enforce a dedup key`,
-    );
-  }
-  if (resolvedMethod === 'channels') {
-    throw new Error(
-      `MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the Channels tier cannot enforce a dedup key`,
-    );
+  // Tiers that keep no key store refuse; keyed callers retry once unkeyed. PAN-6190: a Codex
+  // app-server agent has no PTY supervisor or pane, so the tiers below would fail on tmux.
+  const unkeyedOnly = hostTransport ? hostDisplayName(hostTransport)
+    : resolvedMethod === 'channels' ? 'Channels'
+      : resolvedMethod === 'auto' && existsSync(join(overdeckHomeForSockets(), 'sockets', `appserver-${normalizedId}.sock`)) ? 'Codex app-server' : null;
+  if (unkeyedOnly) {
+    throw new Error(`MessageDeliveryFailed: keyed delivery failed for ${normalizedId} (${caller}): the ${unkeyedOnly} tier cannot enforce a dedup key`);
   }
   if (resolvedMethod === 'tmux') {
     return deliverKeyedViaTmux(normalizedId, message, caller, dedupKey);
