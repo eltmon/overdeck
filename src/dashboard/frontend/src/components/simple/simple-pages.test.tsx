@@ -97,7 +97,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
       if (url === '/api/settings') return Response.json({ models: {} });
       if (url.includes('/api/settings/harness-policy')) return Response.json({ decisions: {} });
       if (url === '/api/issues/resource-allocated') return Response.json([]);
-      if (url === '/api/registered-projects') return Response.json([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/tmp' }]);
+      if (url === '/api/registered-projects') return Response.json([{ key: 'overdeck', name: 'overdeck', path: '/tmp' }]);
       if (url === '/api/prerequisites') return Response.json({ platform: 'linux', allRequiredFound: true, checks: [] });
       if (url === '/api/conversations/pending-input') return Response.json([]);
       if (url === '/api/conversations') return Response.json([]);

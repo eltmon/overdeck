@@ -19,7 +19,7 @@ const SURFACES = [
   { name: 'pipeline', path: '/pipeline' },
   { name: 'home', path: '/' },
   { name: 'drawer', path: '/issues/PAN-2377' },
-  { name: 'cockpit', path: '/command-deck/panopticon-cli/PAN-2377' },
+  { name: 'cockpit', path: '/command-deck/overdeck/PAN-2377' },
 ];
 
 for (const surface of SURFACES) {

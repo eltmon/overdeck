@@ -59,7 +59,7 @@ function withPhases(books: FixtureBook[]): OrderBookView[] {
 }
 
 const projects = [
-  { key: 'panopticon-cli', name: 'Overdeck', path: '/home/dev/overdeck' },
+  { key: 'overdeck', name: 'Overdeck', path: '/home/dev/overdeck' },
   { key: 'mind-your-now', name: 'Mind Your Now', path: '/home/dev/myn' },
 ];
 
@@ -234,21 +234,21 @@ describe('OrderBookPage', () => {
   });
 
   it('lists registered projects by name in the picker and defaults to the envelope project', async () => {
-    fakeServer([{ id: 'active', name: 'Active book', status: 'ready' }], { project: 'panopticon-cli' });
+    fakeServer([{ id: 'active', name: 'Active book', status: 'ready' }], { project: 'overdeck' });
     render(<OrderBookPage />);
 
     const picker = await screen.findByLabelText<HTMLSelectElement>('Order book project');
     await waitFor(() => expect([...picker.options].map((option) => [option.value, option.text])).toEqual([
-      ['panopticon-cli', 'Overdeck'],
+      ['overdeck', 'Overdeck'],
       ['mind-your-now', 'Mind Your Now'],
     ]));
-    await waitFor(() => expect(picker.value).toBe('panopticon-cli'));
+    await waitFor(() => expect(picker.value).toBe('overdeck'));
   });
 
   it('scopes every fetch to the selected project', async () => {
     const mynBooks: FixtureBook[] = [{ id: 'myn', name: 'MYN book', status: 'ready' }];
     const fetchMock = fakeServer([{ id: 'active', name: 'Active book', status: 'ready' }], {
-      project: 'panopticon-cli',
+      project: 'overdeck',
       override: (url, init) => {
         if (url === '/api/orders?project=mind-your-now') return Response.json({ books: withPhases(mynBooks), project: 'mind-your-now' });
         if (url === '/api/orders/myn?project=mind-your-now' && init?.method === 'PATCH') {
@@ -287,7 +287,7 @@ describe('OrderBookPage', () => {
       override: async (url) => {
         if (url === '/api/orders') {
           await new Promise<void>((resolve) => { resolveA = resolve; });
-          return Response.json({ books: withPhases([{ id: 'a', name: 'Project A book', status: 'ready' }]), project: 'panopticon-cli' });
+          return Response.json({ books: withPhases([{ id: 'a', name: 'Project A book', status: 'ready' }]), project: 'overdeck' });
         }
         if (url === '/api/orders?project=mind-your-now') {
           await new Promise<void>((resolve) => { resolveB = resolve; });

@@ -67,7 +67,7 @@ function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; 
   return render(
     <AppChrome
       activeTab={overrides.activeTab ?? 'home'}
-      selectedProjectKey="panopticon-cli"
+      selectedProjectKey="overdeck"
       dashboardLifecycle={{ active: false }}
       missingKeyTrackers={[]}
       trackerBannerDismissed={false}
