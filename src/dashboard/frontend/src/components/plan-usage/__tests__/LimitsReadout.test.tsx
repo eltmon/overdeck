@@ -85,4 +85,12 @@ describe('LimitsReadout (PAN-6057)', () => {
     render(<LimitsReadout model="k3" harness="kimi-code" contextUsage={null} />);
     expect(screen.queryByTestId('limits-readout')).toBeNull();
   });
+
+  it('draws the closed CircleGauge icon, not the open-bottomed Gauge (PAN-6223)', () => {
+    seed([account('claude:native')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={context} />);
+    const button = screen.getByTestId('limits-readout');
+    expect(button.querySelector('svg.lucide-circle-gauge')).not.toBeNull();
+    expect(button.querySelector('svg.lucide-gauge')).toBeNull();
+  });
 });
