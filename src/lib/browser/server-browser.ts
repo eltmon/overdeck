@@ -18,7 +18,7 @@
  * Chromium and never fails: the engine starts on the first operation that needs a page.
  */
 import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
-import { BrowserTabSnapshot as BrowserTabSnapshotSchema, type BrowserHostStatus, type BrowserTabEvent, type BrowserTabListResult, type BrowserTabOwner, type BrowserTabSnapshot } from '@overdeck/contracts';
+import { BrowserTabSnapshot as BrowserTabSnapshotSchema, type BrowserHostStatus, type BrowserTabEvent, type BrowserTabListResult, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewportSize } from '@overdeck/contracts';
 import { Context, Effect, Layer, Schema, type Scope, Stream } from 'effect';
 import type { BrowserContext } from 'playwright-core';
 
@@ -213,6 +213,8 @@ export class ServerBrowser extends Context.Service<
     readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Effect.Effect<A, ServerBrowserError>;
     /** P6: viewers attached to each live tab (D-6, D-7, D-9). */
     readonly viewerCounts: Effect.Effect<ReadonlyMap<string, number>>;
+    /** P6 (D-18): sizes the page and tells every viewer, so viewers follow an agent resize. */
+    readonly setViewport: (tabId: string, size: BrowserViewportSize) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
   }
 >()('overdeck/browser/ServerBrowser') {}
@@ -953,6 +955,14 @@ export const make = (deps: ServerBrowserDeps) =>
         ),
       withLiveTab: (tabId, work) => attempt(async () => work(await loadTab(tabId, false))),
       viewerCounts: Effect.sync(() => new Map([...tabs].map(([tabId, tab]) => [tabId, tab.viewers]))),
+      setViewport: (tabId, size) =>
+        attempt(async () => {
+          const tab = await loadTab(tabId, false);
+          await tab.page.setViewportSize(size);
+          await run(manager.resize({ tabId, viewport: size }));
+          updateStored(tabId, { viewport: size });
+          for (const viewer of tab.viewerSet) viewer.push({ type: 'viewport', ...size });
+        }),
       protect: (tabId, reason) =>
         manager.get(tabId).pipe(
           Effect.map(() => {
