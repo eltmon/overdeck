@@ -19,7 +19,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect';
 
 import { openDatabase } from '../../database/driver.js';
 import * as HostProcess from '../host-process.js';
-import { copyCookieDatabase } from './cookie-database.js';
+import { CookieDatabaseReadError, copyCookieDatabase } from './cookie-database.js';
 
 export interface BrowserCookieImportPathContext {
   readonly path: Path.Path;
@@ -394,7 +394,7 @@ const readSafariProfileRows = (metadata: string): Effect.Effect<ReadonlyArray<Sa
             database.close();
           }
         },
-        catch: (cause) => cause,
+        catch: CookieDatabaseReadError.fromCause,
       }),
     (copy) => Effect.promise(() => copy.dispose()),
   ).pipe(Effect.orElseSucceed((): ReadonlyArray<SafariProfileRow> => []));

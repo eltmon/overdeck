@@ -73,6 +73,22 @@ export class CookieDatabaseCopyError extends Schema.TaggedErrorClass<CookieDatab
   }
 }
 
+/** Reading a private copy failed (not SQLite, no expected table). `detail` names the error, never row data. */
+export class CookieDatabaseReadError extends Schema.TaggedErrorClass<CookieDatabaseReadError>()('CookieDatabaseReadError', {
+  detail: Schema.String,
+}) {
+  override get message(): string {
+    return `Could not read the cookie database copy: ${this.detail}`;
+  }
+
+  /** Wraps a thrown driver error, keeping only its name and code. */
+  static fromCause(cause: unknown): CookieDatabaseReadError {
+    const name = cause instanceof Error ? cause.name : 'error';
+    const code = typeof cause === 'object' && cause !== null && 'code' in cause ? String(cause.code) : '';
+    return new CookieDatabaseReadError({ detail: code === '' ? name : `${name} ${code}` });
+  }
+}
+
 /** A private copy of a cookie database. Call `dispose` in a `finally`. */
 export interface CookieDatabaseCopy {
   /** The copied database file. */
