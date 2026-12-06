@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:36:20.837Z",
+  "updated": "2026-12-06T22:36:27.679Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -33,6 +33,11 @@
     "tool-hints-in-tools-list.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "titles-hosted-tools": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:36:27.679Z"
     }
   }
 }
