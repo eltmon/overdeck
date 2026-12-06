@@ -7,7 +7,7 @@ import type { CodingAgentStatus, CodingAgentsReport } from '../GetSetUpCard';
 export const CODING_AGENT_INSTALL = {
   claude: 'curl -fsSL https://claude.ai/install.sh | bash',
   codex: 'npm install -g @openai/codex',
-  pi: 'npm install -g @mariozechner/pi-coding-agent',
+  pi: 'npm install -g @earendil-works/pi-coding-agent',
   opencode: 'npm install -g opencode-ai',
 } as const;
 

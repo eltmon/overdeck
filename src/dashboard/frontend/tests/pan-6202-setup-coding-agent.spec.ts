@@ -37,7 +37,7 @@ type SignIn = 'ok' | 'missing' | 'unchecked';
 const AGENTS: Record<AgentId, { harness: string; label: string; shortLabel: string; install: string; signInCommands: string[] }> = {
   claude: { harness: 'claude-code', label: 'Claude Code', shortLabel: 'Claude', install: 'curl -fsSL https://claude.ai/install.sh | bash', signInCommands: ['claude', '/login'] },
   codex: { harness: 'codex', label: 'Codex', shortLabel: 'Codex', install: 'npm install -g @openai/codex', signInCommands: ['codex login'] },
-  pi: { harness: 'pi', label: 'Pi', shortLabel: 'Pi', install: 'npm install -g @mariozechner/pi-coding-agent', signInCommands: [] },
+  pi: { harness: 'pi', label: 'Pi', shortLabel: 'Pi', install: 'npm install -g @earendil-works/pi-coding-agent', signInCommands: [] },
   opencode: { harness: 'opencode', label: 'OpenCode', shortLabel: 'OpenCode', install: 'npm install -g opencode-ai@latest', signInCommands: [] },
 };
 
