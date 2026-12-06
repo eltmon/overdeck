@@ -16,7 +16,7 @@ function mockRegisteredProjects(page: Page) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify([{ key: 'panopticon-cli', name: 'overdeck', path: '/workspaces/overdeck' }]),
+      body: JSON.stringify([{ key: 'od-registry', name: 'overdeck', path: '/workspaces/overdeck' }]),
     });
   });
 }
@@ -32,7 +32,7 @@ function mockConversations(page: Page) {
         tmuxSession: 'conv-pan5883-fixture',
         status: 'ended',
         cwd: '/workspaces/overdeck',
-        projectKey: 'panopticon-cli',
+        projectKey: 'od-registry',
         issueId: null,
         createdAt: '2026-12-01T00:00:00Z',
         endedAt: null,

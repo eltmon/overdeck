@@ -27,14 +27,14 @@ function agent(overrides: Partial<AgentSnapshot> & Pick<AgentSnapshot, 'id'>): A
 }
 
 const REGISTERED = [
-  { key: 'panopticon-cli', name: 'overdeck', path: '/p/overdeck', linearTeam: 'PAN' },
+  { key: 'od-registry', name: 'overdeck', path: '/p/overdeck', linearTeam: 'PAN' },
   { key: 'mind-your-now', name: 'mind-your-now', path: '/p/myn', linearTeam: 'MIN', gitlabRepo: 'eltmon/mind-your-now', owner: 'mindyournow' },
   { key: 'dfai', name: 'DFAI', path: '/p/dfai', linearTeam: 'DFAI' },
 ];
 
 function deck(): ProjectData[] {
   return [
-    { key: 'panopticon-cli', name: 'overdeck', path: '/p/overdeck', features: [{ issueId: 'PAN-1' } as ProjectData['features'][number]] },
+    { key: 'od-registry', name: 'overdeck', path: '/p/overdeck', features: [{ issueId: 'PAN-1' } as ProjectData['features'][number]] },
     { key: 'mind-your-now', name: 'mind-your-now', path: '/p/myn', gitlabRepo: 'eltmon/mind-your-now', owner: 'mindyournow', features: [{ issueId: 'MIN-1' } as ProjectData['features'][number], { issueId: 'MIN-2' } as ProjectData['features'][number]] },
     { key: 'dfai', name: 'DFAI', path: '/p/dfai', features: [{ issueId: 'DFAI-1' } as ProjectData['features'][number]] },
   ];

@@ -18,7 +18,7 @@ function mockBoard(page: Page) {
       body: JSON.stringify({
         masterEnabled: true,
         projects: [{
-          projectKey: 'panopticon-cli',
+          projectKey: 'od-registry',
           projectName: 'overdeck',
           repo: 'eltmon/overdeck',
           forge: 'github',
@@ -44,7 +44,7 @@ function mockRegisteredProjects(page: Page) {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify([{ key: 'panopticon-cli', name: 'overdeck', path: '/workspaces/overdeck' }]),
+      body: JSON.stringify([{ key: 'od-registry', name: 'overdeck', path: '/workspaces/overdeck' }]),
     });
   });
 }
@@ -53,7 +53,7 @@ async function clickProjectNameAndVerify(page: Page, path: string) {
   await mockBoard(page);
   await mockRegisteredProjects(page);
   await page.goto(`${DASHBOARD_URL}${path}`);
-  const nameButton = page.getByTestId('merge-train-project-name-panopticon-cli');
+  const nameButton = page.getByTestId('merge-train-project-name-od-registry');
   await expect(nameButton).toBeVisible({ timeout: 20_000 });
   await nameButton.click();
   await expect(page).toHaveURL(`${DASHBOARD_URL}/command-deck/overdeck`);

@@ -6,7 +6,7 @@ import { buildProjectResolver, type ConversationLike, type ResolverProject } fro
 type AgentLike = Pick<AgentSnapshot, 'id' | 'status' | 'role' | 'issueId'>
 
 const projects: ResolverProject[] = [
-  { key: 'panopticon-cli', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
+  { key: 'od-registry', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
   { key: 'krux', path: '/home/u/Projects/krux', linearTeam: 'KRUX' },
 ]
 
@@ -50,19 +50,19 @@ describe('buildAgentsWorking (PAN-5287 §6.6)', () => {
       agent('agent-pan-13', 'running', { issueId: 'pan-13', role: 'work' }),
       agent('agent-krux-3', 'running', { issueId: 'KRUX-3', role: 'work' }),
     ]
-    const result = buildAgentsWorking(agents, [], buildProjectResolver(projects, []), { projectKey: 'panopticon-cli' })
+    const result = buildAgentsWorking(agents, [], buildProjectResolver(projects, []), { projectKey: 'od-registry' })
     expect(result.rows.map((r) => r.id)).toEqual(['agent-pan-12', 'agent-pan-13'])
     expect(result.count).toBe(2)
   })
 
   it('files conversations by projectKey override and by cwd', () => {
     const conversations: ConversationLike[] = [
-      { name: 'override', tmuxSession: 'conv-override', isWorking: true, cwd: '/home/u/Projects/krux', projectKey: 'panopticon-cli' },
+      { name: 'override', tmuxSession: 'conv-override', isWorking: true, cwd: '/home/u/Projects/krux', projectKey: 'od-registry' },
       { name: 'cwd', tmuxSession: 'conv-cwd', isWorking: true, cwd: '/home/u/Projects/overdeck/src' },
       { name: 'other', tmuxSession: 'conv-other', isWorking: true, cwd: '/home/u/Projects/krux' },
     ]
     const result = buildAgentsWorking([], conversations, buildProjectResolver(projects, conversations), {
-      projectKey: 'panopticon-cli',
+      projectKey: 'od-registry',
     })
     expect(result.rows.map((r) => r.id)).toEqual(['override', 'cwd'])
   })

@@ -25,7 +25,7 @@ import { consumePendingReveal } from '../../flywheelReveal'
 
 const projectOf = buildProjectResolver(
   [
-    { key: 'panopticon-cli', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
+    { key: 'od-registry', name: 'overdeck', path: '/home/u/Projects/overdeck', linearTeam: 'PAN' },
     { key: 'krux', path: '/home/u/Projects/krux', linearTeam: 'KRUX' },
   ],
   [{ name: 'chat-1', tmuxSession: 'conv-chat-1', cwd: '/home/u/Projects/krux' }],
@@ -102,7 +102,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
       }),
     )
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ key: 'issue:PAN-12', kind: 'pending-input', ask: 'Approve the plan?', projectKey: 'panopticon-cli' })
+    expect(items[0]).toMatchObject({ key: 'issue:PAN-12', kind: 'pending-input', ask: 'Approve the plan?', projectKey: 'od-registry' })
     expect(items[0].title).toContain('PAN-12')
   })
 
@@ -118,7 +118,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
       sources({ derived: { 'PAN-12': derived('PAN-12') }, flywheelRows: [row('Merge PAN-12 needs you')] }),
     )
     expect(items).toHaveLength(1)
-    expect(items[0]).toMatchObject({ key: `flywheel:${needsYouItemKey('Merge PAN-12 needs you')}`, kind: 'flywheel', issueId: 'PAN-12', projectKey: 'panopticon-cli' })
+    expect(items[0]).toMatchObject({ key: `flywheel:${needsYouItemKey('Merge PAN-12 needs you')}`, kind: 'flywheel', issueId: 'PAN-12', projectKey: 'od-registry' })
     expect(items[0].title).toContain('PAN-12')
   })
 
@@ -225,7 +225,7 @@ describe('buildNeedsYouItems (PAN-5287 §6.5)', () => {
         derived: { 'KRUX-3': derived('KRUX-3') },
         decisions: [decision('disk-alert', { kinds: ['diskCritical'] })],
       }),
-      { projectKey: 'panopticon-cli' },
+      { projectKey: 'od-registry' },
     )
     expect(items.map((i) => i.key)).toEqual(['issue:PAN-12'])
     const krux = buildNeedsYouItems(
@@ -321,7 +321,7 @@ describe('buildNeedsYouItems agent requests (PAN-5541)', () => {
 
   it("files an agent owner's request under projectOf.issue(issueId) (AC2)", () => {
     const [item] = buildNeedsYouItems(sources({ decisions: [decision('req-1', { agentRequest: secretRequest({ issueId: 'PAN-7' }) })] }))
-    expect(item).toMatchObject({ projectKey: 'panopticon-cli' })
+    expect(item).toMatchObject({ projectKey: 'od-registry' })
   })
 
   it('files no projectKey for an agent owner with no issue id', () => {
@@ -332,7 +332,7 @@ describe('buildNeedsYouItems agent requests (PAN-5541)', () => {
   it('keeps the agent-request item when filtering to its project (AC3)', () => {
     const items = buildNeedsYouItems(
       sources({ decisions: [decision('req-1', { agentRequest: secretRequest({ issueId: 'PAN-7' }) })] }),
-      { projectKey: 'panopticon-cli' },
+      { projectKey: 'od-registry' },
     )
     expect(items.map((i) => i.key)).toEqual(['decision:req-1'])
   })

@@ -83,9 +83,9 @@ describe('openPathInDeck', () => {
   it('uses deckKey, not projectKey, for every deck call when they differ', () => {
     openPathInDeck(
       {
-        projectKey: 'panopticon-cli',
+        projectKey: 'od-registry',
         deckKey: 'overdeck',
-        rootId: 'project:panopticon-cli',
+        rootId: 'project:od-registry',
         relPath: 'features/mission-control.mdx',
         kind: 'file',
         line: 84,
@@ -95,28 +95,28 @@ describe('openPathInDeck', () => {
     expect(usePanesStore.getState().ensureHome).toHaveBeenCalledWith('overdeck')
     expect(navigation.openInDeck).toHaveBeenCalledWith({ projectKey: 'overdeck' })
     expect(openCodePane).toHaveBeenCalledWith('overdeck', {
-      rootId: 'project:panopticon-cli',
+      rootId: 'project:od-registry',
       path: 'features/mission-control.mdx',
       line: 84,
       column: undefined,
     })
     expect(openDock).toHaveBeenCalledWith('overdeck', {
       tab: 'files',
-      reveal: { rootId: 'project:panopticon-cli', path: 'features/mission-control.mdx' },
+      reveal: { rootId: 'project:od-registry', path: 'features/mission-control.mdx' },
     })
     expect(toast).toHaveBeenCalledWith('Opened features/mission-control.mdx in overdeck')
     for (const spy of [usePanesStore.getState().ensureHome, navigation.openInDeck, openCodePane, openDock]) {
-      expect((spy as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toBe('panopticon-cli')
+      expect((spy as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).not.toBe('od-registry')
     }
   })
 
   it('compares the active dock by deckKey for a folder', () => {
-    useActiveDock.setState({ current: activeDock({ deckKey: 'overdeck', rootId: 'project:panopticon-cli' }) })
+    useActiveDock.setState({ current: activeDock({ deckKey: 'overdeck', rootId: 'project:od-registry' }) })
     openPathInDeck(
-      { projectKey: 'panopticon-cli', deckKey: 'overdeck', rootId: 'project:panopticon-cli', relPath: 'docs', kind: 'dir' },
+      { projectKey: 'od-registry', deckKey: 'overdeck', rootId: 'project:od-registry', relPath: 'docs', kind: 'dir' },
       navigation,
     )
     expect(setRootOverride).not.toHaveBeenCalled()
-    expect(openDock).toHaveBeenCalledWith('overdeck', { tab: 'files', reveal: { rootId: 'project:panopticon-cli', path: 'docs' } })
+    expect(openDock).toHaveBeenCalledWith('overdeck', { tab: 'files', reveal: { rootId: 'project:od-registry', path: 'docs' } })
   })
 })
