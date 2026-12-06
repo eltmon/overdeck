@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
+import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from '../../../src/cli/commands/install-prereqs.js';
+import { CODING_AGENT_SETUP, type CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 // PAN-4282 D14, FR-23: `pan install` warns instead of failing on Docker,
 // ast-grep and (under Herdr) tmux.
@@ -95,5 +96,63 @@ describe('forgivenPrereqNames', () => {
   it('includes tmux only under the herdr backend', () => {
     expect(forgivenPrereqNames('herdr')).toContain('tmux');
     expect(forgivenPrereqNames('tmux')).not.toContain('tmux');
+  });
+});
+
+describe('Coding agent prerequisite (PAN-6202)', () => {
+  function report(state: CodingAgentsReport['state'], ready: string[], installed: string[] = ready): CodingAgentsReport {
+    return {
+      state,
+      defaultModel: 'claude-sonnet-5-5',
+      defaultHarness: 'claude-code',
+      signInHarness: state === 'needs-sign-in' ? 'codex' : null,
+      agents: CODING_AGENT_SETUP.map((setup) => {
+        const isInstalled = installed.includes(setup.prerequisiteId);
+        const isReady = ready.includes(setup.prerequisiteId);
+        return {
+          harness: setup.harness,
+          label: setup.label,
+          shortLabel: setup.shortLabel,
+          prerequisiteId: setup.prerequisiteId,
+          installed: isInstalled,
+          signIn: isInstalled && !isReady ? 'missing' : 'unchecked',
+          signInDetail: null,
+          signInCommands: isInstalled && !isReady ? ['codex login'] : [],
+          signInHint: null,
+          ready: isReady,
+        };
+      }),
+    };
+  }
+
+  it('a failing Coding agent line warns but never fails the gate', () => {
+    const results = [...passingResults(), { name: 'Coding agent', passed: false, message: 'none installed' }];
+    for (const backend of ['herdr', 'tmux'] as const) {
+      const { allPassed, warnings } = evaluatePrereqGate(results, backend);
+      expect(allPassed).toBe(true);
+      expect(warnings.some((warning) => warning.includes('No coding agent is ready'))).toBe(true);
+    }
+  });
+
+  it('is forgiven under both backends', () => {
+    expect(forgivenPrereqNames('herdr')).toContain('Coding agent');
+    expect(forgivenPrereqNames('tmux')).toContain('Coding agent');
+  });
+
+  it('passes and names the ready agents for a ready report', () => {
+    expect(codingAgentPrereq(report('ready', ['codex', 'pi']))).toEqual({ name: 'Coding agent', passed: true, message: 'ready: Codex, Pi' });
+  });
+
+  it('fails with the sign-in command when an agent is installed but not signed in', () => {
+    expect(codingAgentPrereq(report('needs-sign-in', [], ['codex']))).toEqual({
+      name: 'Coding agent',
+      passed: false,
+      message: 'not signed in: Codex',
+      fix: 'Run: codex login',
+    });
+  });
+
+  it('fails with "none installed" when no coding agent is installed', () => {
+    expect(codingAgentPrereq(report('none-installed', []))).toMatchObject({ name: 'Coding agent', passed: false, message: 'none installed' });
   });
 });

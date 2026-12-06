@@ -1,0 +1,252 @@
+{
+  "version": "1",
+  "issueId": "PAN-6202",
+  "created": "2026-12-06T15:30:11.136Z",
+  "updated": "2026-12-06T16:26:47.854Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T16:26Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T16:26:47.854Z"
+    }
+  ],
+  "items": {
+    "readiness-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:30:11.136Z",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "readiness-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "readiness-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "readiness-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "readiness-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "readiness-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:38:18.539Z"
+    },
+    "catalog-claude-optional": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:38:26.426Z",
+      "doneAt": "2026-12-06T15:39:26.012Z"
+    },
+    "catalog-claude-optional.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:26.012Z"
+    },
+    "catalog-claude-optional.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:26.012Z"
+    },
+    "catalog-claude-optional.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:26.012Z"
+    },
+    "server-report": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:39:30.888Z",
+      "doneAt": "2026-12-06T15:41:17.728Z"
+    },
+    "server-report.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:17.728Z"
+    },
+    "server-report.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:17.728Z"
+    },
+    "card-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:41:30.301Z",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "card-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "card-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "card-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "card-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "card-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:22.321Z"
+    },
+    "home-show-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:45:31.605Z",
+      "doneAt": "2026-12-06T15:47:02.435Z"
+    },
+    "home-show-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:47:02.435Z"
+    },
+    "home-show-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:47:02.435Z"
+    },
+    "home-show-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:47:02.435Z"
+    },
+    "strip-default-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:47:06.992Z",
+      "doneAt": "2026-12-06T15:48:36.967Z"
+    },
+    "strip-default-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:48:36.967Z"
+    },
+    "strip-default-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:48:36.967Z"
+    },
+    "doctor-claude-code-note": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:48:41.811Z",
+      "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-claude-code-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-claude-code-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:49:56.684Z"
+    },
+    "doctor-permission-mode-note": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:50:01.505Z",
+      "doneAt": "2026-12-06T15:51:47.373Z"
+    },
+    "doctor-permission-mode-note.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:47.373Z"
+    },
+    "doctor-permission-mode-note.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:47.373Z"
+    },
+    "doctor-coding-agent-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:51:53.818Z",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "doctor-coding-agent-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "doctor-coding-agent-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "doctor-coding-agent-rows.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "doctor-coding-agent-rows.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "doctor-coding-agent-rows.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "install-coding-agent-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:55:03.048Z",
+      "doneAt": "2026-12-06T15:57:04.739Z"
+    },
+    "install-coding-agent-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:57:04.739Z"
+    },
+    "install-coding-agent-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:57:04.739Z"
+    },
+    "playwright-home-states": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:57:10.230Z",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "playwright-home-states.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T16:00:03.723Z",
+      "doneAt": "2026-12-06T16:01:07.995Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:01:07.995Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:01:07.995Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:01:07.995Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:01:07.995Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T16:26:47Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6202\n\nPull request: https://github.com/eltmon/overdeck/pull/6207 (head `b6b6b8a2`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146153954289/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47672286892/job/146153954289  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/ohmypi-no-loss-audit.test.ts\u001b[2m > \u001b[22mPAN-1989 ohmypi no-loss audit gate\u001b[2m > \u001b[22mno @mariozechner/pi-coding-agent runtime import in source\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/ohmypi-no-loss-audit.test.ts\u001b[2m > \u001b[22mPAN-1989 ohmypi no-loss audit gate\u001b[2m > \u001b[22mno @mariozechner/pi-coding-agent runtime import in source\n\u001b[31m\u001b[1mAssertionError\u001b[22m: @mariozechner/pi-coding-agent must not appear in source imports: expected 2 to be +0 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 0\u001b[39m\n\u001b[31m+ 2\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/ohmypi-no-loss-audit.test.ts:\u001b[2m65:86\u001b[22m\u001b[39m\n    \u001b[90m 63|\u001b[39m   it('no @mariozechner/pi-coding-agent runtime import in source', () =…\n    \u001b[90m 64|\u001b[39m     const count = grepDir(join(REPO_ROOT, 'src'), '@mariozechner/pi-co…\n    \u001b[90m 65|\u001b[39m     expect(count, '@mariozechner/pi-coding-agent must not appear in so…\n    \u001b[90m   |\u001b[39m                                                                                      \u001b[31m^\u001b[39m\n    \u001b[90m 66|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 67|\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m838 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (841)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

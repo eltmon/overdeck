@@ -84,7 +84,7 @@ export function SimpleHomePage() {
 
         <div className="mt-[18px]"><HomeComposer mode="simple" /></div>
 
-        {setup.valid && setup.requiredFailing && <div className="mt-6"><GetSetUpCard /></div>}
+        {setup.valid && setup.showCard && <div className="mt-6"><GetSetUpCard /></div>}
 
         {fresh ? (
           <SimpleFreshInstall showFirstProject={noProjects} />
@@ -97,7 +97,7 @@ export function SimpleHomePage() {
           </>
         )}
 
-        {setup.valid && !setup.requiredFailing && <SetupStrip showMemory />}
+        {setup.valid && !setup.showCard && <SetupStrip showMemory />}
       </div>
     </div>
   );

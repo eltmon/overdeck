@@ -129,16 +129,23 @@ this turn" send modes, and the context ring. Each appears as soon as the new con
   at the limit.
 
 **The Get set up card** is titled "Get set up" with the subtitle "A few things make Overdeck work
-best. Nothing here stops you from starting." Its rows cover signing in to Claude, connecting GitHub,
+best. Nothing here stops you from starting." Its rows cover signing in to the coding agent your default
+model runs on (a Claude login for Claude Code, `codex login` for Codex, a provider API key for Pi), the
+coding agent itself (which agents are ready, or install commands for Claude Code, Codex, Pi and OpenCode
+when none is installed), connecting GitHub,
 getting agents ready (shown only when the terminal backend is not tmux), installing a terminal
 helper, and Docker (optional). On Linux, while agent isolation is on, it also has a row each for
 bubblewrap and socat, the agent sandbox's tools, with the exact command to install each; Advanced mode adds a row for reaching the machine remotely when no
 machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
 expands a row to the command that fixes it (the card itself runs nothing; `pan install` installs the tools Overdeck needs), and
-**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails.
-Once every required check passes it shrinks to one line at the bottom of Home, with **Re-check**,
-**Set up Anywhere** while no machine is linked, and the name of a missing optional tool (such as
-Docker) with a **Set up** button that brings the full card back. There is no Hide button. On every
+**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails or
+no coding agent is installed; a coding agent that is installed but not signed in counts as failing, and
+having none installed is only a note, because Home, projects and terminals work without one. Once every
+required check passes it shrinks to one line at the bottom of Home, with **Re-check**, **Set up
+Anywhere** while no machine is linked, the name of a missing optional tool (such as Docker), and, when
+another coding agent is ready but your default model's is not, a notice such as "Default model needs Claude
+Code"; each has a
+**Set up** button that brings the full card back. There is no Hide button. On every
 other view, a top banner offers the same checklist whenever a required tool is missing.
 
 ## Loop

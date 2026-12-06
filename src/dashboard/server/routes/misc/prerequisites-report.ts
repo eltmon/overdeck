@@ -1,6 +1,7 @@
 /**
  * Composes GET /api/prerequisites (PAN-4282 D4, D5, D6): the host-tool
- * catalog report (PAN-774) plus first-run auth/backend/memory checks. Deps
+ * catalog report (PAN-774) plus first-run auth/backend/memory checks and
+ * coding-agent readiness (PAN-6202). Deps
  * are injectable so tests never shell out to `gh`, read Claude credentials,
  * or touch the live health sampler.
  */
@@ -21,6 +22,10 @@ import {
   checkIsolationPrerequisites,
   type IsolationPrerequisitesReport,
 } from '../../../../lib/isolation-prereqs/report.js';
+import {
+  checkCodingAgents,
+  type CodingAgentsReport,
+} from '../../../../lib/coding-agent-readiness.js';
 import type { SystemHealthSnapshot } from '../../services/system-health-service.js';
 
 export interface MemoryReport {
@@ -38,6 +43,8 @@ export interface PrerequisitesReportWithFirstRun extends PrerequisitesReport {
   readonly memory: MemoryReport | null;
   /** PAN-6073: Linux only (null elsewhere): bubblewrap and the managed socat for agent isolation. */
   readonly isolation: IsolationPrerequisitesReport | null;
+  /** PAN-6202: coding-agent readiness; null when the check failed (never a false 'none-installed'). */
+  readonly codingAgents: CodingAgentsReport | null;
 }
 
 export interface PrerequisitesReportDeps {
@@ -47,6 +54,7 @@ export interface PrerequisitesReportDeps {
   readonly checkHostBackend: typeof checkHostBackend;
   readonly getHealth: () => Promise<SystemHealthSnapshot>;
   readonly checkIsolation: () => Promise<IsolationPrerequisitesReport | null>;
+  readonly checkCodingAgents: typeof checkCodingAgents;
   /** The catalog cache's clock; `Date.now` by default. */
   readonly now?: () => number;
 }
@@ -63,6 +71,7 @@ const defaultDeps: PrerequisitesReportDeps = {
   checkHostBackend,
   getHealth: defaultGetHealth,
   checkIsolation: () => checkIsolationPrerequisites(),
+  checkCodingAgents,
 };
 
 /**
@@ -130,12 +139,13 @@ export async function buildPrerequisitesReport(
   const catalogReport = await readCatalogReport(deps, force);
   const tmuxFound = catalogReport.checks.find((check) => check.id === 'tmux')?.found ?? false;
 
-  const [claude, gh, backend, memory, isolation] = await Promise.all([
+  const [claude, gh, backend, memory, isolation, codingAgents] = await Promise.all([
     deps.checkClaudeLogin({ force }),
     deps.checkGhLogin({ force }),
     deps.checkHostBackend({ force, tmuxFound }),
     buildMemoryReport(deps),
     deps.checkIsolation().catch(() => null),
+    deps.checkCodingAgents({ force, checks: catalogReport.checks }).catch(() => null),
   ]);
 
   return {
@@ -144,5 +154,6 @@ export async function buildPrerequisitesReport(
     backend,
     memory,
     isolation,
+    codingAgents,
   };
 }
