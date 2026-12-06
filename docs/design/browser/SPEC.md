@@ -238,7 +238,7 @@ Chrome never delivers Ctrl+N/T/W (and their Shift variants) to a page, nor Ctrl/
 
 | Action | Browser tab: Linux, Windows | Browser tab: macOS | Desktop app: macOS (SPEC.md only) |
 |---|---|---|---|
-| New browser tab | Ctrl+Alt+T | ⌃⌥T | ⌘T |
+| New browser tab | Ctrl+Alt+N | ⌃⌥T | ⌘T |
 | Close browser tab (pane focused; closing the last tab closes the pane) | Ctrl+Alt+W | ⌃⌥W | ⌘W |
 | Reopen closed tab | Ctrl+Alt+Shift+T | ⌃⌥⇧T | ⌘⇧T |
 | Focus the address bar | Ctrl+Alt+L | ⌃⌥L | ⌘L |
