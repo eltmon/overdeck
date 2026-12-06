@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6221",
   "created": "2026-12-06T20:54:50.625Z",
-  "updated": "2026-12-06T21:06:14.261Z",
+  "updated": "2026-12-06T21:06:47.309Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -84,9 +84,30 @@
       "doneAt": "2026-12-06T21:04:18.140Z"
     },
     "wi-4-subagent-stop-hook": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6221",
-      "claimedAt": "2026-12-06T21:06:14.261Z"
+      "claimedAt": "2026-12-06T21:06:14.261Z",
+      "doneAt": "2026-12-06T21:06:47.309Z"
+    },
+    "wi-4-subagent-stop-hook.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:06:47.309Z"
+    },
+    "wi-4-subagent-stop-hook.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:06:47.309Z"
+    },
+    "wi-4-subagent-stop-hook.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:06:47.309Z"
+    },
+    "wi-4-subagent-stop-hook.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:06:47.309Z"
+    },
+    "wi-4-subagent-stop-hook.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:06:47.309Z"
     }
   }
 }
