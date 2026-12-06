@@ -1,0 +1,461 @@
+/**
+ * PAN-6140 WI-5: IntegrationInstallHost against a fake Durable Object context (node:sqlite storage),
+ * a stub account DO namespace that records calls in order, and a stub Linear API.
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import type { Deps, Env } from '../../../../services/connect/src/env.ts';
+import { HDR_ACCOUNT_DO, INSTALL_PATHS } from '../../../../services/connect/src/env.ts';
+import { IntegrationInstallHost } from '../../../../services/connect/src/integrations/install.ts';
+import { LINEAR_GRAPHQL_URL, LINEAR_REVOKE_URL, LINEAR_TOKEN_URL } from '../../../../services/connect/src/integrations/linear-api.ts';
+import { decryptToken, parseTokenKeys } from '../../../../services/connect/src/integrations/token-crypto.ts';
+
+const NOW = Date.UTC(2026, 11, 5, 12);
+const ACCOUNT_A = 'a'.repeat(64);
+const ACCOUNT_B = 'b'.repeat(64);
+const ENV_1 = '00000000-0000-4000-8000-000000000001';
+const ENV_2 = '00000000-0000-4000-8000-000000000002';
+const KEY_1 = Buffer.alloc(32, 1).toString('base64');
+const KEY_2 = Buffer.alloc(32, 2).toString('base64');
+const CLIENT_ID = 'linear-client-id';
+const DAY_S = 86_399;
+
+function sqlShim(db: DatabaseSync): SqlStorage {
+  return {
+    exec(query: string, ...bindings: Array<string | number | null | ArrayBuffer>) {
+      const params = bindings.map((b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : b));
+      const statement = db.prepare(query);
+      const rows = /^\s*SELECT/i.test(query) ? statement.all(...params) : (statement.run(...params), []);
+      return { toArray: () => rows, one: () => rows[0] };
+    },
+  } as unknown as SqlStorage;
+}
+
+type Answer = Response | Error | Promise<Response>;
+
+interface AccountCall {
+  doId: string;
+  path: string;
+  body: unknown;
+}
+
+function jsonAnswer(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+function tokenAnswer(access: string, refresh: string, expiresIn = DAY_S): Response {
+  return jsonAnswer({ access_token: access, refresh_token: refresh, expires_in: expiresIn, token_type: 'Bearer' });
+}
+
+function setup() {
+  const db = new DatabaseSync(':memory:');
+  const sql = sqlShim(db);
+  const waits: Array<Promise<unknown>> = [];
+  const ctx = { storage: { sql }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } } as unknown as DurableObjectState;
+  const clock = { now: NOW };
+  const accountCalls: AccountCall[] = [];
+  const DIRECTORY = {
+    idFromString: (hex: string) => ({ hex }),
+    get: (id: { hex: string }) => ({
+      fetch: async (url: string, init?: RequestInit) => {
+        accountCalls.push({ doId: id.hex, path: new URL(url).pathname, body: JSON.parse(String(init?.body ?? 'null')) });
+        return jsonAnswer({ ok: true });
+      },
+    }),
+  } as unknown as DurableObjectNamespace;
+  const linear = {
+    token: [] as Answer[],
+    graphql: [] as Answer[],
+    tokenRequests: [] as URLSearchParams[],
+    graphqlAuth: [] as Array<string | null>,
+    revoked: [] as Array<string | null>,
+  };
+  async function take(queue: Answer[]): Promise<Response> {
+    const next = queue.shift();
+    if (next === undefined) throw new Error('unexpected Linear request');
+    if (next instanceof Error) throw next;
+    return next;
+  }
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    if (url === LINEAR_TOKEN_URL) {
+      linear.tokenRequests.push(new URLSearchParams(body));
+      return take(linear.token);
+    }
+    if (url === LINEAR_GRAPHQL_URL) {
+      linear.graphqlAuth.push(new Headers(init?.headers).get('authorization'));
+      return take(linear.graphql);
+    }
+    if (url === LINEAR_REVOKE_URL) {
+      linear.revoked.push(new URLSearchParams(body).get('token'));
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`unexpected request to ${url}`);
+  }) as typeof fetch;
+  const deps: Deps = { now: () => clock.now, fetch: fetchImpl, randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };
+  const baseEnv = {
+    DIRECTORY,
+    LINEAR_CLIENT_ID: CLIENT_ID,
+    LINEAR_CLIENT_SECRET: 'linear-client-secret',
+    LINEAR_WEBHOOK_SECRET: 'linear-webhook-secret',
+    INTEGRATION_TOKEN_KEYS: `k1:${KEY_1}`,
+  };
+  /** A new instance over the same storage, as after a redeploy (for key rotation). */
+  function host(over: Partial<Env> = {}): IntegrationInstallHost {
+    return new IntegrationInstallHost(ctx, { ...baseEnv, ...over } as unknown as Env, deps);
+  }
+  return { db, waits, clock, accountCalls, linear, host, h: host() };
+}
+
+async function post(host: IntegrationInstallHost, path: string, body: unknown, accountDoId?: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (accountDoId !== undefined) headers[HDR_ACCOUNT_DO] = accountDoId;
+  const res = await host.fetch(new Request(`https://install${path}`, { method: 'POST', headers, body: JSON.stringify(body) }));
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+function installBody(over: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    accountDoId: ACCOUNT_A,
+    environmentId: ENV_1,
+    workspaceId: 'org-1',
+    workspaceName: 'Acme',
+    appUserId: 'app-user-1',
+    installer: { id: 'user-1', name: 'Ada' },
+    accessToken: 'ACCESS-PLAIN-1',
+    refreshToken: 'REFRESH-PLAIN-1',
+    expiresIn: DAY_S,
+    ...over,
+  };
+}
+
+interface Row {
+  status: string;
+  environment_id: string;
+  account_do_id: string;
+  access_ct: string | null;
+  refresh_ct: string | null;
+  access_expires_at: number | null;
+}
+
+function installRow(db: DatabaseSync): Row | undefined {
+  return db.prepare('SELECT * FROM install').get() as Row | undefined;
+}
+
+function count(db: DatabaseSync, table: string): number {
+  return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+}
+
+/** Lets pending promise chains (crypto.subtle included) run without any wall-clock delay. */
+async function settle(turns = 20): Promise<void> {
+  for (let i = 0; i < turns; i++) await new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+const CT_RE = /^k1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/;
+
+describe('IntegrationInstallHost install (PAN-6140 WI-5)', () => {
+  it('stores only ciphertext and tells the account DO about the install', async () => {
+    const t = setup();
+    expect(await post(t.h, INSTALL_PATHS.install, installBody())).toEqual({ status: 200, body: { ok: true } });
+
+    const rows = t.db.prepare('SELECT * FROM install').all() as Array<Record<string, unknown>>;
+    expect(rows).toHaveLength(1);
+    for (const value of Object.values(rows[0] ?? {})) {
+      expect(String(value)).not.toContain('ACCESS-PLAIN-1');
+      expect(String(value)).not.toContain('REFRESH-PLAIN-1');
+    }
+    const row = installRow(t.db);
+    expect(row?.access_ct).toMatch(CT_RE);
+    expect(row?.refresh_ct).toMatch(CT_RE);
+    expect(row?.status).toBe('active');
+    expect(row?.access_expires_at).toBe(NOW + DAY_S * 1000);
+    expect(t.accountCalls).toEqual([
+      { doId: ACCOUNT_A, path: '/integration-installed', body: { provider: 'linear', workspaceId: 'org-1', workspaceName: 'Acme', environmentId: ENV_1, installedAt: NOW } },
+    ]);
+  });
+
+  it('binds each ciphertext to its workspace and kind', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const keys = parseTokenKeys(`k1:${KEY_1}`);
+    if (keys === null) throw new Error('keys');
+    const row = installRow(t.db);
+    expect((await decryptToken(keys, row?.access_ct ?? '', 'linear:org-1:access')).plaintext).toBe('ACCESS-PLAIN-1');
+    expect((await decryptToken(keys, row?.refresh_ct ?? '', 'linear:org-1:refresh')).plaintext).toBe('REFRESH-PLAIN-1');
+    await expect(decryptToken(keys, row?.access_ct ?? '', 'linear:org-1:refresh')).rejects.toThrow();
+  });
+
+  it('refuses a malformed install body with 400', async () => {
+    const t = setup();
+    for (const over of [{ accountDoId: 'nope' }, { installer: { id: 'u', name: '' } }, { expiresIn: 0 }, { accessToken: '' }]) {
+      expect((await post(t.h, INSTALL_PATHS.install, installBody(over))).status, JSON.stringify(over)).toBe(400);
+    }
+    expect(installRow(t.db)).toBeUndefined();
+  });
+
+  it('answers 503 integration_not_configured without the Linear secrets', async () => {
+    const t = setup();
+    const bare = t.host({ LINEAR_CLIENT_ID: undefined });
+    expect(await post(bare, INSTALL_PATHS.install, installBody())).toEqual({ status: 503, body: { error: 'integration_not_configured' } });
+    const badKeys = t.host({ INTEGRATION_TOKEN_KEYS: 'k1:short' });
+    expect((await post(badKeys, INSTALL_PATHS.install, installBody())).status).toBe(503);
+  });
+
+  it('a different account replaces the install: the old account loses its row and the allowlist resets', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    expect(count(t.db, 'allowlist')).toBe(1);
+
+    await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2, installer: { id: 'user-9', name: 'Cy' } }));
+    expect(t.accountCalls.map((c) => [c.doId, c.path])).toEqual([
+      [ACCOUNT_A, '/integration-installed'],
+      [ACCOUNT_A, '/integration-removed'],
+      [ACCOUNT_B, '/integration-installed'],
+    ]);
+    expect(t.accountCalls[1]?.body).toEqual({ provider: 'linear', workspaceId: 'org-1' });
+    expect(count(t.db, 'allowlist')).toBe(0);
+    const status = await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_B);
+    expect(status.body).toMatchObject({ environmentId: ENV_2, installer: { id: 'user-9', name: 'Cy' }, allowlist: [] });
+    expect((await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_A)).status).toBe(404);
+  });
+
+  it('the same account reinstalling keeps the allowlist and moves the target machine', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    await post(t.h, INSTALL_PATHS.install, installBody({ environmentId: ENV_2 }));
+    expect(t.accountCalls.map((c) => c.path)).toEqual(['/integration-installed', '/integration-installed']);
+    const status = await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_A);
+    expect(status.body).toMatchObject({
+      provider: 'linear',
+      workspaceId: 'org-1',
+      workspaceName: 'Acme',
+      environmentId: ENV_2,
+      status: 'active',
+      installer: { id: 'user-1', name: 'Ada' },
+      allowlist: [{ id: 'user-2', name: 'Bo' }],
+    });
+  });
+});
+
+describe('IntegrationInstallHost tokens (PAN-6140 WI-5)', () => {
+  it('hands out a fresh token without calling Linear', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const res = await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    expect(res).toEqual({ status: 200, body: { accessToken: 'ACCESS-PLAIN-1', expiresAt: NOW + DAY_S * 1000, appUserId: 'app-user-1' } });
+    expect(t.linear.tokenRequests).toHaveLength(0);
+  });
+
+  it('two concurrent requests for an expiring token make exactly one refresh and both get the new token', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    t.clock.now = NOW + DAY_S * 1000 - 240_000;
+    let answer!: (res: Response) => void;
+    t.linear.token.push(new Promise<Response>((resolve) => { answer = resolve; }));
+
+    const first = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    const second = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    await settle();
+    expect(t.linear.tokenRequests).toHaveLength(1);
+    answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+
+    const expected = { status: 200, body: { accessToken: 'ACCESS-PLAIN-2', expiresAt: t.clock.now + DAY_S * 1000, appUserId: 'app-user-1' } };
+    expect(await first).toEqual(expected);
+    expect(await second).toEqual(expected);
+    expect(t.linear.tokenRequests).toHaveLength(1);
+    expect(t.linear.tokenRequests[0]?.get('grant_type')).toBe('refresh_token');
+    expect(t.linear.tokenRequests[0]?.get('refresh_token')).toBe('REFRESH-PLAIN-1');
+
+    const keys = parseTokenKeys(`k1:${KEY_1}`);
+    if (keys === null) throw new Error('keys');
+    const row = installRow(t.db);
+    expect((await decryptToken(keys, row?.refresh_ct ?? '', 'linear:org-1:refresh')).plaintext).toBe('REFRESH-PLAIN-2');
+    expect(row?.access_expires_at).toBe(t.clock.now + DAY_S * 1000);
+  });
+
+  it('forceRefresh refreshes a token that is not yet expiring', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    t.linear.token.push(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+    const res = await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
+    expect(res.body).toMatchObject({ accessToken: 'ACCESS-PLAIN-2' });
+    expect(t.linear.tokenRequests).toHaveLength(1);
+  });
+
+  it('a refused refresh answers 409 reconnect_required, wipes both ciphertexts and notifies the account DO', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    t.clock.now = NOW + DAY_S * 1000 - 60_000;
+    t.linear.token.push(jsonAnswer({ error: 'invalid_grant' }, 400));
+
+    expect(await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).toEqual({ status: 409, body: { error: 'reconnect_required' } });
+    const row = installRow(t.db);
+    expect(row?.status).toBe('reconnect');
+    expect(row?.access_ct).toBeNull();
+    expect(row?.refresh_ct).toBeNull();
+    expect(row?.access_expires_at).toBeNull();
+    expect(count(t.db, 'allowlist')).toBe(1);
+    expect(t.accountCalls.at(-1)).toEqual({ doId: ACCOUNT_A, path: '/integration-notify', body: {} });
+
+    // Later requests answer 409 without calling Linear; reinstalling restores the install.
+    expect((await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A)).status).toBe(409);
+    expect(t.linear.tokenRequests).toHaveLength(1);
+    await post(t.h, INSTALL_PATHS.install, installBody({ accessToken: 'ACCESS-PLAIN-3', refreshToken: 'REFRESH-PLAIN-3' }));
+    expect((await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_A)).body).toMatchObject({ status: 'active', allowlist: [{ id: 'user-2', name: 'Bo' }] });
+  });
+
+  it('retries a refresh once on a network error, then answers 502 upstream_unavailable with no state change', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const before = installRow(t.db);
+    t.linear.token.push(new TypeError('network down'), new Response('busy', { status: 503 }));
+    const res = await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
+    expect(res).toEqual({ status: 502, body: { error: 'upstream_unavailable' } });
+    expect(t.linear.tokenRequests.map((r) => r.get('refresh_token'))).toEqual(['REFRESH-PLAIN-1', 'REFRESH-PLAIN-1']);
+    expect(installRow(t.db)).toEqual(before);
+  });
+
+  it('a retried refresh that succeeds stores the new tokens', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    t.linear.token.push(new TypeError('network down'), tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+    const res = await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
+    expect(res.body).toMatchObject({ accessToken: 'ACCESS-PLAIN-2' });
+  });
+
+  it('refuses /token from another machine with 403 and from another account with 404', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    expect(await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_2, forceRefresh: false }, ACCOUNT_A)).toEqual({ status: 403, body: { error: 'not_target_machine' } });
+    expect(await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_B)).toEqual({ status: 404, body: { error: 'unknown_install' } });
+    expect((await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false })).status).toBe(404);
+    expect(t.linear.tokenRequests).toHaveLength(0);
+  });
+
+  it('answers 404 unknown_install before anything is installed', async () => {
+    const t = setup();
+    expect(await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).toEqual({ status: 404, body: { error: 'unknown_install' } });
+    expect((await post(t.h, INSTALL_PATHS.status, {}, ACCOUNT_A)).status).toBe(404);
+  });
+
+  it('re-encrypts a token read under a rotated-out key with the first key', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const rotated = t.host({ INTEGRATION_TOKEN_KEYS: `k2:${KEY_2},k1:${KEY_1}` });
+    const res = await post(rotated, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    expect(res.body).toMatchObject({ accessToken: 'ACCESS-PLAIN-1' });
+    expect(installRow(t.db)?.access_ct?.startsWith('k2.')).toBe(true);
+    expect((await post(rotated, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: 'ACCESS-PLAIN-1' });
+  });
+});
+
+describe('IntegrationInstallHost allowlist and uninstall (PAN-6140 WI-5)', () => {
+  it('skips the installer and existing users when adding, and never removes the installer', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const added = await post(t.h, INSTALL_PATHS.allowlist, {
+      add: [{ id: 'user-1', name: 'Ada' }, { id: 'user-2', name: 'Bo' }, { id: 'user-2', name: 'Bo again' }, { id: 'user-3', name: 'Cy' }],
+      remove: [],
+    }, ACCOUNT_A);
+    expect(added.body['allowlist']).toEqual([{ id: 'user-2', name: 'Bo' }, { id: 'user-3', name: 'Cy' }]);
+
+    const removed = await post(t.h, INSTALL_PATHS.allowlist, { add: [], remove: ['user-1', 'user-2'] }, ACCOUNT_A);
+    expect(removed.body['allowlist']).toEqual([{ id: 'user-3', name: 'Cy' }]);
+    expect(removed.body['installer']).toEqual({ id: 'user-1', name: 'Ada' });
+  });
+
+  it('answers 409 allowlist_full past 200 users and changes nothing', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    for (let batch = 0; batch < 4; batch++) {
+      const add = Array.from({ length: 50 }, (_, i) => ({ id: `u-${batch * 50 + i}`, name: `User ${batch * 50 + i}` }));
+      expect((await post(t.h, INSTALL_PATHS.allowlist, { add, remove: [] }, ACCOUNT_A)).status).toBe(200);
+    }
+    expect(count(t.db, 'allowlist')).toBe(200);
+    expect(await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'u-extra', name: 'Extra' }], remove: [] }, ACCOUNT_A)).toEqual({ status: 409, body: { error: 'allowlist_full' } });
+    expect(count(t.db, 'allowlist')).toBe(200);
+    // A swap that stays within the cap is allowed.
+    expect((await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'u-extra', name: 'Extra' }], remove: ['u-0'] }, ACCOUNT_A)).status).toBe(200);
+  });
+
+  it('refuses an allowlist edit from another account', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    expect((await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_B)).status).toBe(404);
+    expect(count(t.db, 'allowlist')).toBe(0);
+  });
+
+  it('uninstall with revoke revokes both tokens at Linear and deletes every row', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: null, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(t.linear.revoked).toEqual(['REFRESH-PLAIN-1', 'ACCESS-PLAIN-1']);
+    for (const table of ['install', 'allowlist', 'seen_deliveries']) expect(count(t.db, table), table).toBe(0);
+    expect(t.accountCalls.map((c) => c.path)).toEqual(['/integration-installed']);
+  });
+
+  it('uninstall for another machine changes nothing', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: ENV_2, revoke: true }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: false } });
+    expect(installRow(t.db)).toBeDefined();
+    expect(t.linear.revoked).toEqual([]);
+    expect(await post(t.h, INSTALL_PATHS.uninstall, { environmentId: ENV_1, revoke: false }, ACCOUNT_A)).toEqual({ status: 200, body: { ok: true, removed: true } });
+    expect(installRow(t.db)).toBeUndefined();
+    expect(t.linear.revoked).toEqual([]);
+  });
+});
+
+describe('IntegrationInstallHost /revoked (PAN-6140 WI-5, D-6140-20)', () => {
+  it('ignores another OAuth client', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const before = installRow(t.db);
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: 'someone-else' })).toEqual({ status: 200, body: { outcome: 'ignored' } });
+    expect(installRow(t.db)).toEqual(before);
+    expect(t.linear.graphqlAuth).toHaveLength(0);
+  });
+
+  it('changes nothing while the stored app token still works', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    const before = installRow(t.db);
+    t.linear.graphql.push(jsonAnswer({ data: { viewer: { id: 'app-user-1' } } }));
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'alive' } });
+    expect(t.linear.graphqlAuth).toEqual(['Bearer ACCESS-PLAIN-1']);
+    expect(t.linear.tokenRequests).toHaveLength(0);
+    expect(installRow(t.db)).toEqual(before);
+    expect(t.accountCalls.map((c) => c.path)).toEqual(['/integration-installed']);
+  });
+
+  it('changes nothing when the forced refresh after a 401 still succeeds', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401));
+    t.linear.token.push(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'alive' } });
+    expect(installRow(t.db)?.status).toBe('active');
+  });
+
+  it('deletes the install and tells the account DO when the probe answers 401 and the refresh is refused', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
+    t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401));
+    t.linear.token.push(jsonAnswer({ error: 'invalid_grant' }, 400));
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'deleted' } });
+    for (const table of ['install', 'allowlist', 'seen_deliveries']) expect(count(t.db, table), table).toBe(0);
+    expect(t.accountCalls.at(-1)).toEqual({ doId: ACCOUNT_A, path: '/integration-removed', body: { provider: 'linear', workspaceId: 'org-1' } });
+    expect(t.waits).toEqual([]);
+  });
+
+  it('answers not_installed when there is no install', async () => {
+    const t = setup();
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'not_installed' } });
+  });
+});

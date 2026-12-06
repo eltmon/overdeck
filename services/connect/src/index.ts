@@ -7,6 +7,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { DirectoryHost } from './directory.ts';
 import type { Env } from './env.ts';
 import { productionDeps } from './env.ts';
+import { IntegrationInstallHost } from './integrations/install.ts';
 import { handle } from './routes.ts';
 
 /** One instance per account, keyed by the account user id (`env.DIRECTORY.idFromName(userId)`). */
@@ -40,13 +41,19 @@ export class AccountDirectory extends DurableObject<Env> {
 }
 
 /**
- * PAN-6140: one instance per provider workspace (`env.INSTALLS.idFromName(...)`). This placeholder
- * exists so the INSTALLS binding in wrangler.jsonc has its exported class; the install-do-core item
- * replaces the body with IntegrationInstallHost (integrations/install.ts).
+ * PAN-6140: one instance per provider workspace, keyed `env.INSTALLS.idFromName("linear:" + organizationId)`;
+ * it delegates to IntegrationInstallHost (integrations/install.ts).
  */
 export class IntegrationInstall extends DurableObject<Env> {
-  override fetch(): Promise<Response> {
-    return Promise.resolve(Response.json({ error: 'unknown_install' }, { status: 404 }));
+  private readonly host: IntegrationInstallHost;
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.host = new IntegrationInstallHost(ctx, env, productionDeps);
+  }
+
+  override fetch(req: Request): Promise<Response> {
+    return this.host.fetch(req);
   }
 }
 
