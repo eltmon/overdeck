@@ -13,7 +13,14 @@ import { getOverdeckHome } from '../paths.js';
 import { herdrSocketPath } from '../terminal-backends/select.js';
 import { readAgentIsolationConfig } from './config.js';
 import { agentCacheDir } from './paths.js';
-import { HOME_ALLOW_READ_ENTRIES, HOME_SECRET_ENTRIES, isGitLockName, type IsolationGitDir, type IsolationPolicyInput } from './policy.js';
+import {
+  HOME_ALLOW_READ_ENTRIES,
+  HOME_SECRET_ENTRIES,
+  isGitLockName,
+  OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT,
+  type IsolationGitDir,
+  type IsolationPolicyInput,
+} from './policy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -93,16 +100,16 @@ async function gitDirsOf(repoRoot: string): Promise<IsolationGitDir | null> {
   return { commonDir, gitDir, commonEntries, worktreeNames };
 }
 
-/** `HOME_SECRET_ENTRIES` that exist; an entry ending in `*` matches sibling names by prefix. */
-async function existingHomeEntries(homeDir: string, entries: readonly string[]): Promise<string[]> {
+/** The `entries` that exist under `root`; an entry ending in `*` matches sibling names by prefix. */
+async function existingHomeEntries(root: string, entries: readonly string[]): Promise<string[]> {
   const found: string[] = [];
   for (const entry of entries) {
     if (!entry.endsWith('*')) {
-      if (await exists(join(homeDir, entry))) found.push(join(homeDir, entry));
+      if (await exists(join(root, entry))) found.push(join(root, entry));
       continue;
     }
     const prefix = basename(entry).slice(0, -1);
-    const parent = join(homeDir, dirname(entry));
+    const parent = join(root, dirname(entry));
     const names = await readdir(parent).catch(() => [] as string[]);
     for (const name of names) if (name.startsWith(prefix)) found.push(join(parent, name));
   }
@@ -120,9 +127,10 @@ export async function resolveIsolationPolicyInput(
   const config = readAgentIsolationConfig(globalConfig);
   const repoRoots = await findRepoRoots(workspace);
   const gitDirs = (await Promise.all(repoRoots.map(gitDirsOf))).filter((dirs): dirs is IsolationGitDir => dirs !== null);
+  const overdeckHome = getOverdeckHome();
 
   return {
-    overdeckHome: getOverdeckHome(),
+    overdeckHome,
     homeDir,
     workspace,
     repoRoots,
@@ -135,6 +143,7 @@ export async function resolveIsolationPolicyInput(
     extraAllowWrite: config.allowWrite,
     agentCacheDir: agentCacheDir(owner.kind, owner.id),
     homeSecretPaths: await existingHomeEntries(homeDir, HOME_SECRET_ENTRIES),
+    overdeckSecretPaths: await existingHomeEntries(overdeckHome, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT),
     homeAllowReadPaths: await existingHomeEntries(homeDir, HOME_ALLOW_READ_ENTRIES),
   };
 }

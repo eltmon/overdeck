@@ -13,7 +13,7 @@ import { join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import { getOverdeckHome } from '../paths.js';
-import { HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES } from './policy.js';
+import { HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES, OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT } from './policy.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -30,7 +30,7 @@ function under(path: string, root: string): boolean {
 
 function deniedRoots(paths: PushCredentialPaths): string[] {
   return [
-    ...OVERDECK_HOME_SECRET_ENTRIES.map((entry) => join(paths.overdeckHome, entry)),
+    ...[...OVERDECK_HOME_SECRET_ENTRIES, ...OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT].map((entry) => join(paths.overdeckHome, entry)),
     ...HOME_SECRET_ENTRIES.filter((entry) => !entry.endsWith('*')).map((entry) => join(paths.home, entry)),
   ];
 }
