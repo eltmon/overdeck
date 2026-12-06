@@ -222,9 +222,12 @@ browser must not become a way around isolation:
   blocks are request-level (PAC, context request routing, per-tab CDP blocks and the document
   check), so redirects, scripts, workers, service workers, frames, popups and WebSockets are
   covered. See `docs/BROWSER-ARCHITECTURE.md` "Navigation policy".
-- **Upload roots.** `browser_act upload` reads files as the dashboard user, so its paths must
-  resolve (`realpath`) inside the caller's roots: an issue agent's workspace, a conversation's
-  working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
+- **Upload roots.** `browser_act upload` reads files as the dashboard user, so each file must lie
+  inside the caller's roots: an issue agent's workspace, a conversation's working directory, or
+  `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`. The dashboard opens each path
+  once, checks where the open file is (not what the path resolved to earlier), reads the bytes
+  from that handle and gives the page the bytes, never a path (`agent-upload.ts`). Only regular
+  files are read, and one upload takes less than 50 MiB.
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route

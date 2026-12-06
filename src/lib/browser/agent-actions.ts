@@ -21,6 +21,7 @@ import {
 import type { CDPSession, Locator, Page } from 'playwright-core';
 
 import { BrowserAgentError, noPointer, targetLocator, targetPoint, type PointerReporter } from './agent-refs.js';
+import type { BrowserUploadFile } from './file-chooser.js';
 import { BrowserControlInterrupted } from './session-control.js';
 
 export const MAX_EVALUATION_BYTES = BROWSER_AUTOMATION_MAX_EVALUATION_BYTES;
@@ -311,10 +312,13 @@ export const drag = async (
 };
 
 /** Sets files on an `<input type=file>` target; false when there is no target (the open picker answers). */
-export const setInputFiles = async (page: Page, input: Step & { readonly target?: BrowserAutomationTarget | undefined; readonly paths: readonly string[] }) => {
+export const setInputFiles = async (
+  page: Page,
+  input: Step & { readonly target?: BrowserAutomationTarget | undefined; readonly files: readonly BrowserUploadFile[] },
+) => {
   const locator = targetLocator(page, input.target);
   if (locator === null) return false;
-  await locator.setInputFiles([...input.paths], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  await locator.setInputFiles([...input.files], { timeout: input.timeoutMs ?? DEFAULT_TIMEOUT_MS });
   return true;
 };
 
