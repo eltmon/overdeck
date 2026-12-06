@@ -1,10 +1,14 @@
 import { fireEvent, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
 import { BrowserToolbar } from './BrowserToolbar'
 
 // PAN-6038 (WI-15): the toolbar; PAN-6039 (§6.6): it reads the chrome context and holds the slots.
+
+// The omnibox asks for the owner's dev servers; they answer with none here.
+beforeEach(() => vi.stubGlobal('fetch', vi.fn(async () => new Response('{}'))))
+afterEach(() => vi.unstubAllGlobals())
 
 describe('BrowserToolbar', () => {
   it('goes back from Back and disables Forward without forward history', () => {
@@ -20,15 +24,17 @@ describe('BrowserToolbar', () => {
     expect((screen.getByRole('button', { name: 'Back' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('opens the typed text on Enter and shows the page URL otherwise', () => {
+  it('opens the typed text on Enter, and shows the host until focused', () => {
     const chrome = fakeBrowserChrome()
     renderWithBrowserChrome(<BrowserToolbar />, chrome)
-    const address = screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement
+    const address = screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement
+    // The host until focused, the full URL while focused.
+    expect(address.value).toBe('shop.test')
+    fireEvent.focus(address)
     expect(address.value).toBe('https://shop.test/orders')
     fireEvent.change(address, { target: { value: 'localhost:5173' } })
     fireEvent.keyDown(address, { key: 'Enter' })
     expect(chrome.actions.navigate).toHaveBeenCalledWith('localhost:5173')
-    expect(address.value).toBe('https://shop.test/orders')
   })
 
   it('shows Stop while loading and Reload otherwise', () => {
@@ -48,7 +54,7 @@ describe('BrowserToolbar', () => {
     for (const name of ['Back', 'Forward', 'Reload']) {
       expect((screen.getByRole('button', { name }) as HTMLButtonElement).disabled).toBe(true)
     }
-    expect((screen.getByRole('textbox', { name: 'Address' }) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByRole('combobox', { name: 'Address' }) as HTMLInputElement).disabled).toBe(true)
   })
 
   it("shows the tab's profile chip for P8b to anchor to", () => {
