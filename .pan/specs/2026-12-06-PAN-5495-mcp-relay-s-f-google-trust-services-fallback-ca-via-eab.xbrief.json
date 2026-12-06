@@ -1,0 +1,745 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:06:30Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5495: MCP relay (S-F): Google Trust Services fallback CA via EAB",
+    "updated": "2026-12-06T20:11:51.167Z"
+  },
+  "plan": {
+    "id": "pan-5495",
+    "title": "MCP relay (S-F): Google Trust Services fallback CA via EAB",
+    "status": "running",
+    "uid": "881d8600-6a0a-4d55-a364-3ce66089d7be",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T20:06:30Z",
+    "updated": "2026-12-06T20:11:51.167Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5495",
+        "label": "PAN-5495",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5495.md",
+        "label": "PRD PAN-5495",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent design PAN-5058 (D-13, Sibling S-F)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "acme",
+      "account-service",
+      "certificates",
+      "google-trust-services"
+    ],
+    "metadata": {
+      "sizeJustification": "About 20 files, under the 25-file limit. The lint counts 7 subsystems only because docs/MCP-RELAY.md, docs/ACCOUNT-SERVICE.md and changelog.d/pan-5495.md each count as their own subsystem; the code spans services/account, src/lib and src/dashboard. Splitting the EAB route from its only caller would ship a route nothing calls.",
+      "canonicalFilename": "2026-12-06-PAN-5495-mcp-relay-s-f-google-trust-services-fallback-ca-via-eab.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The machine gets its relay certificate from Let's Encrypt only (S-D, PAN-5493). Let's Encrypt allows 50 new certificates per 7 days for all of overdeck.ai, so at launch new relay users can be refused and get no certificate. Google Trust Services is a second free ACME CA, but it requires External Account Binding keys that only a Google Cloud service account can mint, which the machine does not have.",
+      "Proposal": "The account service mints one-time GTS EAB keys through the Google Public CA API with an operator-provided service account (POST /v1/mcp-relay/eab, secret GTS_SERVICE_ACCOUNT_JSON, per-device daily limit). The machine gains a GTS CertificateAuthority that reuses its GTS ACME account or registers one with a minted EAB key, a pure CA choice rule (fallback after a rate_limited answer or three primary failures in a row, 60 s switch delay, back to Let's Encrypt after any success), persisted counters in acme-state.json, a widened due check that keeps GTS certificates, and the wiring through the relay service. Docs and changelog follow. Full design: .pan/drafts/PAN-5495.md.",
+      "NonGoals": "- A GTS staging live check or any variable that points the fallback at another directory\n- An operator-configured ACME contact email (checkpoint CP-F decides whether a follow-up is needed)\n- Showing the issuing CA in the Settings panel or any frontend change\n- Any change to services/mcp-relay, the tunnel client or the TLS ingress, including a fallback CA for the control-host certificate\n- The CT watch (S-G, #5496)\n- ARI renewals or metering\n- Agents creating the Google Cloud project or service account, setting GTS_SERVICE_ACCOUNT_JSON, deploying the account Worker, or ordering a real certificate\n- Storing EAB keys in D1 or on the machine disk\n- Importing services/connect code into the account service"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The fallback is enabled only when OVERDECK_ACME_DIRECTORY is unset (default Let's Encrypt production); no fallback-directory override variable.",
+        "rationale": "A staging or Pebble live check must never fall through to a real GTS production certificate; a GTS staging check needs staging EAB keys from a different Google endpoint, which nothing asks for."
+      },
+      {
+        "summary": "Rate-limit detection reuses S-D's rate_limited code derived from the error message.",
+        "rationale": "acme-client 5.4.0 throws a plain Error with only the problem detail (util.js formatResponseError), so the urn:...:rateLimited type is not available."
+      },
+      {
+        "summary": "Mint an EAB key only when the GTS account key has no account yet (onlyReturnExisting probe), with a separate acme-account-gts.pem key.",
+        "rationale": "GTS accounts do not expire and an EAB key registers one account only; per-order minting wastes keys and relies on unverified GTS behavior for a second binding."
+      },
+      {
+        "summary": "Switch to GTS 60 seconds after the triggering primary failure instead of after the 1 h back-off; stay on GTS until a success or a fallback_unavailable failure.",
+        "rationale": "The main case is the launch-time domain limit, where a new user would otherwise wait an hour for a first certificate; a rate-limited answer is not a failed authorization, and the global back-off still governs later retries."
+      },
+      {
+        "summary": "Accept issued.json entries from either the primary or the fallback CA id in the due check.",
+        "rationale": "Without it every GTS certificate is due at once and is re-ordered from Let's Encrypt in a loop."
+      },
+      {
+        "summary": "EAB route guard order: device token, mcp-relay bucket, add-on, secret (503), active hostname (404), then a new mcp-relay-eab bucket of 10 per device per 24 h.",
+        "rationale": "Matches the S-A guard order, limits keys to real relay users, and protects the operator's Google quota while leaving room for resets."
+      },
+      {
+        "summary": "Accept both possible JSON encodings of b64MacKey (base64 of the base64url text, or the base64url key itself).",
+        "rationale": "The REST field is bytes-typed and the exact wire shape is unverified; handling both deterministically avoids a live check."
+      },
+      {
+        "summary": "Register the GTS account without a contact email; the operator CP-F live check records whether GTS accepts it.",
+        "rationale": "Matches the Let's Encrypt account and no source states an email is required; the failure is visible and bounded if it is."
+      },
+      {
+        "summary": "No Settings UI change.",
+        "rationale": "The panel already shows the certificate error message and expiry; the issuing CA is in issued.json and the ca= log field."
+      }
+    ],
+    "items": [
+      {
+        "id": "gts-eab-module",
+        "title": "Account service module that mints a Google Trust Services EAB key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "eab-route"
+          ],
+          "files_scope": [
+            "services/account/src/gts-eab.ts",
+            "tests/unit/services/account/gts-eab.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/gts-eab.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "gts-eab.test.ts passes",
+            "typecheck:account completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-1",
+            "NFR-3",
+            "NFR-2",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5495.md W-1 (D-11, D-12). New services/account/src/gts-eab.ts: parseGtsConfig (client_email, private_key, project_id; literal \\n → newline), local RS256/base64url helpers (never import services/connect), GtsTokenCache (scope cloud-platform, aud oauth2 token URL, cached until 5 min before expiry), normalizeMacKey (both b64MacKey shapes, ≥32 bytes), mintExternalAccountKey (POST https://publicca.googleapis.com/v1/projects/<project_id>/locations/global/externalAccountKeys, 10 s AbortController+setTimeout timeout, 401 drops the cached token). Security surface: the service-account key and EAB key must never reach a detail string."
+        },
+        "items": [
+          {
+            "id": "gts-eab-module.ac1",
+            "title": "Given a fake fetch answering the token and Public CA calls, mintExternalAccountKey returns { ok: true, keyId, hmacKey } and the request URL contains the key file project_id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-eab-module.ac2",
+            "title": "normalizeMacKey returns the inner base64url text for a base64-of-text value, returns the value itself for a raw base64url value, and returns null for garbage or keys under 32 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-eab-module.ac3",
+            "title": "The signed assertion contains header {alg:RS256,typ:JWT} and claims scope https://www.googleapis.com/auth/cloud-platform and aud https://oauth2.googleapis.com/token, and the signature validates with the generated public key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-eab-module.ac4",
+            "title": "A Public CA 401 drops the cached token so the next call fetches a new one, and a fetch that never settles returns detail publicca_network after fake timers advance 10 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-eab-module.ac5",
+            "title": "No returned detail string contains the access token or the HMAC key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eab-route",
+        "title": "POST /v1/mcp-relay/eab route with secret, per-device bucket and healthz flag",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/mcp-relay-api.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/env.ts",
+            "services/account/src/rate-limit.ts",
+            "tests/unit/services/account/mcp-relay-eab.test.ts",
+            "tests/unit/services/account/routes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-relay-eab.test.ts tests/unit/services/account/routes.test.ts tests/unit/services/account/mcp-relay-api.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "all three account test files pass",
+            "typecheck:account completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-2 (D-10). Env gains optional secret GTS_SERVICE_ACCOUNT_JSON; LIMITS gains mcp-relay-eab {limit 10, windowMs 86_400_000}; mcp-relay-api.ts gains issueEabHandler with guard order relayGuard → 503 gts_not_configured → 404 no_hostname → mcp-relay-eab bucket (429 + Retry-After) → mint (502 gts_unavailable) → 200 {keyId,hmacKey}; routes.ts adds the ROUTES row after the ticket row and gtsEab to /healthz; routes.test.ts healthz expectations gain gtsEab."
+        },
+        "items": [
+          {
+            "id": "eab-route.ac1",
+            "title": "Given an entitled device with an active hostname and a valid secret, POST /v1/mcp-relay/eab returns 200 with keyId and hmacKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-route.ac2",
+            "title": "Without the relay add-on the route returns 403 relay_addon_required with RELAY_ADDON_REQUIRED_MESSAGE, and without a usable secret it returns 503 gts_not_configured, both with no outbound fetch recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-route.ac3",
+            "title": "A device without an active hostname gets 404 no_hostname, and Google answering 500 produces 502 gts_unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-route.ac4",
+            "title": "The 11th mint for one device within 24 hours returns 429 with a Retry-After header while a second device still gets 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-route.ac5",
+            "title": "GET /healthz returns gtsEab: true with a valid GTS_SERVICE_ACCOUNT_JSON and gtsEab: false without one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "eab-client",
+        "title": "Machine account client getMcpRelayEab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/account/client.ts",
+            "tests/unit/lib/account/client.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/account/client.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "client.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-3. Add McpRelayEabResult and getMcpRelayEab(baseUrl, token, opts) through relayCall POST /v1/mcp-relay/eab; validate non-empty string keyId and hmacKey else INVALID_RESPONSE. Contract is the W-2 response as written in the PRD; no dependency on the account code."
+        },
+        "items": [
+          {
+            "id": "eab-client.ac1",
+            "title": "A 200 body {keyId, hmacKey} returns { ok: true, keyId, hmacKey } and the request is POST <base>/v1/mcp-relay/eab with Authorization: Bearer <token>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-client.ac2",
+            "title": "A 403 relay_addon_required answer returns kind relay_addon_required carrying the service message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "eab-client.ac3",
+            "title": "A 503 gts_not_configured answer returns kind refused with status 503, and a 200 body without hmacKey returns kind unreachable with detail invalid response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gts-authority",
+        "title": "GTS certificate authority with EAB account registration in acme.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "manager-fallback",
+            "wire-fallback"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/acme.ts",
+            "tests/unit/lib/mcp/relay/acme.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/acme.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "acme.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-4",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-4 (D-2, D-4, D-5, D-9). Add fallback_unavailable to CertificateAuthorityErrorCode, GOOGLE_TRUST_SERVICES_DIRECTORY, resolveFallbackDirectory(env) (null while OVERDECK_ACME_DIRECTORY is set), ExternalAccountKey, an optional externalAccount option on createAcmeCertificateAuthority that probes createAccount({onlyReturnExisting:true}) and only on failure fetches an EAB key and registers with externalAccountBinding, and loadGtsCertificateAuthority (refuses under Vitest without importAcme). Without externalAccount the S-D path is unchanged."
+        },
+        "items": [
+          {
+            "id": "gts-authority.ac1",
+            "title": "resolveFallbackDirectory({}) returns the GTS URL with id dv.acme-v02.api.pki.goog, and returns null when OVERDECK_ACME_DIRECTORY is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-authority.ac2",
+            "title": "When the onlyReturnExisting probe succeeds, issue never calls externalAccount and builds no client with externalAccountBinding",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-authority.ac3",
+            "title": "When the probe throws, issue calls externalAccount once, builds a client with externalAccountBinding {kid, hmacKey}, calls createAccount({termsOfServiceAgreed:true}) and then auto",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-authority.ac4",
+            "title": "An externalAccount that throws a plain Error makes issue reject with CertificateAuthorityError code fallback_unavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gts-authority.ac5",
+            "title": "An authority without externalAccount never calls createAccount, and loadGtsCertificateAuthority under Vitest without importAcme rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ca-choice-state",
+        "title": "CA choice rule module and persisted CA counters in acme-state.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/mcp/relay/ca-choice.ts",
+            "src/lib/mcp/relay/cert-store.ts",
+            "tests/unit/lib/mcp/relay/ca-choice.test.ts",
+            "tests/unit/lib/mcp/relay/cert-store.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ca-choice.test.ts tests/unit/lib/mcp/relay/cert-store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-8",
+            "NFR-5",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-5 (D-6, D-7). New pure ca-choice.ts: CaChoice, FALLBACK_AFTER_FAILURES=3, FALLBACK_SWITCH_DELAY_MS=60_000, CaCounters, NO_CA_COUNTERS, chooseAuthority, countersAfterFailure exactly as D-6. cert-store.ts: GTS_ACCOUNT_KEY_FILE = acme-account-gts.pem; AcmeBackoffState gains primaryFailures and primaryRateLimited, read leniently (missing or bad → 0/false), written by writeAcmeState; file stays v:1."
+        },
+        "items": [
+          {
+            "id": "ca-choice-state.ac1",
+            "title": "chooseAuthority returns primary whenever the fallback is disabled, primary for {2,false}, fallback for {3,false} and fallback for {1,true}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ca-choice-state.ac2",
+            "title": "countersAfterFailure returns {3,false} after a primary order_failed from {2,false}, returns {0,false} after a fallback fallback_unavailable from {3,true}, and returns the counters unchanged after a fallback order_failed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ca-choice-state.ac3",
+            "title": "An acme-state.json written with counters returns equal values from readAcmeState, and an S-D file without counter fields returns primaryFailures 0 and primaryRateLimited false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "manager-fallback",
+        "title": "Certificate manager orders from the fallback CA and keeps GTS certificates",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "wire-fallback"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/cert-manager.ts",
+            "tests/unit/lib/mcp/relay/cert-manager-fallback.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/cert-manager-fallback.test.ts tests/unit/lib/mcp/relay/cert-manager.test.ts tests/unit/lib/mcp/relay/cert-manager-backoff.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three cert-manager test files pass with fake timers",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-3",
+            "NFR-5",
+            "NFR-7"
+          ],
+          "parallelSafeReason": "It touches only cert-manager.ts and its new test file; its inputs (ca-choice-state, gts-authority) are DAG predecessors and wire-fallback, the only other cert-manager.ts editor, waits for it through a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD W-6 (D-6, D-8). RelayCertificateManagerDeps gains optional fallback {authorityId, loadAuthority}. Restore counters in start(); accept issued.json entries whose ca is the primary or fallback id in the due check (anchor: entry.ca === authorityId); runOrder picks chooseAuthority; success resets counters; onFailure updates counters and waits FALLBACK_SWITCH_DELAY_MS when switching primary→fallback, else backoffMs(failures); persist counters; logs carry ca=. Single-flight, watchdog and token logic unchanged; without fallback behavior is identical to S-D."
+        },
+        "items": [
+          {
+            "id": "manager-fallback.ac1",
+            "title": "Given a primary that rejects rate_limited, the retry is armed 60 s later and after advancing fake timers 60 s the fallback authority issues the certificate that is then served",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manager-fallback.ac2",
+            "title": "Given three primary order_failed failures in a row, the manager falls back and the fallback authority receives the next order 60 s after the third failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manager-fallback.ac3",
+            "title": "A stored certificate recorded with ca dv.acme-v02.api.pki.goog and 60 days left is not re-ordered on check(), but is ordered from the primary when the fallback dep is omitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manager-fallback.ac4",
+            "title": "When a fallback order succeeds, the next due order routes to the primary; when a fallback order fails with fallback_unavailable, the next order routes to the primary after backoffMs(failures)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "manager-fallback.ac5",
+            "title": "Given acme-state.json with primaryFailures 3, a new manager on that directory routes its order to the fallback, and the existing cert-manager.test.ts and cert-manager-backoff.test.ts still pass unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-fallback",
+        "title": "Wire the GTS fallback into createDefaultRelayCertificates and the relay service",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/mcp/relay/cert-manager.ts",
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "tests/unit/lib/mcp/relay/cert-manager-fallback.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-service.test.ts tests/unit/lib/mcp/relay/cert-manager-fallback.test.ts tests/integration/mcp-relay/loopback.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-7 (D-2, D-9, D-14). RelayCertificatesFactory opts gain fetchEab; add eabFetcher(fetchEab) mapping McpRelayEabResult failures to CertificateAuthorityError fallback_unavailable with the PRD messages; createDefaultRelayCertificates passes fallback {authorityId, loadAuthority: loadGtsCertificateAuthority with GTS_ACCOUNT_KEY_FILE} when resolveFallbackDirectory is non-null; mcp-relay-service.ts gains deps.fetchEab and passes a fetchEab that re-reads the account (signed_out when null) and calls deps.fetchEab ?? getMcpRelayEab."
+        },
+        "items": [
+          {
+            "id": "wire-fallback.ac1",
+            "title": "The certificates factory receives a fetchEab that calls deps.fetchEab with the signed-in account baseUrl and accessToken",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-fallback.ac2",
+            "title": "With readAccount answering null, fetchEab returns { ok: false, kind: unauthorized, error: signed_out } and deps.fetchEab is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-fallback.ac3",
+            "title": "eabFetcher rejects with code fallback_unavailable for each failure kind, uses the relay_addon_required message as is, and its messages never contain the device token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-fallback.ac4",
+            "title": "tests/integration/mcp-relay/loopback.test.ts still passes with its factory that ignores fetchEab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the GTS fallback, the EAB route and the operator setup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:30Z",
+        "metadata": {
+          "issueLabel": "pan-5495",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "docs/ACCOUNT-SERVICE.md",
+            "changelog.d/pan-5495.md"
+          ],
+          "verify_commands": [
+            "grep -n \"Fallback CA: Google Trust Services\" docs/MCP-RELAY.md",
+            "grep -n \"/v1/mcp-relay/eab\" docs/ACCOUNT-SERVICE.md",
+            "grep -n \"GTS_SERVICE_ACCOUNT_JSON\" docs/ACCOUNT-SERVICE.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "each grep prints at least one line",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-9",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-8. docs/MCP-RELAY.md: new section \"## Fallback CA: Google Trust Services (PAN-5495)\" before \"## Routing\" (when it is on, D-6 rule and 60 s switch, acme-account-gts.pem, one EAB per GTS account, kept GTS certificates, fallback_unavailable, ca= logs), files-table and acme-state rows, status error codes, CP-F operator step in CP-4, troubleshooting bullet. docs/ACCOUNT-SERVICE.md: API row, healthz gtsEab, mcp-relay-eab bucket row, GTS_SERVICE_ACCOUNT_JSON config row, EAB bullet, Deploy step (project, enable publicca.googleapis.com, service account with roles/publicca.externalAccountKeyCreator, wrangler secret put, delete local key). changelog.d/pan-5495.md with one #### Improved bullet in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "docs/MCP-RELAY.md contains a \"Fallback CA: Google Trust Services (PAN-5495)\" section that states the 60-second switch and that the fallback is off while OVERDECK_ACME_DIRECTORY is set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "docs/ACCOUNT-SERVICE.md contains a POST /v1/mcp-relay/eab row listing its 200, 404, 503, 502, 403 and 429 answers and contains a GTS_SERVICE_ACCOUNT_JSON configuration row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md Deploy names the roles/publicca.externalAccountKeyCreator role and shows /healthz reporting \"gtsEab\":true after deploy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "changelog.d/pan-5495.md has one #### Improved heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "gts-eab-module",
+        "to": "eab-route",
+        "type": "blocks"
+      },
+      {
+        "from": "gts-authority",
+        "to": "manager-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "ca-choice-state",
+        "to": "manager-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "manager-fallback",
+        "to": "wire-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "gts-authority",
+        "to": "wire-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "ca-choice-state",
+        "to": "wire-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "eab-client",
+        "to": "wire-fallback",
+        "type": "blocks"
+      },
+      {
+        "from": "eab-route",
+        "to": "docs-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-fallback",
+        "to": "docs-changelog",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

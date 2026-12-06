@@ -15,6 +15,8 @@
  * certificate factory) and reads `getMcpRelayTunnelStatus` and `getMcpRelayCertificateStatus`.
  * S-D (PAN-5493) fills `relayCertificateSlot` through the certificate manager that
  * `startAnywhere` passes as `deps.certificates`; without it no certificate is ordered.
+ * S-F (PAN-5495) hands that factory a `fetchEab` that re-reads the account and asks it for a
+ * Google Trust Services EAB key, exactly as tickets are fetched.
  * S-G (PAN-5496) runs the Certificate Transparency watch from `deps.ctWatch`, which only
  * `startAnywhere` passes; without it nothing queries crt.sh.
  *
@@ -23,7 +25,7 @@
 import type { Duplex } from 'node:stream';
 import type tls from 'node:tls';
 
-import { getMcpRelayTicket, type McpRelayTicketResult } from '../../../lib/account/client.js';
+import { getMcpRelayEab, getMcpRelayTicket, type McpRelayEabResult, type McpRelayTicketResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { isPublicIngressOpen, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import type {
@@ -57,6 +59,8 @@ export interface McpRelayTunnelStatus {
 export interface McpRelayServiceDeps {
   readAccount: () => Promise<AccountRecord | null>;
   fetchTicket: (baseUrl: string, deviceToken: string) => Promise<McpRelayTicketResult>;
+  /** PAN-5495: one GTS EAB key for the fallback CA; default getMcpRelayEab. */
+  fetchEab: (baseUrl: string, deviceToken: string) => Promise<McpRelayEabResult>;
   connect: RelayTunnelDeps['connect'];
   openStream: RelayTunnelDeps['openStream'];
   deliverHttpSocket: (socket: Duplex) => boolean;
@@ -148,8 +152,19 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
     ? { connect: deps.connect, openStream: deps.openStream }
     : defaultRelaySocketFactories();
 
+  const fetchEab = deps.fetchEab ?? ((baseUrl: string, token: string) => getMcpRelayEab(baseUrl, token));
   certificates = deps.certificates
-    ? deps.certificates({ hostname, slot: relayCertificateSlot, isTunnelOnline: () => client?.status().state === 'online' })
+    ? deps.certificates({
+        hostname,
+        slot: relayCertificateSlot,
+        isTunnelOnline: () => client?.status().state === 'online',
+        // Like tickets, the account is re-read for every EAB key.
+        fetchEab: async () => {
+          const current = await read();
+          if (current === null) return { ok: false, kind: 'unauthorized', error: 'signed_out' };
+          return fetchEab(current.baseUrl, current.accessToken);
+        },
+      })
     : null;
   ctWatch = deps.ctWatch ? deps.ctWatch({ hostname }) : null;
   client = new RelayTunnelClient({

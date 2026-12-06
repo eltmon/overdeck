@@ -157,12 +157,27 @@ describe('issued.json', () => {
 });
 
 describe('acme-state.json', () => {
-  it('round-trips a state', async () => {
-    const state = { hostname: HOST, failures: 3, retryAt: 1_800_000_000_000 };
+  it('round-trips a state with its CA counters', async () => {
+    const state = { hostname: HOST, failures: 3, retryAt: 1_800_000_000_000, primaryFailures: 2, primaryRateLimited: true };
     await writeAcmeState(dir, state);
     expect(await readAcmeState(dir)).toEqual(state);
     const raw = JSON.parse(await readFile(join(dir, ACME_STATE_FILE), 'utf8')) as { v: number };
     expect(raw.v).toBe(1);
+  });
+
+  it('writes a state without CA counters as zero counters (PAN-5495 D-7)', async () => {
+    await writeAcmeState(dir, { hostname: HOST, failures: 1, retryAt: 1 });
+    expect(await readAcmeState(dir)).toEqual({ hostname: HOST, failures: 1, retryAt: 1, primaryFailures: 0, primaryRateLimited: false });
+  });
+
+  it('reads an S-D file without CA counters, and bad counters, as zero counters', async () => {
+    await writeAcmeState(dir, { hostname: HOST, failures: 1, retryAt: 1 });
+    await writeFile(join(dir, ACME_STATE_FILE), JSON.stringify({ v: 1, hostname: HOST, failures: 2, retryAt: 5 }));
+    expect(await readAcmeState(dir)).toEqual({ hostname: HOST, failures: 2, retryAt: 5, primaryFailures: 0, primaryRateLimited: false });
+    for (const primaryFailures of [-1, '2', 1.5]) {
+      await writeFile(join(dir, ACME_STATE_FILE), JSON.stringify({ v: 1, hostname: HOST, failures: 2, retryAt: 5, primaryFailures, primaryRateLimited: 'yes' }));
+      expect(await readAcmeState(dir)).toMatchObject({ primaryFailures: 0, primaryRateLimited: false });
+    }
   });
 
   it('deletes the file on null, and a second null does not throw', async () => {
