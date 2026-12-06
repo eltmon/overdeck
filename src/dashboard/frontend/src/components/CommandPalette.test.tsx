@@ -1,5 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render as testingRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { useDashboardStore } from '../lib/store';
@@ -48,6 +49,11 @@ function agent(overrides: Partial<Agent>): Agent {
     killCount: 0,
     ...overrides,
   };
+}
+
+function render(ui: Parameters<typeof testingRender>[0]) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  return testingRender(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
 function renderCommandPalette() {

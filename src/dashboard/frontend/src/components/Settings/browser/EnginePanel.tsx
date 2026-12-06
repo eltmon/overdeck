@@ -1,6 +1,6 @@
 /** Settings → Browser → Engine (PAN-6039 WI-40). */
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { getBrowserHostStatus } from '../../../lib/browserTabsApi';
 import { useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi';
 
@@ -20,14 +20,36 @@ function Row({ label, help, children }: { label: string; help?: string; children
   );
 }
 
+function ExecutableOverride({
+  initialValue,
+  disabled,
+  onSave,
+}: {
+  initialValue: string;
+  disabled: boolean;
+  onSave: (value: string) => void;
+}) {
+  const [value, setValue] = useState(initialValue);
+  return (
+    <input
+      aria-label="Executable override"
+      className={INPUT_CLASS}
+      value={value}
+      placeholder="Use the installed engine"
+      disabled={disabled}
+      onChange={(event) => setValue(event.target.value)}
+      onBlur={(event) => onSave(event.currentTarget.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export function EnginePanel() {
   const status = useQuery({ queryKey: ['browser', 'status'], queryFn: getBrowserHostStatus, staleTime: 30_000 });
   const settings = useBrowserSettings();
   const write = useWriteBrowserSettings();
-  const [executable, setExecutable] = useState('');
-
-  useEffect(() => setExecutable(settings.data?.executable ?? ''), [settings.data?.executable]);
-
   const saveExecutable = (value: string) => {
     const next = value.trim() || null;
     if (next !== (settings.data?.executable ?? null)) write.mutate({ executable: next });
@@ -65,17 +87,11 @@ export function EnginePanel() {
       </Row>
 
       <Row label="Executable override" help={`Leave empty to use the browser engine that ${SETUP_COMMAND} installed.`}>
-        <input
-          aria-label="Executable override"
-          className={INPUT_CLASS}
-          value={executable}
-          placeholder="Use the installed engine"
+        <ExecutableOverride
+          key={settings.data?.executable ?? ''}
+          initialValue={settings.data?.executable ?? ''}
           disabled={!settings.data || write.isPending}
-          onChange={(event) => setExecutable(event.target.value)}
-          onBlur={(event) => saveExecutable(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
+          onSave={saveExecutable}
         />
       </Row>
 

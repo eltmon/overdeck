@@ -10,7 +10,7 @@ import {
   type BrowserViewportSetting,
   type BrowserZoomPercent,
 } from '@overdeck/contracts';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Segmented } from './Segmented';
 import { useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi';
 
@@ -62,26 +62,15 @@ function viewportValue(setting: BrowserViewportSetting): string {
   return setting._tag === 'Fill' ? 'fill' : setting._tag === 'Preset' ? setting.presetId : 'freeform';
 }
 
-export function GeneralPanel() {
-  const settings = useBrowserSettings();
+function GeneralPanelForm({ initialSettings }: { initialSettings: BrowserGeneralSettings }) {
   const write = useWriteBrowserSettings();
-  const [draft, setDraft] = useState<BrowserGeneralSettings>();
-  const [homeMode, setHomeMode] = useState<'new-tab' | 'url'>('new-tab');
-
-  useEffect(() => {
-    if (!settings.data) return;
-    setDraft(settings.data);
-    setHomeMode(settings.data.homePage === null ? 'new-tab' : 'url');
-  }, [settings.data]);
+  const [draft, setDraft] = useState<BrowserGeneralSettings>(initialSettings);
+  const [homeMode, setHomeMode] = useState<'new-tab' | 'url'>(initialSettings.homePage === null ? 'new-tab' : 'url');
 
   const save = (patch: Partial<BrowserGeneralSettings>) => {
-    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setDraft((current) => ({ ...current, ...patch }));
     write.mutate(patch);
   };
-
-  if (!draft) {
-    return settings.error ? <p className="text-xs text-destructive">{settings.error.message}</p> : <p className="text-xs text-muted-foreground">Loading…</p>;
-  }
 
   const customError =
     draft.searchEngine === 'custom' && draft.customSearchUrl !== '' && !isValidSearchUrlTemplate(draft.customSearchUrl)
@@ -117,7 +106,7 @@ export function GeneralPanel() {
               placeholder="https://search.example/?q=%s"
               onChange={(event) => {
                 const customSearchUrl = event.target.value;
-                setDraft((current) => (current ? { ...current, customSearchUrl } : current));
+                setDraft((current) => ({ ...current, customSearchUrl }));
                 if (customSearchUrl === '' || isValidSearchUrlTemplate(customSearchUrl)) write.mutate({ customSearchUrl });
               }}
             />
@@ -138,7 +127,7 @@ export function GeneralPanel() {
           onChange={(mode) => {
             setHomeMode(mode);
             if (mode === 'new-tab') save({ homePage: null });
-            else setDraft((current) => (current ? { ...current, homePage: current.homePage ?? '' } : current));
+            else setDraft((current) => ({ ...current, homePage: current.homePage ?? '' }));
           }}
           disabled={write.isPending}
         />
@@ -151,7 +140,7 @@ export function GeneralPanel() {
               placeholder="https://example.com/"
               onChange={(event) => {
                 const homePage = event.target.value;
-                setDraft((current) => (current ? { ...current, homePage } : current));
+                setDraft((current) => ({ ...current, homePage }));
                 if (validHomePage(homePage)) write.mutate({ homePage });
               }}
             />
@@ -197,4 +186,12 @@ export function GeneralPanel() {
       {write.error && <p className="text-xs text-destructive">{write.error.message}</p>}
     </div>
   );
+}
+
+export function GeneralPanel() {
+  const settings = useBrowserSettings();
+  if (!settings.data) {
+    return settings.error ? <p className="text-xs text-destructive">{settings.error.message}</p> : <p className="text-xs text-muted-foreground">Loading…</p>;
+  }
+  return <GeneralPanelForm key={JSON.stringify(settings.data)} initialSettings={settings.data} />;
 }

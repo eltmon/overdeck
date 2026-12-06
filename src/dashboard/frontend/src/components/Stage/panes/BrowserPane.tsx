@@ -18,7 +18,7 @@
  */
 import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import type { BrowserStreamControl } from '../../../lib/browserStream'
 import { usePanesStore } from '../../../lib/panesStore'
@@ -137,7 +137,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const { actions, ui } = chrome.value
   const send = chrome.value.send
   const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
-  beforeTabChangeRef.current = design.stop
+  useEffect(() => {
+    beforeTabChangeRef.current = design.stop
+  }, [design.stop])
   const pinned = pane.browserPinnedTab === true
 
   const closeThisPane = () => usePanesStore.getState().closePane(ctx.workspaceId, pane.paneId)

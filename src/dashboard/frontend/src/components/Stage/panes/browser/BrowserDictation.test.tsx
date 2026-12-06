@@ -38,6 +38,13 @@ describe('BrowserDictation', () => {
     expect(chrome.send).toHaveBeenCalledWith({ type: 'text', text: 'hello' })
   })
 
+  it('does not send committed speech after the viewer loses control', () => {
+    const chrome = fakeBrowserChrome({ canOperate: false, ui: { dictating: true } })
+    renderWithBrowserChrome(<BrowserDictation />, chrome)
+    onCommitted?.('hello')
+    expect(chrome.send).not.toHaveBeenCalled()
+  })
+
   it('stops and asks the viewer to take control when control is lost', async () => {
     voice.isListening = true
     const chrome = fakeBrowserChrome({ canOperate: false, ui: { dictating: true } })

@@ -1,5 +1,5 @@
 /** Browser rows for the app command palette (PAN-6039, FR-19). */
-import { useMemo, type ElementType } from 'react'
+import type { ElementType } from 'react'
 import { Globe, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
@@ -49,31 +49,29 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       : { kind: 'floating' }
   const { servers } = useBrowserDevServers(selectedOwner)
 
-  return useMemo(() => {
-    const open = (owner: BrowserTabOwner, url?: string) => {
-      onNavigate('command-deck')
-      openInActiveDeck(dock, owner, url)
-    }
-    const browserOwner: BrowserTabOwner = selectedConversation ? { kind: 'conversation', name: selectedConversation } : { kind: 'floating' }
-    return [
-      {
-        id: 'open-browser',
-        label: 'Open browser',
-        description: selectedConversation ? 'Open beside the active conversation' : 'Open in the active deck',
-        icon: Globe,
-        group: 'Navigation' as const,
-        keywords: ['browser', 'web', 'open'],
-        onSelect: () => open(browserOwner),
-      },
-      ...servers.map((server) => ({
-        id: `open-browser-server-${selectedOwner.kind}-${server.url}`,
-        label: `Open ${server.label} (${server.port === null ? new URL(server.url).host : `:${server.port}`})`,
-        description: server.url,
-        icon: Server,
-        group: 'Navigation' as const,
-        keywords: ['browser', 'dev server', server.label, server.url],
-        onSelect: () => open(selectedOwner, server.url),
-      })),
-    ]
-  }, [dock, onNavigate, selectedConversation, selectedOwner, servers])
+  const open = (owner: BrowserTabOwner, url?: string) => {
+    onNavigate('command-deck')
+    openInActiveDeck(dock, owner, url)
+  }
+  const browserOwner: BrowserTabOwner = selectedConversation ? { kind: 'conversation', name: selectedConversation } : { kind: 'floating' }
+  return [
+    {
+      id: 'open-browser',
+      label: 'Open browser',
+      description: selectedConversation ? 'Open beside the active conversation' : 'Open in the active deck',
+      icon: Globe,
+      group: 'Navigation' as const,
+      keywords: ['browser', 'web', 'open'],
+      onSelect: () => open(browserOwner),
+    },
+    ...servers.map((server) => ({
+      id: `open-browser-server-${selectedOwner.kind}-${server.url}`,
+      label: `Open ${server.label} (${server.port === null ? new URL(server.url).host : `:${server.port}`})`,
+      description: server.url,
+      icon: Server,
+      group: 'Navigation' as const,
+      keywords: ['browser', 'dev server', server.label, server.url],
+      onSelect: () => open(selectedOwner, server.url),
+    })),
+  ]
 }

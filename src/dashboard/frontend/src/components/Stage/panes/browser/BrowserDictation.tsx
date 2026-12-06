@@ -9,10 +9,7 @@ import styles from './BrowserDictation.module.css'
 function useVoiceLevel(analyser: AnalyserNode | null): number {
   const [level, setLevel] = useState(0)
   useEffect(() => {
-    if (!analyser) {
-      setLevel(0)
-      return
-    }
+    if (!analyser) return
     const data = new Uint8Array(analyser.frequencyBinCount)
     let frame = 0
     const sample = () => {
@@ -24,13 +21,15 @@ function useVoiceLevel(analyser: AnalyserNode | null): number {
     frame = requestAnimationFrame(sample)
     return () => cancelAnimationFrame(frame)
   }, [analyser])
-  return level
+  return analyser ? level : 0
 }
 
 export function BrowserDictation() {
   const { canOperate, send, ui, actions } = useBrowserChromeContext()
   const canOperateRef = useRef(canOperate)
-  canOperateRef.current = canOperate
+  useEffect(() => {
+    canOperateRef.current = canOperate
+  }, [canOperate])
   const voice = useVoiceTranscription({
     onCommitted: (text) => {
       if (canOperateRef.current && text) send({ type: 'text', text })

@@ -1,14 +1,13 @@
 /** Routes transcript and terminal web links into Overdeck's browser or the system browser (PAN-6039, D-17). */
 import type { BrowserOpenLinksIn, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
 
-import type { OpenBrowserBesideInput } from '../components/Stage/StageDeckContext'
 import { sameBrowserTabOwner } from '@overdeck/contracts'
 import { listOwnerTabs, openBrowserTab } from './browserTabsApi'
 import { usePanesStore, type WorkspacePane } from './panesStore'
 
 export interface BrowserLinkDeck {
   readonly deckKey: string
-  readonly openBrowserBeside: (input: OpenBrowserBesideInput) => string
+  readonly openBrowserBeside: (input: { readonly owner: BrowserTabOwner; readonly url?: string; readonly besidePaneId?: string }) => string
   readonly revealPane?: (paneId: string, besidePaneId?: string) => void
 }
 
