@@ -97,9 +97,11 @@ describe('hosted apps (PAN-5954)', () => {
     expect(HOSTED_APPS['other-mcp'].docsLabel).toBeNull();
   });
 
-  it('never claims a live result', () => {
-    expect(HOSTED_APPS.chatgpt.liveStatus).toContain('has not been verified live with Overdeck');
-    expect(HOSTED_APPS.claude.liveStatus).toContain('has not been verified live with Overdeck');
+  it('reports ChatGPT and Claude as verified live, and no other MCP app (PAN-6236 FR-5)', () => {
+    for (const app of ['chatgpt', 'claude'] as const) {
+      expect(HOSTED_APPS[app].liveStatus).toContain('verified live with Overdeck over the overdeck.ai relay on 2026-12-06');
+      expect(HOSTED_APPS[app].liveStatus).not.toContain('has not been verified');
+    }
     expect(HOSTED_APPS['other-mcp'].liveStatus.startsWith('No other MCP app has been verified live')).toBe(true);
   });
 });

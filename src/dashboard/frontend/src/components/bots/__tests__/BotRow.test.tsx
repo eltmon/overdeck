@@ -29,7 +29,7 @@ vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
 import { DialogProvider } from '../../DialogProvider';
 import type { McpSignIn, McpSignInApproval } from '../../Settings/anywhere/anywhereApi';
 import type { ConnectorAccessRequestRow, ConnectorRow } from '../../Settings/anywhere/botsApi';
-import type { BotPlatform } from '../../Settings/anywhere/botSnippets';
+import { GROK_BOT_PUBLIC_LIVE_STATUS, type BotPlatform } from '../../Settings/anywhere/botSnippets';
 import type { BotRowGroup } from '../botAttribution';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
@@ -310,6 +310,8 @@ describe('BotRow', () => {
     expect(screen.getByText('Could not copy automatically. Use Copy.')).toBeInTheDocument();
     expect(screen.getByText(/"mcpServers"/)).toBeInTheDocument();
     expect(screen.getByText('Grok Bot signs in with OAuth on first use. Approve it here.')).toBeInTheDocument();
+    expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
+    expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();
     unmount();
     renderRow('xai-api', { flow: flow({ phase: 'address', value: url }) });
     expect(screen.getByText(/pan mcp oauth issue --name 'xAI API' --level read/)).toBeInTheDocument();

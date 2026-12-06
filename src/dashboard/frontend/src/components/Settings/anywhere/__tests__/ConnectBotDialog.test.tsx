@@ -11,7 +11,7 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import { HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
+import { GROK_BOT_PUBLIC_LIVE_STATUS, HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -322,7 +322,7 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     expect(screen.getByLabelText('Name')).toHaveValue(row.name);
   });
 
-  it('offers Public MCP first for Grok Bot and says it is not verified live (PAN-5486)', async () => {
+  it('offers Public MCP first for Grok Bot and says it was verified live (PAN-5486, PAN-6236)', async () => {
     mockServer();
     const { user } = await renderDialog({ publicMcp: publicMcpBody(false, null) });
 
@@ -330,7 +330,8 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
 
     expect(screen.getByLabelText('Public MCP')).toBeChecked();
     expect(screen.getByLabelText('Overdeck connector')).toBeInTheDocument();
-    expect(screen.getByText('Public MCP with Grok Bot has not been verified live yet.')).toBeInTheDocument();
+    expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
+    expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();
   });
 
   it('renders the OAuth approval note for Grok Bot on Public MCP and warns on the connector reach', async () => {

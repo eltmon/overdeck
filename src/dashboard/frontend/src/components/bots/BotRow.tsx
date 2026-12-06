@@ -29,6 +29,7 @@ import {
 } from '../Settings/anywhere/anywhereApi';
 import {
   BOT_PLATFORMS,
+  GROK_BOT_PUBLIC_LIVE_STATUS,
   grokBotMcpJson,
   HOSTED_APP_DEFAULT_NAME,
   HOSTED_APPS,
@@ -186,7 +187,7 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
         <>
           <Block text={grokBotMcpJson({ url })} />
           <p className="mt-2 text-sm text-foreground">Grok Bot signs in with OAuth on first use. Approve it here.</p>
-          <p className="mt-1 text-xs text-muted-foreground">Public MCP with Grok Bot has not been verified live yet.</p>
+          <p className="mt-1 text-xs text-muted-foreground">{GROK_BOT_PUBLIC_LIVE_STATUS}</p>
         </>
       )}
       {platform === 'xai-api' && (
