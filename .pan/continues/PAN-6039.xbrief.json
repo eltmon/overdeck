@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T04:19:28.919Z",
+  "updated": "2026-12-06T04:19:30.059Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -518,6 +518,11 @@
     "toolbar-menu.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T04:19:28.918Z"
+    },
+    "nav-status": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T04:19:30.059Z"
     }
   }
 }
