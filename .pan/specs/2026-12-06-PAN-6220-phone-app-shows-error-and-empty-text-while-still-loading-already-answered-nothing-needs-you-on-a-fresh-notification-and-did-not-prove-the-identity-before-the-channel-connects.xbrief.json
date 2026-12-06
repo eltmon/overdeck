@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:25:35Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6220: Phone app shows error and empty text while still loading",
-    "updated": "2026-12-06T20:39:31.671Z"
+    "updated": "2026-12-06T20:41:00.125Z"
   },
   "plan": {
     "id": "pan-6220",
     "title": "Phone app shows error and empty text while still loading: 'already answered' + 'Nothing needs you' on a fresh notification, and 'did not prove the identity' before the channel connects",
-    "status": "proposed",
+    "status": "running",
     "uid": "86da3cd1-feaa-475f-85b3-44446820bf5f",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:25:35Z",
-    "updated": "2026-12-06T20:39:31.671Z",
+    "updated": "2026-12-06T20:41:00.125Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6220",
@@ -852,5 +852,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
