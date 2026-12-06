@@ -21,6 +21,11 @@ lag the sweep by up to five minutes, and nothing is swept while the dashboard is
 Every event is written to two places: the append-only archive `~/.overdeck/costs/events.jsonl`
 and the `cost_events` table in `~/.overdeck/overdeck.db`. If history is missing from either one,
 `pan cost backfill` can reconstruct events from the stored Claude Code, Pi and Codex transcripts.
+For Claude Code it reads each session's main transcript and the transcripts of its subagents
+and workflow agents (`<session>/subagents/`), and counts subagent spend under the session that
+started it. It reads transcripts line by line, so transcript files larger than 512 MB are
+imported. A single line longer than about 512 MB cannot be read; the command reports it as an
+error for that file.
 Run on its own, it only prints what it would import, as a dry run. Run
 `pan cost backfill --write` to persist the events it finds that are not already recorded.
 With `--write`, it first counts the new events and prints the expected time. That estimate
