@@ -1,16 +1,19 @@
 # Overdeck integrations
 
 Plugins that connect outside chat agents and bots to Overdeck through the
-Overdeck MCP server. Each platform directory is its own package with its
-own README, version, changelog and tests. All of them are MIT licensed
-(see [LICENSE](LICENSE)).
+Overdeck MCP server. Each plugin directory is its own package with its
+own README, version, changelog and tests. `claude/` and `chatgpt/` are not
+plugins: they hold catalog submission material only. All of it is MIT
+licensed (see [LICENSE](LICENSE)).
 
 | Directory | Platform | Plugin format |
 | --- | --- | --- |
 | `hermes/` | Hermes Agent | Python package with `plugin.yaml` |
 | `openclaw/` | OpenClaw | npm package with `openclaw.plugin.json` |
 | `grok-build/` | Grok Build, xAI's local coding agent | `.grok-plugin/plugin.json` and `.mcp.json` |
-| `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` and an `mcp.json` that runs the connector over stdio |
+| `grok-bot/` | Grok Bot and the xAI API | `.cursor-plugin/plugin.json` (with an `OVERDECK_MCP_URL` variable and a logo) and an `mcp.json` that points at the public MCP URL |
+| `claude/` | Claude directory (claude.ai) | submission material, not a plugin: [`SUBMISSION.md`](claude/SUBMISSION.md) |
+| `chatgpt/` | ChatGPT | not a plugin: the [plugin-template request](chatgpt/PLUGIN-TEMPLATE-REQUEST.md) |
 | `shared/` | all of them | the shared skill and its sync script |
 
 ## The shared skill
