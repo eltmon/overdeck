@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T03:44:44.284Z",
+  "updated": "2026-12-06T03:44:50.270Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -390,6 +390,11 @@
     "drop-host.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T03:44:44.284Z"
+    },
+    "context-menu-host": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T03:44:50.270Z"
     }
   }
 }
