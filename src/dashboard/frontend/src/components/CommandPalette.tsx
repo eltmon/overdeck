@@ -48,6 +48,7 @@ import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhe
 import { computerUsePaletteActions } from './palette-computer-use-actions';
 import { usagePaletteActions } from './palette-usage-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
+import { useBrowserPaletteActions } from './palette-browser-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -845,7 +846,9 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
 
   const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
+  const browserActions = useBrowserPaletteActions(onNavigate);
   const allActions = useMemo<PaletteAction[]>(() => [
+    ...browserActions,
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
@@ -854,7 +857,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
+  ], [browserActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();
