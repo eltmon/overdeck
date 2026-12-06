@@ -1,0 +1,591 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:12:19Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5496: MCP relay (S-G): Certificate Transparency watch for the relay hostname",
+    "updated": "2026-12-06T20:13:43.788Z"
+  },
+  "plan": {
+    "id": "pan-5496",
+    "title": "MCP relay (S-G): Certificate Transparency watch for the relay hostname",
+    "status": "running",
+    "uid": "1a9c2baf-fea4-4373-8789-e62d0d6f2fca",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T20:12:19Z",
+    "updated": "2026-12-06T20:13:43.788Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5496",
+        "label": "PAN-5496",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5496.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD (D-12, D-18, Sibling S-G)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "security",
+      "certificate-transparency",
+      "anywhere"
+    ],
+    "narratives": {
+      "Problem": "Overdeck controls the mcp.overdeck.ai DNS zone, so it could obtain a certificate for a user's relay hostname and decrypt MCP traffic at the relay. The privacy wording shipped with S-E ('cannot read MCP traffic without a detectable attack') is only true if the machine actually watches Certificate Transparency logs. Today ctAlert is reserved and always null.",
+      "Proposal": "Once a day (first run 10-20 minutes after the first certificate, then every 24 h, persisted across restarts), the machine queries crt.sh for its relay hostname and for the zone wildcard *.mcp.overdeck.ai, normalizes serials, and compares them with issued.json entries for this hostname. Unknown serials are appended to a 0600 ct-watch.json, produce exactly one error activity entry each, and set ctAlert true while unexpired. GET /api/mcp/relay reads ctAlert from that file, so the existing Settings warning shows even with the relay off. crt.sh failures change nothing and retry after 1 hour. New modules ct-log.ts, ct-state.ts, ct-watch.ts; wiring mirrors the certificate factory; docs in docs/MCP-RELAY.md, configuration/mcp.mdx, changelog.d.",
+      "NonGoals": "- No dismiss or acknowledge control for the warning, and no new HTTP route\n- No change to any frontend file (PublicMcpRelayPanel.tsx, anywhereApi.ts): the warning UI already exists\n- No change to cert-manager.ts, acme.ts or cert-store.ts (S-F #5495 is editing cert-manager/acme; cert-store is only imported)\n- No CT source other than crt.sh, and no CT monitoring in the relay service or the account service\n- No watch while the relay switch is off or on a peer dashboard (the persisted warning still shows)\n- No pruning of ct-watch.json and no writes to issued.json\n- No CAA or DNS changes\n- No test reaches crt.sh or any network"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Query crt.sh twice: the relay hostname and the zone wildcard *.mcp.overdeck.ai",
+        "rationale": "A live probe on 2026-12-06 showed an exact-hostname query does not return a wildcard certificate covering it, while q=*.<zone> does. A zone wildcard is the cheapest interception for the zone owner, so D-18's claim needs it. Extends PAN-5058 D-12 at one extra request per day."
+      },
+      {
+        "summary": "Persist CT state in ~/.overdeck/mcp-relay/ct-watch.json (0600) and derive the due time from it plus issued.json",
+        "rationale": "Every pan reload restarts the dashboard, so an in-memory 24 h timer might never fire; the warning must also survive restarts and relay-off."
+      },
+      {
+        "summary": "ctAlert is true only while an unknown certificate is unexpired; every unknown still gets one activity entry; no dismiss control",
+        "rationale": "An expired certificate cannot intercept anymore, and expiry gives false alarms (lost orders) a way to clear without a new route or UI."
+      },
+      {
+        "summary": "Schedule with a 10-minute tick (first run 10-20 min after the certificate) and a 1-hour in-memory retry after a crt.sh failure",
+        "rationale": "Avoids editing cert-manager.ts, which S-F is changing; D-12's 'retried at the next run' would otherwise mean 24 h, too slow for a service that 502s often."
+      },
+      {
+        "summary": "The route reads ctAlert from disk through an injectable dep instead of from the service",
+        "rationale": "The warning must show while the relay is off and the service is stopped; the panel already renders it outside the enabled guard."
+      }
+    ],
+    "items": [
+      {
+        "id": "ct-log",
+        "title": "Add the crt.sh lookup and parser (src/lib/mcp/relay/ct-log.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/mcp/relay/ct-log.ts",
+            "tests/unit/lib/mcp/relay/ct-log.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ct-log.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ct-log.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-6",
+            "NFR-2",
+            "NFR-4",
+            "NFR-6",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5496.md W-1. Create ct-log.ts with exactly the exports listed in W-1 (CRT_SH_URL, CT_FETCH_TIMEOUT_MS=60_000, CT_MAX_BODY_BYTES=2 MiB, CtLogEntry, CtLookup, CtFetch, normalizeSerial, zoneWildcard, crtShQueryUrl, parseCrtShJson, lookupCtLog). Failure mapping per D-7 (network, timeout via AbortController+setTimeout never AbortSignal.timeout, http_status, too_large, bad_json); '[]' is success. Rows dedupe by normalized serial; dates without a zone get 'Z'. Requests send only User-Agent: overdeck-ct-watch and Accept: application/json. lookupCtLog never throws. Tests use inline fixtures shaped like PRD Fact 8 and fake timers for the timeout."
+        },
+        "items": [
+          {
+            "id": "ct-log.ac1",
+            "title": "Given two crt.sh rows with the same serial_number, parseCrtShJson returns one entry, and normalizeSerial('01EE:E6') returns '1eee6'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-log.ac2",
+            "title": "Given a fake fetch answering 502 with an HTML body, lookupCtLog returns { ok: false, reason: 'http_status' }; a 200 HTML body returns reason 'bad_json'; a body of '[]' returns { ok: true, entries: [] }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-log.ac3",
+            "title": "Given a fake fetch that never settles, after vi.advanceTimersByTimeAsync(CT_FETCH_TIMEOUT_MS) lookupCtLog returns reason 'timeout'; a body over CT_MAX_BODY_BYTES returns reason 'too_large'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-log.ac4",
+            "title": "The fake fetch receives the URL https://crt.sh/?q=<name>&output=json (searchParams q equals the name) and the header User-Agent: overdeck-ct-watch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ct-state",
+        "title": "Add the ct-watch.json state file and readRelayCtAlert (src/lib/mcp/relay/ct-state.ts)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "ct-run",
+            "ct-schedule",
+            "route-ctalert"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/ct-state.ts",
+            "tests/unit/lib/mcp/relay/ct-state.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ct-state.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ct-state.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-7",
+            "NFR-1",
+            "NFR-5",
+            "NFR-6",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-2, D-4, D-5. Create ct-state.ts exporting CT_WATCH_FILE='ct-watch.json', CtUnknownCertificate, CtWatchState, readCtWatchState(dir, hostname), writeCtWatchState(dir, state) via writeSecret from ./cert-store.js with body { v: 1, ...state }, and readRelayCtAlert(dir, hostname, now) which never throws: null when checkedAt is null, true when any unknown element has notAfter > now, else false. Missing/unparsable/v!==1/other-hostname files read as { hostname, checkedAt: null, unknown: [] }; malformed unknown elements are dropped, valid siblings kept. Async fs only."
+        },
+        "items": [
+          {
+            "id": "ct-state.ac1",
+            "title": "Given a state written by writeCtWatchState, readCtWatchState returns the same state and the file mode is 0600 in a 0700 directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-state.ac2",
+            "title": "Given a file with v: 2, a different hostname, or invalid JSON, readCtWatchState returns { hostname, checkedAt: null, unknown: [] }; a malformed unknown element is dropped while its valid sibling is kept",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-state.ac3",
+            "title": "readRelayCtAlert returns null with no file, false with checkedAt set and no unknown, false when every unknown has notAfter <= now, and true when one unknown has notAfter > now",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ct-run",
+        "title": "Add runCtCheck: compare crt.sh rows with issued.json and emit one activity entry per unknown serial",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "ct-schedule",
+            "service-wiring"
+          ],
+          "files_scope": [
+            "src/lib/mcp/relay/ct-watch.ts",
+            "tests/unit/lib/mcp/relay/ct-watch.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ct-watch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ct-watch.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-6",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-3, D-1, D-2, D-3, D-8, D-12. Create ct-watch.ts with CtWatchDeps (hostname, dir, lookup, emit, log?, now?), CtRunResult and runCtCheck following the seven steps in W-3: known serials = normalized serials of issued.json entries for THIS hostname only; query the hostname, then zoneWildcard(hostname), any failure returns 'failed' with no write and no emit; keep rows whose names include the hostname or the zone wildcard and whose serial is unknown; merge into ct-watch.json without removing old elements; emit via emitActivityEntryOnce shape in D-8 (id mcp-relay-ct:<host>:<serial>, level error, link /settings/anywhere, desktop true) only for reported:false elements, setting reported true for 'appended' or 'duplicate'; write state with checkedAt; log ct=clean / ct=alert unknown=<n> / ct=failed reason=<code> / ct=state-write-failed."
+        },
+        "items": [
+          {
+            "id": "ct-run.ac1",
+            "title": "Given issued.json holds serial '1eee6…' and crt.sh returns '01eee6…' for the hostname, runCtCheck returns 'clean', emit is not called, and ct-watch.json has checkedAt set and unknown []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-run.ac2",
+            "title": "Given crt.sh returns an unknown serial for the hostname (or a '*.mcp.overdeck.ai' row from the second query), runCtCheck returns 'alert' and emit receives one entry with level 'error' and id 'mcp-relay-ct:<host>:<serial>'; a second run with the same answer emits nothing more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-run.ac3",
+            "title": "Given the first or the second lookup returns { ok: false }, runCtCheck returns 'failed', emit is not called, and ct-watch.json is byte-equal to before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-run.ac4",
+            "title": "Given emit answers 'failed', the element persists with reported false and the next successful run emits it again; an issued.json entry with the same serial but another hostname does not make the row known",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ct-schedule",
+        "title": "Add RelayCtWatch scheduling and createDefaultRelayCtWatch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/mcp/relay/ct-watch.ts",
+            "tests/unit/lib/mcp/relay/ct-watch-schedule.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ct-watch-schedule.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ct-watch-schedule.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-4, D-6. In ct-watch.ts add CT_TICK_MS, CT_FIRST_RUN_DELAY_MS, CT_CHECK_INTERVAL_MS, CT_FAILURE_RETRY_MS, RelayCtWatchHandle, class RelayCtWatch (setTimeout chain every CT_TICK_MS, unref, first fire CT_TICK_MS after start; due = checkedAt + 24 h, or earliest obtainedAt for the hostname + 10 min; skip without issued.json entries for the hostname; skip while now < failureRetryAt; a 'failed' run sets failureRetryAt = now + 1 h in memory; one run in flight at a time; stop() clears the timer; start() twice arms one chain), RelayCtWatchFactory and createDefaultRelayCtWatch (relayCertDir(), lookupCtLog, emitActivityEntryOnce). Tests use vi.useFakeTimers and injected lookup/emit only."
+        },
+        "items": [
+          {
+            "id": "ct-schedule.ac1",
+            "title": "Given issued.json obtainedAt = T and start() at T, no lookup happens by T+9 min and exactly one run (two lookups) happens by T+20 min, and the next run happens 24 h after it, not before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-schedule.ac2",
+            "title": "Given a lookup that fails, no further lookup happens for 59 minutes and one happens between 60 and 70 minutes later",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-schedule.ac3",
+            "title": "Given no issued.json entry for the hostname, no lookup happens within 2 h; after stop(), no lookup happens within 48 h",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ct-schedule.ac4",
+            "title": "Given ct-watch.json with checkedAt 23 h before start(), the first run happens between 1 h and 1 h 10 min after start()",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "service-wiring",
+        "title": "Start and stop the CT watch with the relay service and pass the real factory at boot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/services/anywhere-boot.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "npm run lint:circular",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay-service.test.ts passes",
+            "lint:circular exits 0",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-5, D-9. Add optional ctWatch: RelayCtWatchFactory to McpRelayServiceDeps; module-level let ctWatch: RelayCtWatchHandle | null; create it after the certificates assignment with { hostname }, call start() after certificates?.start(); in stopMcpRelayTunnel call ctWatch?.stop() and null it. anywhere-boot.ts line 82 passes ctWatch: createDefaultRelayCtWatch alongside certificates. Update the service header comment. Tests use a fake factory only."
+        },
+        "items": [
+          {
+            "id": "service-wiring.ac1",
+            "title": "Given an open relay and a signed-in account, startMcpRelayTunnel calls the ctWatch factory once with { hostname } and calls start() once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-wiring.ac2",
+            "title": "Given a started watch, stopMcpRelayTunnel calls the handle's stop() once, and restartMcpRelayTunnel stops the old handle and calls the factory again",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "service-wiring.ac3",
+            "title": "Given the relay is closed (isPublicIngressOpen('relay') false), startMcpRelayTunnel never calls the ctWatch factory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-ctalert",
+        "title": "Report ctAlert from ct-watch.json in GET and PUT /api/mcp/relay",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-relay.ts",
+            "src/dashboard/server/__tests__/mcp-relay-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay-route.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-6, D-10. Add ctAlert: (hostname) => Promise<boolean | null> to McpRelayRouteDeps (default reads readRelayCtAlert(relayCertDir(), hostname, Date.now())); relayRouteStatus takes ctAlert as input and at() uses it; replace current() with async currentStatus() that passes null when the hostname is null and maps a rejected dep to null; GET and change() await it. Update the header and the field comment. Tests override ctAlert with a variable that defaults to null so the existing D-4 rows keep asserting null."
+        },
+        "items": [
+          {
+            "id": "route-ctalert.ac1",
+            "title": "Given the ctAlert dep answers true, GET /api/mcp/relay returns ctAlert: true both with the relay online and with the relay off (row 1)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-ctalert.ac2",
+            "title": "Given no saved hostname, GET returns ctAlert: null and the dep is not called; given the dep rejects, GET returns status 200 with ctAlert: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-ctalert.ac3",
+            "title": "Given the dep answers false, a successful PUT { enabled: false } returns ctAlert: false, and the existing D-4 row cases still return ctAlert: null with the default test dep",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the Certificate Transparency watch in docs/MCP-RELAY.md, configuration/mcp.mdx and changelog.d",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:12:19Z",
+        "metadata": {
+          "issueLabel": "pan-5496",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-5496.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '## Certificate Transparency watch (PAN-5496)' docs/MCP-RELAY.md",
+            "grep -c 'Certificate Transparency warning' configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "the section heading count prints 1",
+            "the mcp.mdx paragraph count prints 1"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-7. docs/MCP-RELAY.md: replace the line-102 text 'always `null` until the CT watch, #5496, ships' with the new ctAlert meaning; add module-table rows for ct-log.ts, ct-state.ts, ct-watch.ts; add a ct-watch.json files-table row; add section '## Certificate Transparency watch (PAN-5496)' after 'Machine certificates' covering both queries and why, unknown rule, schedule, failures, schema, ctAlert values, activity entry, log lines, wiring, false alarms (H-1, H-2) and no dismiss. configuration/mcp.mdx: change '(search your hostname on crt.sh)' and add the 'Certificate Transparency warning' paragraph after line 528 (what it checks, where the warning shows, what to do: turn the relay off and report it with the serial, clears at expiry, crt.sh outages only delay). changelog.d/pan-5496.md: one '#### New' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/MCP-RELAY.md contains the heading '## Certificate Transparency watch (PAN-5496)' once, names both crt.sh queries (the hostname and *.mcp.overdeck.ai), and no longer contains 'always `null` until the CT watch'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "configuration/mcp.mdx contains a 'Certificate Transparency warning' paragraph that tells the user to turn the relay off and report the serial, and says the warning clears when the certificate expires",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-5496.md exists with a '#### New' heading and one bullet linking issue #5496, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "ct-log",
+        "to": "ct-run",
+        "type": "blocks"
+      },
+      {
+        "from": "ct-state",
+        "to": "ct-run",
+        "type": "blocks"
+      },
+      {
+        "from": "ct-run",
+        "to": "ct-schedule",
+        "type": "blocks"
+      },
+      {
+        "from": "ct-schedule",
+        "to": "service-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "ct-state",
+        "to": "route-ctalert",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-5496-mcp-relay-s-g-certificate-transparency-watch-for-the-relay-hostname.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}
