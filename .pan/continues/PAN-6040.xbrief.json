@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T00:18:22.762Z",
+  "updated": "2026-12-06T00:26:56.883Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,26 @@
     "style-panel.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:18:22.762Z"
+    },
+    "notes-tray": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
     }
   }
 }
