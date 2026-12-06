@@ -4,7 +4,7 @@
     "created": "2026-12-06T04:42:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6182: Flaky e2e: pan-5759 desktop CSP negative control sees window.__pan5759Blob defined although the blob script reported blocked",
-    "updated": "2026-12-06T04:55:52.102Z"
+    "updated": "2026-12-06T06:37:57.027Z"
   },
   "plan": {
     "id": "pan-6182",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "69bc95b5-9294-407b-9fe0-185d00008c6d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 5,
+    "sequence": 6,
     "created": "2026-12-06T04:42:33Z",
-    "updated": "2026-12-06T04:55:52.102Z",
+    "updated": "2026-12-06T06:37:57.027Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6182",
