@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6218",
   "created": "2026-12-06T20:03:13.677Z",
-  "updated": "2026-12-06T20:41:17.862Z",
+  "updated": "2026-12-06T20:41:25.397Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -204,6 +204,11 @@
     "bots-page.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:41:25.397Z"
     }
   }
 }
