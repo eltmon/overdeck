@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:41:39.240Z",
+  "updated": "2026-12-06T03:41:45.934Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -194,6 +194,11 @@
     "spawn-caller-attribution.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T03:41:39.240Z"
+    },
+    "event-loop-spawn-callers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:41:45.934Z"
     }
   }
 }
