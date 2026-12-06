@@ -1,0 +1,221 @@
+{
+  "version": "1",
+  "issueId": "PAN-6195",
+  "created": "2026-12-06T14:53:47.484Z",
+  "updated": "2026-12-06T16:23:08.118Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-signature-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T14:53:47.484Z",
+      "doneAt": "2026-12-06T15:02:24.339Z"
+    },
+    "wi1-signature-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:02:24.339Z"
+    },
+    "wi1-signature-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:02:24.339Z"
+    },
+    "wi1-signature-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:02:24.339Z"
+    },
+    "wi2-predicate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:02:31.833Z",
+      "doneAt": "2026-12-06T15:14:58.444Z"
+    },
+    "wi2-predicate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:14:58.444Z"
+    },
+    "wi2-predicate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:14:58.444Z"
+    },
+    "wi2-predicate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:14:58.444Z"
+    },
+    "wi2-predicate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:14:58.444Z"
+    },
+    "wi3-card-inline": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:15:12.437Z",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi3-card-inline.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi3-card-inline.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi3-card-inline.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi3-card-inline.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi3-card-inline.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:22:08.773Z"
+    },
+    "wi4-card-terminal-wording": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:22:16.115Z",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi4-card-terminal-wording.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:26:52.803Z"
+    },
+    "wi5-panel-open-terminal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:27:04.503Z",
+      "doneAt": "2026-12-06T15:41:14.688Z"
+    },
+    "wi5-panel-open-terminal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:14.688Z"
+    },
+    "wi5-panel-open-terminal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:14.688Z"
+    },
+    "wi5-panel-open-terminal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:14.688Z"
+    },
+    "wi5-panel-open-terminal.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:41:14.688Z"
+    },
+    "wi6-flywheel-open-terminal": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:41:21.244Z",
+      "doneAt": "2026-12-06T15:45:58.401Z"
+    },
+    "wi6-flywheel-open-terminal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:58.401Z"
+    },
+    "wi6-flywheel-open-terminal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:58.401Z"
+    },
+    "wi6-flywheel-open-terminal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:45:58.401Z"
+    },
+    "wi7-popout-view-toggle": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:46:07.191Z",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi7-popout-view-toggle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:23.895Z"
+    },
+    "wi8-land-on-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:50:30.504Z",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi8-land-on-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi8-land-on-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi8-land-on-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi8-land-on-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi8-land-on-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:11:45.860Z"
+    },
+    "wi9-playwright": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T16:11:55.967Z",
+      "doneAt": "2026-12-06T16:20:56.469Z"
+    },
+    "wi9-playwright.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:20:56.469Z"
+    },
+    "wi9-playwright.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:20:56.469Z"
+    },
+    "wi9-playwright.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:20:56.469Z"
+    },
+    "wi10-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T16:21:02.877Z",
+      "doneAt": "2026-12-06T16:23:08.117Z"
+    },
+    "wi10-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:23:08.117Z"
+    },
+    "wi10-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:23:08.117Z"
+    },
+    "wi10-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:23:08.117Z"
+    },
+    "wi10-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T16:23:08.117Z"
+    }
+  }
+}

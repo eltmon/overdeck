@@ -20,6 +20,10 @@ function fixture284(name: string): string {
   return readFileSync(new URL(`../__fixtures__/claude-code-2.1.284/${name}`, import.meta.url), 'utf8');
 }
 
+function fixture336(name: string): string {
+  return readFileSync(new URL(`../__fixtures__/claude-code-2.1.336/${name}`, import.meta.url), 'utf8');
+}
+
 const RESUME_GATE_MENU = [
   'This session is 4h 5m old and 146.9k tokens.',
   '',
@@ -74,6 +78,34 @@ describe('parsePermissionPrompt', () => {
         + " Read the command, and don't go ahead if you can't tell what it does.",
     );
     expect(prompt!.detailLines).toEqual(['Q=$(pwd)/queue; rm -f "$Q"/*', 'Clear scratch queue files']);
+  });
+
+  // PAN-6195: fixture composed, not captured, from permission-dangerous-rm.txt's
+  // layout with a 3-row command (15-minute live-capture checkpoint found no
+  // throwaway probe session available to trigger the real safety check).
+  it("parses the 2.1.336 can't-rule-out prompt", () => {
+    const prompt = parsePermissionPrompt(fixture336('permission-cant-rule-out.txt'));
+    expect(prompt).not.toBeNull();
+    expect(prompt!.reason).toMatch(/^Claude Code can't be sure/);
+    expect(prompt!.clipped).toBe(false);
+    expect(prompt!.detailLines).toEqual([
+      'while read -r f; do',
+      'rm -f "$f"',
+      "done < <(awk '{print $1}' list.txt)",
+      'Clean up stale files from list',
+    ]);
+  });
+
+  it('gives prompts that differ only in their reason different signatures', () => {
+    const original = parsePermissionPrompt(fixture('permission-dangerous-rm.txt'))!;
+    const changedReason = parsePermissionPrompt(
+      fixture('permission-dangerous-rm.txt').replace(
+        /^ │ Dangerous rm operation.*$/m,
+        ' │ Dangerous rm operation on a completely different path.',
+      ),
+    )!;
+    expect(changedReason.reason).toBe('Dangerous rm operation on a completely different path.');
+    expect(changedReason.signature).not.toBe(original.signature);
   });
 
   it('parses the subagent prompt', () => {

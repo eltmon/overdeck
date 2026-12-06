@@ -23,6 +23,7 @@
  * the one opener every Needs-you list uses.
  */
 import { useAskUserQuestionUiStore } from './askUserQuestionUiStore';
+import { useConversationViewRequest } from './conversationViewRequest';
 import { useTerminalFocusRequest } from './terminalFocusRequest';
 import type { PermissionPromptView } from './permissionPromptView';
 import type { PendingInputSource } from './store';
@@ -58,6 +59,10 @@ export function navigateToDecisionSubject(target: DecisionSubjectTarget): void {
   if (!path) return;
   // PAN-6014: a terminal opened for the operator takes focus, so arrows + Enter reach the prompt.
   if (target.view === 'terminal' || target.permissionView === 'terminal') useTerminalFocusRequest.getState().request(target.id);
+  // PAN-6195: a prompt the card can show lands on the card, even in a pane left in Terminal mode.
+  if (target.source === 'conversation' && target.permissionView === 'inline' && target.view !== 'terminal') {
+    useConversationViewRequest.getState().request(target.id);
+  }
   if (window.location.pathname + window.location.search !== path) window.history.pushState({}, '', path);
   window.dispatchEvent(new PopStateEvent('popstate'));
 }

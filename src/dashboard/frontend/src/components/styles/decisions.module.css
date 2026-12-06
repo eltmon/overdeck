@@ -126,6 +126,18 @@
   line-height: 1.45;
 }
 
+/* PAN-6195: Claude Code's safety note on a permission prompt, shown verbatim above the answers. */
+.permissionWarning {
+  padding: 6px 10px;
+  border-left: 2px solid var(--warning);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  color: var(--warning-foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .meta {
   display: flex;
   align-items: center;

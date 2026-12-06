@@ -1490,31 +1490,39 @@ conversation of 200k+ tokens whose last turn is 50-60 minutes old;
 `POST /api/conversations/:name/compact-and-send` (`routes/conversation-compact-send.ts`) sends
 `/compact` and then the operator's message once the compact boundary moves.
 
-**The card (PAN-6014).** A pending permission is answered inside the conversation's own view,
-never in a modal. `ConversationPermissionCard` (`components/chat/`) sits above the composer in
-`ConversationPanel`'s conversation mode and reads the shared `['conv-ask-user-question']` query.
-`permissionPromptView` (`lib/permissionPromptView.ts`) decides how the prompt is answered. A
-prompt is `inline` only when it is short and whole: answerable, not clipped, no safety `reason`,
-one or two detail lines (the command and Claude Code's one-line description), no line over 120
-characters, no box-drawing characters, no heredoc (`<<EOF`), no safety or warning word
-("can't", "dangerous", "warning", …), and a hook preview that is single-line and shorter than
-the 200-character cut. Any extra line goes to the terminal, so a safety note the parser does not
-recognise still does. The parser also recognises Claude Code 2.1.336's "Claude Code can't be sure
-it read this command the way the shell will, so it can't rule out a dangerous removal" as the
-`reason`. An inline card shows `<agent> · <tool>`, the pane's detail lines (never the hook's
-possibly cut preview), and **Allow once**, **Allow always** (only when the prompt offers it) and
-**Deny**. Every other prompt is `terminal`: the card shows no answer buttons, only **Open
-terminal**, which switches the view to terminal mode, where Claude Code draws the prompt exactly.
-A host that cannot switch views (the phone's `MobileConversations`, which passes no
-`onViewModeChange`) gets no button and a note to answer from a computer. A hook-only entry
-(`answerable: false`, no prompt on screen) may be stale, so its card also offers **Dismiss**
-(`lib/permissionDismissals.ts`, this browser session only). An answer posts
-`POST /api/conversations/:id/permission {signature, choice}` (`lib/terminalPermissionAnswer.ts`), which re-reads the pane, refuses
-without sending keys when the prompt is gone (`prompt-gone`) or differs (`prompt-changed`), then
-sends **arrow keys to the chosen row and Enter** — never digits, never Escape — and confirms the
-prompt left the screen (`delivery-unconfirmed` otherwise). The card stays in "Confirming…"
-until the feed stops reporting that prompt's signature. The PAN-4278 `TerminalPermissionDialog`
-modal, which popped over any page with the pane parse and garbled long prompts, is gone.
+**The card (PAN-6014, PAN-6195).** A pending permission is answered inside the conversation's own
+view, never in a modal. `ConversationPermissionCard` (`components/chat/`) sits above the composer
+in `ConversationPanel`'s conversation mode and reads the shared `['conv-ask-user-question']`
+query. `permissionPromptView` (`lib/permissionPromptView.ts`) decides how the prompt is answered:
+`terminal` only when the server could not parse it in full — unanswerable, unsigned, clipped (its
+rule and title scrolled off the top of the pane), or with zero detail lines (nothing but the
+hook's possibly-cut preview) — and `inline` for every other whole, signed, on-screen prompt,
+whatever its length, its safety reason, or its box-drawing. An inline card shows `<agent> ·
+<tool>`, every row the pane drew (`permission-command`, scrollable, never the hook's possibly cut
+preview), Claude Code's safety `reason` verbatim in a warning block directly above the buttons
+(`permission-reason`) when the prompt has one, a line quoting what allow-always covers when the
+prompt offers it (`permission-always-scope`), and **Allow once**, **Allow always**
+(only when offered) and **Deny** — no button auto-focused. The parser also recognises Claude Code
+2.1.336's "Claude Code can't be sure it read this command the way the shell will, so it can't
+rule out a dangerous removal" as the `reason`, and the server's prompt `signature` now includes
+the reason, so a prompt whose warning changed after the card read it is refused
+(`prompt-changed`) like any other changed prompt. Every `terminal` prompt shows no answer buttons;
+its text names why (not on screen, clipped, or "can only be read in the terminal") and, when the
+host can switch views, **Open terminal**. `ConversationPanel` resolves that button in order: its
+own `noTerminal` prop (the phone — no button, text says to answer from a computer) → a host
+`onOpenTerminal` prop (the Flywheel pane, which switches its own Conversation | Terminal toggle
+and focuses `conv-flywheel`'s `XTerminal` — never `onViewModeChange`, which would also enable
+`useNeedsTerminalAutoSwitch` there) → `onViewModeChange` (the Stage and the conversation popout,
+whose `viewMode` is local state seeded from `?view=`) → a `navigateToDecisionSubject` fallback to
+`/conv/<name>?view=terminal`. A hook-only entry (`answerable: false`, no prompt on screen) may be
+stale, so its card also offers **Dismiss** (`lib/permissionDismissals.ts`, this browser session
+only). An answer posts `POST /api/conversations/:id/permission {signature, choice}`
+(`lib/terminalPermissionAnswer.ts`), which re-reads the pane, refuses without sending keys when
+the prompt is gone (`prompt-gone`) or differs (`prompt-changed`), then sends **arrow keys to the
+chosen row and Enter** — never digits, never Escape — and confirms the prompt left the screen
+(`delivery-unconfirmed` otherwise). The card stays in "Confirming…" until the feed stops
+reporting that prompt's signature. The PAN-4278 `TerminalPermissionDialog` modal, which popped
+over any page with the pane parse and garbled long prompts, is gone.
 
 **Held dialogs.** A question or plan answer is keystrokes, and Enter would land on a permission
 menu, so `usePendingInputDialogs` keeps a subject's question and plan dialogs closed while its
@@ -1525,6 +1533,9 @@ with a pane-detected `tool_permission`. Other subjects' dialogs still open.
 card's Open terminal) takes keyboard focus: `lib/terminalFocusRequest.ts` holds a one-shot
 request that the `XTerminal` with that `focusKey` consumes at once when it is already live, or
 on its first snapshot. A request expires after 10 seconds, so a later reconnect cannot take focus.
+On the Flywheel pane, the card's own Open terminal (PAN-6195) requests focus with the
+conversation's name (`conv-flywheel`), the same `focusKey` its `XTerminal` is given, so clicking
+it both switches the pane's toggle and focuses the terminal.
 
 **Needs you and notifications.** A pending permission is a blocking `permissionRequest` row in
 Needs you, described `<agent> · <tool> · click to answer` when answerable or `<agent> · <tool> ·
@@ -1540,7 +1551,12 @@ the drawer in Simple UI mode too, because the simple issue page has no terminal.
 desktop-notification click on a conversation's prompt navigates the same way. A desktop notification fires when a prompt is first seen and again 5 and 30 minutes after
 it started waiting, while it is still pending. Every pending-input toast and desktop notification
 is keyed by its subject and closes as soon as its question leaves the live feed, including a
-permission prompt's 5- and 30-minute reminders (PAN-5604).
+permission prompt's 5- and 30-minute reminders (PAN-5604). Opening an `inline` conversation
+permission this way (toast Answer, Needs-you click) also records a one-shot
+`conversationViewRequest` (`lib/conversationViewRequest.ts`, PAN-6195, 10-second TTL): a
+`ConversationPanel` for that conversation, in any mode, switches itself back to conversation mode
+on first sight of the request — so the card lands even in a pane a prior Open terminal left in
+Terminal mode — but never re-fires once consumed or past its TTL.
 
 **Held messages.** The composer route checks for an on-screen prompt **before** switching the
 agent selector to main (PAN-4268), because that switch's `Down`/`Enter` would answer the menu.
