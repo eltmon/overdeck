@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T01:56:05.582Z",
+  "updated": "2026-12-06T01:58:26.391Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -462,6 +462,26 @@
     "upstream-ledger.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
     }
   }
 }
