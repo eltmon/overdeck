@@ -113,14 +113,22 @@ export interface SkillOverrideLaunchConfig {
 const LAUNCH_KEY_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 /**
+ * The per-launch directory `<OVERDECK_HOME>/launch/<key>`, or undefined when the key
+ * is empty, `.`/`..`, or holds anything outside `[A-Za-z0-9._-]` (PAN-6239).
+ */
+export function launchDirFor(key: string | undefined): string | undefined {
+  if (!key || !LAUNCH_KEY_PATTERN.test(key) || key === '.' || key === '..') return undefined;
+  return join(getOverdeckHome(), 'launch', key);
+}
+
+/**
  * PD-2: the per-launch plugin link, keyed like the launcher's managed state
  * (`managedStateKey ?? agentId ?? sessionId`). No usable key ⇒ no link, so
  * the launch runs without packs.
  */
 export function skillPackLinkPath(config: SkillOverrideLaunchConfig): string | undefined {
-  const key = config.managedStateKey ?? config.overdeckEnv?.agentId ?? config.sessionId;
-  if (!key || !LAUNCH_KEY_PATTERN.test(key) || key === '.' || key === '..') return undefined;
-  return join(getOverdeckHome(), 'launch', key, 'skill-packs');
+  const dir = launchDirFor(config.managedStateKey ?? config.overdeckEnv?.agentId ?? config.sessionId);
+  return dir ? join(dir, 'skill-packs') : undefined;
 }
 
 /** A conversation launch keys its managed state by tmux session, which the step uses to reread the row. */
