@@ -39,13 +39,11 @@ export function LiveLoadNotice({ projectKey, issueId, onDismiss }: LiveLoadNotic
   const loadAll = async () => {
     setRunning(true);
     setResults([]);
-    try {
-      await runLimited(hot, MAX_IN_FLIGHT, conversation => refreshConversationSkills(conversation.name), (conversation, answer) => {
-        setResults(prev => [...prev, { name: conversation.name, text: refreshSentence(answer, labelOf(conversation)) }]);
-      });
-    } finally {
-      setRunning(false);
-    }
+    // refreshConversationSkills never rejects (it answers { ok: false } instead), so no finally is needed.
+    await runLimited(hot, MAX_IN_FLIGHT, conversation => refreshConversationSkills(conversation.name), (conversation, answer) => {
+      setResults(prev => [...prev, { name: conversation.name, text: refreshSentence(answer, labelOf(conversation)) }]);
+    });
+    setRunning(false);
   };
 
   return (

@@ -102,3 +102,11 @@ export async function applySkillOverridesResponse(queryClient: QueryClient, key:
     queryClient.invalidateQueries({ queryKey: ['new-conversation-skills'], refetchType: 'none' }),
   ]);
 }
+
+/** A copy of `record` without `key` (written without a computed-key rest pattern, which React Compiler skips). */
+export function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in record)) return record;
+  const next = { ...record };
+  delete next[key];
+  return next;
+}

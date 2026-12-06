@@ -24,7 +24,7 @@ import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { GroupHeader, LevelSwitch, RowError, SkillSwitch } from './SkillControls';
 import { SavingNote, SkillPacksSection, type PackState } from './SkillPacksSection';
-import { beginSkillOverridesSave, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey } from './skillOverridesCache';
+import { beginSkillOverridesSave, SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
 export type SkillOverrideLevel = 'global' | 'project' | 'issue';
 type Source = 'core' | 'global' | 'project' | 'issue' | 'default';
@@ -156,7 +156,7 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
   const save = async (skill: string, value: boolean | null, refresh = true): Promise<boolean> => {
     setSaving(prev => ({ ...prev, [skill]: true }));
     setPending(prev => ({ ...prev, [skill]: { value } }));
-    setRowErrors(({ [skill]: _cleared, ...rest }) => rest);
+    setRowErrors(prev => withoutKey(prev, skill));
     // Reset all (refresh false) reloads once itself, so only a single save takes part in the overlap guard.
     const cacheSave = refresh ? beginSkillOverridesSave(queryClient, skillOverridesKey(level, projectKey, issueId)) : null;
     try {
@@ -176,11 +176,11 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
       return true;
     } catch (error) {
       void cacheSave?.fail();
-      setPending(({ [skill]: _failed, ...rest }) => rest);
+      setPending(prev => withoutKey(prev, skill));
       setRowErrors(prev => ({ ...prev, [skill]: { message: error instanceof Error ? error.message : String(error), enabled: value } }));
       return false;
     } finally {
-      setSaving(({ [skill]: _done, ...rest }) => rest);
+      setSaving(prev => withoutKey(prev, skill));
     }
   };
 
