@@ -1281,11 +1281,32 @@ verdicts of that kind journaled so far (`review.verdict APPROVED`,
 `uat.verdict passed`). Two failures on one head with no pass between share a
 key and deliver once; fail, pass, fail on one head delivers twice, and the
 keyed tmux/PTY-supervisor stores see the new key too. With no pass
-journaled the key is the pre-#4035 key. A delivery that did not land is not
-journaled, so the next verdict run retries it. A repeated verdict is skipped
+journaled the key is the pre-#4035 key. A delivery that did not land is
+journaled as `feedback.undelivered { kind, dedupKey?, reason }` instead
+(PAN-6190), so the Flywheel board shows "review feedback not delivered"; the
+skip check reads only `feedback.delivered`, so the next verdict run retries
+it. The review relay records `feedback.undelivered` on every branch that
+leaves the agent untold: no live target, a failed or unconfirmed nudge, a
+non-converging review loop, a feedback file that could not be written, a
+forge that does not show the rejection yet, and a delivery that hit the
+`specialists done` deadline. A repeated verdict is skipped
 before its target is resolved, so it no longer revives a stopped agent; the
 feedback file written for the verdict stays in the workspace as the durable
-record the agent reads on its next start. Both `pan admin specialists done`
+record the agent reads on its next start.
+
+**Keyed nudges to Codex app-server agents fall back to unkeyed (PAN-6190).**
+The relays send their nudge with a dedup key, and the keyed delivery cascade
+(`deliverKeyedAgentMessage`, `lib/agents/delivery.ts`) uses only tiers that
+enforce the key: the PTY supervisor and tmux markers. A Codex agent launched
+on the app-server host has neither, so the keyed cascade refuses it with "the
+Codex app-server tier cannot enforce a dedup key", the same refusal ACP and
+Channels targets get. Every keyed relay (review, UAT, CodeRabbit, conflict
+repair, blocker wake) retries that refusal once unkeyed, and the unkeyed
+cascade delivers through the app-server socket. The review relay's
+`feedback.delivered` journal entry still deduplicates across processes.
+Before this, the keyed cascade fell through to a tmux paste into a pane that
+does not exist ("no current target"), and every review verdict on a Codex
+work agent stayed unread until someone relayed it with `pan tell`. Both `pan admin specialists done`
 and the dashboard verdict route (`POST /api/specialists/done`) journal the
 verdicts they record. Each skip is journaled as `feedback.skipped`; the
 review relay's repeated-delivery detector counts those since the key's last
@@ -2480,6 +2501,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `merge.completed` | `cloister/merge-agent.ts` `postMergeLifecycle`, right after the forge answers "merged" |
 | `review.stale-approval-rerequested` | `dashboard/server/services/stale-approval-rereview.ts`, when the auto-merge scheduler asked the guarded review door for a head whose approval is stale, once per head, written only when the door answered `started` or `already-running` (`data.head`, `data.outcome`, PAN-4772) |
 | `feedback.delivered` / `feedback.skipped` | `cloister/feedback-delivery-record.ts`, from the review and UAT relays (kind `review`, `uat`) and the CodeRabbit relay `cloister/coderabbit-feedback.ts` (kind `coderabbit`, keyed per CodeRabbit review; it writes `feedback.delivered`, carrying `repo`, `prNumber`, `reviewId`, `reviewUrl` and `threads`, and `feedback.undelivered` on each Needs-you branch) (`data.kind`, `dedupKey`, `agentId`) |
+| `feedback.undelivered` | `cloister/feedback-delivery-record.ts` `recordFeedbackUndelivered`, from the review relay `cloister/review-verdict-feedback.ts` and `pan admin specialists done` (kind `review`, PAN-6190) on every branch that leaves the work agent untold, and from the CodeRabbit relay (`data.kind`, `dedupKey` when the relay had one, `reason`) |
 | `feedback.followup_filed` | `cloister/advisory-followup.ts` `fileAdvisoryFollowups`, from the post-merge kick or the deacon-lite patrol, once per delivery key with unsettled threads (`data.kind`, `dedupKey`, `issueNumber`, `issueUrl`, `repo`, `prNumber`, `threads`, `recovered`) |
 | `feedback.followup_failed` | the same function, when filing failed and Needs-you was raised (`data.kind`, `dedupKey`, `reason`) |
 | `conflict.repair-requested` | `cloister/conflict-repair.ts` `tickConflictRepair`, once the sync-main repair for a merge-ready but conflicting head (`data.head`) was delivered, with `data.staleApproval: true` when the approval stood at an older head (PAN-4467) |
