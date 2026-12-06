@@ -12,7 +12,9 @@
  * what is allowed.
  *
  * It acts only on requests the remote request gate admits (it re-checks, so
- * it never depends on middleware order). That prefix is in no route-scope row,
+ * it never depends on middleware order), and only on the path the gate judged:
+ * `linkedRequestTarget` reads the path as the router does and never through a
+ * URL parser, which would resolve `..` segments the gate does not. That prefix is in no route-scope row,
  * so it needs `admin`: a machine credential arriving over a channel cannot use
  * it, and no request hops through two links. Channel callers are refused here
  * as well.
@@ -42,6 +44,7 @@ import { isOperatorConversation } from '../../lib/terminal-backends/prompt-guard
 import { type ChannelMarker, channelOfRequest } from './channel-peer.js';
 import { jsonResponse } from './http-helpers.js';
 import { remoteGateRejection } from './remote-request-gate.js';
+import { gatePathnameCased, routerRawPath } from './route-scopes.js';
 import { credentialScopes, type DashboardCredential, ensurePeerIdentityFresh, resolveDashboardCredential, resolveRequestCredential } from './routes/dashboard-auth.js';
 import { type HeaderMap, validateOriginHeaders } from './routes/origin-validation.js';
 
@@ -90,6 +93,25 @@ export function parseLinkedConversationPath(rawPath: string): LinkedTarget | nul
   // Dot segments would let a proxied path climb out of the conversation on the owner.
   if (restSegments.some((segment) => { const value = decode(segment); return value === null || value === '.' || value === '..'; })) return null;
   return { target, ownerName, rest: restSegments.length > 0 ? `/${restSegments.join('/')}` : '' };
+}
+
+const LINKED_JUDGED_PREFIX = '/api/conversations/@';
+
+/**
+ * The linked target and query of a request target, or null when the request is not for a linked
+ * conversation. The path is the one the router reads and the gate judges (`routerRawPath`,
+ * `gatePathnameCased`): a target the gate judges as any other path is never a linked request,
+ * whatever a URL parser would make of it. A target whose path ends at `;` or `#` is not one either.
+ */
+export function linkedRequestTarget(requestUrl: string): { target: LinkedTarget; query: string } | null {
+  const rawPath = routerRawPath(requestUrl);
+  if (rawPath === null) return null;
+  const after = requestUrl.slice(rawPath.length);
+  if (after !== '' && !after.startsWith('?')) return null;
+  const judged = gatePathnameCased(requestUrl);
+  if (judged === null || !judged.toLowerCase().startsWith(LINKED_JUDGED_PREFIX)) return null;
+  const target = parseLinkedConversationPath(rawPath);
+  return target === null ? null : { target, query: after.split('#', 1)[0] ?? '' };
 }
 
 /** D-4650-6: the browser and operator CLIs act as `operator`; any other sender as that agent. */
@@ -177,9 +199,9 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const url = new URL(request.url, 'http://localhost');
-      const target = parseLinkedConversationPath(url.pathname);
-      if (!target) return yield* httpEffect;
+      const linked = linkedRequestTarget(request.url);
+      if (!linked) return yield* httpEffect;
+      const { target, query } = linked;
       // PAN-4651 D-4651-17: first, because token scopes now reach this prefix — no chained hops.
       const chained = chainedHopRefusal(channelOfRequest(request));
       if (chained) return chained;
@@ -193,7 +215,7 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
       return yield* Effect.promise(() => forwardLinkedConversationRequest({
         method: request.method,
         target,
-        query: url.search,
+        query,
         contentType: header(request, 'content-type'),
         sender: header(request, SENDER_HEADER),
         credential: resolveRequestCredential(request),

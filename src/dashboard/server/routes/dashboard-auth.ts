@@ -421,12 +421,9 @@ export function ensurePeerIdentityFresh(request: HttpServerRequest.HttpServerReq
   return Promise.all([ensureManagedTraefikIdentity(requestPeerAddress(request)), isolated]).then(() => undefined);
 }
 
+/** The path the gate judges and the router runs (never a URL parser's reading of it); '' when the gate refuses it. */
 function requestPathname(request: { url?: string }): string {
-  try {
-    return new URL(request.url ?? '/', 'http://local').pathname;
-  } catch {
-    return '';
-  }
+  return gatePathname(request.url ?? '/') ?? '';
 }
 
 /** PAN-5754 D-10: a peer-rule exception route (its handler checks its own non-dashboard secret). */
