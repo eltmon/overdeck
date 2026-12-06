@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6151",
   "created": "2026-12-05T23:44:36.264Z",
-  "updated": "2026-12-06T00:08:16.703Z",
+  "updated": "2026-12-06T00:08:18.940Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "health-lifecycles-background.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:08:16.703Z"
+    },
+    "health-slow-collection-log": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6151",
+      "claimedAt": "2026-12-06T00:08:18.940Z"
     }
   }
 }
