@@ -61,6 +61,7 @@ import {
   layer as tabManagerLayer,
   type BrowserTabFilter,
 } from './tab-manager.js';
+import { designOnNavigated, dropDesign } from './design/design-session.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
@@ -545,11 +546,13 @@ export const make = (deps: ServerBrowserDeps) =>
         memorySaver.onTabLive(tab);
       },
       onTabGone: (tab, closedTab) => {
+        dropDesign(tab);
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
       },
       onNavigated: (tab) => {
+        void designOnNavigated(tab);
         recovery.onNavigated(tab);
         scheduleSave(tab);
       },

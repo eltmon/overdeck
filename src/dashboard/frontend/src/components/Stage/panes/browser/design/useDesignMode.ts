@@ -39,6 +39,7 @@ const NAV_KEYS: Readonly<Record<string, 'parent' | 'child' | 'previous' | 'next'
 }
 
 export const COPIED_CONTEXT_TOAST = 'Copied element context'
+export const PAGE_CHANGED_TOAST = 'The page changed; the selection was cleared.'
 
 export interface GrabMenuOffer {
   readonly id: string
@@ -211,6 +212,11 @@ export function useDesignMode(options: {
     }
     // An active state while off is a resumed session (a dashboard reload, FR-14).
     if (output.active && !mode.on) refreshNotes()
+    // FR-14: a new document keeps Design Mode on with an empty selection.
+    const previousDocument = mode.state?.active ? mode.state.documentId : ''
+    if (output.active && previousDocument && output.documentId && output.documentId !== previousDocument) {
+      toast(PAGE_CHANGED_TOAST)
+    }
     setMode((current) => ({
       ...current,
       on: current.on || output.active,

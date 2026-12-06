@@ -117,6 +117,17 @@ describe('useDesignMode', () => {
     expect(toast).toHaveBeenCalledWith('Design Mode ended: an agent took control of this tab.')
   })
 
+  it('toasts when a new document replaced the page', () => {
+    const { result } = setup()
+    act(() => result.current.start('select'))
+    act(() => result.current.onOutput(state({ documentId: 'doc_1' })))
+    act(() => result.current.onOutput(state({ documentId: 'doc_1' })))
+    expect(toast).not.toHaveBeenCalled()
+    act(() => result.current.onOutput(state({ documentId: 'doc_2' })))
+    expect(toast).toHaveBeenCalledWith('The page changed; the selection was cleared.')
+    expect(result.current.on).toBe(true)
+  })
+
   it('does not toast when the viewer ended Design Mode itself', () => {
     const { result } = setup()
     act(() => result.current.start('select'))

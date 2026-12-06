@@ -231,6 +231,7 @@ export async function startDesign(
       theme: options.theme,
       contextId: executionContextId,
       state: inactiveDesignState({ active: true, tool: options.tool }),
+      graceTimer: null,
     };
     await callOverlay(tab, 'start', { tool: options.tool, theme: options.theme });
     viewer.push(tab.design.state);
@@ -252,6 +253,8 @@ export async function startDesign(
 export async function endDesign(tab: ServerTab, reason: BrowserDesignEndReason): Promise<void> {
   const session = tab.design;
   if (!session) return;
+  if (session.graceTimer) clearTimeout(session.graceTimer);
+  session.graceTimer = null;
   try {
     await callOverlay(tab, 'stop');
   } catch {
@@ -261,6 +264,83 @@ export async function endDesign(tab: ServerTab, reason: BrowserDesignEndReason):
   tab.design = null;
   const ended = inactiveDesignState({ tool: session.tool, ended: { reason, message: DESIGN_END_MESSAGES[reason] } });
   for (const viewer of tab.viewerSet) viewer.push(ended);
+}
+
+// ── Lifecycle (WI-12, FR-14) ──────────────────────────────────────────────
+
+/** How long Design Mode outlives its controller's disconnect (a reload, a resize reconnect). */
+export const DESIGN_DISCONNECT_GRACE_MS = 30_000;
+
+const PAGE_CHANGED_REASON = 'page-replaced' satisfies BrowserDesignEndReason;
+
+/** The controller disconnected: Design Mode waits DESIGN_DISCONNECT_GRACE_MS for a controller. */
+export function designControllerLeft(tab: ServerTab): void {
+  const session = tab.design;
+  if (!session?.active) return;
+  if (session.graceTimer) clearTimeout(session.graceTimer);
+  session.graceTimer = setTimeout(() => {
+    session.graceTimer = null;
+    if (tab.design === session) void endDesign(tab, 'disconnected');
+  }, DESIGN_DISCONNECT_GRACE_MS);
+}
+
+/**
+ * Control changed hands. Taken from a connected controller, Design Mode ends; taken while nobody
+ * controlled the tab (the grace after a disconnect), the new controller resumes it with the
+ * selection intact and receives the current state, which the pane adopts.
+ */
+export function designControlTaken(tab: ServerTab, viewer: ViewerHandle, previous: ViewerHandle | undefined): void {
+  const session = tab.design;
+  if (!session?.active || previous === viewer) return;
+  if (previous) {
+    void endDesign(tab, 'control-lost-viewer');
+    return;
+  }
+  if (session.graceTimer) clearTimeout(session.graceTimer);
+  session.graceTimer = null;
+  viewer.push(session.state);
+}
+
+/** An agent claimed the tab (`claimForAgent`): Design Mode ends. */
+export function designAgentClaimed(tab: ServerTab): void {
+  if (tab.design?.active) void endDesign(tab, 'control-lost-agent');
+}
+
+/**
+ * A main-frame navigation. A same-document one (pushState, hash) keeps the overlay and its
+ * selection. When the overlay's context is gone (a new document) it is injected again with the same
+ * tool and an empty selection; its first state carries a new `documentId`.
+ */
+export async function designOnNavigated(tab: ServerTab): Promise<void> {
+  const session = tab.design;
+  if (!session?.active) return;
+  try {
+    if ((await evaluateIn(tab.cdp, session.contextId, `${OVERLAY}?.active === true`)) === true) return;
+  } catch {
+    // The context went with the old document.
+  }
+  try {
+    const { frameTree } = await tab.cdp.send('Page.getFrameTree');
+    const { executionContextId } = await tab.cdp.send('Page.createIsolatedWorld', {
+      frameId: frameTree.frame.id,
+      worldName: DESIGN_WORLD,
+    });
+    await evaluateIn(tab.cdp, executionContextId, OVERLAY_SOURCE);
+    if (tab.design !== session) return;
+    session.contextId = executionContextId;
+    await callOverlay(tab, 'start', { tool: session.tool, theme: session.theme });
+  } catch {
+    if (tab.design === session) await endDesign(tab, PAGE_CHANGED_REASON);
+  }
+}
+
+/** The tab's page went away (crash replacement or close): the session goes with it. */
+export function dropDesign(tab: ServerTab): void {
+  const session = tab.design;
+  if (!session) return;
+  if (session.graceTimer) clearTimeout(session.graceTimer);
+  session.active = false;
+  tab.design = null;
 }
 
 // ── Commands ──────────────────────────────────────────────────────────────

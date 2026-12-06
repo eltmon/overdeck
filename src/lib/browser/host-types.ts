@@ -86,10 +86,12 @@ export interface DesignSession {
   active: boolean;
   tool: BrowserDesignTool;
   theme: BrowserDesignTheme;
-  /** The execution context of the overlay's isolated world `overdeck-design`. */
-  readonly contextId: number;
+  /** The execution context of the overlay's isolated world `overdeck-design`; a new document gets a new one. */
+  contextId: number;
   /** The latest `designState`; a viewer that resumes Design Mode receives it. */
   state: BrowserDesignStateOutput;
+  /** Runs while no viewer controls the tab; ends Design Mode after the grace (FR-14). */
+  graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
 /** The controller's answer to the pending dialog. Credentials go to Chromium only (NFR-3). */
