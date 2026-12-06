@@ -127,6 +127,25 @@ function emit<K extends ChromeProbeKind>(tab: ServerTab, state: ProbeState, kind
   }
 }
 
+/**
+ * Evaluates `expression` in the main frame's `overdeck-chrome` world (the probe's world, where
+ * the features' page scripts live) and returns its JSON value. Chromium keys isolated worlds by
+ * name, so this reaches the world the new-document scripts ran in.
+ */
+export async function evaluateInChromeWorld(tab: Pick<ServerTab, 'cdp'>, expression: string): Promise<unknown> {
+  const { frameTree } = (await tab.cdp.send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } };
+  const world = (await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: CHROME_PROBE_WORLD })) as {
+    executionContextId: number;
+  };
+  const evaluated = (await tab.cdp.send('Runtime.evaluate', {
+    expression,
+    contextId: world.executionContextId,
+    returnByValue: true,
+  })) as { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
+  if (evaluated.exceptionDetails) throw new Error(`chrome world script failed: ${evaluated.exceptionDetails.text ?? 'exception'}`);
+  return evaluated.result?.value;
+}
+
 /** Calls `listener` for each valid probe event of `kind` on the tab's page; returns the unsubscribe. */
 export function onProbeEvent<K extends ChromeProbeKind>(tab: ServerTab, kind: K, listener: Listener<K>): () => void {
   const listeners = stateOf(tab).listeners;

@@ -16,7 +16,7 @@
  */
 import { Effect } from 'effect';
 
-import { onProbeEvent } from './chrome-probe.js';
+import { evaluateInChromeWorld, onProbeEvent } from './chrome-probe.js';
 import { CHROME_PROBE_WORLD } from './chrome-probe-script.js';
 import type { BrowserHostInternals, ServerTab, TabChromeFeature } from './host-types.js';
 
@@ -79,13 +79,7 @@ const stateOf = (tab: ServerTab): AudioState => {
 };
 
 /** Runs the mute switch in the main frame's `overdeck-chrome` world. */
-async function evaluateMute(tab: ServerTab, on: boolean): Promise<void> {
-  const { frameTree } = (await tab.cdp.send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } };
-  const world = (await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: CHROME_PROBE_WORLD })) as {
-    executionContextId: number;
-  };
-  await tab.cdp.send('Runtime.evaluate', { expression: muteCall(on), contextId: world.executionContextId });
-}
+const evaluateMute = (tab: ServerTab, on: boolean) => evaluateInChromeWorld(tab, muteCall(on));
 
 /** Mutes or unmutes the tab's page now and every document it loads next. */
 export async function setTabMuted(tab: ServerTab, muted: boolean): Promise<void> {
