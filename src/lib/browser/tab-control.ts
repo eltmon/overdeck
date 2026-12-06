@@ -116,6 +116,20 @@ export const offerPendingPrompts = (tab: ServerTab) => {
   }
 };
 
+const controlTakenListeners = new Set<(tab: ServerTab) => void>();
+
+/**
+ * PAN-6043 D-17: `listener` runs when a viewer takes control of a tab that has an assigned
+ * agent (the observe routes end the agent's environment and request rules there). A registry,
+ * not an import, so this module depends on no P7 module. Returns the unsubscribe.
+ */
+export const onControlTaken = (listener: (tab: ServerTab) => void): (() => void) => {
+  controlTakenListeners.add(listener);
+  return () => {
+    controlTakenListeners.delete(listener);
+  };
+};
+
 /**
  * Makes the viewer the controller (from nobody, an agent or another viewer). The owner changes at
  * once; the returned promise settles when running work drains. Viewers are told, and pending
@@ -126,6 +140,15 @@ export const takeControl = async (tab: ServerTab, viewer: ViewerHandle) => {
   if (!viewer.canOperate) return;
   const previous = controllingViewer(tab);
   const taking = tab.control.take(viewer.id);
+  if (tab.control.agentId !== null) {
+    for (const listener of controlTakenListeners) {
+      try {
+        listener(tab);
+      } catch {
+        // A listener's failure must not stop the person taking control.
+      }
+    }
+  }
   if (previous && previous !== viewer) withdrawSelectMenu(previous);
   broadcastControl(tab);
   offerPendingPrompts(tab);

@@ -166,6 +166,15 @@ export class AgentBrowser {
     }
   }
 
+  /**
+   * PAN-6043 D-17: undoing what the caller set up (emulate reset, intercept disable, capture and
+   * record stop) runs on the system lane with no claim, so it works while a person controls
+   * the tab. The feature module checks the caller started what it ends.
+   */
+  runTeardown<A>(target: TargetTab, work: (tab: ServerTab) => Promise<A>): Promise<A> {
+    return this.deps.host.withLiveTab(target.snapshot.tabId, (tab) => runOnSystemLane(tab, work));
+  }
+
   /** The effects host for one live tab (agent-effects.ts). */
   effectsHost(tab: ServerTab, pageChange?: ActionEffectsHost['pageChange']): ActionEffectsHost {
     return {

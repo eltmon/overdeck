@@ -186,6 +186,35 @@ describe('claims (D-5)', () => {
   });
 });
 
+describe('claimEnded (PAN-6043 D-17)', () => {
+  it('fires once when the claim is released, and not for a tab with no claim', async () => {
+    const fake = fakeHost([tab('t1'), tab('t2')]);
+    const claimEnded = vi.fn();
+    const sessions = new AgentSessions({ ...fake.host, claimEnded });
+    await sessions.claim(agent('a'), { tabId: 't1', agent: null });
+    sessions.release(agent('a'), 't1');
+    sessions.release(agent('a'), 't1');
+    sessions.release(agent('a'), 't2');
+    expect(claimEnded).toHaveBeenCalledTimes(1);
+    expect(claimEnded).toHaveBeenCalledWith('t1', 'a');
+  });
+
+  it('fires when the idle sweep releases a claim and when it closes a claimed tab', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(0);
+    const fake = fakeHost([tab('watched', 1), tab('opened')]);
+    const claimEnded = vi.fn();
+    const sessions = new AgentSessions({ ...fake.host, claimEnded });
+    await sessions.claim(agent('a'), { tabId: 'watched', agent: null });
+    sessions.recordOpened(agent('a'), 'opened');
+    await sessions.claim(agent('a'), { tabId: 'opened', agent: null });
+    vi.setSystemTime(AGENT_TAB_IDLE_MS);
+    await sessions.sweep();
+    expect(fake.host.closeTab).toHaveBeenCalledWith('opened');
+    expect(claimEnded.mock.calls.map(([tabId]) => tabId).sort()).toEqual(['opened', 'watched']);
+  });
+});
+
 describe('recordAction', () => {
   it('keeps the newest 50 actions with their outcome', async () => {
     const sessions = new AgentSessions(fakeHost().host);

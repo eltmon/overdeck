@@ -192,6 +192,17 @@ describe('control', () => {
     await expect(fake.browser.navigate(agentA, { tabId, url: 'https://example.org/' })).rejects.toMatchObject({ code: 'browser_agent_mismatch' });
   });
 
+  it('runTeardown runs while a viewer controls the tab, without claiming it (PAN-6043 D-17)', async () => {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    await live.tab.control.take('viewer-1');
+    const target = await fake.browser.resolveTarget(agentA, tabId);
+    await expect(fake.browser.runTeardown(target, async (tab) => tab.tabId)).resolves.toBe(tabId);
+    expect(live.tab.control.agentId).toBeNull();
+    expect(fake.sessions.holds(agentA, tabId)).toBe(false);
+  });
+
   it('hides out-of-scope tabs and unattended foreign-profile tabs', async () => {
     const fake = fakeHost();
     const other = fake.add({ kind: 'issue', issueId: 'PAN-2' });

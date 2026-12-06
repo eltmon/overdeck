@@ -27,6 +27,7 @@
  *   PUT  /api/browser/agent-access       partial settings      admin (409 browser_policy_locked)
  */
 import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
 
 import {
   BROWSER_AGENT_ERROR_STATUS,
@@ -68,14 +69,18 @@ import {
   type BrowserCallerCredential,
   type BrowserCallerDeps,
 } from '../../../lib/browser/agent-caller.js';
+import { endAgentEnvironment, endAgentObservations } from '../../../lib/browser/agent-observe-end.js';
+import type { ObserveRuntime } from '../../../lib/browser/agent-observe-runtime.js';
 import { AgentPageOps } from '../../../lib/browser/agent-page-ops.js';
 import { agentProfileFor } from '../../../lib/browser/agent-profile.js';
 import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { AgentSessions } from '../../../lib/browser/agent-sessions.js';
 import { defaultNavigationPolicyInput } from '../../../lib/browser/navigation-policy.js';
 import { ServerBrowser, type ServerBrowserError } from '../../../lib/browser/server-browser.js';
+import { onControlTaken } from '../../../lib/browser/tab-control.js';
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
+import { agentRequestOwnerDir } from '../services/agent-requests.js';
 import { publishUiCommand } from '../services/ui-commands.js';
 import { BrowserUnavailableError } from '../../../lib/browser/host-errors.js';
 import { browserErrorResponse } from './browser.js';
@@ -115,10 +120,18 @@ const runHost = async <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
   throw Cause.squash(exit.cause);
 };
 
-interface AgentRuntime {
+export interface AgentRuntime {
   readonly browser: AgentBrowser;
   readonly pages: AgentPageOps;
+  /** PAN-6043: what the observe and environment operations share. */
+  readonly observe: ObserveRuntime;
 }
+
+/** PAN-6043 D-8: where request_secret delivers an agent caller's secret files. */
+const secretDirFor = (caller: BrowserCaller): string | null =>
+  caller.kind === 'agent'
+    ? join(agentRequestOwnerDir({ agentId: caller.agentId, agentKind: caller.agentKind, role: null, cwd: '', issueId: null, tmuxSession: null }), 'secrets')
+    : null;
 
 const runtimes = new WeakMap<object, AgentRuntime>();
 
@@ -151,6 +164,8 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
       const status = await runHost(service.status);
       return status.tabs.total >= status.tabs.maxTabs;
     },
+    // PAN-6043 D-17: what the claim set up ends with it; a closed tab needs nothing.
+    claimEnded: (tabId) => void runHost(service.withLiveTab(tabId, endAgentObservations)).catch(() => undefined),
   });
   const publishReveal = (request: RevealRequest) => {
     void deps.deckKeyFor(request.owner).then(
@@ -160,6 +175,9 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
   };
   const browser = new AgentBrowser({ host, sessions, policy: defaultNavigationPolicyInput, publishReveal, agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)) });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
+  const observe: ObserveRuntime = { browser, sessions, overdeckHome: getOverdeckHome, secretDir: secretDirFor };
+  // PAN-6043 D-17: a person taking control never drives an offline or intercepted page.
+  onControlTaken((tab) => void endAgentEnvironment(tab));
   Effect.runFork(
     Stream.runForEach(service.events, (event) =>
       Effect.sync(() => {
@@ -169,7 +187,7 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
     ),
   );
   sessions.start();
-  const runtime = { browser, pages };
+  const runtime = { browser, pages, observe };
   runtimes.set(service, runtime);
   return runtime;
 }
@@ -198,18 +216,18 @@ export function agentErrorResponse(error: unknown) {
   return jsonResponse({ error: 'browser_operation_failed', message: error instanceof Error ? error.message : String(error) }, { status: 500 });
 }
 
-type Operation = (input: {
+export type Operation = (input: {
   readonly caller: BrowserCaller;
   readonly runtime: AgentRuntime;
   readonly body: unknown;
   readonly query: URLSearchParams;
 }) => Promise<HttpServerResponse.HttpServerResponse>;
 
-const json = (value: unknown, status = 200) => jsonResponse(value, { status });
-const noContent = () => HttpServerResponse.empty({ status: 204 });
+export const json = (value: unknown, status = 200) => jsonResponse(value, { status });
+export const noContent = () => HttpServerResponse.empty({ status: 204 });
 
 /** Decodes the body with `schema`, or throws `bad_request` with the decoder's message. */
-const decode = <S extends Schema.Top>(schema: S, body: unknown): S['Type'] => {
+export const decode = <S extends Schema.Top>(schema: S, body: unknown): S['Type'] => {
   const result = Schema.decodeUnknownExit(schema as unknown as Schema.Decoder<unknown>)(body);
   if (Exit.isSuccess(result)) return result.value as S['Type'];
   const message = String(Cause.squash(result.cause) instanceof Error ? (Cause.squash(result.cause) as Error).message : 'Invalid request body.');
@@ -227,7 +245,7 @@ const readBody = Effect.gen(function* () {
   }
 });
 
-function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, operation: Operation, deps: BrowserAgentRouteDeps) {
+export function agentRoute(method: 'GET' | 'POST', path: HttpRouter.PathInput, operation: Operation, deps: BrowserAgentRouteDeps) {
   return HttpRouter.add(
     method,
     path,

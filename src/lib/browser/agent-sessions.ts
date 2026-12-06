@@ -45,6 +45,8 @@ export interface AgentSessionsHost {
   readonly closeTab: (tabId: string) => Promise<void>;
   /** Whether one more tab would pass `browser.max_tabs`. */
   readonly atTabLimit: () => Promise<boolean>;
+  /** PAN-6043 D-17: an agent's claim on a tab ended (release, close, idle sweep). */
+  readonly claimEnded?: (tabId: string, agentId: string) => void;
 }
 
 interface Claim {
@@ -220,6 +222,7 @@ export class AgentSessions {
     record.claims.delete(tabId);
     claim.unprotect();
     claim.release();
+    this.host.claimEnded?.(tabId, agentId);
     return true;
   }
 

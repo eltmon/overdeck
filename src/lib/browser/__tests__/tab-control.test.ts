@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { ServerTab, ViewerOutput } from '../host-types.js';
 import { BrowserControlBusyError } from '../server-browser.js';
 import { SessionControl } from '../session-control.js';
-import { runOnSystemLane } from '../tab-control.js';
+import { onControlTaken, runOnSystemLane } from '../tab-control.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
@@ -137,6 +137,30 @@ describe('tab control (host)', () => {
     expect(await viewer.control()).toMatchObject({ controller: 'agent' });
     await viewer.send({ type: 'takeControl' });
     expect(await viewer.control()).toMatchObject({ controller: 'you' });
+  });
+
+  it('calls onControlTaken listeners when a viewer takes a tab with an assigned agent, and only then (PAN-6043 D-17)', async () => {
+    const harness = hostHarness();
+    const host = await harness.host();
+    const taken: string[] = [];
+    const unsubscribe = onControlTaken((tab) => void taken.push(tab.tabId));
+    try {
+      const plain = await openTab(harness);
+      await attach(harness, plain.snapshot.tabId);
+      const watcher = await attach(harness, plain.snapshot.tabId);
+      await watcher.send({ type: 'takeControl' });
+      expect(await watcher.control()).toMatchObject({ controller: 'you' });
+      expect(taken).toEqual([]);
+
+      const claimed = await openTab(harness);
+      await Effect.runPromise(host.claimForAgent(claimed.snapshot.tabId, { agentId: 'agent-1', label: 'Agent' }));
+      const viewer = await attach(harness, claimed.snapshot.tabId);
+      await viewer.send({ type: 'takeControl' });
+      expect(await viewer.control()).toMatchObject({ controller: 'you' });
+      expect(taken).toEqual([claimed.snapshot.tabId]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('runs REST navigations one at a time on the tab queue', async () => {
