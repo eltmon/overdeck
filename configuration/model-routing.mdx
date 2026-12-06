@@ -134,7 +134,8 @@ A **harness** is the coding-agent CLI that runs a model. `resolveHarness`
    `pan strike --harness`, or a launch panel or model picker row that names a
    harness.
 2. Otherwise, the provider default harness set in Settings → Providers
-   (`models.providers.<provider>.harness`).
+   (`models.providers.<provider>.harness` in `~/.overdeck/config.yaml`; a
+   project `.pan.yaml` cannot set it).
 3. Otherwise, the provider's own built-in default.
 
 The role a model is launching for is not part of this decision at all; the

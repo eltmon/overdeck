@@ -20,6 +20,13 @@ vi.mock('../conversation-liveness.js', async (importOriginal) => ({
   listLiveConversationSessions: vi.fn(async () => new Set<string>()),
   conversationHarnessAlive: vi.fn(async () => false),
 }));
+// PAN-6224: the resume surface wait polls a blank screen for 20s of real time
+// otherwise, since this file's capturePane mock returns ''.
+vi.mock('../claude-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../claude-readiness.js')>()),
+  waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' as const })),
+  confirmClaudeSurvivedResume: vi.fn(async () => undefined),
+}));
 
 const { closeOverdeckDatabase, getOverdeckDatabase } = await import('../infra.js');
 const { OVERDECK_MIGRATION_PATH } = await import('../paths.js');

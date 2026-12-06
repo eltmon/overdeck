@@ -6,11 +6,10 @@
  * Reads (snapshot, screenshot, query, wait without `fn`) run on the observe lane and work while
  * a person controls the tab. Mutations (act, evaluate, wait with `fn`) claim the tab first
  * (D-5). `evaluate` and `wait fn` are refused on foreign-profile tabs, since page script can
- * read `document.cookie` (D-9). Upload paths must lie inside the caller's roots (D-10). Page
- * text answers carry `untrusted: true` (D-13).
+ * read `document.cookie` (D-9). Upload files are read from inside the caller's roots and reach
+ * the page as bytes (D-10, agent-upload.ts). Page text answers carry `untrusted: true` (D-13).
  */
 import { createHash } from 'node:crypto';
-import { realpath as fsRealpath } from 'node:fs/promises';
 
 import {
   BrowserAutomationActInputs,
@@ -32,12 +31,12 @@ import { click, drag, evaluate, hover, press, scroll, select, setInputFiles, toO
 import * as extra from './agent-actions-extra.js';
 import { capTimeout, controlError, type AgentBrowser, type TargetTab } from './agent-browser.js';
 import type { BrowserCaller } from './agent-caller.js';
-import { insideUploadRoots } from './agent-caller.js';
 import { runWithActionEffects } from './agent-effects.js';
 import { BrowserAgentError, type PointerReporter } from './agent-refs.js';
 import type { AgentSessions } from './agent-sessions.js';
 import { MAX_SCREENSHOT_WIDTH, captureViewport, jpegSize, pngSize, saveCapture, shrinkPng, snapshot } from './agent-snapshot.js';
-import { answerAgentFileChooser } from './file-chooser.js';
+import { readUploadFiles } from './agent-upload.js';
+import { answerAgentFileChooser, type BrowserUploadFile } from './file-chooser.js';
 import type { ServerTab } from './host-types.js';
 
 /** Headless pages render at `--force-device-scale-factor=2`. */
@@ -151,36 +150,14 @@ export class AgentPageOps {
     }
   }
 
-  /** D-10: every upload path must resolve inside the caller's roots. */
-  private async checkUploadPaths(caller: BrowserCaller, paths: readonly string[]): Promise<string[]> {
-    const realpath = this.deps.realpath ?? ((path: string) => fsRealpath(path));
-    const resolved = await Promise.all(
-      paths.map((path) =>
-        realpath(path).catch(() => {
-          throw new BrowserAgentError('bad_request', `Upload file not found: ${path}`);
-        }),
-      ),
-    );
-    if (caller.kind === 'operator') return resolved;
-    const roots = await Promise.all(caller.uploadRoots.map((root) => realpath(root).catch(() => root)));
-    for (const [index, path] of resolved.entries()) {
-      if (!insideUploadRoots(caller, path, roots)) {
-        throw new BrowserAgentError(
-          'browser_upload_path_denied',
-          `You can upload only files inside your workspace or ~/.overdeck/tmp; ${paths[index]} is outside them.`,
-        );
-      }
-    }
-    return resolved;
-  }
-
   /** One page action, with its effects. Claims the tab on first use (D-5). */
   async act(caller: BrowserCaller, input: BrowserAutomationActInput): Promise<BrowserAutomationActResult> {
     const { action, tabId, ...fields } = input;
     const decoded = Schema.decodeUnknownOption(BrowserAutomationActInputs[action] as unknown as Schema.Decoder<unknown>)(fields);
     if (decoded._tag === 'None') throw new BrowserAgentError('bad_request', `The ${action} action is missing a field or has an invalid one.`);
     const strict = decoded.value as Record<string, unknown>;
-    const paths = action === 'upload' ? await this.checkUploadPaths(caller, strict.paths as string[]) : [];
+    // D-10: the files are read here, once; the action below receives their bytes.
+    const files = action === 'upload' ? await readUploadFiles(caller, strict.paths as string[], { realpath: this.deps.realpath }) : [];
     const target = await this.deps.browser.resolveTarget(caller, tabId);
     const deadline = capTimeout(strict.timeoutMs as number | undefined) + 6_000;
     try {
@@ -193,7 +170,7 @@ export class AgentPageOps {
               this.deps.browser.effectsHost(tab, () => this.pageChange(caller, tab)),
               async (step) => {
                 step();
-                return dispatch(action, strict, tab, this.deps.sessions.pointerFor(tab), paths, caller);
+                return dispatch(action, strict, tab, this.deps.sessions.pointerFor(tab), files, caller);
               },
               { expectUrl: strict.expectUrl as string | undefined },
             ),
@@ -264,7 +241,7 @@ async function dispatch(
   fields: Fields,
   tab: ServerTab,
   pointer: PointerReporter,
-  paths: readonly string[],
+  files: readonly BrowserUploadFile[],
   caller: BrowserCaller,
 ): Promise<unknown> {
   const page = tab.page;
@@ -299,9 +276,9 @@ async function dispatch(
     case 'drag':
       return drag(page, input, pointer);
     case 'upload': {
-      if (await setInputFiles(page, { ...(fields as { target?: BrowserAutomationTarget; timeoutMs?: number }), paths })) return undefined;
+      if (await setInputFiles(page, { ...(fields as { target?: BrowserAutomationTarget; timeoutMs?: number }), files })) return undefined;
       const agentId = caller.kind === 'agent' ? caller.agentId : null;
-      if (agentId && (await answerAgentFileChooser(tab, agentId, paths))) return undefined;
+      if (agentId && (await answerAgentFileChooser(tab, agentId, files))) return undefined;
       throw new BrowserAgentError('bad_request', 'No file picker is open. Click the upload button first, or pass the file input as target.');
     }
     case 'press':

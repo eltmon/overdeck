@@ -103,6 +103,7 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-host-seams.ts` | The P6 seams in the host: tab hooks, PAC args, context request routing, claim sync, `withLiveTab`, `viewerCounts`, `adjustTab`. |
 | `src/lib/browser/agent-refs.ts`, `agent-snapshot.ts`, `agent-actions.ts`, `agent-actions-extra.ts`, `agent-effects.ts`, `tab-diagnostics.ts` | Refs and targets, masked snapshots, page actions and queries, action effects, console/network buffers (t3code and Orca ports). |
 | `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
+| `src/lib/browser/agent-upload.ts` | The files of `browser_act upload`: each is opened once, the open file's location is checked against the caller's upload roots, and its bytes (under 50 MiB per upload) are read from that handle and given to the page. No path reaches the browser. |
 | `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
 

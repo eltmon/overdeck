@@ -15,6 +15,7 @@ import { validateOrigin, validateOriginHeaders, getHeaderFromMap, type HeaderMap
 import { authorizeControlAck } from './self-or-internal.js';
 import * as self from './conversations.js';
 import { crossSiteWriteRefusal } from '../linked-conversation-proxy.js';
+import { composerCommandAuthorizerForRequest } from '../composer-command-authorization.js';
 import { conversationStartOriginForRequest } from '../conversation-start-origin.js';
 import { withConversationMessageReceipt } from '../services/conversation-message-receipts.js';
 import { resurfaceIdleSettleAfterMessage } from '../services/conversation-idle-resurface.js';
@@ -588,7 +589,9 @@ const postConversationMessageRoute = HttpRouter.add(
     return yield* Effect.promise(async () => {
       try {
         return await withConversationMessageReceipt(name, body, async (deliveryGate) => {
-          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate });
+          // PAN-6231: composer commands run only for the sender this request's credential permits.
+          const authorizeComposerCommand = composerCommandAuthorizerForRequest(request);
+          const response = await handleConversationMessage(name, body, { ...conversationMessageDependencies, deliveryGate, authorizeComposerCommand });
           resurfaceIdleSettleAfterMessage(name, response.status); // PAN-5611 FR-1
           return response;
         });

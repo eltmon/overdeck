@@ -42,6 +42,14 @@ vi.mock('../../../../lib/cloister/memory-governor.js', async (importOriginal) =>
   ...(await importOriginal<typeof import('../../../../lib/cloister/memory-governor.js')>()),
   assessMemoryPressure: vi.fn(async () => ({ band: 'hard' })),
 }));
+// PAN-6224: Resume all drives handleConversationResume for claude-code rows;
+// the resume surface wait would otherwise poll a blank screen for 20s of real
+// time since this file's capturePane mock returns ''.
+vi.mock('../../../../lib/overdeck/claude-readiness.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/claude-readiness.js')>()),
+  waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' as const })),
+  confirmClaudeSurvivedResume: vi.fn(async () => undefined),
+}));
 import type { ShutdownStoppedSession } from '../../../../lib/shutdown/drain-record.js';
 
 const NOW = Date.parse('2026-11-06T09:13:00.000Z');

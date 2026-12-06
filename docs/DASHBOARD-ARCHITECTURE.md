@@ -1440,7 +1440,15 @@ kind instead of `paneChoice`. The conversation list read does no pane read, so t
 folds the feed's pane choices into the rows (`withPendingPaneChoices`); the row then shows the
 awaiting-input indicator and sorts into Needs you. `PaneChoiceCard` renders the usage-limit
 variant with one button per option. `POST /api/conversations/:id/pane-choice` answers through
-`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`.
+`resolveAgentPaneIo`, so a Herdr pane is answered with `pane.send_keys`. The exact-label parsers
+(folder trust, PAN-4242; Claude Code's account dialog and copy confirmation, PAN-6224) run
+whenever the numbered parse finds no menu, including below a stray numbered run in the
+transcript. Anchors: the folder-trust dialog matches on its "Yes, I trust this folder" label;
+the account dialog on a title starting "This session belongs to another " plus a first row of
+exactly "Exit Claude Code"; the copy confirmation on a "Copy this session to …?" / "Continue
+this session as …?" title with "Continue" and "Go Back" rows. No automatic Overdeck path
+answers the account dialog or the copy confirmation — Change login swaps the machine's login
+under every session, and Copy shares the conversation's history with another account.
 
 **Usage-limit hold (PAN-5856).** `services/usage-limit-hold.ts` runs in the primary dashboard
 only (started from `main.ts`). Every 30 s it reads each live Claude Code agent and conversation
