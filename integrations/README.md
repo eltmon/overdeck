@@ -56,8 +56,8 @@ fixtures and checks the committed pins. Placeholders such as
 by a digit under `integrations/` counts as a pin, so write a historical
 version without that prefix.
 
-The script also sets the `version` of `claude-code/.claude-plugin/plugin.json`
-and `codex/plugin.json` to the root version, because Claude Code and Codex
+`sync-core-pins.mjs` also stamps the `version` of `claude-code/.claude-plugin/plugin.json`
+and `codex/plugin.json` with the root version, because Claude Code and Codex
 cache an installed plugin by its version: a release that moves the pin
 reaches installed users only when the version changes too. Each such version
 counts as one pin. The two root marketplace files,
