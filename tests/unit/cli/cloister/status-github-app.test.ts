@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { LEGACY_GITHUB_APP_SLUG } from '../../../../src/lib/legacy-names.js';
+
 vi.mock('../../../../src/cli/commands/cloister/api.js', () => ({
   cloisterApi: vi.fn(async (path: string) => {
     if (path === '/api/cloister/status') {
@@ -44,6 +46,6 @@ describe('pan cloister status GitHub App section (PAN-5153)', () => {
     const plain = lines.map((line) => line.replace(/\u001b\[[0-9;]*m/g, ''));
     expect(plain).toContain('  ✓ overdeck-agent (App ID: 12345)');
     expect(plain).toContain('  Mode: App — agents push as overdeck-agent[bot] where the App is installed');
-    expect(plain.join('\n')).not.toContain('panopticon-agent');
+    expect(plain.join('\n')).not.toContain(LEGACY_GITHUB_APP_SLUG);
   });
 });

@@ -51,7 +51,7 @@ async function main() {
   }
 
   const manifest = {
-    name: 'panopticon-agent',
+    name: 'overdeck-agent',
     url: 'https://github.com/eltmon/overdeck',
     hook_attributes: { url: smeeUrl, active: true },
     redirect_url: CALLBACK_URL,
@@ -71,11 +71,11 @@ async function main() {
 <html>
 <body>
 <h2>Create Overdeck GitHub App</h2>
-<p>Click the button to create the <code>panopticon-agent</code> GitHub App on your account.</p>
+<p>Click the button to create the <code>overdeck-agent</code> GitHub App on your account.</p>
 <form action="https://github.com/settings/apps/new" method="post">
   <input type="hidden" name="manifest" value='${JSON.stringify(manifest)}'>
   <button type="submit" style="font-size:18px;padding:12px 24px;cursor:pointer;background:#238636;color:white;border:none;border-radius:6px;">
-    Create panopticon-agent App on GitHub
+    Create overdeck-agent App on GitHub
   </button>
 </form>
 </body>
@@ -146,14 +146,14 @@ async function main() {
 
         res.writeHead(200, { 'Content-Type': 'text/html' });
         res.end(`
-          <h2>✅ panopticon-agent App Created!</h2>
+          <h2>✅ overdeck-agent App Created!</h2>
           <p><strong>App ID:</strong> ${data.id}</p>
           <p><strong>Slug:</strong> ${data.slug}</p>
           <p>Webhook events: <code>${WEBHOOK_EVENTS.join(', ')}</code></p>
           <p>Credentials saved to <code>${APP_DIR}/</code></p>
           <h3>Next: Install the app on your repos</h3>
           <p><a href="${data.html_url}/installations/new" style="font-size:16px;">
-            → Install panopticon-agent on eltmon/overdeck
+            → Install overdeck-agent on eltmon/overdeck
           </a></p>
           <p>You can close this tab after installing.</p>
         `);

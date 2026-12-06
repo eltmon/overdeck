@@ -131,7 +131,7 @@ describe('ensureFlyWorkspace (PAN-4734 WI-6)', () => {
 
     expect(await ensureFlyWorkspace(MACHINE, 'overdeck', 'PAN-4734', { api })).toBe(WORKTREE);
     expect(execs).toEqual([
-      'cd /workspace/overdeck && git config user.email "panopticon-agent[bot]@users.noreply.github.com" && git config user.name "panopticon-agent[bot]" && git fetch origin feature/pan-4734 && git worktree add -b feature/pan-4734 workspaces/feature-pan-4734 origin/feature/pan-4734',
+      'cd /workspace/overdeck && git config user.email "overdeck-agent[bot]@users.noreply.github.com" && git config user.name "overdeck-agent[bot]" && git fetch origin feature/pan-4734 && git worktree add -b feature/pan-4734 workspaces/feature-pan-4734 origin/feature/pan-4734',
       `git -C ${WORKTREE} branch --show-current`,
     ]);
     expect(api.execCommand).toHaveBeenCalledWith(MACHINE.appName, MACHINE.machineId, ['/bin/sh', '-c', expect.any(String)], 60);
