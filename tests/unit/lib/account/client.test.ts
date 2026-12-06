@@ -4,6 +4,7 @@ import {
   claimMcpHostname,
   DEFAULT_ACCOUNT_BASE_URL,
   exchangeAuthorizationCode,
+  getMcpRelayEab,
   getMcpRelayTicket,
   getMe,
   platformString,
@@ -657,5 +658,37 @@ describe('MCP relay client (PAN-5490 W-8)', () => {
         redirect: 'error',
       });
     }
+  });
+
+  describe('getMcpRelayEab (PAN-5495 W-3)', () => {
+    it('returns the key id and HMAC key from a 200 answer to POST /v1/mcp-relay/eab with the Bearer token', async () => {
+      const doFetch = fakeFetch(jsonResponse(200, { keyId: 'kid-1', hmacKey: 'mac-key' }));
+      expect(await getMcpRelayEab(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: true, keyId: 'kid-1', hmacKey: 'mac-key' });
+      expect(doFetch).toHaveBeenCalledWith(`${BASE_URL}/v1/mcp-relay/eab`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        redirect: 'error',
+      });
+    });
+
+    it('carries the service message for relay_addon_required', async () => {
+      const doFetch = fakeFetch(jsonResponse(403, { error: 'relay_addon_required', message: 'add-on message' }));
+      expect(await getMcpRelayEab(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: false, kind: 'relay_addon_required', message: 'add-on message' });
+    });
+
+    it('maps 503 gts_not_configured to refused and a 200 without hmacKey to invalid response', async () => {
+      const notConfigured = fakeFetch(jsonResponse(503, { error: 'gts_not_configured' }));
+      expect(await getMcpRelayEab(BASE_URL, TOKEN, { fetch: notConfigured })).toEqual({
+        ok: false,
+        kind: 'refused',
+        status: 503,
+        error: 'gts_not_configured',
+        message: null,
+      });
+      const noKey = fakeFetch(jsonResponse(200, { keyId: 'kid-1' }));
+      expect(await getMcpRelayEab(BASE_URL, TOKEN, { fetch: noKey })).toEqual({ ok: false, kind: 'unreachable', detail: 'invalid response' });
+      const emptyId = fakeFetch(jsonResponse(200, { keyId: '', hmacKey: 'mac-key' }));
+      expect(await getMcpRelayEab(BASE_URL, TOKEN, { fetch: emptyId })).toEqual({ ok: false, kind: 'unreachable', detail: 'invalid response' });
+    });
   });
 });
