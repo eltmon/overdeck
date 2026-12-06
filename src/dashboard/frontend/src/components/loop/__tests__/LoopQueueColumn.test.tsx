@@ -1,0 +1,173 @@
+/**
+ * PAN-6143 (WI-6, D-6) — the Loop page's Queue column.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
+import type { PendingInputSubject } from '../../../lib/store';
+import type { Decision } from '../../../lib/useDecisions';
+import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
+import { postPlanAction } from '../../../lib/planAction';
+import { respondToChannelPermission } from '../../../App/api';
+import { LoopQueueColumn, type LoopQueueColumnProps } from '../LoopQueueColumn';
+
+vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
+vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
+
+function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
+  return { agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
+}
+
+function item(over: Partial<NeedsYouItem> = {}): NeedsYouItem {
+  return { key: 'agent:agent-pan-1', kind: 'pending-input', title: 'Do the thing', ask: 'Waiting on you', issueId: 'PAN-1', since: '2026-12-05T10:00:00.000Z', open: vi.fn(), ...over };
+}
+
+const questionItem = (key = 'agent:agent-pan-1', since = '2026-12-05T10:00:00.000Z') => item({
+  key,
+  since,
+  subject: subject({
+    kinds: ['askUserQuestion'],
+    pendingAskUserQuestion: { toolUseId: `tool-${key}`, askedAt: since, questions: [{ question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] },
+  }),
+});
+
+const planItem = () => item({
+  key: 'agent:agent-pan-2',
+  issueId: 'PAN-2',
+  subject: subject({ agentId: 'agent-pan-2', issueId: 'PAN-2', kinds: ['proposedPlan'], pendingProposedPlan: { toolUseId: 'plan-tool', askedAt: '2026-12-05T10:00:00.000Z', plan: '# Plan' } }),
+});
+
+const permissionItem = () => item({
+  key: 'agent:agent-pan-3',
+  issueId: 'PAN-3',
+  subject: subject({ agentId: 'agent-pan-3', issueId: 'PAN-3', kinds: ['permission'], permissionRequestIds: ['req-1'], permissionSummary: 'Run a shell command', permissionCommand: 'rm -rf dist' }),
+});
+
+function renderColumn(props: Partial<LoopQueueColumnProps> = {}) {
+  const onSelect = vi.fn();
+  const utils = render(
+    <LoopQueueColumn items={[]} decisions={[] as Decision[]} focused selectedKey={null} onSelect={onSelect} pick={null} focusReplyNonce={null} approveNonce={null} sendNonce={null} {...props} />,
+  );
+  return { ...utils, onSelect };
+}
+
+beforeEach(() => {
+  useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set(), resolvedPlanToolUseIds: new Set() });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 })));
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe('LoopQueueColumn', () => {
+  it('renders a question with its options and answer form', () => {
+    renderColumn({ items: [questionItem()] });
+
+    expect(screen.getByText('Question')).toBeTruthy();
+    expect(screen.getByText('Which database?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Postgres/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /SQLite/ })).toBeTruthy();
+    expect(screen.getByPlaceholderText('Or type your own answer (R)')).toBeTruthy();
+  });
+
+  it('approves a plan with approve-manual for the subject agent and marks it resolved', async () => {
+    renderColumn({ items: [planItem()] });
+
+    fireEvent.click(screen.getByRole('button', { name: /Approve/ }));
+
+    await waitFor(() => expect(postPlanAction).toHaveBeenCalledWith({ kind: 'agent', id: 'agent-pan-2', action: 'approve-manual' }));
+    expect(useAskUserQuestionUiStore.getState().resolvedPlanToolUseIds.has('plan-tool')).toBe(true);
+  });
+
+  it('sends plan feedback as reject-feedback', async () => {
+    renderColumn({ items: [planItem()] });
+
+    fireEvent.change(screen.getByLabelText('Ask for changes'), { target: { value: 'Split item 3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+    await waitFor(() => expect(postPlanAction).toHaveBeenCalledWith({ kind: 'agent', id: 'agent-pan-2', action: 'reject-feedback', feedback: 'Split item 3' }));
+  });
+
+  it('opens the plan dialog through item.open from Read the plan', () => {
+    const plan = planItem();
+    renderColumn({ items: [plan] });
+    fireEvent.click(screen.getByRole('button', { name: 'Read the plan' }));
+    expect(plan.open).toHaveBeenCalled();
+  });
+
+  it('allows once and denies a single structured permission request', async () => {
+    renderColumn({ items: [permissionItem()] });
+
+    expect(screen.getByText('Run a shell command')).toBeTruthy();
+    expect(screen.getByText('rm -rf dist')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Allow once/ }));
+    await waitFor(() => expect(respondToChannelPermission).toHaveBeenCalledWith('agent-pan-3', 'req-1', 'allow'));
+  });
+
+  it('denies a permission request', async () => {
+    renderColumn({ items: [permissionItem()] });
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    await waitFor(() => expect(respondToChannelPermission).toHaveBeenCalledWith('agent-pan-3', 'req-1', 'deny'));
+  });
+
+  it('shows only Open for a Flywheel item and calls item.open', () => {
+    const flywheel = item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined, title: 'Flywheel', ask: 'Pick the next order book' });
+    renderColumn({ items: [flywheel] });
+
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Open↵']);
+    fireEvent.click(screen.getByRole('button', { name: /Open/ }));
+    expect(flywheel.open).toHaveBeenCalled();
+  });
+
+  it('keeps a terminal permission prompt Open only', () => {
+    const pane = item({ subject: subject({ kinds: ['permission'], permissionRequestIds: [], permissionView: 'terminal' }) });
+    renderColumn({ items: [pane] });
+    expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Open/ })).toBeTruthy();
+  });
+
+  it('lists the oldest item first and items without since last', () => {
+    renderColumn({
+      items: [
+        item({ key: 'a', since: undefined }),
+        item({ key: 'b', since: '2026-12-05T10:05:00.000Z' }),
+        item({ key: 'c', since: '2026-12-05T10:01:00.000Z' }),
+      ],
+    });
+    expect(screen.getAllByTestId('loop-queue-row').map((el) => el.dataset.queueKey)).toEqual(['c', 'b', 'a']);
+  });
+
+  it('shows Nothing is waiting on you with no items', () => {
+    renderColumn();
+    expect(screen.getByText('Nothing is waiting on you')).toBeTruthy();
+  });
+
+  it('applies a digit pick only to the row it was addressed to', () => {
+    const { rerender } = renderColumn({ items: [questionItem('a'), questionItem('b', '2026-12-05T10:01:00.000Z')], selectedKey: 'a' });
+    rerender(
+      <LoopQueueColumn items={[questionItem('a'), questionItem('b', '2026-12-05T10:01:00.000Z')]} decisions={[]} focused selectedKey="a" onSelect={vi.fn()} pick={{ key: 'a', optionIndex: 1, nonce: 1 }} focusReplyNonce={null} approveNonce={null} sendNonce={null} />,
+    );
+    const pressed = screen.getAllByRole('button', { name: /SQLite/ }).map((b) => b.getAttribute('aria-pressed'));
+    expect(pressed).toEqual(['true', 'false']);
+  });
+
+  it('approves the plan row an approve command is addressed to', async () => {
+    const plan = planItem();
+    const { rerender } = renderColumn({ items: [plan], selectedKey: plan.key });
+    rerender(
+      <LoopQueueColumn items={[plan]} decisions={[]} focused selectedKey={plan.key} onSelect={vi.fn()} pick={null} focusReplyNonce={null} approveNonce={{ key: plan.key, nonce: 1 }} sendNonce={null} />,
+    );
+    await waitFor(() => expect(postPlanAction).toHaveBeenCalledWith({ kind: 'agent', id: 'agent-pan-2', action: 'approve-manual' }));
+  });
+
+  it('opens an Open-only row on a send command', async () => {
+    const flywheel = item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined });
+    const { rerender } = renderColumn({ items: [flywheel] });
+    rerender(
+      <LoopQueueColumn items={[flywheel]} decisions={[]} focused selectedKey={flywheel.key} onSelect={vi.fn()} pick={null} focusReplyNonce={null} approveNonce={null} sendNonce={{ key: flywheel.key, nonce: 1 }} />,
+    );
+    await waitFor(() => expect(flywheel.open).toHaveBeenCalled());
+  });
+});
