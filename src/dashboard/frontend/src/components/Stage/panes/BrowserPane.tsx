@@ -8,6 +8,10 @@
  *
  * Popups (D-9): when the shown tab opens a popup, the pane streams the popup and offers "Return
  * to <opener title>"; when the popup closes itself (its stream closes 4404) the pane returns.
+ *
+ * Design Mode (PAN-6040, §5.6): useDesignMode holds it; the toolbar button and Ctrl+Alt+D start
+ * it; the pane root catches keys in capture phase, before the stream's key field; DesignLayer
+ * draws it over the stream. A popup switch ends it.
  */
 import type { BrowserStreamInput, BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
@@ -23,6 +27,8 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/Brow
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { BrowserToolbar } from './browser/BrowserToolbar'
+import { DesignLayer } from './browser/design/DesignLayer'
+import { useDesignMode } from './browser/design/useDesignMode'
 import { browserPaneOwner, useBrowserTab, type BrowserTabBindingError } from './browser/useBrowserTab'
 
 /** The owner in a few words, for the pane head. */
@@ -76,8 +82,13 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const [streamGeneration, setStreamGeneration] = useState(0)
   const shownTabId = popup?.tabId ?? binding.tabId
   const send = (input: BrowserStreamInput) => streamRef.current?.send(input) ?? false
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const canOperate = control?.controller === 'you'
+  const design = useDesignMode({ tabId: shownTabId, send, canOperate, rootRef })
 
   const showTab = (next: { readonly tabId: string; readonly openerTitle: string } | null) => {
+    // Design Mode belongs to the shown page; a popup switch ends it (FR-14).
+    design.stop()
     latestSnapshotRef.current = null
     setSnapshot(null)
     setControl(null)
@@ -110,6 +121,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   }
 
   const onOutput = (output: BrowserViewerOutput) => {
+    design.onOutput(output)
     if (output.type === 'tab') {
       latestSnapshotRef.current = output.snapshot
       setSnapshot(output.snapshot)
@@ -135,7 +147,13 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   }
 
   return (
-    <div className={styles.pane}>
+    <div
+      ref={rootRef}
+      className={styles.pane}
+      tabIndex={-1}
+      onKeyDownCapture={design.handleKeyDown}
+      onKeyUpCapture={design.handleKeyUp}
+    >
       <header className={styles.head}>
         <Globe size={14} aria-hidden="true" />
         <span className={styles.headTitle}>Browser</span>
@@ -153,12 +171,13 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
       </header>
       <BrowserToolbar
         snapshot={snapshot}
-        canOperate={control?.controller === 'you'}
+        canOperate={canOperate}
         onHistory={(delta) => send({ type: 'history', delta })}
         onReload={() => send({ type: 'reload' })}
         onStop={() => send({ type: 'stopLoading' })}
         onNavigate={(url) => send({ type: 'navigate', url })}
         returnTo={popup ? { title: popup.openerTitle, onReturn: () => showTab(null) } : null}
+        designMode={{ on: design.on, canOperate, onStart: design.start, onStop: design.stop }}
       />
       <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
       <div className={styles.body}>
@@ -176,7 +195,10 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
             ref={streamRef}
             tabId={shownTabId}
             onOutput={onOutput}
-            onControl={setControl}
+            onControl={(next) => {
+              setControl(next)
+              design.onControl(next)
+            }}
             onConnectedChange={(connected) => {
               setReconnecting(!connected)
               // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
@@ -218,6 +240,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                     onClose={() => setSelectMenu(null)}
                   />
                 ) : null}
+                <DesignLayer design={design} />
                 <BrowserPagePrompt
                   tabId={shownTabId}
                   control={control}

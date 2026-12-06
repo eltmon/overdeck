@@ -1,0 +1,210 @@
+/**
+ * The browser pane's Design Mode state (PAN-6040, PRD §5.6, FR-1, FR-13, FR-14, FR-15).
+ *
+ * Design Mode is off, or on with a tool, the latest `designState` from the host and the open
+ * floating panels. Turning it on sends `designStart` with the dashboard theme; the theme is sent
+ * again whenever it changes. The host's state drives everything else: a `designState` that ended
+ * turns Design Mode off and toasts why; an active one arriving while off turns it on (a dashboard
+ * reload resumes it). When control returns to this viewer the pane sends `designStart` again, and
+ * when its own reconnect left the tab unclaimed it takes control first.
+ *
+ * Keys (`handleKeyDown` / `handleKeyUp`, attached in capture phase to the pane root so they run
+ * before the stream's key field): Ctrl+Alt+D toggles from anywhere in the pane. While Design Mode
+ * is on, V/G/R/D/E pick a tool, Esc closes the topmost panel or ends Design Mode, Alt held makes
+ * the floating UI see-through, and no other key reaches the page, unless focus is in an editable
+ * field such as the note comment.
+ */
+import type { BrowserDesignStateOutput, BrowserDesignTheme, BrowserDesignTool, BrowserNote, BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
+import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+
+import { listBrowserNotes } from '../../../../../lib/browserNotes'
+import type { BrowserStreamControl } from '../../../../../lib/browserStream'
+
+/** The stream's own key field; keys typed there belong to Design Mode, not to a form field. */
+const STREAM_KEY_FIELD = 'textarea[aria-label="Browser page"]'
+
+const TOOL_KEYS: Readonly<Record<string, BrowserDesignTool>> = { v: 'select', g: 'grab', r: 'region', d: 'draw', e: 'erase' }
+
+export type DesignPanel = 'style' | 'tray'
+
+export interface DesignModeState {
+  readonly on: boolean
+  readonly tool: BrowserDesignTool
+  /** The host's latest state; null until the first answer to `designStart`. */
+  readonly state: BrowserDesignStateOutput | null
+  readonly notes: readonly BrowserNote[]
+  /** Open floating panels, oldest first; Esc closes the last. */
+  readonly panels: readonly DesignPanel[]
+  /** Alt held: the floating UI fades so the element under it can be picked. */
+  readonly seeThrough: boolean
+}
+
+export interface DesignMode extends DesignModeState {
+  readonly start: (tool: BrowserDesignTool) => void
+  readonly stop: () => void
+  readonly setTool: (tool: BrowserDesignTool) => void
+  readonly togglePanel: (panel: DesignPanel) => void
+  readonly refreshNotes: () => void
+  /** Feed every stream output; Design Mode reads its own. */
+  readonly onOutput: (output: BrowserViewerOutput) => void
+  readonly onControl: (control: BrowserStreamControl | null) => void
+  readonly handleKeyDown: (event: ReactKeyboardEvent) => void
+  readonly handleKeyUp: (event: ReactKeyboardEvent) => void
+}
+
+/** The dashboard theme the overlay paints with (FR-13). */
+export function readDesignTheme(): BrowserDesignTheme {
+  const style = getComputedStyle(document.documentElement)
+  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback
+  return {
+    ring: read('--ring', '#2563eb').slice(0, 64),
+    ringForeground: read('--primary-foreground', '#ffffff').slice(0, 64),
+    labelFont: read('--font-mono', 'ui-monospace, monospace').slice(0, 200),
+  }
+}
+
+/** The key's tool letter: a Latin letter as typed, else the physical key (Orca's rule). */
+function toolLetter(event: ReactKeyboardEvent): string {
+  if (/^[a-z]$/i.test(event.key)) return event.key.toLowerCase()
+  return event.code.startsWith('Key') && event.code.length === 4 ? event.code.slice(3).toLowerCase() : ''
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement) || target.matches(STREAM_KEY_FIELD)) return false
+  return target.isContentEditable || target.matches('input, textarea, select')
+}
+
+const isToggle = (event: ReactKeyboardEvent) =>
+  event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && toolLetter(event) === 'd'
+
+const OFF: DesignModeState = { on: false, tool: 'select', state: null, notes: [], panels: [], seeThrough: false }
+
+export function useDesignMode(options: {
+  readonly tabId: string | null
+  readonly send: (input: BrowserStreamInput) => boolean
+  /** True while this viewer controls the tab. */
+  readonly canOperate: boolean
+  /** The pane root; starting Design Mode focuses it so tool keys work at once. */
+  readonly rootRef: RefObject<HTMLElement | null>
+}): DesignMode {
+  const { tabId, send, canOperate, rootRef } = options
+  const [mode, setMode] = useState<DesignModeState>(OFF)
+  const [controller, setController] = useState<BrowserStreamControl['controller'] | null>(null)
+  // A different tab (a popup switch, a rebind) starts with Design Mode off.
+  const [seenTabId, setSeenTabId] = useState(tabId)
+  if (seenTabId !== tabId) {
+    setSeenTabId(tabId)
+    setMode(OFF)
+    setController(null)
+  }
+
+  const refreshNotes = () => {
+    if (!tabId) return
+    const requested = tabId
+    listBrowserNotes(requested)
+      .then((notes) => setMode((current) => (current.on && requested === tabId ? { ...current, notes } : current)))
+      .catch(() => undefined)
+  }
+
+  const start = (tool: BrowserDesignTool) => {
+    if (!canOperate) return
+    send({ type: 'designStart', tool, theme: readDesignTheme() })
+    setMode((current) => ({ ...current, on: true, tool, panels: current.on ? current.panels : [] }))
+    rootRef.current?.focus({ preventScroll: true })
+    refreshNotes()
+  }
+
+  const stop = () => {
+    if (mode.on) send({ type: 'designStop' })
+    setMode(OFF)
+  }
+
+  const setTool = (tool: BrowserDesignTool) => {
+    if (!mode.on || mode.state?.unsupported) return
+    send({ type: 'designTool', tool })
+    setMode((current) => ({ ...current, tool }))
+  }
+
+  const togglePanel = (panel: DesignPanel) =>
+    setMode((current) => ({
+      ...current,
+      panels: current.panels.includes(panel) ? current.panels.filter((open) => open !== panel) : [...current.panels, panel],
+    }))
+
+  const onOutput = (output: BrowserViewerOutput) => {
+    if (output.type !== 'designState') return
+    if (output.ended) {
+      if (output.ended.message) toast(output.ended.message)
+      setMode(OFF)
+      return
+    }
+    // An active state while off is a resumed session (a dashboard reload, FR-14).
+    if (output.active && !mode.on) refreshNotes()
+    setMode((current) => ({
+      ...current,
+      on: current.on || output.active,
+      tool: output.active ? output.tool : current.tool,
+      state: output,
+    }))
+  }
+
+  const onControl = (control: BrowserStreamControl | null) => {
+    if (!control) return
+    const previous = controller
+    setController(control.controller)
+    if (!mode.on || previous === control.controller) return
+    if (control.controller === 'you') {
+      send({ type: 'designStart', tool: mode.tool, theme: readDesignTheme() })
+    } else if (control.controller === 'unclaimed' && control.canOperate) {
+      // This pane's own reconnect skipped the auto-take; take control back and resume.
+      send({ type: 'takeControl' })
+      send({ type: 'designStart', tool: mode.tool, theme: readDesignTheme() })
+    }
+  }
+
+  const handleKeyDown = (event: ReactKeyboardEvent) => {
+    if (isToggle(event)) {
+      if (!mode.on && !canOperate) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (mode.on) stop()
+      else start('select')
+      return
+    }
+    if (!mode.on || isEditableTarget(event.target)) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.key === 'Alt') {
+      setMode((current) => ({ ...current, seeThrough: true }))
+      return
+    }
+    if (event.key === 'Escape') {
+      if (mode.panels.length > 0) setMode((current) => ({ ...current, panels: current.panels.slice(0, -1) }))
+      else stop()
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return
+    const tool = TOOL_KEYS[toolLetter(event)]
+    if (tool) setTool(tool)
+  }
+
+  const handleKeyUp = (event: ReactKeyboardEvent) => {
+    if (!mode.on) return
+    if (event.key === 'Alt') setMode((current) => ({ ...current, seeThrough: false }))
+    if (isEditableTarget(event.target)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+
+  // FR-13: the overlay follows the dashboard theme while Design Mode is on.
+  useEffect(() => {
+    if (!mode.on) return
+    const observer = new MutationObserver(() => send({ type: 'designTheme', theme: readDesignTheme() }))
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'] })
+    return () => observer.disconnect()
+  }, [mode.on, send])
+
+  return { ...mode, start, stop, setTool, togglePanel, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+}
