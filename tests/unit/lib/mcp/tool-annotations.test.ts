@@ -10,6 +10,7 @@ import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
 import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
+import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
@@ -166,6 +167,20 @@ const EXPECTED_TITLES: Record<string, string> = {
   answer_plan: 'Approve or reject plan',
   answer_agent_plan: 'Approve or reject agent plan',
   answer_agent_permission: 'Answer agent permission request',
+  list_order_books: 'List order books',
+  get_order_book: 'Get order book',
+  list_order_book_candidates: 'List order book candidates',
+  preview_order_book_brief: 'Preview order book brief',
+  create_order_book: 'Create order book',
+  update_order_book: 'Update order book',
+  add_order_book_issues: 'Add issues to order book',
+  update_order_book_issue: 'Update order book issue',
+  remove_order_book_issue: 'Remove issue from order book',
+  start_order_book: 'Start order book',
+  list_skill_packs: 'List skill packs',
+  preview_skill_pack: 'Preview skill pack',
+  add_skill_pack: 'Add skill pack',
+  set_skill_pack: 'Set skill pack state',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
@@ -225,6 +240,8 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['PR_LINK_TOOLS', PR_LINK_TOOLS],
     ['PR_WATCH_TOOLS', PR_WATCH_TOOLS],
     ['APPROVE_TOOLS', APPROVE_TOOLS],
+    ['ORDER_TOOLS', ORDER_TOOLS],
+    ['SKILL_PACK_TOOLS', SKILL_PACK_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
