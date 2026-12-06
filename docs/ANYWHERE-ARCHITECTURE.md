@@ -180,6 +180,9 @@ WebRTC data channel (`rtc://<environment id>`, `rtc+turn://<environment id>`; PA
    close, while it waits for message 2, as `unsupported`. In link mode a responder that closes
    before message 2 is reported as `identity-refused` with `detail.cause: 'responder-closed'`; a
    machine holding another key and a closed or replaced connection both look like that (PAN-6156).
+   A message 2 that does not decrypt, or a frame of the wrong length read as message 2, is
+   reported as `identity-refused` with no cause and `detail.messageBytes`/`detail.recvError`
+   (PAN-6220).
 3. After the last handshake message both ends build the `SecretStream` synchronously in
    the same tick; leftover bytes are handed to the stream.
 
@@ -229,8 +232,9 @@ link comes back and the machine view's stream is not live, the shell reconnects 
 `VITE_OVERDECK_DEBUG_ERRORS=1` appends the code to the on-screen text, for example
 "Could not open a secure channel to desk. (timeout)". The phone retries a `responder-closed`
 open once on a new peer connection on the same route. A responder-closed failure never shows
-"did not prove the identity"; a second one shows "Could not open a secure channel". The identity
-text is kept for a message 2 that does not decrypt (PAN-6156).
+"did not prove the identity"; a second one shows "Could not open a secure channel". A message-2
+failure also retries once on a new peer connection; the identity text appears only when that retry
+fails the same way (`LINK_OPEN_ATTEMPTS`, PAN-6220).
 
 Opening a machine reloads the page and a resume reconnects the directory socket. `start()` reports
 state `connecting` at once, before it awaits the account token, so `off` means only "stopped" or
@@ -256,6 +260,13 @@ always-on level with its session (other transports stay at debug, PAN-5018 D-3).
 credential's `/ws/rpc` connection also logs `[ws-rpc] phone <tokenId8> rpc tags: <allowed>;
 omitted <n>`. To correlate a phone console session id with the machine log, match its first 8 hex
 characters against the machine's `rtc session <s8>` and `closing session <s8>` lines.
+
+PAN-6220 adds three fields. The phone's secure-open lines name the data channel's SCTP stream id
+after the session (`session <s8> stream <n>`), so a reused stream id can be matched to the
+machine's log. `phone_channel_open` carries `identity_detail` (`none`, `short`, `long`,
+`decrypt`): what the frame read as message 2 was when `result` is `identity`. The machine logs
+`rtc session <s8> stream <id>: dropped <n> queued messages of a closed channel (PAN-6220)` when it
+drops a destroyed or remotely closed channel's queued messages.
 
 ## One session per connection; the same port (D-4645-3, D-4645-4)
 
@@ -539,6 +550,9 @@ Cloudflare Durable Object per account that knows the account's machines and intr
   dial opens an ordered `ovdl` data channel wrapped as a `Duplex` (16 KiB messages, backpressure
   above 1 MiB). werift reads a single TURN URL per peer connection, so the relay route orders its
   list first (see "Relay and metering" below). Either side may open channels on an existing connection, so both accept them.
+  `RtcDuplex` drains a channel before a graceful close and drops a destroyed or remotely closed
+  channel's queued messages, because werift 0.25.1 would otherwise send them on the stream id after
+  its reset, where a phone channel that reused the id could read them (PAN-6220).
   The offer, answer and ICE candidates ride the directory socket as `signal` frames; the
   Durable Object stamps `from` from the sender's socket.
 - **Routes** (`directory-rtc.ts`, `directory-routes.ts`): `rtc://<id>` (kind `direct`) and
