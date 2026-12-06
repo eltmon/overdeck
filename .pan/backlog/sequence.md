@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
+_Last sequenced: 2026-12-06T21:43:20Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
 | 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
 | 4 | PAN-6221 | M | high | ok |  |  | Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill. |
 | 5 | PAN-6223 | S | medium | ok |  |  | Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font. |
+| 6 | PAN-6224 | M | high | ok |  |  | Resume of a conversation from another Claude account types into the account dialog and confirms Exit; pin as in-pipeline. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -156,7 +157,6 @@ _Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
-| 84 | PAN-6211 | M | medium | ok |  |  | Agents can't see added-but-off skill packs; list_skill_packs omits non-KNOWN_PACKS packs, so agents wrongly say a skill is missing. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -247,7 +247,6 @@ _Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; PR merged, now verifying on main. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -384,6 +383,7 @@ _Last sequenced: 2026-12-06T21:10:32Z · model: claude-opus-5-5 · open: 775_
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
+| 342 | PAN-6227 | M | medium | needs-refinement |  |  | Running friction log for connecting hosted bots; own fixes: rewrite Claude connector steps, show project name not key to bots. |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
 | 347 | PAN-630 | M | high | ok |  |  | Multi-tenant workspace isolation with ACLs |
@@ -803,6 +803,10 @@ New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost 
 
 New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.
 
+### PAN-6224 (rank 6)
+
+New issue already in the pipeline, so it is pinned near the other in-pipeline work rather than ranked. It breaks every resume of a conversation started under a previous login, silently, and the body names four concrete defects with Given/When/Then acceptance criteria.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1099,10 +1103,6 @@ New follow-up to the just-merged PAN-6196 isolation docs and Settings section. T
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
 
-### PAN-4705 (rank 23)
-
-New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1110,7 +1110,7 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T21:10:32Z",
+  "generatedAt": "2026-12-06T21:43:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 775,
@@ -1179,6 +1179,19 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "dependsOn": [],
       "why": "Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font.",
       "rationale": "New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6224",
+      "rank": 6,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Resume of a conversation from another Claude account types into the account dialog and confirms Exit; pin as in-pipeline.",
+      "rationale": "New issue already in the pipeline, so it is pinned near the other in-pipeline work rather than ranked. It breaks every resume of a conversation started under a previous login, silently, and the body names four concrete defects with Given/When/Then acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3084,19 +3097,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "planning": "auto"
     },
     {
-      "issue": "PAN-6211",
-      "rank": 84,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agents can't see added-but-off skill packs; list_skill_packs omits non-KNOWN_PACKS packs, so agents wrongly say a skill is missing.",
-      "rationale": "New bug the operator hit directly on 2026-12-06: an agent denied the impeccable skill existed although it was one add_skills call away. The fix is well scoped (list registered packs, a launch-context block, one instructions line) with clear acceptance, so it ranks with the other mid-tier agent-experience bugs near PAN-6159.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5668",
       "rank": 85,
       "size": "S",
@@ -4245,19 +4245,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "dependsOn": [],
       "why": "Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues.",
       "rationale": "New issue. The Flywheel's default-deny security rail only holds for the maintainer, so every other operator's loop either skips their own issues or acts ungated; the fix (render the operator's forge login at sync or read it from flywheel status) is small and well-scoped, so it ranks with the other Flywheel correctness work near PAN-4365.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6086",
-      "rank": 200,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Refresh public token spend report and Gource video; PR merged, now verifying on main.",
-      "rationale": "Rank kept at 200 (in pipeline); the delta is the merged and verifying-on-main labels, with no body change.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5993,6 +5980,19 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "condition": "ok",
       "dependsOn": [],
       "why": "Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon)",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6227",
+      "rank": 342,
+      "size": "M",
+      "importance": "medium",
+      "score": 48,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Running friction log for connecting hosted bots; own fixes: rewrite Claude connector steps, show project name not key to bots.",
+      "rationale": "New tracking issue from the live bot-connection runs. Most rows point at other issues (#5602, #6218, #6035); only two fixes are its own, so it sits beside PAN-5602 and stays needs-refinement until those are split out.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11677,6 +11677,13 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 0.5
     },
     {
+      "from": "PAN-5602",
+      "to": "PAN-6227",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
       "from": "PAN-5632",
       "to": "PAN-6113",
       "type": "informs",
@@ -11992,13 +11999,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 1
     },
     {
-      "from": "PAN-6087",
-      "to": "PAN-6086",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.3
-    },
-    {
       "from": "PAN-6089",
       "to": "PAN-6088",
       "type": "informs",
@@ -12195,13 +12195,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 1
     },
     {
-      "from": "PAN-6159",
-      "to": "PAN-6211",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.3
-    },
-    {
       "from": "PAN-6162",
       "to": "PAN-6132",
       "type": "unblocks",
@@ -12223,13 +12216,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 0.75
     },
     {
-      "from": "PAN-6205",
-      "to": "PAN-6086",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6218",
       "to": "PAN-6219",
       "type": "unblocks",
@@ -12237,11 +12223,11 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
       "confidence": 1
     },
     {
-      "from": "PAN-6221",
-      "to": "PAN-6086",
+      "from": "PAN-6218",
+      "to": "PAN-6227",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.3
+      "source": "github-ref",
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",
