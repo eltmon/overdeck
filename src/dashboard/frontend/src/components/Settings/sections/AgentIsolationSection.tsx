@@ -86,7 +86,7 @@ export function AgentIsolationSection() {
     );
   }
 
-  const rowsDisabled = saving;
+  const rowsDisabled = saving || !settings;
 
   return (
     <section id="agent-isolation" className="py-6 scroll-mt-4">

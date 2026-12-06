@@ -49,6 +49,23 @@ describe('ensureAgentIsolationEnabledExplicit (PAN-6196 WI-4)', () => {
     expect(log).toHaveBeenCalledTimes(1);
   });
 
+  it('writes enabled: true (not skipped) when agents: or agents.isolation: is an empty block', async () => {
+    await writeFile(configPath, 'agents:\n');
+    expect(await ensureAgentIsolationEnabledExplicit({ configPath })).toBe('written');
+    expect(await readFile(configPath, 'utf8')).toMatch(/agents:\n\s+isolation:\n\s+enabled: true/);
+
+    await writeFile(configPath, 'agents:\n  isolation:\n');
+    expect(await ensureAgentIsolationEnabledExplicit({ configPath })).toBe('written');
+    expect(await readFile(configPath, 'utf8')).toMatch(/agents:\n\s+isolation:\n\s+enabled: true/);
+  });
+
+  it('logs one line naming the default and the path on the written path', async () => {
+    const log = vi.fn();
+    await ensureAgentIsolationEnabledExplicit({ configPath, log });
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0]![0]).toBe(`[overdeck] agents.isolation.enabled: true written to ${configPath} (the code default)`);
+  });
+
   it('skips without throwing when agents.isolation is a scalar', async () => {
     await writeFile(configPath, 'agents:\n  isolation: 3\n');
     const log = vi.fn();

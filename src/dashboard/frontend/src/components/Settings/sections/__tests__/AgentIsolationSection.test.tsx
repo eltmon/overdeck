@@ -53,6 +53,22 @@ describe('AgentIsolationSection (PAN-6196)', () => {
     expect(screen.getByTestId('agent-isolation-source-allow_write')).toHaveTextContent('From config.yaml');
   });
 
+  it('disables the switches until the initial GET resolves', async () => {
+    let resolveGet: (value: Response) => void = () => {};
+    const getPromise = new Promise<Response>((resolve) => { resolveGet = resolve; });
+    installStrictFetchMock(({ method, url }) => {
+      if (method === 'GET' && url === '/api/agent-isolation/settings') return getPromise;
+      return undefined;
+    });
+
+    renderSection();
+    expect(screen.getByRole('switch', { name: 'Isolate pipeline agents' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('switch', { name: 'Allow the Docker socket' })).toHaveAttribute('aria-disabled', 'true');
+
+    resolveGet(Response.json(BASE_VIEW));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Isolate pipeline agents' })).toHaveAttribute('aria-disabled', 'false'));
+  });
+
   it('clicking Isolate pipeline agents sends PUT with { enabled: true }', async () => {
     const { fetchMock } = installStrictFetchMock(({ method, url }) => {
       if (method === 'GET' && url === '/api/agent-isolation/settings') return Response.json(BASE_VIEW);
@@ -61,7 +77,8 @@ describe('AgentIsolationSection (PAN-6196)', () => {
     });
 
     renderSection();
-    fireEvent.click(await screen.findByRole('switch', { name: 'Isolate pipeline agents' }));
+    await waitFor(() => expect(screen.getByTestId('agent-isolation-allow-write-input')).toHaveValue('~/data'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Isolate pipeline agents' }));
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/agent-isolation/settings', expect.objectContaining({
       method: 'PUT', body: JSON.stringify({ enabled: true }),
@@ -95,7 +112,8 @@ describe('AgentIsolationSection (PAN-6196)', () => {
     });
 
     renderSection();
-    fireEvent.click(await screen.findByRole('switch', { name: 'Isolate pipeline agents' }));
+    await waitFor(() => expect(screen.getByTestId('agent-isolation-allow-write-input')).toHaveValue('~/data'));
+    fireEvent.click(screen.getByRole('switch', { name: 'Isolate pipeline agents' }));
 
     await waitFor(() => expect(screen.getByTestId('agent-isolation-error')).toHaveTextContent('allow_write must be a list of paths'));
   });

@@ -27,7 +27,7 @@ export interface SeedDeps {
  */
 export async function ensureAgentIsolationEnabledExplicit(deps?: SeedDeps): Promise<SeedOutcome> {
   const configPath = deps?.configPath ?? join(getOverdeckHome(), 'config.yaml');
-  const log = deps?.log ?? ((line: string) => console.warn(line));
+  const log = deps?.log ?? ((line: string) => console.log(line));
 
   let text = '';
   try {
@@ -46,12 +46,12 @@ export async function ensureAgentIsolationEnabledExplicit(deps?: SeedDeps): Prom
   }
 
   const agents = doc.getIn(['agents']);
-  if (agents !== undefined && !isMap(agents)) {
+  if (agents !== undefined && agents !== null && !isMap(agents)) {
     log(`[overdeck] agents.isolation.enabled seed: ${configPath}'s agents block is not a mapping, skipping`);
     return 'skipped';
   }
   const isolation = doc.getIn(['agents', 'isolation']);
-  if (isolation !== undefined && !isMap(isolation)) {
+  if (isolation !== undefined && isolation !== null && !isMap(isolation)) {
     log(`[overdeck] agents.isolation.enabled seed: ${configPath}'s agents.isolation block is not a mapping, skipping`);
     return 'skipped';
   }
@@ -68,5 +68,6 @@ export async function ensureAgentIsolationEnabledExplicit(deps?: SeedDeps): Prom
     log(`[overdeck] agents.isolation.enabled seed: could not write ${configPath} (${(err as NodeJS.ErrnoException).code ?? 'error'}), skipping`);
     return 'skipped';
   }
+  log(`[overdeck] agents.isolation.enabled: ${AGENT_ISOLATION_DEFAULT_ENABLED} written to ${configPath} (the code default)`);
   return 'written';
 }
