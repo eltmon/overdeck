@@ -92,6 +92,22 @@ async function assertPreconditions(card: Locator, viewportWidth: number): Promis
   }
   await expect(card.getByRole('img', { name: 'Expensive model' })).toBeVisible();
   await expect(card.getByTestId('home-composer-send-mode')).toBeVisible();
+  // FallbackModelNotice above the card decides whether to render only once
+  // /api/settings and the model catalog resolve; until then the card's own
+  // Y position on the page can still shift by that banner's height. Wait
+  // for the card's box to stop moving before any geometry read below.
+  await waitForStableLayout(card);
+}
+
+/** Polls a locator's bounding box until two reads 100ms apart agree. */
+async function waitForStableLayout(locator: Locator, attempts = 20): Promise<void> {
+  let prev = await locator.boundingBox();
+  for (let i = 0; i < attempts; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const next = await locator.boundingBox();
+    if (prev && next && Math.abs(prev.y - next.y) < 0.5 && Math.abs(prev.height - next.height) < 0.5) return;
+    prev = next;
+  }
 }
 
 async function centerY(locator: Locator): Promise<number> {
