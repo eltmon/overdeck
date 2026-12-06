@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T01:51:06.604Z",
+  "updated": "2026-12-06T01:51:16.403Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -260,6 +260,11 @@
     "directory-connecting-on-start.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T01:51:06.604Z"
+    },
+    "wait-online-first-failure": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T01:51:16.403Z"
     }
   }
 }
