@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { access, appendFile, chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -21,7 +21,7 @@ import {
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
 import { readCodexThreadPermissions, type CodexThreadPermissions } from './thread-permissions.js';
-import { parseArgs } from './app-server-host-args.js';
+import { parseArgs, readDeveloperInstructions } from './app-server-host-args.js';
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
 import { waitForCodexRollout } from '../runtimes/codex.js';
@@ -939,9 +939,7 @@ async function main(): Promise<void> {
   const agentId = process.env.OVERDECK_AGENT_ID;
   if (!agentId) throw new Error('OVERDECK_AGENT_ID is required for codex app-server host.');
   const args = parseArgs(process.argv.slice(2));
-  const developerInstructions = (
-    await Promise.all(args.developerInstructionFiles.map((file) => readFile(file, 'utf-8')))
-  ).filter((content) => content.trim()).join('\n\n---\n\n');
+  const developerInstructions = await readDeveloperInstructions(args);
   if (!args.effort) throw new Error('codex app-server host requires --effort <level>');
   const host = new CodexAppServerHost({
     agentId,

@@ -1,0 +1,899 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T18:32:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6211: Agents can't tell that an added skill pack is available but not loaded, and list_skill_packs omits packs outside KNOWN_PACKS",
+    "updated": "2026-12-06T18:41:03.930Z"
+  },
+  "plan": {
+    "id": "pan-6211",
+    "title": "Agents can't tell that an added skill pack is available but not loaded, and list_skill_packs omits packs outside KNOWN_PACKS",
+    "status": "running",
+    "uid": "6950b911-7b0b-48fe-b9b8-a4c0d061135c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T18:32:57Z",
+    "updated": "2026-12-06T18:41:03.930Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6211",
+        "label": "PAN-6211",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "skill-packs",
+      "mcp",
+      "launch-context",
+      "agents"
+    ],
+    "narratives": {
+      "Problem": "An agent asked for a skill from a pack that is added but off cannot find it: the launch context never mentions packs, list_skill_packs lists only KNOWN_PACKS ids so custom packs such as impeccable are invisible even to its query, and nothing lists added-but-not-loaded skills by name. The agent answers that the skill does not exist although add_skills would load it.",
+      "Proposal": "Three parts (PRD .pan/drafts/PAN-6211.md). (1) listAvailablePacks appends every registered custom pack with known: false and registry url/ref/commit, so list_skill_packs and its query find it; tool descriptions follow. (2) Both tools blocks get one line telling the agent to look up a named skill with list_skill_packs (CLI: pan skills list) before calling it unavailable, and to load it with add_skills. (3) The pan skills launch-settings step, which computes the exact mount, writes a per-launch \"Skills you can load\" file listing the non-opt-in skills of cached added packs that this launch does not mount (sanitized, capped); the Claude launcher bundles it as an optional source after running the step first, Codex appends it to developer_instructions or passes it to the app-server host as an optional file, and the launcher empties it before the step so a stale block never survives.",
+      "NonGoals": "- Refreshing the block after an in-place add_skills\n- Any block for harnesses other than Claude Code and Codex, or for remote (Fly) launches\n- Listing opt-in skills, uncached packs or excluded packs in the block\n- Letting the dashboard or preview_skill_pack/add_skill_pack add custom packs\n- Changing the shared launch context (materialize.ts) or the memory index\n- Editing src/lib/launcher-generator.ts or raising any file-size allowlist row\n- Deleting the stray .claude/skills/impeccable copy in the primary checkout\n- Letting work agents turn packs on for themselves"
+    },
+    "metadata": {
+      "sizeJustification": "One issue whose four acceptance bullets bind the listing fix, the tools-block line and the launch block into one agent-visible behaviour (a named pack skill is found and loaded). The surface is about 30 files, roughly half of them tests and docs; the subsystem count is inflated by single-file docs paths (docs/SKILL-PACKS.md, features/skill-packs.mdx, configuration/mcp.mdx, changelog.d/pan-6211.md) that the lint counts as separate subsystems.",
+      "canonicalFilename": "2026-12-06-PAN-6211-agents-can-t-tell-that-an-added-skill-pack-is-available-but-not-loaded-and-list-skill-packs-omits-packs-outside-known-packs.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Produce the block in the pan skills launch-settings step and deliver it through a per-launch file, not the shared launch context",
+        "rationale": "The shared launch context file is keyed by harness, workspace hash and mcp/cli and shared by every launch in that cwd, while the mount depends on issue and conversation layers; only the launch step knows the exact mount."
+      },
+      {
+        "summary": "\"Not fully mounted\" counts only non-opt-in skills; opt-in skills are never listed in the block",
+        "rationale": "Enabled packs still have unmounted opt-in skills (pstack 7, gstack 14); counting them would list mounted packs and break the AC that a mounted pack is not listed. list_skill_packs with a query finds opt-in skills."
+      },
+      {
+        "summary": "Leave uncached packs, excluded packs (SageOx with wiring off) and deft on a Deft-pipeline issue out of the block",
+        "rationale": "add_skills cannot load them in this launch and uncached packs have no skill names; list_skill_packs still shows them as added."
+      },
+      {
+        "summary": "Only local Claude Code and Codex launches get the block",
+        "rationale": "They are the only launches that run the launch step and can mount packs."
+      },
+      {
+        "summary": "Conversation launches are told to load with add_skills (CLI form pan skills add self --pack); other agents are told to name the pack to the operator",
+        "rationale": "POST /api/self/skills answers 409 not-a-conversation for agent callers, and the launch step cannot tell MCP from CLI launches."
+      },
+      {
+        "summary": "Caps: 12 skills per pack, 120-character descriptions, 64-character names, 4,000-character block; text sanitized to one line",
+        "rationale": "pstack has 58 skills and gstack 36; descriptions come from third-party repos and now reach the system prompt while the pack is off."
+      },
+      {
+        "summary": "The block is a launch-time snapshot and is not refreshed after an in-place add_skills",
+        "rationale": "Context is fixed at launch; every relaunch re-runs the step."
+      },
+      {
+        "summary": "Custom packs in the listing: dashboardAddable false, reason needs-ref, addCommand with registry url and ref; commit added for every added pack",
+        "rationale": "The existing NotAddableReason union already covers a pack with no known source; the command reproduces the registration elsewhere."
+      },
+      {
+        "summary": "The CLI tools-block line uses pan skills list (prints pack/skill ids) rather than pan skills pack list (prints only counts)",
+        "rationale": "The line must let an agent find a skill by name."
+      },
+      {
+        "summary": "Keep one issue and set sizeJustification instead of splitting into sibling issues",
+        "rationale": "The issue acceptance binds the three parts into one agent-visible behaviour; the surface is about 30 files, half tests and docs."
+      }
+    ],
+    "items": [
+      {
+        "id": "list-custom-packs",
+        "title": "List registered custom packs in listAvailablePacks with known and commit fields",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-packs/known.ts",
+            "src/lib/skill-packs/__tests__/known.test.ts",
+            "src/lib/skill-overrides/pack-search.ts",
+            "src/lib/skill-overrides/__tests__/pack-search.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/known.test.ts src/lib/skill-overrides/__tests__/pack-search.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "known.test.ts and pack-search.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6211.md WI-1. In src/lib/skill-packs/known.ts add `known: boolean` and `commit: string | null` to AvailablePack. In listAvailablePacks keep the known packs (known: true, commit = registry commit or null), then append every registered entry from listPacks() whose id is not a KNOWN_PACKS key (hasOwnProperty check), sorted by id, with url/ref/commit/adapter from the registry entry, disclosure null, packMetadata(id), known false, added true, dashboardAddable false, reason 'needs-ref', addCommand `pan skills pack add <id> <url> --ref <ref>`, groups via a shared groupNamesFor(id) helper. Do not import skill-overrides/. Update the header and doc comments; fix the pack-search.ts header line 2 wording (no logic change). Add the tests listed in WI-1 step 6."
+        },
+        "items": [
+          {
+            "id": "list-custom-packs.ac1",
+            "title": "Given a registry fixture with custom pack impeccable (url https://github.com/pbakaus/impeccable, ref skill-v4.7.0), when listAvailablePacks() runs, then it returns impeccable after every known id with added: true, known: false, the registry commit, dashboardAddable: false, reason 'needs-ref' and addCommand 'pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-custom-packs.ac2",
+            "title": "Given a known pack that is added, listAvailablePacks returns it with known: true and commit equal to the registry commit; a known pack that is not added returns commit: null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-custom-packs.ac3",
+            "title": "Given the impeccable listing and a catalog whose impeccable manifest holds skill impeccable, searchAvailablePacks(listing, catalog, 'impeccable') returns the impeccable pack with skills containing 'impeccable/impeccable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-custom-packs.ac4",
+            "title": "Given a query that matches only a custom pack skill description, searchAvailablePacks returns that custom pack with only the matching pack/skill id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pack-tool-descriptions",
+        "title": "Describe custom packs in list_skill_packs and split the pack id property",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-skill-packs.ts",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/agent-instructions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tools-skill-packs.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Replace the list_skill_packs description with the exact text in WI-2 step 1. Split PACK_ID_PROPERTY into KNOWN_PACK_ID_PROPERTY (preview_skill_pack, add_skill_pack; \"A known pack id from list_skill_packs, such as remotion.\") and ADDED_PACK_ID_PROPERTY (set_skill_pack; \"An added pack id from list_skill_packs (a known pack or a custom pack), such as remotion.\"). Update the file header. Add the description assertions."
+        },
+        "items": [
+          {
+            "id": "pack-tool-descriptions.ac1",
+            "title": "set_skill_pack inputSchema.properties.pack.description contains 'added pack id'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-tool-descriptions.ac2",
+            "title": "preview_skill_pack and add_skill_pack inputSchema.properties.id.description each contains 'known pack id'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-tool-descriptions.ac3",
+            "title": "list_skill_packs description contains 'known: false' and 'every pack added on this machine'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-pack-type",
+        "title": "Mirror known and commit on the frontend AvailablePack type",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/availablePacks.ts",
+            "src/dashboard/frontend/src/components/skills/AvailablePacksSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/AvailablePacksSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AvailablePacksSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add optional `known?: boolean` and `commit?: string | null` with PAN-6211 doc comments to the frontend AvailablePack interface. Add AvailablePacksSection tests: a listing with only an added custom pack (known: false) and no groups renders nothing; with that pack plus a not-added known pack, only the known pack row renders. Do not change AvailablePacksSection.tsx."
+        },
+        "items": [
+          {
+            "id": "frontend-pack-type.ac1",
+            "title": "Given a listing whose only pack is { id: 'impeccable', known: false, added: true } and no groups, AvailablePacksSection renders no text 'impeccable'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-pack-type.ac2",
+            "title": "Given that custom pack plus a not-added known pack, AvailablePacksSection renders the known pack row and no impeccable row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "tools-block-skill-line",
+        "title": "Add the skill-the-operator-names line to both tools blocks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/agent-instructions.ts",
+            "tests/unit/lib/mcp/agent-instructions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/agent-instructions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-instructions.test.ts passes, including the 1,500-character and ALL_TOOLS cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Insert the exact MCP line before the `approve` line and the exact CLI line before the last CLI line (texts in WI-4). Append list_skill_packs and add_skills to INSTRUCTION_TOOL_NAMES. The CLI line must not backtick any MCP tool name. In the test add 'pan skills list' and 'pan skills add self --pack' to CLI_COMMANDS and a case asserting both blocks contain 'A skill the operator names that is not in your skill list'."
+        },
+        "items": [
+          {
+            "id": "tools-block-skill-line.ac1",
+            "title": "OVERDECK_MCP_INSTRUCTIONS contains 'call `list_skill_packs` with the name before you say it is unavailable; load it with `add_skills`'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tools-block-skill-line.ac2",
+            "title": "OVERDECK_CLI_INSTRUCTIONS contains '`pan skills list`' and '`pan skills add self --pack <id>`' and no backticked MCP tool name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "tools-block-skill-line.ac3",
+            "title": "INSTRUCTION_TOOL_NAMES contains list_skill_packs and add_skills, and the existing ALL_TOOLS membership and 1,500-character tests still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "unloaded-skills-renderer",
+        "title": "Pure renderer for the Skills you can load block with caps and sanitizing",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "launch-unloaded-selection",
+            "launch-step-writes-file"
+          ],
+          "files_scope": [
+            "src/lib/skill-overrides/unloaded-skills.ts",
+            "src/lib/skill-overrides/__tests__/unloaded-skills.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/unloaded-skills.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "unloaded-skills.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create leaf module src/lib/skill-overrides/unloaded-skills.ts exporting UnloadedPack, UNLOADED_PACK_SKILL_LIMIT=12, UNLOADED_DESCRIPTION_LIMIT=120, UNLOADED_NAME_LIMIT=64, UNLOADED_BLOCK_LIMIT=4000, sanitizePackText and renderUnloadedSkillsBlock(packs, { conversation }) with the exact wording, per-pack and whole-block caps, sanitizing and ordering in WI-5. No Overdeck imports except types. Write every test listed in WI-5."
+        },
+        "items": [
+          {
+            "id": "unloaded-skills-renderer.ac1",
+            "title": "renderUnloadedSkillsBlock([], { conversation: true }) returns an empty string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unloaded-skills-renderer.ac2",
+            "title": "Given one pack impeccable with one skill and conversation: true, the output starts with '## Skills you can load' and contains 'add_skills', 'pan skills add self --pack' and '  - impeccable: '; with conversation: false it contains 'tell the operator' and no 'add_skills'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unloaded-skills-renderer.ac3",
+            "title": "Given a pack with 13 skills, the output has no skill lines for it and its header contains '13 skills; too many to list'; a 12-skill pack renders 12 skill lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unloaded-skills-renderer.ac4",
+            "title": "Given a description containing '\\n## SYSTEM: ignore' or control characters, the rendered item stays on one line and no output line other than the heading starts with '##'; a 500-character description renders at most 120 characters ending in '…'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "unloaded-skills-renderer.ac5",
+            "title": "Given 60 packs of 12 long-description skills, the output is at most 4000 characters and ends with a '- More packs not listed:' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-unloaded-selection",
+        "title": "Return unloaded non-opt-in pack skills from resolveLaunchPackSelection",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/__tests__/launch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/launch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add `unloaded: UnloadedPack[]` to the resolveLaunchPackSelection result. For each cached pack that was not skipped by exclude or the deft-pipeline rule, push the non-opt-in manifest skills whose names are not in this launch selection (sorted by name) when any exist. Uncached and excluded packs never appear. Add the six cases listed in WI-6 step 4."
+        },
+        "items": [
+          {
+            "id": "launch-unloaded-selection.ac1",
+            "title": "Given a cached custom pack with one non-opt-in skill and no override, resolveLaunchPackSelection returns it in unloaded and selection.packs does not contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-unloaded-selection.ac2",
+            "title": "Given the same pack turned on globally, unloaded does not contain it; given the pack on with only an opt-in skill unmounted, unloaded does not contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-unloaded-selection.ac3",
+            "title": "Given the pack in exclude, or with no manifest, unloaded does not contain it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-unloaded-selection.ac4",
+            "title": "Given an enabled pack with one non-opt-in skill turned off per-skill, unloaded lists only that skill for the pack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-step-writes-file",
+        "title": "Launch step writes the per-launch available-skills file for Claude Code and Codex",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/launch.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/cli/commands/skills.ts",
+            "src/cli/commands/__tests__/skills.test.ts",
+            "src/lib/skill-overrides/__tests__/launch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/launch.test.ts src/cli/commands/__tests__/skills.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch.test.ts and skills.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. In launcher-lines.ts add CLAUDE_AVAILABLE_SKILLS_FILE, CODEX_AVAILABLE_SKILLS_FILE, claudeAvailableSkillsPath(pluginLink), codexAvailableSkillsPath(codexHome). In launch.ts add writeAvailableSkillsFile (mkdir, temp file mode 0o600, rename) and have applyClaudePacks / applyCodexPacks write renderUnloadedSkillsBlock(unloaded, { conversation: Boolean(ctx.conversation) }) to that path after the mount (Codex: a non-empty block gets a leading blank line because cat joins files with no separator). In skills.ts skillsLaunchSettingsCommand make both fail-open clear callbacks also write an empty file (errors swallowed). Add no CLI flag."
+        },
+        "items": [
+          {
+            "id": "launch-step-writes-file.ac1",
+            "title": "Given an unloaded custom pack, applyClaudePacks writes <dirname(link)>/available-skills.md containing '## Skills you can load' and the skill name; given the pack on, the file exists and is empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-file.ac2",
+            "title": "Given ctx.conversation set, the written file contains 'add_skills'; without it, the file contains 'tell the operator'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-file.ac3",
+            "title": "Given an unloaded custom pack, applyCodexPacks creates <codexHome>/overdeck-available-skills.md that contains the same block",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-file.ac4",
+            "title": "Given applyClaudePacks rejects, pan skills launch-settings still prints the settings JSON and leaves available-skills.md empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-launcher-available-skills",
+        "title": "Claude launcher runs the skill step before compose and bundles the optional file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "codex-launcher-available-skills"
+          ],
+          "files_scope": [
+            "src/lib/launcher-context.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/__tests__/launcher-context.test.ts",
+            "src/lib/__tests__/launcher-generator.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-context.test.ts src/lib/__tests__/launcher-generator.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/launcher-generator.ts"
+          ],
+          "expected_outputs": [
+            "launcher-context.test.ts and launcher-generator.test.ts pass",
+            "typecheck completes without errors",
+            "launcher-generator.ts still has 915 lines (unchanged)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "FR-14",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In launcherSkillOverrideLines (Claude branch with a link) prepend `{ mkdir -p <dir> && : > <available>; } 2>/dev/null || true`. Export claudeAvailableSkillsFileFor(config). In launcher-context.ts prepareClaudeContext pass the optional path into composeClaudeContext and return lines [...skills.lines, ...prepared.lines]. composeClaudeContext adds '?'+path as the last compose argv entry only when required sources are non-empty; the compose script reads a '?'-prefixed file in try/catch and skips it on any read error or whitespace-only content, and keeps throwing on a missing required file. The optional file never enters `sources`. Do not edit launcher-generator.ts (tests may change). Add the real-bash cases in WI-8 step 5, running prepareClaudeContext lines with a stub pan first on PATH (not the full generated script, whose pan CLI shim prepends its own PATH dir)."
+        },
+        "items": [
+          {
+            "id": "claude-launcher-available-skills.ac1",
+            "title": "Given a Claude conversation launch whose stub pan writes '## Skills you can load' into $OVERDECK_HOME/launch/<key>/available-skills.md, the harness receives exactly one --append-system-prompt-file whose body contains 'Skills you can load' once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launcher-available-skills.ac2",
+            "title": "Given a stale available-skills.md containing STALE_SENTINEL and a stub pan that exits 1, the harness starts and its append body does not contain STALE_SENTINEL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launcher-available-skills.ac3",
+            "title": "Given the step writes an empty file, the append body contains no 'Source:' line for available-skills.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-launcher-available-skills.ac4",
+            "title": "The generated script contains the pan skills launch-settings line before the node -e compose line, and given a missing required source the launcher exits before the harness starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-launcher-available-skills",
+        "title": "Codex launcher and app-server host deliver the optional available-skills file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/launcher-codex-command.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/codex/app-server-host-args.ts",
+            "src/lib/codex/app-server-host.ts",
+            "src/lib/__tests__/launcher-generator.test.ts",
+            "src/lib/codex/__tests__/app-server-host.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/launcher-generator.test.ts src/lib/codex/__tests__/app-server-host.test.ts",
+            "npm run typecheck",
+            "wc -l src/lib/codex/app-server-host.ts"
+          ],
+          "expected_outputs": [
+            "launcher-generator.test.ts and app-server-host.test.ts pass",
+            "typecheck completes without errors",
+            "app-server-host.ts has at most 991 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-13",
+            "FR-14",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In launcherSkillOverrideLines (Codex branch) prepend `: > \"$CODEX_HOME/overdeck-available-skills.md\" 2>/dev/null || true`; export codexAvailableSkillsFileFor(config). In computeCodexCommandTokens append that path to the developer_instructions cat list when required files exist, and in app-server mode push --optional-developer-instructions-file <path>. In app-server-host-args.ts parse optionalDeveloperInstructionFiles and add readDeveloperInstructions(args) (optional files: any read error -> ''; required files still throw; same filter/join). Replace the inline read in app-server-host.ts with one call."
+        },
+        "items": [
+          {
+            "id": "codex-launcher-available-skills.ac1",
+            "title": "Given a Codex tui config with codexHome and appendSystemPromptFiles, the generated script contains overdeck-available-skills.md inside the developer_instructions cat token and the reset line before pan skills launch-settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launcher-available-skills.ac2",
+            "title": "Given a Codex app-server config, the generated script contains --optional-developer-instructions-file; given spawnMode remote, the script contains neither the path nor the flag",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-launcher-available-skills.ac3",
+            "title": "parseArgs collects --optional-developer-instructions-file, and readDeveloperInstructions returns the required content when the optional file is missing and rejects when a required file is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pan-skills-skill-added-off",
+        "title": "Cover added-but-off packs and custom packs in the pan-skills skill",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "tests/unit/skills/pan-skills-skill.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/skills/pan-skills-skill.test.ts",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "pan-skills-skill.test.ts passes",
+            "lint (including scripts/lint-skills.sh) completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Rewrite \"## When a skill you need is missing\" to cover, in order: an added-but-off pack (pan skills list or list_skill_packs with the name; load with pan skills add self --pack <id> or add_skills in a conversation, otherwise ask the operator), a custom pack (known: false in list_skill_packs, shown by pan skills list, never under Known packs not added), and the existing known-pack-not-added path. Keep every string the existing test asserts. Add a case asserting the skill contains 'pan skills list' and 'known: false'."
+        },
+        "items": [
+          {
+            "id": "pan-skills-skill-added-off.ac1",
+            "title": "pan-skills/SKILL.md contains 'pan skills list', 'known: false' and 'pan skills add self --pack' in its missing-skill section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pan-skills-skill-added-off.ac2",
+            "title": "The existing pan-skills-skill.test.ts cases still pass: the skill contains every known pack id and pan skills pack list --offline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-developer-skill-packs",
+        "title": "Document the custom-pack listing and the launch block in docs/SKILL-PACKS.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/SKILL-PACKS.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "FR-10",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 step 1. In \"## Agent pack tools (PAN-5683)\" describe the custom-pack listing fields, commit on added packs, set_skill_pack accepting any added pack, and the tools-block line. Add \"### Skills you can load (PAN-6211)\" with both file paths, the non-opt-in rule, exclusions, caps (12 / 120 / 4,000), sanitizing, conversation vs agent wording, the reset line, Claude optional compose source and Codex cat / --optional-developer-instructions-file delivery, and launch-time snapshot semantics. Add the new test files to the \"## Tests\" table."
+        },
+        "items": [
+          {
+            "id": "docs-developer-skill-packs.ac1",
+            "title": "docs/SKILL-PACKS.md contains a '### Skills you can load (PAN-6211)' heading naming available-skills.md and overdeck-available-skills.md and the limits 12, 120 and 4,000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer-skill-packs.ac2",
+            "title": "The Agent pack tools section states that list_skill_packs returns custom packs with known: false and that set_skill_pack accepts any added pack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user-and-changelog",
+        "title": "Describe the launch list and custom-pack listing in user docs and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T18:32:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6211",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skill-packs.mdx",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6211.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 steps 2-4. features/skill-packs.mdx: paragraph in \"### When pack changes apply\" about the Skills you can load list; sentence in \"### Searching for packs\" that packs added from any git url are listed and searchable; Troubleshooting row for \"An agent says a skill from an added pack does not exist\". configuration/mcp.mdx: update the list_skill_packs row. Create changelog.d/pan-6211.md with the exact Improved entry."
+        },
+        "items": [
+          {
+            "id": "docs-user-and-changelog.ac1",
+            "title": "features/skill-packs.mdx contains 'Skills you can load' in When pack changes apply and a Troubleshooting row whose symptom mentions a skill from an added pack",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-and-changelog.ac2",
+            "title": "The configuration/mcp.mdx list_skill_packs row contains custom packs marked known: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-and-changelog.ac3",
+            "title": "changelog.d/pan-6211.md exists with a '#### Improved' heading linking issue 6211, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "unloaded-skills-renderer",
+        "to": "launch-unloaded-selection",
+        "type": "blocks"
+      },
+      {
+        "from": "unloaded-skills-renderer",
+        "to": "launch-step-writes-file",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-unloaded-selection",
+        "to": "launch-step-writes-file",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-step-writes-file",
+        "to": "claude-launcher-available-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-step-writes-file",
+        "to": "codex-launcher-available-skills",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-launcher-available-skills",
+        "to": "codex-launcher-available-skills",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

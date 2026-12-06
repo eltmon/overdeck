@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { EventRouter } from '../components/EventRouter';
 import { NewBuildBanner } from '../components/NewBuildBanner';
@@ -35,12 +36,17 @@ export function StandaloneTerminalRoute({ sessionName, token }: { sessionName: s
  *
  * Optional query params:
  *   view=terminal   start in terminal mode (matches the /conv/<id>?view=... deep-link).
+ *
+ * PAN-6195: viewMode is local state (not just derived from the query param), so
+ * the permission card's Open terminal (via onViewModeChange) can switch this
+ * popout to its terminal, the same as the Stage's own Conversation | Terminal toggle.
  */
 export function StandaloneConversationPopoutRoute({ conversationId }: { conversationId: string }) {
   useCodexAutoRetry();
   const numericId = Number(conversationId);
-  const viewParam = new URLSearchParams(window.location.search).get('view');
-  const viewMode: ConversationViewMode = viewParam === 'terminal' ? 'terminal' : 'conversation';
+  const [viewMode, setViewMode] = useState<ConversationViewMode>(
+    () => (new URLSearchParams(window.location.search).get('view') === 'terminal' ? 'terminal' : 'conversation'),
+  );
   const { data: conversation, isError, isLoading } = useQuery({
     queryKey: ['popout-conversation', numericId],
     queryFn: async () => {
@@ -75,6 +81,7 @@ export function StandaloneConversationPopoutRoute({ conversationId }: { conversa
         <ConversationPanel
           conversation={conversation}
           viewMode={viewMode}
+          onViewModeChange={setViewMode}
           onArchived={() => window.close()}
         />
       )}

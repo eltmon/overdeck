@@ -13,6 +13,8 @@
  * P4 (PAN-6040) adds the Design Mode session (`design`, run by design/design-session.ts).
  */
 import type {
+  BrowserAutomationConsoleEntry,
+  BrowserAutomationNetworkEntry,
   BrowserDesignStateOutput,
   BrowserDesignTheme,
   BrowserDesignTool,
@@ -198,6 +200,9 @@ export interface ServerTab {
   mainFramePost: boolean;
   /** Back/forward entries saved when the tab was freed (§5.8). */
   restoredHistory: RestoredHistory | null;
+  /** Console and network ring buffers (PAN-6042 `tab-diagnostics.ts`); kept across a crash replacement. */
+  readonly consoleEntries: BrowserAutomationConsoleEntry[];
+  readonly networkEntries: BrowserAutomationNetworkEntry[];
   /** Design Mode on this page, or null (PAN-6040); no script is in the page until it starts. */
   design: DesignSession | null;
   /** PAN-6044: the page zoom factor `applyZoom` last applied (1 = 100 %). */

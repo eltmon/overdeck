@@ -16,12 +16,30 @@
  * quoted when the launcher is generated, so the file never carries a path.
  * The working dir is used rather than `$PWD` because the launcher reads the
  * file before it changes into the working dir.
+ *
+ * Skills you can load (PAN-6211): the step also writes the per-launch
+ * available-skills file (Claude: `available-skills.md` beside the plugin link;
+ * Codex: `$CODEX_HOME/overdeck-available-skills.md`).
  */
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
 
 const WARNING = `echo "[launcher] WARNING: skill overrides not applied" >&2`;
+
+/** PAN-6211: the per-launch "Skills you can load" file names. */
+export const CLAUDE_AVAILABLE_SKILLS_FILE = 'available-skills.md';
+export const CODEX_AVAILABLE_SKILLS_FILE = 'overdeck-available-skills.md';
+
+/** Beside the plugin link: <OVERDECK_HOME>/launch/<key>/available-skills.md. */
+export function claudeAvailableSkillsPath(pluginLink: string): string {
+  return join(dirname(pluginLink), CLAUDE_AVAILABLE_SKILLS_FILE);
+}
+
+/** <CODEX_HOME>/overdeck-available-skills.md. */
+export function codexAvailableSkillsPath(codexHome: string): string {
+  return join(codexHome, CODEX_AVAILABLE_SKILLS_FILE);
+}
 
 /**
  * Bash that exports the allowlisted Deft env lines from `file` (already
@@ -55,12 +73,20 @@ export function launcherSkillOverrideLines(opts: {
       `case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) ${WARNING}; PAN_SKILL_SETTINGS='' ;; esac`,
     ];
     if (link && opts.pluginLink) {
+      // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.
+      const available = shellQuote(claudeAvailableSkillsPath(opts.pluginLink));
+      lines.unshift(`{ mkdir -p ${shellQuote(dirname(opts.pluginLink))} && : > ${available}; } 2>/dev/null || true`);
       lines.push(`if [ -d ${link} ]; then PAN_SKILL_PLUGIN_DIR=${link}; else PAN_SKILL_PLUGIN_DIR=''; fi`);
       lines.push(deftEnvReadLine(shellQuote(join(dirname(opts.pluginLink), 'deft.env')), opts.workingDir));
     }
     return lines;
   }
-  return [`${command} --codex-home "$CODEX_HOME" || ${WARNING}`, deftEnvReadLine('"$CODEX_HOME/overdeck-deft.env"', opts.workingDir)];
+  return [
+    // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.
+    `{ : > "$CODEX_HOME/${CODEX_AVAILABLE_SKILLS_FILE}"; } 2>/dev/null || true`,
+    `${command} --codex-home "$CODEX_HOME" || ${WARNING}`,
+    deftEnvReadLine('"$CODEX_HOME/overdeck-deft.env"', opts.workingDir),
+  ];
 }
 
 /** The Claude command suffix that passes the resolved settings, when the step was emitted. */
@@ -127,6 +153,24 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
       conversation: conversationKey(config),
     }),
   };
+}
+
+/**
+ * PAN-6211 FR-12: the Claude launch's available-skills file, or undefined when the launch runs no
+ * pack step (another harness, a remote launch, or no launch key).
+ */
+export function claudeAvailableSkillsFileFor(config: SkillOverrideLaunchConfig): string | undefined {
+  if (!appliesTo(config, 'claude-code')) return undefined;
+  const link = skillPackLinkPath(config);
+  return link ? claudeAvailableSkillsPath(link) : undefined;
+}
+
+/**
+ * PAN-6211 FR-13: the Codex launch's available-skills file, or undefined when the launch runs no
+ * pack step (another harness, a remote launch, or no CODEX_HOME).
+ */
+export function codexAvailableSkillsFileFor(config: SkillOverrideLaunchConfig): string | undefined {
+  return appliesTo(config, 'codex') && config.codexHome ? codexAvailableSkillsPath(config.codexHome) : undefined;
 }
 
 /** Codex: the step that writes the per-agent config block; it needs CODEX_HOME exported first. */

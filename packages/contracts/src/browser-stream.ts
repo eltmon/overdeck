@@ -12,8 +12,8 @@
 // server decodes every client message with
 // `Schema.decodeUnknownOption(BrowserStreamInput)` and drops what fails.
 // Adaptations: `Preview` renamed to `Browser`; `viewport{setting}` (P3),
-// `probe` (P15), `pointer` (P6), `clipboard` (P3) and `download` (P3/P7) are
-// not part of P2. Overdeck additions: the `tab`, `stats`, `unavailable` and
+// `probe` (P15), `clipboard` (P3) and `download` (P3/P7) are not part of P2;
+// `pointer` arrived with P6 (PAN-6042). Overdeck additions: the `tab`, `stats`, `unavailable` and
 // `externalApp(Closed)` outputs, the `externalApp` input, `back`/`forward`
 // mouse buttons, the agent identity on `control` and the dialog `origin`.
 import { Schema } from "effect"
@@ -368,6 +368,15 @@ const StatsOutput = Schema.Struct({
   latencyMs: NonNegativeInt,
 })
 
+/** Where an agent's pointer is about to act, in page CSS px (PAN-6042, t3code `pointer`). */
+const PointerOutput = Schema.Struct({
+  type: Schema.Literal("pointer"),
+  phase: Schema.Literals(["move", "click"]),
+  x: Schema.Finite,
+  y: Schema.Finite,
+  sequence: NonNegativeInt,
+})
+
 /** Sent once before close 4503. */
 const UnavailableOutput = Schema.Struct({
   type: Schema.Literal("unavailable"),
@@ -451,6 +460,7 @@ export const BrowserViewerOutput = Schema.Union([
   ExternalAppClosedOutput,
   PopupOutput,
   StatsOutput,
+  PointerOutput,
   UnavailableOutput,
   TabsOutput,
   LinkHoverOutput,

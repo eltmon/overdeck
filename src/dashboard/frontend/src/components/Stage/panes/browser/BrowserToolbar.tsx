@@ -10,6 +10,7 @@ import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
 import { useBrowserProfiles } from '../../../Settings/browser/browserSettingsApi'
 import { useBrowserChromeContext } from './browserChromeContext'
+import { BrowserAgentBadge } from './BrowserAgentBadge'
 import { BrowserMenu } from './BrowserMenu'
 import { BrowserOmnibox } from './BrowserOmnibox'
 import styles from './BrowserPane.module.css'
@@ -67,6 +68,8 @@ export function BrowserToolbar({ designMode }: BrowserToolbarProps) {
         )}
       </BrowserReloadMenu>
       <BrowserOmnibox />
+      {/* PAN-6042 (D-17): the agent driving this tab. */}
+      <BrowserAgentBadge agent={snapshot?.agent} />
       {designMode ? <DesignModeButton {...designMode} /> : null}
       {profileName ? (
         <button

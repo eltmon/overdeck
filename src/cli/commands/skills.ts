@@ -192,10 +192,16 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
     console.error('--codex-home is required for --harness codex');
     process.exit(1);
   }
-  const [launch, { dirname, join }, { resolveSemgrepLaunchSettings, mergeClaudeHookMaps }] = await Promise.all([
+  const [
+    launch,
+    { dirname, join },
+    { resolveSemgrepLaunchSettings, mergeClaudeHookMaps },
+    { claudeAvailableSkillsPath, codexAvailableSkillsPath },
+  ] = await Promise.all([
     import('../../lib/skill-overrides/launch.js'),
     import('node:path'),
     import('../../lib/semgrep/in-session.js'),
+    import('../../lib/skill-overrides/launcher-lines.js'),
   ]);
   const ctx = { cwd: options.cwd, issueId: options.issue, conversation: options.conversation };
   const disabled = await launch.resolveLaunchDisabledSkills(ctx);
@@ -218,6 +224,8 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
     if (link) {
       // Fail open (NFR-1): a pack error drops the packs, never the launch or the settings JSON.
       await applyPacksFailOpen(() => launch.applyClaudePacks(ctx, link, exclude), async () => {
+        // PAN-6211 FR-10: a failed pack step leaves the "Skills you can load" file empty.
+        await launch.writeAvailableSkillsFile(claudeAvailableSkillsPath(link), '').catch(() => undefined);
         const { linkClaudeMount } = await import('../../lib/skill-packs/mount.js');
         await linkClaudeMount(link, null);
       });
@@ -231,6 +239,7 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
     launch.applyDeftForLaunch(ctx, envFile, await launch.launchMountsDeft(ctx)));
   await launch.writeCodexSkillOverrides(codexHome, mergeSkillNames(disabled, deft.hideSkills, semgrep.hideSkill ? ['semgrep'] : []));
   await applyPacksFailOpen(() => launch.applyCodexPacks(ctx, codexHome, exclude), async () => {
+    await launch.writeAvailableSkillsFile(codexAvailableSkillsPath(codexHome), '').catch(() => undefined);
     const { writeCodexPackBlock } = await import('../../lib/skill-packs/mount.js');
     await writeCodexPackBlock(codexHome, null);
   });

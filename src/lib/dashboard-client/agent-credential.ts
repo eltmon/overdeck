@@ -47,12 +47,27 @@ export function dashboardAuthHeaders(env: NodeJS.ProcessEnv = process.env): Reco
   return { [INTERNAL_TOKEN_HEADER]: ensureInternalToken() };
 }
 
+/** PAN-6042 D-3: the agent identity header the browser agent routes read from a root caller. */
+export const BROWSER_AGENT_HEADER = 'x-overdeck-browser-agent';
+const BROWSER_AGENT_PATH = '/api/browser/agent/';
+
+/**
+ * `x-overdeck-browser-agent: <OVERDECK_AGENT_ID>` for a browser agent route called outside an
+ * isolated context (there the internal token is root, so the route needs the agent's identity).
+ * An isolated agent's token already names it, so it never sends the header.
+ */
+export function browserAgentHeaders(path: string, env: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const agentId = env.OVERDECK_AGENT_ID?.trim();
+  if (!agentId || isIsolatedAgentContext(env) || !path.startsWith(BROWSER_AGENT_PATH)) return {};
+  return { [BROWSER_AGENT_HEADER]: agentId };
+}
+
 /** The caller's headers (casing kept) minus any credential header, plus this process's credential. */
 function withAuth(init: RequestInit, env: NodeJS.ProcessEnv): Record<string, string> {
   const headers: Record<string, string> = {};
   const add = (key: string, value: string): void => {
     const lower = key.toLowerCase();
-    if (lower !== INTERNAL_TOKEN_HEADER && lower !== 'authorization') headers[key] = value;
+    if (lower !== INTERNAL_TOKEN_HEADER && lower !== 'authorization' && lower !== BROWSER_AGENT_HEADER) headers[key] = value;
   };
   const source = init.headers;
   if (source instanceof Headers) source.forEach((value, key) => add(key, value));
@@ -122,7 +137,7 @@ async function rawRequest(route: RawRoute, init: RequestInit, headers: Record<st
  * Any caller-set internal-token or authorization header is replaced.
  */
 export async function dashboardFetch(path: string, init: RequestInit = {}, env: NodeJS.ProcessEnv = process.env): Promise<Response> {
-  const headers = withAuth(init, env);
+  const headers = { ...withAuth(init, env), ...browserAgentHeaders(path, env) };
   const socketPath = isIsolatedAgentContext(env) ? env[OVERDECK_DASHBOARD_SOCKET] : undefined;
   if (socketPath) {
     try {

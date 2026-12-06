@@ -1,8 +1,9 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prepareClaudeContext } from '../launcher-context.js';
 import { generateLauncherScript } from '../launcher-generator.js';
 import { shellQuote } from '../shell-quote.js';
 
@@ -76,5 +77,96 @@ describe('Claude launch context delivery', () => {
     writeFileSync(launcher, script);
     expect(() => execFileSync('bash', [launcher], { cwd: root, stdio: 'pipe' })).toThrow();
     expect(existsSync(marker)).toBe(false);
+  });
+});
+
+// PAN-6211 WI-8: the skill step writes the per-launch available-skills file before the compose line,
+// which appends it as an optional source. These run prepareClaudeContext's lines, not the whole
+// generated script, because the script's pan CLI shim would put Overdeck's own pan ahead of the stub.
+describe('Claude launch context: Skills you can load (PAN-6211)', () => {
+  let root: string;
+  let available: string;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'overdeck-available-skills-'));
+    vi.stubEnv('OVERDECK_HOME', root);
+    available = join(root, 'launch', 'conv-x', 'available-skills.md');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const launch = (panBody: string): { args: string[]; body: string } => {
+    const layers = join(root, 'layers.md');
+    writeFileSync(layers, 'LAYER_SENTINEL');
+    const harness = join(root, 'harness.cjs');
+    const received = join(root, 'received.json');
+    writeFileSync(harness, `const fs=require('fs');const args=process.argv.slice(2);const i=args.indexOf('--append-system-prompt-file');fs.writeFileSync(${JSON.stringify(received)},JSON.stringify({args,body:fs.readFileSync(args[i+1],'utf8')}));`);
+    const bin = join(root, 'bin');
+    mkdirSync(bin);
+    writeFileSync(join(bin, 'pan'), `#!/bin/bash\n${panBody}\n`, { mode: 0o755 });
+    const prepared = prepareClaudeContext({
+      workingDir: root,
+      spawnMode: 'conversation',
+      harness: 'claude-code',
+      managedStateKey: 'conv-x',
+      baseCommand: `node ${shellQuote(harness)}`,
+      appendSystemPromptFiles: [layers],
+    });
+    const script = [
+      `export PATH=${shellQuote(bin)}:"$PATH"`,
+      ...prepared.lines,
+      `${prepared.config.baseCommand} --append-system-prompt-file ${shellQuote(prepared.config.appendSystemPromptFile!)}`,
+    ].join('\n');
+    const launcher = join(root, 'launcher.sh');
+    writeFileSync(launcher, script);
+    execFileSync('bash', [launcher], { cwd: root, timeout: 10000, stdio: 'pipe' });
+    return JSON.parse(readFileSync(received, 'utf8'));
+  };
+
+  it('appends the block the step writes to the single append file', () => {
+    const received = launch(`printf '## Skills you can load\\n\\n- impeccable (1 skill)\\n' > "$OVERDECK_HOME/launch/conv-x/available-skills.md"`);
+    expect(received.args.filter(arg => arg === '--append-system-prompt-file')).toHaveLength(1);
+    expect(received.body.split('Skills you can load')).toHaveLength(2);
+    expect(received.body).toContain('- impeccable (1 skill)');
+    expect(received.body).toContain(`Source: ${available}`);
+    expect(received.body.split('LAYER_SENTINEL')).toHaveLength(2);
+  });
+
+  it('never re-injects a stale block when the step fails', () => {
+    mkdirSync(join(root, 'launch', 'conv-x'), { recursive: true });
+    writeFileSync(available, '## Skills you can load\nSTALE_SENTINEL\n');
+    const received = launch('exit 1');
+    expect(received.body).not.toContain('STALE_SENTINEL');
+    expect(received.body).toContain('LAYER_SENTINEL');
+  });
+
+  it('adds no source for a blank or missing available-skills file', () => {
+    const blank = launch(`printf '  \\n' > "$OVERDECK_HOME/launch/conv-x/available-skills.md"`);
+    expect(blank.body).not.toContain('available-skills.md');
+    expect(blank.body).toContain('LAYER_SENTINEL');
+
+    rmSync(join(root, 'bin'), { recursive: true, force: true });
+    const missing = launch(`rm -f "$OVERDECK_HOME/launch/conv-x/available-skills.md"`);
+    expect(missing.body).not.toContain('available-skills.md');
+    expect(missing.body).toContain('LAYER_SENTINEL');
+  });
+
+  it('runs the skill step before the compose line in the generated script', () => {
+    const layers = join(root, 'layers.md');
+    writeFileSync(layers, 'LAYER_SENTINEL');
+    const script = generateLauncherScript({
+      workingDir: root,
+      spawnMode: 'conversation',
+      harness: 'claude-code',
+      managedStateKey: 'conv-x',
+      baseCommand: 'claude',
+      appendSystemPromptFiles: [layers],
+    });
+    const step = script.indexOf('pan skills launch-settings');
+    const compose = script.indexOf('node -e ');
+    expect(step).toBeGreaterThan(-1);
+    expect(compose).toBeGreaterThan(step);
+    expect(script).toContain(shellQuote(`?${available}`));
   });
 });

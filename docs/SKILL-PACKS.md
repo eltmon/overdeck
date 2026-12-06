@@ -447,6 +447,83 @@ hide the tool from every agent. The listing carries the same class of data as
 the other `read:state` reads — pack ids, public repo urls, refs and
 disclosure text.
 
+### Custom packs in the listing (PAN-6211)
+
+`listAvailablePacks` (`src/lib/skill-packs/known.ts`), behind both
+`list_skill_packs` and `GET /api/skills/packs/available`, returns every
+known pack sorted by id, then every registered custom pack (an id outside
+`KNOWN_PACKS`, added from any git url) sorted by id. Every pack carries
+`known` (true for a `KNOWN_PACKS` id) and `commit` (the registry's trusted
+commit when the pack is added, else `null`). A custom pack is always
+`added: true`, `known: false`, with `url`, `ref`, `commit` and `adapter`
+from its registry entry, `disclosure: null`, null or empty metadata,
+`dashboardAddable: false`, `reason: 'needs-ref'` and
+`addCommand: 'pan skills pack add <id> <url> --ref <ref>'`. The `?q=`
+search runs over custom packs too, so `q=impeccable` returns `impeccable`
+with its cached skill ids.
+
+`preview_skill_pack` and `add_skill_pack` take known pack ids only;
+`set_skill_pack` accepts any added pack, known or custom.
+
+Both launch-context tools blocks (`src/lib/mcp/agent-instructions.ts`)
+carry one line for a skill the operator names that is not in the agent's
+skill list: the MCP block says to call `list_skill_packs` with the name
+before saying it is unavailable and to load it with `add_skills`; the CLI
+block says the same with `pan skills list` and
+`pan skills add self --pack <id>`.
+
+### Skills you can load (PAN-6211)
+
+A managed Claude Code or Codex launch starts with a "Skills you can load"
+block: the added packs whose skills this launch does not mount, with skill
+names and short descriptions, so an agent finds a pack skill by name.
+
+- **Who gets it.** Only local Claude Code and Codex launches, the ones that
+  run `pan skills launch-settings`. Other harnesses, remote (Fly) launches
+  and Claude launches with no launch key get no block and no file.
+- **What it lists.** `resolveLaunchPackSelection`
+  (`src/lib/skill-overrides/launch.ts`) returns `unloaded`: for each cached
+  pack this launch may mount, the non-opt-in skills it does not mount.
+  Opt-in skills never count, so a mounted pack is never listed. Uncached
+  packs, packs in the launch's `exclude` set (SageOx with its wiring off)
+  and `deft` on a Deft-pipeline issue are left out.
+- **How it renders.** `renderUnloadedSkillsBlock`
+  (`src/lib/skill-overrides/unloaded-skills.ts`, a leaf module) lists up to
+  12 skills per pack; a pack with more lists none and points at
+  `list_skill_packs`. Each description is capped at 120 characters and each
+  name at 64. The whole block is capped at 4,000 characters; packs that do
+  not fit are named on a final `More packs not listed` line. Pack text comes
+  from third-party repos, so every name and description is sanitized: first
+  line only, control characters and U+2028/U+2029 replaced by spaces,
+  backticks replaced by `'`, whitespace collapsed.
+- **Wording.** A conversation launch (`--conversation`) is told to load a
+  pack with the `add_skills` tool or `pan skills add self --pack <pack>`.
+  Other agents cannot load packs (`add_skills` answers 409
+  `not-a-conversation`), so they are told to ask the operator; the pack
+  loads at their next launch once it is turned on.
+- **Where it is written.** The launch step writes the block atomically
+  (temp file, mode 0600, rename): Claude Code to
+  `<OVERDECK_HOME>/launch/<launchKey>/available-skills.md` beside the
+  `skill-packs` plugin link, Codex to
+  `$CODEX_HOME/overdeck-available-skills.md` with a leading blank line. A
+  failed write is a warning; a failed pack step leaves the file empty.
+- **Reset.** The generated launcher empties the file before the launch
+  step runs, so a failed step never re-injects the previous launch's block.
+- **Claude delivery.** The skill step runs before the context compose line.
+  `prepareClaudeContext` (`src/lib/launcher-context.ts`) passes the file to
+  the compose script as an optional `?`-prefixed argument, appended after the
+  required sources; a missing, unreadable or blank optional file is
+  skipped. It is never a required source, so the "Required launch context is
+  unreadable" check and the context receipt never see it.
+- **Codex delivery.** Exec, tui and work-tui launches append the file to the
+  `developer_instructions=$(cat …)` list. App-server launches pass it to the
+  host as `--optional-developer-instructions-file`;
+  `readDeveloperInstructions` (`src/lib/codex/app-server-host-args.ts`)
+  reads a missing optional file as empty.
+- **Snapshot.** The block is rendered at launch. It is not refreshed after
+  `add_skills` loads a pack in place; every relaunch (resume, restart, fork)
+  rewrites it.
+
 ## Tests
 
 | Part | Test file |
@@ -455,6 +532,10 @@ disclosure text.
 | Skill override resolution, store, launch, pack MCP server resolution, conversation flags | `src/lib/skill-overrides/__tests__/{resolve,store,launch,launch-pack-mcp,conversation-flags}.test.ts` |
 | CLI: skills, pack browser, SageOx doctor check, Atlassian MCP doctor check | `src/cli/commands/__tests__/{skills,skills-pack-browser,doctor-sageox,doctor-atlassian}.test.ts` |
 | Known-pack listing and dashboard add core | `src/lib/skill-packs/__tests__/known.test.ts` |
+| Pack search over the listing, custom packs included | `src/lib/skill-overrides/__tests__/pack-search.test.ts` |
+| "Skills you can load" renderer: wording, caps, sanitizing | `src/lib/skill-overrides/__tests__/unloaded-skills.test.ts` |
+| Claude launch delivery of the available-skills file (real bash) | `src/lib/__tests__/launcher-context.test.ts` |
+| Codex delivery and the app-server host's optional instructions | `src/lib/__tests__/launcher-generator.test.ts`, `src/lib/codex/__tests__/app-server-host.test.ts` |
 | Dashboard skill-overrides route | `src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts` |
 | Dashboard known-pack routes | `src/dashboard/server/routes/__tests__/skill-packs-route.test.ts` |
 | Dashboard skill packs UI, add dialog | `src/dashboard/frontend/src/components/skills/{SkillPacksSection,AddPacksDialog}.test.tsx` |

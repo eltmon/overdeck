@@ -1,0 +1,241 @@
+{
+  "version": "1",
+  "issueId": "PAN-6211",
+  "created": "2026-12-06T18:41:13.795Z",
+  "updated": "2026-12-06T19:09:39.508Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "list-custom-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:41:13.795Z",
+      "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "list-custom-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "list-custom-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "list-custom-packs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "list-custom-packs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "pack-tool-descriptions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:48:50.481Z",
+      "doneAt": "2026-12-06T18:50:01.043Z"
+    },
+    "pack-tool-descriptions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:50:01.043Z"
+    },
+    "pack-tool-descriptions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:50:01.043Z"
+    },
+    "pack-tool-descriptions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:50:01.043Z"
+    },
+    "frontend-pack-type": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:50:02.191Z",
+      "doneAt": "2026-12-06T18:51:56.924Z"
+    },
+    "frontend-pack-type.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:51:56.924Z"
+    },
+    "frontend-pack-type.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:51:56.924Z"
+    },
+    "tools-block-skill-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:51:57.870Z",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "unloaded-skills-renderer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:53:00.156Z",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "unloaded-skills-renderer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "unloaded-skills-renderer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "unloaded-skills-renderer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "unloaded-skills-renderer.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "unloaded-skills-renderer.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "launch-unloaded-selection": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:55:23.488Z",
+      "doneAt": "2026-12-06T18:56:58.468Z"
+    },
+    "launch-unloaded-selection.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:56:58.468Z"
+    },
+    "launch-unloaded-selection.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:56:58.468Z"
+    },
+    "launch-unloaded-selection.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:56:58.468Z"
+    },
+    "launch-unloaded-selection.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:56:58.468Z"
+    },
+    "launch-step-writes-file": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:56:59.617Z",
+      "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "launch-step-writes-file.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "launch-step-writes-file.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "launch-step-writes-file.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "launch-step-writes-file.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "claude-launcher-available-skills": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:59:48.660Z",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "codex-launcher-available-skills": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:03:14.550Z",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "pan-skills-skill-added-off": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:06:13.133Z",
+      "doneAt": "2026-12-06T19:08:15.780Z"
+    },
+    "pan-skills-skill-added-off.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:08:15.780Z"
+    },
+    "pan-skills-skill-added-off.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:08:15.780Z"
+    },
+    "docs-developer-skill-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:08:16.745Z",
+      "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-developer-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-developer-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-user-and-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:09:04.815Z",
+      "doneAt": "2026-12-06T19:09:39.507Z"
+    },
+    "docs-user-and-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:39.507Z"
+    },
+    "docs-user-and-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:39.507Z"
+    },
+    "docs-user-and-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:39.507Z"
+    }
+  }
+}

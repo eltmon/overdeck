@@ -25,6 +25,8 @@ const CLI_COMMANDS = [
   'pan lane start',
   'pan lane wait',
   'pan conversations link-pr',
+  'pan skills list',
+  'pan skills add self --pack',
 ];
 
 describe('agent-instructions (PAN-4935 W-1)', () => {
@@ -53,6 +55,18 @@ describe('agent-instructions (PAN-4935 W-1)', () => {
     const backtickedTokens = [...OVERDECK_CLI_INSTRUCTIONS.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
     const underscoreToolNames = new Set(ALL_TOOLS.map((tool) => tool.name).filter((name) => name.includes('_')));
     for (const token of backtickedTokens) expect(underscoreToolNames.has(token), token).toBe(false);
+  });
+
+  it('both blocks tell the agent to look for a named skill in the added packs (PAN-6211)', () => {
+    for (const block of [OVERDECK_MCP_INSTRUCTIONS, OVERDECK_CLI_INSTRUCTIONS]) {
+      expect(block).toContain('A skill the operator names that is not in your skill list');
+    }
+    expect(OVERDECK_MCP_INSTRUCTIONS).toContain(
+      'call `list_skill_packs` with the name before you say it is unavailable; load it with `add_skills`',
+    );
+    expect(OVERDECK_CLI_INSTRUCTIONS).toContain('`pan skills list`');
+    expect(OVERDECK_CLI_INSTRUCTIONS).toContain('`pan skills add self --pack <id>`');
+    expect(INSTRUCTION_TOOL_NAMES).toEqual(expect.arrayContaining(['list_skill_packs', 'add_skills']));
   });
 
   it('overdeckInstructionsBlock picks the block by the overdeckMcp flag', () => {

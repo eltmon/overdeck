@@ -1,0 +1,137 @@
+/**
+ * Reconcile one Claude transcript file (PAN-6212 WI-4).
+ *
+ * The single per-transcript routine both the top-level scan (WI-5) and the
+ * subagent scan (WI-6) call: a skip-cache check, then a streaming read
+ * (transcript-line-stream.ts) with batched flushes to the caller's record()
+ * every CLAUDE_RECONCILE_FLUSH_EVENTS events, so a large transcript never
+ * holds more than one batch of extracted events in memory. Must not import
+ * reconciler.ts.
+ */
+
+import { statSync } from 'node:fs';
+
+import type { CostBatchResult } from '../overdeck/cost.js';
+import type { CostEvent } from './events.js';
+import { extractCostEventFromLine, type ClaudeLineContext } from './claude-cost-lines.js';
+import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
+import { streamCompleteLines, TRANSCRIPT_STREAM_CHUNK_BYTES } from './transcript-line-stream.js';
+
+export const CLAUDE_RECONCILE_FLUSH_EVENTS = 1000;
+
+export interface ClaudeTranscriptFileOutcome {
+  cacheSkipped: boolean;
+  /** Events extracted from the file (before dedup). */
+  extracted: number;
+  inserted: number;
+  duplicates: number;
+  earliestEventTs: string | null;
+  latestEventTs: string | null;
+  /** Offset after the last complete line read. */
+  endOffset: number;
+  /** True when the read ended on a line boundary (no trailing partial line). */
+  complete: boolean;
+  /** The context resolveContext returned; null on a skip-cache hit. */
+  context: ClaudeLineContext | null;
+  /** Lines the reader skipped for exceeding MAX_STRING_LENGTH (FR-13). */
+  oversizedLines: number;
+}
+
+export interface ReconcileClaudeTranscriptFileDeps {
+  dryRun?: boolean;
+  record: (events: CostEvent[]) => Promise<CostBatchResult>;
+  /** Default CLAUDE_RECONCILE_FLUSH_EVENTS. */
+  flushEvents?: number;
+  /** Default TRANSCRIPT_STREAM_CHUNK_BYTES. */
+  chunkBytes?: number;
+  /** Test seam, forwarded to streamCompleteLines. */
+  maxLineBytes?: number;
+}
+
+function cacheSkippedOutcome(): ClaudeTranscriptFileOutcome {
+  return {
+    cacheSkipped: true,
+    extracted: 0,
+    inserted: 0,
+    duplicates: 0,
+    earliestEventTs: null,
+    latestEventTs: null,
+    endOffset: 0,
+    complete: true,
+    context: null,
+    oversizedLines: 0,
+  };
+}
+
+export async function reconcileClaudeTranscriptFile(
+  transcriptPath: string,
+  /** Called once, only after the skip-cache check misses (keeps cache hits free of the conversation lookup). */
+  resolveContext: () => ClaudeLineContext,
+  deps: ReconcileClaudeTranscriptFileDeps,
+): Promise<ClaudeTranscriptFileOutcome> {
+  const stat = statSync(transcriptPath);
+
+  if (lookupSkipVerdict(transcriptPath, stat.mtimeMs, stat.size) !== null) {
+    return cacheSkippedOutcome();
+  }
+
+  const ctx = resolveContext();
+  const flushEvents = deps.flushEvents ?? CLAUDE_RECONCILE_FLUSH_EVENTS;
+  const chunkBytes = deps.chunkBytes ?? TRANSCRIPT_STREAM_CHUNK_BYTES;
+
+  let pending: CostEvent[] = [];
+  let extracted = 0;
+  let inserted = 0;
+  let duplicates = 0;
+  let earliestEventTs: string | null = null;
+  let latestEventTs: string | null = null;
+
+  const flush = async (): Promise<void> => {
+    if (pending.length === 0) return;
+    const batch = pending;
+    pending = [];
+    const result = await deps.record(batch);
+    inserted += result.inserted;
+    duplicates += result.duplicates;
+    if (result.earliestEventTs != null && (earliestEventTs == null || result.earliestEventTs < earliestEventTs)) {
+      earliestEventTs = result.earliestEventTs;
+    }
+    if (result.latestEventTs != null && (latestEventTs == null || result.latestEventTs > latestEventTs)) {
+      latestEventTs = result.latestEventTs;
+    }
+  };
+
+  const read = await streamCompleteLines(
+    transcriptPath,
+    async (line) => {
+      const event = extractCostEventFromLine(line, ctx);
+      if (event) {
+        extracted++;
+        pending.push(event);
+        if (pending.length >= flushEvents) await flush();
+      }
+    },
+    { startOffset: 0, endExclusive: stat.size, chunkBytes, maxLineBytes: deps.maxLineBytes },
+  );
+
+  await flush();
+
+  const complete = read.trailingBytes === 0;
+
+  if (!deps.dryRun && complete && read.oversizedLines === 0) {
+    recordSkipVerdict(transcriptPath, stat.mtimeMs, stat.size, extracted > 0 ? 'imported' : 'no-usage');
+  }
+
+  return {
+    cacheSkipped: false,
+    extracted,
+    inserted,
+    duplicates,
+    earliestEventTs,
+    latestEventTs,
+    endOffset: read.endOffset,
+    complete,
+    context: ctx,
+    oversizedLines: read.oversizedLines,
+  };
+}

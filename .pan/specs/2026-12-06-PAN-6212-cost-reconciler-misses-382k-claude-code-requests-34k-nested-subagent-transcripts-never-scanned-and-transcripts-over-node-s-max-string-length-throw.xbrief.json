@@ -1,0 +1,656 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T17:44:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6212: Cost reconciler misses ~382k Claude Code requests (~$34k): nested subagent transcripts never scanned, and transcripts over Node's max string length throw",
+    "updated": "2026-12-06T18:01:51.273Z"
+  },
+  "plan": {
+    "id": "pan-6212",
+    "title": "Cost reconciler misses ~382k Claude Code requests (~$34k): nested subagent transcripts never scanned, and transcripts over Node's max string length throw",
+    "status": "running",
+    "uid": "277ca7fa-6613-49b8-88fb-047404220e92",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T17:44:05Z",
+    "updated": "2026-12-06T18:01:51.273Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6212",
+        "label": "PAN-6212",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6194",
+        "label": "PAN-6086",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "costs",
+      "reconciler",
+      "backfill",
+      "transcripts",
+      "subagents"
+    ],
+    "narratives": {
+      "Problem": "reconcile() in src/lib/costs/reconciler.ts looks for subagent transcripts at <project>/subagents (0 such dirs exist) while Claude Code writes <project>/<session>/subagents/agent-*.jsonl (3,959 files) and subagents/workflows/<wf>/agent-*.jsonl, so 337,398 subagent requests were never imported; and readNewBytes() decodes the whole file into one string, which throws for the seven dfai transcripts larger than buffer.constants.MAX_STRING_LENGTH (536,870,888 bytes), losing ~46k requests. Total gap ~382k requests (~$34k).",
+      "Proposal": "Split per-line cost extraction into a leaf module, add an async buffer-splitting complete-line reader (createReadStream, 1 MiB chunks, no readline), add subagent discovery to the Claude storage owner, and route every Claude transcript (top-level and subagent) through one per-file routine that streams lines, flushes events in 1,000-event batches, and records a skip verdict only after a complete, non-dry-run read. Subagent events are attributed through the parent session id. Document it in features/costs.mdx and changelog.d/pan-6212.md.",
+      "NonGoals": "- Persisting real per-session byte offsets; getSessionOffset/saveSessionOffset stay stubs\n- Changing the live heartbeat-hook / record-cost-event path\n- Adding Claude transcripts to the 5-minute dashboard cost sweep\n- Rewriting or deleting existing cost_events rows or archive lines\n- Changing scanJsonlLinesSync or its callers\n- Running the PAN-6086 backfill or regenerating the token-spend report\n- Keeping the flat <projectDir>/subagents/ scan path\n- Changing ReconcileResult, pan cost backfill output, or the POST /api/costs/reconcile response shape"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Attribute subagent events through the parent session id (session-dir UUID) for mapping lookup and event sessionId",
+        "rationale": "Today's key `sub-<file>` matches nothing, so 'the same way as today' attributes nothing; the parent UUID is what subagent records carry in sessionId and what conversation cost lookups key on."
+      },
+      {
+        "summary": "Drop the flat <projectDir>/subagents scan",
+        "rationale": "0 such dirs on disk; Claude Code's layout is <session>/subagents (also encoded by subagentsDirFor in transcript-landing.ts); the issue keeps it only if old versions used it, which there is no evidence for."
+      },
+      {
+        "summary": "Also scan subagents/workflows/<wf>/agent-*.jsonl",
+        "rationale": "Workflow-tool agents are real API spend with the same record shape (~110 files)."
+      },
+      {
+        "summary": "Buffer-splitting async reader instead of readline",
+        "rationale": "readline emits the unterminated last line and gives no byte offsets, so it cannot satisfy the issue's own partial-line/offset test."
+      },
+      {
+        "summary": "Keep session-offset stubs; skip cache remains the incremental mechanism",
+        "rationale": "No periodic sweep reads Claude transcripts (cost-reconcile-service sweeps only Pi/Codex), so real offsets add complexity without benefit; the reader still reports the last-newline offset to saveSessionOffset."
+      },
+      {
+        "summary": "Record a skip verdict only for complete reads; 'no-usage' for complete reads with zero events",
+        "rationale": "Prevents a permanently skipped trailing line and stops rereading usage-free files; the cache keys on (mtime,size) so growth invalidates it."
+      },
+      {
+        "summary": "Flush every 1,000 events per file",
+        "rationale": "Matches CostWriter.recordAll's chunk size and keeps reconciler-batching.test.ts assertions ([1000,1000,500]) unchanged."
+      },
+      {
+        "summary": "Remove the leaking fstatSync(openSync(projectDir)) canary while rewriting that loop",
+        "rationale": "It leaks one fd per project dir per run (1,439 here) and sits inside the loop WI-5 rewrites."
+      }
+    ],
+    "items": [
+      {
+        "id": "extract-line-events",
+        "title": "Move Claude transcript line extraction into a leaf module with a per-line extractor",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/claude-cost-lines.ts",
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/claude-cost-lines.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-cost-lines.test.ts src/lib/costs/__tests__/reconciler-buckets.test.ts src/lib/costs/__tests__/reconciler-effort.test.ts src/lib/costs/__tests__/reconciler-unpriced.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1",
+            "NFR-5",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-1. Create src/lib/costs/claude-cost-lines.ts holding TranscriptEntry, ClaudeLineContext, extractCostEventFromLine(line, ctx) (today's per-line loop body returning CostEvent | null) and extractCostEvents (same signature, loops lines through the per-line function). In reconciler.ts delete the moved code (TranscriptEntry lines 69-84, extractCostEvents lines 308-385) and add `export { extractCostEvents } from './claude-cost-lines.js';`; drop imports this leaves unused. The new module must not import reconciler.ts. Add optional ClaudeLineContext.messageIdFallback and TranscriptEntry.message.id; requestId = entry.requestId ?? (ctx.messageIdFallback ? entry.message?.id : undefined). extractCostEvents never sets the flag."
+        },
+        "items": [
+          {
+            "id": "extract-line-events.ac1",
+            "title": "Given a priced assistant line, extractCostEventFromLine returns one event carrying the line's requestId, token counts and accountKey 'unknown'; given a user line, an all-zero usage line or malformed JSON it returns null (claude-cost-lines.test.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-line-events.ac2",
+            "title": "Given three lines (one valid assistant, one malformed, one user), extractCostEvents returns exactly one event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-line-events.ac3",
+            "title": "Given the existing reconciler-buckets, reconciler-effort and reconciler-unpriced tests, when they import extractCostEvents from ../reconciler.js after the move, then each test file exits 0 with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "extract-line-events.ac4",
+            "title": "Given a usage line with message.id 'msg_k3a' and no requestId, extractCostEventFromLine returns requestId 'msg_k3a' when ctx.messageIdFallback is true and returns requestId undefined when it is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "line-stream",
+        "title": "Add an async streaming complete-line reader for transcripts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/transcript-line-stream.ts",
+            "src/lib/costs/__tests__/transcript-line-stream.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/transcript-line-stream.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "transcript-line-stream.test.ts passes all six cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-2. New module exporting TRANSCRIPT_STREAM_CHUNK_BYTES (1 MiB) and streamCompleteLines(path, onLine, { startOffset, endExclusive, chunkBytes, maxLineBytes }) built on fs.createReadStream({ start, end: endExclusive-1, highWaterMark }) with manual 0x0A splitting (NOT readline). Collect a multi-chunk line's parts in an array and Buffer.concat once at the newline. Lines longer than maxLineBytes (default buffer.constants.MAX_STRING_LENGTH) are counted in oversizedLines and never decoded. Never yield the trailing partial line; report endOffset (after last newline) and trailingBytes. Do not name it with a Sync sibling. Once an unterminated line's collected bytes exceed the limit, drop its parts and count bytes only."
+        },
+        "items": [
+          {
+            "id": "line-stream.ac1",
+            "title": "Given chunkBytes 7 and five lines that each span several chunks, streamCompleteLines yields all five lines in order and returns endOffset equal to the file size with trailingBytes 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-stream.ac2",
+            "title": "Given a file whose last line has no newline, the reader yields only the complete lines, returns endOffset at the byte after the last newline, and reports the partial line's length as trailingBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-stream.ac3",
+            "title": "Given startOffset at line 3 and endExclusive inside line 4, the reader yields only line 3 and reports the bytes of line 4 read so far as trailingBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "line-stream.ac4",
+            "title": "Given maxLineBytes 10, a 50-byte line is skipped (oversizedLines 1) without throwing, the following line is still yielded, and a multi-byte UTF-8 line split across chunk boundaries decodes intact",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "subagent-discovery",
+        "title": "List nested and workflow subagent transcripts in the Claude storage owner",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/runtimes/storage/claude-code.ts",
+            "src/lib/runtimes/storage/__tests__/claude-code-subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/runtimes/storage/__tests__/claude-code-subagents.test.ts",
+            "npm run lint:harness-storage",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-code-subagents.test.ts passes",
+            "harness-storage guard passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-5",
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-3. Add ClaudeSubagentTranscript { path, parentSessionId } and listClaudeSubagentTranscripts(projectDir, readDir = readdirSync-with-file-types) returning { transcripts, errors } to src/lib/runtimes/storage/claude-code.ts: for each UUID-named child directory, collect <uuid>/subagents/agent-*.jsonl and <uuid>/subagents/workflows/<dir>/agent-*.jsonl; a tryRead helper returns [] on ENOENT/ENOTDIR and records any other error as { path, error } in errors; sorted by path. Keep the module node:*-only. Update its header comment."
+        },
+        "items": [
+          {
+            "id": "subagent-discovery.ac1",
+            "title": "Given the WI-3 fixture tree, listClaudeSubagentTranscripts returns transcripts with exactly agent-a1.jsonl and workflows/wf_x/agent-w1.jsonl, each with parentSessionId equal to the session UUID, and an empty errors list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-discovery.ac2",
+            "title": "Given the fixture tree, the returned list excludes agent-a1.meta.json, workflows/wf_x/journal.jsonl, files under tool-results/, and subagents folders under non-UUID directories such as memory/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-discovery.ac3",
+            "title": "Given a projectDir that does not exist, the function returns { transcripts: [], errors: [] } without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "subagent-discovery.ac4",
+            "title": "Given a readDir seam that throws code EACCES for <uuid>/subagents, the function returns one errors entry whose path ends with /subagents; given code ENOENT instead, errors stays empty",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-reconcile",
+        "title": "Reconcile one Claude transcript by streaming it with batched flushes and skip-cache rules",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6212",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/claude-transcript-file.ts",
+            "src/lib/costs/__tests__/claude-transcript-file.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/claude-transcript-file.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "claude-transcript-file.test.ts passes",
+            "typecheck completes without errors",
+            "no circular import reported"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-5",
+            "FR-13"
+          ],
+          "foundationFor": [
+            "wire-top-level",
+            "wire-subagents"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-4. New module exporting CLAUDE_RECONCILE_FLUSH_EVENTS = 1000, ClaudeTranscriptFileOutcome and reconcileClaudeTranscriptFile(path, resolveContext, { dryRun, record, flushEvents, chunkBytes }). Order: statSync; lookupSkipVerdict hit returns cacheSkipped without calling resolveContext; otherwise resolveContext() once, streamCompleteLines up to stat.size, extractCostEventFromLine per line, flush pending events to record() every flushEvents, final flush; record a skip verdict ('imported' if any event extracted else 'no-usage') only when !dryRun and trailingBytes === 0. Errors propagate. Must not import reconciler.ts. The outcome also returns context (resolveContext's result, null on a cache hit) so callers read agentId/issueId without closure assignment. Outcome also carries oversizedLines; a nonzero count withholds the skip verdict (FR-13). deps gains maxLineBytes (test seam forwarded to the reader)."
+        },
+        "items": [
+          {
+            "id": "file-reconcile.ac1",
+            "title": "Given 2,500 assistant lines, record() receives batches of [1000, 1000, 500] and a second call returns cacheSkipped true without calling record or resolveContext",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-reconcile.ac2",
+            "title": "Given a file whose last line has no newline, that line's event is not recorded, complete is false, and a second call reads the file again (no skip verdict persisted)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-reconcile.ac3",
+            "title": "Given a complete file with only user lines, extracted is 0 and a 'no-usage' verdict persists so a second call returns cacheSkipped true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-reconcile.ac4",
+            "title": "Given dryRun true, record() is still called but no skip verdict persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-reconcile.ac5",
+            "title": "Given deps.maxLineBytes 50 and a 60-byte line, the outcome returns oversizedLines 1 and no skip verdict persists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-top-level",
+        "title": "Stream top-level Claude transcripts through the per-file routine and drop readNewBytes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/reconciler-streaming.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/reconciler-streaming.test.ts src/lib/costs/__tests__/reconciler-batching.test.ts src/lib/costs/__tests__/reconciler-pi.test.ts",
+            "npm run typecheck",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "reconciler-streaming, reconciler-batching and reconciler-pi tests pass",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10",
+            "FR-11",
+            "NFR-1",
+            "NFR-4",
+            "NFR-6",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-5. In reconciler.ts: delete readNewBytes and its now-unused fs imports; delete the leaking `fstatSync(openSync(projectDir, 'r'))` canary (lines 726-730); add local helpers claudeSessionContext(sessionIndex, sessionId, pathIssueId, fallbackAgentId) (today's fallbacks from lines 757-761) and applyFileOutcome(result, outcome); replace the top-level per-file loop body with a call to reconcileClaudeTranscriptFile passing a lazy context and a record callback that calls recordCostEventsThroughOverdeck(events, `reconciler:${path}`, { dryRun, pacer }). Keep saveSessionOffset stub calls with outcome.endOffset and outcome.context (null on cache hit); delete getSessionOffset if it becomes unused. ReconcileResult shape unchanged. Counting moves into a recordInto(result, path, dryRun, pacer) wrapper that adds inserted/duplicates/coverage per returned batch (FR-12); applyFileOutcome(result, path, outcome) only handles cacheSkipped, sessionsWithNewData and the oversized-line error (FR-13)."
+        },
+        "items": [
+          {
+            "id": "wire-top-level.ac1",
+            "title": "Given a top-level transcript with three assistant lines and one user line, reconcile({ includePi: false }) imports 3 events with errors []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-top-level.ac2",
+            "title": "Given a top-level transcript whose last assistant line lacks a newline, the first reconcile imports 2 of 3 events and, after the newline is appended, a second reconcile imports the third",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-top-level.ac3",
+            "title": "Given an unchanged complete transcript, a rerun reports cacheSkipped 1 and eventsImported 0, and reconciler-batching.test.ts still observes commits of [1000, 1000, 500]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-top-level.ac4",
+            "title": "Given a 2,500-line transcript and a pacer whose afterCommit resolves once then rejects, reconcile returns one error and eventsImported 1000, so the batch committed before the failure is counted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-top-level.ac5",
+            "title": "Given the finished change, when reconciler.ts is searched for readNewBytes or openSync(projectDir, then the search returns no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wire-subagents",
+        "title": "Scan nested and workflow subagent transcripts with parent-session attribution",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/reconciler.ts",
+            "src/lib/costs/__tests__/reconciler-subagents.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/reconciler-subagents.test.ts src/dashboard/server/routes/__tests__/costs-reconcile-route.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "reconciler-subagents and costs-reconcile-route tests pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-9",
+            "FR-11",
+            "NFR-4",
+            "FR-14",
+            "FR-15"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-6. Replace the flat `join(projectDir, 'subagents')` block (lines 805-853) with a loop over listClaudeSubagentTranscripts(projectDir) that calls reconcileClaudeTranscriptFile with () => claudeSessionContext(sessionIndex, sub.parentSessionId, pathIssueId, 'unattributed-subagent') and sourceFile `reconciler:${sub.path}`, routing errors into result.errors and counts through applyFileOutcome. Update the reconciler module header to describe subagent scanning and line streaming. reconciler.ts must stay <= 1000 lines. Append listing.errors to result.errors (FR-14); pass messageIdFallback: true in the subagent context (FR-15); use recordInto and applyFileOutcome from wire-top-level."
+        },
+        "items": [
+          {
+            "id": "wire-subagents.ac1",
+            "title": "Given a parent session registered to agent-pan-6212 (state.json issueId PAN-6212, role work), cost_events rows for the subagent request ids have agent_id 'agent-pan-6212', issue_id 'PAN-6212', session_type 'work', session_id equal to the parent UUID and source_file 'reconciler:<absolute agent-x.jsonl path>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-subagents.ac2",
+            "title": "Given no session-index entry for the parent, the subagent rows have agent_id 'unattributed-subagent' and issue_id 'PAN-6212' inferred from the project directory name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-subagents.ac3",
+            "title": "Given agent-x.jsonl (2 requests), workflows/wf_1/agent-w.jsonl (1 request), journal.jsonl and agent-x.meta.json, reconcile imports exactly 3 events and none of the journal or meta request ids, and a rerun reports both subagent files as cacheSkipped",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-subagents.ac4",
+            "title": "Given the finished change, when reconciler.ts is searched for join(projectDir, 'subagents'), then the search returns no matches and wc -l reports at most 1000 lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wire-subagents.ac5",
+            "title": "Given agent-k.jsonl with three k3 usage lines lacking requestId (two sharing message.id msg_k3a, one msg_k3b), reconcile persists exactly two cost_events rows and two archive lines keyed msg_k3a and msg_k3b",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document subagent and line-streamed transcript reconciliation and add the changelog entry",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T17:44:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6212",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/costs.mdx",
+            "changelog.d/pan-6212.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "docs lint completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "See .pan/drafts/PAN-6212.md WI-7. In features/costs.mdx, section 'How Overdeck counts cost', after the sentence ending 'from the stored Claude Code, Pi and Codex transcripts.' add the two sentences from WI-7 step 1 (subagent and workflow-agent transcripts under <session>/subagents/, counted under the session that started them; transcripts read line by line so any size imports). Create changelog.d/pan-6212.md with the exact '#### Fixed' bullet from WI-7 step 2."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "features/costs.mdx contains a sentence saying pan cost backfill reads subagent and workflow-agent transcripts under `<session>/subagents/` and counts their spend under the session that started them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/costs.mdx contains a sentence saying transcripts are read line by line so transcript files larger than 512 MB are imported, and that a single line over the limit is reported as an error",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6212.md exists with a single '#### Fixed' heading whose bullet links #6212, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "extract-line-events",
+        "to": "file-reconcile",
+        "type": "blocks"
+      },
+      {
+        "from": "line-stream",
+        "to": "file-reconcile",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-line-events",
+        "to": "wire-top-level",
+        "type": "blocks"
+      },
+      {
+        "from": "file-reconcile",
+        "to": "wire-top-level",
+        "type": "blocks"
+      },
+      {
+        "from": "wire-top-level",
+        "to": "wire-subagents",
+        "type": "blocks"
+      },
+      {
+        "from": "subagent-discovery",
+        "to": "wire-subagents",
+        "type": "blocks"
+      },
+      {
+        "from": "extract-line-events",
+        "to": "wire-subagents",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6212-cost-reconciler-misses-382k-claude-code-requests-34k-nested-subagent-transcripts-never-scanned-and-transcripts-over-node-s-max-string-length-throw.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

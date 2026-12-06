@@ -1,0 +1,18 @@
+/* PAN-6042 (D-17, design state 13): the agent driving a tab. Broadsheet badge in --info blue:
+   8% tint, 32% border, rounded-md, never a pill. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 14rem;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--info) 32%, transparent);
+  background: color-mix(in srgb, var(--info) 8%, transparent);
+  color: var(--info);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

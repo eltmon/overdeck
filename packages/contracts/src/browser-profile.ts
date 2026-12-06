@@ -51,6 +51,8 @@ export type BrowserProfileKind = typeof BrowserProfileKind.Type
 
 export const DEFAULT_BROWSER_PROFILE_ID: BrowserProfileId = "default"
 export const INCOGNITO_BROWSER_PROFILE_ID: BrowserProfileId = "incognito"
+/** The built-in profile tabs agents open use: its own cookie jar, apart from the operator's (PAN-6042 D-9). */
+export const AGENT_BROWSER_PROFILE_ID: BrowserProfileId = "agents"
 
 export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<{
   readonly id: BrowserProfileId
@@ -59,6 +61,7 @@ export const BUILT_IN_BROWSER_PROFILES: ReadonlyArray<{
 }> = [
   { id: DEFAULT_BROWSER_PROFILE_ID, name: "Default", kind: "persistent" },
   { id: INCOGNITO_BROWSER_PROFILE_ID, name: "Incognito", kind: "ephemeral" },
+  { id: AGENT_BROWSER_PROFILE_ID, name: "Agents", kind: "persistent" },
 ]
 
 export function isBuiltInBrowserProfileId(id: string): boolean {

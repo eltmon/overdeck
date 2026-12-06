@@ -74,6 +74,7 @@ import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
 import { disposeTabChrome, initialTabChrome, installTabChrome } from './tab-chrome.js';
+import { agentPolicyArgs, installAgentTabHooks, makeAdjustTab, makeContextBlocks, makeViewerCounts, makeWithLiveTab, syncAgentClaim, type TabAdjustment } from './agent-host-seams.js';
 import { BrowserControlBusyError, claimForAgent, runOnSystemLane, type BrowserAgentClaim } from './tab-control.js';
 import { NAVIGATION_TIMEOUT_MS, readTabState, report, wirePage } from './tab-page.js';
 import { createViewer, notifyViewersPageGone, type BrowserViewer, type BrowserViewerInput } from './viewer.js';
@@ -153,6 +154,12 @@ export class ServerBrowser extends Context.Service<
     readonly protect: (tabId: string, reason: string) => Effect.Effect<() => void, BrowserTabNotFoundError>;
     /** PAN-6040: runs work on a live tab, on the `system` lane (mutations) or unqueued (`observe`). */
     readonly withTab: WithTab;
+    /** P6 (PAN-6042): runs `work` against the tab's live page (loading an Unloaded tab first). */
+    readonly withLiveTab: <A>(tabId: string, work: (tab: ServerTab) => Promise<A>) => Effect.Effect<A, ServerBrowserError>;
+    /** P6: viewers attached to each live tab (D-6, D-7, D-9). */
+    readonly viewerCounts: Effect.Effect<ReadonlyMap<string, number>>;
+    /** P6 (D-18): P3's `adjust` (viewport setting, appearance) on behalf of an agent. */
+    readonly adjustTab: (tabId: string, adjustment: TabAdjustment) => Effect.Effect<void, ServerBrowserError>;
     readonly events: Stream.Stream<BrowserTabEvent>;
   } & ServerBrowserSiteSeams
 >()('overdeck/browser/ServerBrowser') {}
@@ -278,6 +285,8 @@ export const make = (deps: ServerBrowserDeps) =>
           },
           onContextClose: (context) => onContextClosed(context),
           idleBrowserMs: IDLE_BROWSER_MS,
+          policyArgs: agentPolicyArgs(deps),
+          contextBlocks: makeContextBlocks(deps, tabs),
         });
         try {
           await openContext(contexts, DEFAULT_PROFILE_ID);
@@ -378,6 +387,8 @@ export const make = (deps: ServerBrowserDeps) =>
           zoomFactor: 1,
           certificateCancels: new Map(),
           chrome: initialTabChrome(snapshot, previous?.chrome),
+          consoleEntries: previous?.consoleEntries ?? [],
+          networkEntries: previous?.networkEntries ?? [],
         };
         // §5.8–§5.10: navigation gate, permission shim, certificate handler; never fail the tab.
         await installTabGuards(tab, {
@@ -401,6 +412,7 @@ export const make = (deps: ServerBrowserDeps) =>
           deps.warn('[browser] HTTP auth interception failed:', error),
         );
         await installExternalApp(tab).catch((error: unknown) => deps.warn('[browser] external-app detection failed:', error));
+        await installAgentTabHooks(tab, deps);
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });
@@ -891,12 +903,16 @@ export const make = (deps: ServerBrowserDeps) =>
           }),
         ),
       claimForAgent: (tabId, claim) =>
-        attempt(() => loadTab(tabId, false)).pipe(
-          Effect.flatMap((tab) =>
-            Effect.try({
-              try: () => claimForAgent(tab, claim),
-              catch: (cause) => (cause instanceof BrowserControlBusyError ? cause : toServerBrowserError(cause)),
-            }),
+        syncAgentClaim(manager, (id) => tabs.get(id), deps)(
+          tabId,
+          claim,
+          attempt(() => loadTab(tabId, false)).pipe(
+            Effect.flatMap((tab) =>
+              Effect.try({
+                try: () => claimForAgent(tab, claim),
+                catch: (cause) => (cause instanceof BrowserControlBusyError ? cause : toServerBrowserError(cause)),
+              }),
+            ),
           ),
         ),
       protect: (tabId, reason) =>
@@ -910,6 +926,9 @@ export const make = (deps: ServerBrowserDeps) =>
           }),
         ),
       withTab: makeWithTab(manager.get, (tabId) => tabs.get(tabId)),
+      withLiveTab: makeWithLiveTab(attempt, loadTab),
+      viewerCounts: makeViewerCounts(tabs),
+      adjustTab: makeAdjustTab(attempt, loadTab, internals),
       events: manager.events,
       // PAN-6044 seams (host-site-seams.ts).
       ...makeSiteSeams({

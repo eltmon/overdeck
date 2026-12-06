@@ -92,6 +92,18 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/design/note-store.ts`, `notes.ts` | The `browser_notes` table and files; note creation, deletion and tab cleanup. |
 | `src/dashboard/server/routes/browser-design.ts` | The seven Design Mode routes. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/design/*`, `src/dashboard/frontend/src/lib/browserNotes.ts`, `src/dashboard/frontend/src/lib/markup/*` | The pane's Design Mode UI (palette, editor, Style panel, tray and pins, Grab, Draw, dictation), its REST client and the markup model (Orca port). |
+| `packages/contracts/src/browser-automation.ts` | Agent browser control wire schemas (PAN-6042): targets, the 22 actions, effects, query, snapshot, screenshot, agent-access settings, D-24 error codes. Port of t3code `previewAutomation.ts`. |
+| `packages/contracts/src/browser-viewport-presets.ts` | `resolveBrowserViewport`: a `browser_resize` request to P3's viewport setting (t3code port). |
+| `src/lib/browser/agent-caller.ts` | The caller from the credential (agent token, root + `x-overdeck-browser-agent`, operator), scopes, labels, upload roots. |
+| `src/lib/browser/agent-access.ts`, `agent-access-settings.ts`, `src/lib/policy/managed-policy.ts` | The access gate, the `browser.agent_access` settings door, the machine-wide managed policy file. |
+| `src/lib/browser/agent-sessions.ts` | Live agent state: current tab, claims and protections, 8-tab limit and idle reclaim, 60 s sweep, delta baselines, action timeline, pointer reporter (t3code port). |
+| `src/lib/browser/agent-profile.ts` | `agentProfileFor`: P8's resolved profile unless `default`, else `agents`. |
+| `src/lib/browser/navigation-policy.ts` | Hard and private address blocks: URL checks with DNS, the PAC, CDP blocked-URL patterns, the document check. |
+| `src/lib/browser/agent-host-seams.ts` | The P6 seams in the host: tab hooks, PAC args, context request routing, claim sync, `withLiveTab`, `viewerCounts`, `adjustTab`. |
+| `src/lib/browser/agent-refs.ts`, `agent-snapshot.ts`, `agent-actions.ts`, `agent-actions-extra.ts`, `agent-effects.ts`, `tab-diagnostics.ts` | Refs and targets, masked snapshots, page actions and queries, action effects, console/network buffers (t3code and Orca ports). |
+| `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
+| `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
 
 ## Engine order and start
 
@@ -183,13 +195,12 @@ P8 routes (all `admin`):
 
 `POST /api/browser/tabs` also takes `profileId` (404 `profile_not_found` when unknown).
 
-Every mutation calls the dashboard mutation guard. The routes fail closed: an agent token cannot reach a tab route until P6 adds agent browser access and lowers those rows.
+Every mutation calls the dashboard mutation guard. The tab routes above stay `admin`: they are the operator's and the pane's. Agents use the agent routes below.
 
 ## Seams for later pillars
 
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
-- **P6 (agent browser tools):** `ServerBrowser.claimForAgent(tabId, { agentId, label })` makes an agent the controller (refused with `BrowserControlBusyError` while a viewer controls) and returns the release; agent tools queue on the tab's `agent` lane.
-- **P6 (agent access):** `ServerBrowser.protect(tabId, reason)` keeps a live tab from being freed (protection reason `agent`). P6 also lowers the `admin` route rows.
+- **P6 (agent browser tools, done in PAN-6042):** see [Agent browser control](#agent-browser-control-p6).
 - **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
 
 ## Profiles and site settings (P8)
@@ -485,3 +496,88 @@ without one (the path `element-capture.ts` ships); the isolated world's object d
 
 `npm run build:browser-page-scripts` run twice gave byte-identical files, so
 `check-browser-page-scripts.mjs` compares raw bytes with no `//#region` normalisation.
+
+## Agent browser control (P6)
+
+PAN-6042. Agents act on the same server tab the operator streams.
+
+### Agent routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/agent/status` | `read:state` | The current or `?tabId=` tab: URL, title, loading, control, dialog, file chooser, viewport, profile, the caller's tabs |
+| `GET /api/browser/agent/tabs` | `read:state` | The caller's in-scope tabs |
+| `POST /api/browser/agent/open` | `tell` | 201, status of the opened or reused tab |
+| `POST /api/browser/agent/close` | `tell` | 204 |
+| `POST /api/browser/agent/release` | `tell` | 204 |
+| `POST /api/browser/agent/navigate` | `tell` | Status and effects |
+| `POST /api/browser/agent/snapshot` | `read:state` | Masked snapshot with refs, `untrusted: true` |
+| `POST /api/browser/agent/screenshot` | `read:state` | Image, or `{ unchanged: true }` |
+| `POST /api/browser/agent/act` | `tell` | `{ result?, effects }` |
+| `POST /api/browser/agent/query` | `read:state` | `{ value, untrusted: true }` |
+| `POST /api/browser/agent/evaluate` | `tell` | `{ value, untrusted: true }` |
+| `POST /api/browser/agent/wait` | `read:state` | `{ ok: true }` |
+| `POST /api/browser/agent/dialog` | `tell` | Status |
+| `POST /api/browser/agent/resize` | `tell` | `{ tabId, setting, viewport }` |
+| `POST /api/browser/agent/appearance` | `tell` | `{ tabId, colorScheme }` |
+| `GET /api/browser/agent-access` | `admin` | `BrowserAgentAccessSettings` |
+| `PUT /api/browser/agent-access` | `admin` | Settings; 409 `browser_policy_locked` |
+
+Errors carry a PRD D-24 code in `error` with a message that names the next step.
+
+### Caller, scope and control
+
+- **Caller (D-3).** From the credential, never the body: an agent token is that agent or
+  conversation; the internal token or root session with `x-overdeck-browser-agent: <id>` acts as
+  that agent (the CLI sends it from `OVERDECK_AGENT_ID`); root without it, or a trusted local
+  caller, is the operator; any other credential is `browser_agent_only`.
+- **Scope (D-4).** An issue agent reaches its issue's tabs; a conversation its own and its issue's.
+  Floating tabs are never in an agent's scope. An out-of-scope tab is `tab_not_found`.
+- **Current tab (D-6).** Last used, else the one tab a person watches, else the only tab; several
+  is `browser_tab_required`, none `browser_no_tab`.
+- **Control (D-5).** Reads run on the `observe` lane, also while a person controls the tab.
+  Mutations claim the tab (`claimForAgent`, which also publishes the snapshot `agent` field and
+  re-applies the tab's address blocks) and run on the `agent` lane; a person in control gives
+  `browser_human_control`, another agent `browser_agent_mismatch`. A claim holds a Memory Saver
+  protection. The 60 s sweep closes agent tabs idle 30 minutes that nobody watches and releases
+  idle claims. The operator caller runs on the `system` lane.
+- **Profiles (D-9).** Agent tabs open in `agentProfileFor(owner)`. A tab in another profile is
+  usable only while a person watches it, and never for `evaluate` or `wait fn`.
+- **Gate (D-11).** `browser.agent_access` and the managed policy decide per call.
+
+### Navigation policy
+
+Hard blocks for every tab: the dashboard API port(s) and supervisor (+1), the dev UI port,
+CLIProxy, the key proxy, the default-port trusted-origin hosts and the Traefik apex, link-local
+and metadata addresses. The private-network rule applies in the Agents profile and while an
+agent drives a tab. Enforcement layers:
+
+1. **PAC** at browser launch (`--proxy-pac-url`, `--proxy-bypass-list=<-loopback>`). Chromium never
+   sends loopback addresses through it, so it blocks names, including names that resolve to
+   private addresses.
+2. **Context request routing** (CP-6A fallback 1, `makeContextBlocks`): Playwright `route` and
+   `routeWebSocket` on every context before any page; it also sees service-worker requests.
+3. **Per-tab CDP blocks** (`Network.setBlockedURLs`) plus the document check: the tab's document
+   `Fetch` consumers (`document-fetch.ts`, `navigation-gate.ts`) fail a blocked document,
+   redirect hops included (`isBlockedDocument`).
+4. **Named URLs** (`browser_open`, `browser_navigate`) are checked with DNS before navigating.
+
+### P6 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-6A request-level blocking | All ten paths (navigation, redirect last hop, link, page fetch and `<img>`, blob Worker, service worker, cross-site iframe, WebSocket, popup, trailing-dot apex) blocked with all layers and without the PAC. The PAC alone blocks only the apex name; the CDP blocks alone miss workers, service workers, iframes, WebSockets and popups. Fallback 1 is in place. |
+| CP-6B `aria-ref` locators | Hold: a snapshot ref clicks through `aria-ref=`. |
+| CP-6C icon-only clickables | Hold: a `div` with a click handler and `cursor: pointer` gets a ref. |
+
+The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
+
+### Seams for later pillars
+
+- **P3 (tab strip):** `BrowserAgentBadge` and the snapshot `agent` field (tab event `agent`).
+- **P7 (observe):** the per-tab `consoleEntries`/`networkEntries` buffers (`tab-diagnostics.ts`)
+  and action effects (`downloads` counts only; saving is P7's).
+- **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
+- **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
+  the loopback rule to known dev-server ports.
+

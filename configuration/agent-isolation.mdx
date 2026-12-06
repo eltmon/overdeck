@@ -256,6 +256,14 @@ must run `docker` themselves (for example to bring up a workspace stack from ins
 `allow_docker: true`; `pan doctor` then warns. Claude Code's sandbox can only allow all Unix sockets or none,
 so `allow_docker: true` also lets the agent reach every socket outside the blocked directories listed above.
 
+## The browser
+
+Overdeck's browser runs outside the agent sandbox, under your user. An isolated agent can still use
+it through the `browser_*` tools, but only for its own issue's or conversation's tabs, and no tab
+can load Overdeck's own dashboard, supervisor or proxy ports. Files an agent uploads into a page
+must come from its workspace, its conversation's folder or `~/.overdeck/tmp`. See
+[Agent browser access](/configuration/browser#agent-browser-access).
+
 ## Residual risks
 
 Agent isolation does not cover these. Each needs its own fix.

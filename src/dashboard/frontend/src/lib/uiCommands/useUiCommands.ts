@@ -12,6 +12,7 @@ import { WS_METHODS, type UiCommand } from '@overdeck/contracts'
 import type { DeckNavigation } from '../../components/frame/deck/deckNavigation'
 import { getTransport, type PanRpcProtocolClient } from '../wsTransport'
 import { installLeaderTracking, leaderRole } from './leaderTab'
+import { revealBrowserTab } from './revealBrowserTab'
 import { openPathInDeck } from './openPathInDeck'
 
 export const UI_COMMANDS_CHANNEL = 'overdeck.ui-commands'
@@ -36,18 +37,21 @@ export function useUiCommands(navigation: Pick<DeckNavigation, 'openInDeck'>): v
     const act = (command: UiCommand) => {
       handled.add(command.id)
       try {
-        openPathInDeck(command.resolution, navigationRef.current)
+        if (command.type === 'reveal-browser-tab') revealBrowserTab(command, navigationRef.current)
+        else openPathInDeck(command.resolution, navigationRef.current)
       } catch (error) {
-        console.warn('[ui-commands] open-path failed', error)
+        console.warn(`[ui-commands] ${command.type} failed`, error)
         return
       }
       channel?.postMessage({ handled: command.id })
+      // PAN-6042 D-16: an agent's browser tab never takes the window from the person.
+      if (command.type === 'reveal-browser-tab') return
       window.focus()
       window.overdeckBridge?.raiseWindow?.()
     }
 
     const onCommand = (command: UiCommand) => {
-      if (command.type !== 'open-path' || handled.has(command.id)) return
+      if ((command.type !== 'open-path' && command.type !== 'reveal-browser-tab') || handled.has(command.id)) return
       const role = leaderRole()
       if (role === 'leader') return act(command)
       if (role === 'fallback') {

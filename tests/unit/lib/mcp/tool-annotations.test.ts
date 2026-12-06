@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { requiredScopeFor } from '../../../../src/dashboard/server/route-scopes.js';
 import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
+import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
 import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
@@ -15,6 +16,22 @@ import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
 
 const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
+  // PAN-6042: agent browser tools.
+  browser_status: { method: 'GET', path: '/api/browser/agent/status' },
+  browser_tabs: { method: 'GET', path: '/api/browser/agent/tabs' },
+  browser_open: { method: 'POST', path: '/api/browser/agent/open' },
+  browser_close: { method: 'POST', path: '/api/browser/agent/close' },
+  browser_release: { method: 'POST', path: '/api/browser/agent/release' },
+  browser_navigate: { method: 'POST', path: '/api/browser/agent/navigate' },
+  browser_snapshot: { method: 'POST', path: '/api/browser/agent/snapshot' },
+  browser_screenshot: { method: 'POST', path: '/api/browser/agent/screenshot' },
+  browser_act: { method: 'POST', path: '/api/browser/agent/act' },
+  browser_query: { method: 'POST', path: '/api/browser/agent/query' },
+  browser_evaluate: { method: 'POST', path: '/api/browser/agent/evaluate' },
+  browser_wait: { method: 'POST', path: '/api/browser/agent/wait' },
+  browser_dialog: { method: 'POST', path: '/api/browser/agent/dialog' },
+  browser_resize: { method: 'POST', path: '/api/browser/agent/resize' },
+  browser_set_appearance: { method: 'POST', path: '/api/browser/agent/appearance' },
   list_machines: { method: 'GET', path: '/api/fleet/machines' },
   get_plan_usage: { method: 'GET', path: '/api/plan-usage' },
   list_conversations: { method: 'GET', path: '/api/conversations' },
@@ -61,7 +78,7 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     for (const tool of [...READ_TOOLS, ...WRITE_TOOLS, ...SCHEDULE_TOOLS, ...PR_LINK_TOOLS, ...APPROVE_TOOLS, ...SKILL_PACK_TOOLS]) {
       expect(tool.audience, tool.name).toBe('any');
     }
-    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS]) {
+    for (const tool of [...SELF_TOOLS, ...PR_WATCH_TOOLS, ...BROWSER_TOOLS]) {
       expect(tool.audience, tool.name).toBe('agent');
     }
     expect(SELF_TOOLS.length).toBeGreaterThan(0);

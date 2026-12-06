@@ -249,6 +249,25 @@ git restore --source=refs/pan/turn/<conversation session>/<safetyRef> --worktree
 | Kimi Code | No | A Kimi resume reopens its own pinned session, so the discarded turns would come back. |
 | Oh My Pi, Muse, Prime Agent | No | Not supported. |
 
+### Permission prompts
+
+When Claude Code stops to ask whether a tool call is allowed, the conversation
+view shows the waiting prompt above the composer: every row of the command,
+in order, and its warning in full when it gave one — a reason like "Claude
+Code can't be sure it read this command the way the shell will, so it can't
+rule out a dangerous removal" no longer sends you to the terminal. A
+multi-line command loses its own relative indentation and blank rows in this
+view (unchanged from before); read it in the terminal if that matters for
+what you're approving. Answer with **Allow once**, **Allow always** (it says
+what it covers, when the prompt offers it) or **Deny**; nothing is
+pre-selected, so read before you click.
+
+A prompt taller than the terminal can show, or one that scrolled off screen,
+offers **Open terminal** instead: it switches the view to the terminal, where
+Claude Code draws the prompt in full, and you answer it there. On the
+Flywheel page, Open terminal switches that pane's own Conversation | Terminal
+toggle and brings the terminal into focus, instead of leaving the page.
+
 ### Choice menus and the usage-limit menu
 
 Some Claude Code prompts are menus drawn in the terminal, not messages in the

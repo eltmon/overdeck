@@ -236,8 +236,9 @@ describe('launcherSkillOverrideLines', () => {
     expect(line).toContain(`--conversation 'conv-abc'`);
   });
 
-  it('passes --issue and the codex home for codex, then reads the Deft env file', () => {
-    const [line, deft] = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', issueId: 'PAN-1' });
+  it('empties the available-skills file, passes --issue and the codex home for codex, then reads the Deft env file', () => {
+    const [reset, line, deft] = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', issueId: 'PAN-1' });
+    expect(reset).toBe(`{ : > "$CODEX_HOME/overdeck-available-skills.md"; } 2>/dev/null || true`);
     expect(line).toBe(
       `pan skills launch-settings --harness codex --cwd '/w' --issue 'PAN-1' --codex-home "$CODEX_HOME" || echo "[launcher] WARNING: skill overrides not applied" >&2`,
     );
@@ -309,15 +310,16 @@ describe('launcherSkillOverrideLines', () => {
     expect(runStep(`echo '{"skillOverrides":{"grilling":"off"}}';`)).toBe('[{"skillOverrides":{"grilling":"off"}}]');
   });
 
-  it('adds the plugin link step as the third line for Claude (PAN-4334)', () => {
+  it('empties the available-skills file, then adds the plugin link step for Claude (PAN-4334, PAN-6211)', () => {
     const lines = launcherSkillOverrideLines({ harness: 'claude-code', workingDir: '/w', pluginLink: '/h/launch/k/skill-packs' });
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toContain(`--cwd '/w' --plugin-link '/h/launch/k/skill-packs')"`);
-    expect(lines[1]).toMatch(/^case "\$PAN_SKILL_SETTINGS"/);
-    expect(lines[2]).toBe(
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toBe(`{ mkdir -p '/h/launch/k' && : > '/h/launch/k/available-skills.md'; } 2>/dev/null || true`);
+    expect(lines[1]).toContain(`--cwd '/w' --plugin-link '/h/launch/k/skill-packs')"`);
+    expect(lines[2]).toMatch(/^case "\$PAN_SKILL_SETTINGS"/);
+    expect(lines[3]).toBe(
       `if [ -d '/h/launch/k/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='/h/launch/k/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi`,
     );
-    expect(lines[3]).toBe(deftEnvReadLine(`'/h/launch/k/deft.env'`, '/w'));
+    expect(lines[4]).toBe(deftEnvReadLine(`'/h/launch/k/deft.env'`, '/w'));
     const codex = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', pluginLink: '/h/x' });
     expect(codex.join('\n')).not.toContain('--plugin-link');
   });
@@ -547,6 +549,117 @@ describe('skill pack launch (PAN-4334)', () => {
     listPackCatalog.mockResolvedValue([catalogEntry(false)]);
     loadSkillOverrideLayers.mockResolvedValue({ global: {} });
     expect(await applyClaudePacks(ctx, link)).toEqual([]);
+  });
+
+  describe('unloaded packs (PAN-6211 WI-6)', () => {
+    const impeccableEntry = (cached = true) => {
+      const base = catalogEntry(true);
+      return {
+        ...base,
+        id: 'impeccable',
+        url: 'https://github.com/pbakaus/impeccable',
+        ref: 'skill-v4.7.0',
+        adapter: 'plain',
+        cached,
+        manifest: cached
+          ? {
+              ...base.manifest!,
+              skills: [
+                { name: 'impeccable', dir: 'skills/impeccable', description: 'Polish frontend design.', optIn: false },
+                { name: 'polish-setup', dir: 'skills/polish-setup', description: 'Writes config.', optIn: true },
+              ],
+              pluginName: null,
+            }
+          : null,
+      };
+    };
+
+    beforeEach(() => {
+      const root = packExtractDir('impeccable', COMMIT);
+      for (const dir of ['skills/impeccable', 'skills/polish-setup']) {
+        mkdirSync(join(root, dir), { recursive: true });
+        writeFileSync(join(root, dir, 'SKILL.md'), `---\nname: ${dir.split('/').pop()}\ndescription: x\n---\n`);
+      }
+    });
+
+    it('lists an added pack with no override as unloaded and mounts nothing from it', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs).toEqual([]);
+      expect(unloaded).toEqual([{ id: 'impeccable', skills: [{ name: 'impeccable', description: 'Polish frontend design.' }] }]);
+    });
+
+    it('leaves out a pack turned on globally, even with its opt-in skill unmounted', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs.map(pack => pack.id)).toEqual(['impeccable']);
+      expect(selection.packs[0]?.skills.map(skill => skill.name)).toEqual(['impeccable']);
+      expect(unloaded).toEqual([]);
+    });
+
+    it('leaves out an excluded pack and an uncached pack', async () => {
+      listPackCatalog.mockResolvedValue([impeccableEntry()]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+      expect((await resolveLaunchPackSelection(ctx, new Set(['impeccable']))).unloaded).toEqual([]);
+
+      listPackCatalog.mockResolvedValue([impeccableEntry(false)]);
+      expect((await resolveLaunchPackSelection(ctx)).unloaded).toEqual([]);
+    });
+
+    it('lists only the non-opt-in skill turned off per-skill in an enabled pack', async () => {
+      listPackCatalog.mockResolvedValue([catalogEntry(true)]);
+      loadSkillOverrideLayers.mockResolvedValue({ global: { 'mattpocock/tdd': false }, packs: { global: { mattpocock: true } } });
+      const { selection, unloaded } = await resolveLaunchPackSelection(ctx);
+      expect(selection.packs[0]?.skills.map(skill => skill.name)).toEqual(['grilling']);
+      expect(unloaded).toEqual([{ id: 'mattpocock', skills: [{ name: 'tdd', description: 'tdd.' }] }]);
+    });
+
+    describe('available-skills file (PAN-6211 WI-7)', () => {
+      const availableFile = join(overdeckHome, 'launch', 'agent-1', 'available-skills.md');
+
+      it('writes the block beside the plugin link, and an empty file once the pack is on', async () => {
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        const text = await readFile(availableFile, 'utf8');
+        expect(text).toContain('## Skills you can load');
+        expect(text).toContain('  - impeccable: Polish frontend design.');
+        expect((await stat(availableFile)).mode & 0o777).toBe(0o600);
+
+        loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+        expect(await applyClaudePacks(ctx, link)).toEqual([]);
+        expect(await readFile(availableFile, 'utf8')).toBe('');
+      });
+
+      it('tells a conversation to use add_skills and another agent to ask the operator', async () => {
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        await applyClaudePacks({ ...ctx, conversation: 'conv-x', conversationLayer: {} }, link);
+        const conversationText = await readFile(availableFile, 'utf8');
+        expect(conversationText).toContain('add_skills');
+
+        await applyClaudePacks(ctx, link);
+        const agentText = await readFile(availableFile, 'utf8');
+        expect(agentText).toContain('tell the operator');
+        expect(agentText).not.toContain('add_skills');
+      });
+
+      it('writes the block into CODEX_HOME after a blank line', async () => {
+        const codexHome = join(overdeckHome, 'codex-available');
+        listPackCatalog.mockResolvedValue([impeccableEntry()]);
+        loadSkillOverrideLayers.mockResolvedValue({ global: {} });
+        expect(await applyCodexPacks(ctx, codexHome)).toEqual([]);
+        const text = await readFile(join(codexHome, 'overdeck-available-skills.md'), 'utf8');
+        expect(text.startsWith('\n\n## Skills you can load\n')).toBe(true);
+        expect(text).toContain('  - impeccable: Polish frontend design.');
+
+        loadSkillOverrideLayers.mockResolvedValue({ global: {}, packs: { global: { impeccable: true } } });
+        await applyCodexPacks(ctx, codexHome);
+        expect(await readFile(join(codexHome, 'overdeck-available-skills.md'), 'utf8')).toBe('');
+      });
+    });
   });
 
   describe('gstack-runtime pack (PAN-4727)', () => {

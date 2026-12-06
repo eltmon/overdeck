@@ -2,12 +2,21 @@
  * Claude's launch context: the single append-file argument (without changing
  * native discovery), and the skills it may see — the per-launch skill-override
  * step and `--settings` suffix (PAN-3942).
+ *
+ * PAN-6211: the skill step runs before the compose line, so the compose step
+ * can append the per-launch "Skills you can load" file. That file is an
+ * optional source: never in `sources` (not required, not in the receipt), and
+ * skipped when missing, unreadable or blank.
  */
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { getOverdeckHome } from './paths.js';
 import { shellQuote } from './shell-quote.js';
-import { claudeSkillOverrideLaunch, type SkillOverrideLaunchConfig } from './skill-overrides/launcher-lines.js';
+import {
+  claudeAvailableSkillsFileFor,
+  claudeSkillOverrideLaunch,
+  type SkillOverrideLaunchConfig,
+} from './skill-overrides/launcher-lines.js';
 interface ContextConfig extends SkillOverrideLaunchConfig {
   harness?: string;
   baseCommand?: string;
@@ -20,12 +29,13 @@ export function prepareClaudeContext<T extends ContextConfig>(config: T): {
   lines: string[];
   sources: string[];
 } {
-  const prepared = composeClaudeContext(config);
+  const prepared = composeClaudeContext(config, claudeAvailableSkillsFileFor(config));
   const skills = claudeSkillOverrideLaunch(prepared.config);
-  return { config: skills.config, lines: [...prepared.lines, ...skills.lines], sources: prepared.sources };
+  // The skill step writes the available-skills file, so it runs before the compose line reads it.
+  return { config: skills.config, lines: [...skills.lines, ...prepared.lines], sources: prepared.sources };
 }
 
-function composeClaudeContext<T extends ContextConfig>(config: T): {
+function composeClaudeContext<T extends ContextConfig>(config: T, optional?: string): {
   config: T;
   lines: string[];
   sources: string[];
@@ -53,10 +63,12 @@ function composeClaudeContext<T extends ContextConfig>(config: T): {
   sources.unshift(...roleFiles);
   if (sources.length === 0) return { config, lines: [], sources };
   const bundle = join(getOverdeckHome(), 'context', 'launch', `claude-${randomUUID()}.md`);
-  const compose = 'const fs=require("fs"),p=require("path");const [out,...files]=process.argv.slice(1);const body=files.map(f=>"Source: "+f+"\\n\\n"+fs.readFileSync(f,"utf8")).join("\\n\\n---\\n\\n");fs.mkdirSync(p.dirname(out),{recursive:true});const tmp=out+".tmp-"+process.pid;fs.writeFileSync(tmp,body,{mode:384});fs.renameSync(tmp,out)';
+  // A `?`-prefixed argument is optional: any read error or blank content skips it. A required file still throws.
+  const compose = 'const fs=require("fs"),p=require("path");const [out,...files]=process.argv.slice(1);const parts=[];for(const a of files){if(a.startsWith("?")){const f=a.slice(1);let t="";try{t=fs.readFileSync(f,"utf8")}catch{}if(t.trim())parts.push("Source: "+f+"\\n\\n"+t)}else parts.push("Source: "+a+"\\n\\n"+fs.readFileSync(a,"utf8"))}const body=parts.join("\\n\\n---\\n\\n");fs.mkdirSync(p.dirname(out),{recursive:true});const tmp=out+".tmp-"+process.pid;fs.writeFileSync(tmp,body,{mode:384});fs.renameSync(tmp,out)';
+  const args = [...sources, ...(optional ? [`?${optional}`] : [])];
   return {
     config: { ...config, baseCommand, appendSystemPromptFile: bundle, appendSystemPromptFiles: [] },
-    lines: [`node -e ${shellQuote(compose)} ${shellQuote(bundle)} ${sources.map(shellQuote).join(' ')} || exit $?`],
+    lines: [`node -e ${shellQuote(compose)} ${shellQuote(bundle)} ${args.map(shellQuote).join(' ')} || exit $?`],
     sources,
   };
 }

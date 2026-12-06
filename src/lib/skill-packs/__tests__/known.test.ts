@@ -192,6 +192,53 @@ describe('listAvailablePacks', () => {
     expect(listing.groups[0]).toMatchObject({ missing: ['remotion', 'gstack'], unknown: [], dashboardAddable: false });
   });
 
+  it('lists a registered custom pack after every known pack (PAN-6211)', async () => {
+    const commit = 'c'.repeat(40);
+    listPacks.mockResolvedValue([
+      ...registered('remotion'),
+      { id: 'impeccable', url: 'https://github.com/pbakaus/impeccable', ref: 'skill-v4.7.0', commit },
+    ]);
+    const listing = await listAvailablePacks();
+
+    const knownIds = Object.keys(KNOWN_PACKS).sort((a, b) => a.localeCompare(b));
+    expect(listing.packs.map((pack) => pack.id)).toEqual([...knownIds, 'impeccable']);
+    expect(listing.packs.at(-1)).toEqual({
+      id: 'impeccable',
+      url: 'https://github.com/pbakaus/impeccable',
+      ref: 'skill-v4.7.0',
+      adapter: null,
+      disclosure: null,
+      displayName: null,
+      author: null,
+      aliases: [],
+      summary: null,
+      known: false,
+      commit,
+      added: true,
+      dashboardAddable: false,
+      reason: 'needs-ref',
+      addCommand: 'pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0',
+      groups: [],
+    });
+  });
+
+  it('carries known and commit on known packs (PAN-6211)', async () => {
+    listPacks.mockResolvedValue(registered('remotion'));
+    const listing = await listAvailablePacks();
+
+    expect(listing.packs.find((pack) => pack.id === 'remotion')).toMatchObject({ known: true, added: true, commit: COMMIT });
+    expect(listing.packs.find((pack) => pack.id === 'hyperframes')).toMatchObject({ known: true, added: false, commit: null });
+  });
+
+  it('names the groups that list a custom pack and keeps it out of missing (PAN-6211)', async () => {
+    listPacks.mockResolvedValue(registered('custom-x'));
+    listPackGroups.mockResolvedValue([{ name: 'mine', packs: ['remotion', 'custom-x'], source: 'config' }]);
+    const listing = await listAvailablePacks();
+
+    expect(listing.packs.find((pack) => pack.id === 'custom-x')).toMatchObject({ known: false, groups: ['mine'] });
+    expect(listing.groups[0]).toMatchObject({ missing: ['remotion'], unknown: [] });
+  });
+
   it('marks a group with no missing members as not dashboard-addable', async () => {
     listPacks.mockResolvedValue(registered('remotion', 'hyperframes', 'openmontage', 'video-use'));
     const listing = await listAvailablePacks();

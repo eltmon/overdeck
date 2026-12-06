@@ -4,7 +4,7 @@
  * default profile and the rule for new tabs.
  */
 import { useState } from 'react';
-import type { BrowserProfileBindingScope, BrowserProfileScope, BrowserProfileView } from '@overdeck/contracts';
+import { AGENT_BROWSER_PROFILE_ID, type BrowserProfileBindingScope, type BrowserProfileScope, type BrowserProfileView } from '@overdeck/contracts';
 import { useConfirm } from '../../DialogProvider';
 import { ClearCookiesDialog } from './ClearCookiesDialog';
 import { NewProfileDialog } from './NewProfileDialog';
@@ -42,7 +42,11 @@ function scopeText(scope: BrowserProfileBindingScope): string {
 
 /** The Source column text of the approved design. */
 export function profileSourceText(profile: BrowserProfileView): string {
-  if (profile.builtIn) return profile.kind === 'ephemeral' ? 'Built in · cleared when the last tab closes' : 'Built in';
+  if (profile.builtIn) {
+    if (profile.kind === 'ephemeral') return 'Built in · cleared when the last tab closes'
+    // PAN-6042 D-9: the cookie jar of tabs agents open.
+    return profile.id === AGENT_BROWSER_PROFILE_ID ? 'Built in · used by tabs agents open' : 'Built in'
+  }
   if (profile.kind === 'imported' && profile.source) {
     return `Imported from ${capitalize(profile.source.browserFamily)} · ${profile.source.profileName}`;
   }

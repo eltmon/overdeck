@@ -1,0 +1,68 @@
+/* PAN-6042 (design state 13): the agent's cursor over the stream. Agent presence is --info blue. */
+.cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  pointer-events: none;
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    transition: none;
+  }
+}
+
+.arrow {
+  position: relative;
+  display: block;
+  width: 20px;
+  height: 20px;
+  transform: translate(-2px, -2px);
+  color: var(--info);
+  fill: var(--background);
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.35));
+}
+
+.ping {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--info) 25%, transparent);
+  animation: ping 600ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ping {
+    animation: none;
+  }
+}
+
+@keyframes ping {
+  from {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  to {
+    transform: scale(2);
+    opacity: 0;
+  }
+}
+
+.label {
+  position: absolute;
+  left: 16px;
+  top: 16px;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--info) 32%, transparent);
+  background: color-mix(in srgb, var(--info) 8%, var(--background));
+  color: var(--info);
+  font-size: 11px;
+  line-height: 16px;
+}

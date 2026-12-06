@@ -6,6 +6,7 @@
  */
 import type { Command } from 'commander';
 
+import { agentHistory, registerBrowserAgentCommands } from './browser-agent.js';
 import { registerBrowserProfileCommands } from './browser-profiles.js';
 import { registerBrowserSiteCommands } from './browser-sites.js';
 import { browserRequest, printFailure, tabLine, tabPath, tabVerb, type TabSnapshot } from './browser-request.js';
@@ -180,22 +181,22 @@ export function registerBrowserCommands(program: Command): void {
     );
 
   browser
-    .command('reload <tabId>')
-    .description('Reload a tab (--hard bypasses the cache)')
+    .command('reload [tabId]')
+    .description('Reload a tab (--hard bypasses the cache); without an id, your current agent tab')
     .option('--hard', 'Bypass the cache')
-    .action((tabId: string, options: { hard?: boolean }) =>
-      tabVerb(tabPath(tabId, 'reload'), options.hard ? { ignoreCache: true } : {}),
+    .action((tabId: string | undefined, options: { hard?: boolean }) =>
+      tabId === undefined ? agentHistory('reload') : tabVerb(tabPath(tabId, 'reload'), options.hard ? { ignoreCache: true } : {}),
     );
 
   browser
-    .command('back <tabId>')
-    .description("Go back in a tab's history")
-    .action((tabId: string) => tabVerb(tabPath(tabId, 'history'), { delta: -1 }));
+    .command('back [tabId]')
+    .description("Go back in a tab's history; without an id, your current agent tab")
+    .action((tabId: string | undefined) => (tabId === undefined ? agentHistory('back') : tabVerb(tabPath(tabId, 'history'), { delta: -1 })));
 
   browser
-    .command('forward <tabId>')
-    .description("Go forward in a tab's history")
-    .action((tabId: string) => tabVerb(tabPath(tabId, 'history'), { delta: 1 }));
+    .command('forward [tabId]')
+    .description("Go forward in a tab's history; without an id, your current agent tab")
+    .action((tabId: string | undefined) => (tabId === undefined ? agentHistory('forward') : tabVerb(tabPath(tabId, 'history'), { delta: 1 })));
 
   browser
     .command('load <tabId>')
@@ -205,6 +206,8 @@ export function registerBrowserCommands(program: Command): void {
       tabVerb(tabPath(tabId, 'load'), options.force ? { force: true } : {}),
     );
 
+  // PAN-6042: the agent verbs on the tab the operator sees (goto, snapshot, click, ...).
+  registerBrowserAgentCommands(browser);
   // PAN-6044: profiles, bindings, reopen; identity, site settings, certificates, permissions.
   registerBrowserProfileCommands(browser);
   registerBrowserSiteCommands(browser);

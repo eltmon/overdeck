@@ -20,6 +20,9 @@ vi.mock('./leaderTab', () => ({ leaderRole: () => role(), installLeaderTracking:
 const openPathInDeck = vi.fn()
 vi.mock('./openPathInDeck', () => ({ openPathInDeck: (...args: unknown[]) => openPathInDeck(...args) }))
 
+const revealBrowserTab = vi.fn()
+vi.mock('./revealBrowserTab', () => ({ revealBrowserTab: (...args: unknown[]) => revealBrowserTab(...args) }))
+
 import { FOLLOWER_WAIT_MS, useUiCommands } from './useUiCommands'
 
 /** A BroadcastChannel stand-in: tests read `posted` and deliver with `receive`. */
@@ -63,6 +66,27 @@ afterEach(() => {
 })
 
 describe('useUiCommands', () => {
+  it('reveals an agent browser tab in the leader tab without focusing or raising the window (PAN-6042)', () => {
+    role.mockReturnValue('leader')
+    const raiseWindow = vi.fn()
+    window.overdeckBridge = { raiseWindow } as unknown as Window['overdeckBridge']
+    renderHook(() => useUiCommands(navigation))
+    const reveal: UiCommand = {
+      id: 'cmd-reveal',
+      type: 'reveal-browser-tab',
+      tabId: 'tab-1',
+      owner: { kind: 'conversation', name: 'c1' },
+      deckKey: null,
+      label: 'PAN-1 · work',
+    }
+    listener?.(reveal)
+    expect(revealBrowserTab).toHaveBeenCalledWith(reveal, navigation)
+    expect(FakeChannel.last?.posted).toEqual([{ handled: 'cmd-reveal' }])
+    expect(window.focus).not.toHaveBeenCalled()
+    expect(raiseWindow).not.toHaveBeenCalled()
+    delete window.overdeckBridge
+  })
+
   it('acts at once in the leader tab and posts handled', () => {
     role.mockReturnValue('leader')
     const raiseWindow = vi.fn()

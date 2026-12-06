@@ -46,6 +46,16 @@ export function jsonResult(data: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
 }
 
+/** A successful result with an image (PAN-6042 D-20): the JSON text first, then the image. */
+export function imageResult(json: unknown, image: { readonly data: string; readonly mimeType: string }): CallToolResult {
+  return {
+    content: [
+      { type: 'text', text: JSON.stringify(json, null, 2) },
+      { type: 'image', data: image.data, mimeType: image.mimeType },
+    ],
+  };
+}
+
 /** A tool error with operator-readable text. */
 export function errorResult(text: string): CallToolResult {
   return { isError: true, content: [{ type: 'text', text }] };

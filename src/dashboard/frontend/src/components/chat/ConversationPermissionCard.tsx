@@ -1,5 +1,5 @@
 /**
- * PAN-6014 — a conversation's pending Claude Code permission prompt, answered
+ * PAN-6195 — a conversation's pending Claude Code permission prompt, answered
  * inside its conversation view.
  *
  * This replaces the PAN-4278 `TerminalPermissionDialog` modal, which popped
@@ -7,11 +7,15 @@
  * a long, wrapped or clipped prompt came out unreadable. The card sits above
  * the composer:
  *
- *  - a short, whole prompt (`permissionPromptView` → 'inline') shows its
- *    command with one-click Allow once / Allow always / Deny, sent as arrows +
- *    Enter through POST /api/conversations/:id/permission;
- *  - anything else ('terminal') offers only "Open terminal", where Claude Code
- *    draws the prompt exactly and the operator answers it there.
+ *  - a whole, signed, unclipped prompt (`permissionPromptView` → 'inline')
+ *    shows every row the pane drew, Claude Code's safety reason verbatim
+ *    (when it has one) and the allow-always scope, with one-click Allow once /
+ *    Allow always / Deny, sent as arrows + Enter through
+ *    POST /api/conversations/:id/permission;
+ *  - anything the server could not parse in full ('terminal': unanswerable,
+ *    unsigned, clipped, or with no detail lines) offers only "Open terminal",
+ *    where Claude Code draws the prompt exactly and the operator answers it
+ *    there.
  *
  * After a successful answer the card stays in "Confirming…" until a later poll
  * stops reporting that prompt — it never hides a prompt optimistically. The
@@ -30,6 +34,7 @@ import { fetchConversationPendingInput } from '../../lib/useDecisions';
 import {
   permissionPromptView,
   terminalPermissionKey,
+  type TerminalPendingPermission,
   type TerminalPermissionChoice,
 } from '../../lib/permissionPromptView';
 import styles from '../styles/decisions.module.css';
@@ -40,9 +45,21 @@ const CHOICE_LABELS: Record<TerminalPermissionChoice, string> = {
   deny: 'Deny',
 };
 
+/** PAN-6195: the lead names why the card can't show this prompt; the tail says where to answer it. */
+function terminalViewText(permission: TerminalPendingPermission, canOpenTerminal: boolean): string {
+  const lead = !permission.answerable
+    ? "This prompt isn't on the terminal screen."
+    : permission.clipped
+      ? 'This prompt is taller than the terminal screen, so only its end can be read here.'
+      : 'This prompt can only be read in the terminal.';
+  return canOpenTerminal
+    ? `${lead} ${!permission.answerable ? 'Open the terminal to find it and answer it there.' : 'Read it in the terminal and answer it there.'}`
+    : `${lead} Answer it from the dashboard on a computer.`;
+}
+
 interface ConversationPermissionCardProps {
   conversationName: string;
-  /** Switch this conversation view to terminal mode; omitted where no terminal can be shown. */
+  /** Show this conversation's terminal. Every desktop host passes it (PAN-6195); only the phone omits it. */
   onOpenTerminal?: () => void;
 }
 
@@ -100,6 +117,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   // The pane's own lines, which the signature covers; never the hook's preview, which may be cut off.
   const command = permission.detailLines.join('\n');
   const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
+  const alwaysOption = permission.options.find((o) => o.choice === 'allow-always');
 
   return (
     // Same column as the composer box below it (760px, centred).
@@ -116,21 +134,27 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
           </div>
           {view === 'inline' ? (
             <>
-              <p className={styles.prompt}>Claude Code is waiting for your answer before it continues.</p>
+              <p className={styles.prompt}>
+                {permission.reason
+                  ? 'Claude Code is waiting for your answer. Read the command and the warning before you answer.'
+                  : 'Claude Code is waiting for your answer before it continues.'}
+              </p>
               {command && (
-                <pre className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
+                <pre data-testid="permission-command" className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
                   {command}
                 </pre>
               )}
+              {permission.reason && (
+                <div data-testid="permission-reason" className={styles.permissionWarning}>{permission.reason}</div>
+              )}
+              {alwaysOption && (
+                <p data-testid="permission-always-scope" className={styles.meta}>
+                  Allow always answers &ldquo;{alwaysOption.label}&rdquo;.
+                </p>
+              )}
             </>
           ) : (
-            <p className={styles.prompt}>
-              {!permission.answerable
-                ? "This prompt isn't on the terminal screen. Open the terminal to find it and answer it there."
-                : onOpenTerminal
-                  ? 'This prompt needs a careful read. Read it in the terminal, where Claude Code draws it in full, and answer it there.'
-                  : "This prompt needs a careful read in the conversation's terminal. Answer it from the dashboard on a computer."}
-            </p>
+            <p className={styles.prompt}>{terminalViewText(permission, onOpenTerminal !== undefined)}</p>
           )}
           <div className={styles.requestActions}>
             {view === 'inline' && permission.options.map((option) => (

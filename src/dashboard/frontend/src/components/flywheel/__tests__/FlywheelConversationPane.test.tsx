@@ -4,6 +4,8 @@ import { QueryClient } from '@tanstack/react-query';
 import type { FlywheelDerivedStatus } from '@overdeck/contracts';
 
 const confirmMock = vi.hoisted(() => vi.fn(async () => true));
+// PAN-6195: capture every prop ConversationPanel receives, to assert onViewModeChange is never passed (D6).
+const conversationPanelProps = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 't' })),
@@ -13,15 +15,17 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../chat/ConversationPanel', async () => {
   const { useQuery } = await import('@tanstack/react-query');
   return {
-    ConversationPanel: ({
-      conversation, embedded, targetMessageId, targetMessageNonce, onTargetMessageHandled,
-    }: {
+    ConversationPanel: (props: {
       conversation: { name: string };
       embedded?: boolean;
       targetMessageId?: string;
       targetMessageNonce?: number;
       onTargetMessageHandled?: () => void;
+      onOpenTerminal?: () => void;
+      onViewModeChange?: (mode: string) => void;
     }) => {
+      conversationPanelProps(props);
+      const { conversation, embedded, targetMessageId, targetMessageNonce, onTargetMessageHandled, onOpenTerminal } = props;
       const { data } = useQuery<{ messages: Array<{ id: string; text: string }> }>({
         queryKey: ['conversation-messages', conversation.name],
         queryFn: () => new Promise(() => {}),
@@ -37,6 +41,7 @@ vi.mock('../../chat/ConversationPanel', async () => {
           {conversation.name}
           {(data?.messages ?? []).map((m) => <p key={m.id} data-testid="mock-message">{m.text}</p>)}
           <button type="button" data-testid="mock-target-handled" onClick={() => onTargetMessageHandled?.()}>target-handled</button>
+          <button type="button" data-testid="mock-open-terminal" onClick={onOpenTerminal}>open-terminal</button>
         </div>
       );
     },
@@ -45,7 +50,9 @@ vi.mock('../../chat/ConversationPanel', async () => {
 vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../../../hooks/useCodexAutoRetry', () => ({ useCodexAutoRetry: () => undefined }));
 vi.mock('../../XTerminal', () => ({
-  XTerminal: ({ sessionName }: { sessionName: string }) => <div data-testid="xterminal">{sessionName}</div>,
+  XTerminal: ({ sessionName, focusKey }: { sessionName: string; focusKey?: string }) => (
+    <div data-testid="xterminal" data-focus-key={focusKey ?? ''}>{sessionName}</div>
+  ),
 }));
 
 import { FlywheelConversationPane } from '../FlywheelConversationPane';
@@ -75,6 +82,7 @@ describe('FlywheelConversationPane (PAN-3964 FR-13)', () => {
   beforeEach(() => {
     confirmMock.mockReset();
     confirmMock.mockResolvedValue(true);
+    conversationPanelProps.mockClear();
     window.history.replaceState(null, '', '/flywheel');
   });
   afterEach(() => vi.unstubAllGlobals());
@@ -157,6 +165,20 @@ describe('FlywheelConversationPane (PAN-3964 FR-13)', () => {
     expect(labels()).toEqual(['Pause', 'Report', 'Stop', 'Abort', 'Pop out']);
     expect(await screen.findByTestId('conversation-panel')).toHaveAttribute('data-embedded', 'true');
     expect(screen.getByTestId('flywheel-run-config')).toHaveTextContent('claude-opus-5-5');
+  });
+
+  // PAN-6195: the permission card's Open terminal switches this pane's own toggle, with focus.
+  it("the permission card's Open terminal shows the flywheel terminal with focus", async () => {
+    setup('running');
+    renderWithQuery(<FlywheelConversationPane />);
+    await screen.findByTestId('conversation-panel');
+    fireEvent.click(screen.getByTestId('mock-open-terminal'));
+    expect(await screen.findByTestId('xterminal')).toHaveAttribute('data-focus-key', 'conv-flywheel');
+    expect(screen.getByRole('tab', { name: 'Terminal' })).toHaveAttribute('aria-selected', 'true');
+    // AC3: the pane owns its own toggle, so it never passes onViewModeChange (D6).
+    for (const [props] of conversationPanelProps.mock.calls) {
+      expect((props as { onViewModeChange?: unknown }).onViewModeChange).toBeUndefined();
+    }
   });
 
   it('paused shows Resume and Start fresh; Start fresh confirms and sends fresh:true', async () => {
