@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T20:15:18Z",
+  "generatedAt": "2026-12-06T20:33:18Z",
   "issue": "PAN-6086",
   "source": "~/.overdeck/costs/events.jsonl",
   "safetySnapshot": {
@@ -32,7 +32,7 @@
     }
   },
   "dedupe": {
-    "rule": "Same as deduplicateEvents() in src/lib/costs/events.ts. A row with a request id is kept once per id. A row without one is dropped when its agentId|issueId|model|input|output|cacheRead|cacheWrite key repeats within 60 seconds of the last kept row with that key. Applied in memory for the report; events.jsonl is not rewritten.",
+    "rule": "Same as deduplicateEvents() in src/lib/costs/events.ts. A row with a request id is kept once per id. A row without one is dropped when its agentId|issueId|model|input|output|cacheRead|cacheWrite key repeats within 60 seconds of the last kept row with that key. The second rule is a heuristic: 202,008 of the 202,098 rows it drops are within 1 second of the kept row, but a distinct call with identical counts would also be dropped, so the totals are an estimate. Applied in memory for the report; events.jsonl is not rewritten.",
     "linesRead": 2188761,
     "unparseableLines": 2,
     "repeatedRequestIds": {

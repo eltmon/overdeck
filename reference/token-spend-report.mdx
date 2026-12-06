@@ -28,9 +28,14 @@ See [Costs and spend](/features/costs) for how the figures are counted.
 The report reads one data source, the cost event log at
 `~/.overdeck/costs/events.jsonl`, after `pan cost backfill` has rebuilt events
 from stored Claude Code, Pi/ohmypi and Codex session transcripts. It covers
-February 19 to December 6, 2026, and counts each provider request once: the log
-holds repeated rows from writers that recorded the same call twice, and the
-report drops them.
+February 19 to December 6, 2026. The log holds repeated rows from writers that
+recorded the same call twice, and the report drops them. A row with a request
+id is counted once per id. A row without one is dropped when its agent, issue,
+model and token counts repeat an earlier row within 60 seconds, the rule the
+dashboard also uses. That second rule drops 202,098 rows (about &#36;28.4k).
+Nearly all of them (99.96%) are within one second of the row that was kept,
+but a distinct call with identical counts would be dropped too, so the totals
+are an estimate.
 
 Claude Code costs from about August 6 to December 5, 2026 never reached the
 log when they happened. The cost hook had no price for Opus 5 or Opus 5.5, and
