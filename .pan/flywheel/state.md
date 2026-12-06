@@ -996,3 +996,10 @@ Filed today, not yet started: PAN-6111..6117 (CI/verification speed), PAN-6119, 
 - **Verification keeps a stale failed check_run** after a green re-run (PAN-6178, pipeline machinery, needs a supervised handoff). Close out with `--accept-verification`, citing the green check runs.
 - **Desktop CSP e2e (PAN-6182)** failed on 2 of 3 main runs. Re-run before believing it.
 - **Claude weekly limit** hit at 2026-12-06 04:55 UTC; resets 2026-12-08 19:00 UTC. The usage-limit hold auto-resumes blocked agents. Switching them to another provider is the operator's call.
+
+## 2026-12-06 morning: running on GPT/Codex while Claude is weekly-limited
+
+- **Move blocked agents to GPT.** Work agents blocked by the Claude weekly limit move to GPT with `pan kill agent-<id>` then `pan start <id> --model gpt-5.6-sol --harness codex --fresh`. They restart from their committed code and xBRIEF checklist. Reviewers on `claude-opus-5-5` kept running through the limit, so some Claude capacity remained in the pool.
+- **Review verdicts do not reach Codex agents (PAN-6190).** This happened 4 times: PAN-6022, PAN-6039, PAN-6134 and PAN-4593. After every `review.verdict CHANGES_REQUESTED` on a Codex agent, relay the review.md path and findings with `pan tell`. It also helps to tell the agent to run `pan review request` after pushing.
+- **Codex push approvals (PAN-5567).** A Codex agent may stop and ask for approval to push its own feature branch. Approve it once with `pan tell`, scoped to that branch.
+- **Plan critic must be cross-family.** A GPT planner with the default `roles.plan.sub.critic.model: gpt-6-sol` blocks finalize. To finalize a GPT plan, set the critic to `claude-opus-5-5` for the duration, then restore `gpt-6-sol`. Expect thorough critics to run past the 540 s cap and retry once.
