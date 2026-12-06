@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6134",
   "created": "2026-12-06T10:15:22.011Z",
-  "updated": "2026-12-06T10:36:33.226Z",
+  "updated": "2026-12-06T10:40:21.129Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,22 @@
       "doneAt": "2026-12-06T10:36:23.791Z"
     },
     "guard-unborn-upstream-delegation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6134",
-      "claimedAt": "2026-12-06T10:36:33.226Z"
+      "claimedAt": "2026-12-06T10:36:33.226Z",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
     }
   }
 }
