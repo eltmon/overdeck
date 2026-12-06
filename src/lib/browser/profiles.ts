@@ -160,6 +160,7 @@ export const BROWSER_GENERAL_SETTING_KEYS = [
   'defaultViewport',
   'downloadsDir',
   'executable',
+  'keepSessionCookies',
 ] as const satisfies ReadonlyArray<keyof BrowserProfileSettingsView>;
 
 export interface BrowserProfilesDeps {
@@ -421,6 +422,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     defaultViewport: settings.defaultViewport,
     downloadsDir: settings.downloadsDir,
     executable: settings.executable,
+    keepSessionCookies: settings.keepSessionCookies,
   });
 
   /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */

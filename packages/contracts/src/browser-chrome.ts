@@ -474,5 +474,7 @@ export const BrowserGeneralSettings = Schema.Struct({
   defaultViewport: BrowserViewportSetting,
   /** Absolute path on the server. */
   downloadsDir: NonEmptyString,
+  /** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
+  keepSessionCookies: Schema.Boolean,
 })
 export type BrowserGeneralSettings = typeof BrowserGeneralSettings.Type
