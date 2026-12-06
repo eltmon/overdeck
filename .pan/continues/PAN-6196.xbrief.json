@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6196",
   "created": "2026-12-06T14:59:26.135Z",
-  "updated": "2026-12-06T15:20:29.205Z",
+  "updated": "2026-12-06T15:20:35.861Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "settings-route.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "isolation-default-seeder": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:20:35.860Z"
     }
   }
 }
