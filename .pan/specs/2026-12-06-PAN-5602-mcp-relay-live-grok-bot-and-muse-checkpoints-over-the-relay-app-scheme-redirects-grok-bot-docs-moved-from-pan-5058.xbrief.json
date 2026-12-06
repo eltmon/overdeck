@@ -1,0 +1,903 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:06:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5602: MCP relay: live Grok Bot and Muse checkpoints over the relay, app-scheme redirects, Grok Bot docs (moved from PAN-5058)",
+    "updated": "2026-12-06T20:11:48.078Z"
+  },
+  "plan": {
+    "id": "pan-5602",
+    "title": "MCP relay: live Grok Bot and Muse checkpoints over the relay, app-scheme redirects, Grok Bot docs (moved from PAN-5058)",
+    "status": "proposed",
+    "uid": "a6cb8870-ac90-4a56-baec-f9d4ad3a754c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T20:06:44Z",
+    "updated": "2026-12-06T20:11:48.078Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5602",
+        "label": "PAN-5602",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5602.md",
+        "label": "PRD",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD (W-2 to W-5)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "public-mcp",
+      "grok-bot",
+      "oauth",
+      "docs",
+      "live-checkpoints"
+    ],
+    "narratives": {
+      "Problem": "PAN-5058's live checks (CP-1 Grok Bot, CP-2 Muse) moved here to run over the overdeck.ai relay, which is now deployed (CP-3 passed 2026-12-05). ChatGPT/Claude live checks and the CP-3/CP-4 runbook records were also assigned here. The docs and the Connect a bot dialog still say 'not verified live', PUBLISHING.md names the wrong catalog form, and an app-scheme redirect (cursor://) may block Grok Bot's sign-in. The operator ruled on 2026-12-06 that the lead conversation runs every live check and posts results on #5602; the work agent acts only on posted results.",
+      "Proposal": "Record each posted result (CP-1, CP-2, CP-4, ChatGPT, Claude) with its run date and comment link; block and pan ask for any result not yet posted. Record CP-3 and fix PUBLISHING.md immediately. If CP-1 shows a custom-scheme refusal, accept RFC 8252 private-use redirect schemes and show scheme://host on the sign-in page. Then make the Grok Bot, ChatGPT and Claude docs and dialog text state the dated outcome, add a Muse docs section only if CP-2 passed, and add changelog.d/pan-5602.md. Full decision tables in .pan/drafts/PAN-5602.md.",
+      "NonGoals": "- Running any live check (Grok Bot, Muse, ChatGPT, Claude, CP-4) from the work agent\n- Writing a 'Not run' row for a missing result unless the operator chose that option in pan ask\n- Changing integrations/grok-bot/mcp.json, choosing listing route A or B, or submitting the plugin to any catalog\n- A Muse entry in Connect a bot or botSnippets.ts\n- Fixing an Overdeck-side CP-1 failure other than the custom-scheme refusal inside this issue (follow-up issue instead)\n- Re-running CP-1 after the redirect fix inside this issue (follow-up issue instead)\n- Verifying Funnel, the xAI API (CP-8b/c/d) or any other MCP app; changing the Other MCP app live-status text\n- Changing ConnectBotOutput.tsx, the Grok Bot reaches order or the connector warning\n- CAA records, the Let's Encrypt override (step 9), relay deploys or DNS changes\n- S-F (#5495) and S-G (#5496) work"
+    },
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5602.md",
+      "sizeJustification": "16 files, mostly docs, spread over 9 directory subsystems because one live result (CP-1 etc.) must read the same in the runbook, plugin docs, Mintlify pages, the dialog and the OAuth code. Every dependent item is keyed on result comments posted to this one issue (operator ruling 2026-12-06), so sibling issues would each wait on the same comments and could not ship independently; the two input-free items are trivial.",
+      "canonicalFilename": "2026-12-06-PAN-5602-mcp-relay-live-grok-bot-and-muse-checkpoints-over-the-relay-app-scheme-redirects-grok-bot-docs-moved-from-pan-5058.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The work agent never runs a live check; it records only results the lead conversation posts as eltmon comments on #5602.",
+        "rationale": "Operator comment of 2026-12-06 assigns the live runs to the lead conversation and forbids faking a run; the comment author filter keeps untrusted text out."
+      },
+      {
+        "summary": "A missing result blocks its item and is raised in one pan ask; CP-1 offers only 'wait', other checkpoints also offer 'record Not run and move to a follow-up issue'.",
+        "rationale": "FR-2 of the PRD and the role rule to signal before stalling; CP-1 gates W-3/W-5/W-6, the others can be split without losing the issue's core."
+      },
+      {
+        "summary": "ChatGPT, Claude and CP-4 recording are in scope; CP-3 recording is done first.",
+        "rationale": "The 2026-12-03 and 2026-12-05 issue comments assign those live checks and the CP-3 runbook record to this issue."
+      },
+      {
+        "summary": "PUBLISHING.md facts are corrected now; changing mcp.json and choosing listing route A or B stay with the operator.",
+        "rationale": "The 2026-12-03 comment calls the A/B choice and the Publisher Terms operator decisions; correcting a wrong form URL is reversible and submits nothing."
+      },
+      {
+        "summary": "The dated Grok Bot result replaces the existing hint in ConnectBotDialog.tsx; ConnectBotOutput.tsx is unchanged.",
+        "rationale": "The not-verified text lives only in ConnectBotDialog.tsx today (line 224); one location prevents two copies drifting. PAN-5058 W-5 predates #5486's changes."
+      },
+      {
+        "summary": "PAN-5058's 'W-2a: fix other Overdeck-side failures in this issue' rule is dropped in favour of a follow-up issue.",
+        "rationale": "A fix whose cause is unknown cannot be specified in a plan; a follow-up keeps this issue executable."
+      },
+      {
+        "summary": "If W-3 ships, the CP-1 re-run is a follow-up issue and docs say the sign-in was refused on the date and is now accepted, never 'verified'.",
+        "rationale": "The re-run needs the fix merged and deployed with pan reload, which cannot happen inside this PR."
+      },
+      {
+        "summary": "The changelog file is changelog.d/pan-5602.md, not pan-5058.md.",
+        "rationale": "changelog.d/README.md names files by the PR's issue."
+      },
+      {
+        "summary": "The issue's 'confirm the audit covers relay traffic' hazard is cleared at planning time.",
+        "rationale": "public-mcp-funnel.ts writes ingress (funnel|relay) and authScheme for every admitted public request via publicIngressOf, and the register route writes the refusal entry for every ingress."
+      }
+    ],
+    "items": [
+      {
+        "id": "relay-cp3-record",
+        "title": "Record the 2026-12-05 CP-3 result in docs/MCP-RELAY.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MCP-RELAY.md"
+          ],
+          "verify_commands": [
+            "grep -n \"Result, 2026-12-05\" docs/MCP-RELAY.md",
+            "grep -c \"not run yet\" docs/MCP-RELAY.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "one line containing 'Result, 2026-12-05'",
+            "grep count prints 0",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-1. Replace the line 'Result: not run yet. Record the dated result here (date, IPv4, pass or fail per check).' under '## CP-3' in docs/MCP-RELAY.md with the dated result table, the step 8 production-certificate line, the no-CAA deviation and the step 9 note, exactly as given in .pan/drafts/PAN-5602.md W-1 (values copied from https://github.com/eltmon/overdeck/issues/5602#issuecomment-7446969271). Do not edit the runbook steps. Needs no live result: do it first."
+        },
+        "items": [
+          {
+            "id": "relay-cp3-record.ac1",
+            "title": "Given docs/MCP-RELAY.md after this item, when grep searches the CP-3 section, then it returns a 'Result, 2026-12-05 22:37 UTC, IPv4 `149.248.220.45`' line followed by a table with four rows (a) to (d), each starting 'Passed', and a link to issuecomment-7446969271",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-cp3-record.ac2",
+            "title": "Given docs/MCP-RELAY.md after this item, when `grep -c \"not run yet\" docs/MCP-RELAY.md` runs, then it prints 0 and the Deploy steps 1-9 text is byte-identical to origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "relay-cp3-record.ac3",
+            "title": "Given the CP-3 result paragraph, when a reviewer reads it, then it states that no CAA records were added and that step 9 (the Let's Encrypt override) remains the operator's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "publishing-xai-form",
+        "title": "Correct PUBLISHING.md: xAI's Submit a plugin form and the listing blockers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "integrations/grok-bot/PUBLISHING.md"
+          ],
+          "verify_commands": [
+            "grep -c \"cursor.com/marketplace/publish\" integrations/grok-bot/PUBLISHING.md",
+            "grep -n \"x.ai/bot/marketplace/submit-a-plugin\" integrations/grok-bot/PUBLISHING.md",
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "expected_outputs": [
+            "grep count prints 0",
+            "one matching line",
+            "grok-bot.test.ts passes"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-2. In integrations/grok-bot/PUBLISHING.md '## Before submission': replace the Cursor publish-form bullet with xAI's 'Submit a plugin' form (https://x.ai/bot/marketplace/submit-a-plugin, redirects to grok.com/marketplace/submit-a-plugin; fields; Submit accepts xAI's Publisher Terms so the operator decides); keep the git subtree split sentence; add bullets for the connector mcp.json blocker (PAN-5242 no-webrtc-egress), the per-machine relay URL with routes A and B as the operator's choice, and the custom-connector fallback path; keep the logo and Grok Build marketplace bullets; change 'Run the live checks' to 'Check the CP-1 result in docs/verification.md first'. Do not change mcp.json. Needs no live result."
+        },
+        "items": [
+          {
+            "id": "publishing-xai-form.ac1",
+            "title": "Given PUBLISHING.md after this item, when grep searches it, then it finds https://x.ai/bot/marketplace/submit-a-plugin and finds no cursor.com/marketplace/publish",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publishing-xai-form.ac2",
+            "title": "Given the Before submission list, when a reviewer reads it, then it states that pressing Submit accepts xAI's Publisher Terms and that the operator decides that step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publishing-xai-form.ac3",
+            "title": "Given the Before submission list, when a reviewer reads it, then it names the connector mcp.json route as a blocker linked to PAN-5242 and names routes A (list the repository) and B (one fixed address, needs its own PRD) as the operator's choice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "publishing-xai-form.ac4",
+            "title": "Given integrations/grok-bot/mcp.json after this item, when diffed against origin/main, then it is unchanged and tests/unit/integrations/grok-bot.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cp1-record",
+        "title": "Record the CP-1 Grok Bot relay result from the #5602 result comment",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "docs",
+          "requiresInspection": true,
+          "foundationFor": [
+            "redirect-private-scheme",
+            "grok-dialog-copy",
+            "grok-docs-copy",
+            "hosted-apps-live-record",
+            "changelog-entry"
+          ],
+          "files_scope": [
+            "integrations/grok-bot/docs/verification.md",
+            ".pan/drafts/PAN-5058.md"
+          ],
+          "verify_commands": [
+            "grep -n \"PAN-5058 CP-1, relay\" integrations/grok-bot/docs/verification.md",
+            "grep -n \"CP-1 (relay, #5602)\" .pan/drafts/PAN-5058.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "one '## Live run' heading line",
+            "one Checkpoint results line",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-3 with D-2 and D-3. Read `gh issue view 5602 --comments --json comments`, consider only author eltmon, find the most recent CP-1 / Grok Bot result comment. If none: `pan task block cp1-record \"waiting for the CP-1 result comment on #5602\"` and include CP-1 in the single `pan ask PAN-5602` (option: Wait for the CP-1 result). If present: add '## Live run <YYYY-MM-DD> (PAN-5058 CP-1, relay)' to integrations/grok-bot/docs/verification.md (after the Changes table, before Running the live checks) with the Grok Bot version and six FR-1 fact rows (registration with redirectOrigins, PKCE method, approval and token exchange, token form from authScheme, list_conversations, 'redirect_uri not allowed'), each Passed / Failed: <cause> / Not run: <reason> copied from the comment, a fact the comment omits written 'Not run: not reported in the <date> result comment'; update the last Changes row; replace Running-the-live-checks steps 1-2 with the relay steps; add '- <date>, CP-1 (relay, #5602): <outcome>. [result](<url>)' to .pan/drafts/PAN-5058.md Checkpoint results. For a failure other than a custom-scheme refusal, file a follow-up issue with gh issue create (D-8) and link it in the row. The date is the run date in the comment, never today. Never record a token or code."
+        },
+        "items": [
+          {
+            "id": "cp1-record.ac1",
+            "title": "Given a CP-1 result comment by eltmon on #5602, when this item completes, then verification.md contains '## Live run <date> (PAN-5058 CP-1, relay)' whose <date> equals the run date stated in that comment and whose intro links the comment URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp1-record.ac2",
+            "title": "Given that section, when a reviewer compares it with the linked comment, then each of the six fact rows carries the comment's outcome verbatim in meaning, and a fact the comment does not state reads 'Not run: not reported in the <date> result comment'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp1-record.ac3",
+            "title": "Given .pan/drafts/PAN-5058.md after this item, when grep searches for 'CP-1 (relay, #5602)', then it returns exactly one dated line under '## Checkpoint results' with the same outcome as verification.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp1-record.ac4",
+            "title": "Given no CP-1 result comment exists, when the work agent reaches this item, then the item is blocked with pan task block and a pan ask names CP-1, and verification.md gains no Live run section",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp1-record.ac5",
+            "title": "Given the committed diff, when it is scanned for od[klr]_ token shapes and approval codes, then it contains none, and the relay label is written as the literal <label>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "redirect-private-scheme",
+        "title": "Accept private-use redirect URI schemes when CP-1 shows a custom-scheme refusal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "grok-dialog-copy",
+            "grok-docs-copy",
+            "changelog-entry"
+          ],
+          "files_scope": [
+            "src/lib/mcp/oauth-flow.ts",
+            "src/lib/mcp/oauth-service.ts",
+            "tests/unit/lib/mcp/oauth-flow.test.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts",
+            "configuration/bots.mdx"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-flow.test.ts tests/unit/lib/mcp/oauth-service.test.ts",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both oauth test files pass",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-4. Precondition: the cp1-record row for registration shows a refusal whose redirectOrigins contains a non-http(s) origin. Otherwise `pan task cancel redirect-private-scheme \"CP-1 showed no custom-scheme refusal\"`. If it applies: in src/lib/mcp/oauth-flow.ts add PRIVATE_SCHEME, BLOCKED_SCHEMES and isPrivateUseScheme; change redirectUriProblem's scheme check to also accept a private-use scheme with the message 'a redirect URI must use https, http on 127.0.0.1, [::1] or localhost, or a private-use app scheme'; export redirectDisplay(uri) returning scheme://host for a private-use scheme and the host otherwise; in src/lib/mcp/oauth-service.ts use redirectDisplay at the two redirectHost sites (anchors `new URL(redirectUri).host` and `new URL(approval.redirectUri).host`); leave redirectUriMatches unchanged; update the configuration/bots.mdx '### Other MCP app' redirect sentence; file the D-6 follow-up issue 'Re-run Grok Bot CP-1 over the relay after PAN-5602 deploys'. Exact code is in the PRD."
+        },
+        "items": [
+          {
+            "id": "redirect-private-scheme.ac1",
+            "title": "Given CP-1 recorded a custom-scheme refusal, when validateRegistration receives redirect_uris ['cursor://anysphere.cursor-mcp/oauth/callback'], then it returns ok: true, and the oauth-flow test asserts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redirect-private-scheme.ac2",
+            "title": "Given the same build, when validateRegistration receives javascript:alert(1), data:text/html,x, file:///etc/passwd or http://example.com/cb, then each returns ok: false with error invalid_redirect_uri",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redirect-private-scheme.ac3",
+            "title": "Given a client registered with the cursor:// URI, when authorize runs, then the page result carries redirectHost 'cursor://anysphere.cursor-mcp', and authorize with an unregistered cursor://other/cb returns the error page and never a redirect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redirect-private-scheme.ac4",
+            "title": "Given configuration/bots.mdx '### Other MCP app' after this item, when a reviewer reads it, then it says app schemes such as cursor:// are accepted and no longer says they are refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "redirect-private-scheme.ac5",
+            "title": "Given CP-1 recorded no custom-scheme refusal, when the work agent reaches this item, then it is cancelled with the reason 'CP-1 showed no custom-scheme refusal' and oauth-flow.ts is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-dialog-copy",
+        "title": "Connect a bot: the Grok Bot Public MCP hint states the dated CP-1 result",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConnectBotDialog.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-5, D-4. In src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx replace the hint text 'Public MCP with Grok Bot has not been verified live yet.' (inside `platform === 'grok-bot' && reach === 'public'`) with the D-4 dialog string for the recorded CP-1 outcome as a literal, using the CP-1 run date. In __tests__/ConnectBotDialog.test.tsx rename the test 'offers Public MCP first for Grok Bot and says it is not verified live (PAN-5486)' to 'offers Public MCP first for Grok Bot and states the CP-1 live result (PAN-5602)' and assert the new string. Leave the connector warning, reaches order and ConnectBotOutput.tsx unchanged. If CP-1 was posted as Not run, cancel this item with `pan task cancel grok-dialog-copy \"CP-1 posted as Not run\"`."
+        },
+        "items": [
+          {
+            "id": "grok-dialog-copy.ac1",
+            "title": "Given CP-1 recorded Passed on <date>, when the dialog renders with Grok Bot and the Public MCP reach selected, then it shows 'Verified live with Grok Bot over the overdeck.ai relay on <date>.' and no 'has not been verified live yet' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-dialog-copy.ac2",
+            "title": "Given CP-1 recorded a failure, when the dialog renders with Grok Bot on Public MCP, then it shows the D-4 failure string for that case (custom-scheme with W-4 shipped, or other cause) with the CP-1 date",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-dialog-copy.ac3",
+            "title": "Given the connector reach is selected for Grok Bot, when the dialog renders, then it still shows \"Grok Bot's sandbox cannot run the connector (no WebRTC egress). Use Public MCP.\" and the existing connector-warning test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-dialog-copy.ac4",
+            "title": "Given ConnectBotOutput.tsx and botSnippets.ts reaches for grok-bot, when diffed against origin/main, then both are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-docs-copy",
+        "title": "Grok Bot docs in bots.mdx, mcp.mdx and the plugin README state the dated CP-1 result",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "integrations/grok-bot/README.md"
+          ],
+          "verify_commands": [
+            "grep -c \"has not been verified live yet\" configuration/mcp.mdx integrations/grok-bot/README.md",
+            "npx vitest run tests/unit/integrations/grok-bot.test.ts",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "both counts print 0",
+            "grok-bot.test.ts passes",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-6, D-4, D-5. Replace the Grok Bot 'has not been verified live yet' sentences with the D-4 docs sentence for the recorded outcome and CP-1 run date in: configuration/bots.mdx '### Grok Bot' (keep the verification.md link and the connector paragraph), configuration/mcp.mdx under '**Grok Bot and the xAI API.**' (link /configuration/bots#grok-bot), integrations/grok-bot/README.md intro paragraph and '## Status'. Say 'over the overdeck.ai relay'; never call Funnel verified. Leave README snippets, connectMessage block, mcp.json block and the xAI 'authorization' paragraph unchanged. If CP-1 was posted as Not run, cancel with `pan task cancel grok-docs-copy \"CP-1 posted as Not run\"`. Run pan sync-main before editing bots.mdx and edit by anchor."
+        },
+        "items": [
+          {
+            "id": "grok-docs-copy.ac1",
+            "title": "Given CP-1 recorded outcome O on date d, when a reviewer reads bots.mdx '### Grok Bot', mcp.mdx 'Grok Bot and the xAI API' and the README intro and Status, then all four state the same outcome O and the same date d using the D-4 docs sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-docs-copy.ac2",
+            "title": "Given those files after this item, when `grep -c \"has not been verified live yet\"` runs on configuration/mcp.mdx and integrations/grok-bot/README.md, then both print 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-docs-copy.ac3",
+            "title": "Given the README after this item, when tests/unit/integrations/grok-bot.test.ts runs, then it passes (snippets, connectMessage output and mcp.json still verbatim; first heading still '## Before you start')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-docs-copy.ac4",
+            "title": "Given any of the four passages, when a reviewer reads it, then it never claims Funnel was verified live",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cp2-muse-record",
+        "title": "Record the CP-2 Meta Muse result and add a Muse docs section only if it passed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            ".pan/drafts/PAN-5058.md",
+            "configuration/bots.mdx"
+          ],
+          "verify_commands": [
+            "grep -n \"CP-2 Muse (relay, #5602)\" .pan/drafts/PAN-5058.md",
+            "grep -n \"^### Meta Muse\" configuration/bots.mdx",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "one dated CP-2 line",
+            "one heading line only if CP-2 passed, else no output",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-7 with D-2, D-3, D-9. Read the most recent eltmon CP-2 / Muse result comment on #5602. If none: block and include CP-2 in the pan ask with options 'Wait for the result' and 'Record it as Not run and move the live check to a follow-up issue'. If present: add '- <date>, CP-2 Muse (relay, #5602): <outcome>; credential: <OAuth sign-in | issued token | not reported>. [result](<url>)' to .pan/drafts/PAN-5058.md Checkpoint results. Passed: add '### Meta Muse' to configuration/bots.mdx between '### Grok Bot' and '### xAI API' with 'Muse runs in Meta's cloud, so it needs Public MCP.', the steps the comment says worked, and 'Verified live over the overdeck.ai relay on <date>.'. Failed or Not run: add '- Meta Muse: <reason> (CP-2, <date>, #5602).' to PAN-5058.md Non-goals and touch no doc. No Connect a bot entry for Muse."
+        },
+        "items": [
+          {
+            "id": "cp2-muse-record.ac1",
+            "title": "Given a CP-2 result comment by eltmon, when this item completes, then .pan/drafts/PAN-5058.md has exactly one 'CP-2 Muse (relay, #5602)' line whose date is the run date in that comment and which links it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp2-muse-record.ac2",
+            "title": "Given CP-2 passed, when grep searches configuration/bots.mdx, then '### Meta Muse' appears once, after '### Grok Bot' and before '### xAI API', and contains 'Muse runs in Meta's cloud, so it needs'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp2-muse-record.ac3",
+            "title": "Given CP-2 failed or was not run, when grep searches configuration/bots.mdx, then no Muse heading exists and PAN-5058.md Non-goals gains a dated 'Meta Muse:' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp2-muse-record.ac4",
+            "title": "Given botSnippets.ts after this item, when diffed against origin/main by this item's commit, then it is unchanged (no Muse platform)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hosted-apps-live-record",
+        "title": "ChatGPT and Claude: record the live results in bots.mdx and the Connect a bot liveStatus",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/bots.mdx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "grep -c \"has not been verified live\" configuration/bots.mdx",
+            "npm run typecheck",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "botSnippets.test.ts passes",
+            "count prints 0",
+            "typecheck completes without errors",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-7",
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-8 with D-2, D-3. Read the most recent eltmon ChatGPT and Claude result comments on #5602; a missing one goes into the pan ask with the wait / follow-up options. Replace the '### ChatGPT' and '### Claude' 'has not been verified live with Overdeck yet; the live check is tracked on #5602' sentences in configuration/bots.mdx with the dated outcome; replace the overview sentence at lines 31-32 (anchor 'with Grok Bot, ChatGPT and Claude has not been verified live yet.') with one sentence giving each app's outcome and date (Grok Bot from cp1-record). In src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts set HOSTED_APPS.chatgpt.liveStatus and HOSTED_APPS.claude.liveStatus to the same outcome as one sentence; leave other-mcp. In __tests__/botSnippets.test.ts rename 'never claims a live result' to 'states the recorded live result for each hosted app (PAN-5602)' and assert the exact strings."
+        },
+        "items": [
+          {
+            "id": "hosted-apps-live-record.ac1",
+            "title": "Given ChatGPT and Claude result comments by eltmon, when this item completes, then bots.mdx '### ChatGPT' and '### Claude' each state the outcome and the run date from their comment and no longer say the check is tracked on #5602",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-apps-live-record.ac2",
+            "title": "Given the Connect a bot dialog with ChatGPT or Claude selected, when it renders, then HOSTED_APPS liveStatus shows the same dated outcome, and botSnippets.test.ts asserts both exact strings and the unchanged other-mcp prefix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-apps-live-record.ac3",
+            "title": "Given bots.mdx after this item and grok-docs-copy, when `grep -c \"has not been verified live\" configuration/bots.mdx` runs, then it prints 0 and the overview sentence names each app's outcome and date",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-apps-live-record.ac4",
+            "title": "Given a missing ChatGPT or Claude result, when the work agent reaches this item, then the item is blocked and the pan ask offers 'Wait for the result' and 'Record it as Not run and move the live check to a follow-up issue'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cp4-relay-record",
+        "title": "Record the CP-4 operator live checks in docs/MCP-RELAY.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/MCP-RELAY.md"
+          ],
+          "verify_commands": [
+            "grep -n \"| Step | Date | Result |\" docs/MCP-RELAY.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "one table header line",
+            "lint:docs exits 0"
+          ],
+          "traces": [
+            "FR-8",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-9 with D-2, D-3. Read the most recent eltmon CP-4 result comment on #5602 (step 4 may reuse the CP-1 result; say so in the row). Missing: block and include CP-4 in the pan ask with the wait / follow-up options. Present: replace 'Record each check with its date and pass or fail here. CP-4 cannot gate `pan done`.' under '## CP-4' with a '| Step | Date | Result |' table, one row per step 0-7 (Passed / Failed: <cause> / Not run: <reason>; an unmentioned step reads 'Not run: not reported in the <date> result comment'), then the line 'CP-4 cannot gate `pan done`.'."
+        },
+        "items": [
+          {
+            "id": "cp4-relay-record.ac1",
+            "title": "Given a CP-4 result comment by eltmon, when this item completes, then docs/MCP-RELAY.md '## CP-4' contains a '| Step | Date | Result |' table with exactly eight rows, steps 0 to 7",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp4-relay-record.ac2",
+            "title": "Given that table, when a reviewer compares it with the comment, then every row's date and outcome come from the comment, and a step the comment omits reads 'Not run: not reported in the <date> result comment'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cp4-relay-record.ac3",
+            "title": "Given the CP-4 section after this item, when a reviewer reads it, then it still ends with 'CP-4 cannot gate `pan done`.' and steps 0-7 text is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add changelog.d/pan-5602.md for the live-result text and, if shipped, app-scheme redirects",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:06:44Z",
+        "metadata": {
+          "issueLabel": "pan-5602",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "changelog.d/pan-5602.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c \"^#### Fixed\" changelog.d/pan-5602.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "prints 1 if redirect-private-scheme shipped, else 0"
+          ],
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD W-10, D-10. Write changelog.d/pan-5602.md in the changelog.d/README.md format: '#### Improved' with one bullet naming only the apps whose dialog or docs text changed to a dated live result; '#### Fixed' with the app-sign-in-address bullet only if redirect-private-scheme shipped. If redirect-private-scheme was cancelled and grok-dialog-copy, grok-docs-copy and hosted-apps-live-record changed no user-facing text, cancel this item with `pan task cancel changelog-entry \"no user-facing change\"`."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "Given the finished branch, when `npm run lint:docs` runs, then it accepts changelog.d/pan-5602.md (headings exactly '#### Improved' and optionally '#### Fixed', each with a bullet linking #5602)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "Given redirect-private-scheme shipped, when grep counts '^#### Fixed' in changelog.d/pan-5602.md, then it prints 1, and given it was cancelled, then it prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac3",
+            "title": "Given the Improved bullet, when a reviewer compares it with the diff, then it names only apps whose live-result text changed in this branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "cp1-record",
+        "to": "redirect-private-scheme",
+        "type": "blocks"
+      },
+      {
+        "from": "cp1-record",
+        "to": "grok-dialog-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "redirect-private-scheme",
+        "to": "grok-dialog-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "cp1-record",
+        "to": "grok-docs-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "redirect-private-scheme",
+        "to": "grok-docs-copy",
+        "type": "blocks"
+      },
+      {
+        "from": "cp1-record",
+        "to": "cp2-muse-record",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-docs-copy",
+        "to": "cp2-muse-record",
+        "type": "blocks"
+      },
+      {
+        "from": "cp1-record",
+        "to": "hosted-apps-live-record",
+        "type": "blocks"
+      },
+      {
+        "from": "cp2-muse-record",
+        "to": "hosted-apps-live-record",
+        "type": "blocks"
+      },
+      {
+        "from": "relay-cp3-record",
+        "to": "cp4-relay-record",
+        "type": "blocks"
+      },
+      {
+        "from": "redirect-private-scheme",
+        "to": "changelog-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-dialog-copy",
+        "to": "changelog-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-docs-copy",
+        "to": "changelog-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "hosted-apps-live-record",
+        "to": "changelog-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "redirect-private-scheme",
+        "to": "cp2-muse-record",
+        "type": "blocks"
+      },
+      {
+        "from": "redirect-private-scheme",
+        "to": "hosted-apps-live-record",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-docs-copy",
+        "to": "hosted-apps-live-record",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
