@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T15:17:17.932Z",
+  "updated": "2026-12-06T15:17:25.691Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,6 +124,11 @@
     "access-config.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T15:17:17.932Z"
+    },
+    "navigation-policy": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6042",
+      "claimedAt": "2026-12-06T15:17:25.691Z"
     }
   }
 }
