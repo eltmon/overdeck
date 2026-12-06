@@ -4,17 +4,17 @@
     "created": "2026-12-05T23:55:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6152: Skill packs: searchable pack metadata (author, aliases), working per-skill toggles, live load into running conversations",
-    "updated": "2026-12-05T23:52:07.837Z"
+    "updated": "2026-12-05T23:54:34.089Z"
   },
   "plan": {
     "id": "pan-6152",
     "title": "Skill packs: searchable pack metadata (author, aliases), working per-skill toggles, live load into running conversations",
-    "status": "proposed",
+    "status": "running",
     "uid": "43d33277-f050-44db-a287-fe64590d74ae",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T23:55:00Z",
-    "updated": "2026-12-05T23:52:07.837Z",
+    "updated": "2026-12-05T23:54:34.089Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6152",
@@ -1199,5 +1199,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
