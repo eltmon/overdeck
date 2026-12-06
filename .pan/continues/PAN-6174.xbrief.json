@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T02:59:54.772Z",
+  "updated": "2026-12-06T03:06:30.005Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,34 @@
   "sessionHistory": [],
   "items": {
     "workspace-status-reader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6174",
-      "claimedAt": "2026-12-06T02:59:54.772Z"
+      "claimedAt": "2026-12-06T02:59:54.772Z",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
+    },
+    "workspace-status-reader.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:06:30.005Z"
     }
   }
 }
