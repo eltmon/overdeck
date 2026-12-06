@@ -52,6 +52,8 @@ export interface LinkTelemetry {
   ): void;
   /** PAN-6156 D-7: page-relative ms of the first successful link open on this page, or null before one happens. */
   firstLinkOpenedAt(): number | null;
+  /** PAN-6156 WI-9: the route the current machine's link last opened over, or `unknown` before one has. */
+  currentRoute(): TelemetryLinkRoute;
   uninstall(): void;
 }
 
@@ -199,6 +201,7 @@ export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
     routeOpened,
     channelOpened,
     firstLinkOpenedAt,
+    currentRoute,
     uninstall() {
       unsubscribeSession();
       unsubscribePhase();

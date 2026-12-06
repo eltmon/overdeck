@@ -13,10 +13,14 @@ import { createDirectory, type ShellDirectory } from './directory';
 import { resetTransport } from '../../../../src/dashboard/frontend/src/lib/wsTransport';
 import { deriveConnectionPhase, useConnectionState } from '../../../../src/dashboard/frontend/src/lib/connectionState';
 import { LogoSting } from '../../../../src/dashboard/frontend/src/components/mobile/LogoSting';
+import { groupPipelineIssues, PIPELINE_BOARD_PHASES } from '../../../../src/dashboard/frontend/src/lib/pipeline-state';
+import { selectIssues, useDashboardStore } from '../../../../src/dashboard/frontend/src/lib/store';
+import type { Issue } from '../../../../src/dashboard/frontend/src/types';
 import { useVisualViewportVars } from '../../../../src/dashboard/frontend/src/lib/visualViewport';
 import { installResumeHandler, lastResumedAt } from './lifecycle';
 import { installLinkRecovery } from './linkRecovery';
 import { installLinkTelemetry } from './linkTelemetry';
+import { installLoadTelemetry } from './loadTelemetry';
 import { createLiveActivityController, type LiveActivityController, liveActivityEnabled, setLiveActivityEnabled } from './liveActivity';
 import { MachinesScreen } from './MachinesScreen';
 import { MachineView } from './MachineView';
@@ -91,6 +95,15 @@ function takeLaunchUrl(url: string): boolean {
     // Storage unavailable: handle the URL.
   }
   return true;
+}
+
+/** PAN-6156 WI-9: the dashboard store's issue counts, for `loadTelemetry`'s buckets (never sent raw). */
+function phoneLoadCounts(): { issues: number; active: number } {
+  const state = useDashboardStore.getState();
+  const issues = selectIssues(state) as Issue[];
+  const groups = groupPipelineIssues(issues, state.derivedIssueStateByIssueId);
+  const active = PIPELINE_BOARD_PHASES.reduce((sum, phase) => sum + groups[phase].length, 0);
+  return { issues: issues.length, active };
 }
 
 interface ShellAppProps {
@@ -246,6 +259,16 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       onLinkOpened: (id, route) => linkTelemetry.routeOpened(id, route),
       onChannelOpen: (id, outcome) => linkTelemetry.channelOpened(id, outcome),
     });
+    const uninstallLoadTelemetry = installLoadTelemetry({
+      currentEnvironmentId: currentMachineId,
+      subscribeConnection: (listener) =>
+        useConnectionState.subscribe((s) =>
+          listener({ hasSnapshot: s.hasSnapshot, liveSnapshot: s.liveSnapshot, cachedIssuesStripped: s.cachedIssuesStripped }),
+        ),
+      counts: phoneLoadCounts,
+      firstLinkOpenedAt: linkTelemetry.firstLinkOpenedAt,
+      route: linkTelemetry.currentRoute,
+    });
     const platform = shellPlatform();
     const push = pushSupported() ? startPush({ directory: directory.client, platform }) : null;
     const prefsSync = pushSupported()
@@ -287,6 +310,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       uninstallResume();
       uninstallLinkRecovery();
       linkTelemetry.uninstall();
+      uninstallLoadTelemetry();
       push?.stop();
       prefsSync?.stop();
       liveActivity.dispose();
