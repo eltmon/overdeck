@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:32:37.425Z",
+  "updated": "2026-12-06T22:35:24.245Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -13,6 +13,9 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6237",
       "claimedAt": "2026-12-06T22:32:37.424Z"
+    },
+    "shared-address-design": {
+      "status": "cancelled"
     }
   }
 }
