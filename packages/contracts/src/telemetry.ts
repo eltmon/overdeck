@@ -31,6 +31,8 @@ export const TELEMETRY_EVENT_NAMES = [
   "mcp_tool_called",
   "client_request_failed",
   "phone_link_state",
+  "phone_channel_open",
+  "phone_snapshot_loaded",
 ] as const
 
 export type TelemetryEventName = typeof TELEMETRY_EVENT_NAMES[number]
@@ -574,6 +576,8 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
   auto_merge_variant: ["segmented", "badge"],
   boolean: [false, true],
   channel_error_class: ["none", "unreachable", "identity_refused", "unknown_peer", "unsupported", "no_relay_plan", "descriptor_failed", "wrong_machine", "heartbeat_failed", "revoked"],
+  channel_open_attempt: ["first", "retry"],
+  channel_open_result: ["ok", "responder_closed", "identity", "removed", "pairing_refused", "outdated", "timeout", "protocol", "unreachable", "busy", "aborted", "directory_offline", "no_path", "other"],
   channel_route: TELEMETRY_CHANNEL_ROUTES,
   cli_verb: TELEMETRY_CLI_VERBS,
   client_route: TELEMETRY_CLIENT_ROUTES,          // every ROUTE_SCOPES path, sorted, then "other"
@@ -615,12 +619,14 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
   harness: TELEMETRY_HARNESSES,
   http_method: ["GET", "POST", "PUT", "PATCH", "DELETE", "other"],
   install_kind: TELEMETRY_INSTALL_KINDS,
+  issue_count_bucket: ["0", "1-9", "10-99", "100-999", "1000+"],
   link_failure_reason: ["bad_pairing_url", "unreachable", "pairing_refused", "unsupported", "identity_mismatch", "exchange_failed", "grant_refused", "offline", "approval_refused", "approval_failed", "other"],
   link_method: ["pairing_code", "ssh", "fly", "directory_approval", "other"],
   link_reason: ["none", "offline", "no_path", "unreachable", "removed", "pairing_refused", "identity_mismatch", "unsupported", "channel_failed", "delayed", "restarting", "unauthorized", "resume", "other"],
   link_route: ["direct", "relay", "unknown"],
   link_side: ["requester", "approver"],
   link_state: ["failed", "dropped", "recovered", "route_changed"],
+  load_wait_bucket: ["under_1s", "1s-4s", "5s-9s", "10s-19s", "20s-59s", "60s+"],
   mcp_auth: ["agent_token", "oauth", "access_token", "connector"],
   mcp_client: ["claude_code", "codex", "cursor", "vscode", "chatgpt", "grok", "hermes", "openclaw", "gemini", "opencode", "kimi", "overdeck_connector", "other"],
   mcp_protocol: ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05", "2024-10-07", "other"],
@@ -639,6 +645,7 @@ export const TELEMETRY_PROPERTY_DOMAINS = {
   recovery_bucket: ["none", "under_1s", "1s-4s", "5s-14s", "15s-59s", "60s+"],
   relay_bytes_bucket: ["under_1mb", "1mb-9mb", "10mb-99mb", "100mb-999mb", "1gb+"],
   request_status: ["400", "401", "403", "404", "408", "409", "413", "422", "429", "other_4xx", "500", "502", "503", "504", "other_5xx", "network", "timeout", "aborted"],
+  snapshot_source: ["cache", "cache_stripped", "live"],
   telemetry_client: ["phone", "desktop"],
 } as const
 
@@ -710,6 +717,8 @@ export const TELEMETRY_EVENT_CATALOG = {
   mcp_tool_called: { mcp_surface: "mcp_surface", mcp_client: "mcp_client", mcp_tool: "mcp_tool" },
   client_request_failed: { client: "telemetry_client", route: "client_route", route_area: "client_route_area", method: "http_method", status: "request_status" },
   phone_link_state: { state: "link_state", reason: "link_reason", route: "link_route", recover_time: "recovery_bucket" },
+  phone_channel_open: { result: "channel_open_result", route: "link_route", attempt: "channel_open_attempt" },
+  phone_snapshot_loaded: { source: "snapshot_source", issue_count: "issue_count_bucket", active_issue_count: "issue_count_bucket", wait: "load_wait_bucket", route: "link_route" },
 } as const satisfies Record<TelemetryEventName, Record<string, TelemetryPropertyDomainName>>
 
 type TelemetryPropertyValue<Domain extends TelemetryPropertyDomainName> =
@@ -765,6 +774,9 @@ export type TelemetryLinkRoute = TelemetryPropertyValue<"link_route">
 export type TelemetryRecoveryBucket = TelemetryPropertyValue<"recovery_bucket">
 export type ClientRequestFailedProperties = EventProperties<"client_request_failed">
 export type PhoneLinkStateProperties = EventProperties<"phone_link_state">
+export type PhoneChannelOpenProperties = EventProperties<"phone_channel_open">
+export type PhoneSnapshotLoadedProperties = EventProperties<"phone_snapshot_loaded">
+export type TelemetryChannelOpenResult = TelemetryPropertyValue<"channel_open_result">
 
 /** PAN-5100: what `GET /api/telemetry/client-config` returns (D-10..D-12). */
 export interface TelemetryClientConfig {
@@ -882,6 +894,25 @@ export function bucketRecoveryMs(ms: number | null): TelemetryRecoveryBucket {
   if (ms < 5_000) return "1s-4s"
   if (ms < 15_000) return "5s-14s"
   if (ms < 60_000) return "15s-59s"
+  return "60s+"
+}
+
+/** PAN-6156: an issue count as a coarse bucket (raw counts are never sent). */
+export function bucketIssueCount(count: number): TelemetryPropertyValue<"issue_count_bucket"> {
+  if (count === 0) return "0"
+  if (count < 10) return "1-9"
+  if (count < 100) return "10-99"
+  if (count < 1_000) return "100-999"
+  return "1000+"
+}
+
+/** PAN-6156: milliseconds a phone waited for data, as a coarse bucket. */
+export function bucketLoadWaitMs(ms: number): TelemetryPropertyValue<"load_wait_bucket"> {
+  if (ms < 1_000) return "under_1s"
+  if (ms < 5_000) return "1s-4s"
+  if (ms < 10_000) return "5s-9s"
+  if (ms < 20_000) return "10s-19s"
+  if (ms < 60_000) return "20s-59s"
   return "60s+"
 }
 
