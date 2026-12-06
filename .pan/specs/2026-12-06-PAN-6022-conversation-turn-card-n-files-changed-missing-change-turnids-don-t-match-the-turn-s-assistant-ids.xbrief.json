@@ -4,17 +4,17 @@
     "created": "2026-12-06T04:29:06Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6022: Conversation turn card ('N files changed') missing: change turnIds don't match the turn's assistant ids",
-    "updated": "2026-12-06T04:41:57.046Z"
+    "updated": "2026-12-06T04:43:04.631Z"
   },
   "plan": {
     "id": "pan-6022",
     "title": "Conversation turn card ('N files changed') missing: change turnIds don't match the turn's assistant ids",
-    "status": "proposed",
+    "status": "running",
     "uid": "4f852016-6981-4ef7-ab6a-adcd6aad3e90",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T04:29:06Z",
-    "updated": "2026-12-06T04:41:57.046Z",
+    "updated": "2026-12-06T04:43:04.631Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6022",
@@ -1189,5 +1189,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
