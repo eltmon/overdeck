@@ -133,6 +133,21 @@ describe('browser routes (PAN-6037)', () => {
     expect((await callRoute(harness, 'GET', `/api/browser/tabs/${tabId}`)).body.error).toBe('tab_not_found');
   });
 
+  it('lists one floating group with ?floatingGroup= and every floating tab with ?floating=1 (PAN-6039 D-18)', async () => {
+    const harness = hostHarness();
+    const open = async (owner: unknown) => (await callRoute(harness, 'POST', '/api/browser/tabs', { owner })).body.tabId as string;
+    const g1 = await open({ kind: 'floating', group: 'g1' });
+    const g2 = await open({ kind: 'floating', group: 'g2' });
+    const plain = await open({ kind: 'floating' });
+    const ids = async (path: string) => ((await callRoute(harness, 'GET', path)).body.tabs as Array<{ tabId: string }>).map((tab) => tab.tabId)
+    expect(await ids('/api/browser/tabs?floatingGroup=g1')).toEqual([g1]);
+    expect(await ids('/api/browser/tabs?floatingGroup=g2')).toEqual([g2]);
+    expect((await ids('/api/browser/tabs?floating=1')).sort()).toEqual([g1, g2, plain].sort());
+    expect((await callRoute(harness, 'GET', '/api/browser/tabs?floatingGroup=g1&issue=PAN-1')).status).toBe(400);
+    expect((await callRoute(harness, 'GET', '/api/browser/tabs?floatingGroup=g1&floating=1')).status).toBe(400);
+    expect((await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'floating', group: '' } })).status).toBe(400);
+  });
+
   it('maps bad input and host refusals to 400, 409 and 404', async () => {
     const harness = hostHarness({ config: { maxTabs: 1 } });
     expect((await callRoute(harness, 'POST', '/api/browser/tabs', { owner: { kind: 'nobody' } })).status).toBe(400);

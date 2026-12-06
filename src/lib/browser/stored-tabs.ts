@@ -102,13 +102,14 @@ export const EMPTY_TAB_STORE: TabStore = {
 export function ownerColumns(owner: BrowserTabOwner): { owner_kind: string; owner_ref: string | null } {
   if (owner.kind === 'conversation') return { owner_kind: 'conversation', owner_ref: owner.name };
   if (owner.kind === 'issue') return { owner_kind: 'issue', owner_ref: owner.issueId };
-  return { owner_kind: 'floating', owner_ref: null };
+  // PAN-6039 D-18: a floating tab's group rides in owner_ref.
+  return { owner_kind: 'floating', owner_ref: owner.group ?? null };
 }
 
 function ownerOf(row: StoredTabRow): BrowserTabOwner {
   if (row.owner_kind === 'conversation' && row.owner_ref) return { kind: 'conversation', name: row.owner_ref };
   if (row.owner_kind === 'issue' && row.owner_ref) return { kind: 'issue', issueId: row.owner_ref };
-  if (row.owner_kind === 'floating') return { kind: 'floating' };
+  if (row.owner_kind === 'floating') return row.owner_ref ? { kind: 'floating', group: row.owner_ref } : { kind: 'floating' };
   throw new Error(`unknown owner ${row.owner_kind}`);
 }
 

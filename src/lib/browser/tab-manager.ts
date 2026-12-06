@@ -22,6 +22,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BROWSER_URL_MAX_LENGTH,
   FILL_BROWSER_VIEWPORT,
+  sameBrowserTabOwner,
   truncateBrowserTitle,
   type BrowserAppearance,
   type BrowserCertificateError,
@@ -141,7 +142,10 @@ export interface BrowserTabSiteStateInput {
 }
 
 export interface BrowserTabFilter {
+  /** PAN-6039 D-18: a floating owner matches its own group only. */
   readonly owner?: BrowserTabOwner;
+  /** Every floating tab, whatever its group (`?floating=1`). */
+  readonly anyFloating?: boolean;
   /** Include hidden tabs (ORCA-25 `--all`). */
   readonly includeHidden?: boolean;
 }
@@ -202,13 +206,6 @@ type BrowserTabEventDraft = BrowserTabEvent extends infer Event
     ? Omit<Event, 'revision' | 'serverEpoch'>
     : never
   : never;
-
-const sameOwner = (left: BrowserTabOwner, right: BrowserTabOwner): boolean => {
-  if (left.kind !== right.kind) return false;
-  if (left.kind === 'conversation') return right.kind === 'conversation' && left.name === right.name;
-  if (left.kind === 'issue') return right.kind === 'issue' && left.issueId === right.issueId;
-  return true;
-};
 
 const clampUrl = (url: string): string => (url.length > BROWSER_URL_MAX_LENGTH ? url.slice(0, BROWSER_URL_MAX_LENGTH) : url);
 
@@ -510,7 +507,9 @@ export const make = Effect.gen(function* BrowserTabManagerMake() {
     const state = yield* SynchronizedRef.get(stateRef);
     const tabs = [...state.tabs.values()].filter(
       (tab) =>
-        (filter.includeHidden === true || !tab.hidden) && (filter.owner === undefined || sameOwner(tab.owner, filter.owner)),
+        (filter.includeHidden === true || !tab.hidden) &&
+        (filter.owner === undefined || sameBrowserTabOwner(tab.owner, filter.owner)) &&
+        (filter.anyFloating !== true || tab.owner.kind === 'floating'),
     );
     return { tabs, serverEpoch, revision: state.revision };
   });

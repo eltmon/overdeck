@@ -56,6 +56,22 @@ describe('BrowserTabManager', () => {
       }),
     );
 
+    it.effect('lists two floating groups separately (PAN-6039 D-18)', () =>
+      Effect.gen(function* () {
+        const manager = yield* TabManager.BrowserTabManager;
+        const group = `g-${++nextOwner}`;
+        const other = `g-${++nextOwner}`;
+        const first = yield* manager.open({ owner: { kind: 'floating', group } });
+        const second = yield* manager.open({ owner: { kind: 'floating', group: other } });
+        const ids = (listed: { readonly tabs: ReadonlyArray<{ readonly tabId: string }> }) => listed.tabs.map((tab) => tab.tabId);
+        expect(ids(yield* manager.list({ owner: { kind: 'floating', group } }))).toEqual([first.tabId]);
+        expect(ids(yield* manager.list({ owner: { kind: 'floating', group: other } }))).toEqual([second.tabId]);
+        const anyFloating = ids(yield* manager.list({ anyFloating: true }));
+        expect(anyFloating).toContain(first.tabId);
+        expect(anyFloating).toContain(second.tabId);
+      }),
+    );
+
     it.effect('rejects an unsupported URL', () =>
       Effect.gen(function* () {
         const manager = yield* TabManager.BrowserTabManager;

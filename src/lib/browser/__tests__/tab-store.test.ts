@@ -189,6 +189,19 @@ describe('browser restore list chrome_json (PAN-6039, §6.2)', () => {
     expect(warnings[0]).toContain('tab-a, tab-b');
   });
 
+  it("restores a floating tab's group from owner_ref (PAN-6039 D-18)", async () => {
+    const store = createSqliteTabStore();
+    await store.insert({ ...storedTab('tab-g'), owner: { kind: 'floating', group: 'g1' } });
+    await store.insert({ ...storedTab('tab-plain'), owner: { kind: 'floating' }, position: 2 });
+    expect(rows().map((row) => [row.tab_id, row.owner_kind, row.owner_ref])).toEqual([
+      ['tab-g', 'floating', 'g1'],
+      ['tab-plain', 'floating', null],
+    ]);
+    const harness = hostHarness({ deps: { store } });
+    const listed = await Effect.runPromise((await harness.host()).listTabs({ includeHidden: true }));
+    expect(listed.tabs.map((tab) => tab.owner)).toEqual([{ kind: 'floating', group: 'g1' }, { kind: 'floating' }]);
+  });
+
   it("puts a restored tab's stored chrome in its snapshot", async () => {
     const store = createSqliteTabStore();
     await store.insert(storedTab('tab-a', { viewportSetting: { _tag: 'Freeform', width: 800, height: 600 }, muted: true }));
