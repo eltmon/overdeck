@@ -76,6 +76,8 @@ function setup() {
     graphqlAuth: [] as Array<string | null>,
     graphqlBodies: [] as Array<{ query: string; variables: Record<string, unknown> }>,
     revoked: [] as Array<string | null>,
+    /** Resolved each time the token endpoint is hit. */
+    tokenWaiters: [] as Array<() => void>,
   };
   async function take(queue: Answer[]): Promise<Response> {
     const next = queue.shift();
@@ -89,6 +91,9 @@ function setup() {
     order.push(`linear:${new URL(url).pathname}`);
     if (url === LINEAR_TOKEN_URL) {
       linear.tokenRequests.push(new URLSearchParams(body));
+      const waiting = linear.tokenWaiters;
+      linear.tokenWaiters = [];
+      for (const resolve of waiting) resolve();
       return take(linear.token);
     }
     if (url === LINEAR_GRAPHQL_URL) {
@@ -156,7 +161,12 @@ function count(db: DatabaseSync, table: string): number {
   return (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 }
 
-/** Lets pending promise chains (crypto.subtle included) run without any wall-clock delay. */
+/** Waits, on stub events only, until the token endpoint has been hit `n` times. */
+async function tokenRequestsReach(t: ReturnType<typeof setup>, n: number): Promise<void> {
+  while (t.linear.tokenRequests.length < n) await new Promise<void>((resolve) => t.linear.tokenWaiters.push(resolve));
+}
+
+/** Lets pending promise chains run without any wall-clock delay. */
 async function settle(turns = 20): Promise<void> {
   for (let i = 0; i < turns; i++) await new Promise<void>((resolve) => setImmediate(resolve));
 }
@@ -267,6 +277,7 @@ describe('IntegrationInstallHost tokens (PAN-6140 WI-5)', () => {
 
     const first = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
     const second = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: false }, ACCOUNT_A);
+    await tokenRequestsReach(t, 1);
     await settle();
     expect(t.linear.tokenRequests).toHaveLength(1);
     answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
@@ -291,8 +302,7 @@ describe('IntegrationInstallHost tokens (PAN-6140 WI-5)', () => {
     let answer!: (res: Response) => void;
     t.linear.token.push(new Promise<Response>((resolve) => { answer = resolve; }));
     const pending = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
-    await settle();
-    expect(t.linear.tokenRequests).toHaveLength(1);
+    await tokenRequestsReach(t, 1);
     await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2, accessToken: 'ACCESS-B', refreshToken: 'REFRESH-B' }));
     answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
 
@@ -311,7 +321,7 @@ describe('IntegrationInstallHost tokens (PAN-6140 WI-5)', () => {
     let answer!: (res: Response) => void;
     t.linear.token.push(new Promise<Response>((resolve) => { answer = resolve; }));
     const pending = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
-    await settle();
+    await tokenRequestsReach(t, 1);
     await post(t.h, INSTALL_PATHS.install, installBody({ environmentId: ENV_2, accessToken: 'ACCESS-MOVED', refreshToken: 'REFRESH-MOVED' }));
     answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
 
@@ -469,12 +479,25 @@ describe('IntegrationInstallHost /revoked (PAN-6140 WI-5, D-6140-20)', () => {
     expect(t.linear.graphqlAuth).toHaveLength(0);
   });
 
+  it('answers before any Linear request, then probes in the background (NFR-2)', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    let answer!: (res: Response) => void;
+    t.linear.graphql.push(new Promise<Response>((resolve) => { answer = resolve; }));
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'checking' } });
+    expect(t.waits).toHaveLength(1);
+    answer(jsonAnswer({ data: { viewer: { id: 'app-user-1' } } }));
+    await Promise.all(t.waits);
+    expect(installRow(t.db)?.status).toBe('active');
+  });
+
   it('changes nothing while the stored app token still works', async () => {
     const t = setup();
     await post(t.h, INSTALL_PATHS.install, installBody());
     const before = installRow(t.db);
     t.linear.graphql.push(jsonAnswer({ data: { viewer: { id: 'app-user-1' } } }));
-    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'alive' } });
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'checking' } });
+    await Promise.all(t.waits);
     expect(t.linear.graphqlAuth).toEqual(['Bearer ACCESS-PLAIN-1']);
     expect(t.linear.tokenRequests).toHaveLength(0);
     expect(installRow(t.db)).toEqual(before);
@@ -486,8 +509,10 @@ describe('IntegrationInstallHost /revoked (PAN-6140 WI-5, D-6140-20)', () => {
     await post(t.h, INSTALL_PATHS.install, installBody());
     t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401));
     t.linear.token.push(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
-    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'alive' } });
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'checking' } });
+    await Promise.all(t.waits);
     expect(installRow(t.db)?.status).toBe('active');
+    expect(t.linear.tokenRequests).toHaveLength(1);
   });
 
   it('deletes the install and tells the account DO when the probe answers 401 and the refresh is refused', async () => {
@@ -496,10 +521,10 @@ describe('IntegrationInstallHost /revoked (PAN-6140 WI-5, D-6140-20)', () => {
     await post(t.h, INSTALL_PATHS.allowlist, { add: [{ id: 'user-2', name: 'Bo' }], remove: [] }, ACCOUNT_A);
     t.linear.graphql.push(jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401));
     t.linear.token.push(jsonAnswer({ error: 'invalid_grant' }, 400));
-    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'deleted' } });
+    expect(await post(t.h, INSTALL_PATHS.revoked, { oauthClientId: CLIENT_ID })).toEqual({ status: 200, body: { outcome: 'checking' } });
+    await Promise.all(t.waits);
     for (const table of ['install', 'allowlist', 'seen_deliveries']) expect(count(t.db, table), table).toBe(0);
     expect(t.accountCalls.at(-1)).toEqual({ doId: ACCOUNT_A, path: '/integration-removed', body: { provider: 'linear', workspaceId: 'org-1' } });
-    expect(t.waits).toEqual([]);
   });
 
   it('answers not_installed when there is no install', async () => {

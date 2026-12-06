@@ -119,7 +119,7 @@ export class IntegrationInstallHost {
         case INSTALL_PATHS.status: return this.status(req.headers.get(HDR_ACCOUNT_DO));
         case INSTALL_PATHS.allowlist: return this.allowlist(req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
         case INSTALL_PATHS.uninstall: return await this.uninstall(linear, req.headers.get(HDR_ACCOUNT_DO), await readBody(req));
-        case INSTALL_PATHS.revoked: return await this.revoked(linear, await readBody(req));
+        case INSTALL_PATHS.revoked: return this.revoked(linear, await readBody(req));
         case INSTALL_PATHS.event: return await this.event(linear, await readBody(req));
         case INSTALL_PATHS.expired: return this.expired(linear, await readBody(req));
         default: return json({ error: 'not_found' }, 404);
@@ -337,29 +337,46 @@ export class IntegrationInstallHost {
   /**
    * `OAuthApp revoked` (D-6140-20): the payload names only the client and the organization, so the
    * stored app token is probed first; the install is deleted only when a forced refresh is refused.
+   * The webhook must answer before any Linear request (NFR-2, D-6140-5), so this answers `checking`
+   * at once and probes inside `ctx.waitUntil`.
    */
-  private async revoked(linear: Linear, body: Record<string, unknown>): Promise<Response> {
+  private revoked(linear: Linear, body: Record<string, unknown>): Response {
     if (body['oauthClientId'] !== linear.config.clientId) return json({ outcome: 'ignored' });
     const row = this.row();
     if (row === null) return json({ outcome: 'not_installed' });
     if (row.status !== 'active' || row.access_ct === null) return json({ outcome: 'reconnect' });
+    this.ctx.waitUntil(this.confirmRevoked(linear, row));
+    return json({ outcome: 'checking' });
+  }
+
+  private async confirmRevoked(linear: Linear, row: InstallRow): Promise<void> {
+    const outcome = await this.probeRevoked(linear, row).catch(() => 'error');
+    logFrame('install-revoked', row.environment_id, outcome);
+  }
+
+  /** The D-6140-20 probe; answers the outcome it reached. */
+  private async probeRevoked(linear: Linear, row: InstallRow): Promise<string> {
+    if (row.access_ct === null) return 'reconnect';
     const access = await decryptToken(linear.keys, row.access_ct, aad(row.workspace_id, 'access'));
     try {
       await graphql(linear.api, access.plaintext, 'query { viewer { id } }');
-      return json({ outcome: 'alive' });
+      return 'alive';
     } catch (err) {
-      if (!(err instanceof LinearUnauthorized)) return json({ outcome: 'probe_failed' });
+      if (!(err instanceof LinearUnauthorized)) return 'probe_failed';
     }
     const refreshed = await this.refreshOnce(linear);
-    if (refreshed.ok || refreshed.error !== 'invalid_grant') return json({ outcome: refreshed.ok ? 'alive' : refreshed.error });
+    if (refreshed.ok) return 'alive';
+    if (refreshed.error !== 'invalid_grant') return refreshed.error;
+    // The refusal marked the install `reconnect`; delete it only if nothing replaced it meanwhile.
+    const current = this.row();
+    if (current === null || current.account_do_id !== row.account_do_id || current.status !== 'reconnect') return 'changed';
     this.wipe();
     try {
       await this.callAccount(row.account_do_id, INTERNAL.integrationRemoved, { provider: PROVIDER, workspaceId: row.workspace_id });
     } catch {
       logFrame('install-revoked', row.environment_id, 'remove_failed');
     }
-    logFrame('install-revoked', row.environment_id, 'deleted');
-    return json({ outcome: 'deleted' });
+    return 'deleted';
   }
 
   /** One verified Linear AgentSessionEvent (section 8 `/event`, WI-6 steps 1-5). */
