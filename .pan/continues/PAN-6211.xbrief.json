@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T19:08:16.745Z",
+  "updated": "2026-12-06T19:09:03.853Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,9 +206,18 @@
       "doneAt": "2026-12-06T19:08:15.780Z"
     },
     "docs-developer-skill-packs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6211",
-      "claimedAt": "2026-12-06T19:08:16.745Z"
+      "claimedAt": "2026-12-06T19:08:16.745Z",
+      "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-developer-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-developer-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:09:03.853Z"
     }
   }
 }
