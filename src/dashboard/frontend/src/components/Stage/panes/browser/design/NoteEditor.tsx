@@ -11,8 +11,10 @@ import type { ClipboardEvent as ReactClipboardEvent, KeyboardEvent as ReactKeybo
 import { useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
+import { useVoiceTranscription } from '../../../../../hooks/useVoiceTranscription'
 import { BrowserNotesApiError, createBrowserNote, uploadBrowserNoteImage } from '../../../../../lib/browserNotes'
 import type { StreamBox } from '../BrowserStreamView'
+import { NoteDictation } from './NoteDictation'
 import styles from './NoteEditor.module.css'
 import { StylePanel } from './StylePanel'
 import type { DesignMode } from './useDesignMode'
@@ -89,6 +91,8 @@ export interface NoteEditorProps {
 export function NoteEditor({ design, anchor }: NoteEditorProps) {
   const state = design.state
   const editorRef = useRef<HTMLDivElement | null>(null)
+  const commentRef = useRef<HTMLTextAreaElement | null>(null)
+  const voice = useVoiceTranscription()
   const [comment, setComment] = useState('')
   const [intent, setIntent] = useState<BrowserNoteIntent>('change')
   const [priority, setPriority] = useState<BrowserNotePriority>('suggestion')
@@ -111,13 +115,33 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
   const targets = state.selection
   const regions: ReadonlyArray<{ readonly id: string; readonly rect: BrowserDesignRect }> = state.regions
 
+  /** Inserts dictated text at the comment's cursor; answers the new comment. */
+  const insertAtCursor = (text: string, base: string): string => {
+    const field = commentRef.current
+    const start = field?.selectionStart ?? base.length
+    const end = field?.selectionEnd ?? base.length
+    const before = base.slice(0, start)
+    const after = base.slice(end)
+    const piece = `${before && !/\s$/.test(before) ? ' ' : ''}${text}${after && !/^\s/.test(after) ? ' ' : ''}`
+    const next = `${before}${piece}${after}`.slice(0, BROWSER_DESIGN_LIMITS.commentMaxLength)
+    setComment(next)
+    return next
+  }
+
   const addNote = async () => {
     if (busy) return
     setBusy(true)
     setError(null)
     try {
+      // FR-12: a running recording finishes first, and its text joins the comment.
+      let text = comment
+      if (voice.isListening) {
+        const dictated = (await voice.stop()).trim()
+        voice.resetTranscript()
+        if (dictated) text = insertAtCursor(dictated, comment)
+      }
       await createBrowserNote(tabId, {
-        comment,
+        comment: text,
         intent,
         priority,
         selection: targets.map((target) => target.id),
@@ -209,6 +233,7 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
       </div>
       <div className={styles.body}>
         <textarea
+          ref={commentRef}
           className={styles.comment}
           aria-label="Note comment"
           placeholder="Describe the change…"
@@ -218,6 +243,7 @@ export function NoteEditor({ design, anchor }: NoteEditorProps) {
           onKeyDown={onKeyDown}
           onPaste={onPaste}
         />
+        <NoteDictation voice={voice} onInsert={(text) => insertAtCursor(text, comment)} />
         {images.length > 0 ? (
           <ul className={styles.images} aria-label="Attached images">
             {images.map((image) => (

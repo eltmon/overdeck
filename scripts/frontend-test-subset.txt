@@ -71,6 +71,7 @@ src/components/CommandPalette.test.tsx
 src/components/DeaconPauseToggle.test.tsx
 src/components/Pipeline/PipelineView.test.tsx
 src/components/Stage/panes/browser/design/__tests__/DesignPalette.test.tsx
+src/components/Stage/panes/browser/design/__tests__/NoteDictation.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NoteEditor.test.tsx
 src/components/Stage/panes/browser/design/__tests__/NotesTray.test.tsx
 src/components/Stage/panes/browser/design/__tests__/StylePanel.test.tsx
