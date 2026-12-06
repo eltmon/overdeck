@@ -71,6 +71,8 @@ describe('store setters', () => {
       restarting: false,
       hasSnapshot: false,
       lastLiveAt: null,
+      liveSnapshot: false,
+      cachedIssuesStripped: false,
       reconnect: null,
     });
   });
@@ -91,6 +93,22 @@ describe('store setters', () => {
     useConnectionState.getState().setStreamLive(true, 900);
     useConnectionState.getState().markSnapshotCached(200);
     expect(useConnectionState.getState().lastLiveAt).toBe(900);
+  });
+
+  it('setStreamLive(true) sets liveSnapshot and setStreamLive(false) keeps it (PAN-6156 D-5)', () => {
+    useConnectionState.getState().setStreamLive(true, 1000);
+    expect(useConnectionState.getState().liveSnapshot).toBe(true);
+    useConnectionState.getState().setStreamLive(false);
+    expect(useConnectionState.getState().liveSnapshot).toBe(true);
+  });
+
+  it('markSnapshotCached(ts, true) sets cachedIssuesStripped and hasSnapshot (PAN-6156 D-4)', () => {
+    useConnectionState.getState().markSnapshotCached(100, true);
+    const s = useConnectionState.getState();
+    expect(s.hasSnapshot).toBe(true);
+    expect(s.cachedIssuesStripped).toBe(true);
+    useConnectionState.getState().markSnapshotCached(200, false);
+    expect(useConnectionState.getState().cachedIssuesStripped).toBe(false);
   });
 
   it('requestReconnect calls the registered function', () => {
