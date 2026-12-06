@@ -18,6 +18,12 @@ vi.mock('../../../../lib/terminal-backends/inventory.js', () => ({
   listLiveAgentPanes: vi.fn(async () => []),
   captureLiveAgentPaneText: vi.fn(async () => null),
 }))
+// PAN-6174: default to "every agent is in the tmux snapshot" so existing
+// tests that expect a capture keep capturing; tests that need the opposite
+// override this mock's return value.
+vi.mock('../../../../lib/tmux-session-snapshot.js', () => ({
+  tmuxSessionNameSnapshot: vi.fn(async () => ({ has: () => true })),
+}))
 vi.mock('node:fs/promises', () => ({
   readFile: vi.fn(() => Promise.reject(new Error('no remote state'))),
 }))
@@ -34,10 +40,12 @@ import {
 } from '../agent-output-service.js'
 import { capturePane } from '../../../../lib/tmux.js'
 import { captureLiveAgentPaneText, listLiveAgentPanes, type LiveAgentPane } from '../../../../lib/terminal-backends/inventory.js'
+import { tmuxSessionNameSnapshot } from '../../../../lib/tmux-session-snapshot.js'
 
 const mockCapturePane = vi.mocked(capturePane)
 const mockListLiveAgentPanes = vi.mocked(listLiveAgentPanes)
 const mockCaptureLiveAgentPaneText = vi.mocked(captureLiveAgentPaneText)
+const mockTmuxSessionNameSnapshot = vi.mocked(tmuxSessionNameSnapshot)
 
 function herdrPane(agentId: string): LiveAgentPane {
   return { backend: 'herdr', agentId, paneId: `w1:${agentId}`, terminalId: `t-${agentId}`, state: 'working' } as LiveAgentPane
@@ -247,6 +255,40 @@ describe('AgentOutputService', () => {
     mockCapturePane.mockResolvedValue('explicit output')
     const state = createState(['agent-explicit'])
     state.allInterestCount = 1
+
+    await pollOnce(state)
+
+    expect(mockCapturePane).toHaveBeenCalledTimes(1)
+    expect(mockCapturePane).toHaveBeenCalledWith('agent-explicit', 50)
+  })
+
+  it('PAN-6174: a readable inventory without this agent and an empty tmux snapshot never captures', async () => {
+    mockListLiveAgentPanes.mockResolvedValue([])
+    mockTmuxSessionNameSnapshot.mockResolvedValue(new Set())
+    const state = createState(['agent-pan-9'])
+
+    await pollOnce(state)
+
+    expect(mockCapturePane).not.toHaveBeenCalled()
+  })
+
+  it('PAN-6174: a readable inventory without this agent but a tmux snapshot that lists it still captures', async () => {
+    mockListLiveAgentPanes.mockResolvedValue([])
+    mockTmuxSessionNameSnapshot.mockResolvedValue(new Set(['agent-pan-9']))
+    mockCapturePane.mockResolvedValue('legacy tmux output')
+    const state = createState(['agent-pan-9'])
+
+    await pollOnce(state)
+
+    expect(mockCapturePane).toHaveBeenCalledTimes(1)
+    expect(mockCapturePane).toHaveBeenCalledWith('agent-pan-9', 50)
+  })
+
+  it('PAN-6174: an unreadable inventory with an empty tmux snapshot still captures explicit subscriptions (#4109)', async () => {
+    mockListLiveAgentPanes.mockResolvedValue(null)
+    mockTmuxSessionNameSnapshot.mockResolvedValue(new Set())
+    mockCapturePane.mockResolvedValue('explicit output')
+    const state = createState(['agent-explicit'])
 
     await pollOnce(state)
 
