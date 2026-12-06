@@ -2134,6 +2134,15 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
+- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+  three collections 1 s apart before the spawn gate reads `fresh`; until then
+  every agent start is refused as "System health is still measuring". A
+  collection never waits for issue-state, git or forge reads: specialist
+  lifecycles come from a background read, and specialist panes count as warm
+  until it completes. A collection still running after 5 s logs
+  `[system-health] collection still running after 5000ms: …` with each phase's
+  duration or `pending`, and one that finished slowly logs
+  `[system-health] slow collection …`.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
