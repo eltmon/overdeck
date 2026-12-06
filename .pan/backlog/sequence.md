@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T01:30:00Z · model: claude-opus-5-5 · open: 775_
+_Last sequenced: 2026-12-06T01:59:29Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
 | 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD. |
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
@@ -245,7 +244,7 @@ _Last sequenced: 2026-12-06T01:30:00Z · model: claude-opus-5-5 · open: 775_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  | PAN-6109 | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -779,13 +778,8 @@ _Last sequenced: 2026-12-06T01:30:00Z · model: claude-opus-5-5 · open: 775_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
-| 911 | PAN-6144 | XS | low | needs-refinement |  |  | Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up. |
 
 ## Rationale detail
-
-### PAN-6109 (rank 1)
-
-New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.
 
 ### PAN-6140 (rank 1)
 
@@ -1103,6 +1097,10 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
+### PAN-6117 (rank 24)
+
+New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1110,26 +1108,11 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T01:30:00Z",
+  "generatedAt": "2026-12-06T01:59:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 775,
+  "openCount": 773,
   "nodes": [
-    {
-      "issue": "PAN-6109",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 74,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6133"
-      ],
-      "why": "In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086.",
-      "rationale": "New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6140",
       "rank": 1,
@@ -4229,11 +4212,9 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6109"
-      ],
-      "why": "Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first.",
-      "rationale": "Rank kept at 200; PAN-6109 is back in the open backlog (in pipeline) and its body says it blocks this backfill re-run, so it is restored as a dependency.",
+      "dependsOn": [],
+      "why": "Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged.",
+      "rationale": "Rank kept at 200; PAN-6109 merged and closed, so its dependency is dropped and the backfill re-run is unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10920,19 +10901,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6144",
-      "rank": 911,
-      "size": "XS",
-      "importance": "low",
-      "score": 5,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up.",
-      "rationale": "Left the pipeline after PR #6163 merged and the issue got the closed-out label, so it drops from the pinned rank-1 slot to the bottom; its two unsettled CodeRabbit findings moved to PAN-6166.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -12092,13 +12060,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "confidence": 0.4
     },
     {
-      "from": "PAN-6109",
-      "to": "PAN-6086",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6111",
       "to": "PAN-6112",
       "type": "informs",
@@ -12174,13 +12135,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.85
-    },
-    {
-      "from": "PAN-6133",
-      "to": "PAN-6109",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6133",
@@ -12349,13 +12303,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6162",
-      "to": "PAN-6109",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6162",
