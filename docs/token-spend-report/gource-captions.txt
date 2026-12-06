@@ -9,3 +9,9 @@
 1776020333|Flywheel automation
 1778073871|Swarm mode
 1779618996|PTY supervisor
+1780990012|Merge train
+1783440772|xBRIEF planning format
+1785683360|Stall sweeper
+1789811821|The Cut — Herdr default, state layer removed
+1790922934|Shared Sessions
+1796446703|Server-owned browser host

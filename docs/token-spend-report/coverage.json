@@ -1,137 +1,286 @@
 {
-  "generatedAt": "2026-07-06T19:37:32Z",
-  "source": "/home/eltmon/.overdeck/costs/events.jsonl",
+  "generatedAt": "2026-12-06T20:33:18Z",
+  "issue": "PAN-6086",
+  "source": "~/.overdeck/costs/events.jsonl",
   "safetySnapshot": {
-    "path": "/home/eltmon/.overdeck/costs/events.jsonl.pre-pan2389-backfill.bak",
-    "lines": 37158,
-    "bytes": 12398649,
-    "mtimeEpochSeconds": 1783288657,
-    "status": "verified unchanged after backfill"
+    "path": "~/.overdeck/pan-6086-report-tools/events.jsonl.pre-backfill",
+    "lines": 1230537,
+    "bytes": 506017125,
+    "status": "byte copy of the log taken before the first write on 2026-12-05; not modified since"
   },
   "canonicalEventsJsonl": {
-    "lines": 76462,
-    "bytes": 30031413,
-    "earliestEventTs": "2026-04-11T11:14:11.719Z",
-    "latestEventTs": "2026-07-06T19:44:25.302Z"
+    "lines": 2188763,
+    "bytes": 1015671574,
+    "earliestEventTs": "2026-02-19T14:22:37.101Z",
+    "latestEventTs": "2026-12-06T19:50:50.036Z"
   },
   "coverageBoundaries": {
     "claude": {
-      "earliestEventTs": "2026-06-06T09:17:11.190Z",
-      "latestEventTs": "2026-07-06T19:32:40.124Z",
-      "sessionsScanned": 7735
+      "earliestEventTs": "2026-05-25T22:51:11.068Z",
+      "latestEventTs": "2026-12-06T19:50:50.036Z",
+      "sessionsInLog": 15201
     },
     "ohmypi": {
       "earliestEventTs": "2026-04-11T11:14:11.719Z",
-      "latestEventTs": "2026-06-12T05:38:26.066Z",
-      "sessionsScanned": 10
+      "latestEventTs": "2026-12-06T18:40:20.960Z",
+      "sessionsInLog": 1374
     },
     "codex": {
-      "earliestEventTs": "2026-06-21T05:54:44.456Z",
-      "latestEventTs": "2026-07-06T19:28:36.203Z",
-      "sessionsScanned": 216
+      "earliestEventTs": "2026-02-19T14:22:37.101Z",
+      "latestEventTs": "2026-12-06T18:01:07.142Z",
+      "sessionsInLog": 6908
     }
+  },
+  "dedupe": {
+    "rule": "Same as deduplicateEvents() in src/lib/costs/events.ts. A row with a request id is kept once per id. A row without one is dropped when its agentId|issueId|model|input|output|cacheRead|cacheWrite key repeats within 60 seconds of the last kept row with that key. The second rule is a heuristic: 202,008 of the 202,098 rows it drops are within 1 second of the kept row, but a distinct call with identical counts would also be dropped, so the totals are an estimate. Applied in memory for the report; events.jsonl is not rewritten.",
+    "linesRead": 2188761,
+    "unparseableLines": 2,
+    "repeatedRequestIds": {
+      "rows": 182943,
+      "cost": 12423.92
+    },
+    "windowDuplicates": {
+      "rows": 202098,
+      "cost": 28445.35
+    },
+    "noModelCumulativeRows": {
+      "rows": 30948,
+      "cost": 0,
+      "note": "Codex conversation rows with no model name carry cumulative session counters, not per-call usage; left out of call counts and token totals."
+    },
+    "apiCallsReported": 1772772,
+    "costReported": 165114.48
   },
   "runs": [
     {
       "mode": "dry-run",
+      "date": "2026-12-05",
       "completed": true,
       "summaries": {
         "claude": {
-          "sessionsScanned": 7718,
-          "wouldImport": 30882,
-          "duplicatesSkipped": 227138,
-          "errors": 0,
-          "earliestEventTs": "2026-06-06T09:17:11.190Z",
-          "latestEventTs": "2026-07-06T19:02:14.118Z"
+          "sessionsScanned": 10727,
+          "wouldImport": 780835,
+          "duplicatesSkipped": 58636,
+          "cacheSkipped": 0,
+          "errors": 8,
+          "earliestEventTs": "2026-08-06T19:32:15.881Z",
+          "latestEventTs": "2026-12-05T17:27:27.578Z"
         },
         "ohmypi": {
-          "sessionsScanned": 10,
-          "wouldImport": 62,
-          "duplicatesSkipped": 0,
+          "sessionsScanned": 284,
+          "wouldImport": 115731,
+          "duplicatesSkipped": 4039,
+          "cacheSkipped": 0,
           "errors": 0,
-          "earliestEventTs": "2026-04-11T11:14:11.719Z",
-          "latestEventTs": "2026-06-12T05:38:26.066Z"
+          "earliestEventTs": "2026-09-03T11:30:57.643Z",
+          "latestEventTs": "2026-11-14T03:59:16.589Z"
         },
         "codex": {
-          "sessionsScanned": 212,
-          "wouldImport": 211,
+          "sessionsScanned": 5685,
+          "wouldImport": 136660,
           "duplicatesSkipped": 0,
+          "cacheSkipped": 4495,
           "errors": 0,
-          "earliestEventTs": "2026-06-21T05:54:44.456Z",
-          "latestEventTs": "2026-07-06T18:47:14.532Z"
+          "earliestEventTs": "2026-02-19T14:22:37.101Z",
+          "latestEventTs": "2026-11-25T12:31:52.099Z"
         }
       }
     },
     {
       "mode": "write",
+      "date": "2026-12-05",
       "completed": false,
-      "note": "The first write was interrupted by a live SQLite insert failure after partially inserting DB rows. The failed row reproduced successfully against a DB copy, indicating live DB contention rather than bad event data. Reruns were idempotent against DB duplicates."
+      "note": "Stopped by the operator after about 30 minutes: per-row SQLite commits starved the dashboard (fixed in PAN-6109). It had appended 60,211 Claude Code rows to events.jsonl; the rerun skipped them by request id."
     },
     {
-      "mode": "write-retry",
+      "mode": "dry-run",
+      "date": "2026-12-06",
       "completed": true,
       "summaries": {
         "claude": {
-          "sessionsScanned": 7727,
-          "eventsImported": 24,
-          "duplicatesSkipped": 258160,
-          "errors": 0,
-          "earliestEventTs": "2026-06-11T00:32:22.980Z",
-          "latestEventTs": "2026-07-06T19:14:15.432Z"
+          "sessionsScanned": 10898,
+          "wouldImport": 345420,
+          "duplicatesSkipped": 423031,
+          "cacheSkipped": 2568,
+          "errors": 8,
+          "earliestEventTs": "2026-08-01T15:07:45.021Z",
+          "latestEventTs": "2026-12-06T14:39:08.462Z"
         },
         "ohmypi": {
-          "sessionsScanned": 10,
-          "eventsImported": 0,
-          "duplicatesSkipped": 62,
+          "sessionsScanned": 284,
+          "wouldImport": 115731,
+          "duplicatesSkipped": 4039,
+          "cacheSkipped": 0,
+          "errors": 0,
+          "earliestEventTs": "2026-09-03T11:30:57.643Z",
+          "latestEventTs": "2026-11-14T03:59:16.589Z"
+        },
+        "codex": {
+          "sessionsScanned": 5730,
+          "wouldImport": 136660,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 4540,
+          "errors": 0,
+          "earliestEventTs": "2026-02-19T14:22:37.101Z",
+          "latestEventTs": "2026-11-25T12:31:52.099Z"
+        }
+      },
+      "note": "Dry runs compare against the SQLite cache, not events.jsonl, so \"would import\" counts differ from what the log gains."
+    },
+    {
+      "mode": "write",
+      "date": "2026-12-06",
+      "completed": false,
+      "note": "Stopped by a health guard at 15:00 UTC after 456 Claude Code rows: each transcript took about 100 s because the dedupe lookup on cost_events.source_file had no index, and dashboard health went over 2 s (fixed in PAN-6201)."
+    },
+    {
+      "mode": "dry-run",
+      "date": "2026-12-06",
+      "completed": true,
+      "summaries": {
+        "claude": {
+          "sessionsScanned": 10919,
+          "wouldImport": 344999,
+          "duplicatesSkipped": 419705,
+          "cacheSkipped": 2608,
+          "errors": 8,
+          "earliestEventTs": "2026-08-01T15:07:45.021Z",
+          "latestEventTs": "2026-12-06T17:08:41.820Z"
+        },
+        "ohmypi": {
+          "sessionsScanned": 284,
+          "wouldImport": 115731,
+          "duplicatesSkipped": 4039,
+          "cacheSkipped": 0,
+          "errors": 0,
+          "earliestEventTs": "2026-09-03T11:30:57.643Z",
+          "latestEventTs": "2026-11-14T03:59:16.589Z"
+        },
+        "codex": {
+          "sessionsScanned": 5732,
+          "wouldImport": 136660,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 4542,
+          "errors": 0,
+          "earliestEventTs": "2026-02-19T14:22:37.101Z",
+          "latestEventTs": "2026-11-25T12:31:52.099Z"
+        }
+      },
+      "note": "Rerun after PAN-6201 was deployed."
+    },
+    {
+      "mode": "write",
+      "date": "2026-12-06",
+      "completed": true,
+      "summaries": {
+        "claude": {
+          "sessionsScanned": 10919,
+          "eventsImported": 345002,
+          "duplicatesSkipped": 419839,
+          "cacheSkipped": 2608,
+          "errors": 8,
+          "earliestEventTs": "2026-08-01T15:07:45.021Z",
+          "latestEventTs": "2026-12-06T17:16:51.758Z"
+        },
+        "ohmypi": {
+          "sessionsScanned": 284,
+          "eventsImported": 115731,
+          "duplicatesSkipped": 4039,
+          "cacheSkipped": 0,
+          "errors": 0,
+          "earliestEventTs": "2026-09-03T11:30:57.643Z",
+          "latestEventTs": "2026-11-14T03:59:16.589Z"
+        },
+        "codex": {
+          "sessionsScanned": 5732,
+          "eventsImported": 136660,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 4542,
+          "errors": 0,
+          "earliestEventTs": "2026-02-19T14:22:37.101Z",
+          "latestEventTs": "2026-11-25T12:31:52.099Z"
+        }
+      },
+      "note": "Paced batch writer from PAN-6109 with the PAN-6201 index. A gap scan afterwards still found 382,379 Claude Code requests missing: the reconciler did not read nested <project>/<session>/subagents transcripts, and failed on seven transcripts over Node's string limit (fixed in PAN-6212)."
+    },
+    {
+      "mode": "dry-run",
+      "date": "2026-12-06",
+      "completed": true,
+      "summaries": {
+        "claude": {
+          "sessionsScanned": 14983,
+          "wouldImport": 426608,
+          "duplicatesSkipped": 409435,
+          "cacheSkipped": 10267,
+          "errors": 1,
+          "earliestEventTs": "2026-08-01T15:08:52.543Z",
+          "latestEventTs": "2026-12-06T19:42:22.785Z"
+        },
+        "ohmypi": {
+          "sessionsScanned": 284,
+          "wouldImport": 0,
+          "duplicatesSkipped": 119770,
+          "cacheSkipped": 0,
           "errors": 0,
           "earliestEventTs": null,
           "latestEventTs": null
         },
         "codex": {
-          "sessionsScanned": 215,
-          "eventsImported": 172,
-          "duplicatesSkipped": 42,
+          "sessionsScanned": 5734,
+          "wouldImport": 0,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 5734,
           "errors": 0,
-          "earliestEventTs": "2026-06-21T05:54:44.456Z",
-          "latestEventTs": "2026-07-06T19:16:08.071Z"
+          "earliestEventTs": null,
+          "latestEventTs": null
         }
-      }
+      },
+      "note": "Rerun after PAN-6212 was deployed."
     },
     {
-      "mode": "write-idempotence-check",
+      "mode": "write",
+      "date": "2026-12-06",
       "completed": true,
-      "note": "The live machine continued producing new Claude/Codex events during repeated scans, so subsequent writes imported only live-tail events with timestamps after the prior pass. Ohmypi stayed at 0 imported; Codex reached 0 imported on one pass before a new live Codex event appeared.",
       "summaries": {
         "claude": {
-          "sessionsScanned": 7735,
-          "eventsImported": 9,
-          "duplicatesSkipped": 258335,
-          "errors": 0,
-          "earliestEventTs": "2026-07-06T19:28:50.850Z",
-          "latestEventTs": "2026-07-06T19:32:40.124Z"
+          "sessionsScanned": 14984,
+          "eventsImported": 426608,
+          "duplicatesSkipped": 409535,
+          "cacheSkipped": 10267,
+          "errors": 1,
+          "earliestEventTs": "2026-08-01T15:08:52.543Z",
+          "latestEventTs": "2026-12-06T19:44:28.266Z"
         },
         "ohmypi": {
-          "sessionsScanned": 10,
+          "sessionsScanned": 284,
           "eventsImported": 0,
-          "duplicatesSkipped": 62,
+          "duplicatesSkipped": 119770,
+          "cacheSkipped": 0,
           "errors": 0,
           "earliestEventTs": null,
           "latestEventTs": null
         },
         "codex": {
-          "sessionsScanned": 210,
+          "sessionsScanned": 5734,
           "eventsImported": 0,
-          "duplicatesSkipped": 209,
+          "duplicatesSkipped": 0,
+          "cacheSkipped": 5734,
           "errors": 0,
           "earliestEventTs": null,
           "latestEventTs": null
         }
-      }
+      },
+      "note": "Final write. Reads nested subagent transcripts and streams large transcripts line by line."
     }
   ],
   "notes": [
     "The pre-rebrand Feb 2025-Jun 2026 legacy database was deliberately not imported.",
-    "Backfill reads transcript stores only; live agent sessions may append new transcript lines while scans are running.",
-    "Attribution quality is bounded by the current parsers and pending PAN-2387/PAN-2388 follow-ups."
+    "Claude Code costs from about 2026-08-06 to 2026-12-05 never reached events.jsonl when they happened: the stale cost-hook bundle had no price for Opus 5 / Opus 5.5 and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). They were reconstructed from Claude Code transcripts with pan cost backfill on 2026-12-06.",
+    "The live cost path has never logged Claude Code subagent requests (34 of about 336,800 subagent requests since 2026-08-01 were in the log before the backfill). The backfill reconstructed them from subagent transcripts, which are kept only from 2026-08-01, so earlier subagent costs are not in the report.",
+    "The gap scan matches by request id. 30,317 priced transcript lines have no request id (about $2,077 at list price, August and September 2026) and could not be matched or imported.",
+    "A transcript scan after the final write found 860,262 of the 860,267 Claude Code transcript requests since 2026-08-01 in events.jsonl; the other 5 were made by live sessions while the scan ran.",
+    "The same backfill added Pi sessions from September 2026 and Codex sessions from the global ~/.codex/sessions folder (2026-02-19 to 2026-11-25) that were never in the log.",
+    "Backfill reads transcript stores only; live agent sessions may append new transcript lines while scans are running."
   ]
 }
