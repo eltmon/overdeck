@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T08:52:10Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T09:22:16Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -20,6 +20,7 @@ _Last sequenced: 2026-12-06T08:52:10Z · model: claude-opus-5-5 · open: 772_
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
+| 10 | PAN-6190 | M | critical | ok |  |  | CHANGES_REQUESTED verdicts write no feedback file for Codex-harness work agents, so they idle until hand-relayed. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
@@ -840,6 +841,10 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
 
+### PAN-6190 (rank 10)
+
+New substrate bug: review verdicts are the pipeline's main feedback loop, and with work agents moved to Codex every changes-requested review stalls until the Flywheel relays it by hand; ranked with PAN-5819, the sibling verdict-delivery gap. The issue asks for a supervised handoff (TENET-10), not an unattended start.
+
 ### PAN-5926 (rank 11)
 
 New, split out of PAN-5814, which fixes only the per-issue merge door. pinReadySetToReviewedHeads still demands an exact reviewed head, so any continue-file commit keeps an approved MYN feature out of every UAT batch until a new review. The fix reuses doorMergeChainRefusal, already on main, and needs a git runner in the ready-set deps. It ranks critical next to PAN-5814 because MYN ships only through the train.
@@ -1096,10 +1101,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1107,10 +1108,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T08:52:10Z",
+  "generatedAt": "2026-12-06T09:22:16Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 772,
+  "openCount": 773,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -1304,6 +1305,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6190",
+      "rank": 10,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CHANGES_REQUESTED verdicts write no feedback file for Codex-harness work agents, so they idle until hand-relayed.",
+      "rationale": "New substrate bug: review verdicts are the pipeline's main feedback loop, and with work agents moved to Codex every changes-requested review stalls until the Flywheel relays it by hand; ranked with PAN-5819, the sibling verdict-delivery gap. The issue asks for a supervised handoff (TENET-10), not an unattended start.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12240,6 +12254,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
+    },
+    {
+      "from": "PAN-6190",
+      "to": "PAN-5819",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
