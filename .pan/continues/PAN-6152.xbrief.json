@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6152",
   "created": "2026-12-05T23:54:54.275Z",
-  "updated": "2026-12-06T00:00:46.418Z",
+  "updated": "2026-12-06T00:01:06.515Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "pack-metadata.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:00:46.417Z"
+    },
+    "pack-search-matcher": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:01:06.515Z"
     }
   }
 }
