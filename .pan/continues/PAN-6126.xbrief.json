@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6126",
   "created": "2026-12-05T22:41:30.109Z",
-  "updated": "2026-12-06T00:39:06.962Z",
+  "updated": "2026-12-06T00:39:21.564Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -100,6 +100,11 @@
     "count-parity-test.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:39:06.962Z"
+    },
+    "browser-screenshots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6126",
+      "claimedAt": "2026-12-06T00:39:21.563Z"
     }
   }
 }
