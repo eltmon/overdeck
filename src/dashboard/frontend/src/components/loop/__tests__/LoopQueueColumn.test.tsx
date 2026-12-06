@@ -1,8 +1,10 @@
 /**
  * PAN-6143 (WI-6, D-6) — the Loop page's Queue column.
  */
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
 import type { PendingInputSubject } from '../../../lib/store';
 import type { Decision } from '../../../lib/useDecisions';
@@ -13,6 +15,7 @@ import { LoopQueueColumn, type LoopQueueColumnProps } from '../LoopQueueColumn';
 
 vi.mock('../../../lib/planAction', () => ({ postPlanAction: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../../App/api', () => ({ respondToChannelPermission: vi.fn(async () => {}) }));
+vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
 
 function subject(over: Partial<PendingInputSubject> = {}): PendingInputSubject {
   return { agentId: 'agent-pan-1', source: 'agent', issueId: 'PAN-1', kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
@@ -42,6 +45,12 @@ const permissionItem = () => item({
   issueId: 'PAN-3',
   subject: subject({ agentId: 'agent-pan-3', issueId: 'PAN-3', kinds: ['permission'], permissionRequestIds: ['req-1'], permissionSummary: 'Run a shell command', permissionCommand: 'rm -rf dist' }),
 });
+
+function render(ui: React.ReactElement) {
+  const client = new QueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children);
+  return rtlRender(ui, { wrapper });
+}
 
 function renderColumn(props: Partial<LoopQueueColumnProps> = {}) {
   const onSelect = vi.fn();
@@ -160,14 +169,5 @@ describe('LoopQueueColumn', () => {
       <LoopQueueColumn items={[plan]} decisions={[]} focused selectedKey={plan.key} onSelect={vi.fn()} pick={null} focusReplyNonce={null} approveNonce={{ key: plan.key, nonce: 1 }} sendNonce={null} />,
     );
     await waitFor(() => expect(postPlanAction).toHaveBeenCalledWith({ kind: 'agent', id: 'agent-pan-2', action: 'approve-manual' }));
-  });
-
-  it('opens an Open-only row on a send command', async () => {
-    const flywheel = item({ key: 'flywheel:abc', kind: 'flywheel', issueId: undefined });
-    const { rerender } = renderColumn({ items: [flywheel] });
-    rerender(
-      <LoopQueueColumn items={[flywheel]} decisions={[]} focused selectedKey={flywheel.key} onSelect={vi.fn()} pick={null} focusReplyNonce={null} approveNonce={null} sendNonce={{ key: flywheel.key, nonce: 1 }} />,
-    );
-    await waitFor(() => expect(flywheel.open).toHaveBeenCalled());
   });
 });

@@ -70,7 +70,7 @@ export function LoopIssuesColumn({ groups, focused, selectedKey, onSelect, onOpe
       const queueKey = row.queueKey;
       if (queueKey) actions = <RowButton onClick={() => onAnswer(queueKey)}>Answer<Kc>→</Kc></RowButton>;
     } else if (row.group === 'progress') {
-      if (prUrl) actions = <RowButton variant="quiet" onClick={() => onGotoPr(id)}>PR<Kc>→</Kc></RowButton>;
+      if (prUrl) actions = <RowButton variant="quiet" onClick={() => onGotoPr(id)}>PR</RowButton>;
     } else {
       actions = (
         <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>

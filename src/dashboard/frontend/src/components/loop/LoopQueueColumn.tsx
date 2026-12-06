@@ -8,13 +8,16 @@
  *
  * Keyboard commands from the page arrive as `{ key, nonce }`: a row acts only
  * on a command addressed to its own key, and only when the nonce changes.
+ * Enter on a row that is not a question is the page's job (`item.open()`).
  */
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { respondToChannelPermission } from '../../App/api';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
 import { postPlanAction } from '../../lib/planAction';
+import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import type { NeedsYouItem } from '../../lib/selectors/needsYou';
 import { allowOnceTarget } from '../../lib/simple/needsYouCards';
 import type { PendingInputSubject } from '../../lib/store';
@@ -166,6 +169,7 @@ function PlanAnswer({ item, subject, replyNonce, approveNonce }: { item: NeedsYo
 }
 
 function PermissionAnswer({ subject, approveNonce }: { subject: PendingInputSubject; approveNonce: number | undefined }) {
+  const queryClient = useQueryClient();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const target = allowOnceTarget(subject);
@@ -176,8 +180,11 @@ function PermissionAnswer({ subject, approveNonce }: { subject: PendingInputSubj
     setError(null);
     try {
       await respondToChannelPermission(target.agentId, target.requestId, behavior);
+      // As Home's allowOnce does: the refresh drops the answered request from the store.
+      await refreshDashboardState(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+    } finally {
       setSending(false);
     }
   };
@@ -207,8 +214,6 @@ function QueueRow({ item, decisions, selected, onSelect, now, error, onError, pi
   const subject = item.subject;
   const pending = kind === 'question' ? subject?.pendingAskUserQuestion : undefined;
   const decision = subject ? decisionFor(subject, decisions) : undefined;
-
-  useNonceAction(kind === 'open' ? sendNonce : undefined, () => item.open());
 
   let body;
   if (pending && subject) {
