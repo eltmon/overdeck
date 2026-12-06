@@ -3624,6 +3624,65 @@ the change (verify `buildCommit` first), never in CI:
    docker, `du`; PAN-4544 cost scan): say so on PAN-5972 rather than reopening
    this issue.
 
+## Main-thread load, part 3 (PAN-6174)
+
+A 15 s profile on 2026-12-05 (23:40 UTC, build `aaac2893a`) put 59.4% of
+main-thread time in `spawn`, after PAN-6151 (#6167) removed the per-issue
+`readBranchWithGit` rows. What remained: the workspace detail route spawning
+about 10 children per request per viewer every 30 s (git status reads through
+a shell, `docker ps`/`inspect`, `gh pr view`, `git stash list`, an unconditional
+`tmux capture-pane`), the agents listing running three piped shells per agent,
+the agent output service capturing tmux every 3 s for a subscribed agent with
+no pane, the tmux-policy inventory running one `list-panes` per session, every
+worktree's `du` coming due on the same 15-minute tick, and #6167's spawn
+counts naming only the binary. PRD: `.pan/drafts/PAN-6174.md`.
+
+- **Workspace status reader** (`services/workspace-status-reader.ts`): git
+  status in two `execFile` calls (porcelain v2), ahead/behind in one, each
+  cached 10 s per repo and shared by the workspace detail route and the
+  agents listing; container names from the Docker collector's snapshot
+  (≤ 15 s old) or one shared `docker ps`; container status cached 10 s and
+  the MR URL 30 s per issue.
+- **Stash list per repo** (`listStashesCached`, `src/lib/stashes.ts`): keyed
+  by the common git dir read from `.git`, cached 15 s, display only; stash
+  mutations read `listStashes`, and `dropStash` invalidates.
+- **tmux**: the workspace route reads the 2 s session-name snapshot and
+  captures only a session that exists; the agent output service skips a
+  capture when neither the inventory nor tmux lists the agent; the
+  tmux-policy inventory probe runs one `list-panes -a`.
+- **`du` slots**: each worktree owns one minute of the 15-minute cycle
+  (`nextWorktreeSlot`), so a tick measures about a fifteenth of them.
+- **Spawn callers**: the counter attributes each spawn to
+  `<command> <subcommand> <caller>` from its argv and its stack
+  (Effect-wrapped helpers show only `try` above the wrapper, so their
+  subcommand names them); each 60 s sample carries the top 8 as
+  `childSpawnCallers` (`/api/metrics/summary` `.eventLoop.childSpawnCallers`),
+  and the p99 warning appends `; top spawn callers: …`.
+- **Branch map failures**: a deterministic failure is cached like a listing;
+  a transient one is not and serves the last good map; the git version probe
+  is single-flight. A failed prerequisite check keeps the last good report.
+- A child-process concurrency cap is #6176 and the health-collection timeouts
+  are #6177.
+
+### Live check
+
+The targets depend on host load, so they are measured after `pan reload`
+ships the change (verify `buildCommit` first), never in CI:
+
+1. **Loop delay and callers.** After 5 minutes of uptime with 14+ live agents
+   and workspaces, run
+   `curl -s --max-time 30 localhost:3011/api/metrics/summary | jq .eventLoop`
+   three times, 60 s apart. Target: `p99` under 200 ms. Record `childSpawns`
+   and `childSpawnCallers`.
+2. **Spawn share.** Take a 20 s CPU profile of the dashboard (inspector), with
+   Project Tree rows expanded for at least 10 workspaces. Target:
+   `child_process.spawn` under 10% of main-thread samples.
+3. Post the numbers on PAN-6174.
+4. If a target misses, read `childSpawnCallers`: forge listings (`gh pr list`,
+   `glab …`) go to PAN-5972; any `tmux …` caller above 60 a minute gets a new
+   issue naming that caller; a workspace reader above 60 a minute means a
+   cache is not being hit, which reopens this issue.
+
 ## Work dock (PAN-5289)
 
 The work dock is the right column of the Stage: `.stage` is a row of
