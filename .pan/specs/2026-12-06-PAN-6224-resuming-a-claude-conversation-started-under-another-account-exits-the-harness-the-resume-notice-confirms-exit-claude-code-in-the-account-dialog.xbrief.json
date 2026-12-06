@@ -1,0 +1,942 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T21:29:44Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6224: Resuming a Claude conversation started under another account exits the harness: the resume notice confirms \"Exit Claude Code\" in the account dialog",
+    "updated": "2026-12-06T21:38:26.021Z"
+  },
+  "plan": {
+    "id": "pan-6224",
+    "title": "Resuming a Claude conversation started under another account exits the harness: the resume notice confirms \"Exit Claude Code\" in the account dialog",
+    "status": "proposed",
+    "uid": "ccfe0ff7-84e5-4999-b850-663fda964ce3",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T21:29:44Z",
+    "updated": "2026-12-06T21:38:26.021Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6224",
+        "label": "PAN-6224",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6224.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "resume",
+      "pane-choice",
+      "claude-code",
+      "herdr",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "When the machine's Claude login is not the account that started a Claude Code session, Claude Code 2.1.337 opens an account dialog on resume ('This session belongs to another account' — ❯ Exit Claude Code / Change login / Copy to <login> and continue). Overdeck's conversation resume waits only for the SessionStart signal, which fires 0.3-2 s before the dialog draws, then types its resume notice into the pane; the Enter confirms 'Exit Claude Code'. The pane-choice detector does not recognize the unnumbered three-row dialog, the resume pre-gate reads the pane with tmux capture-pane only (blind on Herdr, the default backend), the exact-label parsers are skipped when a numbered list sits in the transcript above the dialog, and the route returns 200 with nothing logged, so the operator sees 'Resuming…' then 'ended' with no reason.",
+      "Proposal": "Teach parsePaneChoiceMenu the account dialog and the copy confirmation by exact anchors, and run the exact-label parsers after any numbered miss. Make every Claude Code resume delivery (notice or held kickoff) wait, through the host's backend, until the pane shows the composer on two reads or a blocking menu (20 s max); type nothing at a menu or when nothing settles. Detect a harness exit during the resume window (surface wait plus a 2 s post-delivery survival check) and return a 500 whose error names the exit and the pane's last lines. Read the resume pre-gate through readAgentPaneText; refuse to paste into a visible menu on Herdr. Prove the card answers both screens with the right keys, that no automatic path answers them, and that PAN-2652 fork adoption follows a Copy. Document all of it and verify against the real Claude binary.",
+      "NonGoals": "- No change to Claude Code's dialog or to the machine's Claude login; Overdeck only reads credentials.\n- No automatic answer of the account dialog or the copy confirmation by any Overdeck path.\n- No new per-menu authorization for pan answer, MCP answer_pane_choice or the dashboard card (they already need the operator or the approve scope).\n- No dedicated card variant for the account dialog; the generic high-confidence pane-choice card renders it.\n- No edit to src/lib/tmux.ts sendKeys (at its size cap; it already refuses Enter on a sampled menu) and no change to pan conversations restart-all.\n- No resume-surface wait for non-Claude harnesses or for agent (work/review/test) resumes.\n- No frontend change for the early-exit error; the existing resume toast shows the route's error.\n- No allowlist raise in scripts/file-size-allowlist.txt."
+    },
+    "autoDecisions": [
+      {
+        "summary": "A resume surface that never settles in 20 s types nothing (result skipped-unsettled) and leaves a held kickoff held.",
+        "rationale": "Typing blind into an unknown screen is the cause of this bug; a skipped notice costs only the notice, while a wrong Enter can exit the harness or answer a dialog the operator owns."
+      },
+      {
+        "summary": "No per-menu caller refusal on pan answer / MCP answer_pane_choice / the dashboard card for the account dialog.",
+        "rationale": "Those doors already require the operator or the approve scope (route-scopes.ts), the operator's explicit delegation that already answers money-spending usage-limit menus; the issue's 'never auto-pick' rule targets Overdeck's automatic answerers, which the plan tests."
+      },
+      {
+        "summary": "Include a Herdr pre-paste menu refusal in pasteAndSubmitHerdrPane (composer send and pan tell on Herdr type nothing into a visible menu).",
+        "rationale": "The issue requires the dialog to gate composer send and pan tell; on Herdr the paste happened before any menu check, and a bracketed paste begins with an ESC byte into a dialog whose Esc exits Claude Code."
+      },
+      {
+        "summary": "Leave src/lib/tmux.ts unchanged.",
+        "rationale": "It is exactly at its file-size cap and already samples the menu before its paste and refuses Enter when the paste is unverified; with the detector fixed it sees the dialog."
+      },
+      {
+        "summary": "Report an early harness exit as the existing 500 {error} from handleConversationResume's catch, with the message naming the exit and the last pane lines.",
+        "rationale": "The dashboard already toasts that error on both resume surfaces, and conversation-runtime.ts cannot grow; no new response shape or frontend change is needed."
+      },
+      {
+        "summary": "Add resumeNotice (delivered/skipped-user/skipped-gated/skipped-unsettled/failed) to the resume route's 200 body.",
+        "rationale": "Today 'skipped-gated' and 'failed' are swallowed; the field makes the outcome checkable by tests and logs without a frontend change, and fits on the existing return line."
+      },
+      {
+        "summary": "Live verification = real-binary probe before merge plus a post-deploy host checklist, not browser UAT in the workspace stack.",
+        "rationale": "The workspace stack mounts no ~/.claude, so it cannot run a logged-in Claude Code; planning proved a one-login reproduction (rewriting session-owner accountUuid in a copied transcript) that the probe and the host check use."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "12 small items in 4 subsystems (pane-choice detection, terminal-backend delivery, conversation resume, docs). The file count passes 25 only because eight existing resume-driving test files need a one-block mock of the new surface wait (resume-tests-surface-stub); those edits are mechanical and inseparable from the resume change, since CI goes red without them. Splitting them into a sibling issue would leave this one unmergeable.",
+      "canonicalFilename": "2026-12-06-PAN-6224-resuming-a-claude-conversation-started-under-another-account-exits-the-harness-the-resume-notice-confirms-exit-claude-code-in-the-account-dialog.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "detector-fallthrough",
+        "title": "Run the exact-label pane-choice parsers whenever the numbered parse finds no menu",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/pane-choice-menu.ts",
+            "tests/lib/pane-choice-menu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/pane-choice-menu.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/lib/pane-choice-menu.test.ts passes including the trust-dialog-below-numbered-list case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/pane-choice-menu.ts move the numbered-menu body of parsePaneChoiceMenu (from '// Find the last line that parses as a numbered option', line 164, through its final return, line 268) into a private parseNumberedMenu(lines, end, mode); inside it 'if (lastOption < 0) return parseClaudeTrustDialog(lines, end)' becomes 'return null'. parsePaneChoiceMenu keeps its signature, computes lines and end, and returns parseNumberedMenu(lines, end, mode) ?? parseClaudeTrustDialog(lines, end). Update the module header's PAN-4242 paragraph. Add a test: two numbered lines ('  1. First step', '  2. Second step') above CLAUDE_TRUST_DIALOG_PLAIN parse to options ['No, exit', 'Yes, I trust this folder']."
+        },
+        "items": [
+          {
+            "id": "detector-fallthrough.ac1",
+            "title": "Given a pane whose transcript ends in '1. First step / 2. Second step' directly above the folder-trust dialog, when parsePaneChoiceMenu parses it, then it returns options ['No, exit', 'Yes, I trust this folder']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detector-fallthrough.ac2",
+            "title": "Given the pre-existing cases in tests/lib/pane-choice-menu.test.ts, when the suite runs after the refactor, then numbered menus, rejections, guard-mode results and keystrokes return the same values as before, with no assertion edited",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "detector-account-dialog",
+        "title": "Recognize Claude Code's account dialog and copy confirmation by exact anchors",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "card-answers-account-dialog",
+            "auto-answerers-skip-account-dialog",
+            "resume-surface-wait",
+            "resume-delivery-settle",
+            "live-verify"
+          ],
+          "files_scope": [
+            "src/lib/pane-choice-menu.ts",
+            "tests/fixtures/claude-account-dialog.ts",
+            "tests/lib/pane-choice-menu.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/pane-choice-menu.test.ts",
+            "npm run typecheck",
+            "grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' tests/fixtures/claude-account-dialog.ts | sort -u"
+          ],
+          "expected_outputs": [
+            "the PAN-6224 describe block passes",
+            "typecheck completes without errors",
+            "the email scan prints only operator@example.com"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create tests/fixtures/claude-account-dialog.ts with CLAUDE_ACCOUNT_DIALOG, CLAUDE_ACCOUNT_DIALOG_CURSOR_ON_COPY, CLAUDE_ACCOUNT_DIALOG_BELOW_NUMBERED_LIST and CLAUDE_COPY_CONFIRMATION exactly as written in the PRD (▔ rule of 120, two-space indent, login operator@example.com). In src/lib/pane-choice-menu.ts add parseClaudeAccountDialog(lines, end) per PRD D-1/WI-2 step 2: footer must pass looksLikeHarnessFooterHint; 1-4 unnumbered rows directly above it (blank rows between skipped) with exactly one ❯/› cursor; context walked up to the nearest SEPARATOR_LINE; account dialog when contextLines[0] starts 'This session belongs to another ' and the first row is exactly 'Exit Claude Code'; copy confirmation when contextLines[0] matches /^(?:Copy this session to|Continue this session as) .+\\?$/ and the rows are exactly 'Continue' and 'Go Back'; else null. Return title = contextLines[0], options numbered 1..n in rendered order, recommended false, selectedIndex = cursor row, footerHint, confidence 'high'. Append '?? parseClaudeAccountDialog(lines, end)' to parsePaneChoiceMenu and document both screens in the module header (Overdeck never answers them by itself). Add the tests listed in PRD WI-2 step 5."
+        },
+        "items": [
+          {
+            "id": "detector-account-dialog.ac1",
+            "title": "Given CLAUDE_ACCOUNT_DIALOG, when parsePaneChoiceMenu parses it, then it returns title 'This session belongs to another account', labels ['Exit Claude Code', 'Change login', 'Copy to operator@example.com and continue'], selectedIndex 0, footerHint 'Enter to confirm · Esc to exit' and confidence 'high'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detector-account-dialog.ac2",
+            "title": "Given CLAUDE_COPY_CONFIRMATION, when parsePaneChoiceMenu parses it, then it returns title 'Copy this session to operator@example.com?', labels ['Continue', 'Go Back'] and selectedIndex 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detector-account-dialog.ac3",
+            "title": "Given CLAUDE_ACCOUNT_DIALOG_BELOW_NUMBERED_LIST and CLAUDE_ACCOUNT_DIALOG_CURSOR_ON_COPY, when parsed, then the first returns the same three labels and the second returns selectedIndex 2, and paneHasBlockingChoiceMenu returns true for all four fixtures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detector-account-dialog.ac4",
+            "title": "Given lookalikes (title 'This session belongs to you', first row 'Exit', copy rows 'Continue'/'Back', two ❯ rows), when parsed, then each returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "detector-account-dialog.ac5",
+            "title": "Given the new fixture file, when an email-pattern grep runs over it, then the only address it prints is operator@example.com and every uuid in it starts with 00000000-0000-4000-8000-",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-answers-account-dialog",
+        "title": "Prove the pane-choice card door parses and answers both account screens with the right keys",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/__tests__/session-pane-choice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/session-pane-choice.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/session-pane-choice.test.ts passes including the PAN-6224 cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. In src/lib/__tests__/session-pane-choice.test.ts, with injected capture/sendKey/sleep/sessionExists deps: answering CLAUDE_ACCOUNT_DIALOG with selectedIndex 2 and its paneChoiceFromText signature sends exactly ['Down','Down','Enter'] and returns ok with answeredLabel 'Copy to operator@example.com and continue' when the next capture is CLAUDE_COPY_CONFIRMATION; answering CLAUDE_COPY_CONFIRMATION with index 0 sends ['Up','Enter'] and returns ok. paneChoiceFromText(CLAUDE_ACCOUNT_DIALOG) has three options, confidence 'high' and no usageLimit. Import fixtures from '../../../tests/fixtures/claude-account-dialog.js'."
+        },
+        "items": [
+          {
+            "id": "card-answers-account-dialog.ac1",
+            "title": "Given the account dialog on screen, when answerSessionPaneChoice answers index 2 with the rendered signature, then it sends exactly Down, Down, Enter and returns ok with answeredLabel 'Copy to operator@example.com and continue'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-answers-account-dialog.ac2",
+            "title": "Given the copy confirmation on screen with the cursor on Go Back, when answerSessionPaneChoice answers index 0, then it sends exactly Up, Enter and returns ok",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-answers-account-dialog.ac3",
+            "title": "Given CLAUDE_ACCOUNT_DIALOG, when paneChoiceFromText parses it, then the result has three options, confidence 'high' and no usageLimit field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "auto-answerers-skip-account-dialog",
+        "title": "Prove the autonomous resume helper never answers the account dialog or copy confirmation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/agents/__tests__/resume-pane-choice.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agents/__tests__/resume-pane-choice.test.ts"
+          ],
+          "expected_outputs": [
+            "src/lib/agents/__tests__/resume-pane-choice.test.ts passes including the two PAN-6224 cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In describe('prepareAutonomousAgentResumePane (PAN-3636)') add two cases: a capture returning CLAUDE_ACCOUNT_DIALOG (then CLAUDE_COPY_CONFIRMATION) for role 'work' resolves { ready: false, reason: 'pane is blocked on a choice menu other than the Claude resume-summary gate' } and the injected sendKey is never called. Import fixtures from '../../../../tests/fixtures/claude-account-dialog.js'. The usage-limit hold keys only on usageLimit, which card-answers-account-dialog proves is absent; no hold test."
+        },
+        "items": [
+          {
+            "id": "auto-answerers-skip-account-dialog.ac1",
+            "title": "Given a work agent's pane showing the account dialog, when prepareAutonomousAgentResumePane runs, then it returns ready false with the 'choice menu other than the Claude resume-summary gate' reason and sends no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "auto-answerers-skip-account-dialog.ac2",
+            "title": "Given a work agent's pane showing the copy confirmation, when prepareAutonomousAgentResumePane runs, then it returns ready false and sends no key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume-gate-backend-read",
+        "title": "Read the resume pre-gate pane through the host backend instead of tmux capture-pane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/resume-contract-delivery.ts",
+            "tests/unit/lib/overdeck/resume-contract-delivery.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/resume-contract-delivery.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resume-contract-delivery.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/overdeck/resume-contract-delivery.ts replace both 'await capturePane(tmuxSession, 90).catch(() => \\'\\')' reads (deliverMandatoryKimiResumeContext and deliverResumeContractUnlessGated) with 'await readAgentPaneText(tmuxSession, 90, undefined, \\'visible\\').catch(() => \\'\\')' imported from '../terminal-backends/agent-pane-io.js', drop the '../tmux.js' import, and add 'skipped-unsettled' to ResumeContractDeliveryResult. In the test, mock src/lib/terminal-backends/agent-pane-io.js (readAgentPaneText) instead of tmux.js, keep every existing case, assert the call args ('<session>', 90, undefined, 'visible'), and add a case where readAgentPaneText rejects and the contract is still delivered."
+        },
+        "items": [
+          {
+            "id": "resume-gate-backend-read.ac1",
+            "title": "Given a resume gate menu returned by readAgentPaneText, when deliverResumeContractUnlessGated runs, then it returns 'skipped-gated' and deliverAgentMessage is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-gate-backend-read.ac2",
+            "title": "Given any delivery, when deliverResumeContractUnlessGated reads the pane, then readAgentPaneText is called with (session, 90, undefined, 'visible') and src/lib/overdeck/resume-contract-delivery.ts no longer imports from '../tmux.js'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-gate-backend-read.ac3",
+            "title": "Given readAgentPaneText rejects, when deliverResumeContractUnlessGated runs with requested true, then it still delivers the contract (unchanged fail-open for an unreadable pane)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "herdr-prepaste-menu-refusal",
+        "title": "Refuse to paste into a visible menu in pasteAndSubmitHerdrPane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/terminal-backends/herdr-submit.ts",
+            "src/lib/terminal-backends/herdr.ts",
+            "tests/unit/lib/terminal-backends/herdr-submit.test.ts",
+            "tests/unit/lib/terminal-backends/herdr-adapter.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/herdr-submit.test.ts tests/unit/lib/terminal-backends/herdr-adapter.test.ts src/lib/agents/__tests__/delivery-herdr-result.test.ts src/lib/overdeck/__tests__/conversation-forks-undelivered-kickoff.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "all four test files pass, including the menu-before-paste case",
+            "typecheck completes without errors",
+            "file-size guard passes (herdr.ts stays at or under 1008 lines)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add 'menu-before-paste' to HerdrSubmitOutcome. In pasteAndSubmitHerdrPane, before '// Step 1', read the screen once and return 'menu-before-paste' when paneHasBlockingChoiceMenu(before) is true (comment: PAN-6224, a menu has focus so a paste cannot reach the composer and its Enter would answer the menu). In src/lib/terminal-backends/herdr.ts line 810 extend the existing ternary in place (no new line) so 'menu-before-paste' returns { refused: true, reason: 'agent_blocked' }. Tests: a constant PERMISSION_MENU screen yields 'menu-before-paste' with no pane.send_text and no pane.send_keys; adjust every existing test for the extra first pane.read by prepending emptyComposer to sequentialScreens(...) or wrapping constant menu screens as sequentialScreens(emptyComposer, <screen>), deleting no assertion. Also run tests/unit/lib/terminal-backends/herdr-adapter.test.ts (prompt cases go through pasteAndSubmitHerdrPane; adjust a case only if its first pane.read holds a menu). refusedBeforeTyping (agent-pane-io.ts line 197) treats 'refused: agent_blocked' as nothing typed, so a fork kickoff refused this way stays held for retry (conversation-forks.ts ForkDeliveryRefusedError) — the intended behavior."
+        },
+        "items": [
+          {
+            "id": "herdr-prepaste-menu-refusal.ac1",
+            "title": "Given a Herdr pane whose screen shows a blocking menu before the paste, when pasteAndSubmitHerdrPane runs, then it returns 'menu-before-paste' and the API log contains no pane.send_text and no pane.send_keys call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-prepaste-menu-refusal.ac2",
+            "title": "Given pasteAndSubmitHerdrPane returns 'menu-before-paste', when HerdrBackend.prompt maps the outcome, then it returns { refused: true, reason: 'agent_blocked' } and herdr.ts line count stays at most 1008",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-prepaste-menu-refusal.ac3",
+            "title": "Given the pre-existing herdr-submit and herdr-adapter cases, when they run with the extra first pane read, then each returns its original outcome (agent_blocked_after_paste still returned after a post-paste dialog), with no assertion deleted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume-surface-wait",
+        "title": "Add waitForClaudeResumeSurface and confirmClaudeSurvivedResume to claude-readiness.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "resume-delivery-settle",
+            "live-verify"
+          ],
+          "files_scope": [
+            "src/lib/overdeck/claude-readiness.ts",
+            "src/lib/overdeck/__tests__/claude-resume-surface.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/claude-resume-surface.test.ts src/lib/overdeck/__tests__/claude-readiness-herdr.test.ts src/lib/overdeck/__tests__/claude-readiness-startup-dialog.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "claude-resume-surface.test.ts passes with fake timers and the existing claude-readiness tests still pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 (decisions D-3 to D-6). In src/lib/overdeck/claude-readiness.ts export RESUME_SURFACE_TIMEOUT_MS=20000, RESUME_SURFACE_POLL_MS=250, POST_DELIVERY_SURVIVAL_MS=2000, the ClaudeResumeSurface union ({kind:'composer'} | {kind:'blocking-menu', title} | {kind:'unsettled', lastOutput}), class ClaudeResumeExitError, ClaudeResumeSurfaceDeps {read, probe, sleep, now} (export the existing HarnessExitProbe type), claudeComposerVisible(screen), waitForClaudeResumeSurface(session, deps?) and confirmClaudeSurvivedResume(session, deps?), implemented exactly as the PRD's WI-7 loop: SESSION_ENDED marker -> throw; guard-mode parsePaneChoiceMenu first -> blocking-menu; composer on two consecutive reads -> composer; probe every 4th read or after a failed read, two consecutive session-gone/harness-gone probes -> throw with lastOutput (one bad probe never fails a resume); 20 s -> unsettled. Error text 'Claude Code exited while the conversation was resuming, so the resume failed. Last output: <last 5 non-blank lines joined by | , max 500 chars>'. Default read is readAgentPaneText(session, 200, undefined, 'visible'); default probe is probeHarnessExit. Tests use vi.useFakeTimers and injected deps only. claudeComposerVisible: at least two ─ rule rows, the first non-blank row strictly between the last two starts with ❯/›, at most 8 non-blank rows after the last rule (a live Herdr Claude pane showed 4 status rows). confirmClaudeSurvivedResume: 4 probes 500 ms apart, two consecutive gone -> throw."
+        },
+        "items": [
+          {
+            "id": "resume-surface-wait.ac1",
+            "title": "Given reads returning blank, blank, then CLAUDE_ACCOUNT_DIALOG, when waitForClaudeResumeSurface runs, then it returns { kind: 'blocking-menu', title: 'This session belongs to another account' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-surface-wait.ac2",
+            "title": "Given a composer screen (─ rule, '❯ ', ─ rule, up to four status rows) on two consecutive reads, when waitForClaudeResumeSurface runs, then it returns { kind: 'composer' }; and claudeComposerVisible(CLAUDE_ACCOUNT_DIALOG) returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-surface-wait.ac3",
+            "title": "Given only blank screens and a live harness, when 20 000 ms of fake time pass, then waitForClaudeResumeSurface returns { kind: 'unsettled' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-surface-wait.ac4",
+            "title": "Given a failed read with probe 'harness-gone' twice in a row, or a screen holding CONVERSATION_SESSION_ENDED_MARKER, when waitForClaudeResumeSurface runs, then it rejects with ClaudeResumeExitError whose message starts 'Claude Code exited while the conversation was resuming'; given 'harness-gone' once then 'alive' then the dialog, then it returns blocking-menu",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-surface-wait.ac5",
+            "title": "Given probe answers 'alive' four times, when confirmClaudeSurvivedResume runs, then it resolves after 2 000 ms of fake time; given 'harness-gone' on rounds 2 and 3, then it rejects with ClaudeResumeExitError; given 'harness-gone' on round 2 only, then it resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume-tests-surface-stub",
+        "title": "Stub the resume-surface wait in tests that drive handleConversationResume",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts",
+            "src/lib/overdeck/__tests__/conversation-resume-adopted-fork.test.ts",
+            "src/lib/overdeck/__tests__/conversation-stop-clear-chain.test.ts",
+            "src/lib/overdeck/__tests__/conversation-message-native-compact.test.ts",
+            "src/lib/overdeck/__tests__/conversation-vault-browse.test.ts",
+            "src/dashboard/server/routes/__tests__/conversations-supervisor.test.ts",
+            "src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts",
+            "tests/unit/lib/overdeck/conversation-release.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts src/lib/overdeck/__tests__/conversation-resume-adopted-fork.test.ts src/lib/overdeck/__tests__/conversation-stop-clear-chain.test.ts src/lib/overdeck/__tests__/conversation-message-native-compact.test.ts src/lib/overdeck/__tests__/conversation-vault-browse.test.ts src/dashboard/server/routes/__tests__/conversations-supervisor.test.ts src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts tests/unit/lib/overdeck/conversation-release.test.ts src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts src/dashboard/server/routes/__tests__/conversations-resume-route.test.ts src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts tests/unit/lib/overdeck/conversation-runtime-shutdown-refusal.test.ts"
+          ],
+          "expected_outputs": [
+            "all twelve resume-driving test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7b. Add to each of the eight files in files_scope (relative path adjusted): vi.mock('<rel>/lib/overdeck/claude-readiness.js', async (importOriginal) => ({ ...(await importOriginal()), waitForClaudeResumeSurface: vi.fn(async () => ({ kind: 'composer' })), confirmClaudeSurvivedResume: vi.fn(async () => undefined) })). The stub is inert until resume-delivery-settle calls the two functions. Without it, those tests (which mock tmux capturePane to '') would poll a blank screen for 20 s of real time or fail on a probe once resume-delivery-settle lands. The four other callers (src/lib/overdeck/__tests__/scheduled-message-delivery.test.ts, src/dashboard/server/routes/__tests__/conversations-resume-route.test.ts, src/dashboard/server/services/__tests__/conversation-schedule-service.test.ts, tests/unit/lib/overdeck/conversation-runtime-shutdown-refusal.test.ts) mock conversation-runtime.js or return before the spawn; run them too and add the same stub only if one fails on the surface wait. Delete or loosen no assertion."
+        },
+        "items": [
+          {
+            "id": "resume-tests-surface-stub.ac1",
+            "title": "Given the eight files in files_scope, when a reader opens each, then it mocks claude-readiness.js with waitForClaudeResumeSurface resolving { kind: 'composer' } and confirmClaudeSurvivedResume resolving, keeping every other export via importOriginal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-tests-surface-stub.ac2",
+            "title": "Given resume-delivery-settle has landed, when npx vitest run executes the twelve resume-driving files, then every case passes within the default test timeout and no assertion was removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resume-delivery-settle",
+        "title": "Gate the resume notice and held kickoff on the resume surface and report the outcome",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-undelivered-kickoff.ts",
+            "src/lib/overdeck/__tests__/conversation-undelivered-kickoff.test.ts",
+            "src/lib/overdeck/conversation-runtime.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-undelivered-kickoff.test.ts src/lib/overdeck/__tests__/conversation-resume-adopted-fork.test.ts src/lib/overdeck/__tests__/conversation-resume-clear-chain.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "wc -l < src/lib/overdeck/conversation-runtime.ts"
+          ],
+          "expected_outputs": [
+            "the listed tests pass",
+            "typecheck completes without errors",
+            "file-size guard passes",
+            "conversation-runtime.ts has at most 1235 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. deliverResumeNoticeOrKickoff(conv, notice, deliverKickoff?, deps = { waitForSurface: waitForClaudeResumeSurface, confirmSurvived: confirmClaudeSurvivedResume }): when getHarnessBehavior(conv.harness ?? 'claude-code').readinessKind === 'claude-session-signal', await deps.waitForSurface(conv.tmuxSession) first; a blocking-menu surface returns 'skipped-gated' and an unsettled one 'skipped-unsettled', each with the PRD's one log line, before any kickoff is claimed; otherwise run the existing body (moved into a private deliverNoticeOrKickoff), log '[conversations] resume notice <result> for <session>', then await deps.confirmSurvived(conv.tmuxSession) for Claude. In conversation-runtime.ts replace the two comment lines 1187-1188 with one PAN-6224 line and add 'resumeNotice: resumeContractResult,' inside the existing success jsonResponse on line 1195 (net -1 line). Update existing kickoff tests to pass deps with a composer surface; add the five new cases from the PRD."
+        },
+        "items": [
+          {
+            "id": "resume-delivery-settle.ac1",
+            "title": "Given a claude-code conversation with a held kickoff and a blocking-menu surface, when deliverResumeNoticeOrKickoff runs, then it returns 'skipped-gated', neither the kickoff deliverer nor deliverResumeContractUnlessGated is called, and readHeldKickoff still returns the kickoff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-delivery-settle.ac2",
+            "title": "Given an unsettled surface, when deliverResumeNoticeOrKickoff runs, then it returns 'skipped-unsettled' and nothing is delivered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-delivery-settle.ac3",
+            "title": "Given waitForSurface or confirmSurvived rejects with ClaudeResumeExitError, when deliverResumeNoticeOrKickoff runs, then the promise rejects with that error (so handleConversationResume returns 500 with the exit message and does not mark the row active)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-delivery-settle.ac4",
+            "title": "Given a kimi-code conversation, when deliverResumeNoticeOrKickoff runs, then waitForSurface is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resume-delivery-settle.ac5",
+            "title": "Given the change, when wc -l runs on src/lib/overdeck/conversation-runtime.ts, then it reports at most 1235 lines and the success response of handleConversationResume includes resumeNotice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fork-adoption-copy-test",
+        "title": "Prove PAN-2652 fork adoption follows the session a Copy writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/overdeck/conversation-fork-adoption.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-fork-adoption.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-fork-adoption.test.ts passes including the PAN-6224 Copy case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. In describe('adoptForkedClaudeSessions — session index (PAN-2652 W7)') add a case: current file entries u1..u3; candidate 'copy-id' whose first line is a session-owner record without uuid (placeholder uuids 00000000-0000-4000-8000-000000000002/3, via 'copy'), then two meta('api-request-route') lines, then entry('u1'), entry('u2'); writeIndex(current id, 'copy-id'); assert the adopt dep was called with (conv.name, 'copy-id'). If the case fails, stop and report: it means adoption cannot see a Copy, which changes the plan."
+        },
+        "items": [
+          {
+            "id": "fork-adoption-copy-test.ac1",
+            "title": "Given a Copy-shaped candidate (session-owner first line without uuid, then copied entry uuids) recorded in the session index after the current session, when adoptForkedClaudeSessions runs, then it adopts 'copy-id' for the conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fork-adoption-copy-test.ac2",
+            "title": "Given the pre-existing fork-adoption cases, when the suite runs, then each still adopts or rejects the same candidate as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the account dialog card, the resume-surface wait and the early-exit error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/TERMINAL-BACKENDS.md",
+            "docs/FORKS.md",
+            "features/conversations.mdx",
+            "changelog.d/pan-6224.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-6224' docs/DASHBOARD-ARCHITECTURE.md docs/TERMINAL-BACKENDS.md docs/FORKS.md",
+            "grep -n 'Change login' features/conversations.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "each of the three developer docs has a PAN-6224 line",
+            "features/conversations.mdx names Change login"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. docs/DASHBOARD-ARCHITECTURE.md 'Pane choice menus (PAN-3113, PAN-5681)' paragraph (~line 1432): the exact-label parsers (folder trust; account dialog and copy confirmation, PAN-6224) run whenever the numbered parse finds nothing, their anchors, and that no automatic path answers the account dialog. docs/TERMINAL-BACKENDS.md after the 'Claude Code readiness (waitForClaudeReady)' paragraph (~line 739): waitForClaudeResumeSurface (composer on two reads or a blocking menu, 20 s, host backend), skipped-gated/skipped-unsettled, the 2 s survival check, the ClaudeResumeExitError route error, and the Herdr pre-paste refusal (agent_blocked). docs/FORKS.md held-kickoff paragraph (~lines 280-291): a resume whose pane shows a blocking dialog or never settles leaves the kickoff held. features/conversations.mdx section 'Choice menus and the usage-limit menu': the account question card, its three choices and their consequences (Change login signs the whole machine in as another account; Copy shares the history and files Claude read with the current account and continues in the copy, which the conversation follows), Overdeck never answers it, and a resume whose Claude Code exits fails with an error saying so. changelog.d/pan-6224.md: the Fixed entry from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/conversations.mdx, when a reader opens 'Choice menus and the usage-limit menu', then it names the three choices (Exit Claude Code, Change login, Copy to … and continue), says Change login affects every session on the machine and Copy shares the history with the current account, and says Overdeck never answers it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given docs/TERMINAL-BACKENDS.md and docs/DASHBOARD-ARCHITECTURE.md, when grep -n 'PAN-6224' runs, then each prints a line describing waitForClaudeResumeSurface (20 s, composer or blocking menu) and the account-dialog parser anchors respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/FORKS.md, when a reader opens the held-kickoff paragraph, then it states that a resume whose pane shows a blocking dialog or never settles leaves the kickoff held",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given changelog.d/pan-6224.md, when npm run lint:docs runs, then it accepts the file with one '#### Fixed' bullet linking issue #6224",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-verify",
+        "title": "Verify against the real Claude binary before merge and list the post-deploy host check in the PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:29:44Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6224",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".pan/drafts/PAN-6224-live-verification.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "tmux -L pan6224verify ls || true",
+            "test -f .pan/drafts/PAN-6224-live-verification.md && grep -c 'Part B' .pan/drafts/PAN-6224-live-verification.md"
+          ],
+          "expected_outputs": [
+            "no pan6224verify tmux server remains after the probe",
+            "the live-verification file exists and holds the Part B checklist"
+          ],
+          "readiness": "sequential",
+          "acJustification": "Three criteria: dialog path, composer path (tmux and Herdr), and the post-deploy checklist; the rest is unit-tested.",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. Commit .pan/drafts/PAN-6224-live-verification.md (precedent: .pan/drafts/PAN-5587-live-verification.md) with the Item: live-verify trailer and link it from the PR description. Part A (before pan done): (1) copy one own-login transcript to a new file name in the same Claude project dir and rewrite its session-owner accountUuid values to 00000000-0000-4000-8000-000000000001 in the copy only; (2) launch 'claude --setting-sources local --settings {\"disableAllHooks\":true} --resume <copy-id>' in tmux -L pan6224verify (120x40); (3) run a short npx tsx script calling waitForClaudeResumeSurface with read = tmux -L pan6224verify capture-pane -p and probe = alive; it must print blocking-menu with the account title; after 30 s the dialog is still on screen and no HARNESS-EXITED line appeared; Escape, kill the socket, delete the copy by literal path; (4) repeat with an unmodified copy: the script prints composer within 20 s; C-c twice, kill, delete; (5) herdr pane read <own pane id> --source visible --lines 40 (read-only) fed to claudeComposerVisible prints true. Fallback if tsx cannot load the module graph: record the capture text and the claude-resume-surface test result and say so. Part B in the same file: the post-deploy host checklist from the PRD. Never edit an original transcript; no variables in rm."
+        },
+        "items": [
+          {
+            "id": "live-verify.ac1",
+            "title": "Given the branch build and a transcript copy whose session-owner names another account, when Claude Code resumes it in an isolated tmux socket, then waitForClaudeResumeSurface returns blocking-menu with title 'This session belongs to another account', the harness is still running 30 s later with no text typed, and the live-verification file records this",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-verify.ac2",
+            "title": "Given an unmodified transcript copy resumed the same way and a read-only Herdr pane read of a live Claude pane, when the probe script runs, then waitForClaudeResumeSurface returns composer within 20 s and claudeComposerVisible returns true for the Herdr text, and the file records both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-verify.ac3",
+            "title": "Given .pan/drafts/PAN-6224-live-verification.md, when a reader opens its Part B section, then it lists the post-deploy host steps (resume with the message on leaves the harness alive after 30 s, the card shows Exit Claude Code / Change login / Copy to … and continue, after Copy then Continue the conversation follows the new session id and the next resume shows no dialog) and the PR description links the file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "detector-fallthrough",
+        "to": "detector-account-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "detector-account-dialog",
+        "to": "card-answers-account-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "detector-account-dialog",
+        "to": "auto-answerers-skip-account-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "detector-account-dialog",
+        "to": "resume-surface-wait",
+        "type": "blocks"
+      },
+      {
+        "from": "resume-surface-wait",
+        "to": "resume-delivery-settle",
+        "type": "blocks"
+      },
+      {
+        "from": "resume-gate-backend-read",
+        "to": "resume-delivery-settle",
+        "type": "blocks"
+      },
+      {
+        "from": "resume-delivery-settle",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "herdr-prepaste-menu-refusal",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "detector-account-dialog",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "resume-delivery-settle",
+        "to": "live-verify",
+        "type": "blocks"
+      },
+      {
+        "from": "herdr-prepaste-menu-refusal",
+        "to": "live-verify",
+        "type": "informs"
+      },
+      {
+        "from": "resume-surface-wait",
+        "to": "resume-tests-surface-stub",
+        "type": "blocks"
+      },
+      {
+        "from": "resume-tests-surface-stub",
+        "to": "resume-delivery-settle",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
