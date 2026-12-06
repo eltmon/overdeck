@@ -238,8 +238,10 @@ sends `seedDiscussPrompt(text)`. The menu lists every route with its keycap
 (`homeSendRoutes` in `homeComposerIntents.ts`). A hint line under the card
 names the Enter route and the project; Advanced adds the terminal and Codex
 chords, Simple adds a "Not sure yet? Talk it through first" link. The project
-chip's menu has a search field and a Recent group ordered by working agents
-from one `useAgentsWorking()` call. The mic opens `VoiceWidget` in the card
+chip's menu renders through `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
+PAN-6126): the same rows, owner groups, filter and `useProjectStatus` status
+word as the project switcher, over registered projects only, with
+`Not in a project` and `Add a project…` below. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
 the text stays. Every send goes through `planHomeSend`
@@ -3079,13 +3081,16 @@ Top to bottom:
 
 1. **Project switcher** (`ProjectSwitcher.tsx`). The button shows the project's
    colored initials mark (`ProjectMark.tsx`), its name and its path with the
-   home directory as `~`. The menu lists every registered project in owner
-   groups, each with its own colored mark, its machine count and a status
-   word: `<n> working`, else `<n> in review`, else `idle`. Then come **No
+   home directory as `~`. Its rows, owner groups, filter and status word come
+   from the shared `ProjectPickerList` (`components/frame/ProjectPickerList.tsx`,
+   PAN-6126): `useProjectStatus` is the one count source, shared with the Home
+   composer's project chip — `<n> working`, else `<n> in review`, else `idle`.
+   The filter matches a project's name or key, case-insensitive, and appears
+   above 8 projects; Enter picks the first visible match. Then come **No
    project**, projects on other machines (`OtherMachineProjects`, which get no
    mark), **Add a project** (opens the Add-project dialog) and `New workspace
-   in <project>…`. A filter input appears above 8 projects. Picking a project
-   calls `selectProject`, which opens its deck on the Home pane.
+   in <project>…`. Picking a project calls `selectProject`, which opens its
+   deck on the Home pane.
    - **`ProjectMark.tsx` (PAN-5335 D-8).** `PROJECT_MARK_COLORS` is an
      8-entry hex palette (operator-sanctioned; `shared/branding` already holds
      brand hex values, so no lint enforces a no-hex rule here).
