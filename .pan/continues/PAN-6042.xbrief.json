@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T15:55:00.966Z",
+  "updated": "2026-12-06T15:55:08.668Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -294,6 +294,11 @@
     "agent-page-ops.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T15:55:00.965Z"
+    },
+    "routes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6042",
+      "claimedAt": "2026-12-06T15:55:08.668Z"
     }
   }
 }
