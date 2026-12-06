@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T01:44:56.257Z",
+  "updated": "2026-12-06T01:45:03.389Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "chrome-contract.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T01:44:56.256Z"
+    },
+    "dev-servers-source": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T01:45:03.389Z"
     }
   }
 }
