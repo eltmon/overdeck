@@ -1012,5 +1012,77 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "packages/contracts/src/browser-automation.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/previewAutomation.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "packages/contracts/src/browser-viewport-presets.ts",
+    "upstream": "t3code",
+    "path": "packages/shared/src/previewViewport.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "packages/contracts/src/browser-viewport-presets.ts",
+    "upstream": "t3code",
+    "path": "packages/contracts/src/preview.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/preview/AgentBrowserCursor.tsx",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/agentBrowserCursorLogic.ts",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/preview/agentBrowserCursorLogic.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-actions.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-effects.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/agent-browser/observation/agent-browser-action-effects.ts",
+    "commit": "3747d15f3d9"
+  },
+  {
+    "local": "src/lib/browser/agent-refs.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-sessions.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/agent-snapshot.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/tab-diagnostics.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowserPage.ts",
+    "commit": "3001ddd865"
+  },
+  {
+    "local": "src/lib/browser/tab-diagnostics.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "3001ddd865"
   }
 ]
