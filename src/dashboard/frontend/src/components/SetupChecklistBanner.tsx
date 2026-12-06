@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, Copy, RefreshCw, X } from 'lucide-react';
 import { toast } from 'sonner';
 import type { Tab } from './Header';
@@ -95,7 +95,9 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
   const [expanded, setExpanded] = useState(false);
   const [dismissedSet, setDismissedSet] = useState<string>(() => localStorage.getItem(DISMISS_KEY) ?? '');
 
-  const { data: report, refetch, isFetching } = useQuery({
+  const queryClient = useQueryClient();
+  const [isRechecking, setIsRechecking] = useState(false);
+  const { data: report, isFetching } = useQuery({
     queryKey: ['prerequisites'],
     queryFn: async (): Promise<PrerequisitesReport> => {
       const res = await fetch('/api/prerequisites');
@@ -105,6 +107,18 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
     staleTime: 5 * 60_000,
     retry: 1,
   });
+
+  // PAN-6151: the server caches the host-tool catalog for five minutes, so
+  // Re-check asks for a fresh one; a tool installed a moment ago shows as found.
+  const recheck = async () => {
+    setIsRechecking(true);
+    try {
+      const res = await fetch('/api/prerequisites?refresh=1');
+      if (res.ok) queryClient.setQueryData(['prerequisites'], await res.json());
+    } finally {
+      setIsRechecking(false);
+    }
+  };
 
   const missingRequired = useMemo(
     () => (report?.checks ?? []).filter((check) => check.required && !check.found),
@@ -168,11 +182,11 @@ export function SetupChecklistBanner({ activeTab }: { activeTab?: Tab } = {}) {
           </div>
           <div className="mt-2 flex items-center gap-2">
             <button
-              onClick={() => void refetch()}
-              disabled={isFetching}
+              onClick={() => void recheck()}
+              disabled={isFetching || isRechecking}
               className="px-3 py-1.5 text-sm font-medium rounded-sm bg-card border border-border text-foreground hover:bg-card-2 disabled:opacity-50 inline-flex items-center gap-1.5"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isFetching ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${isFetching || isRechecking ? 'animate-spin' : ''}`} />
               Re-check
             </button>
             <button
