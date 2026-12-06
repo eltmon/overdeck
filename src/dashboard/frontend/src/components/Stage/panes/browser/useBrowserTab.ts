@@ -106,8 +106,12 @@ export function useBrowserTab(pane: WorkspacePane, deckKey: string): BrowserTabB
     }
   }, [deckKey, paneId, attempt])
 
+  // PAN-6042 D-16: a reveal retargeted the pane to an agent's tab; show it without resolving again.
+  // Once bound, the pane's stored id is the tab (the resolution writes its choice back there).
+  const boundTabId = tabId !== null && pane.browserTabId ? pane.browserTabId : tabId
+
   return {
-    tabId,
+    tabId: boundTabId,
     error,
     retry: () => {
       // Drop the old tab at once, so nothing streams a tab that is gone while the new one resolves.

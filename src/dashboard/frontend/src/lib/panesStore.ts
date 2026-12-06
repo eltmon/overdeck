@@ -459,7 +459,7 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
 }))
 
 /** Whether two browser owners name the same conversation or issue (floating panes never match). */
-function sameOwnedBrowser(left: BrowserTabOwner | undefined, right: BrowserTabOwner | undefined): boolean {
+export function sameOwnedBrowser(left: BrowserTabOwner | undefined, right: BrowserTabOwner | undefined): boolean {
   if (!left || !right) return false
   if (left.kind === 'conversation' && right.kind === 'conversation') return left.name === right.name
   if (left.kind === 'issue' && right.kind === 'issue') return left.issueId.toUpperCase() === right.issueId.toUpperCase()
