@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6143",
   "created": "2026-12-05T23:55:55.968Z",
-  "updated": "2026-12-06T00:42:13.492Z",
+  "updated": "2026-12-06T00:42:20.912Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -192,6 +192,11 @@
     "loop-page.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T00:42:13.491Z"
+    },
+    "loop-route-nav": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6143",
+      "claimedAt": "2026-12-06T00:42:20.911Z"
     }
   }
 }
