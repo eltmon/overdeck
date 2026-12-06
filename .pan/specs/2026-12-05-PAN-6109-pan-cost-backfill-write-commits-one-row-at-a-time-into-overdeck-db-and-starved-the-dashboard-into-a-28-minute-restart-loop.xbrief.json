@@ -4,17 +4,17 @@
     "created": "2026-12-05T20:12:21Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6109: pan cost backfill --write commits one row at a time into overdeck.db and starved the dashboard into a 28-minute restart loop",
-    "updated": "2026-12-05T20:30:40.554Z"
+    "updated": "2026-12-05T20:55:38.016Z"
   },
   "plan": {
     "id": "pan-6109",
     "title": "pan cost backfill --write commits one row at a time into overdeck.db and starved the dashboard into a 28-minute restart loop",
-    "status": "proposed",
+    "status": "running",
     "uid": "482e62e9-4eb1-41b0-a1e6-ffdad8d9af66",
     "author": "agent:claude-opus-5-5",
-    "sequence": 3,
+    "sequence": 6,
     "created": "2026-12-05T20:12:21Z",
-    "updated": "2026-12-05T20:30:40.554Z",
+    "updated": "2026-12-05T20:55:38.016Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6109",
@@ -723,5 +723,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
