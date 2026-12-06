@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6236",
   "created": "2026-12-06T22:26:51.872Z",
-  "updated": "2026-12-06T23:16:15.848Z",
+  "updated": "2026-12-06T23:16:24.135Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -314,6 +314,11 @@
     "docs-mcp.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T23:16:15.847Z"
+    },
+    "docs-dashboard-auth-400": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6236",
+      "claimedAt": "2026-12-06T23:16:24.134Z"
     }
   }
 }
