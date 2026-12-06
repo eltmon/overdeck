@@ -6,7 +6,9 @@
  *   chain head, so the dashboard dialog can preselect current values.
  * - `POST /api/conversations/:name/skills { skills?, packs?, off?, restart? }`
  *   (`operate`, FR-2) → `applyConversationSkills`; answers
- *   `{ outcome, added, warnings }`.
+ *   `{ outcome, added, warnings }`. `{ refresh: true }` alone (PAN-6152) is a
+ *   refresh apply: it reloads the mount from current settings, stores nothing
+ *   on the row, and answers `unchanged` when the mount already matches.
  * - `POST /api/self/skills` (`operate`, FR-8) → the same body for the calling
  *   conversation, taken from its agent token. An agent-kind caller gets 409
  *   `not-a-conversation`; `restart: true` is refused with 400, because a
