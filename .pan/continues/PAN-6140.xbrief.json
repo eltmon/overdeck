@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T00:26:19.804Z",
+  "updated": "2026-12-06T00:26:27.848Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "linear-api.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "install-do-core": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:26:27.847Z"
     }
   }
 }
