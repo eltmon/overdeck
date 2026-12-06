@@ -15,6 +15,7 @@ import {
   type TurnOptions,
 } from '../app-server-manager.js';
 import { createFakeAppServer } from './fake-app-server.js';
+import { readDeveloperInstructions } from '../app-server-host-args.js';
 import { readSessionIndex } from '../../session-history.js';
 import { createCodexCompanionAdapter } from '../../overdeck/companion-terminal/codex-adapter.js';
 import { createCompanionTerminalLifecycle, type CompanionOwner } from '../../overdeck/companion-terminal/lifecycle.js';
@@ -269,6 +270,34 @@ describe('CodexAppServerHost', () => {
 
   it('parseArgs reads --effort', () => {
     expect(parseArgs(['--effort', 'xhigh']).effort).toBe('xhigh');
+  });
+
+  it('parseArgs collects --optional-developer-instructions-file (PAN-6211)', () => {
+    const args = parseArgs(['--developer-instructions-file', '/a.md', '--optional-developer-instructions-file', '/b.md']);
+    expect(args.developerInstructionFiles).toEqual(['/a.md']);
+    expect(args.optionalDeveloperInstructionFiles).toEqual(['/b.md']);
+  });
+
+  it('readDeveloperInstructions skips a missing optional file and rejects a missing required one (PAN-6211)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codex-instructions-'));
+    try {
+      const required = join(dir, 'layers.md');
+      const optional = join(dir, 'overdeck-available-skills.md');
+      writeFileSync(required, 'LAYERS');
+      const missing = join(dir, 'missing.md');
+      await expect(
+        readDeveloperInstructions({ developerInstructionFiles: [required], optionalDeveloperInstructionFiles: [missing] }),
+      ).resolves.toBe('LAYERS');
+      writeFileSync(optional, '\n\n## Skills you can load\n');
+      await expect(
+        readDeveloperInstructions({ developerInstructionFiles: [required], optionalDeveloperInstructionFiles: [optional] }),
+      ).resolves.toBe('LAYERS\n\n---\n\n\n\n## Skills you can load\n');
+      await expect(
+        readDeveloperInstructions({ developerInstructionFiles: [missing], optionalDeveloperInstructionFiles: [optional] }),
+      ).rejects.toThrow();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('starts a thread, persists threadId, starts a turn, and logs manager notifications', async () => {

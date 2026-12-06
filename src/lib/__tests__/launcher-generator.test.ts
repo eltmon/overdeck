@@ -2997,6 +2997,41 @@ describe('generateLauncherScript — skill overrides (PAN-3942)', () => {
     expect(script).not.toContain(SETTINGS_ARG);
   });
 
+  describe('Codex available-skills file (PAN-6211)', () => {
+    const CODEX_HOME = '/agents/a/codex-home-v2';
+    const AVAILABLE = `${CODEX_HOME}/overdeck-available-skills.md`;
+    const codexConfig = (overrides: Partial<LauncherConfig>): LauncherConfig => ({
+      ...DEFAULT_CONFIG,
+      role: 'work',
+      harness: 'codex',
+      model: 'codex-4o',
+      codexHome: CODEX_HOME,
+      appendSystemPromptFiles: ['/ctx/layers.md'],
+      ...overrides,
+    });
+
+    it('cats the file into developer_instructions and empties it before the skill step', () => {
+      const script = generateLauncherScript(codexConfig({ codexMode: 'tui' }));
+      expect(script).toContain(`"developer_instructions=$(cat '/ctx/layers.md' '${AVAILABLE}' 2>/dev/null)"`);
+      const reset = script.indexOf(': > "$CODEX_HOME/overdeck-available-skills.md"');
+      expect(reset).toBeGreaterThan(-1);
+      expect(script.indexOf('pan skills launch-settings --harness codex')).toBeGreaterThan(reset);
+    });
+
+    it('passes the file to the app-server host as optional', () => {
+      const script = generateLauncherScript(codexConfig({ codexMode: 'app-server', codexEffort: 'high' }));
+      expect(script).toContain(`--developer-instructions-file '/ctx/layers.md' --optional-developer-instructions-file '${AVAILABLE}'`);
+    });
+
+    it('leaves a remote Codex launch without the file or the flag', () => {
+      for (const codexMode of ['tui', 'app-server'] as const) {
+        const script = generateLauncherScript(codexConfig({ codexMode, codexEffort: 'high', spawnMode: 'remote' }));
+        expect(script).not.toContain('overdeck-available-skills.md');
+        expect(script).not.toContain('--optional-developer-instructions-file');
+      }
+    });
+  });
+
   it('remote and ohmypi launchers get no skill-override step', () => {
     const remote = generateLauncherScript({ ...DEFAULT_CONFIG, role: 'work', spawnMode: 'remote', baseCommand: 'claude' });
     const ohmypi = generateLauncherScript({

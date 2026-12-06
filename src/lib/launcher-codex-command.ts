@@ -11,7 +11,11 @@ import { toCodexSandboxValue } from './runtimes/codex.js';
 import { shellQuoteModelId } from './model-validation.js';
 import { packageRoot } from './paths.js';
 import { shellQuote } from './shell-quote.js';
-import { codexSkillOverrideLines, type SkillOverrideLaunchConfig } from './skill-overrides/launcher-lines.js';
+import {
+  codexAvailableSkillsFileFor,
+  codexSkillOverrideLines,
+  type SkillOverrideLaunchConfig,
+} from './skill-overrides/launcher-lines.js';
 
 /** LauncherConfig extends this so the generator file does not grow (PAN-3835). */
 export interface CodexNativeEndpointOption {
@@ -70,9 +74,12 @@ function computeCodexCommandTokens(
     ...(config.appendSystemPromptFile ? [config.appendSystemPromptFile] : []),
     ...(config.appendSystemPromptFiles ?? []),
   ];
+  // PAN-6211: the per-launch "Skills you can load" file the skill step writes; optional, so a missing
+  // file is skipped (cat runs with 2>/dev/null; the app-server host treats it as empty).
+  const optional = developerInstructionFiles.length > 0 ? codexAvailableSkillsFileFor(config) : undefined;
   const addDeveloperInstructions = (tokens: string[]): void => {
     if (developerInstructionFiles.length === 0) return;
-    const sources = developerInstructionFiles.map(shellQuote).join(' ');
+    const sources = [...developerInstructionFiles, ...(optional ? [optional] : [])].map(shellQuote).join(' ');
     // Codex accepts developer_instructions as a supported config override. The
     // command substitution is evaluated by the generated launcher, keeping the
     // rendered content out of native AGENTS.md files and argv source code.
@@ -138,6 +145,7 @@ function computeCodexCommandTokens(
     for (const file of developerInstructionFiles) {
       tokens.push('--developer-instructions-file', shellQuote(file));
     }
+    if (optional) tokens.push('--optional-developer-instructions-file', shellQuote(optional));
     const cmd = tokens.join(' ');
     return [useExec ? `exec ${cmd}` : cmd];
   }

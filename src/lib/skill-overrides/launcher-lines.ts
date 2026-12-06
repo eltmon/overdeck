@@ -81,7 +81,12 @@ export function launcherSkillOverrideLines(opts: {
     }
     return lines;
   }
-  return [`${command} --codex-home "$CODEX_HOME" || ${WARNING}`, deftEnvReadLine('"$CODEX_HOME/overdeck-deft.env"', opts.workingDir)];
+  return [
+    // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.
+    `{ : > "$CODEX_HOME/${CODEX_AVAILABLE_SKILLS_FILE}"; } 2>/dev/null || true`,
+    `${command} --codex-home "$CODEX_HOME" || ${WARNING}`,
+    deftEnvReadLine('"$CODEX_HOME/overdeck-deft.env"', opts.workingDir),
+  ];
 }
 
 /** The Claude command suffix that passes the resolved settings, when the step was emitted. */
@@ -158,6 +163,14 @@ export function claudeAvailableSkillsFileFor(config: SkillOverrideLaunchConfig):
   if (!appliesTo(config, 'claude-code')) return undefined;
   const link = skillPackLinkPath(config);
   return link ? claudeAvailableSkillsPath(link) : undefined;
+}
+
+/**
+ * PAN-6211 FR-13: the Codex launch's available-skills file, or undefined when the launch runs no
+ * pack step (another harness, a remote launch, or no CODEX_HOME).
+ */
+export function codexAvailableSkillsFileFor(config: SkillOverrideLaunchConfig): string | undefined {
+  return appliesTo(config, 'codex') && config.codexHome ? codexAvailableSkillsPath(config.codexHome) : undefined;
 }
 
 /** Codex: the step that writes the per-agent config block; it needs CODEX_HOME exported first. */

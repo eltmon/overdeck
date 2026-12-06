@@ -236,8 +236,9 @@ describe('launcherSkillOverrideLines', () => {
     expect(line).toContain(`--conversation 'conv-abc'`);
   });
 
-  it('passes --issue and the codex home for codex, then reads the Deft env file', () => {
-    const [line, deft] = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', issueId: 'PAN-1' });
+  it('empties the available-skills file, passes --issue and the codex home for codex, then reads the Deft env file', () => {
+    const [reset, line, deft] = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', issueId: 'PAN-1' });
+    expect(reset).toBe(`{ : > "$CODEX_HOME/overdeck-available-skills.md"; } 2>/dev/null || true`);
     expect(line).toBe(
       `pan skills launch-settings --harness codex --cwd '/w' --issue 'PAN-1' --codex-home "$CODEX_HOME" || echo "[launcher] WARNING: skill overrides not applied" >&2`,
     );
