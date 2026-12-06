@@ -109,9 +109,25 @@ const searchConversations: OverdeckTool = {
         hits.push({ ...(hit as Record<string, unknown>), machineLabel: machine.label });
       }
     }
-    return jsonResult(hits);
+    return jsonResult(hits.map(projectSearchHit));
   },
 };
+
+/**
+ * PAN-6230 FR-3: the palette's `projectKey` is the dashboard deck key
+ * (`name ?? key`); a tool result names it `projectName` and gives the
+ * registration key as `projectKey`. A hit without `projectRegistrationKey`
+ * (a linked machine older than PAN-6230) has `projectKey: null`.
+ */
+function projectSearchHit(hit: unknown): unknown {
+  if (!hit || typeof hit !== 'object') return hit;
+  const { projectRegistrationKey, ...rest } = hit as Record<string, unknown>;
+  return {
+    ...rest,
+    projectName: rest['projectKey'] ?? null,
+    projectKey: typeof projectRegistrationKey === 'string' ? projectRegistrationKey : null,
+  };
+}
 
 const readConversation: OverdeckTool = {
   name: 'read_conversation',

@@ -200,6 +200,9 @@ export interface PaletteConversationHit {
   /** Dashboard project key (name ?? key) this conversation's cwd lives under, so
    *  the palette can route to the right deck. Null when under no registered project. */
   projectKey: string | null;
+  /** PAN-6230 FR-3: the registration key (projects.yaml map key) of that project, for
+   *  MCP results that show the key beside the name. Null when under no registered project. */
+  projectRegistrationKey: string | null;
   /** Parent session UUID when this hit is a Claude subagent transcript (PAN-3982). */
   parentSessionId: string | null;
   /** Bare subagent id (`agent-<id>.jsonl` → `<id>`), the rail's `?subagent=` value. */
@@ -304,12 +307,13 @@ function registeredProjectDirs(): ProjectDirMatch[] {
 }
 
 /**
- * The dashboard project key (`name ?? key`) whose cwd contains this conversation,
- * or null when it is under no registered project. Longest-prefix wins so a
- * workspace path (`…-overdeck-workspaces-feature-x`) resolves to its parent
- * project's deck rather than a phantom one.
+ * The registered project whose cwd contains this conversation (its `key` is the
+ * dashboard project key, `name ?? key`), or null when it is under no registered
+ * project. Longest-prefix wins so a workspace path
+ * (`…-overdeck-workspaces-feature-x`) resolves to its parent project's deck
+ * rather than a phantom one.
  */
-function resolveConversationProjectKey(projectId: string, dirs: ProjectDirMatch[]): string | null {
+function resolveConversationProjectDir(projectId: string, dirs: ProjectDirMatch[]): ProjectDirMatch | null {
   let best: ProjectDirMatch | null = null;
   for (const dir of dirs) {
     if (!dir.enc) continue;
@@ -317,7 +321,7 @@ function resolveConversationProjectKey(projectId: string, dirs: ProjectDirMatch[
       if (!best || dir.enc.length > best.enc.length) best = dir;
     }
   }
-  return best?.key ?? null;
+  return best;
 }
 
 function toPaletteConversationHit(
@@ -335,11 +339,13 @@ function toPaletteConversationHit(
     const explicitProject = identity.projectKey
       ? projectDirs.find((dir) => dir.yamlKey === identity.projectKey || dir.key === identity.projectKey)
       : undefined;
+    const project = explicitProject ?? resolveConversationProjectDir(bestHit.projectId, projectDirs);
     return {
       sessionId: bestHit.sessionId,
       conversationId: identity.conversationId,
       projectId: bestHit.projectId,
-      projectKey: explicitProject?.key ?? resolveConversationProjectKey(bestHit.projectId, projectDirs),
+      projectKey: project?.key ?? null,
+      projectRegistrationKey: project?.yamlKey ?? null,
       parentSessionId,
       subagentId: parentSessionId ? bestHit.sessionId.replace(/^agent-/, '') : null,
       title: identity.title,
@@ -364,11 +370,13 @@ function toPaletteConversationHit(
   const explicitProject = titleMatch?.projectKey
     ? projectDirs.find((dir) => dir.yamlKey === titleMatch.projectKey || dir.key === titleMatch.projectKey)
     : undefined;
+  const project = explicitProject ?? resolveConversationProjectDir((titleMatch?.cwd ?? '').replace(/[/.]/g, '-'), projectDirs);
   return {
     sessionId: titleMatch?.sessionId ?? identity.conversationId,
     conversationId: identity.conversationId,
     projectId: '',
-    projectKey: explicitProject?.key ?? resolveConversationProjectKey((titleMatch?.cwd ?? '').replace(/[/.]/g, '-'), projectDirs),
+    projectKey: project?.key ?? null,
+    projectRegistrationKey: project?.yamlKey ?? null,
     parentSessionId: null,
     subagentId: null,
     title: identity.title,
