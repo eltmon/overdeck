@@ -10,6 +10,8 @@ import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
 import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
+import { DELEGATE_TOOLS } from '../../../../src/lib/mcp/tools-delegate.js';
+import { LANE_TOOLS } from '../../../../src/lib/mcp/tools-lanes.js';
 import { ORDER_TOOLS } from '../../../../src/lib/mcp/tools-orders.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
 import { READ_TOOLS } from '../../../../src/lib/mcp/tools-read.js';
@@ -181,6 +183,29 @@ const EXPECTED_TITLES: Record<string, string> = {
   preview_skill_pack: 'Preview skill pack',
   add_skill_pack: 'Add skill pack',
   set_skill_pack: 'Set skill pack state',
+  wait_job: 'Wait for job',
+  task_claim: 'Claim checklist item',
+  task_done: 'Mark checklist items done',
+  task_block: 'Mark checklist item blocked',
+  done: 'Signal work complete',
+  handoff: 'Hand off conversation',
+  worker_report: 'Record worker report',
+  request_secret: 'Request secret',
+  secret_wait: 'Wait for secret',
+  link_machine: 'Request machine link',
+  link_machine_wait: 'Wait for machine link',
+  memory_add: 'Add memory fact',
+  memory_search: 'Search memory',
+  delegate_task: 'Delegate task to worker',
+  task_wait: 'Wait for worker report',
+  list_workers: 'List workers',
+  task_status: 'Get worker status',
+  task_cancel: 'Cancel worker',
+  lane_start: 'Start lane',
+  lane_status: 'Get lane status',
+  lane_stop: 'Stop lane',
+  lane_wait: 'Wait for lane report',
+  lane_report: 'File lane report',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
@@ -242,6 +267,9 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['APPROVE_TOOLS', APPROVE_TOOLS],
     ['ORDER_TOOLS', ORDER_TOOLS],
     ['SKILL_PACK_TOOLS', SKILL_PACK_TOOLS],
+    ['SELF_TOOLS', SELF_TOOLS],
+    ['DELEGATE_TOOLS', DELEGATE_TOOLS],
+    ['LANE_TOOLS', LANE_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
