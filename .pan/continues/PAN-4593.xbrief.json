@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:24:27.356Z",
+  "updated": "2026-12-06T11:28:34.634Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,9 +102,26 @@
       "doneAt": "2026-12-06T11:24:21.534Z"
     },
     "semgrep-token-redaction": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-4593",
-      "claimedAt": "2026-12-06T11:24:27.356Z"
+      "claimedAt": "2026-12-06T11:24:27.356Z",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
+    },
+    "semgrep-token-redaction.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T11:28:34.634Z"
     }
   }
 }
