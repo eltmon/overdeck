@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:51:56.924Z",
+  "updated": "2026-12-06T18:51:57.870Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -62,6 +62,11 @@
     "frontend-pack-type.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T18:51:56.924Z"
+    },
+    "tools-block-skill-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:51:57.870Z"
     }
   }
 }
