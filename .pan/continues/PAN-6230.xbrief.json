@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T22:45:24.527Z",
+  "updated": "2026-12-06T22:45:39.499Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -222,6 +222,11 @@
     "mcp-conversations-project-name.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T22:45:24.526Z"
+    },
+    "mcp-search-project-name": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6230",
+      "claimedAt": "2026-12-06T22:45:39.498Z"
     }
   }
 }
