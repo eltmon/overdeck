@@ -159,6 +159,14 @@ describe('listAvailablePacks', () => {
     expect(gstack).toMatchObject({ ref: null, dashboardAddable: false, reason: 'needs-ref', groups: [] });
   });
 
+  it('carries pack metadata (PAN-6152)', async () => {
+    const listing = await listAvailablePacks();
+    const pstack = listing.packs.find((pack) => pack.id === 'pstack');
+    expect(pstack).toMatchObject({ displayName: 'pstack', author: 'poteto' });
+    expect(pstack?.aliases).toContain('poteto');
+    expect(pstack?.summary).toBeTruthy();
+  });
+
   it('reports only unregistered members as missing', async () => {
     listPacks.mockResolvedValue(registered('remotion', 'hyperframes'));
     const listing = await listAvailablePacks();
