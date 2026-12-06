@@ -224,6 +224,18 @@ describe('SkillOverridesPanel — issue', () => {
     await waitFor(() => expect(getCount()).toBe(2));
   });
 
+  it('Reset all still reloads once when each PUT answers the whole list (PAN-6152)', async () => {
+    mockApi(issueSkills, { body: { ok: true, ...issueSkills } });
+    renderPanel({ level: 'issue', issueId: 'TST-1' });
+    await waitFor(() => expect(row('okf')).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
+    await waitFor(() => expect(putBodies).toHaveLength(2));
+    await waitFor(() => expect(getCount()).toBe(2));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reset all' })).not.toBeDisabled());
+    expect(getCount()).toBe(2);
+  });
+
   it('Reset all stops at the first failure and shows that row\'s error', async () => {
     mockApi(issueSkills, [{ ok: false, status: 500, body: { error: 'push rejected' } }]);
     renderPanel({ level: 'issue', issueId: 'TST-1' });
@@ -509,6 +521,37 @@ describe('skill override sections', () => {
 
     fireEvent.change(screen.getByRole('searchbox', { name: 'Filter skills' }), { target: { value: 'zzz' } });
     expect(screen.getByText(/No skills match/)).toBeTruthy();
+  });
+
+  it('flips a native switch before its PUT resolves and uses the PUT body instead of a refetch (PAN-6152)', async () => {
+    const before = { project: null, issue: null, skills: [GRILLING], packs: [] };
+    const after = { project: null, issue: null, skills: [{ ...GRILLING, global: false, enabled: false, source: 'global' }], packs: [] };
+    let releasePut: (() => void) | undefined;
+    putBodies = [];
+    fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        putBodies.push(JSON.parse(String(init.body)));
+        await new Promise<void>(resolve => { releasePut = resolve; });
+        return { ok: true, status: 200, json: async () => ({ ok: true, ...after }) };
+      }
+      return { ok: true, status: 200, json: async () => before, url };
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+    const listGets = () => fetchImpl.mock.calls.filter(([url, init]) => url === '/api/skills/overrides' && (init as RequestInit | undefined)?.method !== 'PUT').length;
+    renderPanel({ level: 'global' });
+    await waitFor(() => expect(row('grilling')).toBeTruthy());
+    expect(listGets()).toBe(1);
+
+    fireEvent.click(within(row('grilling')).getByRole('switch'));
+    expect(within(row('grilling')).getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    expect(within(row('grilling')).getByText('Saving…')).toBeTruthy();
+    await waitFor(() => expect(putBodies).toEqual([{ level: 'global', skill: 'grilling', enabled: false }]));
+
+    releasePut?.();
+    await waitFor(() => expect(within(row('grilling')).queryByText('Saving…')).toBeNull());
+    await waitFor(() => expect(screen.getByTestId('skills-summary').textContent).toContain('1 off'));
+    expect(within(row('grilling')).getByRole('switch').getAttribute('aria-checked')).toBe('false');
+    expect(listGets()).toBe(1);
   });
 
   it('project section fetches nothing until opened', async () => {

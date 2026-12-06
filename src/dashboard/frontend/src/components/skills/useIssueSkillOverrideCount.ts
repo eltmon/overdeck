@@ -1,6 +1,6 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { SKILL_OVERRIDES_QUERY_KEY } from './SkillOverridesPanel';
+import { SKILL_OVERRIDES_QUERY_KEY } from './skillOverridesCache';
 
 interface CachedSkillStates { skills?: Array<{ core: boolean; issue: boolean | null }> }
 
