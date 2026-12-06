@@ -26,9 +26,12 @@ function useElapsedSeconds(running: boolean): number {
   useEffect(() => {
     if (!running) return
     const started = Date.now()
-    setElapsed(0)
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000)
-    return () => clearInterval(timer)
+    return () => {
+      clearInterval(timer)
+      // The next recording starts from 0:00.
+      setElapsed(0)
+    }
   }, [running])
   return running ? elapsed : 0
 }
