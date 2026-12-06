@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T23:01:48.792Z",
+  "updated": "2026-12-06T23:01:50.789Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -268,6 +268,11 @@
     "mcp-lanes-project-name.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T23:01:48.791Z"
+    },
+    "mcp-skill-packs-project-name": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6230",
+      "claimedAt": "2026-12-06T23:01:50.789Z"
     }
   }
 }
