@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T00:41:51.092Z",
+  "updated": "2026-12-06T00:41:59.988Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -122,6 +122,11 @@
     "install-do-core.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-events": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:41:59.988Z"
     }
   }
 }
