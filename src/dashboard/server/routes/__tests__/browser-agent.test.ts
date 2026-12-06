@@ -17,7 +17,8 @@ import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
 import type { ManagedPolicyResult } from '../../../../lib/policy/managed-policy.js';
 import { hostHarness, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { requiredScopeFor } from '../../route-scopes.js';
-import { makeBrowserAgentRouteLayer, type BrowserAgentRouteDeps } from '../browser-agent.js';
+import { agentErrorResponse, makeBrowserAgentRouteLayer, type BrowserAgentRouteDeps } from '../browser-agent.js';
+import { BrowserUnavailableError } from '../../../../lib/browser/host-errors.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
@@ -169,6 +170,22 @@ describe('agent browser routes', () => {
     expect((asAgent.body as unknown as Array<{ tabId: string }>).map((tab) => tab.tabId)).toEqual([mine.tabId]);
     const asOperator = await callRoute(harness, 'GET', '/api/browser/agent/tabs', ROOT);
     expect(asOperator.body as unknown as unknown[]).toHaveLength(2);
+  });
+
+  it('drops the force hint from a resource-pressure refusal, since agents cannot force a launch', async () => {
+    const response = agentErrorResponse(
+      new BrowserUnavailableError({
+        reason: 'resource_pressure',
+        detail: 'Overdeck did not start the browser engine because memory is under hard pressure. Try again when the machine is less busy, or force the launch (--force, or force: true).',
+        fixCommand: null,
+      }),
+    );
+    expect(response.status).toBe(503);
+    const body = JSON.parse(new TextDecoder().decode((response.body as { body: Uint8Array }).body)) as { reason: string; message: string };
+    expect(body.reason).toBe('resource_pressure');
+    expect(body.message).toBe(
+      'Overdeck did not start the browser engine because memory is under hard pressure. Try again when the machine is less busy. Agents cannot force the launch; ask the operator to open the tab if it cannot wait.',
+    );
   });
 
   it('answers 400 bad_request for an invalid body', async () => {

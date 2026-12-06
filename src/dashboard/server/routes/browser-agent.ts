@@ -77,6 +77,7 @@ import { ServerBrowser, type ServerBrowserError } from '../../../lib/browser/ser
 import { getOverdeckHome } from '../../../lib/paths.js';
 import { jsonResponse } from '../http-helpers.js';
 import { publishUiCommand } from '../services/ui-commands.js';
+import { BrowserUnavailableError } from '../../../lib/browser/host-errors.js';
 import { browserErrorResponse } from './browser.js';
 import { isTrustedLocalCaller, rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
@@ -177,6 +178,16 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
 export function agentErrorResponse(error: unknown) {
   if (error instanceof BrowserAgentError) {
     return jsonResponse({ error: error.code, message: error.message, ...(error.detail ?? {}) }, { status: BROWSER_AGENT_ERROR_STATUS[error.code] });
+  }
+  if (error instanceof BrowserUnavailableError && error.reason === 'resource_pressure') {
+    // The engine's text tells the operator to force the launch; agents cannot force it.
+    return browserErrorResponse(
+      new BrowserUnavailableError({
+        reason: error.reason,
+        detail: `${error.detail.replace(/,? or force the launch \(--force, or force: true\)\.$/, '.')} Agents cannot force the launch; ask the operator to open the tab if it cannot wait.`,
+        fixCommand: null,
+      }),
+    );
   }
   if (error !== null && typeof error === 'object' && '_tag' in error) {
     const tagged = error as { _tag: string };
