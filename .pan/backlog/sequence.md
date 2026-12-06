@@ -1,12 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T03:29:10Z · model: claude-opus-5-5 · open: 774_
+_Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
-| 1 | PAN-6168 | S | medium | ok |  |  | In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px. |
 | 1 | PAN-6174 | L | critical | ok |  |  | In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
@@ -215,6 +213,7 @@ _Last sequenced: 2026-12-06T03:29:10Z · model: claude-opus-5-5 · open: 774_
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
 | 156 | PAN-1436 | S | high | ok |  |  | PAN-1419 follow-up: stale stopped-agent zombies still pollute dashboard list |
+| 157 | PAN-6182 | S | high | ok |  |  | Main CI e2e flake: CSP negative control sees a blob script global although it reported blocked; rule out a real CSP gap first. |
 | 159 | PAN-3535 | S | high | ok |  |  | The drain/resume hold is re-derived from the caller's env each boot, so any restart from a clean shell silently drops it. |
 | 162 | PAN-3325 | S | high | ok |  |  | A fresh workspace ships an empty-but-present node_modules, so tooling silently resolves the parent repo's deps and gates go false-green. |
 | 165 | PAN-3270 | S | high | ok |  |  | New workspaces arrive with empty node_modules and bun off the agent shell PATH, so the documented bun install remedy fails. |
@@ -782,14 +781,6 @@ _Last sequenced: 2026-12-06T03:29:10Z · model: claude-opus-5-5 · open: 774_
 
 ## Rationale detail
 
-### PAN-6156 (rank 1)
-
-New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.
-
-### PAN-6168 (rank 1)
-
-New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.
-
 ### PAN-6174 (rank 1)
 
 New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.
@@ -1102,6 +1093,14 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
+### PAN-6117 (rank 24)
+
+New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
+
+### PAN-4555 (rank 26)
+
+Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1109,37 +1108,11 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T03:29:10Z",
+  "generatedAt": "2026-12-06T04:01:05Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 774,
+  "openCount": 773,
   "nodes": [
-    {
-      "issue": "PAN-6156",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path).",
-      "rationale": "New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6168",
-      "rank": 1,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px.",
-      "rationale": "New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6174",
       "rank": 1,
@@ -3842,6 +3815,19 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "rationale": "Stale stopped-agent zombies pollute the dashboard list — must be excluded from reconciliation resume candidates.",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6182",
+      "rank": 157,
+      "size": "S",
+      "importance": "high",
+      "score": 76,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Main CI e2e flake: CSP negative control sees a blob script global although it reported blocked; rule out a real CSP gap first.",
+      "rationale": "New issue: a test-e2e flake on main that can redden CI for unrelated merges, and it may hide inconsistent CSP enforcement that PRD D-8 forbids, so it ranks high beside the other main-CI flake fixes.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-3535",
@@ -12284,13 +12270,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-6168",
-      "to": "PAN-5976",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
     },
     {
       "from": "PAN-6174",
