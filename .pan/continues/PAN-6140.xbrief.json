@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T01:32:08.280Z",
+  "updated": "2026-12-06T01:34:35.305Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -254,9 +254,30 @@
       "doneAt": "2026-12-06T01:32:01.447Z"
     },
     "miniflare-e2e": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6140",
-      "claimedAt": "2026-12-06T01:32:08.280Z"
+      "claimedAt": "2026-12-06T01:32:08.280Z",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
     }
   }
 }
