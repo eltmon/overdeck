@@ -1,0 +1,703 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T09:53:43Z",
+    "author": "agent:gpt-5.6-sol",
+    "description": "Plan for PAN-4593: Semgrep Platform tier",
+    "updated": "2026-12-06T10:35:24.540Z"
+  },
+  "plan": {
+    "id": "pan-4593",
+    "title": "Semgrep Platform tier: token, semgrep ci mode, and explicit consent",
+    "status": "proposed",
+    "uid": "cda1b8c1-258b-44f1-8c5b-e1a2fd3eaf28",
+    "author": "agent:gpt-5.6-sol",
+    "sequence": 2,
+    "created": "2026-12-06T09:53:43Z",
+    "updated": "2026-12-06T10:35:24.540Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4593",
+        "label": "PAN-4593",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/4585",
+        "label": "PAN-4585 parent",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-4593.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "semgrep",
+      "security",
+      "appsec",
+      "sast",
+      "settings"
+    ],
+    "metadata": {
+      "sizeJustification": "24 files across 8 first-two-path subsystems are inseparable for a safe second data-egress tier: the Semgrep-owned config resolver, token-isolation tests, isolated gate, existing CLI doctor, existing dashboard consent door, canonical user/pipeline documentation, and required changelog must agree in the same release. Guardian, agent token injection, authenticated MCP, post-edit Platform scans, Managed Scanning, and generated CI changes are excluded.",
+      "canonicalFilename": "2026-12-06-PAN-4593-semgrep-platform-tier.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck's managed Semgrep integration is Local-only: it strips SEMGREP_APP_TOKEN, runs semgrep scan with registry configs, and cannot use a customer's Semgrep AppSec deployment policies or reporting. Operators who choose Platform need an explicit egress boundary, safe token plumbing, visible diagnostics, and no change for existing Local users.",
+      "Proposal": "Add security.semgrep.tier local|platform (default local) and a Semgrep-owned atomic resolver for raw api_keys.semgrep before the SEMGREP_APP_TOKEN fallback, keeping the secret outside generic apiKeys/settings. Strip and blank the token from every agent/project environment; only an isolated Platform scanner child re-adds it. Platform runs real diff-scoped semgrep ci --oss-only in a disposable local clone with root-anchored escaped includes, while Local retains its exact command. Add a write-only awaited-consent door, complete egress disclosure, Platform doctor checks, contextual token blocking/redaction, and canonical documentation.",
+      "NonGoals": "- No Semgrep Guardian installation, plugins.json entry, Bash/Stop hook, self-update, telemetry, PHP check, Codex Guardian home, or partnership contact.\n- No token in any agent or conversation pane.\n- No Semgrep Managed Scanning or separate source-bundle upload.\n- No proprietary Semgrep engine or Semgrep Secrets; Platform forces --oss-only.\n- No authenticated Semgrep MCP tools; the MCP command continues to unset SEMGREP_APP_TOKEN.\n- No Platform-backed post-edit hook; the hook continues to delete the token.\n- No project-specific tier override.\n- No change to pan semgrep ci-setup or its generated GitHub Actions workflow.\n- No change to scanner/auth failures being skipped, non-required built-in gate results.\n- No Windows support and no file-size allowlist increase."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Ship the Platform tier only and remove Guardian from PAN-4593.",
+        "rationale": "The trusted 2026-12-01 operator comment explicitly drops Guardian because its global install, Stop-hook rewake, self-update, and telemetry couple it to Overdeck lifecycle control."
+      },
+      {
+        "summary": "Run real semgrep ci rather than --dry-run after explicit consent.",
+        "rationale": "Pinned Semgrep documents --dry-run as printing payloads without starting or reporting a scan, so it would not provide AppSec policy/reporting. The consent dialog names the egress before activation."
+      },
+      {
+        "summary": "Use root-anchored, glob-escaped --include=/<path> filters and retain Overdeck's added-line filter.",
+        "rationale": "Semgrep treats includes as globs: unanchored names match other depths and [id] is a character class. Anchoring and escaping preserves the exact changed-file boundary."
+      },
+      {
+        "summary": "Explicit api_keys.semgrep takes precedence over SEMGREP_APP_TOKEN.",
+        "rationale": "This matches applyEnvironmentFallbacks for existing API keys: environment fills only a missing operator-owned config value."
+      },
+      {
+        "summary": "Give the token only to the isolated Platform scanner child; no agent pane receives it.",
+        "rationale": "Every agent-facing Semgrep consumer explicitly unsets the token, so pane injection has no consumer and would expose the credential to LLM shell commands and tmux argv."
+      },
+      {
+        "summary": "Validate doctor credentials with Semgrep's deployment endpoint and handle CLI exit 13 separately in the gate.",
+        "rationale": "The authenticated deployment lookup checks the token without scanning a repository; semgrep ci exit 13 still receives the issue-required invalid-key diagnosis during gate execution."
+      },
+      {
+        "summary": "Expose tokenConfigured and tokenSource instead of a masked token value.",
+        "rationale": "A write-only settings contract prevents the dashboard cache and GET response from ever carrying the secret while still supporting replacement and file-held-token removal."
+      },
+      {
+        "summary": "Context-qualify the 64-lowercase-hex Semgrep token pattern.",
+        "rationale": "A bare Semgrep token has the same shape as SHA-256, so matching only labelled SEMGREP_APP_TOKEN/Semgrep token assignments avoids blocking ordinary checksums."
+      },
+      {
+        "summary": "Run Platform scans in disposable local clones with independent git metadata.",
+        "rationale": "Semgrep ci can hard-reset its cwd or create baseline worktrees, and SIGKILL skips Python cleanup. An independent clone protects the live issue workspace and shared repository."
+      },
+      {
+        "summary": "Force --oss-only and disclose optional Supply Chain dependency upload.",
+        "rationale": "Authenticated semgrep ci otherwise downloads an unpinned proprietary engine and may run Secrets. OSS-only prevents both; a deployment can still enable Supply Chain, so dependency inventory remains disclosed."
+      },
+      {
+        "summary": "Keep the Platform token out of generic NormalizedConfig.apiKeys.",
+        "rationale": "A Semgrep-owned resolver avoids zero-headroom schema/merge changes and prevents generic /api/settings from returning a last-four-character token mask."
+      }
+    ],
+    "items": [
+      {
+        "id": "platform-config",
+        "title": "Add the Platform tier and Semgrep-owned credential resolver",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "platform-gate",
+            "platform-doctor",
+            "platform-settings-consent"
+          ],
+          "files_scope": [
+            "src/lib/config-yaml/semgrep.ts",
+            "src/lib/config-yaml/__tests__/semgrep-config.test.ts",
+            "src/lib/semgrep/platform.ts",
+            "src/lib/semgrep/__tests__/platform.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/semgrep-config.test.ts src/lib/config-yaml/__tests__/semgrep-project-layer.test.ts src/lib/semgrep/__tests__/platform.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "Semgrep config/platform tests pass with local defaults, tier validation, raw key/reference/fallback precedence, URL precedence, safe YAML errors, and project-layer security rejection",
+            "typecheck completes without errors and generic NormalizedConfig.apiKeys has no semgrep member"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add SemgrepTier/SEMGREP_TIERS, raw and normalized tier, local default, and path-specific validation in semgrep.ts. Create semgrep/platform.ts with an async one-snapshot loader for global security.semgrep plus raw api_keys.semgrep: resolve a literal or $VAR first, then SEMGREP_APP_TOKEN, and resolve SEMGREP_APP_URL then SEMGREP_URL then semgrep.dev. Return tier/token/source/configured/appUrl. Keep the token out of generic YamlConfig/NormalizedConfig apiKeys so /api/settings cannot expose a mask and schema.ts/merge.ts remain untouched at their file-size ceilings. Test missing/syntax-error files, invalid tier, unresolved references, precedence, and URL behavior."
+        },
+        "items": [
+          {
+            "id": "platform-config.ac1",
+            "title": "Given no new keys, the Platform context returns security.semgrep.tier local, no token, and the default Semgrep app URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-config.ac2",
+            "title": "Given tier platform, config load returns platform; given any other tier, it rejects with config.yaml: security.semgrep.tier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-config.ac3",
+            "title": "Given both raw api_keys.semgrep and SEMGREP_APP_TOKEN, the Semgrep resolver returns the config literal or referenced value; with config absent it falls back to the environment value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-config.ac4",
+            "title": "Given a Semgrep API key, generic normalized config and /api/settings return no semgrep key or mask and preserve project-layer security exclusion",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "platform-token-isolation",
+        "title": "Reserve the Platform token from every agent and project environment",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/child-env.ts",
+            "tests/lib/child-env.test.ts",
+            "tests/unit/lib/projects/launch-env.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/lib/child-env.test.ts tests/unit/lib/projects/launch-env.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "child/project environment tests pass with inherited stripping, pane blanking, ordinary-key preservation, and names-only project-secrets warnings",
+            "typecheck completes without agent-launch token plumbing"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "This item owns child/project environment isolation only and shares no file with the config, gate, doctor, settings, redaction, or docs items.",
+          "traces": [
+            "FR-3",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add SEMGREP_APP_TOKEN to the per-launch-routed environment set so buildChildEnv strips it and BLANKED_PROVIDER_ENV clears stale tmux inheritance. Because project launch-env reserves every blanked key, project workspace.env.secrets_file also drops it with the existing names-only warning. Add no overlay to spawn, spawn-prep, launchers, MCP, hooks, or skills: no agent/conversation pane receives the token in either tier. Only platform-gate may re-add it."
+        },
+        "items": [
+          {
+            "id": "platform-token-isolation.ac1",
+            "title": "buildChildEnv removes an inherited SEMGREP_APP_TOKEN and BLANKED_PROVIDER_ENV emits it as an empty per-pane override",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-token-isolation.ac2",
+            "title": "Given initial, resumed, or restarted agent and conversation launches, the pane environment contains no SEMGREP_APP_TOKEN in Local or Platform tier",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-token-isolation.ac3",
+            "title": "A project secrets file containing SEMGREP_APP_TOKEN drops the key, preserves ordinary keys, and logs only the reserved key name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-token-isolation.ac4",
+            "title": "Generated launcher, MCP, edit-hook, and skill behavior preserves the existing token scrub and contains no new token-injection path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "platform-gate",
+        "title": "Run authenticated OSS-only semgrep ci in a disposable clone",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "platform-docs"
+          ],
+          "files_scope": [
+            "src/lib/cloister/sast-gate.ts",
+            "src/lib/cloister/sast-run.ts",
+            "tests/unit/lib/cloister/sast-run.test.ts",
+            "tests/unit/lib/cloister/sast-gate.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/sast-run.test.ts tests/unit/lib/cloister/sast-gate.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SAST run/gate tests pass for unchanged Local behavior, isolated clone cwd/cleanup, exact OSS-only Platform argv/env, escaped paths, missing/invalid credentials, JSON errors, redaction, and polyrepo records",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "After platform-config lands, this item owns the SAST gate files and its focused test; agent, doctor, and settings items touch disjoint files.",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "NFR-1",
+            "NFR-2",
+            "NFR-5",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Keep Local buildSemgrepArgv/cwd unchanged. Add Platform argv ci --oss-only --json --no-suppress-errors plus --include=/<path> for each target, root-anchored and escaping backslash, brackets, star, and question mark; never --config/--dry-run/positional roots. Load tier/token/app URL atomically from semgrep/platform.ts. Build env through buildChildEnv and re-add the token only here. Before scan, clone each repo with --no-local into a random contained ~/.overdeck/tmp/semgrep-platform directory, detach at captured HEAD, copy changed target contents, restore the real origin URL, scan with clone cwd, and remove the clone in Node finally. Missing token skips before spawn; exit 13 maps invalid; redact all process tails; a nonempty top-level JSON errors array is failure even at exit 0. Add tier to latest record/summary and say Platform policy instead of unused configs. Preserve added-line, severity, suppression, admission, timeout, polyrepo, and verdict behavior."
+        },
+        "items": [
+          {
+            "id": "platform-gate.ac1",
+            "title": "Local tier invokes the pre-change semgrep scan argv and returns an environment with no Platform token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-gate.ac2",
+            "title": "Platform tier spawns ci --oss-only --json --no-suppress-errors with root-anchored escaped --include= values, no --config or --dry-run, and the token only in child env",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-gate.ac3",
+            "title": "Missing Platform credentials spawn no scanner and the gate returns a skipped non-required result naming api_keys.semgrep and SEMGREP_APP_TOKEN",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-gate.ac4",
+            "title": "Platform exit 13 produces an invalid-token skipped result; all error tails redact the token; exits 0 and 1 with a nonempty JSON errors array also produce scanner failure",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-gate.ac5",
+            "title": "Each Platform repo scans in a disposable independent clone, never the live workspace, cleans the clone after timeout/success, and produces tier-aware prefixed findings, suppressions, and latest-record output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "platform-doctor",
+        "title": "Diagnose missing, valid, invalid, and unavailable Platform credentials",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-semgrep.ts",
+            "src/cli/commands/__tests__/doctor-semgrep.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-semgrep.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "doctor-semgrep tests pass for disabled, Local, Windows, version, registry, and all Platform token states using fake timers",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-1",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Preserve disabled/Windows/version/registry behavior. In Platform mode load the shared token/app URL context and add a 5-second abortable authenticated GET to <appUrl>/api/agent/deployments/current through injected fetch: missing token error, 2xx OK, 401/403 invalid-token error, other HTTP/network/timeout warn. App URL precedence is SEMGREP_APP_URL, SEMGREP_URL, then semgrep.dev. Put the bearer only in the request header, never in CheckResult text. Use fake timers for timeout tests."
+        },
+        "items": [
+          {
+            "id": "platform-doctor.ac1",
+            "title": "Doctor returns no new row while disabled or Local and preserves the existing version and registry rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-doctor.ac2",
+            "title": "Platform without a token returns an error naming both supported configuration sources without calling the deployment endpoint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-doctor.ac3",
+            "title": "A 2xx deployment lookup returns OK; 401/403 returns invalid-token error; other failures warn; and the request URL respects SEMGREP_APP_URL then SEMGREP_URL then semgrep.dev",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-doctor.ac4",
+            "title": "The mock receives the bearer header but no serialized doctor result contains the token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "platform-settings-consent",
+        "title": "Require explicit egress consent through the write-only Platform settings door",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "platform-docs"
+          ],
+          "files_scope": [
+            "src/lib/semgrep/settings.ts",
+            "src/lib/semgrep/__tests__/settings.test.ts",
+            "src/dashboard/server/routes/semgrep.ts",
+            "src/dashboard/frontend/src/components/Settings/hooks/useSemgrepSettings.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/SecuritySection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/SecuritySection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/semgrep/__tests__/settings.test.ts src/dashboard/frontend/src/components/Settings/sections/__tests__/SecuritySection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "settings door tests pass for safe reads, atomic tier/token writes, comment preservation, and deletion/fallback",
+            "SecuritySection tests pass for consent cancel/confirm, missing token, replacement, and Local downgrade",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "parallelSafeReason": "After platform-config lands, this vertical settings slice owns the Semgrep settings door and SecuritySection files; other ready items use disjoint paths.",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "FR-13",
+            "NFR-1",
+            "NFR-4",
+            "NFR-7",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Extend the path-scoped Semgrep settings view with tier, tokenConfigured, and tokenSource only, reusing semgrep/platform.ts resolution on the current parsed document. Accept write-only token string|null: require ^[0-9a-f]{64}$ for a new value, write api_keys.semgrep, or delete only that node through the existing serialized atomic 0600 door, preserving comments/unrelated YAML. Extend the ordinary save queue without caching a submitted secret, and add a separate awaited non-coalescing saveTierConsent Promise so the modal closes only after success and shows server failure inline. Add a tier selector/shared Modal: Local-to-Platform discloses policy lookup, finding context, author/repo/commit metadata, optional Supply Chain dependency inventory, OSS-only/no Secrets/no proprietary download, no Managed Scanning, isolated clone, and no agent token. Require an existing/new token before one atomic save. Update route contract comments and add Platform-only replace/remove controls; environment-backed credentials are reported but not falsely removable."
+        },
+        "items": [
+          {
+            "id": "platform-settings-consent.ac1",
+            "title": "GET returns tier, tokenConfigured, and tokenSource without returning token text, and the frontend query cache contains no submitted token after save",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-settings-consent.ac2",
+            "title": "One confirmed PUT accepts a 64-lowercase-hex token and persists tier platform plus api_keys.semgrep with comments preserved and mode 0600; other shapes reject before write and null deletes only the file-held value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-settings-consent.ac3",
+            "title": "Selecting Platform renders the full egress modal; cancel preserves Local; missing token is refused; valid confirm sends one non-coalesced request and closes only after success",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-settings-consent.ac4",
+            "title": "Platform renders config/environment token source accurately, permits replacing or removing only a config-held token, keeps the modal open with inline server errors, and a downgrade to Local does not reopen consent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-settings-consent.ac5",
+            "title": "An isolated Playwright profile renders the Local form and Platform consent/result without clipping in light and dark screenshots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "semgrep-token-redaction",
+        "title": "Block and redact contextual Semgrep Platform tokens",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-4593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/secret-redaction.ts",
+            "tests/unit/lib/secret-redaction.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/secret-redaction.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "secret-redaction tests pass for Semgrep labelled forms, offsets, redaction, invalid shapes, SHA-256 negative case, and every pinned existing fixture",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add semgrep-token to SecretPatternName and an optional capture index to blocking-pattern tuples. The Semgrep labelled regex must capture the value for direct SEMGREP_APP_TOKEN assignment, JSON/single-line semgrep_token or semgrep_api_key, and nested api_keys newline semgrep YAML. A capture-aware collector feeds both findSecretMatches and display ranges. Preserve the earlier wider ENV_ASSIGNMENT_PATTERN display result SEMGREP_APP_TOKEN=[REDACTED], while JSON/nested YAML replace only the value with [REDACTED_SEMGREP_TOKEN]. Test exact offsets, overlap priority, invalid lengths/case, bare SHA-256 non-match, and every pinned existing output."
+        },
+        "items": [
+          {
+            "id": "semgrep-token-redaction.ac1",
+            "title": "Given labelled shell, YAML, and JSON-like 64-lowercase-hex Semgrep credentials, the matcher returns semgrep-token matches with exact value offsets",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "semgrep-token-redaction.ac2",
+            "title": "redactSensitiveText preserves the existing generic [REDACTED] for direct env assignment and replaces only JSON or nested-YAML credential values with [REDACTED_SEMGREP_TOKEN]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "semgrep-token-redaction.ac3",
+            "title": "Given bare SHA-256 text or upper-case, short, or long candidates, the matcher returns no semgrep-token match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "semgrep-token-redaction.ac4",
+            "title": "Every existing pinned redaction fixture preserves its prior output and blocking-pattern coverage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "platform-docs",
+        "title": "Document Platform consent, egress, operations, and exclusions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T09:53:43Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-4593",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/semgrep.mdx",
+            "docs/PIPELINE-GATES.md",
+            "changelog.d/pan-4593.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "rg -n \"tier: platform|SEMGREP_APP_TOKEN|semgrep ci|finding data|Guardian|exit 13\" configuration/semgrep.mdx docs/PIPELINE-GATES.md changelog.d/pan-4593.md",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the search finds the Platform config, token source, real semgrep ci mode, egress disclosure, Guardian exclusion, and invalid-token recovery in the named docs",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4",
+            "NFR-5",
+            "NFR-6",
+            "NFR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Update configuration/semgrep.mdx with exact tier/token YAML, raw-config then environment precedence, write-only settings behavior, project-secrets reservation, and the rule that no agent pane receives the token. Document the disposable independent scan clone, exact OSS-only argv, anchored escaped includes, policy ownership, app-URL-aware doctor/exit-13 recovery, and awaited consent. The disclosure names finding context, author name/email, repository/branch/commit metadata, and dependency inventory when Supply Chain is enabled; it states that Secrets, proprietary-engine download, and Managed Scanning are disabled. Update docs/PIPELINE-GATES.md with exact tier-specific argv/cwd/env, top-level JSON errors handling, tier-aware records, and skipped non-required failures. Add changelog.d/pan-4593.md. reference/settings.mdx remains unchanged because its generic row already links to the canonical guide and makes no Local-only claim."
+        },
+        "items": [
+          {
+            "id": "platform-docs.ac1",
+            "title": "The Semgrep guide renders exact Local and Platform YAML, token precedence, write-only consent flow, no-agent-token boundary, isolated-clone safety, and app-URL-aware doctor/exit-13 recovery",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-docs.ac2",
+            "title": "The Semgrep guide produces an egress table naming finding context, author and repository metadata, optional dependency inventory, and the disabled Secrets, proprietary engine, Managed Scanning, authenticated MCP, post-edit Platform scan, generated-CI changes, and Guardian surfaces",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-docs.ac3",
+            "title": "The pipeline guide contains exact tier-specific argv, clone cwd, token environment, JSON-error rule, tier record, and skipped non-required scanner/auth failure language",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "platform-docs.ac4",
+            "title": "The changelog contains the opt-in Platform tier, explicit consent boundary, and Local-default compatibility statement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "platform-config",
+        "to": "platform-gate",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-config",
+        "to": "platform-doctor",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-config",
+        "to": "platform-settings-consent",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-token-isolation",
+        "to": "platform-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-gate",
+        "to": "platform-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-doctor",
+        "to": "platform-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "platform-settings-consent",
+        "to": "platform-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "semgrep-token-redaction",
+        "to": "platform-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
