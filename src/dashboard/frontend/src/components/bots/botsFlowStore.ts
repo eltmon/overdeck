@@ -238,8 +238,10 @@ export const useBotsFlowStore = create<BotsFlowState>((set, get) => {
     const run: Run = { cancelled: false, rollbackOnCancel: false };
     runs.set(platform, run);
     const startedAt = deps.now();
-    const turnedOn = { publicMcp: false, relay: false };
-    const publicMcpWasOn = facts.publicMcp?.enabled === true;
+    // A retry after a failed rollback still owns what the failed attempt left on.
+    const prior = get().flows[platform];
+    const turnedOn = prior?.phase === 'failed' ? { ...prior.turnedOn } : { publicMcp: false, relay: false };
+    const publicMcpWasOn = facts.publicMcp?.enabled === true && !turnedOn.publicMcp;
     setFlow(platform, { phase: 'progress', step: 0, startedAt, copied: false, turnedOn: { ...turnedOn } });
     clearConnected(platform);
 
@@ -252,7 +254,7 @@ export const useBotsFlowStore = create<BotsFlowState>((set, get) => {
 
     // Step 0: Public MCP, only if it is off.
     announce(STEP_ANNOUNCEMENTS[0]);
-    if (!publicMcpWasOn) {
+    if (facts.publicMcp?.enabled !== true) {
       const result = await save(deps.savePublicMcp, true);
       if (run.cancelled) {
         if (succeeded(result)) await cancelledAfter('publicMcp');

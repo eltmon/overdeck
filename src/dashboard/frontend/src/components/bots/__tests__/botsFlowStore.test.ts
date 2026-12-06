@@ -181,6 +181,19 @@ describe('turnOnAndConnect (D-8, D-9)', () => {
     expect(store().flows.chatgpt).toMatchObject({ phase: 'failed', machineAfter: MACHINE_AFTER.stillOn, turnedOn: { publicMcp: true, relay: false } });
   });
 
+  it('a retry after a failed rollback still owns the Public MCP it left on', async () => {
+    const fake = fakes([relay('error', 'boom')]);
+    fake.savePublicMcp.mockImplementation(async (enabled: boolean) => (enabled ? ok({ ...PUBLIC_OFF, enabled }) : { status: 500, body: { error: 'nope' } }));
+    await store().turnOnAndConnect('chatgpt', facts(), fake.deps);
+    expect(store().flows.chatgpt?.machineAfter).toBe(MACHINE_AFTER.stillOn);
+
+    // The page has refreshed: Public MCP now reads on. Turning it off works this time.
+    fake.savePublicMcp.mockImplementation(async (enabled: boolean) => ok({ ...PUBLIC_OFF, enabled }));
+    await store().retry('chatgpt', facts({ publicMcp: { ...PUBLIC_OFF, enabled: true } }), fake.deps);
+    expect(fake.savePublicMcp.mock.calls).toEqual([[true], [false], [false]]);
+    expect(store().flows.chatgpt).toMatchObject({ phase: 'failed', machineAfter: MACHINE_AFTER.closed });
+  });
+
   it('retry runs the turn-on again', async () => {
     const fake = fakes([relay('online')]);
     await store().retry('chatgpt', facts(), fake.deps);
