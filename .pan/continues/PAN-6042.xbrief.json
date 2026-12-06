@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T14:46:45.612Z",
+  "updated": "2026-12-06T14:47:11.207Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "automation-contract": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6042",
-      "claimedAt": "2026-12-06T14:46:45.612Z"
+      "claimedAt": "2026-12-06T14:46:45.612Z",
+      "doneAt": "2026-12-06T14:47:11.207Z"
+    },
+    "automation-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:47:11.207Z"
+    },
+    "automation-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:47:11.207Z"
+    },
+    "automation-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:47:11.207Z"
+    },
+    "automation-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T14:47:11.207Z"
     }
   }
 }
