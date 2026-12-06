@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T04:46:39.999Z",
+  "updated": "2026-12-06T04:46:55.634Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
     "turn-snapshots-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T04:46:39.999Z"
+    },
+    "begin-on-dashboard-send": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6022",
+      "claimedAt": "2026-12-06T04:46:55.634Z"
     }
   }
 }
