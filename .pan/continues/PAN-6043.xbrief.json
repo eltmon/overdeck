@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6043",
+  "created": "2026-12-06T22:35:11.920Z",
+  "updated": "2026-12-06T22:35:11.920Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "observe-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-06T22:35:11.920Z"
+    }
+  }
+}
