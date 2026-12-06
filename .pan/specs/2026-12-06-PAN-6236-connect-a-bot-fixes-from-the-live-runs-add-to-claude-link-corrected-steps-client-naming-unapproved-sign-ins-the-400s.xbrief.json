@@ -1,0 +1,1315 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:16:34Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6236: Connect a bot fixes from the live runs: Add to Claude link, corrected steps, client naming, unapproved sign-ins, the 400s",
+    "updated": "2026-12-06T22:23:13.007Z"
+  },
+  "plan": {
+    "id": "pan-6236",
+    "title": "Connect a bot fixes from the live runs: Add to Claude link, corrected steps, client naming, unapproved sign-ins, the 400s",
+    "status": "proposed",
+    "uid": "271d21c3-95ba-4750-8151-8a1b72bbf454",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:16:34Z",
+    "updated": "2026-12-06T22:23:13.007Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6236",
+        "label": "PAN-6236",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6227",
+        "label": "Friction log #6227",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5602",
+        "label": "PAN-5602 live runs",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6236.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "oauth",
+      "bots",
+      "connect-a-bot",
+      "public-mcp",
+      "docs"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator filed PAN-6236 on 2026-12-06 as the single owner of the friction-log items not already owned elsewhere ('This issue takes the items that are not already owned'), so splitting it would re-scatter what the operator consolidated. The counted subsystems are inflated by path classification: four of them are single doc files (configuration/bots.mdx, configuration/mcp.mdx, docs/DASHBOARD-AUTH.md, changelog.d) and one is the icon script. Each change is small, the items share files (botSnippets.ts, BotRow.tsx, the hosted-app tests, configuration/mcp.mdx) that sibling PRs would serialize anyway, and the DAG keeps the three strands (Connect a bot text and link, sign-in naming and notifications, /mcp refusals) independent so review can judge each item alone.",
+      "canonicalFilename": "2026-12-06-PAN-6236-connect-a-bot-fixes-from-the-live-runs-add-to-claude-link-corrected-steps-client-naming-unapproved-sign-ins-the-400s.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The 2026-12-06 live runs connected Grok Bot, ChatGPT and Claude to Overdeck over the overdeck.ai relay, and met snags: Claude's and ChatGPT's steps name controls the apps no longer show; Claude has a documented prefill link Overdeck does not offer; ChatGPT's optional icon field gets nothing; the dialog still says these apps are not verified live; Grok Bot's sign-in reads 'Cursor wants access' with nothing saying it is Grok Bot; a waiting sign-in raises no notification and an expired one vanishes without a trace; and each client drew unexplained 'Public MCP POST /mcp 400' answers that the audit cannot attribute.",
+      "Proposal": "Fix the setup text and add an Add to Claude button and a ChatGPT icon download (shared HostedAppActions component in Connect a bot and on the Bots page); mark ChatGPT, Claude and Grok Bot over the relay as verified; add one known-client table in @overdeck/contracts that labels Cursor as Grok Bot on the sign-in page, the Needs-you card, the Bots page and pan mcp oauth pending; raise the pending-input notification for a waiting sign-in and write an activity entry when one expires unapproved (unref'd timer, fake-timer tests); make /mcp write a refusal entry with a fixed reason code and the request's shape, prove a stock SDK client session draws no 400, and document why each remaining 400 is correct. Docs: configuration/bots.mdx, configuration/mcp.mdx, docs/DASHBOARD-AUTH.md, changelog.d/pan-6236.md.",
+      "NonGoals": "- No Bots page layout or flow change beyond the Add to Claude button, Download icon control, Grok Bot note text and approval-panel label (PAN-6218)\n- No change to project names in tool results (PAN-6230)\n- No edit to Grok Bot docs: the Grok Bot sections of configuration/bots.mdx and configuration/mcp.mdx, integrations/grok-bot/README.md, integrations/grok-bot/docs/verification.md (PAN-5602 W-5)\n- No ChatGPT prefill or deep link\n- No acceptance of custom-scheme redirect URIs such as cursor:// (PAN-5602 W-3)\n- No change to the 10-minute approval lifetime, the 20-approval cap or the sign-in page status poll\n- No persistence of waiting sign-ins across a dashboard restart and no expiry entry for sign-ins a restart drops\n- No change to the server-side Needs-you feed for linked machines\n- No MCP SDK upgrade and no change to accepted protocol versions unless a stock SDK session draws a 400\n- No change to the access-level choice in the approval card (friction item 16, PAN-6218)\n- No new image-processing dependency\n- No activity entry, log line or notification that carries a token, an authorization code, a request body value or a raw header value"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep all FRs in one issue with plan.metadata.sizeJustification instead of filing sibling issues",
+        "rationale": "The operator consolidated these friction items into PAN-6236 on purpose; the DAG keeps the strands independent for review (PRD D-1)."
+      },
+      {
+        "summary": "Put the known-client table in @overdeck/contracts and render the label 'Cursor (Grok Bot registers as Cursor)'",
+        "rationale": "Server and frontend surfaces both need it, and the issue asks for one table, not a special case per surface (PRD D-2, D-3)."
+      },
+      {
+        "summary": "Attribute Cursor sign-ins to the Grok Bot row on the Bots page",
+        "rationale": "Otherwise the sign-in lands in Other MCP app under a label that says it is Grok Bot (PRD D-4)."
+      },
+      {
+        "summary": "A sign-in notification opens /bots and uses the existing showPendingInputNotification toast plus desktop notification",
+        "rationale": "That is the notification questions, plans and permission prompts raise; the Bots page has Approve for every waiting sign-in (PRD D-5)."
+      },
+      {
+        "summary": "Record expiry with one unref'd timer per approval, injected as onApprovalExpired; the entry includes the approval code",
+        "rationale": "Expiry is lazy today, so nothing runs at the moment of expiry; the code is public on the page and identifies the attempt (PRD D-6, D-7)."
+      },
+      {
+        "summary": "The /mcp refusal diagnostic is its own activity entry written by routes/mcp.ts with fixed reason codes and a key-names-only request shape",
+        "rationale": "The funnel middleware never reads the body; the route holds it; fixed codes keep client-controlled text out of the log (PRD D-8, NFR-1)."
+      },
+      {
+        "summary": "FR-8 decision rule: a 400 in a stock SDK session is fixed; otherwise document the 400 causes",
+        "rationale": "A planning probe showed every stock request shape answers 200/202; the 400 shapes are malformed or unsupported requests where 400 is specified (PRD F-2, D-9)."
+      },
+      {
+        "summary": "Icon: 256x256 PNG of favicon.svg on #202020 rendered by a committed Playwright script; white-background fallback",
+        "rationale": "Matches the PWA icons; planning measured 9,467 bytes, under ChatGPT's 10 KB (PRD D-10)."
+      },
+      {
+        "summary": "Change the Grok Bot not-verified text only in the dialog and Bots page; leave Grok Bot doc pages to PAN-5602",
+        "rationale": "The issue says PAN-5602 owns the Grok Bot docs and lists only the ChatGPT and Claude doc sections (PRD D-11)."
+      }
+    ],
+    "items": [
+      {
+        "id": "known-clients",
+        "title": "Add the known MCP client table to @overdeck/contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/mcp-known-clients.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/mcp-known-clients.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run packages/contracts/src/__tests__/mcp-known-clients.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-known-clients.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1: create packages/contracts/src/mcp-known-clients.ts with KNOWN_MCP_CLIENTS = [{ registeredName: 'Cursor', product: 'Grok Bot' }], knownMcpClient(name) (trimmed, case-insensitive match, else null) and mcpClientLabel(name) returning `${name} (${product} registers as ${registeredName})` for a known client and the name unchanged otherwise (code in PRD WI-1). Re-export from packages/contracts/src/index.ts. Run npm run build:contracts so the root typecheck sees the export."
+        },
+        "items": [
+          {
+            "id": "known-clients.ac1",
+            "title": "Given clientName 'Cursor', mcpClientLabel returns exactly 'Cursor (Grok Bot registers as Cursor)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "known-clients.ac2",
+            "title": "Given ' cursor ', knownMcpClient returns the Cursor entry; given 'Cursorx' it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "known-clients.ac3",
+            "title": "Given 'ChatGPT' or 'Claude', mcpClientLabel returns the name unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "known-clients.ac4",
+            "title": "The @overdeck/contracts index re-exports knownMcpClient, mcpClientLabel and KNOWN_MCP_CLIENTS, so an import from '@overdeck/contracts' resolves all three after npm run build:contracts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signin-page-label",
+        "title": "Show the client label on the OAuth sign-in page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-flow.ts",
+            "tests/unit/lib/mcp/oauth-flow.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-flow.test.ts"
+          ],
+          "expected_outputs": [
+            "oauth-flow.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2: in renderAuthorizePage (search 'wants access to this Overdeck.') render escapeHtml(mcpClientLabel(input.clientName)) instead of escapeHtml(input.clientName), importing mcpClientLabel from @overdeck/contracts."
+        },
+        "items": [
+          {
+            "id": "signin-page-label.ac1",
+            "title": "When renderAuthorizePage renders clientName 'Cursor', the HTML contains 'Cursor (Grok Bot registers as Cursor) wants access to this Overdeck.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-page-label.ac2",
+            "title": "When renderAuthorizePage renders clientName 'ChatGPT', the HTML contains 'ChatGPT wants access to this Overdeck.' and no 'registers as'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-pending-label",
+        "title": "Show the client label in pan mcp oauth pending",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/mcp-oauth.ts",
+            "tests/unit/cli/mcp-oauth.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/mcp-oauth.test.ts"
+          ],
+          "expected_outputs": [
+            "mcp-oauth.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3: in runMcpOAuthPending load mcpClientLabel with `await import('@overdeck/contracts')` inside the call (the module imports only types statically) and print mcpClientLabel(row.clientName) in place of row.clientName. Leave runMcpOAuthDecide unchanged."
+        },
+        "items": [
+          {
+            "id": "cli-pending-label.ac1",
+            "title": "Given an approvals response with clientName 'Cursor', runMcpOAuthPending prints a line containing 'Cursor (Grok Bot registers as Cursor)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-pending-label.ac2",
+            "title": "Given a 'ChatGPT' row, the printed line contains 'ChatGPT' and no 'registers as'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "needs-you-card-label",
+        "title": "Show the client label on the Needs-you sign-in card",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/McpSignInCard.tsx",
+            "src/dashboard/frontend/src/components/__tests__/McpSignInCard.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/McpSignInCard.test.tsx"
+          ],
+          "expected_outputs": [
+            "McpSignInCard.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4: in McpSignInCard.tsx (search 'wants access to Overdeck') render mcpClientLabel(approval.clientName) imported from @overdeck/contracts."
+        },
+        "items": [
+          {
+            "id": "needs-you-card-label.ac1",
+            "title": "Given a decision whose mcpSignIn.clientName is 'Cursor', the card renders 'Cursor (Grok Bot registers as Cursor) wants access to Overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "needs-you-card-label.ac2",
+            "title": "Given clientName 'Claude', the card renders 'Claude wants access to Overdeck' with no 'registers as'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bots-row-attribution",
+        "title": "Attribute Cursor sign-ins to the Grok Bot row and label the row's approval panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/botAttribution.ts",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/botAttribution.test.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/botAttribution.test.ts src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "expected_outputs": [
+            "botAttribution.test.ts and BotRow.test.tsx pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5: in rowForClientName check knownMcpClient first and return the BOT_PLATFORMS id whose label equals the product ('Grok Bot' -> 'grok-bot'). In BotRow ApprovalPanel keep `name` raw (markDecided compares it with server clientName in botsFlowStore.ts) and add a display-only `title = isConnector ? name : mcpClientLabel(name)` used only in the '{name} wants to connect' heading."
+        },
+        "items": [
+          {
+            "id": "bots-row-attribution.ac1",
+            "title": "Given clientName 'Cursor', rowForApproval(row, []) and rowForSignIn({ headless: false, clientName: 'Cursor' }) return 'grok-bot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-row-attribution.ac2",
+            "title": "Given clientName 'Some App' and no waiting hosted row, rowForApproval returns 'other-mcp'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-row-attribution.ac3",
+            "title": "Given a pending Cursor approval, the Grok Bot row renders 'Cursor (Grok Bot registers as Cursor) wants to connect'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bots-row-attribution.ac4",
+            "title": "When the operator approves in the row, markDecided receives the raw clientName 'Cursor' as expect.name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "signin-notification",
+        "title": "Raise the pending-input notification for a waiting MCP sign-in and pin its Needs-you count",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/hooks/useMcpSignInNotifications.ts",
+            "src/dashboard/frontend/src/App/hooks/useMcpSignInNotifications.test.tsx",
+            "src/dashboard/frontend/src/App/AppLiveStoreHost.tsx",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/hooks/useMcpSignInNotifications.test.tsx src/lib/selectors/__tests__/needsYou.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useMcpSignInNotifications.test.tsx and needsYou.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6: new hook useMcpSignInNotifications (gated on viewer.kind root-session or internal-token like useDecisions; queries ANYWHERE_STATUS_QUERY_KEY and MCP_OAUTH_APPROVALS_QUERY_KEY every 5 s with refetchIntervalInBackground: true so a hidden dashboard tab still polls) that calls showPendingInputNotification once per approval with tag `mcp-sign-in::<id>`, title `${mcpClientLabel(clientName)} wants to sign in`, body 'Approval code <code>. Approve it only if the sign-in page shows the same code.', onOpen navigating to /bots via pushState + popstate; dismisses the tag when the approval leaves the list or the viewer is not root. Mount it in AppLiveStoreHost beside useDesktopActivityNotifications. Add a needsYou.test.ts case: one mcpSignInDecisions row yields exactly one item keyed decision:<id>. List the new test file in scripts/frontend-test-subset.txt in sorted position."
+        },
+        "items": [
+          {
+            "id": "signin-notification.ac1",
+            "title": "Given one waiting approval for a root viewer, the hook calls showPendingInputNotification exactly once with tag 'mcp-sign-in::<id>' and title 'Cursor (Grok Bot registers as Cursor) wants to sign in' for a Cursor row, and a re-render with the same approval calls it no more",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-notification.ac2",
+            "title": "When the approval leaves the approvals list, the hook calls dismissPendingInputNotification('mcp-sign-in::<id>')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-notification.ac3",
+            "title": "Given a paired-device viewer, the hook raises no notification, and the approvals query it registers sets refetchIntervalInBackground to true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-notification.ac4",
+            "title": "Given one sign-in decision and no other source, buildNeedsYouItems returns exactly one item with key 'decision:<id>'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "signin-notification.ac5",
+            "title": "AppLiveStoreHost renders with the hook mounted, and scripts/frontend-test-subset.txt contains src/App/hooks/useMcpSignInNotifications.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "expired-signin-entry",
+        "title": "Write an activity entry when a sign-in expires unapproved",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-service.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "oauth-service.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7: add onApprovalExpired(view) to McpOAuthServiceDeps (default no-op in createMcpOAuthService). In authorize() arm one unref'd setTimeout(APPROVAL_TTL_MS) per approval that calls onApprovalExpired(viewOf(approval)) when the approval is still pending; extract viewOf from listApprovals; clear the timer in decideApproval and for the approval evicted by the 20-approval cap. The exported mcpOAuthService passes a hook that calls emitActivityEntry({ source: 'dashboard', level: 'warn', message: `MCP sign-in from ${mcpClientLabel(clientName)} expired unapproved (code ${approvalCode})`, details: JSON of clientId, redirectHost, approvalCode }). Tests use vi.useFakeTimers() and vi.useRealTimers() in afterEach."
+        },
+        "items": [
+          {
+            "id": "expired-signin-entry.ac1",
+            "title": "Given fake timers and an authorized approval left pending, advancing APPROVAL_TTL_MS calls onApprovalExpired exactly once with that approval's clientName and approvalCode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "expired-signin-entry.ac2",
+            "title": "Given an approval that is approved or denied before expiry, advancing APPROVAL_TTL_MS never calls onApprovalExpired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "expired-signin-entry.ac3",
+            "title": "Given 21 authorizations, the approval evicted by the 20-approval cap never calls onApprovalExpired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "expired-signin-entry.ac4",
+            "title": "The default mcpOAuthService hook emits an activity entry whose message contains 'expired unapproved' and the approval code, and the expiry timer is unref'd",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hosted-app-steps",
+        "title": "Rewrite the Claude and ChatGPT steps from the 2026-12-06 runs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/botSnippets.test.ts"
+          ],
+          "expected_outputs": [
+            "botSnippets.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8: replace the chatgpt and claude arrays in hostedAppSteps with the exact strings in PRD WI-8 (Claude: Plugins (claude.ai/plugins); Add, Add custom connector; URL then Continue; name with OAuth and Automatic registration (DCR) preselected; Confirm and add, then Connect. ChatGPT: 'Select Add, then Add custom MCP server.' and '... then Create as a plugin, then Continue to ${name}.'). Update the HOSTED_APPS comment date."
+        },
+        "items": [
+          {
+            "id": "hosted-app-steps.ac1",
+            "title": "hostedAppSteps for Claude returns steps that contain 'claude.ai/plugins', 'Automatic registration (DCR)' and 'Confirm and add', and no 'Customize > Connectors' or 'Register automatically'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-app-steps.ac2",
+            "title": "The ChatGPT steps contain 'Select Add, then Add custom MCP server.' and 'Continue to <name>', and contain no 'plus button' or 'install the plugin'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hosted-app-steps.ac3",
+            "title": "hostedAppSteps for every hosted app still returns steps that contain the URL and name and end with HOSTED_APP_APPROVAL_STEP",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verified-notes",
+        "title": "Replace the 'not verified live' notes for ChatGPT, Claude and Grok Bot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/ConnectBotDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/botSnippets.test.ts src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "expected_outputs": [
+            "the three test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9: set HOSTED_APPS.chatgpt/claude liveStatus to '<App> was verified live with Overdeck over the overdeck.ai relay on 2026-12-06.'; leave other-mcp. Export GROK_BOT_PUBLIC_LIVE_STATUS = 'Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06.' and use it in ConnectBotDialog.tsx (line 224) and BotRow.tsx (line 188). Update the liveStatus doc comment and the tests that asserted the old text."
+        },
+        "items": [
+          {
+            "id": "verified-notes.ac1",
+            "title": "HOSTED_APPS.chatgpt and HOSTED_APPS.claude liveStatus each contains 'verified live with Overdeck over the overdeck.ai relay on 2026-12-06' and no 'has not been verified'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verified-notes.ac2",
+            "title": "HOSTED_APPS['other-mcp'].liveStatus still returns text that starts 'No other MCP app has been verified live'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verified-notes.ac3",
+            "title": "When Grok Bot and Public MCP are selected, the Connect a bot dialog and the Bots page Grok Bot address panel each renders GROK_BOT_PUBLIC_LIVE_STATUS and no 'has not been verified live' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-to-claude",
+        "title": "Add the 'Add to Claude' prefill button to Connect a bot and the Bots page",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/HostedAppActions.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/HostedAppSetup.tsx",
+            "src/dashboard/frontend/src/components/bots/BotRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotRow.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/botSnippets.test.ts src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx src/components/bots/__tests__/BotRow.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10: export claudeAddConnectorLink({ url, name }) from botSnippets.ts building 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=' + encodeURIComponent(name) + '&connectorUrl=' + encodeURIComponent(url) (never URLSearchParams). New HostedAppActions.tsx renders, for claude, an <a target=\"_blank\" rel=\"noreferrer\" data-testid=\"add-to-claude\"> 'Add to Claude' button plus 'Opens Claude's Add custom connector form with the address and name filled in. Or follow these steps:'; nothing for other apps. Mount it above the steps list in HostedAppSetup.tsx (URL-and-steps branch only) and in BotRow AddressPanel's hosted-app block."
+        },
+        "items": [
+          {
+            "id": "add-to-claude.ac1",
+            "title": "Given url 'https://abc.mcp.overdeck.ai/mcp' and name 'My Overdeck', claudeAddConnectorLink returns exactly 'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=My%20Overdeck&connectorUrl=https%3A%2F%2Fabc.mcp.overdeck.ai%2Fmcp'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-to-claude.ac2",
+            "title": "Given Claude with the relay URL, the Connect a bot dialog renders an 'Add to Claude' link with that href and target '_blank' above a still-present steps list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-to-claude.ac3",
+            "title": "Given the Claude row's address panel on the Bots page, it renders the same 'Add to Claude' link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-to-claude.ac4",
+            "title": "Given ChatGPT, neither surface renders an 'Add to Claude' link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chatgpt-icon",
+        "title": "Render, ship and offer Overdeck's icon for ChatGPT's icon field",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/render-bot-icon.mjs",
+            "src/dashboard/frontend/public/icons/overdeck-icon-256.png",
+            "src/dashboard/frontend/src/components/Settings/anywhere/botSnippets.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/HostedAppActions.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botSnippets.test.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node scripts/render-bot-icon.mjs",
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/botSnippets.test.ts src/components/Settings/anywhere/__tests__/ConnectBotDialog.test.tsx"
+          ],
+          "expected_outputs": [
+            "render-bot-icon.mjs prints a byte size of at most 10240 and exits 0",
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11: scripts/render-bot-icon.mjs renders public/favicon.svg with Playwright Chromium at 256x256, deviceScaleFactor 1, on background #202020, writes src/dashboard/frontend/public/icons/overdeck-icon-256.png, prints its size and exits 1 above 10240 bytes (planning probe: 9467 bytes; fallback #ffffff, 9347 bytes, noted in the PR). Commit the PNG. Export OVERDECK_ICON_PNG_PATH = '/icons/overdeck-icon-256.png' and CHATGPT_ICON_MAX_BYTES = 10_240 from botSnippets.ts. HostedAppActions renders for chatgpt the line 'ChatGPT's form has an optional icon (PNG, 256 px or larger, at most 10 KB).' and <a href={OVERDECK_ICON_PNG_PATH} download=\"overdeck-icon.png\" data-testid=\"download-overdeck-icon\">Download icon</a>. botSnippets.test.ts reads the PNG and checks the signature, width == height >= 256 (big-endian at offsets 16 and 20) and byte length <= CHATGPT_ICON_MAX_BYTES."
+        },
+        "items": [
+          {
+            "id": "chatgpt-icon.ac1",
+            "title": "The committed overdeck-icon-256.png is a square PNG at least 256 px wide and at most 10240 bytes, and botSnippets.test.ts fails if either limit breaks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-icon.ac2",
+            "title": "node scripts/render-bot-icon.mjs regenerates the PNG from favicon.svg and exits 1 when the output exceeds 10240 bytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-icon.ac3",
+            "title": "Given ChatGPT with a URL, the Connect a bot dialog renders a 'Download icon' link with href '/icons/overdeck-icon-256.png' and a download attribute",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-icon.ac4",
+            "title": "Given Claude, the dialog renders no 'Download icon' link",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-refusal-entry",
+        "title": "Write an activity entry naming the reason and request shape when /mcp refuses a request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6236",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/mcp-refusal.ts",
+            "tests/unit/lib/mcp/mcp-refusal.test.ts",
+            "src/dashboard/server/routes/mcp.ts",
+            "src/dashboard/server/__tests__/mcp-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/mcp-refusal.test.ts src/dashboard/server/__tests__/mcp-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "mcp-sdk-session-repro",
+            "docs-dashboard-auth-400"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12: new pure module src/lib/mcp/mcp-refusal.ts with refusalReason(sdkMessage) (fixed prefix map in PRD WI-12, longer prefixes first) and mcpRequestShape(body, protocolVersionHeader) (body kind, batch count, top-level keys from the fixed list jsonrpc/id/method/params/result/error plus an otherKeys count, safe method names or 'other', idType, protocolVersion kept only when it matches YYYY-MM-DD). In routes/mcp.ts add optional audit dep (default emitActivityEntry), capture the first transport.onerror message, and for a transport answer 400-499 emit { source: 'dashboard', level: 'warn', message: `MCP POST /mcp ${status} refused: ${reason}`, details: JSON of reason, shape, ingress (publicIngressOf ?? 'local'), clientId }. Never put the raw SDK message, a header value outside the date pattern, or any body value in the entry."
+        },
+        "items": [
+          {
+            "id": "mcp-refusal-entry.ac1",
+            "title": "Given header mcp-protocol-version 2026-06-18 and a tools/list body, POST /mcp answers 400 and the audit dep receives one entry with message 'MCP POST /mcp 400 refused: unsupported-protocol-version' and details containing \"protocolVersion\":\"2026-06-18\" and \"methods\":[\"tools/list\"]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal-entry.ac2",
+            "title": "Given a valid tools/list request, the audit dep receives no entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal-entry.ac3",
+            "title": "refusalReason returns the PRD's code for every SDK message prefix in the WI-12 map and returns 'other' for undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal-entry.ac4",
+            "title": "mcpRequestShape reports a method '<script>' as 'other', counts an unknown key 'token' in otherKeys without naming it, and returns protocolVersion 'other' for header 'abc' and null for no header",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-refusal-entry.ac5",
+            "title": "No audit details string produced by the route tests contains the bearer token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-sdk-session-repro",
+        "title": "Reproduce with a stock MCP SDK client session through the real /mcp route",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts",
+            "src/dashboard/server/routes/mcp.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts"
+          ],
+          "expected_outputs": [
+            "mcp-sdk-client-session.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13: on the mcp-acceptance.test.ts harness (temp OVERDECK_HOME, internal token, scoped access token, remote request gate, stub routes, send() via HttpRouter.toHttpEffect), connect a real SDK Client through StreamableHTTPClientTransport with a fetch adapter into send() and the token in requestInit headers; run connect, listTools, callTool list_conversations, ping, close; record every status and the injected audit entries. Decision rule (PRD D-9): a 400 in this stock session is a server bug to fix in routes/mcp.ts with this test as the regression; no 400 means no server change (routes/mcp.ts untouched) and WI-16 documents the F-2 causes."
+        },
+        "items": [
+          {
+            "id": "mcp-sdk-session-repro.ac1",
+            "title": "Given a stock SDK client session (initialize, initialized notification, list tools, call list_conversations, ping, close) through the real route, no recorded response status is 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-sdk-session-repro.ac2",
+            "title": "During that session the injected audit dep receives no 'MCP POST /mcp 400 refused' entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-sdk-session-repro.ac3",
+            "title": "The test runs the real remote request gate and the real /mcp route, with only the dashboard API routes stubbed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bots",
+        "title": "Update the ChatGPT and Claude sections of configuration/bots.mdx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14: rewrite the summary sentence 'with Grok Bot, ChatGPT and Claude has not been verified live yet.' to 'Public MCP with ChatGPT and Claude was verified live over the overdeck.ai relay on 2026-12-06.'; update ChatGPT steps 2 and 6, add the Download icon paragraph, replace its not-verified line; add the Add to Claude paragraph (citing https://claude.com/docs/connectors/building/directory-vs-custom), replace Claude steps 1-5 with the WI-8 steps, replace its not-verified line. Leave the Grok Bot section untouched (PAN-5602)."
+        },
+        "items": [
+          {
+            "id": "docs-bots.ac1",
+            "title": "configuration/bots.mdx shows 'Select **Add**, then **Add custom MCP server**' and 'Continue to Overdeck' in the ChatGPT steps and a Download icon paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac2",
+            "title": "configuration/bots.mdx shows an Add to Claude paragraph and Claude steps naming Plugins, Automatic registration (DCR) and Confirm and add, with no 'Customize > Connectors'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac3",
+            "title": "The ChatGPT and Claude sections of configuration/bots.mdx each contains 'verified live over the overdeck.ai relay on 2026-12-06', and the Grok Bot section text preserves its current wording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots.ac4",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-mcp",
+        "title": "Update configuration/mcp.mdx for client labels, sign-in notifications, expiry and refusal entries",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15: in 'Sign in with OAuth' describe the client label (Grok Bot registers as Cursor) on the page, card and pan mcp oauth pending, the notification that opens the Bots page, and the 'expired unapproved' activity entry; in 'ChatGPT, Claude and other MCP apps.' say ChatGPT and Claude were verified live over the relay on 2026-12-06; in 'Audit.' describe the 'MCP POST /mcp <status> refused: <reason>' entry and its fields and keep the no-token, no-body-value statement true. Leave the Grok Bot sentence untouched."
+        },
+        "items": [
+          {
+            "id": "docs-mcp.ac1",
+            "title": "configuration/mcp.mdx 'Sign in with OAuth' shows the example 'Cursor (Grok Bot registers as Cursor) wants access to this Overdeck.' and describes the notification and the expired-unapproved entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac2",
+            "title": "The Audit paragraph of configuration/mcp.mdx contains the 'MCP POST /mcp <status> refused: <reason>' entry, its reason-code and request-shape fields, and the statement that no entry carries a token or a body value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac3",
+            "title": "The 'ChatGPT, Claude and other MCP apps.' paragraph contains 'verified live' with the date 2026-12-06, and the Grok Bot sentence preserves its current wording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-mcp.ac4",
+            "title": "npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-dashboard-auth-400",
+        "title": "Document why /mcp answers 400 in docs/DASHBOARD-AUTH.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-AUTH.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16: under '### `/mcp` (PAN-4649)' add '#### Why `/mcp` answers 400 (PAN-6236)': the stateless JSON transport, the PRD F-2 table with each refusal reason code, why 400 is the specified answer for each (JSON-RPC 2.0 parse error/invalid request, MCP Streamable HTTP unsupported MCP-Protocol-Version, one initialize per request), the refusal entry's fields, and the WI-13 result."
+        },
+        "items": [
+          {
+            "id": "docs-dashboard-auth-400.ac1",
+            "title": "docs/DASHBOARD-AUTH.md contains a 'Why `/mcp` answers 400' subsection that shows every refusal reason code from mcp-refusal.ts with its cause and why 400 is the specified answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-dashboard-auth-400.ac2",
+            "title": "The subsection shows the stock SDK session result from mcp-sdk-session-repro and contains the statement that the 2026-12-06 live 400s predate the refusal entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog",
+        "title": "Add changelog.d/pan-6236.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:16:34Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6236",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-6236.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17: add changelog.d/pan-6236.md with the Improved and Fixed bullets in PRD WI-17, each ending with the #6236 link."
+        },
+        "items": [
+          {
+            "id": "changelog.ac1",
+            "title": "changelog.d/pan-6236.md contains '#### Improved' bullets for Add to Claude, the step and icon changes, and the sign-in notification, expiry entry and labels, plus a '#### Fixed' bullet for the /mcp refusal entry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog.ac2",
+            "title": "npm run lint:docs exits 0 with the new file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "known-clients",
+        "to": "signin-page-label",
+        "type": "blocks"
+      },
+      {
+        "from": "known-clients",
+        "to": "cli-pending-label",
+        "type": "blocks"
+      },
+      {
+        "from": "known-clients",
+        "to": "needs-you-card-label",
+        "type": "blocks"
+      },
+      {
+        "from": "known-clients",
+        "to": "bots-row-attribution",
+        "type": "blocks"
+      },
+      {
+        "from": "known-clients",
+        "to": "signin-notification",
+        "type": "blocks"
+      },
+      {
+        "from": "known-clients",
+        "to": "expired-signin-entry",
+        "type": "blocks"
+      },
+      {
+        "from": "hosted-app-steps",
+        "to": "verified-notes",
+        "type": "blocks"
+      },
+      {
+        "from": "verified-notes",
+        "to": "add-to-claude",
+        "type": "blocks"
+      },
+      {
+        "from": "add-to-claude",
+        "to": "chatgpt-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "add-to-claude",
+        "to": "bots-row-attribution",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-refusal-entry",
+        "to": "mcp-sdk-session-repro",
+        "type": "blocks"
+      },
+      {
+        "from": "chatgpt-icon",
+        "to": "docs-bots",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-refusal-entry",
+        "to": "docs-dashboard-auth-400",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-sdk-session-repro",
+        "to": "docs-dashboard-auth-400",
+        "type": "blocks"
+      },
+      {
+        "from": "signin-page-label",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-pending-label",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "needs-you-card-label",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "signin-notification",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "expired-signin-entry",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "verified-notes",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-refusal-entry",
+        "to": "docs-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "hosted-app-steps",
+        "to": "add-to-claude",
+        "type": "blocks"
+      },
+      {
+        "from": "hosted-app-steps",
+        "to": "chatgpt-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "verified-notes",
+        "to": "chatgpt-icon",
+        "type": "blocks"
+      },
+      {
+        "from": "verified-notes",
+        "to": "bots-row-attribution",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
