@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5495",
   "created": "2026-12-06T20:15:04.780Z",
-  "updated": "2026-12-06T20:15:04.781Z",
+  "updated": "2026-12-06T20:15:18.959Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -32,6 +32,11 @@
     "gts-eab-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T20:15:04.780Z"
+    },
+    "eab-route": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5495",
+      "claimedAt": "2026-12-06T20:15:18.959Z"
     }
   }
 }
