@@ -4,17 +4,17 @@
     "created": "2026-12-06T14:57:54.206Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6196: Agent isolation: plain-language docs (what it blocks, what it costs) and a Settings UI section for agents.isolation",
-    "updated": "2026-12-06T14:57:55.696Z"
+    "updated": "2026-12-06T14:59:04.180Z"
   },
   "plan": {
     "id": "pan-6196",
     "title": "Agent isolation: plain-language docs (what it blocks, what it costs) and a Settings UI section for agents.isolation",
-    "status": "proposed",
+    "status": "running",
     "uid": "26556e60-ae46-4508-aa88-a284daa774e7",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T14:57:54.206Z",
-    "updated": "2026-12-06T14:57:55.696Z",
+    "updated": "2026-12-06T14:59:04.180Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6196",
@@ -781,5 +781,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
