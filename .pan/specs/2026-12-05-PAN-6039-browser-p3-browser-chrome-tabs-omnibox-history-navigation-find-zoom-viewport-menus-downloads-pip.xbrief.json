@@ -4,7 +4,7 @@
     "created": "2026-12-05T20:44:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6039: Browser P3: browser chrome (tabs, omnibox, history, navigation, find, zoom, viewport, menus, downloads, PiP)",
-    "updated": "2026-12-05T22:08:03.213Z"
+    "updated": "2026-12-06T06:38:30.676Z"
   },
   "plan": {
     "id": "pan-6039",
@@ -12,9 +12,9 @@
     "status": "running",
     "uid": "cc1f04e0-0073-4bdf-87ed-9a8f1df589f2",
     "author": "agent:claude-opus-5-5",
-    "sequence": 6,
+    "sequence": 7,
     "created": "2026-12-05T20:44:47Z",
-    "updated": "2026-12-05T22:08:03.213Z",
+    "updated": "2026-12-06T06:38:30.676Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6039",
