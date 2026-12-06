@@ -4076,8 +4076,9 @@
 .slashMenu {
   position: fixed;
   z-index: 1000;
-  min-width: 300px;
-  max-width: 360px;
+  /* PAN-6034 NFR-2: never wider than the viewport, less an 8 px margin each side. */
+  min-width: min(300px, calc(100vw - 16px));
+  max-width: min(360px, calc(100vw - 16px));
   max-height: min(60vh, 480px);
   overflow-y: auto;
   background: var(--background);
@@ -4085,6 +4086,14 @@
   border-radius: 8px;
   box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.16);
   padding: 4px;
+}
+
+/* PAN-6034 NFR-2: at 640 px and below the menu spans the viewport (TriggerMenu sets left and right). */
+@media (max-width: 640px) {
+  .slashMenu {
+    min-width: 0;
+    max-width: none;
+  }
 }
 
 .slashMenuItem {

@@ -29,6 +29,10 @@ export interface SkillSlashContext {
   conversationName?: string;
   cwd?: string;
   issueId?: string;
+  /** PAN-6034: Home with a project chosen — the skills a new conversation in that project gets. */
+  projectKey?: string;
+  /** PAN-6034: Home with no project — the global skill list (an empty query). */
+  global?: true;
 }
 
 /**
@@ -57,14 +61,15 @@ export function skillContextQuery(context: SkillSlashContext): URLSearchParams {
   if (context.conversationName) params.set('conversation', context.conversationName);
   if (context.cwd) params.set('cwd', context.cwd);
   if (context.issueId) params.set('issue', context.issueId);
+  if (context.projectKey) params.set('project', context.projectKey);
   return params;
 }
 
 interface SkillOverridesResponseLike {
-  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean }>;
+  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean; origin?: string }>;
 }
 
-/** Every enabled, non-intercepted catalog skill (core included), sorted by name. */
+/** Every enabled, non-intercepted catalog skill (core included), sorted by name; personal skills are tagged "yours". */
 export function toSkillSlashCommands(body: SkillOverridesResponseLike): SlashCommand[] {
   return body.skills
     .filter(skill => skill.enabled && !COMPOSER_INTERCEPTED_SKILL_NAMES.has(skill.name))
@@ -76,6 +81,7 @@ export function toSkillSlashCommands(body: SkillOverridesResponseLike): SlashCom
       description: skill.description ?? '',
       insert: `/${skill.name} `,
       category: SKILLS_CATEGORY,
+      ...(skill.origin === 'personal' ? { tag: 'yours' } : {}),
     }));
 }
 
@@ -100,7 +106,9 @@ export interface UseSkillSlashCommandsOptions {
  * EMPTY_SKILL_COMMANDS whenever the context's query key changes.
  */
 function useSkillCommandsFetch(capable: boolean, context: SkillSlashContext | undefined, active: boolean): readonly SlashCommand[] {
-  const key = context ? skillContextQuery(context).toString() : '';
+  const query = context ? skillContextQuery(context).toString() : '';
+  // A global context has an empty query but is still a scope (PAN-6034).
+  const key = query === '' && context?.global ? 'global' : query;
   const enabled = key !== '' && capable;
   const [commands, setCommands] = useState<readonly SlashCommand[]>(EMPTY_SKILL_COMMANDS);
   const wasActiveRef = useRef(false);
