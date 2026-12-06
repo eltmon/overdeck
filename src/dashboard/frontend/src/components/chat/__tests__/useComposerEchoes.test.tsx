@@ -139,11 +139,15 @@ describe('server transcript check before not-found', () => {
       .mockRejectedValueOnce(new Error('offline'))
       .mockResolvedValueOnce(response([], false));
     const source = sourceFor(queryFn);
-    // A new source object each render must not restart the stall timer.
-    renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
+    const { rerender } = renderHook(() => useComposerEchoes(CONV, EMPTY, [], false, { ...source }));
     await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
     expect(queryFn).toHaveBeenCalledTimes(1);
     expect(store().byConversation[CONV].failed).toEqual([]);
+    // A re-render passes a new source object; that must not re-run the effect,
+    // which would clear the retry timer and read again at once.
+    rerender();
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(queryFn).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(TURN_STALL_MS); });
     // The retry re-arms the timer on the re-render that act flushes; it is due at once.
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
