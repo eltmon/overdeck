@@ -10,17 +10,22 @@
  * froze" from "the network dropped" without sharing a clock.
  *
  * PAN-6151: each sample also carries how many child processes started in its
- * window, by source (`childSpawns`), and the p99 warning line appends them.
+ * window, by source (`childSpawns`); PAN-6174 adds the window's busiest
+ * `<command> <subcommand> <caller>` keys (`childSpawnCallers`). The p99
+ * warning line appends both.
  */
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import type { IntervalHistogram } from 'node:perf_hooks';
 import {
   _resetChildSpawnCounterForTests,
   emptyChildSpawnCounts,
+  formatChildSpawnCallers,
   formatChildSpawnCounts,
   startChildSpawnCounter,
   stopChildSpawnCounter,
+  takeChildSpawnCallers,
   takeChildSpawnCounts,
+  type ChildSpawnCaller,
   type ChildSpawnCounts,
 } from './child-spawn-counter.js';
 
@@ -42,6 +47,8 @@ export interface EventLoopDelaySample {
   windowMs: number;
   /** Child processes started in this window, by source (PAN-6151). */
   childSpawns: ChildSpawnCounts;
+  /** The window's busiest spawn callers, most first (PAN-6174). */
+  childSpawnCallers: ChildSpawnCaller[];
 }
 
 export interface EventLoopMonitorDeps {
@@ -57,6 +64,8 @@ export interface EventLoopMonitorDeps {
   probeIntervalMs?: number;
   /** The window's spawn counts; `takeChildSpawnCounts` by default. */
   takeChildSpawnCounts?: () => ChildSpawnCounts;
+  /** The window's busiest spawn callers; `takeChildSpawnCallers` by default. */
+  takeChildSpawnCallers?: () => ChildSpawnCaller[];
 }
 
 export type IntervalHandle = { unref?: () => unknown } | NodeJS.Timeout;
@@ -78,6 +87,7 @@ const EMPTY_SAMPLE: EventLoopDelaySample = {
   sampledAt: null,
   windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
   childSpawns: emptyChildSpawnCounts(),
+  childSpawnCallers: [],
 };
 
 let lastSample: EventLoopDelaySample = EMPTY_SAMPLE;
@@ -164,6 +174,7 @@ export function sampleEventLoopDelay(
     sampledAt: now().toISOString(),
     windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
     childSpawns: (deps.takeChildSpawnCounts ?? takeChildSpawnCounts)(),
+    childSpawnCallers: (deps.takeChildSpawnCallers ?? takeChildSpawnCallers)(),
   };
 
   lastSample = sample;
@@ -174,7 +185,8 @@ export function sampleEventLoopDelay(
     // /api/metrics sample (getEventLoopDelaySample) carry it.
     warn(
       `[event-loop-monitor] Dashboard event loop p99 delay ${sample.p99}ms exceeded ${warnThresholdMs}ms; `
-      + `child processes spawned in the last 60s: ${formatChildSpawnCounts(sample.childSpawns)}`,
+      + `child processes spawned in the last 60s: ${formatChildSpawnCounts(sample.childSpawns)}`
+      + (sample.childSpawnCallers.length > 0 ? `; top spawn callers: ${formatChildSpawnCallers(sample.childSpawnCallers)}` : ''),
     );
   }
 
