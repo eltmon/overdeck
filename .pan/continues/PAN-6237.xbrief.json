@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:59:51.627Z",
+  "updated": "2026-12-06T23:59:53.115Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -241,6 +241,11 @@
     "integrations-readme-rows.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T23:59:51.626Z"
+    },
+    "bots-docs-changelog-map": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:59:53.114Z"
     }
   }
 }
