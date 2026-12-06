@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T00:17:00.240Z",
+  "updated": "2026-12-06T00:18:56.857Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,9 +54,26 @@
       "doneAt": "2026-12-06T00:16:49.136Z"
     },
     "token-crypto": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6140",
-      "claimedAt": "2026-12-06T00:17:00.240Z"
+      "claimedAt": "2026-12-06T00:17:00.240Z",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
     }
   }
 }
