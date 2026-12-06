@@ -2,8 +2,8 @@
  * PAN-4334 WI-16: the skill packs block of the skill overrides panel.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 
 vi.mock('../../lib/wsTransport', () => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
@@ -11,6 +11,7 @@ vi.mock('../../lib/wsTransport', () => ({
 
 import { SkillPacksSection, type PackSkillState, type PackState, type SkillPacksSectionProps } from './SkillPacksSection';
 import type { AvailableGroup, AvailablePack } from './availablePacks';
+import { skillOverridesKey } from './skillOverridesCache';
 
 function packSkill(overrides: Partial<PackSkillState> & { name: string }): PackSkillState {
   return {
@@ -357,5 +358,95 @@ describe('Available packs (PAN-5540)', () => {
     await waitFor(() => expect(available('[data-available-pack="video-use"]')).toBeTruthy());
     expect(document.querySelectorAll('[data-available-pack]')).toHaveLength(1);
     expect(available('[data-available-group="video"]')).toBeNull();
+  });
+});
+
+describe('optimistic pack switches (PAN-6152 FR-10, FR-11)', () => {
+  const unslopOff = () => pack({
+    id: 'pstack',
+    enabled: true,
+    global: true,
+    skills: [packSkill({ id: 'pstack/unslop', name: 'unslop', enabled: false, global: false, source: 'global' })],
+  });
+  const unslopOn = () => pack({
+    id: 'pstack',
+    enabled: true,
+    global: true,
+    skills: [packSkill({ id: 'pstack/unslop', name: 'unslop', enabled: true, global: null, source: 'global-pack' })],
+  });
+
+  /** Renders the section from the panel's global query, as SkillOverridesPanel does. */
+  function Harness() {
+    const query = useQuery({
+      queryKey: skillOverridesKey('global'),
+      queryFn: async () => (await (await fetch('/api/skills/overrides')).json()) as { packs: PackState[] },
+    });
+    return query.data ? <SkillPacksSection level="global" packs={query.data.packs} /> : null;
+  }
+
+  let releasePut: (response: { ok: boolean; status: number; body: unknown }) => void;
+  let getCount: number;
+
+  beforeEach(() => {
+    getCount = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') {
+        putBodies.push(JSON.parse(String(init.body)));
+        const response = await new Promise<{ ok: boolean; status: number; body: unknown }>(resolve => { releasePut = resolve; });
+        return { ok: response.ok, status: response.status, json: async () => response.body };
+      }
+      if (url === '/api/skills/overrides') {
+        getCount += 1;
+        return { ok: true, status: 200, json: async () => ({ project: null, issue: null, skills: [], packs: [unslopOff()] }) };
+      }
+      if (url === '/api/skills/packs/available') return { ok: true, status: 200, json: async () => ({ packs: [], groups: [] }) };
+      return { ok: true, status: 200, json: async () => ({ packs: [] }) };
+    }));
+  });
+
+  async function openUnslop(): Promise<HTMLElement> {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><Harness /></QueryClientProvider>);
+    await waitFor(() => expect(document.querySelector('[data-pack="pstack"]')).toBeTruthy());
+    fireEvent.click(within(packRow('pstack')).getByRole('button', { name: 'pstack' }));
+    return screen.getByRole('switch', { name: 'pstack/unslop global' });
+  }
+
+  it('flips at once, shows Saving…, and keeps the new state from the PUT body without a refetch', async () => {
+    const toggle = await openUnslop();
+    const seen: Array<string | null> = [];
+    const observer = new MutationObserver(() => seen.push(screen.getByRole('switch', { name: 'pstack/unslop global' }).getAttribute('aria-checked')));
+    observer.observe(packRow('pstack'), { attributes: true, subtree: true, attributeFilter: ['aria-checked'] });
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('switch', { name: 'pstack/unslop global' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByText('Saving…')).toBeTruthy();
+    await waitFor(() => expect(putBodies).toEqual([{ level: 'global', skill: 'pstack/unslop', enabled: true }]));
+
+    await act(async () => {
+      releasePut({ ok: true, status: 200, body: { ok: true, project: null, issue: null, skills: [], packs: [unslopOn()] } });
+    });
+    await waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+    await waitFor(() => expect(within(packRow('pstack')).getByText('1 of 1 on')).toBeTruthy());
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+    observer.disconnect();
+
+    expect(screen.getByRole('switch', { name: 'pstack/unslop global' }).getAttribute('aria-checked')).toBe('true');
+    expect(seen.every(value => value === 'true')).toBe(true);
+    expect(getCount).toBe(1);
+  });
+
+  it('reverts and shows the row error when the PUT fails', async () => {
+    const toggle = await openUnslop();
+    fireEvent.click(toggle);
+    expect(screen.getByRole('switch', { name: 'pstack/unslop global' }).getAttribute('aria-checked')).toBe('true');
+    await waitFor(() => expect(putBodies).toHaveLength(1));
+
+    await act(async () => { releasePut({ ok: false, status: 500, body: { error: 'disk full' } }); });
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'pstack/unslop global' }).getAttribute('aria-checked')).toBe('false'));
+    expect(screen.getByText(/Save failed:/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    expect(screen.queryByText('Saving…')).toBeNull();
   });
 });
