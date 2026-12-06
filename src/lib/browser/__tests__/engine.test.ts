@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_NORMALIZED_BROWSER, type NormalizedBrowserConfig } from '../../config-yaml/browser.js';
 import {
@@ -6,7 +6,9 @@ import {
   BrowserEngineError,
   chromePlatform,
   classifyLaunchFailure,
+  createVersionCache,
   resolveEngine,
+  VERSION_FAILURE_TTL_MS,
   type BrowserEngineDeps,
 } from '../engine.js';
 import {
@@ -135,6 +137,53 @@ describe('resolveEngine (PAN-6037)', () => {
     expect(root).toMatchObject({ ok: false, reason: 'running_as_root' });
     if (!root.ok) expect(root.message).toContain('browser.sandbox: false');
     expect(await resolveEngine(deps({ uid: 0, config: { sandbox: false } }))).toMatchObject({ ok: true });
+  });
+});
+
+describe('version cache (PAN-6042 D-22)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const external = (execVersion: BrowserEngineDeps['execVersion']) =>
+    deps({ config: { engine: 'external', executable: EXTERNAL }, executables: [EXTERNAL], execVersion });
+
+  it('spawns --version once for 100 status reads when it succeeds', async () => {
+    const run = vi.fn(async () => 'Chromium 149.0.7832.0\n');
+    const engine = external(createVersionCache(run));
+    for (let i = 0; i < 100; i++) {
+      await expect(resolveEngine(engine)).resolves.toMatchObject({ version: '149.0.7832.0' });
+    }
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('spawns --version once per 60 s when it fails', async () => {
+    vi.useFakeTimers();
+    const run = vi.fn(async () => {
+      throw new Error('spawn EACCES');
+    });
+    const engine = external(createVersionCache(run));
+    for (let i = 0; i < 100; i++) {
+      await expect(resolveEngine(engine)).resolves.toMatchObject({ ok: true, version: null });
+    }
+    expect(run).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(VERSION_FAILURE_TTL_MS - 1);
+    await resolveEngine(engine);
+    expect(run).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    await resolveEngine(engine);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('caches each executable path separately', async () => {
+    const run = vi.fn(async (executable: string) => `${executable} 1.2.3.4`);
+    const cached = createVersionCache(run);
+    await cached('/a');
+    await cached('/b');
+    await cached('/a');
+    expect(run.mock.calls.map(([executable]) => executable)).toEqual(['/a', '/b']);
   });
 });
 

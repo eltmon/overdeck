@@ -170,30 +170,15 @@ describe('pan browser tab verbs (PAN-6037)', () => {
     ]);
   });
 
-  it('registers the browser verbs (P1, then the PAN-6044 profile verbs)', () => {
+  it('registers the P1 host verbs first, then the PAN-6042 agent and PAN-6044 profile verbs, with no duplicate names', () => {
     const program = new Command();
     registerBrowserCommands(program);
     const browser = program.commands.find((command) => command.name() === 'browser')!;
-    expect(browser.commands.map((command) => command.name())).toEqual([
-      'setup',
-      'status',
-      'tabs',
-      'open',
-      'close',
-      'navigate',
-      'reload',
-      'back',
-      'forward',
-      'load',
-      'profiles',
-      'profile',
-      'reopen',
-      'identity',
-      'sites',
-      'site',
-      'cert',
-      'permission',
-    ]);
+    const names = browser.commands.map((command) => command.name());
+    expect(names.slice(0, 10)).toEqual(['setup', 'status', 'tabs', 'open', 'close', 'navigate', 'reload', 'back', 'forward', 'load']);
+    expect(names).toEqual(expect.arrayContaining(['profiles', 'profile', 'reopen', 'identity', 'sites', 'site', 'cert', 'permission']));
+    expect(names).toEqual(expect.arrayContaining(['goto', 'snapshot', 'click', 'fill', 'tab', 'agent-access']));
+    expect(new Set(names).size).toBe(names.length);
   });
 });
 

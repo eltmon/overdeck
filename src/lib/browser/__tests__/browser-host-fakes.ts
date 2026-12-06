@@ -366,6 +366,7 @@ export function hostHarness(
     conversationExists: (name) => name.startsWith('conv-'),
     sandboxBlocked: async () => false,
     hasFonts: async () => true,
+    navigationPolicy: async () => ({ trustedOrigins: [], ports: [3011], blockedHosts: ['overdeck.localhost'], privateNetwork: 'loopback' }),
     now: Date.now,
     warn: (message) => void warnings.push(message),
     host: { platform: 'linux', arch: 'x64' },

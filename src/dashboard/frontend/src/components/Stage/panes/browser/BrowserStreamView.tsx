@@ -39,6 +39,8 @@ import {
   type BrowserStreamControl,
   type BrowserStreamUnavailable,
 } from '../../../../lib/browserStream'
+import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
+import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
 
 export const RESIZE_THROTTLE_MS = 150
@@ -143,6 +145,7 @@ export function BrowserStreamView({
   const [control, setControl] = useState<BrowserStreamControl | null>(null)
   const [cap, setCap] = useState<Viewport | null>(null)
   const [stalled, setStalled] = useState(false)
+  const [pointer, setPointer] = useState<AgentPointer | null>(null)
 
   const send = (input: BrowserStreamInput) => clientRef.current?.send(input) ?? false
 
@@ -206,24 +209,22 @@ export function BrowserStreamView({
     return Math.min(count, 3)
   }
 
-  useImperativeHandle(ref, () => ({
-    send,
-    canvas: () => canvasRef.current,
-    // Port of t3code's `selectMenuAnchor`; the canvas fills the stream element.
-    pageBoxToLocal: (pageBox) => {
-      const box = imageBox()
-      const rect = canvasRef.current?.getBoundingClientRect()
-      if (!box || !rect) return null
-      const scaleX = box.width / box.viewport.width
-      const scaleY = box.height / box.viewport.height
-      return {
-        left: box.left - rect.left + pageBox.x * scaleX,
-        top: box.top - rect.top + pageBox.y * scaleY,
-        width: pageBox.width * scaleX,
-        height: pageBox.height * scaleY,
-      }
-    },
-  }))
+  // Port of t3code's `selectMenuAnchor`: a page CSS-px box in stream-local px (the canvas fills the stream element).
+  const pageBoxToLocal = (pageBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => {
+    const box = imageBox()
+    const rect = canvasRef.current?.getBoundingClientRect()
+    if (!box || !rect) return null
+    const scaleX = box.width / box.viewport.width
+    const scaleY = box.height / box.viewport.height
+    return {
+      left: box.left - rect.left + pageBox.x * scaleX,
+      top: box.top - rect.top + pageBox.y * scaleY,
+      width: pageBox.width * scaleX,
+      height: pageBox.height * scaleY,
+    }
+  }
+
+  useImperativeHandle(ref, () => ({ send, canvas: () => canvasRef.current, pageBoxToLocal }))
 
   // Measures the stage: Fill sends the controller's size to the page; the frame cap only grows.
   useEffect(() => {
@@ -308,6 +309,11 @@ export function BrowserStreamView({
         onOutput: (output) => {
           if (output.type === 'viewport') viewportRef.current = { width: output.width, height: output.height }
           if (output.type === 'control') setControlState(output)
+          // PAN-6042 (T3-35): the agent's pointer, mapped from page CSS px to the drawn frame.
+          if (output.type === 'pointer') {
+            const local = pageBoxToLocal({ x: output.x, y: output.y, width: 0, height: 0 })
+            if (local) setPointer({ phase: output.phase, sequence: output.sequence, left: local.left, top: local.top })
+          }
           outputEvent(output)
         },
         onConnectedChange: (connected) => {
@@ -567,6 +573,7 @@ export function BrowserStreamView({
           </button>
         </div>
       ) : null}
+      <AgentBrowserCursor pointer={pointer} controller={cursorController(control)} label={control?.agent?.label ?? 'Agent'} />
       {overlay}
     </div>
   )

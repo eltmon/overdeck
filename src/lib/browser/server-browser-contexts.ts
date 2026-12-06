@@ -6,7 +6,8 @@
 // `sandbox` option (browser.sandbox) instead of an environment variable; launch options add
 // `channel: "chromium"` so Playwright's full Chromium runs in new headless mode (D-4, CP-1);
 // `stubWorkerBadges` reports whether it found Playwright's in-process session, so a test can
-// pin it to the installed playwright-core. The `launcher` option stays in the type but
+// pin it to the installed playwright-core. PAN-6042 adds the navigation-policy PAC arguments
+// per browser process (`policyArgs`; the private rule only for the agents profile). The `launcher` option stays in the type but
 // Overdeck leaves it unset: Chromium runs in the dashboard's process tree.
 //
 // PAN-6044 adaptations: profile directories come from `partitionDirectory` (partitions.ts,
@@ -21,6 +22,7 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
+import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
 import { LOCAL_EXECUTION_HOST, partitionDirectory, partitionKey } from "./partitions.js";
 import { sandboxDisabled } from "./preview-browser-host.js";
@@ -92,11 +94,20 @@ interface Options {
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
   /**
+   * Overdeck (PAN-6042 D-8): navigation-policy launch arguments (the PAC) for one browser
+   * process; `privateNetwork` is true for the agents profile. A failure refuses the launch.
+   */
+  readonly policyArgs?: (options: { readonly privateNetwork: boolean }) => Promise<readonly string[]>;
+  /**
+   * Overdeck (PAN-6042 CP-6A fallback 1): installs the request-level address blocks on each context
+   * this pool opens, before any page loads. A failure closes the context and refuses it.
+   */
+  readonly contextBlocks?: (context: BrowserContext, profileId: string) => Promise<void>;
+  /**
    * Runs once for each context this pool creates, before `contextFor` resolves (PAN-6044:
    * re-applies remembered site permissions). A failure is ignored: the context stays usable.
    */
   readonly onContextOpen?: (context: BrowserContext, profileId: string) => void | Promise<void>;
-
 }
 
 /** Cache key of a context: the local partition, or an isolated shared context. */
@@ -153,11 +164,22 @@ export class ServerBrowserContexts {
     this.options = options;
   }
 
-  private async launchOptions() {
+  private async launchOptions(profileId?: string) {
     const executable = await this.options.executable();
     const env = this.options.env ?? process.env;
     // A page's override never reaches its workers, so the browser itself must name Chrome.
     const userAgent = chromeUserAgent(this.options.chrome);
+    // Overdeck (PAN-6042 D-8): never launch without the address blocks (fail closed).
+    let policyArgs: readonly string[] = [];
+    try {
+      policyArgs =
+        (await this.options.policyArgs?.({ privateNetwork: profileId === AGENT_BROWSER_PROFILE_ID })) ?? [];
+    } catch (cause) {
+      const error = new Error(
+        `Overdeck could not build its browser address blocks: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
+      throw (await this.options.diagnose?.(executable, error)) ?? error;
+    }
     return {
       executable,
       env,
@@ -166,6 +188,7 @@ export class ServerBrowserContexts {
         "--force-device-scale-factor=2",
         "--disable-blink-features=AutomationControlled",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
+        ...policyArgs,
       ],
       ignoreDefaultArgs: ["--enable-automation"],
       headless: true,
@@ -259,6 +282,13 @@ export class ServerBrowserContexts {
           await context.close().catch(constVoid);
           throw new Error("The preview browser is closed.");
         }
+        // Overdeck (PAN-6042): never hand out a context without its address blocks (fail closed).
+        try {
+          await this.options.contextBlocks?.(context, profileId);
+        } catch (cause) {
+          await context.close().catch(constVoid);
+          throw cause;
+        }
         await Promise.resolve()
           .then(() => this.options.onContextOpen?.(context, profileId))
           .catch(constVoid);
@@ -280,7 +310,7 @@ export class ServerBrowserContexts {
     // Overdeck (security review): profiles hold cookies and logins, so only the owner reads them.
     await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
     await NodeFSP.chmod(directory, 0o700);
-    const { executable, ...options } = await this.launchOptions();
+    const { executable, ...options } = await this.launchOptions(profileId);
     const { chromium } = loadPlaywright();
     const context = await this.launch(executable, (executablePath) =>
       chromium.launchPersistentContext(directory, {

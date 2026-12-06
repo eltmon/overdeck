@@ -29,6 +29,7 @@ import { createSqliteTabStore } from './tab-store.js';
 import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
 import { createOwnerProject } from './owner-project.js';
 import { createSqliteFaviconStore, type FaviconStore } from './favicon-store.js';
+import { defaultNavigationPolicyInput, type NavigationPolicyInput } from './navigation-policy.js';
 
 /** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
 export interface BrowserContextsPool {
@@ -51,6 +52,8 @@ export interface ServerBrowserDeps {
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
   readonly hasFonts: () => Promise<boolean>;
+  /** The navigation policy's addresses (PAN-6042 D-8), read at each launch and tab creation. */
+  readonly navigationPolicy?: () => Promise<NavigationPolicyInput>;
   /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
   readonly sandboxBlocked: (executable: string) => Promise<boolean>;
   readonly now: () => number;
@@ -95,6 +98,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     conversationExists: defaultConversationExists,
     sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
     hasFonts: hostHasFonts,
+    navigationPolicy: defaultNavigationPolicyInput,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     host: { platform: process.platform, arch: process.arch },

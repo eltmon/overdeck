@@ -63,4 +63,15 @@ describe('BrowserToolbar', () => {
     expect(chip?.getAttribute('data-browser-profile-chip')).toBe('default')
     expect(chip?.textContent).toBe('default')
   })
+
+  it('shows the agent badge only when an agent drives the tab (PAN-6042)', () => {
+    const { unmount } = renderWithBrowserChrome(<BrowserToolbar />, fakeBrowserChrome({ snapshot: browserTestSnapshot({ agent: null }) }))
+    expect(document.querySelector('[data-browser-agent-badge]')).toBeNull()
+    unmount()
+    renderWithBrowserChrome(
+      <BrowserToolbar />,
+      fakeBrowserChrome({ snapshot: browserTestSnapshot({ agent: { id: 'agent-acme-42', label: 'ACME-42 · work' } }) }),
+    )
+    expect(screen.getByText('ACME-42 · work').getAttribute('title')).toBe('ACME-42 · work is driving this tab')
+  })
 })

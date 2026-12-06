@@ -10,7 +10,7 @@
 // `PositiveInt` from `baseSchemas.ts` are local non-empty / Int checks; the
 // `download` field of `LoadFailed`, viewport presets, zoom, colour scheme,
 // stream close codes and local-server discovery belong to later pillars.
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 import { BrowserAppearance, BrowserCertificateError, BrowserPermissionRequest } from "./browser-profile"
 
@@ -181,6 +181,13 @@ export const BrowserTabOwner = Schema.Union([
 ])
 export type BrowserTabOwner = typeof BrowserTabOwner.Type
 
+/** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
+export const BrowserTabAgent = Schema.Struct({
+  id: NonEmptyString,
+  label: Schema.String,
+})
+export type BrowserTabAgent = typeof BrowserTabAgent.Type
+
 export const BrowserTabLifecycle = Schema.Union([
   Schema.TaggedStruct("Live", {}),
   /** No page backs the tab: `restored` after a server restart or engine loss, `freed` by Memory Saver. */
@@ -215,6 +222,8 @@ export const BrowserTabSnapshot = Schema.Struct({
   hidden: Schema.Boolean,
   /** Set when the tab was adopted from a popup the opener tab opened. */
   openerTabId: Schema.optional(BrowserTabId),
+  /** The agent assigned to the tab, or null. Rows written before PAN-6042 decode to null. */
+  agent: Schema.NullOr(BrowserTabAgent).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   /** PAN-6044: the main frame failed to load with a certificate error. */
   certificateError: Schema.optional(BrowserCertificateError),
   /** PAN-6044: a page asked for a site permission and waits for an answer. */
@@ -287,6 +296,13 @@ const BrowserTabLifecycleEvent = Schema.Struct({
   lifecycle: BrowserTabLifecycle,
 })
 
+/** The tab's assigned agent changed (PAN-6042 D-17); `snapshot.agent` is the new one or null. */
+const BrowserTabAgentEvent = Schema.Struct({
+  ...BrowserTabEventBaseSchema.fields,
+  type: Schema.Literal("agent"),
+  snapshot: BrowserTabSnapshot,
+})
+
 /** A popup the opener tab (`tabId`) opened was closed instead of adopted. */
 const BrowserTabPopupBlockedEvent = Schema.Struct({
   ...BrowserTabEventBaseSchema.fields,
@@ -316,6 +332,7 @@ export const BrowserTabEvent = Schema.Union([
   BrowserTabClosedEvent,
   BrowserTabLifecycleEvent,
   BrowserTabPopupBlockedEvent,
+  BrowserTabAgentEvent,
   BrowserTabSiteStateEvent,
   BrowserTabChromeEvent,
 ])

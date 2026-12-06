@@ -140,6 +140,16 @@ describe('dashboardFetch (PAN-5754 D-6)', () => {
     expect(seen[0]!.headers.authorization).toBeUndefined();
   });
 
+  it('names OVERDECK_AGENT_ID on browser agent routes only, outside an isolated context (PAN-6042 D-3)', async () => {
+    const port = await tcpServer();
+    process.env.OVERDECK_DASHBOARD_URL = `http://127.0.0.1:${port}`;
+    const env = { ...process.env, OVERDECK_AGENT_TOKEN_FILE: '', OVERDECK_AGENT_ID: 'agent-pan-6042' };
+    await dashboardFetch('/api/browser/agent/act', { method: 'POST', body: '{}', headers: { 'x-overdeck-browser-agent': 'spoof' } }, env);
+    await dashboardFetch('/api/browser/tabs/t1/history', { method: 'POST', body: '{}' }, env);
+    expect(seen[0]!.headers['x-overdeck-browser-agent']).toBe('agent-pan-6042');
+    expect(seen[1]!.headers['x-overdeck-browser-agent']).toBeUndefined();
+  });
+
   it('rejects instead of falling back to the internal token when the agent token is unreadable', async () => {
     await expect(dashboardFetch('/api/x', {}, { ...process.env, OVERDECK_AGENT_TOKEN_FILE: join(home, 'nope') })).rejects.toThrow(AgentCredentialError);
     expect(existsSync(join(home, 'internal-token'))).toBe(false);

@@ -137,6 +137,11 @@ browser:
   default_appearance: system      # system | light | dark
   default_viewport: fill          # fill | preset:<id>[:landscape] | freeform:<width>x<height>
   downloads_dir: /home/you/Downloads
+  agent_access:
+    enabled: true                 # agents may use the browser
+    projects:                     # per-project overrides, by project key
+      acme: false
+    private_network: loopback     # loopback | all | none
 ```
 
 | Key | Default | Range | What it does |
@@ -158,6 +163,9 @@ browser:
 | `default_appearance` | `system` | `system`, `light`, `dark` | The appearance for a site that has no saved per-site value. |
 | `default_viewport` | `fill` | `fill`, `preset:<id>[:landscape]`, `freeform:<width>x<height>` | The viewport for new tabs. Freeform sides are 240–3840 pixels and the area is at most 3840×2160. |
 | `downloads_dir` | `~/Downloads` | an absolute path | Where the dashboard host saves browser downloads. The default is the current user's Downloads directory. |
+| `agent_access.enabled` | `true` | `true`, `false` | Whether agents may read and drive the browser. See [Agent browser access](#agent-browser-access). |
+| `agent_access.projects` | empty | project key → `true` or `false` | Per-project overrides of `enabled`. |
+| `agent_access.private_network` | `loopback` | `loopback`, `all`, `none` | Which private addresses agents may load. |
 
 An invalid value stops the config from loading with a message such as
 `config.yaml: browser.engine must be one of auto, bundled, external`.
@@ -325,3 +333,66 @@ Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one 
 and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
 dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
 notes tray deletes them too. Nothing else reads or sends them in this release.
+
+## Agent browser access
+
+Agents drive the browser through the `browser_*` tools and the `pan browser` agent verbs (see
+[pan browser](/cli/core-commands#pan-browser)). Three settings control them, in
+**Settings → Browser → Agents & memory** or `browser.agent_access` in `~/.overdeck/config.yaml`:
+
+- **`enabled`** (default `true`): turns agent browser use on or off. Off answers every agent call
+  with `browser_use_disabled` and tells the agent not to retry. You and the browser pane are never
+  affected.
+- **`projects`**: per-project overrides by project key; an override wins over `enabled`.
+- **`private_network`** decides which private addresses agents may load:
+
+  | Value | Agents may load |
+  | --- | --- |
+  | `loopback` (default) | Dev servers on this machine (`localhost`, `127.0.0.1`, `*.localhost`), but not the local network: `10.x`, `172.16–31.x`, `192.168.x`, `100.64–127.x`, IPv6 ULA, `*.local`, `*.lan`, `*.home.arpa`, `*.internal`. |
+  | `all` | Any private address. |
+  | `none` | No private address, loopback included. |
+
+  The rule applies in the Agents profile and on any tab while an agent drives it.
+
+Whatever these settings say, no tab can load Overdeck's own control plane: the dashboard API port
+and the one above it (the supervisor), the dev UI port, CLIProxy (8317), the key proxy (12436), the
+dashboard's own host names, and link-local and cloud-metadata addresses. A blocked page shows
+"Overdeck blocks this address in its browser."
+
+A change applies to the agent's next browser call. From a shell:
+
+```bash
+pan browser agent-access                       # show the settings
+pan browser agent-access off                   # turn agent browser use off
+pan browser agent-access on --project acme     # override for one project (on, off or default)
+pan browser agent-access --private-network none
+```
+
+### Managed policy
+
+An administrator can set and lock agent browser access for every user of a machine with one JSON
+file:
+
+| OS | Path |
+| --- | --- |
+| Linux | `/etc/overdeck/policy.json` |
+| macOS | `/Library/Application Support/Overdeck/policy.json` |
+| Windows | `%ProgramData%\Overdeck\policy.json` |
+
+```json
+{
+  "schemaVersion": 1,
+  "organization": "Acme IT",
+  "supportUrl": "https://it.acme.example/browser",
+  "settings": {
+    "browser.agentAccess": { "value": false, "locked": true }
+  }
+}
+```
+
+`settings` may hold `browser.agentAccess`, `browser.cookieImport` and `browser.previewTunnel`, each
+`{ "value": true | false, "locked": true | false }`. A locked value wins over `config.yaml`, and
+Settings shows "Set by Acme IT" with the support link. An unlocked value is a default that
+`config.yaml` overrides. Overdeck reads the file at most every 30 seconds. A file it cannot read,
+or one with an unknown key, refuses agent browser access until it is fixed, and Settings shows why.
+

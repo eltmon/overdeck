@@ -150,6 +150,8 @@ const BASE_SNAPSHOT = {
   canGoForward: false,
   viewport: { width: 1280, height: 800 },
   hidden: false,
+  // PAN-6042: written by every current server; older rows decode to null.
+  agent: null,
   createdAt: "2026-12-05T00:00:00.000Z",
   updatedAt: "2026-12-05T00:00:00.000Z",
 }

@@ -106,10 +106,12 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
     expect(list.profiles.map((profile) => [profile.id, profile.kind, profile.builtIn])).toEqual([
       ['default', 'persistent', true],
       ['incognito', 'ephemeral', true],
+      // PAN-6042 D-9: the built-in profile tabs agents open use.
+      ['agents', 'persistent', true],
       ['p-00000001', 'persistent', false],
     ]);
-    expect(list.profiles[2]!.openTabs).toBe(1);
-    expect(list.profiles[2]!.cookies).toBe(2);
+    expect(list.profiles[3]!.openTabs).toBe(1);
+    expect(list.profiles[3]!.cookies).toBe(2);
     // A partition that is not open has no cookie count.
     expect(list.profiles[1]!.cookies).toBeNull();
     expect(list).toMatchObject({ defaultProfileId: 'default', scope: 'shared', identity: 'standard', limits: { maxProfiles: 24, nameMaxLength: 48 } });

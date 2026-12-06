@@ -255,6 +255,17 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'PUT /api/phones/self/push-key': 'handler',
   'PUT /api/phones/self/notification-preferences': 'handler',
   'DELETE /api/phones/self': 'handler',
+  // PAN-6042: the caller comes from the credential and reaches only its own issue's or
+  // conversation's tabs (another tab answers tab_not_found), judged in the browser-agent handler.
+  'POST /api/browser/agent/open': 'handler',
+  'POST /api/browser/agent/close': 'handler',
+  'POST /api/browser/agent/release': 'handler',
+  'POST /api/browser/agent/navigate': 'handler',
+  'POST /api/browser/agent/act': 'handler',
+  'POST /api/browser/agent/evaluate': 'handler',
+  'POST /api/browser/agent/dialog': 'handler',
+  'POST /api/browser/agent/resize': 'handler',
+  'POST /api/browser/agent/appearance': 'handler',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {

@@ -126,6 +126,8 @@ export const snapshotAfterEvent = (previous: BrowserTabSnapshot, event: BrowserT
       };
     case 'lifecycle':
       return { ...previous, lifecycle: event.lifecycle, updatedAt: event.createdAt };
+    case 'agent':
+      return event.snapshot;
     default:
       return null;
   }

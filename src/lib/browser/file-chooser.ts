@@ -9,9 +9,11 @@
  * Ported from t3code's `fileChooserMessage`, `isFileChooserCurrent`, `offerFileChooser`,
  * `closeFileChooser` and `setChooserFiles` (ServerBrowser.ts lines 1787–1866). t3code toggles
  * Playwright's interception with the controller (`updateFileChooserInterception`, 857–864);
- * Overdeck always listens and drops a chooser that opens while no viewer controls the tab,
- * which leaves the page's input doing nothing, as headless Chromium does. The offer itself and
- * the re-offer on a handoff are `offerPendingPrompts` in tab-control.ts.
+ * Overdeck always listens and drops a chooser that opens while no viewer controls the tab and
+ * no agent is assigned, which leaves the page's input doing nothing, as headless Chromium does.
+ * PAN-6042 (§5.6): a chooser that opens while the assigned agent drives the tab is held for that
+ * agent, which answers it with `browser_act upload` (`answerAgentFileChooser`). The offer itself
+ * and the re-offer on a handoff are `offerPendingPrompts` in tab-control.ts.
  */
 import { randomUUID } from 'node:crypto';
 
@@ -44,10 +46,13 @@ export const closeFileChooser = (tab: ServerTab) => {
   for (const viewer of tab.viewerSet) viewer.push({ type: 'fileChooserClosed', id: open.id });
 };
 
+/** Someone can answer a chooser: a controlling viewer, or the assigned agent (PAN-6042). */
+const hasAnswerer = (tab: ServerTab) => tab.control.controller !== null || tab.control.agentId !== null;
+
 const offerFileChooser = async (tab: ServerTab, chooser: FileChooser) => {
   const accept = (await chooser.element().getAttribute('accept').catch(() => null)) ?? '';
   if (!(await isFileChooserCurrent(chooser))) return;
-  if (tab.control.controller === null) return;
+  if (!hasAnswerer(tab)) return;
   closeFileChooser(tab);
   tab.fileChooser = {
     id: randomUUID(),
@@ -62,7 +67,7 @@ const offerFileChooser = async (tab: ServerTab, chooser: FileChooser) => {
 /** Holds the page's file choosers for the controller; a main-frame navigation ends one. */
 export const installFileChooser = (tab: ServerTab) => {
   tab.page.on('filechooser', (chooser) => {
-    if (tab.control.controller === null) return;
+    if (!hasAnswerer(tab)) return;
     void offerFileChooser(tab, chooser).catch(() => undefined);
   });
   tab.page.on('framenavigated', (frame) => {
@@ -83,6 +88,18 @@ export const answerFileChooser = async (
   const open = tab.fileChooser;
   if (!open || open.id !== chooserId || open.offeredTo === null || open.offeredTo !== tab.control.controller) return false;
   if (files.length > 0) await open.chooser.setFiles(open.multiple ? [...files] : files.slice(0, 1));
+  if (tab.fileChooser === open) closeFileChooser(tab);
+  return true;
+};
+
+/**
+ * PAN-6042: the assigned agent's answer to the held chooser, with file paths. False when no
+ * chooser is held, a viewer controls the tab, or another agent is assigned. No paths cancels.
+ */
+export const answerAgentFileChooser = async (tab: ServerTab, agentId: string, paths: ReadonlyArray<string>): Promise<boolean> => {
+  const open = tab.fileChooser;
+  if (!open || tab.control.controller !== null || tab.control.agentId !== agentId) return false;
+  if (paths.length > 0) await open.chooser.setFiles(open.multiple ? [...paths] : paths.slice(0, 1));
   if (tab.fileChooser === open) closeFileChooser(tab);
   return true;
 };

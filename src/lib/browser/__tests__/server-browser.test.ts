@@ -61,6 +61,38 @@ describe('ServerBrowser core (PAN-6037)', () => {
     expect(refused).toMatchObject({ _tag: 'BrowserTabLimitError', maxTabs: 2 });
   });
 
+  it('installs the console and network diagnostics on every page it creates (PAN-6042)', async () => {
+    const harness = hostHarness();
+    await harness.run(open({ owner: issue }));
+    const page = harness.context.pagesOpened[0]!;
+    expect(page.listenerCount('console')).toBe(1);
+    expect(page.listenerCount('response')).toBe(1);
+    expect(page.listenerCount('requestfailed')).toBeGreaterThanOrEqual(2);
+  });
+
+  it('publishes the assigned agent on claim and agent null on release, and re-applies the blocks (PAN-6042)', async () => {
+    const harness = hostHarness();
+    const opened = await harness.run(open({ owner: issue }));
+    const service = () => harness.run(Effect.gen(function* () {
+      return yield* ServerBrowser;
+    }));
+    const browser = await service();
+    const release = await harness.run(browser.claimForAgent(opened.tabId, { agentId: 'agent-pan-1', label: 'PAN-1 · work' }));
+    await settle();
+    expect((await harness.run(browser.getTab(opened.tabId))).agent).toEqual({ id: 'agent-pan-1', label: 'PAN-1 · work' });
+    const cdp = harness.context.cdps.get(harness.context.pagesOpened[0]!)!;
+    const blocked = cdp.sent.filter((entry) => entry.method === 'Network.setBlockedURLs');
+    expect((blocked.at(-1)!.params as { urls: string[] }).urls).toContain('*://10.*');
+
+    release();
+    await settle();
+    expect((await harness.run(browser.getTab(opened.tabId))).agent).toBeNull();
+    const after = cdp.sent.filter((entry) => entry.method === 'Network.setBlockedURLs');
+    expect((after.at(-1)!.params as { urls: string[] }).urls).not.toContain('*://10.*');
+    expect(await harness.run(browser.viewerCounts)).toEqual(new Map([[opened.tabId, 0]]));
+    await expect(harness.run(browser.withLiveTab(opened.tabId, async (tab) => tab.tabId))).resolves.toBe(opened.tabId);
+  });
+
   it('sets LoadFailed from a main-frame request failure and ignores ERR_ABORTED', async () => {
     const harness = hostHarness();
     const opened = await harness.run(open({ owner: issue }));
