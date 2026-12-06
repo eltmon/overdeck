@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6235",
   "created": "2026-12-06T22:32:25.980Z",
-  "updated": "2026-12-06T22:32:25.980Z",
+  "updated": "2026-12-06T22:36:02.509Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,26 @@
   "sessionHistory": [],
   "items": {
     "shared-sync-copies": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6235",
-      "claimedAt": "2026-12-06T22:32:25.980Z"
+      "claimedAt": "2026-12-06T22:32:25.980Z",
+      "doneAt": "2026-12-06T22:36:02.509Z"
+    },
+    "shared-sync-copies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:02.509Z"
+    },
+    "shared-sync-copies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:02.509Z"
+    },
+    "shared-sync-copies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:02.509Z"
+    },
+    "shared-sync-copies.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:02.509Z"
     }
   }
 }
