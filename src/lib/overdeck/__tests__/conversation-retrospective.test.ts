@@ -155,7 +155,7 @@ describe('handleRetrospectiveConversationCreate', () => {
   it('delegates with the rendered message and model routing only — no projectKey/issueId', async () => {
     const createConversation = vi.fn(async () => new Response('{}', { status: 201 }));
     await handleRetrospectiveConversationCreate(
-      { window: '7d', model: 'm', harness: 'claude-code', projectKey: 'panopticon-cli', issueId: 'PAN-1' },
+      { window: '7d', model: 'm', harness: 'claude-code', projectKey: 'od-registry', issueId: 'PAN-1' },
       {
         createConversation,
         loadTemplate: async () => INLINE_TEMPLATE,
@@ -222,7 +222,7 @@ const WINDOW_START = new Date('2026-09-16T00:00:00.000Z');
 // Upper bound of the window; records after it are clock-skewed, not recent.
 const NOW_BOUND = new Date('2026-09-17T00:00:00.000Z');
 
-const MIGRATED: PLine = { key: 'panopticon-cli', path: '/repo/pan', githubRepo: 'eltmon/overdeck' };
+const MIGRATED: PLine = { key: 'od-registry', path: '/repo/pan', githubRepo: 'eltmon/overdeck' };
 const LEGACY: PLine = { key: 'legacy-proj', path: '/repo/legacy' };
 
 function record(over: Partial<RetrospectiveSourceIssue> = {}): RetrospectiveSourceIssue {
@@ -245,7 +245,7 @@ describe('collectRetrospectiveEvidence — data flow through the read door', () 
       now: NOW_BOUND,
       listRecords: async () => [record()],
     });
-    expect(project.key).toBe('panopticon-cli');
+    expect(project.key).toBe('od-registry');
     expect(project.issues).toHaveLength(1);
     const issue = project.issues[0];
     expect(issue.issueId).toBe('PAN-1');
@@ -272,7 +272,7 @@ describe('collectRetrospectiveEvidence — data flow through the read door', () 
       projects: [MIGRATED, LEGACY],
       windowStart: WINDOW_START,
       now: NOW_BOUND,
-      listRecords: async (p) => [record({ issueId: p.key === 'panopticon-cli' ? 'MIG-1' : 'LEG-1' })],
+      listRecords: async (p) => [record({ issueId: p.key === 'od-registry' ? 'MIG-1' : 'LEG-1' })],
     });
     expect(evidence.map((e) => e.issues[0].issueId)).toEqual(['MIG-1', 'LEG-1']);
   });

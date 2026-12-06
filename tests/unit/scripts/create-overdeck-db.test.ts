@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { openDatabase, type SqliteDatabase } from '../../../src/lib/database/driver.js';
+import { LEGACY_DB_FILENAME } from '../../../src/lib/legacy-names.js';
 import { createOverdeckDatabase, getOverdeckDatabasePath, OVERDECK_TABLE_COUNT } from '../../../scripts/create-overdeck-db.js';
 
 const previousHome = process.env.OVERDECK_HOME;
@@ -89,10 +90,10 @@ describe('createOverdeckDatabase', () => {
     }
   });
 
-  it('defaults to overdeck.db without modifying panopticon.db', () => {
+  it('defaults to overdeck.db without modifying the legacy database file', () => {
     const home = makeTempDir();
     process.env.OVERDECK_HOME = home;
-    const overdeckDbPath = join(home, 'panopticon.db');
+    const overdeckDbPath = join(home, LEGACY_DB_FILENAME);
     writeFileSync(overdeckDbPath, 'legacy database bytes');
     const before = readFileSync(overdeckDbPath, 'utf8');
 

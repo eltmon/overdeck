@@ -136,21 +136,21 @@ describe('POST /api/ui/open', () => {
     const result = await call(
       { path: join(project, 'README.md'), line: 84 },
       {
-        listProjects: async () => [{ key: 'panopticon-cli', name: 'overdeck', path: project }],
+        listProjects: async () => [{ key: 'od-registry', name: 'overdeck', path: project }],
         resolveRoot: async (rootId) => ({ absPath: project, projectKey: rootId.slice('project:'.length) }),
       },
     );
     expect(result.body).toEqual({
-      projectKey: 'panopticon-cli',
+      projectKey: 'od-registry',
       deckKey: 'overdeck',
-      rootId: 'project:panopticon-cli',
+      rootId: 'project:od-registry',
       relPath: 'README.md',
       kind: 'file',
       line: 84,
       delivered: 3,
     });
     expect(result.publish).toHaveBeenCalledWith(
-      expect.objectContaining({ resolution: expect.objectContaining({ deckKey: 'overdeck', projectKey: 'panopticon-cli' }) }),
+      expect.objectContaining({ resolution: expect.objectContaining({ deckKey: 'overdeck', projectKey: 'od-registry' }) }),
     );
   });
 

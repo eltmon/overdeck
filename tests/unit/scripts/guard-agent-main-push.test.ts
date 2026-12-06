@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 const SCRIPT_SOURCE = new URL('../../../scripts/guard-agent-main-push.sh', import.meta.url);
 const HELPER_SOURCE = new URL('../../../scripts/lib/pusher-identity.sh', import.meta.url);
 
-function makeTempRepo(userName = 'panopticon-agent[bot]'): string {
+function makeTempRepo(userName = 'overdeck-agent[bot]'): string {
   const root = mkdtempSync(join(tmpdir(), 'guard-agent-main-push-'));
   execFileSync('git', ['init', '--quiet'], { cwd: root });
   execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: root });
@@ -87,7 +87,7 @@ describe('guard-agent-main-push.sh', () => {
 
   // #4066 review: agents commit as the installed App's bot, whatever its slug.
   it('treats any App bot commit identity as an agent, with no agent id set', () => {
-    for (const bot of ['panopticon-agent[bot]', 'overdeck-agent[bot]']) {
+    for (const bot of ['overdeck-agent[bot]', 'acme-agent[bot]']) {
       const { root, base } = setupRepo(bot);
       mkdirSync(join(root, 'src'), { recursive: true });
       writeFileSync(join(root, 'src', 'code.ts'), 'export const code = true;\n');

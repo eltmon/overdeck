@@ -76,7 +76,7 @@ describe('assessBridgePoolPressure', () => {
     const names = [
       'bridge',
       'overdeck',
-      'panopticon',
+      'acme',
       'myn-main_devnet',
       'overdeck-feature-pan-2997_default',
       ...Array.from({ length: 13 }, (_, i) => `myn-feature-min-${800 + i}_devnet`),
