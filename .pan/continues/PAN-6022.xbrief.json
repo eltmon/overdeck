@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T04:51:19.697Z",
+  "updated": "2026-12-06T04:51:21.260Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,6 +72,11 @@
     "begin-on-user-prompt-submit.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T04:51:19.697Z"
+    },
+    "end-on-conversation-idle": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6022",
+      "claimedAt": "2026-12-06T04:51:21.260Z"
     }
   }
 }
