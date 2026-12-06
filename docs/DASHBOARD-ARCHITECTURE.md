@@ -1760,7 +1760,12 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   them; drafts already persist in localStorage.
 - **Asset recovery.** `recovery.tsx`'s "Reconnecting to the dashboard…" modal
   shows only for the `root_error_boundary` trigger, when React itself is down.
-  Chunk and asset load failures poll `/` silently, then reload.
+  Chunk and asset load failures poll `/` silently, then reload. A failing script
+  or stylesheet counts as a dashboard asset only when its URL has the page's own
+  origin **and** scheme (`sameOriginResourceUrl`, and `sameOriginResource` in the
+  `index.html` boot watchdog). A `blob:` URL inherits the page's origin but is not
+  served by the dashboard, so its load failure (for example a script the desktop
+  CSP blocks) never triggers a reload (PAN-6182).
 
 Outage surfaces that PAN-4279 removed or folded into the banner: the
 `display: none` route wrapper and "Waiting for backend data" page, the
@@ -2632,7 +2637,10 @@ So the header's Changes button resets the chip to This conversation and
   (`src/lib/conversations/rewind-snapshots.ts`, 5 s budget, never blocks delivery, skipped for a
   primary checkout or a non-git folder). A restore first saves `refs/pan/turn/<tmuxSession>/rw-pre-*`.
   Prune keeps the newest 200 `rw-*` refs per conversation; deleting the conversation removes all of
-  them.
+  them. Turn attribution also captures `tb-<ms>-<rand4>` when a turn begins and
+  `te-<ms>-<rand4>` when it becomes idle (`src/lib/conversations/turn-snapshots.ts`). It keeps the
+  newest 400 `tb-*`/`te-*` refs per conversation. Rewind parses only `rw-*`, so it ignores these
+  attribution refs and never offers them as restore points.
 - **Transcripts.** No tier modifies an existing transcript: Claude Code and Pi copy up to the cut and
   resume the copy (the locator moves to it), the ACP family renames its fixed transcript aside and
   starts fresh with a kept-history seed (`deliverRewindSeed`, which never writes `forkStatus`).
@@ -3436,10 +3444,14 @@ The code is split across `src/lib/overdeck/conversation-change-commits.ts`,
 
 ### Uncommitted files and line attribution
 
-A file in `git status` is listed when the conversation's transcript records
-an edit of it: Claude Code's edit tracking, or an edit/write tool entry with a
-`file_path` or `path`. Edits made only through shell commands never appear,
-and Codex conversations, whose patch calls carry no file input, list none.
+A file in `git status` is listed when it has conversation-owned turn evidence
+or the conversation's transcript records an edit of it. The Git-derived path in
+`conversation-turn-evidence.ts` strictly pairs a begin snapshot with the next
+end snapshot, then diffs those refs through the conversation cwd as a pathspec.
+An edit record claims its named file; otherwise a shell tool must name the file,
+and the window is discarded when a sibling conversation could own the same
+change. This makes heredoc, `sed` and script writes visible without crediting
+ambiguous shared-checkout edits.
 
 A file with at least one edit record carrying the written text (Claude Code
 Edit, MultiEdit, Write, NotebookEdit) gets `attribution: 'lines'`:
@@ -3449,6 +3461,13 @@ matches them. Other conversations are named only from parses already in the
 messages cache (`peekCachedMessages`); a cold transcript is never parsed for
 this. Every other file gets `attribution: 'file'` with no line counts. The
 rule is decided from the data, never from the harness name.
+
+The changes cache carries the turn-snapshot generation counter. A changes
+request waits for a pending end capture before reading that counter, so an end
+snapshot invalidates a result even when the transcript and `HEAD` are unchanged.
+On the client, the working-to-idle transition schedules a refetch after 3 s
+(and a second settling refetch after 10 s), which lets the end capture complete
+before the turn card, header count and Changes tab settle on the same evidence.
 
 ### Cache and list totals
 

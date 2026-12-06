@@ -182,6 +182,7 @@ describe('SkillPacksSection', () => {
     const group = within(packRow('mattpocock')).getByRole('group', { name: 'mattpocock pack at issue level' });
     fireEvent.click(within(group).getByRole('button', { name: 'Off' }));
     await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', pack: 'mattpocock', enabled: false, issueId: 'PAN-1' }]));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations?issue=PAN-1'));
   });
 
   it('labels Inherit with the inherited pack value', () => {
@@ -196,12 +197,14 @@ describe('SkillPacksSection', () => {
     const skillRow = document.querySelector('[data-pack-skill="mattpocock/tdd"]') as HTMLElement;
     fireEvent.click(within(skillRow).getByRole('button', { name: 'Inherit (on via pack at project)' }));
     await waitFor(() => expect(putBodies).toEqual([{ level: 'issue', skill: 'mattpocock/tdd', enabled: null, issueId: 'PAN-1' }]));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations?issue=PAN-1'));
   });
 
   it('turns the pack on at global with the switch', async () => {
     renderSection({ level: 'global', packs: [pack()] });
     fireEvent.click(within(packRow('mattpocock')).getByRole('switch', { name: 'mattpocock pack global' }));
     await waitFor(() => expect(putBodies).toEqual([{ level: 'global', pack: 'mattpocock', enabled: true }]));
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith('/api/skills/running-conversations'));
   });
 
   it('shows the not-cached and duplicate-install notices', () => {

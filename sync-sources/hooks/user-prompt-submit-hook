@@ -34,7 +34,8 @@ pan_emit_event "$AGENT_ID" "{\"kind\":\"thinking_start\",\"lastToolAt\":\"$TS\",
 if command -v jq >/dev/null 2>&1; then
   TITLE_BODY=$(printf '%s' "$INPUT" | jq -c '{session_id: (.session_id // ""), prompt: (.prompt // .message // .input // "")}' 2>/dev/null)
   if [ -n "$TITLE_BODY" ]; then
-    curl -s -m 1 -X POST -H 'Content-Type: application/json' -H "$PAN_AUTH_HEADER" --data "$TITLE_BODY" "$PAN_DASHBOARD_URL/api/hooks/user-prompt-submit" >/dev/null 2>&1 || true
+    # PAN-6022: the server answers after the turn's begin snapshot (≤3 s), which must precede the first tool call.
+    curl -s -m 4 -X POST -H 'Content-Type: application/json' -H "$PAN_AUTH_HEADER" --data "$TITLE_BODY" "$PAN_DASHBOARD_URL/api/hooks/user-prompt-submit" >/dev/null 2>&1 || true
   fi
 
   # PAN-4185: a bare conversation skips memory retrieval and briefing updates;

@@ -51,7 +51,8 @@ import {
   type LegacyConversation as Conversation,
 } from './conversations.js';
 import { derivePromptTitle } from '../conversations/transcript-summary.js';
-import { captureRewindSnapshot, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { captureRewindSnapshot, isRewindSnapshotTarget, parseRewindSnapshotId, pruneRewindSnapshots } from '../conversations/rewind-snapshots.js';
+import { captureTurnSnapshot, noteTurnBegin } from '../conversations/turn-snapshots.js';
 import { isRewinding } from '../conversations/rewind-lock.js';
 import { ALLOWED_ATTACHMENT_EXTENSIONS, IMAGE_ATTACHMENT_EXTENSIONS } from './attachment-extensions.js';
 import { draftAttachmentDirName, isValidDraftId } from './conversation-drafts.js';
@@ -587,8 +588,13 @@ async function deliverConversationMessage(
   }
 
   // PAN-5852: the "before this message" snapshot for Edit from here → Revert files too.
-  if (await captureRewindSnapshot(conv)) {
+  // PAN-6022: it is also the turn's begin snapshot; where rewind skips (primary checkouts) take a tb- one.
+  const rewindId = await captureRewindSnapshot(conv);
+  if (rewindId) {
+    noteTurnBegin(conv.tmuxSession, parseRewindSnapshotId(rewindId)!.capturedAtMs);
     void pruneRewindSnapshots(conv.cwd, conv.tmuxSession).catch((error: unknown) => console.warn(`[conversations] rewind snapshot prune failed for ${conv.name}:`, error));
+  } else if (!(await isRewindSnapshotTarget(conv.cwd))) {
+    await captureTurnSnapshot(conv, 'begin');
   }
   const transformForHarness = deps.transformMessageForHarness ?? transformMessageForHarness;
   let deliveredMessage = transformForHarness(outboundMessage, harness, effectiveAttachmentPaths);
