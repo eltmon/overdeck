@@ -86,7 +86,7 @@ probe `tmux -L overdeck` directly: on a Herdr host it sees no agents. Despite
 its name, `hasLiveTmuxSession` is true for any live pane on either backend.
 
 The membership endpoint takes the **registered project key**, which is not
-always the repo name (this repo is registered as `panopticon-cli`). The script
+always the repo name (use the project's registration key from `pan project list`). The script
 resolves it by matching the current git repository against
 `pan project list --json` (by path, then by `github_repo`); it never
 hardcodes a key.
