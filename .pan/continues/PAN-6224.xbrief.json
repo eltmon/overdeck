@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T21:59:08.998Z",
+  "updated": "2026-12-06T22:04:59.990Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -85,6 +85,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6224",
       "claimedAt": "2026-12-06T21:59:08.997Z"
+    },
+    "herdr-prepaste-menu-refusal": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6224",
+      "claimedAt": "2026-12-06T22:04:59.990Z"
     }
   }
 }
