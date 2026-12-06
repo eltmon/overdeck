@@ -198,9 +198,13 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     zoom: (step) => void send({ type: 'adjust', zoom: step }),
     setAppearance: (appearance) => void send({ type: 'adjust', appearance }),
     setViewport: (setting) => void send({ type: 'adjust', viewport: setting }),
+    // The desktop app's own browser opener when present, else a new tab of this browser.
     openInSystemBrowser: (url) => {
       const target = url ?? urlOf(snapshot)
-      if (target) window.open(target, '_blank', 'noopener,noreferrer')
+      if (!target) return
+      const bridge = window.overdeckBridge
+      if (bridge?.isDesktopApp()) void bridge.openExternal(target).catch((error: unknown) => onError(`Could not open the page: ${messageOf(error)}`))
+      else window.open(target, '_blank', 'noopener,noreferrer')
     },
     pictureInPicture: () => {
       const canvas = streamRef.current?.canvas() ?? null
