@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:59:30.688Z",
+  "updated": "2026-12-06T02:59:36.063Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -258,6 +258,11 @@
     "zoom-appearance-host.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T02:59:30.687Z"
+    },
+    "tab-audio": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T02:59:36.063Z"
     }
   }
 }
