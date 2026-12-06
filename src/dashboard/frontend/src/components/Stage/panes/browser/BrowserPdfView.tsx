@@ -1,9 +1,12 @@
 /**
- * The PDF view (PAN-6039). Stub of the chrome shell (§6.6): the `pdf` item fills it.
+ * The pane's PDF slot (PAN-6039 WI-15). Checkpoint CP-P found that Chromium shows a PDF inline in
+ * the stream, so no tab's snapshot carries `pdf` and the pane never shows this slot; it renders
+ * nothing. If a later engine stops drawing PDFs, the planned fallback (a stub page plus the
+ * explorer's PdfViewer) belongs here.
  */
 import { useBrowserChromeContext } from './browserChromeContext'
 
 export function BrowserPdfView() {
   useBrowserChromeContext()
-  return null // overdeck:p3-stub
+  return null
 }
