@@ -79,7 +79,7 @@ export function LimitsReadout({ model, harness, contextUsage }: LimitsReadoutPro
     <span ref={wrapperRef} className="relative inline-flex">
       <button
         type="button"
-        className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px]"
+        className="list-row inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]"
         title={`${provider.name} plan limits for this conversation`}
         aria-expanded={open}
         data-testid="limits-readout"

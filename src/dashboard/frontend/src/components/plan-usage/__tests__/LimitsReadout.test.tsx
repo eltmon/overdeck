@@ -93,4 +93,22 @@ describe('LimitsReadout (PAN-6057)', () => {
     expect(button.querySelector('svg.lucide-circle-gauge')).not.toBeNull();
     expect(button.querySelector('svg.lucide-gauge')).toBeNull();
   });
+
+  it("uses the pickers' 12px text and 4px vertical padding (PAN-6223)", () => {
+    seed([account('claude:native')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={context} />);
+    const button = screen.getByTestId('limits-readout');
+    expect(button.className).toContain('py-1');
+    expect(button.className).toContain('text-[12px]');
+    expect(button.className).not.toContain('text-[11.5px]');
+    expect(button.className).not.toContain('py-0.5');
+  });
+
+  it('keeps the Set up button at text-[11.5px] when not configured (PAN-6223)', () => {
+    seed([account('claude:native', 'not_configured')]);
+    render(<LimitsReadout model="claude-opus-5-5" harness="claude-code" contextUsage={null} />);
+    fireEvent.click(screen.getByTestId('limits-readout'));
+    const setUp = screen.getByRole('button', { name: 'Set up' });
+    expect(setUp.className).toContain('text-[11.5px]');
+  });
 });
