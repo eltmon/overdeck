@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="broadsheet">
+<head>
+<meta charset="utf-8">
+<title>Skills panel mockup (PAN-6239)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* Broadsheet tokens, copied from src/dashboard/frontend/src/index.css
+     ([data-theme="broadsheet"] light and .dark scopes). Token names match
+     the dashboard so the build can lift these rules as they stand. */
+  [data-theme="broadsheet"] {
+    --font-sans: "Geist Variable", "Geist", system-ui, sans-serif;
+    --font-mono: "Geist Mono Variable", "Geist Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    --radius: 0.375rem;
+    --background: hsl(0 0% 96.5%);
+    --foreground: hsl(35 10% 14%);
+    --card: hsl(30 8% 94.5%);
+    --popover: hsl(30 8% 94.5%);
+    --muted: hsl(30 8% 94.5%);
+    --muted-foreground: hsl(35 5% 42%);
+    --body-foreground: hsl(35 8% 28%);
+    --faint-foreground: hsl(35 3% 62%);
+    --border: hsl(30 4% 88.5%);
+    --input: hsl(30 4% 88.5%);
+    --primary-ink: oklch(0.42 0.19 264);
+    --ring: oklch(0.488 0.217 264);
+    --destructive: #ef4444;
+    --body-font-size: 13px;
+    --body-line-height: 1.6;
+  }
+  .dark[data-theme="broadsheet"] {
+    --background: hsl(0 0% 12.5%);
+    --foreground: hsl(30 8% 94%);
+    --card: hsl(0 0% 17%);
+    --popover: hsl(0 0% 18%);
+    --muted: hsl(0 0% 15%);
+    --muted-foreground: hsl(30 2% 66%);
+    --body-foreground: hsl(30 2% 88%);
+    --faint-foreground: hsl(30 1% 48%);
+    --border: hsl(0 0% 22.7%);
+    --input: hsl(0 0% 22.7%);
+    --primary-ink: oklch(0.7 0.19 264);
+    --ring: oklch(0.588 0.217 264);
+    --destructive: #f87171;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: var(--body-font-size);
+    line-height: var(--body-line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  .mono { font-family: var(--font-mono); }
+  .muted { color: var(--muted-foreground); }
+  .faint { color: var(--faint-foreground); }
+
+  /* Page chrome (not part of the design) */
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 32px 80px; }
+  .page h1 { font-size: 22px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .lede { color: var(--body-foreground); max-width: 760px; margin: 0 0 8px; }
+  .eyebrow {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 500;
+    letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted-foreground);
+    margin: 36px 0 10px;
+  }
+  .note { color: var(--muted-foreground); font-size: 12px; margin: 6px 0 0; max-width: 760px; }
+  .theme-toggle { position: fixed; top: 14px; right: 18px; }
+
+  /* Shared controls */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 28px; padding: 0 10px;
+    border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--background); cursor: pointer; font-size: 12px;
+  }
+  .btn:hover { border-color: var(--faint-foreground); }
+  .btn:focus-visible, .switch:focus-visible, .menu-item:focus-visible, .search:focus-visible {
+    outline: 2px solid var(--ring); outline-offset: 2px;
+  }
+  .btn-primary { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+  .btn-sm { height: 22px; padding: 0 8px; font-size: 11px; }
+  .icon { width: 14px; height: 14px; flex: none; }
+
+  /* SkillSwitch: same geometry and track colors as components/skills/SkillControls.tsx */
+  .switch {
+    position: relative; display: inline-flex; align-items: center; flex: none;
+    width: 32px; height: 18px; border-radius: 999px; padding: 0;
+    border: 1px solid var(--border); background: var(--muted); cursor: pointer;
+    transition: background-color 150ms;
+  }
+  .switch::after {
+    content: ""; width: 12px; height: 12px; border-radius: 999px;
+    background: var(--muted-foreground); transform: translateX(2px);
+    transition: transform 150ms;
+  }
+  .switch[aria-checked="true"] { border-color: transparent; background: color-mix(in srgb, var(--foreground) 62%, transparent); }
+  .switch[aria-checked="true"]::after { background: var(--background); transform: translateX(15px); }
+  .switch.locked { background: color-mix(in srgb, var(--foreground) 28%, transparent); cursor: not-allowed; }
+  .switch:disabled { cursor: not-allowed; }
+
+  /* 1. Conversation header */
+  .frame { border: 1px solid var(--border); border-radius: var(--radius); background: var(--background); overflow: hidden; }
+  .conv-header {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--card);
+  }
+  .conv-title { font-weight: 600; }
+  .conv-meta { color: var(--muted-foreground); font-size: 12px; }
+  .spacer { flex: 1; }
+  .header-btn {
+    display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px;
+    border: 1px solid transparent; border-radius: var(--radius); background: transparent;
+    color: var(--body-foreground); cursor: pointer; font-size: 12px;
+  }
+  .header-btn:hover { border-color: var(--border); color: var(--foreground); }
+  .header-btn .count { font-family: var(--font-mono); color: var(--foreground); }
+  .conv-body { padding: 14px 16px; color: var(--faint-foreground); font-size: 12px; }
+
+  /* 2. Modal (components/shared/Modal.tsx, size="wide") */
+  .modal {
+    width: 100%; max-width: 760px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--popover); box-shadow: 0 12px 32px color-mix(in srgb, black 14%, transparent);
+    display: flex; flex-direction: column; max-height: 1400px;
+  }
+  .modal.flash { animation: flash 900ms ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--ring); } 100% { box-shadow: 0 12px 32px color-mix(in srgb, black 14%, transparent); } }
+  .modal-head { display: flex; align-items: center; padding: 14px 18px 6px; }
+  .modal-title { font-size: 15px; font-weight: 600; margin: 0; }
+  .modal-close { margin-left: auto; border: 0; background: transparent; cursor: pointer; color: var(--muted-foreground); font-size: 16px; }
+  .modal-body { padding: 4px 18px 10px; overflow-y: auto; }
+  .target-line { margin: 0 0 8px; color: var(--body-foreground); }
+  .banner {
+    margin: 0 0 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: var(--background); color: var(--body-foreground); font-size: 12px;
+  }
+  .search {
+    width: 100%; height: 30px; padding: 0 10px; margin: 2px 0 12px;
+    border: 1px solid var(--input); border-radius: var(--radius); background: var(--background);
+    color: var(--foreground); font: inherit;
+  }
+  .group { margin: 0 0 14px; }
+  .group-head {
+    display: flex; align-items: center; gap: 10px; padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .group-name { font-weight: 600; }
+  .group-count { color: var(--muted-foreground); font-size: 12px; font-family: var(--font-mono); }
+  .row { display: flex; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row-main { flex: 1; min-width: 0; }
+  .row-name { font-family: var(--font-mono); font-size: 12.5px; color: var(--foreground); }
+  .row-desc { color: var(--body-foreground); }
+  .row-meta { color: var(--muted-foreground); font-size: 12px; }
+  .row-meta .live { color: var(--foreground); }
+  .row-who { color: var(--muted-foreground); font-size: 12px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .row-who code { font-family: var(--font-mono); color: var(--foreground); }
+  .row-switch { padding-top: 2px; }
+  .empty { color: var(--muted-foreground); padding: 10px 0; }
+  .modal-foot {
+    display: flex; align-items: center; gap: 8px; padding: 10px 18px;
+    border-top: 1px solid var(--border);
+  }
+  .outcome { flex: 1; color: var(--body-foreground); font-size: 12px; min-height: 18px; }
+  .outcome .hint { display: block; color: var(--muted-foreground); }
+
+  .modes { display: flex; gap: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 2px; width: max-content; background: var(--background); }
+  .modes button { border: 0; background: transparent; padding: 2px 10px; border-radius: 4px; cursor: pointer; color: var(--muted-foreground); font-size: 12px; }
+  .modes button[aria-pressed="true"] { background: var(--muted); color: var(--foreground); }
+
+  /* 3. Agent session header + agent row menu */
+  .session-head {
+    display: flex; align-items: center; gap: 10px; padding: 7px 12px;
+    background: var(--card); border-bottom: 1px solid var(--border); font-size: 12px;
+  }
+  .tree { padding: 8px 0; position: relative; min-height: 236px; }
+  .tree-row { display: flex; align-items: center; gap: 10px; padding: 5px 14px; font-size: 12px; }
+  .tree-row.active { background: var(--muted); }
+  .tree-row .role { font-family: var(--font-mono); width: 58px; color: var(--foreground); }
+  .tree-row .status { color: var(--muted-foreground); }
+  .menu {
+    position: absolute; left: 220px; top: 30px; min-width: 200px; padding: 4px;
+    background: var(--popover); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: 0 8px 24px color-mix(in srgb, black 12%, transparent);
+  }
+  .menu-item { display: block; width: 100%; text-align: left; border: 0; background: transparent; padding: 5px 8px; border-radius: 4px; cursor: pointer; font-size: 12px; }
+  .menu-item:hover { background: var(--muted); }
+  .menu-item.new { color: var(--foreground); font-weight: 600; }
+  .menu-sep { height: 1px; background: var(--border); margin: 4px 0; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+  .toast {
+    position: fixed; bottom: 22px; right: 22px; padding: 8px 12px; border-radius: var(--radius);
+    background: var(--popover); border: 1px solid var(--border); font-size: 12px;
+    box-shadow: 0 8px 24px color-mix(in srgb, black 12%, transparent);
+    opacity: 0; transition: opacity 150ms; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<button class="btn theme-toggle" id="theme-toggle" type="button">Dark</button>
+<div class="page">
+  <h1>Skills panel</h1>
+  <p class="lede">PAN-6239 mockup. A <b>Skills</b> button sits in the conversation header and in every issue agent's session header. It opens one panel that lists the session's effective skills: where each one comes from, why it is on, whether the running session has it loaded, and who can run it. Switches add and remove skills in one click.</p>
+  <p class="note">Everything below is clickable. The data is made up. The panels list 15 skills; the button count also includes 32 on skills the mockup leaves out, because the real button counts every skill that is on, core skills included.</p>
+
+  <!-- 1. Conversation header -->
+  <div class="eyebrow">1. Conversation header</div>
+  <div class="frame">
+    <div class="conv-header">
+      <span class="conv-title">lead</span>
+      <span class="conv-meta">claude-code · Opus 5.5 · running</span>
+      <span class="spacer"></span>
+      <button class="header-btn" id="conv-skills-btn" type="button" aria-label="Skills">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.94 14.06 4 20M14 4l1.3 3.7L19 9l-3.7 1.3L14 14l-1.3-3.7L9 9l3.7-1.3z"/></svg>
+        Skills <span class="count" id="conv-skills-count"></span>
+      </button>
+      <button class="header-btn" type="button" disabled>Browser</button>
+      <button class="header-btn" type="button" disabled aria-label="More">⋯</button>
+    </div>
+    <div class="conv-body">Conversation timeline. The ⋯ menu's <b>Add skills…</b> item becomes <b>Skills…</b> and opens the same panel.</div>
+  </div>
+  <p class="note">The button shows the count of skills that are on. It is outside ⋯ and fetches only for the open conversation. Click it to bring the panel below into focus.</p>
+
+  <!-- 2. Conversation panel -->
+  <div class="eyebrow">2. Panel for a running Claude Code conversation</div>
+  <div style="display:flex; gap:12px; align-items:center; margin:0 0 10px;">
+    <span class="muted" style="font-size:12px;">Preview the session as:</span>
+    <div class="modes" role="group" aria-label="Session state">
+      <button type="button" data-mode="recorded" aria-pressed="true">Running</button>
+      <button type="button" data-mode="unknown" aria-pressed="false">Running, launched before this change</button>
+      <button type="button" data-mode="stopped" aria-pressed="false">Stopped</button>
+    </div>
+  </div>
+  <div class="modal" id="conv-panel" role="dialog" aria-label="Skills for lead"></div>
+  <p class="note">Each row reads: origin · why it is on · live state. Live state comes from a record the launch writes, so the panel cannot disagree with what was mounted. A reload Overdeck sent but could not confirm reads "Reload sent, not confirmed", never "Loaded". <b>Apply now</b> appears only when a change can load with a reload; <b>Restart and load</b> appears after a change that needs a restart.</p>
+
+  <!-- 3. Agent -->
+  <div class="eyebrow">3. Issue agents: session header, agent row menu and panel</div>
+  <div class="grid">
+    <div>
+      <div class="frame">
+        <div class="session-head">
+          <span class="mono">work</span>
+          <span class="muted">PAN-6239 · claude-code · Opus 5.5 · running</span>
+          <span class="spacer"></span>
+          <button class="header-btn" type="button" disabled>Tools</button>
+          <button class="header-btn" id="agent-skills-btn" type="button" aria-label="Skills">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.94 14.06 4 20M14 4l1.3 3.7L19 9l-3.7 1.3L14 14l-1.3-3.7L9 9l3.7-1.3z"/></svg>
+            Skills <span class="count" id="agent-skills-count"></span>
+          </button>
+        </div>
+        <div class="tree">
+          <div class="tree-row"><span class="role">plan</span><span class="status">done</span></div>
+          <div class="tree-row active"><span class="role">work</span><span class="status">running · right-clicked</span></div>
+          <div class="tree-row"><span class="role">review</span><span class="status">waiting</span></div>
+          <div class="tree-row"><span class="role">test</span><span class="status">waiting</span></div>
+          <div class="menu" role="menu" aria-label="Agent actions">
+            <button class="menu-item" type="button" role="menuitem" disabled>Pause</button>
+            <button class="menu-item" type="button" role="menuitem" disabled>Stop</button>
+            <div class="menu-sep"></div>
+            <button class="menu-item new" type="button" role="menuitem" id="agent-menu-skills">Skills…</button>
+            <button class="menu-item" type="button" role="menuitem" disabled>Open State Dir</button>
+            <button class="menu-item" type="button" role="menuitem" disabled>View JSONL</button>
+            <button class="menu-item" type="button" role="menuitem" disabled>View Terminal</button>
+          </div>
+        </div>
+      </div>
+      <p class="note">The session header (issue view, Stage agent pane, cockpit) gets the same button after <b>Tools</b>. The agent row's right-click menu gets <b>Skills…</b> before Open State Dir. Both open the panel on the right.</p>
+    </div>
+    <div class="modal" id="agent-panel" role="dialog" aria-label="Skills for the work agent"></div>
+  </div>
+  <p class="note">No apply path reaches a running agent, so an agent change writes the issue setting. Every agent on the issue picks it up at its next launch, and the panel says so. Agents get no Apply now and no Restart and load.</p>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+/* Mockup data. Each skill carries what the server will return:
+   on (value for the next launch), source, the launch record facts
+   (hidden / hiddenBy / mounted / pending), and userInvoked. */
+const NATIVE = 'native';
+const PACKS = {
+  pstack: { name: 'pstack', source: 'global-pack' },
+  mattpocock: { name: 'mattpocock', source: 'default' },
+  deft: { name: 'deft', source: 'default', launchWired: true },
+};
+
+function convSkills() {
+  return [
+    { id: 'pan', group: NATIVE, origin: 'overdeck', core: true, on: true, source: 'core', desc: 'Overdeck CLI dispatch for every pan verb.' },
+    { id: 'pan-done', group: NATIVE, origin: 'overdeck', core: true, on: true, source: 'core', desc: 'Mark work complete and start the review pipeline.' },
+    { id: 'code-review', group: NATIVE, origin: 'overdeck', on: true, source: 'default', desc: 'Review a change for correctness, security and performance.' },
+    { id: 'bug-fix', group: NATIVE, origin: 'personal', on: true, source: 'conversation', recordHidden: true, desc: 'Systematic approach to investigating and fixing bugs.' },
+    { id: 'refactor-radar', group: NATIVE, origin: 'project', on: false, source: 'conversation', desc: 'Find refactoring candidates in the current change.' },
+    { id: 'code-review-security', group: NATIVE, origin: 'overdeck', on: true, source: 'default', hiddenBy: 'Semgrep', desc: 'Deep security analysis for the OWASP Top 10.' },
+    { id: 'dependency-update', group: NATIVE, origin: 'personal', on: false, source: 'global', recordHidden: true, desc: 'Safe approach to updating dependencies.' },
+    { id: 'pstack/unslop', group: 'pstack', on: true, source: 'global-pack', mounted: true, userInvoked: true, desc: 'Strip AI writing patterns from a draft.' },
+    { id: 'pstack/grill-me', group: 'pstack', on: true, source: 'global-pack', mounted: true, desc: 'Interview the operator until a plan has no gaps.' },
+    { id: 'pstack/ship-notes', group: 'pstack', on: true, source: 'conversation', mounted: false, desc: 'Write release notes from merged pull requests.' },
+    { id: 'pstack/design-doc', group: 'pstack', on: false, source: 'conversation', mounted: true, desc: 'Draft a design doc from an issue.' },
+    { id: 'mattpocock/tdd', group: 'mattpocock', on: false, source: 'default', mounted: false, desc: 'Red, green, refactor in small steps.' },
+    { id: 'mattpocock/grilling', group: 'mattpocock', on: true, source: 'conversation', mounted: false, pending: true, desc: 'Ask hard questions about a design before building it.' },
+    { id: 'deft/standards', group: 'deft', on: true, source: 'conversation', mounted: false, desc: 'Apply the Deft coding standards for this project.' },
+    { id: 'deft/review', group: 'deft', on: false, source: 'default', mounted: false, desc: 'Deft review checklist.' },
+  ];
+}
+function agentSkills() {
+  return convSkills().map((s) => {
+    const copy = { ...s, pending: false };
+    if (copy.source === 'conversation') copy.source = copy.on ? 'issue' : 'default';
+    if (copy.id === 'refactor-radar') { copy.on = true; copy.source = 'default'; }
+    if (copy.id === 'pstack/ship-notes') { copy.on = false; copy.source = 'global-pack'; copy.mounted = false; }
+    if (copy.id === 'pstack/design-doc') { copy.on = true; copy.source = 'global-pack'; }
+    if (copy.id === 'mattpocock/grilling') { copy.mounted = true; }
+    if (copy.id === 'bug-fix') { copy.recordHidden = false; }
+    copy.inheritedOn = copy.on;
+    copy.inheritedSource = copy.source;
+    return copy;
+  });
+}
+
+const ORIGIN = { overdeck: 'Overdeck skill', personal: 'Your skill', project: 'Project skill' };
+const SOURCE = {
+  core: 'Always on', conversation: 'This conversation', issue: 'Issue setting', project: 'Project setting',
+  global: 'Machine setting', 'issue-pack': 'Pack on for this issue', 'project-pack': 'Pack on for this project',
+  'global-pack': 'Pack on for this machine',
+};
+const LIVE = {
+  loaded: 'Loaded', 'loads-on-reload': 'On · loads after a reload', 'reload-sent': 'Reload sent, not confirmed',
+  'loads-on-restart': 'On · loads after a restart', 'unloads-on-reload': 'Off · still loaded until a reload',
+  'unloads-on-restart': 'Off · still loaded until a restart', 'next-launch': 'On · loads at next launch',
+  off: 'Off', unknown: 'Live state unknown',
+};
+
+function isPack(s) { return s.group !== NATIVE; }
+function originLabel(s) { return isPack(s) ? `Pack ${s.group}` : ORIGIN[s.origin]; }
+function sourceLabel(s) {
+  if (s.source === 'default') return isPack(s) ? 'Off by default' : 'On by default';
+  return SOURCE[s.source];
+}
+function invocation(s) {
+  if (!isPack(s)) return `/${s.id}`;
+  const [pack, name] = s.id.split('/');
+  return `/${pack}:${name}`;
+}
+
+/* PRD Section 4.4 decision table, top to bottom, first match wins. */
+function liveState(s, ctx) {
+  if (!ctx.running) return s.on ? 'next-launch' : 'off';
+  if (!ctx.recorded) return 'unknown';
+  if (s.core) return 'loaded';
+  if (!isPack(s)) {
+    if (s.hiddenBy) return 'hidden-at-launch';
+    if (s.recordHidden) return s.on ? 'loads-on-restart' : 'off';
+    return s.on ? 'loaded' : 'unloads-on-restart';
+  }
+  if (s.pending) return 'reload-sent';
+  const reloadable = ctx.target === 'conversation' && !PACKS[s.group].launchWired;
+  if (s.mounted) return s.on ? 'loaded' : (reloadable ? 'unloads-on-reload' : 'unloads-on-restart');
+  return s.on ? (reloadable ? 'loads-on-reload' : 'loads-on-restart') : 'off';
+}
+function liveLabel(s, ctx) {
+  const state = liveState(s, ctx);
+  return state === 'hidden-at-launch' ? `Hidden at launch by ${s.hiddenBy}` : LIVE[state];
+}
+
+function escapeHtml(t) { return t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function countSkills(n) { return `${n} skill${n === 1 ? '' : 's'}`; }
+
+/* Panel state */
+function makePanel(el, opts) {
+  const st = {
+    el, target: opts.target, label: opts.label, issue: opts.issue,
+    skills: opts.skills(), mode: 'recorded', query: '', outcome: null, hints: [], showRestart: false,
+  };
+  st.ctx = () => ({ running: st.mode !== 'stopped', recorded: st.mode === 'recorded', target: st.target });
+  st.reset = () => { st.skills = opts.skills(); st.outcome = null; st.hints = []; st.showRestart = false; };
+  return st;
+}
+
+function onCount(st) { return st.skills.filter((s) => s.on).length + 32; }
+
+function render(st) {
+  const ctx = st.ctx();
+  const q = st.query.trim().toLowerCase();
+  const visible = st.skills.filter((s) => !q || s.id.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q));
+  const groups = [NATIVE, ...Object.keys(PACKS)];
+  const pendingReload = st.target === 'conversation' && st.skills.some((s) => ['loads-on-reload', 'unloads-on-reload'].includes(liveState(s, ctx)));
+
+  const targetLine = st.target === 'conversation'
+    ? 'Changes apply to this conversation.'
+    : `Changes apply to issue ${st.issue}: every agent on it, at its next launch.`;
+  const banner = ctx.running && !ctx.recorded
+    ? '<p class="banner">This session started before Overdeck recorded launches; live state appears after its next launch.</p>' : '';
+
+  let groupsHtml = '';
+  for (const g of groups) {
+    const all = st.skills.filter((s) => s.group === g);
+    const rows = visible.filter((s) => s.group === g).sort((a, b) => Number(b.on) - Number(a.on));
+    if (!rows.length) continue;
+    const onN = all.filter((s) => s.on).length;
+    const packOn = g !== NATIVE && onN > 0;
+    const head = g === NATIVE
+      ? '<div class="group-head"><span class="group-name">Native skills</span></div>'
+      : `<div class="group-head"><span class="group-name">${g}</span><span class="group-count">${onN} of ${all.length} on</span><span class="spacer"></span>
+           <button class="switch" role="switch" aria-checked="${packOn}" aria-label="${g} pack" data-pack="${g}"></button></div>`;
+    groupsHtml += `<div class="group">${head}${rows.map((s) => rowHtml(s, ctx)).join('')}</div>`;
+  }
+  if (!groupsHtml) groupsHtml = `<p class="empty">No skill matches “${escapeHtml(st.query)}”.</p>`;
+
+  const outcome = st.outcome
+    ? `${escapeHtml(st.outcome)}${st.hints.map((h) => `<span class="hint">${escapeHtml(h)}</span>`).join('')}` : '';
+  const buttons = [
+    pendingReload ? '<button class="btn" type="button" data-act="apply">Apply now</button>' : '',
+    st.showRestart && st.target === 'conversation' ? '<button class="btn" type="button" data-act="restart">Restart and load</button>' : '',
+    '<button class="btn" type="button" data-act="close">Close</button>',
+  ].join('');
+
+  const hadFocus = document.activeElement && st.el.contains(document.activeElement) && document.activeElement.classList.contains('search');
+  st.el.innerHTML = `
+    <div class="modal-head"><h2 class="modal-title">Skills · ${escapeHtml(st.label)}</h2><button class="modal-close" type="button" data-act="close" aria-label="Close">×</button></div>
+    <div class="modal-body">
+      <p class="target-line">${targetLine}</p>
+      ${banner}
+      <input class="search" type="search" aria-label="Search skills" placeholder="Search skills by name or description" value="${escapeHtml(st.query)}">
+      ${groupsHtml}
+    </div>
+    <div class="modal-foot"><p class="outcome" role="status">${outcome}</p>${buttons}</div>`;
+  if (hadFocus) { const input = st.el.querySelector('.search'); input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+  updateCounts();
+}
+
+function rowHtml(s, ctx) {
+  const state = liveState(s, ctx);
+  const who = s.userInvoked
+    ? `<div class="row-who">You run this: type <code>${invocation(s)}</code> in the conversation <button class="btn btn-sm" type="button" data-copy="${invocation(s)}">Copy</button></div>`
+    : '<div class="row-who">The agent can use this skill.</div>';
+  return `<div class="row">
+    <div class="row-main">
+      <div class="row-name">${s.id}</div>
+      <div class="row-desc">${escapeHtml(s.desc)}</div>
+      <div class="row-meta">${originLabel(s)} · ${sourceLabel(s)} · <span class="live">${liveLabel(s, ctx)}</span></div>
+      ${who}
+    </div>
+    <div class="row-switch"><button class="switch${s.core ? ' locked' : ''}" role="switch" aria-checked="${s.on}" aria-label="${s.id}" data-skill="${s.id}" ${s.core ? 'disabled title="Core skill: always on"' : ''}></button></div>
+  </div>`;
+}
+
+/* Outcome sentences. Adds reuse outcomeSentence() from AddSkillsModal.tsx word for word;
+   removals use the matching "Turned off" wording. */
+function outcomeFor(st, outcome, ids, turningOn) {
+  const n = countSkills(ids.length);
+  const conv = st.label;
+  if (st.target === 'agent') {
+    return `Saved for every agent on ${st.issue}. The ${st.label} loads it at its next launch.`;
+  }
+  if (!turningOn) {
+    switch (outcome) {
+      case 'hot': return `Turned off ${n} in ${conv}. They are unloaded now.`;
+      case 'needs-restart': return `Saved ${n} as off on ${conv}. This conversation must restart to unload them; Restart and load resumes it with its history.`;
+      case 'next-launch': return `Saved ${n} as off on ${conv}. They stay off when it resumes.`;
+    }
+  }
+  switch (outcome) {
+    case 'hot': return `Added ${n} to ${conv}. They are available now.`;
+    case 'needs-restart': return `Saved ${n} on ${conv}. This conversation must restart to load them; Restart and load resumes it with its history.`;
+    case 'next-launch': return `Saved ${n} on ${conv}. They load when it resumes.`;
+    case 'restarted': return `Added ${n} to ${conv} and resumed it.`;
+  }
+  return '';
+}
+
+/* Simulated server answers for one click. */
+function applyChange(st, ids, turningOn) {
+  const ctx = st.ctx();
+  const changed = st.skills.filter((s) => ids.includes(s.id) && !s.core);
+  for (const s of changed) {
+    s.on = turningOn;
+    s.pending = false;
+    /* Agent: a value equal to the inherited one clears the issue setting (enabled: null). */
+    s.source = st.target === 'agent' ? (turningOn === s.inheritedOn ? s.inheritedSource : 'issue') : 'conversation';
+  }
+  let outcome;
+  if (st.target === 'agent') outcome = 'saved';
+  else if (!ctx.running) outcome = 'next-launch';
+  else {
+    const reloadable = changed.every((s) => isPack(s) && !PACKS[s.group].launchWired);
+    if (reloadable && ctx.recorded) {
+      outcome = 'hot';
+      for (const s of changed) s.mounted = s.on;
+    } else outcome = 'needs-restart';
+  }
+  st.showRestart = outcome === 'needs-restart';
+  st.outcome = outcomeFor(st, outcome, changed.map((s) => s.id), turningOn);
+  st.hints = changed.some((s) => isPack(s) && PACKS[s.group].launchWired)
+    ? ['deft starts its own setup at launch, so its skills load only after a restart.'] : [];
+  render(st);
+}
+
+function applyNow(st) {
+  const ctx = st.ctx();
+  let n = 0;
+  for (const s of st.skills) {
+    const state = liveState(s, ctx);
+    if (state === 'loads-on-reload' || state === 'unloads-on-reload') { s.mounted = s.on; n += 1; }
+  }
+  st.outcome = `Reloaded ${countSkills(n)} in ${st.label}. They match its settings now.`;
+  st.hints = [];
+  st.showRestart = false;
+  render(st);
+}
+
+function restartAndLoad(st) {
+  for (const s of st.skills) {
+    if (isPack(s)) { s.mounted = s.on; s.pending = false; }
+    else if (!s.hiddenBy) s.recordHidden = !s.on;
+  }
+  st.mode = 'recorded';
+  syncModeButtons();
+  st.outcome = `Resumed ${st.label} with its history. Every skill above now matches its switch.`;
+  st.hints = [];
+  st.showRestart = false;
+  render(st);
+}
+
+function wire(st) {
+  st.el.addEventListener('click', (e) => {
+    const t = e.target.closest('button');
+    if (!t || t.disabled) return;
+    if (t.dataset.skill) {
+      const s = st.skills.find((x) => x.id === t.dataset.skill);
+      applyChange(st, [s.id], !s.on);
+    } else if (t.dataset.pack) {
+      const all = st.skills.filter((s) => s.group === t.dataset.pack);
+      const turningOn = !all.some((s) => s.on);
+      applyChange(st, (turningOn ? all : all.filter((s) => s.on)).map((s) => s.id), turningOn);
+    } else if (t.dataset.copy) {
+      navigator.clipboard?.writeText(t.dataset.copy).catch(() => {});
+      toast(`Copied ${t.dataset.copy}`);
+    } else if (t.dataset.act === 'apply') applyNow(st);
+    else if (t.dataset.act === 'restart') restartAndLoad(st);
+    else if (t.dataset.act === 'close') { st.reset(); render(st); toast('Panel closed (mockup resets it)'); }
+  });
+  st.el.addEventListener('input', (e) => {
+    if (e.target.classList.contains('search')) { st.query = e.target.value; render(st); }
+  });
+}
+
+let toastTimer;
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+const conv = makePanel(document.getElementById('conv-panel'), { target: 'conversation', label: 'lead', skills: convSkills });
+const agent = makePanel(document.getElementById('agent-panel'), { target: 'agent', label: 'work agent', issue: 'PAN-6239', skills: agentSkills });
+
+function updateCounts() {
+  document.getElementById('conv-skills-count').textContent = onCount(conv);
+  document.getElementById('conv-skills-btn').setAttribute('aria-label', `Skills: ${onCount(conv)} on`);
+  document.getElementById('agent-skills-count').textContent = onCount(agent);
+  document.getElementById('agent-skills-btn').setAttribute('aria-label', `Skills: ${onCount(agent)} on`);
+}
+function focusPanel(el) {
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+function syncModeButtons() {
+  document.querySelectorAll('.modes button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === conv.mode)));
+}
+
+document.querySelectorAll('.modes button').forEach((b) => b.addEventListener('click', () => {
+  conv.mode = b.dataset.mode;
+  conv.outcome = null; conv.hints = []; conv.showRestart = false;
+  syncModeButtons();
+  render(conv);
+}));
+document.getElementById('conv-skills-btn').addEventListener('click', () => focusPanel(conv.el));
+document.getElementById('agent-skills-btn').addEventListener('click', () => focusPanel(agent.el));
+document.getElementById('agent-menu-skills').addEventListener('click', () => focusPanel(agent.el));
+document.getElementById('theme-toggle').addEventListener('click', (e) => {
+  const dark = document.documentElement.classList.toggle('dark');
+  e.target.textContent = dark ? 'Light' : 'Dark';
+});
+
+wire(conv);
+wire(agent);
+render(conv);
+render(agent);
+</script>
+</body>
+</html>
