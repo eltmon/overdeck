@@ -42,6 +42,7 @@ import * as Socket from 'effect/unstable/socket/Socket';
 import type { BrowserUploadFile } from '../../../lib/browser/file-chooser.js';
 import { makePreviewFrameWindow } from '../../../lib/browser/frame-window.js';
 import type { ViewerOutput } from '../../../lib/browser/host-types.js';
+import { ownerTabsOutput } from '../../../lib/browser/owner-tabs.js';
 import {
   BrowserTabNotFoundError,
   BrowserTabNotLiveError,
@@ -170,9 +171,12 @@ const stream = (
           Stream.filter((event) => event.tabId === tabId && (event.type === 'lifecycle' || event.type === 'closed')),
           Stream.runHead,
         );
+        // PAN-6039 D-3: the strip still lists the owner's tabs beside a crashed one.
+        const tabs = yield* ownerTabsOutput(attached.error.snapshot, browser.listTabs);
         yield* serve(
           () => undefined,
           write(JSON.stringify({ type: 'tab', snapshot: attached.error.snapshot })).pipe(
+            Effect.andThen(write(JSON.stringify(tabs))),
             Effect.andThen(next),
             Effect.flatMap((event) =>
               Option.isSome(event) && event.value.type === 'closed'

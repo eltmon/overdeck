@@ -14,7 +14,8 @@
  * server-browser.ts keeps P1's viewer count around this and wires it into the service.
  *
  * PAN-6039 (P3): after the attach outputs the chrome features' `onAttach` hooks run
- * (tab-chrome.ts), and a `chrome` tab event re-sends the tab's snapshot.
+ * (tab-chrome.ts), a `chrome` tab event re-sends the tab's snapshot, and the owner's tabs follow
+ * as `tabs` outputs (owner-tabs.ts).
  */
 import { randomUUID } from 'node:crypto';
 
@@ -22,6 +23,7 @@ import type { BrowserStreamInput, BrowserTabEvent, BrowserTabSnapshot } from '@o
 import { Effect, PubSub, Queue, Schema } from 'effect';
 
 import type { ServerTab, ViewerOutput, ViewerState } from './host-types.js';
+import { watchOwnerTabs } from './owner-tabs.js';
 import { attachTabChrome } from './tab-chrome.js';
 import { autoTakeOnAttach, broadcastControl, disconnectViewer } from './tab-control.js';
 import { handleViewerInput, releaseViewerInput, type ViewerInputDeps } from './viewer-input.js';
@@ -248,6 +250,8 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
     pushSnapshot(snapshot);
     viewer.push({ type: 'viewport', width: snapshot.viewport.width, height: snapshot.viewport.height });
     autoTakeOnAttach(tab, viewer);
+    // PAN-6039 D-3: the owner's tabs for the strip, now and after the owner's tab events.
+    yield* watchOwnerTabs(manager, input.tabId, (output) => viewer.push(output));
     // PAN-6039: the chrome features send their own attach outputs without delaying the stream.
     yield* Effect.forkScoped(Effect.promise(() => attachTabChrome(tab, viewer, deps.internals)));
 
