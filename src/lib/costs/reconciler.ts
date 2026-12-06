@@ -20,9 +20,10 @@
  * - Catches everything: scans all transcript files regardless of source
  */
 
-import { readFileSync, existsSync, readdirSync, openSync, readSync, fstatSync, closeSync, statSync } from 'fs';
+import { readFileSync, existsSync, readdirSync, openSync, readSync, closeSync, statSync } from 'fs';
 import { join, basename } from 'path';
 import { homedir } from 'os';
+import { constants as bufferConstants } from 'node:buffer';
 import { Effect } from 'effect';
 import { calculateCost, getPricing, type AIProvider, type TokenUsage } from '../cost.js';
 import { CostDoorLive, CostWriter, type CostBatchResult, type CostEvent as OverdeckCostEvent } from '../overdeck/cost.js';
@@ -35,7 +36,8 @@ import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
-import { extractCostEvents } from './claude-cost-lines.js';
+import { extractCostEvents, type ClaudeLineContext } from './claude-cost-lines.js';
+import { reconcileClaudeTranscriptFile, type ClaudeTranscriptFileOutcome } from './claude-transcript-file.js';
 
 // ============== Types ==============
 
@@ -240,10 +242,6 @@ function inferIssueId(agentDir: string): string | null {
 
 // ============== Offset Tracking ==============
 
-function getSessionOffset(_sessionId: string): number {
-  return 0;
-}
-
 function saveSessionOffset(
   sessionId: string,
   byteOffset: number,
@@ -261,32 +259,6 @@ function saveSessionOffset(
 }
 
 // ============== Transcript Processing ==============
-
-/**
- * Read new bytes from a transcript file starting at the given offset.
- */
-function readNewBytes(filePath: string, fromOffset: number): { content: string; newSize: number } | null {
-  let fd: number;
-  try {
-    fd = openSync(filePath, 'r');
-  } catch {
-    return null;
-  }
-
-  try {
-    const stat = fstatSync(fd);
-    if (stat.size <= fromOffset) {
-      return { content: '', newSize: stat.size };
-    }
-
-    const bytesToRead = stat.size - fromOffset;
-    const buffer = Buffer.alloc(bytesToRead);
-    readSync(fd, buffer, 0, bytesToRead, fromOffset);
-    return { content: buffer.toString('utf-8'), newSize: stat.size };
-  } finally {
-    closeSync(fd);
-  }
-}
 
 export { extractCostEvents };
 
@@ -591,6 +563,44 @@ function mergeCoverage(
   }
 }
 
+/** Today's session-mapping fallbacks, evaluated only after a skip-cache miss. */
+function claudeSessionContext(
+  sessionIndex: Map<string, SessionMapping>,
+  sessionId: string,
+  pathIssueId: string | null,
+  fallbackAgentId: string,
+): ClaudeLineContext {
+  const mapping = sessionIndex.get(sessionId);
+  const agentId = mapping?.agentId || fallbackAgentId;
+  const issueId = mapping?.issueId || pathIssueId || resolveUnmappedSessionIssueId({ sessionId, agentId });
+  return { agentId, issueId, sessionType: mapping?.sessionType || 'implementation', sessionId, launchEffort: mapping?.effort };
+}
+
+/** Counts each batch into `result` as soon as its record() returns (FR-12). */
+function recordInto(result: ReconcileResult, transcriptPath: string, dryRun: boolean | undefined, pacer: CostWritePacer) {
+  return async (events: CostEvent[]): Promise<CostBatchResult> => {
+    const recorded = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun, pacer });
+    result.eventsImported += recorded.inserted;
+    result.duplicatesSkipped += recorded.duplicates;
+    mergeCoverage(result, recorded);
+    return recorded;
+  };
+}
+
+function applyFileOutcome(result: ReconcileResult, transcriptPath: string, outcome: ClaudeTranscriptFileOutcome): void {
+  if (outcome.cacheSkipped) {
+    result.cacheSkipped++;
+    return;
+  }
+  if (outcome.extracted > 0) result.sessionsWithNewData++;
+  if (outcome.oversizedLines > 0) {
+    result.errors.push({
+      path: transcriptPath,
+      error: `skipped ${outcome.oversizedLines} transcript line(s) longer than ${bufferConstants.MAX_STRING_LENGTH} bytes`,
+    });
+  }
+}
+
 /**
  * Catch-up sweep of Claude transcripts into the cost store. Per-file errors are
  * reported in `result.errors`; it rejects only on a catastrophic failure (for
@@ -629,12 +639,6 @@ export async function reconcile(
   for (const dirName of projectDirs) {
     const projectDir = join(claudeProjectsDir, dirName);
 
-    // Skip non-directories
-    try {
-      const stat = fstatSync(openSync(projectDir, 'r'));
-      // fstatSync on a dir fd doesn't work well, use readdirSync as canary
-    } catch { /* skip */ }
-
     // Infer issue ID from the directory name (decoded path)
     const decodedPath = decodeClaudeDirName(dirName);
     const pathIssueId = inferIssueFromPath(decodedPath);
@@ -654,52 +658,14 @@ export async function reconcile(
       result.sessionsScanned++;
 
       try {
-        const transcriptStat = statSync(transcriptPath);
-        if (lookupSkipVerdict(transcriptPath, transcriptStat.mtimeMs, transcriptStat.size)) {
-          result.cacheSkipped++;
-          continue;
-        }
-        // Look up agent mapping for this session
-        const mapping = sessionIndex.get(sessionId);
-        const agentId = mapping?.agentId || 'unattributed';
-        const issueId = mapping?.issueId || pathIssueId || resolveUnmappedSessionIssueId({ sessionId, agentId });
-        const sessionType = mapping?.sessionType || 'implementation';
-        const launchEffort = mapping?.effort;
-
-        // Get last processed offset
-        const lastOffset = getSessionOffset(sessionId);
-
-        // Read new bytes
-        const readResult = readNewBytes(transcriptPath, lastOffset);
-        if (!readResult || !readResult.content) {
-          if (!opts.dryRun && readResult && readResult.newSize > lastOffset) {
-            saveSessionOffset(sessionId, readResult.newSize, 0, agentId, issueId, transcriptPath);
-          }
-          if (!opts.dryRun) recordSkipVerdict(transcriptPath, transcriptStat.mtimeMs, transcriptStat.size, 'no-usage');
-          continue;
-        }
-
-        // Extract cost events
-        const events = extractCostEvents(readResult.content, agentId, issueId, sessionType, sessionId, launchEffort);
-
-        if (events.length === 0) {
-          if (!opts.dryRun) {
-            saveSessionOffset(sessionId, readResult.newSize, 0, agentId, issueId, transcriptPath);
-          }
-          continue;
-        }
-
-        result.sessionsWithNewData++;
-
-        const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun, pacer });
-        result.eventsImported += inserted;
-        result.duplicatesSkipped += duplicates;
-        mergeCoverage(result, { earliestEventTs, latestEventTs });
-
-        if (!opts.dryRun) {
-          saveSessionOffset(sessionId, readResult.newSize, inserted, agentId, issueId, transcriptPath);
-          recordSkipVerdict(transcriptPath, transcriptStat.mtimeMs, transcriptStat.size, 'imported');
-        }
+        const outcome = await reconcileClaudeTranscriptFile(
+          transcriptPath,
+          () => claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed'),
+          { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, opts.dryRun, pacer) },
+        );
+        applyFileOutcome(result, transcriptPath, outcome);
+        const ctx = outcome.context;
+        if (!opts.dryRun && ctx) saveSessionOffset(sessionId, outcome.endOffset, outcome.inserted, ctx.agentId, ctx.issueId, transcriptPath);
       } catch (err) {
         result.errors.push({
           path: transcriptPath,
@@ -719,33 +685,12 @@ export async function reconcile(
           result.sessionsScanned++;
 
           try {
-            const mapping = sessionIndex.get(sessionId);
-            const agentId = mapping?.agentId || 'unattributed-subagent';
-            const issueId = mapping?.issueId || pathIssueId || resolveUnmappedSessionIssueId({ sessionId, agentId });
-            const sessionType = mapping?.sessionType || 'implementation';
-            const launchEffort = mapping?.effort;
-
-            const lastOffset = getSessionOffset(sessionId);
-            const readResult = readNewBytes(transcriptPath, lastOffset);
-            if (!readResult || !readResult.content) continue;
-
-            const events = extractCostEvents(readResult.content, agentId, issueId, sessionType, sessionId, launchEffort);
-
-            if (events.length === 0) {
-              if (!opts.dryRun) {
-                saveSessionOffset(sessionId, readResult.newSize, 0, agentId, issueId, transcriptPath);
-              }
-              continue;
-            }
-
-            result.sessionsWithNewData++;
-            const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun, pacer });
-            result.eventsImported += inserted;
-            result.duplicatesSkipped += duplicates;
-            mergeCoverage(result, { earliestEventTs, latestEventTs });
-            if (!opts.dryRun) {
-              saveSessionOffset(sessionId, readResult.newSize, inserted, agentId, issueId, transcriptPath);
-            }
+            const outcome = await reconcileClaudeTranscriptFile(
+              transcriptPath,
+              () => claudeSessionContext(sessionIndex, sessionId, pathIssueId, 'unattributed-subagent'),
+              { dryRun: opts.dryRun, record: recordInto(result, transcriptPath, opts.dryRun, pacer) },
+            );
+            applyFileOutcome(result, transcriptPath, outcome);
           } catch (err) {
             result.errors.push({
               path: transcriptPath,
