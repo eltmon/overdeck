@@ -97,7 +97,7 @@ the tracker, the PR and the terminal backend.
 ## Rails (load-bearing, pinned by tests)
 
 - **Author/assignee gate (security-critical).** Include an issue only if
-  `author.login ∈ {eltmon, panopticon-agent[bot]}` OR `eltmon ∈ assignees`.
+  `author.login ∈ {eltmon, overdeck-agent[bot]}` OR `eltmon ∈ assignees`.
   Verify with `gh issue view <num> --json author,assignees`. This is the only
   safeguard between a malicious third-party issue and an autonomous agent
   running against it; never weaken the default-deny. For Linear projects, pick

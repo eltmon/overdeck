@@ -97,7 +97,7 @@ section is how they reach the loop. They bind every tick.
   reviews and checks) and write it in the state file. The same recovery verb
   twice on one issue without a confirmed cause is a failed tick.
 - **Author/assignee gate (security-critical).** Act on an issue only if
-  `author.login ∈ {eltmon, panopticon-agent[bot]}` or `eltmon ∈ assignees`
+  `author.login ∈ {eltmon, overdeck-agent[bot]}` or `eltmon ∈ assignees`
   (`gh issue view <num> --json author,assignees`). For Linear projects, only
   issues assigned to the operator. Never weaken this default-deny.
 - **Saturation cap.** Never run more work agents than `roles.flywheel.maxAgents`.
