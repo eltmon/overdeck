@@ -200,6 +200,8 @@ export interface PackState {
 
 export interface SkillStateList {
   project: string | null;
+  /** PAN-6230 FR-3: the display name of `project` (its registration key); null when there is no project. */
+  projectName: string | null;
   issue: string | null;
   skills: SkillState[];
   packs: PackState[];
@@ -295,11 +297,13 @@ export async function listSkillStates(
       pack.updateAvailable = await packUpdateAvailable(pack);
     }));
   }
-  return { project: projectKey ?? null, issue: issueId ?? null, skills: resolveSkillStates(catalog, effectiveLayers), packs };
+  return { project: projectKey ?? null, projectName: project?.name ?? null, issue: issueId ?? null, skills: resolveSkillStates(catalog, effectiveLayers), packs };
 }
 
 export interface LowerLevelOverrides {
   projects: string[];
+  /** PAN-6230 FR-3: each project's display name (the key when it has none), in `projects` order. */
+  projectNames: string[];
   issues: string[];
 }
 
@@ -308,12 +312,13 @@ async function collectLowerLevel(
   issueMap: (overrides: IssueOverrides) => Record<string, boolean>,
 ): Promise<Record<string, LowerLevelOverrides>> {
   const out: Record<string, LowerLevelOverrides> = {};
-  const entry = (name: string): LowerLevelOverrides => (out[name] ??= { projects: [], issues: [] });
+  const entry = (name: string): LowerLevelOverrides => (out[name] ??= { projects: [], projectNames: [], issues: [] });
   const planHomes = new Set<string>();
   for (const { key, config } of await listProjectsAsync()) {
     if (!config.path) continue;
     for (const name of Object.keys(booleanEntries(projectMap(config as ProjectWithSkillOverrides)))) {
       entry(name).projects.push(key);
+      entry(name).projectNames.push(config.name || key);
     }
     planHomes.add(planHomeFor(config));
   }

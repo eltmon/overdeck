@@ -212,8 +212,8 @@ describe('listLowerLevelOverrides', () => {
     await setSkillOverride({ level: 'issue', issueId: 'TST-1', skill: 'codebase-design', enabled: false });
 
     expect(await listLowerLevelOverrides()).toEqual({
-      grilling: { projects: ['tst'], issues: ['TST-2'] },
-      'codebase-design': { projects: [], issues: ['TST-1'] },
+      grilling: { projects: ['tst'], projectNames: ['Test'], issues: ['TST-2'] },
+      'codebase-design': { projects: [], projectNames: [], issues: ['TST-1'] },
     });
   });
 });
@@ -334,7 +334,7 @@ describe('pack states (PAN-4334)', () => {
     expect(packSkill(list, 'grilling')).toMatchObject({ enabled: true, source: 'issue-pack' });
     const layers = await loadSkillOverrideLayers({ issueId: 'TST-1' });
     expect(layers.packs).toEqual({ global: {}, project: {}, issue: { mattpocock: true } });
-    expect(await listLowerLevelPackOverrides()).toEqual({ mattpocock: { projects: [], issues: ['TST-1'] } });
+    expect(await listLowerLevelPackOverrides()).toEqual({ mattpocock: { projects: [], projectNames: [], issues: ['TST-1'] } });
   });
 
   it('reports project pack toggles below global', async () => {
@@ -342,7 +342,9 @@ describe('pack states (PAN-4334)', () => {
     invalidateProjectsConfigCache();
     const list = await listSkillStates({ projectKey: 'tst' });
     expect(list.packs[0]).toMatchObject({ project: false, enabled: false, source: 'project' });
-    expect(await listLowerLevelPackOverrides()).toEqual({ mattpocock: { projects: ['tst'], issues: [] } });
+    // PAN-6230 FR-3: the list names the project beside its registration key.
+    expect(list).toMatchObject({ project: 'tst', projectName: 'Test' });
+    expect(await listLowerLevelPackOverrides()).toEqual({ mattpocock: { projects: ['tst'], projectNames: ['Test'], issues: [] } });
   });
 });
 

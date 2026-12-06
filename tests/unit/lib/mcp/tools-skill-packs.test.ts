@@ -192,6 +192,15 @@ describe('set_skill_pack (PAN-5683 WI-6)', () => {
     expect(resultJson(result)).toEqual({ ok: true, packs: [{ id: 'remotion' }] });
   });
 
+  it('PAN-6230 FR-3: a project toggle result keeps project and projectName', async () => {
+    const api = fakeApi({
+      'PUT /api/skills/overrides': { status: 200, json: { ok: true, project: 'od-registry', projectName: 'overdeck', issue: null, skills: [], packs: [{ id: 'remotion' }] } },
+    });
+    const client = await connectClient(api, ['operate']);
+    const result = await callTool(client, 'set_skill_pack', { pack: 'remotion', state: 'on', project: 'od-registry' });
+    expect(resultJson(result)).toEqual({ ok: true, project: 'od-registry', projectName: 'overdeck', issue: null, packs: [{ id: 'remotion' }] });
+  });
+
   it('keeps group-not-added in the error text', async () => {
     const api = fakeApi({
       'PUT /api/skills/overrides': { status: 409, json: { error: 'pack group video has packs that are not added: hyperframes', code: 'group-not-added' } },
