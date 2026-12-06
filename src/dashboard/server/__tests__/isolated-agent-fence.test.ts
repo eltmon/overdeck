@@ -180,6 +180,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/conversations/:name/skills': 'target',
   'POST /api/conversations/:name/upload-image': 'target',
   'POST /api/conversations/:name/delete-image': 'target',
+  'POST /api/conversation-drafts/:draftId/upload-image': 'fenced',
+  'POST /api/conversation-drafts/:draftId/delete-image': 'fenced',
   'POST /api/conversations/:name/switch-model': 'target',
   'POST /api/conversations/:name/compact': 'target',
   'POST /api/conversations/:name/compact-and-send': 'target',

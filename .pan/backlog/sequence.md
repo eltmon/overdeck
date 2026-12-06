@@ -1,24 +1,23 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
+_Last sequenced: 2026-12-06T01:30:00Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
 | 1 | PAN-6109 | M | high | ok |  | PAN-6133 | In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086. |
-| 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
-| 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
-| 1 | PAN-6137 | XS | high | ok |  |  | In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes. |
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
-| 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
+| 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD. |
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
+| 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
+| 1 | PAN-6168 | S | medium | ok |  |  | In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
 | 8 | PAN-6134 | S | critical | ok |  |  | Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host. |
+| 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -83,7 +82,6 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 20 | PAN-6118 | S | high | ok |  |  | Notifications name an issue by id only; add a truncated title from cached data across dashboard, desktop, Electron and TTS. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -152,6 +150,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -170,6 +169,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -301,7 +301,6 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 260 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
 | 261 | PAN-3013 | XS | high | ok |  |  | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
 | 262 | PAN-3771 | M | high | ok |  |  | Conversation search silently empty end-to-end: palette flag off by default, FTS scan manual-only, no summaries. |
-| 262 | PAN-6056 | L | medium | ok |  |  | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 263 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
 | 264 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
 | 265 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
@@ -326,7 +325,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 285 | PAN-6146 | M | medium | ok |  | PAN-6140 | Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings. |
 | 286 | PAN-6147 | M | medium | ok |  | PAN-6140, PAN-6146 | Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
+| 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
 | 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
 | 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation. |
@@ -344,12 +343,11 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
 | 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
-| 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
-| 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
+| 308 | PAN-6045 | L | medium | ok |  |  | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
 | 310 | PAN-6047 | L | medium | ok |  | PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
-| 310 | PAN-6138 | L | low | ok |  | PAN-6044 | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
+| 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
@@ -357,23 +355,23 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
 | 316 | PAN-6121 | S | medium | needs-refinement |  |  | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
-| 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
+| 318 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6049 | M | low | ok |  |  | DevTools docked in the browser pane; needs P2 stream. |
-| 320 | PAN-6071 | M | medium | ok |  | PAN-6039, PAN-6044 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
+| 320 | PAN-6071 | M | medium | ok |  | PAN-6039 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 325 | PAN-6046 | L | low | ok |  | PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
+| 325 | PAN-6046 | L | low | ok |  |  | Password manager and passkeys/security keys in browser profiles; needs P8. |
 | 325 | PAN-6052 | M | low | ok |  |  | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
 | 329 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 330 | PAN-6048 | L | low | ok |  | PAN-6044 | Manifest V3 Chrome extensions in browser profiles; needs P8. |
+| 330 | PAN-6048 | L | low | ok |  |  | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
 | 335 | PAN-6050 | XL | low | ok |  | PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
 | 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
@@ -467,6 +465,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 455 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
 | 455 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
 | 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -780,40 +779,33 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
+| 911 | PAN-6144 | XS | low | needs-refinement |  |  | Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up. |
 
 ## Rationale detail
-
-### PAN-6034 (rank 1)
-
-New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
 
 ### PAN-6109 (rank 1)
 
 New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.
 
-### PAN-6130 (rank 1)
-
-New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
-
-### PAN-6136 (rank 1)
-
-New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.
-
-### PAN-6137 (rank 1)
-
-New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.
-
 ### PAN-6140 (rank 1)
 
 New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.
 
-### PAN-6144 (rank 1)
+### PAN-6143 (rank 1)
 
-New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
+In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.
 
 ### PAN-6151 (rank 1)
 
 New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.
+
+### PAN-6156 (rank 1)
+
+New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.
+
+### PAN-6168 (rank 1)
+
+New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.
 
 ### PAN-5567 (rank 5)
 
@@ -838,6 +830,10 @@ New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work 
 ### PAN-6134 (rank 8)
 
 New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.
+
+### PAN-6162 (rank 8)
+
+New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).
 
 ### PAN-5685 (rank 9)
 
@@ -1095,13 +1091,17 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6118 (rank 20)
-
-New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.
-
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
+
+### PAN-4705 (rank 23)
+
+New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+
+### PAN-6093 (rank 24)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1110,24 +1110,11 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T23:23:30Z",
+  "generatedAt": "2026-12-06T01:30:00Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 775,
   "nodes": [
-    {
-      "issue": "PAN-6034",
-      "rank": 1,
-      "size": "L",
-      "importance": "medium",
-      "score": 52,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
-      "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-6109",
       "rank": 1,
@@ -1140,45 +1127,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       ],
       "why": "In pipeline: cost backfill --write commits row-by-row into overdeck.db and starved the dashboard; batch it. Blocks PAN-6086.",
       "rationale": "New in-pipeline substrate issue pinned at rank 1; its body says it blocks PAN-6086, which must not re-run the backfill until it lands.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6130",
-      "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago.",
-      "rationale": "New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6136",
-      "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 85,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min.",
-      "rationale": "New in-pipeline substrate bug pinned at rank 1; it took the dashboard offline for over an hour and the body gives a concrete four-part fix with a regression test.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6137",
-      "rank": 1,
-      "size": "XS",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes.",
-      "rationale": "New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn main red and stall merges, and the body names the exact file, line and fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1196,15 +1144,15 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
-      "issue": "PAN-6144",
+      "issue": "PAN-6143",
       "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 72,
+      "size": "L",
+      "importance": "medium",
+      "score": 55,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever.",
-      "rationale": "New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).",
+      "why": "In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD.",
+      "rationale": "In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1218,6 +1166,32 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in \"measuring\" for minutes.",
       "rationale": "New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6156",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path).",
+      "rationale": "New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6168",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px.",
+      "rationale": "New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1296,6 +1270,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host.",
       "rationale": "New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6162",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch.",
+      "rationale": "New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2128,19 +2115,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing",
       "rationale": "New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6118",
-      "rank": 20,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Notifications name an issue by id only; add a truncated title from cached data across dashboard, desktop, Electron and TTS.",
-      "rationale": "New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3032,6 +3006,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
+      "issue": "PAN-6159",
+      "rank": 82,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog.",
+      "rationale": "New measured dashboard latency bug with a clear fix; ranked with other dashboard responsiveness work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3265,6 +3252,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one.",
       "rationale": "New issue: after a fork or handoff the dashboard stays on the source, and messages typed while the fork prepares go to the wrong conversation.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6158",
+      "rank": 97,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
+      "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4926,19 +4926,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
-      "issue": "PAN-6056",
-      "rank": 262,
-      "size": "L",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
-      "rationale": "S1 (PAN-6054) merged, so S3 is unblocked and moves up slightly, staying behind S4.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4530",
       "rank": 263,
       "size": "XS",
@@ -5256,13 +5243,12 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "size": "XS",
       "importance": "medium",
       "score": 50,
-      "condition": "ok",
+      "condition": "needs-refinement",
       "dependsOn": [
-        "PAN-2642",
-        "PAN-6056"
+        "PAN-2642"
       ],
-      "why": "PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it.",
-      "rationale": "PAN-2065's re-scope states the PLAN badge is delivered in S3 (PAN-6056); moved next to S3 and given a dependency so it is not built twice.",
+      "why": "PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close.",
+      "rationale": "Rank unchanged; S3 (PAN-6056) merged with a PLAN badge in its breakdown tabs, so this issue may already be delivered and needs a check before anyone picks it up.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5498,19 +5484,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
-      "issue": "PAN-6044",
-      "rank": 304,
-      "size": "L",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged.",
-      "rationale": "Rank unchanged; dropped PAN-6037 from dependsOn because the browser host merged (#6061).",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-466",
       "rank": 305,
       "size": "M",
@@ -5544,11 +5517,9 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5574,11 +5545,9 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit.",
-      "rationale": "New research-heavy follow-up to in-pipeline P8 (PAN-6044); the P8 seams already answer 409, so it is low urgency.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5676,11 +5645,9 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6056"
-      ],
+      "dependsOn": [],
       "why": "Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table.",
-      "rationale": "The plan-usage epic names it as related and S3 (PAN-6056) adds the plan-capacity table it reads, so it now has a concrete prerequisite and moves up behind S3.",
+      "rationale": "Rank unchanged; dropped PAN-6056 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5730,11 +5697,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6039",
-        "PAN-6044"
+        "PAN-6039"
       ],
       "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land.",
-      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5797,11 +5763,9 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "importance": "low",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5890,11 +5854,9 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Manifest V3 Chrome extensions in browser profiles; needs P8.",
-      "rationale": "Extension support is late-order parity work.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7056,6 +7018,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording.",
       "rationale": "New CodeRabbit follow-up; its two watchdog.ts findings overlap PAN-5987 and are best fixed in the same change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6166",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item.",
+      "rationale": "New CodeRabbit follow-up on the merged false Needs-you fix; both findings can still mis-report planner turn-end state, so it ranks beside comparable minor follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10945,6 +10920,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
+    },
+    {
+      "issue": "PAN-6144",
+      "rank": 911,
+      "size": "XS",
+      "importance": "low",
+      "score": 5,
+      "condition": "needs-refinement",
+      "dependsOn": [],
+      "why": "Fix merged in PR #6163 and labeled closed-out; only the tracker close is pending. Nothing to pick up.",
+      "rationale": "Left the pipeline after PR #6163 merged and the issue got the closed-out label, so it drops from the pinned rank-1 slot to the bottom; its two unsettled CodeRabbit findings moved to PAN-6166.",
+      "gate": "auto",
+      "planning": "auto"
     }
   ],
   "edges": [
@@ -10989,13 +10977,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
-    },
-    {
-      "from": "PAN-2065",
-      "to": "PAN-6056",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-2079",
@@ -11943,13 +11924,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.5
     },
     {
-      "from": "PAN-6034",
-      "to": "PAN-6126",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
       "from": "PAN-6035",
       "to": "PAN-6039",
       "type": "contains",
@@ -11980,13 +11954,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
     {
       "from": "PAN-6035",
       "to": "PAN-6043",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6044",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -12097,55 +12064,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.95
     },
     {
-      "from": "PAN-6044",
-      "to": "PAN-6045",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6046",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6048",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6071",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6138",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6056",
-      "to": "PAN-3333",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6056",
-      "to": "PAN-570",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
       "from": "PAN-6064",
       "to": "PAN-6042",
       "type": "informs",
@@ -12251,13 +12169,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.8
     },
     {
-      "from": "PAN-6130",
-      "to": "PAN-6118",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6131",
       "to": "PAN-6132",
       "type": "unblocks",
@@ -12286,13 +12197,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.8
     },
     {
-      "from": "PAN-6136",
-      "to": "PAN-6128",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
       "from": "PAN-6139",
       "to": "PAN-6140",
       "type": "contains",
@@ -12305,6 +12209,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6143",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
     },
     {
       "from": "PAN-6139",
@@ -12431,6 +12342,48 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6152",
+      "to": "PAN-6159",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
+      "from": "PAN-6162",
+      "to": "PAN-6109",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6162",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6162",
+      "to": "PAN-6133",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-6126",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-750",

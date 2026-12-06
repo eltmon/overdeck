@@ -226,6 +226,10 @@ A planning node derives Plan finalized from `planningComplete` or, when that is 
 
 `DerivedPrState.merged` (`packages/contracts/src/derived-issue-state.ts`) is what keeps `Merged` visible after close-out: `deriveState` ranks `closed` above `merged`, so once an issue closes the wire state is `closed` and the row's own `merged` state is gone unless the PR fact carries `merged: true` forward. The field is optional, derived, and `emitOnly` like the rest of `DerivedIssueState` — present only when true, so every existing open-PR fixture stays byte-identical (FR-3, NFR-1).
 
+### A finalized planner is not waiting (PAN-6144)
+
+A plan agent that ends its turn raises the "waiting for your answer" Needs-you item (PAN-2765). After finalize the planner stays at a live prompt on purpose (PAN-3338), so once it has handed off its idle prompt raises nothing. Handed off means complete-planning journaled `planning.finalized` after this planner's current launch, or a work agent launched after it (`plannerHasHandedOff`, `src/lib/planning/planner-handoff.ts`). A planner resumed to revise its plan raises the item again until it finalizes again. An AskUserQuestion, a permission prompt, a runtime `waiting-on-human` state or a `pan ask` decision always raises the item; a prose question asked after finalize does not.
+
 ### Full-screen artifact overlays
 
 The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.

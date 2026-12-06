@@ -256,6 +256,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/conversations/:name/upload-image', scope: 'tell' },
   // PAN-4835 D-7: the undo of upload-image.
   { method: 'POST', path: '/api/conversations/:name/delete-image', scope: 'tell' },
+  // PAN-6034: Home's draft attachments, uploaded before the conversation exists.
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/upload-image', scope: 'tell' },
+  { method: 'POST', path: '/api/conversation-drafts/:draftId/delete-image', scope: 'tell' },
   { method: 'POST', path: '/api/conversations/:name/switch-model', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/compact', scope: 'operate' },
   { method: 'POST', path: '/api/conversations/:name/thinking-level', scope: 'operate' },

@@ -261,6 +261,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/conversations/:name/message-locator',             kind: 'http', disposition: 'READ',        door: 'TranscriptsResolver.resolveFile' },
   { surface: 'POST /api/conversations/:name/upload-image',               kind: 'http', disposition: 'RELOCATE',    door: 'ConversationRuntime.stageAttachment' },
   { surface: 'POST /api/conversations/:name/delete-image',               kind: 'http', disposition: 'RELOCATE',    door: 'ConversationRuntime.removeAttachment' },
+  { surface: 'POST /api/conversation-drafts/:draftId/upload-image',      kind: 'http', disposition: 'WRITE',       door: 'conversation-message.handleDraftImageUploadFile (PAN-6034)' },
+  { surface: 'POST /api/conversation-drafts/:draftId/delete-image',      kind: 'http', disposition: 'WRITE',       door: 'conversation-message.handleDraftImageDelete (PAN-6034)' },
   { surface: 'POST /api/conversations/:name/message',                    kind: 'http', disposition: 'RELOCATE',    door: 'ConversationRuntime.deliver' },
   { surface: 'POST /api/conversations/:name/message/cancel',             kind: 'http', disposition: 'WRITE',       door: 'cancelConversationMessage (services/conversation-message-receipts, PAN-5237)' },
   { surface: 'POST /api/conversations/:name/send-now',                   kind: 'http', disposition: 'WRITE',       door: 'sendNowToConversation (lib/overdeck/conversation-send-now, PAN-5353)' },

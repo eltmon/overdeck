@@ -26,7 +26,9 @@ Overdeck token spend report published at
   order; only the sorted outputs (`monthly`, `dailyCosts`) need chronological
   order, applied after aggregation.
 - Run `pan cost backfill` first. Use dry-run first, then `pan cost backfill --write`
-  when the dry-run summary is sane.
+  when the dry-run summary is sane. `--write` is safe while the dashboard runs: it
+  writes in paced batches, prints its expected duration before it writes, and can
+  be rerun after an interruption without duplicating events.
 - Keep the per-harness coverage boundary from
   `docs/token-spend-report/coverage.json` visible in the report.
 - Keep the archival note that the pre-rebrand era, Feb 2025 through Jun 2026
