@@ -49,7 +49,7 @@ The work agent works through the xBRIEF plan one item at a time: `pan task next`
 
 When every item is done, the agent runs `pan done`, which refuses to proceed on three preflight checks: open plan items or acceptance criteria, uncommitted changes in the workspace, or code changes with no covering tests. `--test-waived <reason>` skips only the test-requirement check, and `--force` skips all three.
 
-Once preflight passes, `pan done` rebases the branch onto the target branch and pushes, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review.
+Once preflight passes, `pan done` rebases the branch onto the target branch and pushes, opens or updates the pull request and marks it ready, moves the tracker issue to In Review, and starts verification and review. A new pull request is titled `<issue id>: <issue title>` (for example `PAN-1: Fix the board`), falling back to the bare issue id when the plan carries no title.
 
 ## Verification
 
