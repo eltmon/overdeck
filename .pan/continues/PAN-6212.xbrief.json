@@ -1,0 +1,175 @@
+{
+  "version": "1",
+  "issueId": "PAN-6212",
+  "created": "2026-12-06T18:02:39.862Z",
+  "updated": "2026-12-06T19:04:11.032Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "extract-line-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:02:39.862Z",
+      "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "extract-line-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "extract-line-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "extract-line-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "extract-line-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:13:58.637Z"
+    },
+    "line-stream": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:14:04.665Z",
+      "doneAt": "2026-12-06T18:18:42.091Z"
+    },
+    "line-stream.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:18:42.091Z"
+    },
+    "line-stream.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:18:42.091Z"
+    },
+    "line-stream.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:18:42.091Z"
+    },
+    "line-stream.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:18:42.091Z"
+    },
+    "subagent-discovery": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:18:49.217Z",
+      "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "subagent-discovery.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "subagent-discovery.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "subagent-discovery.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "subagent-discovery.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "file-reconcile": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:22:58.739Z",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "file-reconcile.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "file-reconcile.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "file-reconcile.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "file-reconcile.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "file-reconcile.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:28:22.315Z"
+    },
+    "wire-top-level": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:28:28.053Z",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-top-level.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-top-level.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-top-level.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-top-level.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-top-level.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:36:41.429Z"
+    },
+    "wire-subagents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:36:52.923Z",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T19:03:14.522Z",
+      "doneAt": "2026-12-06T19:04:11.032Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:04:11.032Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:04:11.032Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:04:11.032Z"
+    }
+  }
+}
