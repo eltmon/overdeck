@@ -80,7 +80,7 @@ import { resolvePtySupervisorScriptPath } from '../channels/pty-supervisor-locat
 import { buildResumeContract, type ResumeCause } from '../resume-contract.js';
 import { readLatestIndexedSessionId } from '../session-history.js';
 import { deleteRewindSnapshots } from '../conversations/rewind-snapshots.js';
-import { deleteTurnSnapshots } from '../conversations/turn-snapshots.js';
+import { captureTurnSnapshot, deleteTurnSnapshots } from '../conversations/turn-snapshots.js';
 import { jsonResponse } from '../../dashboard/server/http-helpers.js';
 import { getEventStore } from '../../dashboard/server/event-store.js';
 import { markRespawnPending } from '../../dashboard/server/services/pending-respawn.js';
@@ -996,6 +996,7 @@ export interface StartConversationRuntimeDeps {
   waitReady?: typeof waitForConversationRuntimeReady;
   deliver?: typeof deliverAgentMessage;
   stop?: typeof stopConversationRuntime;
+  captureTurnBegin?: (conv: { tmuxSession: string; cwd: string }) => Promise<unknown>;
 }
 /**
  * PAN-4223 D16: the one launch path shared by `POST /api/conversations` and the
@@ -1013,6 +1014,7 @@ export async function startConversationRuntime(
   const waitReady = deps.waitReady ?? waitForConversationRuntimeReady;
   const deliver = deps.deliver ?? deliverAgentMessage;
   const stop = deps.stop ?? stopConversationRuntime;
+  const captureTurnBegin = deps.captureTurnBegin ?? ((c: { tmuxSession: string; cwd: string }) => captureTurnSnapshot(c, 'begin'));
   const caps = getHarnessBehavior(harness).capabilities;
   const contextInFirstMessage = caps.contextChannel === 'initial-message-envelope' && !launchContext.bareContext;
   try {
@@ -1020,6 +1022,7 @@ export async function startConversationRuntime(
     console.log(`[conversations] tmux session ${tmuxSession} spawned, sessionId: ${claudeSessionId}`);
     await waitReady(tmuxSession, harness, 'spawn');
     if (message || contextInFirstMessage) {
+      await captureTurnBegin({ tmuxSession, cwd }).catch(() => undefined); // PAN-6022: turn 1's begin snapshot; dashboard sends take theirs in conversation-message.ts.
       const method = resolveConversationDeliveryMethod(conv);
       const delivery = contextInFirstMessage
         ? await deliver(
