@@ -258,6 +258,23 @@ export type MachineToDirectoryFrame =
   }
   /** One machine's counts for one phone's Live Activity (PAN-4839). Integers 0..ACTIVITY_COUNT_MAX; no answer frame. */
   | { readonly type: "push-activity"; readonly to: string; readonly needsYou: number; readonly running: number }
+  /**
+   * PAN-6140 integration requests. Each `requestId` is 1-64 of `[0-9A-Za-z_-]`; `workspaceId` and user
+   * ids likewise; names are 1-128 characters with no control characters.
+   */
+  | { readonly type: "integration-install-start"; readonly requestId: string; readonly provider: IntegrationProvider }
+  | { readonly type: "integration-list"; readonly requestId: string }
+  /** At most 50 entries in each of add and remove. */
+  | {
+    readonly type: "integration-allowlist"
+    readonly requestId: string
+    readonly provider: IntegrationProvider
+    readonly workspaceId: string
+    readonly add: readonly IntegrationUser[]
+    readonly remove: readonly string[]
+  }
+  | { readonly type: "integration-token"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string; readonly forceRefresh: boolean }
+  | { readonly type: "integration-uninstall"; readonly requestId: string; readonly provider: IntegrationProvider; readonly workspaceId: string }
 
 /** Directory → machine. */
 export type DirectoryToMachineFrame =

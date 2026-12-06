@@ -33,6 +33,8 @@ import type { ConnectIdentity, Deps, Env } from './env.ts';
 import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
+import { handleIntegrationInternal, handleIntegrationRequest, INTEGRATION_INTERNAL_PATHS, IntegrationAccountStore } from './integrations/account-store.ts';
+import type { IntegrationHost } from './integrations/account-store.ts';
 import { readCapped } from './inbox-intake.ts';
 import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
@@ -150,6 +152,8 @@ export class DirectoryHost {
   private readonly inboxFailures = new InboxFailureWindow();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
+  /** PAN-6140: install states, the install index and held integration events. */
+  private integrations!: IntegrationAccountStore;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -161,6 +165,7 @@ export class DirectoryHost {
     void ctx.blockConcurrencyWhile(async () => {
       for (const statement of SCHEMA) ctx.storage.sql.exec(statement);
       this.inbox = new InboxStore(ctx.storage.sql, { ...deps, randomUUID: () => crypto.randomUUID() });
+      this.integrations = new IntegrationAccountStore(ctx.storage.sql, deps);
       this.state = loadDirectory(ctx.storage.sql);
     });
   }
@@ -168,6 +173,7 @@ export class DirectoryHost {
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === INTERNAL.inbox && req.method === 'POST') return this.intake(req);
+    if (INTEGRATION_INTERNAL_PATHS.includes(pathname) && req.method === 'POST') return handleIntegrationInternal(pathname, req, this.integrationHost());
     if (pathname === ACCOUNT_PATHS.view && req.method === 'GET') {
       const online = new Set(this.registered().map((r) => r.environmentId));
       return json(accountView(this.state, online, this.deps.now(), relayCapBytes(this.env.RELAY_CAP_BYTES)));
@@ -404,6 +410,18 @@ export class DirectoryHost {
     await this.apply(ws, { kind: 'socket-gone', registeredAs: environmentId });
   }
 
+  /** PAN-6140: what integrations/account-store.ts may use of this DO. */
+  private integrationHost(): IntegrationHost {
+    return {
+      env: this.env,
+      store: this.integrations,
+      accountDoId: this.ctx.id.toString(),
+      broadcastChanged: () => {
+        for (const { ws } of this.registered()) safeSend(ws, { type: 'integration-changed' });
+      },
+    };
+  }
+
   /** The reducer context for an event on `ws`: who else is online, excluding `ws` itself (null ⇒ every socket). */
   private context(ws: WebSocket | null): ReduceContext {
     const config = parseConfig(this.env);
@@ -488,6 +506,7 @@ export class DirectoryHost {
       'deliver-activity': 2,
       'inbox-create': 2,
       'inbox-deliver': 2,
+      'integration-request': 2,
       close: 3,
       log: 4,
     };
@@ -575,6 +594,18 @@ export class DirectoryHost {
           const pending = this.inbox.pendingFor(self$);
           for (const event of pending) safeSend(self, inboxEventFrame(event));
           this.inbox.markSent(pending.map((p) => p.eventId));
+          break;
+        }
+        case 'integration-request': {
+          const self$ = selfEnv();
+          if (!self || !self$) break;
+          const machine = this.state.machines.find((m) => m.environmentId === self$);
+          await handleIntegrationRequest(e.frame, {
+            ...this.integrationHost(),
+            environmentId: self$,
+            publicKeyHex: machine?.publicKeyHex ?? null,
+            send: (frame) => safeSend(self, frame),
+          });
           break;
         }
         case 'fetch-turn': {

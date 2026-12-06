@@ -112,6 +112,11 @@ export interface SocketIdentity {
 }
 
 type HelloFrame = Extract<MachineToDirectoryFrame, { type: 'hello' }>;
+/** PAN-6140: the machine requests integrations/account-store.ts answers (WI-7). */
+export type IntegrationRequestFrame = Extract<
+  MachineToDirectoryFrame,
+  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-uninstall' }
+>;
 type LaterFrame = Exclude<MachineToDirectoryFrame, { type: 'hello' }>;
 
 /**
@@ -176,6 +181,8 @@ export type DirectoryEffect =
   /** Send every held event for the event's machine to its socket (after `welcome`). */
   | { readonly kind: 'inbox-deliver' }
   | { readonly kind: 'inbox-forget'; readonly environmentId: string }
+  /** PAN-6140: one integration request, answered to the requesting socket (no plan check, D-6140-18). */
+  | { readonly kind: 'integration-request'; readonly frame: IntegrationRequestFrame }
   | { readonly kind: 'register'; readonly environmentId: string }
   /** Phone registry (PAN-4829): upsert or delete a `clients` row, and bind the event's socket to a client. */
   | { readonly kind: 'put-client'; readonly row: ClientRow }
@@ -595,6 +602,12 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
       return pushAnswer(state, f, ctx, self);
     case 'push-activity':
       return pushActivityAnswer(state, f, ctx, self);
+    case 'integration-install-start':
+    case 'integration-list':
+    case 'integration-allowlist':
+    case 'integration-token':
+    case 'integration-uninstall':
+      return { state, effects: [{ kind: 'integration-request', frame: f }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
   }
 }
 

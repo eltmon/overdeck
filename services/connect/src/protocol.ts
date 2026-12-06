@@ -7,7 +7,7 @@
  * unlisted field is never stored or forwarded.
  */
 import { ACTIVITY_COUNT_MAX, CONNECT_PROTOCOL_VERSION, PUSH_SEALED_MAX_CHARS } from '../../../packages/contracts/src/connect.ts';
-import type { ClientToDirectoryFrame, DirectoryEndpoint, MachineToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
+import type { ClientToDirectoryFrame, DirectoryEndpoint, IntegrationProvider, IntegrationUser, MachineToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
 import type { SignalData } from '../../../packages/contracts/src/sharing.ts';
 
 /** 64 KiB, counted in UTF-16 code units (`string.length`). */
@@ -22,6 +22,10 @@ export const MAX_CANDIDATE_CHARS = 2_048;
 export const MAX_RELAY_USAGE_BYTES = 1_000_000_000;
 /** An APNs or FCM device token in `push-register` (PAN-4830 D-6). */
 export const MAX_PUSH_TOKEN_CHARS = 4_096;
+/** PAN-6140: entries in each of an `integration-allowlist` frame's `add` and `remove`. */
+export const MAX_ALLOWLIST_EDIT = 50;
+/** PAN-6140: an integration user's display name. */
+export const MAX_INTEGRATION_NAME_CHARS = 128;
 
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const KEY_HEX_RE = /^[0-9a-f]{64}$/;
@@ -29,6 +33,8 @@ const KEY_HEX_RE = /^[0-9a-f]{64}$/;
 export const ID_HEX_RE = /^[0-9a-f]{32}$/;
 /** A machine-chosen correlation id for `ice-servers` and `inbox-create`. */
 const REQUEST_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
+/** PAN-6140: a provider workspace id or user id. */
+const INTEGRATION_ID_RE = /^[0-9A-Za-z_-]{1,64}$/;
 const INBOX_ID_RE = /^ib_[0-9a-f]{16}$/;
 /** Inbox event ids are `crypto.randomUUID()` values. */
 const EVENT_ID_RE = UUID_RE;
@@ -163,6 +169,34 @@ function relayUsageOf(obj: Obj): Extract<MachineToDirectoryFrame, { type: 'relay
   return { type: 'relay-usage', bytes };
 }
 
+/** PAN-6140: the providers the integration intake serves. */
+function providerOf(obj: Obj): IntegrationProvider {
+  if (obj['provider'] !== 'linear') fail();
+  return 'linear';
+}
+
+function integrationIdOf(obj: Obj, key: string): string {
+  return str(obj, key, 64, INTEGRATION_ID_RE);
+}
+
+function allowlistAddOf(obj: Obj): IntegrationUser[] {
+  const value = obj['add'];
+  if (!Array.isArray(value) || value.length > MAX_ALLOWLIST_EDIT) fail();
+  return value.map((entry): IntegrationUser => {
+    if (!isObject(entry)) fail();
+    return { id: integrationIdOf(entry, 'id'), name: str(entry, 'name', MAX_INTEGRATION_NAME_CHARS) };
+  });
+}
+
+function allowlistRemoveOf(obj: Obj): string[] {
+  const value = obj['remove'];
+  if (!Array.isArray(value) || value.length > MAX_ALLOWLIST_EDIT) fail();
+  return value.map((id): string => {
+    if (typeof id !== 'string' || !INTEGRATION_ID_RE.test(id)) fail();
+    return id;
+  });
+}
+
 function build(obj: Obj): MachineToDirectoryFrame {
   const type = obj['type'];
   switch (type) {
@@ -235,6 +269,29 @@ function build(obj: Obj): MachineToDirectoryFrame {
     }
     case 'push-activity':
       return { type, to: environmentIdOf(obj, 'to'), needsYou: countOf(obj, 'needsYou'), running: countOf(obj, 'running') };
+    case 'integration-install-start':
+      return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE), provider: providerOf(obj) };
+    case 'integration-list':
+      return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE) };
+    case 'integration-allowlist':
+      return {
+        type,
+        requestId: str(obj, 'requestId', 64, REQUEST_ID_RE),
+        provider: providerOf(obj),
+        workspaceId: integrationIdOf(obj, 'workspaceId'),
+        add: allowlistAddOf(obj),
+        remove: allowlistRemoveOf(obj),
+      };
+    case 'integration-token':
+      return {
+        type,
+        requestId: str(obj, 'requestId', 64, REQUEST_ID_RE),
+        provider: providerOf(obj),
+        workspaceId: integrationIdOf(obj, 'workspaceId'),
+        forceRefresh: bool(obj, 'forceRefresh'),
+      };
+    case 'integration-uninstall':
+      return { type, requestId: str(obj, 'requestId', 64, REQUEST_ID_RE), provider: providerOf(obj), workspaceId: integrationIdOf(obj, 'workspaceId') };
     default:
       return fail();
   }
