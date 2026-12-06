@@ -1,0 +1,2284 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:26:54.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6043: Browser P7: agent observability and environment (console, network, HAR, intercept, emulation, storage, PDF, recording)",
+    "updated": "2026-12-06T22:27:33.253Z"
+  },
+  "plan": {
+    "id": "pan-6043",
+    "title": "Browser P7: agent observability and environment (console, network, HAR, intercept, emulation, storage, PDF, recording)",
+    "status": "proposed",
+    "uid": "7ecac4b4-0d5d-4fbc-9a2d-6936070d72ab",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:26:54.000Z",
+    "updated": "2026-12-06T22:27:33.253Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6043",
+        "label": "PAN-6043",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6043.md",
+        "label": "PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/pan-6035.md",
+        "label": "Epic PRD",
+        "type": "document"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6042.md",
+        "label": "P6 PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "browser",
+      "agents",
+      "mcp",
+      "cli",
+      "security",
+      "pan-6035"
+    ],
+    "narratives": {
+      "Problem": "Agents can drive the server browser tab the operator sees (P6) but cannot read its console or network, capture HAR, intercept requests, emulate offline/headers/location/media/sign-in, use cookies, storage or the clipboard, save PDFs or full-page screenshots, download files to their own folder, or record the tab. window.print() on a streamed tab silently does nothing. The epic assigns these (ORCA-21 environment/observe commands, ORCA-22 blockedPrint, ORCA-36, ORCA-37 agent part, ORCA-39, ORCA-54 agent clipboard, T3-11 agent side, T3-26 agent recording, T3-30 recording tools, T3-31 full screenshot) to P7.",
+      "Proposal": "Eleven new browser_* MCP tools and matching pan browser verbs over eleven new /api/browser/agent/* routes, built on P6's caller, scope, control and foreign-profile rules, with one module per feature in src/lib/browser. Every override is per tab, refused on foreign-profile tabs when it touches profile data (D-3), routed through the existing owner where one exists (appearance, auth challenges, downloads, viewport), and cleared when the agent's claim ends (D-17). Intercept rules only fallback/abort/fulfill so P6's address blocks still apply; a Host header is never settable. window.print() becomes a counted refusal on agent-led tabs and a PDF in the downloads shelf otherwise. Agent recording is a port of t3code's server recording. See .pan/drafts/PAN-6043.md.",
+      "NonGoals": "- New pane UI (environment indicator, recording button, console panel); user screenshots and recordings with overlays (P16)\n- Capture retention and recording frame-rate or key-overlay settings (P16)\n- Per-request continue/block prompts; URL, method or body rewrites in intercept rules\n- Agents choosing profiles, extensions (P12), identity or user agent (P8), remote and linked-machine agents (P11)\n- Device scale factor and mobile viewport emulation (retired, D-9)\n- Context-wide overrides of any kind (D-4)\n- Persisting agent environment or observations across claims, restarts or crash replacements\n- Reading the operator's system clipboard on any OS\n- Editing src/lib/browser/server-browser.ts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One issue with parallel waves and a sizeJustification, not sibling issues",
+        "rationale": "Same as P1, P2 and P6: the features share the route, tool, CLI and contract files and the registries (PRD D-1)."
+      },
+      {
+        "summary": "Profile data rule: on foreign-profile tabs agents get console, network, pdf, screenshots and recording only; cookies, storage, clipboard, HAR, intercept, emulate and download are refused",
+        "rationale": "These expose the operator's sign-ins or inject content, and features/browser.mdx promises agents never run scripts in the operator's tab (PRD D-3, epic NFR-3)."
+      },
+      {
+        "summary": "Intercept handlers only call route.fallback, abort or fulfill, never route.continue, and allow no URL/method/body rewrites",
+        "rationale": "Page routes run before P6's context route; continue() would skip the address blocks (PRD D-6, CP-7A)."
+      },
+      {
+        "summary": "Headers deny-list includes Host, cookie, proxy-*, sec-* and hop-by-hop names",
+        "rationale": "A Host override on an allowed feature-*.localhost request could reach the dashboard through Traefik as a trusted loopback caller (PRD D-8, CP-7B)."
+      },
+      {
+        "summary": "Media emulation rides on applyAppearance's single setEmulatedMedia call",
+        "rationale": "A second setEmulatedMedia call replaces all features (probe 2026-12-06); routing through the owner avoids clobbering (PRD D-7)."
+      },
+      {
+        "summary": "set device and viewport go through P6 resize; --scale and --mobile are retired with a refusal message",
+        "rationale": "P3 owns viewport, touch and zoom (applyZoom sets mobile false); a second writer would be undone on every resize (PRD D-9)."
+      },
+      {
+        "summary": "Clipboard read uses the browser clipboard on Linux and only the tab's own copies on macOS/Windows",
+        "rationale": "Linux headless keeps its own clipboard (probe, CP-7C); other OSes are unverified and must not leak the operator's system clipboard (PRD D-11)."
+      },
+      {
+        "summary": "window.print on a person-driven tab saves a PDF into the existing downloads shelf instead of Orca's 5-minute hold",
+        "rationale": "Reuses P3's shelf that every viewer already shows; no new UI (PRD D-12)."
+      },
+      {
+        "summary": "Agent downloads are decided by the tab's control state and saved to the agent's own folder, at most 1 GiB",
+        "rationale": "Deterministic replacement for t3code's 5-second input heuristic; keeps agent files out of the operator's Downloads (PRD D-13)."
+      },
+      {
+        "summary": "Overrides, intercepts, HAR captures and recordings end when the agent's claim ends; status reports what is live",
+        "rationale": "Prevents a person inheriting an offline or intercepted page silently (PRD D-17, D-18)."
+      },
+      {
+        "summary": "Long operations return within 50 s: download returns inProgress with a downloadId, recording stop times out and discards",
+        "rationale": "P6 D-19 caps every route at the MCP wait chunk (PRD D-13, D-14)."
+      },
+      {
+        "summary": "browser_emulate credentials take passwordFile (a request_secret delivery file) in the MCP tool, never a raw password; the CLI sends a password read from --pass-stdin",
+        "rationale": "Platform rule: secrets never go in tool arguments; request_secret delivers a 0600 file (PRD D-8)."
+      },
+      {
+        "summary": "Take control ends the agent environment and intercept rules at once; captures and recordings continue; teardown actions need no control",
+        "rationale": "A person must never drive an offline or intercepted page with no UI to undo it, and the agent must still be able to stop its observations (PRD D-17)."
+      },
+      {
+        "summary": "window.print renders a PDF only on a tab a person controls, at most once per 10 s",
+        "rationale": "An unattended page looping window.print would otherwise fill the operator's Downloads (PRD D-12)."
+      },
+      {
+        "summary": "Downloads on agent-led foreign-profile tabs stay in the operator downloads folder and status omits them for agents",
+        "rationale": "Otherwise browser_act on a watched Default-profile tab would deliver authenticated files into the agent roots, bypassing D-3 (PRD D-13)."
+      },
+      {
+        "summary": "Orca's P7 commands are rewritten on Playwright/CDP; only t3code recording and Orca full-page limits are ported",
+        "rationale": "Orca passes these commands to the agent-browser binary Overdeck does not ship (PRD §2, D-22)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "P7 binds ten catalog rows (ORCA-21/22/36/37/39/54, T3-11/26/30/31) whose tools share one route file, one MCP tool file, one CLI file, one contract file and the route-scope, no-loss, telemetry and skill registries; sibling issues would each re-touch them, and the profile data rule and intercept safety must ship with the tools. Each feature lives in its own new src/lib/browser module so the waves run in parallel: contract, then runtime seams, then eleven feature modules fanned out, then status, routes, MCP and CLI, then the real-Chromium check, docs, ledger and UAT. Every doc file counts as its own subsystem under the lint, so the docs item alone exceeds six. PRD D-1.",
+      "canonicalFilename": "2026-12-06-PAN-6043-browser-p7-agent-observability-and-environment-console-network-har-intercept-emulation-storage-pdf-recording.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "observe-contract",
+        "title": "Add the P7 wire contract packages/contracts/src/browser-observe.ts and the browser-automation.ts additions",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6043",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/browser-observe.ts",
+            "packages/contracts/src/browser-automation.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/browser-observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/browser-observe.test.ts",
+            "npx vitest run packages/contracts/src/__tests__/browser-automation.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-observe.test.ts passes",
+            "browser-automation.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "observe-runtime",
+            "console-network",
+            "har-capture",
+            "intercept",
+            "environment",
+            "cookies",
+            "web-storage",
+            "clipboard",
+            "pdf",
+            "print",
+            "full-screenshot",
+            "agent-downloads",
+            "recording",
+            "status-summary",
+            "observe-routes",
+            "mcp-tools",
+            "cli-verbs"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1, §5.1, D-18, D-19, D-21. Create browser-observe.ts with the constants and every input/answer schema of §5.1 (console, network, capture, intercept, emulate incl. BrowserAgentMedia and BrowserAgentEnvironment, cookies, storage, clipboard, pdf, download, record). In browser-automation.ts: export BrowserAutomationTabTargetFields (line 71), add optional resourceType to BrowserAutomationNetworkEntry, optional fullPage to screenshot input and result, optional blockedPrints Int to BrowserAutomationEffects (optional so this item typechecks alone), optional downloads and environment to BrowserAutomationStatus, and the eight D-21 codes to BROWSER_AGENT_ERROR_STATUS. Avoid an import cycle between the two files per §5.1. Export browser-observe from index.ts after ./browser-automation."
+        },
+        "items": [
+          {
+            "id": "observe-contract.ac1",
+            "title": "Given a console input with limit 201, when decoded with BrowserConsoleInput, then decoding fails; with limit 200 it succeeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-contract.ac2",
+            "title": "Given an intercept input whose rule body is longer than 1 MiB, when decoded, then decoding fails",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-contract.ac3",
+            "title": "Given a BrowserAutomationStatus without downloads and environment, when decoded, then it succeeds, and effects objects with and without blockedPrints both decode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-contract.ac4",
+            "title": "Given BROWSER_AGENT_ERROR_STATUS, when read, then browser_profile_data_denied maps to 403, browser_write_path_denied to 403, browser_capture_active, browser_capture_not_active, browser_recording_active, browser_recording_not_active and browser_intercept_limit map to 409, and browser_secret_path_denied maps to 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "observe-runtime",
+        "title": "Add the observe runtime seams: profile data rule, write paths, header deny-list, helper pages and the claim-ended hook",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/agent-observe-runtime.ts",
+            "src/lib/browser/agent-observe-end.ts",
+            "src/lib/browser/agent-sessions.ts",
+            "src/lib/browser/tab-control.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/dashboard/server/routes/browser-agent.ts",
+            "src/lib/browser/__tests__/agent-observe-runtime.test.ts",
+            "src/lib/browser/__tests__/agent-sessions.test.ts",
+            "src/lib/browser/__tests__/tab-control.test.ts",
+            "src/lib/browser/__tests__/agent-browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-observe-runtime.test.ts src/lib/browser/__tests__/agent-sessions.test.ts src/lib/browser/__tests__/tab-control.test.ts src/lib/browser/__tests__/agent-browser.test.ts",
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-agent.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "agent-observe-runtime, agent-sessions, tab-control and agent-browser tests pass",
+            "browser-agent.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-2",
+            "NFR-3",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "console-network",
+            "har-capture",
+            "intercept",
+            "environment",
+            "credentials",
+            "cookies",
+            "web-storage",
+            "clipboard",
+            "pdf",
+            "print",
+            "agent-downloads",
+            "recording",
+            "status-summary",
+            "observe-routes"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2, §5.2, D-3, D-8 (checkHeaderNames deny-list), D-16, D-17. New agent-observe-runtime.ts: ObserveRuntime, denyForeignData (403 browser_profile_data_denied with the D-3 message, never for the operator), captureFilePath (capture folder, mkdir 0700), resolveAgentWritePath (absolute; realpath(dirname) inside caller roots via insideUploadRoots, else 403 browser_write_path_denied; existing file -> 400), withHelperPage (tab.page.context().newPage(), always closed), checkHeaderNames (D-8 deny-list, 20 headers, 8 KiB values). New agent-observe-end.ts with empty OBSERVATION_ENDERS and ENVIRONMENT_ENDERS arrays, endAgentObservations and endAgentEnvironment. tab-control.ts: onControlTaken(listener) registry called from takeControl when an agent is assigned (a registry, so tab-control imports nothing from P7). agent-browser.ts: runTeardown(caller, target, work) on the system lane with no claim. ObserveRuntime.secretDir(caller) wired from agentRequestOwnerDir. agent-sessions.ts: AgentSessionsHost.claimEnded?(tabId, agentId) called from releaseClaim after claim.release(). routes/browser-agent.ts: export agentRoute, decode, json, noContent and the Operation type; AgentRuntime gains observe: ObserveRuntime; runtimeFor passes claimEnded wired to withLiveTab(tabId, endAgentObservations) with errors ignored and registers onControlTaken -> endAgentEnvironment once. Keep the route file under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "observe-runtime.ac1",
+            "title": "Given an agent caller and a foreign-profile target, when denyForeignData runs, then it throws browser_profile_data_denied, and for the operator caller it returns",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-runtime.ac2",
+            "title": "Given resolveAgentWritePath, when asked for /etc/x, a relative path, or a path under a symlinked directory that resolves outside the roots, then it rejects with browser_write_path_denied, and <workspace>/out.bin resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-runtime.ac3",
+            "title": "Given checkHeaderNames, when given Host, cookie, Proxy-Authorization, sec-fetch-site or :authority, then it rejects with bad_request naming the header, and X-Test is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-runtime.ac4",
+            "title": "Given an agent with a claim, when it releases the tab or the idle sweep releases it, then claimEnded is called exactly once with that tabId and agentId, and a release without a claim calls nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-runtime.ac5",
+            "title": "Given an assigned agent, when a viewer takes control, then onControlTaken listeners receive the tab, and runTeardown runs its work while that viewer controls the tab without claiming it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "console-network",
+        "title": "Add browser_console and browser_network reads over the tab diagnostics buffers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-logs.ts",
+            "src/lib/browser/tab-diagnostics.ts",
+            "src/lib/browser/__tests__/agent-logs.test.ts",
+            "src/lib/browser/__tests__/tab-diagnostics.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-logs.test.ts",
+            "npx vitest run src/lib/browser/__tests__/tab-diagnostics.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-logs.test.ts passes",
+            "tab-diagnostics.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3, §5.3, D-5. agent-logs.ts exports console(rt, caller, input) and network(rt, caller, input) on the observe lane (runRead): filter by since, level (string or list), failedOnly, urlIncludes, resourceType; total, newest limit (default 50, max 200), truncated, now, untrusted: true. Allowed on watched foreign-profile tabs. tab-diagnostics.ts records resourceType on response and requestfailed entries."
+        },
+        "items": [
+          {
+            "id": "console-network.ac1",
+            "title": "Given 300 buffered console entries of mixed levels, when console is called with level ['error'] and limit 5, then it returns the 5 newest error entries, total equals all error entries, truncated is true and untrusted is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "console-network.ac2",
+            "title": "Given network entries, when network is called with since set to a timestamp, failedOnly true and urlIncludes 'api', then only failed entries newer than since whose URL contains api are returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "console-network.ac3",
+            "title": "Given a person controls the tab, when an agent calls console, then it succeeds without claiming the tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "console-network.ac4",
+            "title": "Given a page response, when tab diagnostics records it, then the entry carries the request's resourceType",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "har-capture",
+        "title": "Add browser_capture HAR 1.2 start/stop per tab",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-har.ts",
+            "src/lib/browser/__tests__/agent-har.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-har.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-har.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4, §5.4, D-3, D-19. agent-har.ts: per-tab WeakMap capture; start and stop are mutations (runMutation) and refuse foreign-profile tabs (denyForeignData). Listen to request/requestfinished/requestfailed on tab.page; build HAR 1.2 entries (headers via allHeaders, timings from request.timing, data: URLs redacted with withoutDataPayload, failed -> status 0 and _error); bodies only with includeBodies and only text-like MIME types, 1 MiB each, 50 MiB total; 10 000 entries max then truncated. stop writes the file with captureFilePath(..., 'har'). Export endHar(tab) (discard, no file) and harCaptureOf(tab)."
+        },
+        "items": [
+          {
+            "id": "har-capture.ac1",
+            "title": "Given a capture is running and the page finishes a GET and fails a POST, when stop is called, then a .har file is written in the capture folder holding two HAR 1.2 entries, the failed one with response.status 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "har-capture.ac2",
+            "title": "Given a capture is running, when start is called again, then it answers 409 browser_capture_active, and stop without a running capture answers 409 browser_capture_not_active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "har-capture.ac3",
+            "title": "Given 10 001 finished requests, when stop is called, then the HAR holds 10 000 entries and the answer has truncated true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "har-capture.ac4",
+            "title": "Given includeBodies, when a JSON response and an image response finish, then the JSON body text is kept and the image body is omitted with a comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "har-capture.ac5",
+            "title": "Given a foreign-profile tab, when an agent calls start, then it answers 403 browser_profile_data_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "intercept",
+        "title": "Add browser_intercept per-tab request rules that never bypass the address blocks",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/browser/agent-intercept.ts",
+            "src/lib/browser/__tests__/agent-intercept.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-intercept.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-intercept.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-11",
+            "NFR-2",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "observe-routes",
+            "real-chromium-check"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, §5.5, D-6. agent-intercept.ts: per-tab WeakMap of rules; enable/disable are mutations, list a read; foreign-profile refused. Each rule is page.route(pattern, handler); the handler records a hit (ring of 100) then: continue -> route.fallback() or route.fallback({ headers }) after checkHeaderNames; abort -> route.abort('failed'); fulfill -> route.fulfill. Never route.continue(), never url/method/postData overrides. 20 rules max -> 409 browser_intercept_limit; body over 1 MiB -> 400. disable one rule by ruleId or all (page.unroute). Export endIntercept(tab) and interceptRuleCount(tab)."
+        },
+        "items": [
+          {
+            "id": "intercept.ac1",
+            "title": "Given a continue rule, when a matching request arrives, then the handler calls route.fallback and never route.continue",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intercept.ac2",
+            "title": "Given an enable request whose rule headers include host, when processed, then it answers 400 bad_request and no route is added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intercept.ac3",
+            "title": "Given a tab with 20 rules, when a 21st is enabled, then it answers 409 browser_intercept_limit",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intercept.ac4",
+            "title": "Given two rules, when disable is called with one ruleId and then without one, then unroute runs for that rule and then for the remaining rule, and list returns rules and hits with untrusted true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "intercept.ac5",
+            "title": "Given a foreign-profile tab, when an agent enables a fulfill rule, then it answers 403 browser_profile_data_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "environment",
+        "title": "Add browser_emulate offline, headers, geolocation and media, with media routed through applyAppearance",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-environment.ts",
+            "src/lib/browser/agent-media.ts",
+            "src/lib/browser/site-display.ts",
+            "src/lib/browser/__tests__/agent-environment.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-environment.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "agent-environment.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-11",
+            "NFR-5",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, §5.6, D-4, D-7. agent-media.ts (leaf, contracts types only): media WeakMap, agentMediaFor, agentMediaFeatures. site-display.ts applyAppearance remembers the last appearance (appearanceOf) and appends the agent media features and media type to the same Emulation.setEmulatedMedia call (before/after in §5.6). agent-environment.ts emulate(rt, caller, input) as a mutation refusing foreign-profile tabs: reset, offline (Network.emulateNetworkConditions on tab.cdp), headers (checkHeaderNames then Network.setExtraHTTPHeaders), geolocation (setGeolocationOverride / clearGeolocationOverride, answers geolocationPermission and the D-7 message when not granted), media (setAgentMedia re-applies appearance; a colorScheme field -> 400 'Use browser_set_appearance.'), credentials via setAgentCredentials. Export environmentOf and endEnvironment. Never use context-wide setters (D-4)."
+        },
+        "items": [
+          {
+            "id": "environment.ac1",
+            "title": "Given offline true, when emulate runs, then tab.cdp receives Network.emulateNetworkConditions with offline true, and reset sends offline false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment.ac2",
+            "title": "Given media reducedMotion reduce was set, when applyAppearance(tab, 'dark') runs, then a single Emulation.setEmulatedMedia call carries both prefers-color-scheme dark and prefers-reduced-motion reduce",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment.ac3",
+            "title": "Given headers { Host: 'a' }, when emulate runs, then it answers 400 and sends no CDP command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment.ac4",
+            "title": "Given a geolocation override on a page whose permission state is prompt, when emulate runs, then the answer carries geolocationPermission prompt and the D-7 message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "environment.ac5",
+            "title": "Given an agent environment, when endEnvironment runs, then offline false, empty headers, clearGeolocationOverride and a re-applied appearance without agent media are sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "credentials",
+        "title": "Answer HTTP sign-in challenges with per-tab agent credentials in document-fetch requestAuth",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-credentials.ts",
+            "src/lib/browser/document-fetch.ts",
+            "src/lib/browser/__tests__/agent-credentials.test.ts",
+            "src/lib/browser/__tests__/document-fetch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-credentials.test.ts src/lib/browser/__tests__/document-fetch.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-credentials.test.ts and document-fetch.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, §5.6, D-8. agent-credentials.ts: WeakMap per tab of { username, password, origin }, setAgentCredentials (password or passwordFile; passwordFile read server-side, at most 4 KiB, one trailing newline stripped, only inside the caller roots or rt.secretDir(caller), else 403 browser_secret_path_denied), credentialsOriginOf, takeAgentCredentials(tab, challenge) answering only a non-Proxy challenge whose origin equals the stored origin, once per origin per tab.navigationGeneration, endCredentials. document-fetch.ts requestAuth asks takeAgentCredentials before the dialog check (before/after in §5.6). The password is never logged, stored on disk or returned."
+        },
+        "items": [
+          {
+            "id": "credentials.ac1",
+            "title": "Given stored credentials for https://a.test, when a challenge from https://a.test arrives, then Fetch.continueWithAuth is sent with ProvideCredentials and no auth dialog is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credentials.ac2",
+            "title": "Given that origin was already answered in the current navigation generation, when a second challenge arrives, then the normal auth dialog is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credentials.ac3",
+            "title": "Given a challenge from another origin or with source Proxy, when it arrives, then the normal auth dialog is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credentials.ac4",
+            "title": "Given credentials are set, when credentialsOriginOf is read, then it returns only { origin } and no console spy received the password",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "credentials.ac5",
+            "title": "Given a passwordFile inside the caller secret dir, when credentials are set, then its content without the trailing newline is used, and a passwordFile outside the roots and the secret dir rejects with browser_secret_path_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cookies",
+        "title": "Add browser_cookies get, set and delete on the tab's profile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-cookies.ts",
+            "src/lib/browser/__tests__/agent-cookies.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-cookies.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-cookies.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-11",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, §5.7, D-10, D-3, D-5. agent-cookies.ts: get (read; context.cookies(url ?? page URL) filtered by name; untrusted true), set (mutation; addCookies with default url = page URL; non-http(s) page without url/domain -> 400), delete (mutation; list matches then clearCookies({ name, domain, path }) per match; answers deleted). Foreign-profile tabs refused."
+        },
+        "items": [
+          {
+            "id": "cookies.ac1",
+            "title": "Given a page at https://a.test/x, when get runs without url, then context.cookies is called with that URL and the answer carries untrusted true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookies.ac2",
+            "title": "Given an about:blank page, when set runs without url or domain, then it answers 400 bad_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookies.ac3",
+            "title": "Given two matching cookies, when delete runs, then clearCookies is called for each and the answer has deleted 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cookies.ac4",
+            "title": "Given a foreign-profile tab, when an agent calls get, then it answers 403 browser_profile_data_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "web-storage",
+        "title": "Add browser_storage local and session get, set and clear in the chrome world",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-web-storage.ts",
+            "src/lib/browser/__tests__/agent-web-storage.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-web-storage.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-web-storage.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9, §5.7, D-10. agent-web-storage.ts runs scripts with evaluateInChromeWorld; arguments enter the expression only through JSON.stringify; get (read) answers a value or all entries (over 64 000 bytes -> 413 browser_result_too_large); set and clear are mutations; opaque origin -> 400 'This page has no storage origin.'; foreign-profile refused."
+        },
+        "items": [
+          {
+            "id": "web-storage.ac1",
+            "title": "Given a key containing quotes, when the get script is built, then the key appears only as a JSON.stringify literal",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "web-storage.ac2",
+            "title": "Given entries larger than 64 000 bytes, when get runs without key, then it answers 413 browser_result_too_large",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "web-storage.ac3",
+            "title": "Given an about:blank page, when get runs, then it answers 400 with 'This page has no storage origin.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "web-storage.ac4",
+            "title": "Given a foreign-profile tab, when an agent calls set, then it answers 403 browser_profile_data_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "clipboard",
+        "title": "Add browser_clipboard read and write with the per-OS read rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-clipboard.ts",
+            "src/lib/browser/chrome-probe.ts",
+            "src/lib/browser/tab-clipboard.ts",
+            "src/lib/browser/__tests__/agent-clipboard.test.ts",
+            "src/lib/browser/__tests__/tab-clipboard.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-clipboard.test.ts",
+            "npx vitest run src/lib/browser/__tests__/tab-clipboard.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-clipboard.test.ts passes",
+            "tab-clipboard.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-11",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10, §5.8, D-11, CP-7C. chrome-probe.ts evaluateInChromeWorld gains userGesture. tab-clipboard.ts keeps the last copied text per tab (lastClipboardText, recordClipboardText). agent-clipboard.ts: write (mutation) runs the textarea + execCommand('copy') script with userGesture true and records the text; read (read lane) on linux uses withHelperPage (textarea, ControlOrMeta+V, read value) and answers source 'browser'; on other platforms answers the tab record with source 'tab' and the D-11 note. Text over BROWSER_CLIPBOARD_MAX_TEXT -> 400. Foreign-profile refused. Run CP-7C manually and record the result for WI-21."
+        },
+        "items": [
+          {
+            "id": "clipboard.ac1",
+            "title": "Given write with text 'x', when it runs, then Runtime.evaluate is sent with userGesture true and lastClipboardText returns 'x'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard.ac2",
+            "title": "Given platform linux, when read runs, then a helper page is opened, pasted into, read and closed, and the answer has source browser and untrusted true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard.ac3",
+            "title": "Given platform darwin, when read runs, then the answer is the tab record with source tab and the D-11 note, and no helper page is opened",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard.ac4",
+            "title": "Given a probe copy event with text 'y', when lastClipboardText is read, then it returns 'y'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "clipboard.ac5",
+            "title": "Given a foreign-profile tab, when an agent calls read, then it answers 403 browser_profile_data_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pdf",
+        "title": "Add browser_pdf that saves the page as a PDF in the capture folder",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-pdf.ts",
+            "src/lib/browser/__tests__/agent-pdf.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-pdf.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-pdf.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11, D-12. agent-pdf.ts: page.pdf({ landscape, format, printBackground default true, timeout 45 s }) on the observe lane; write <tabId>-<now>.pdf with captureFilePath; over 50 MiB -> remove the file and 413 browser_result_too_large. Allowed on watched foreign-profile tabs."
+        },
+        "items": [
+          {
+            "id": "pdf.ac1",
+            "title": "Given a page, when pdf runs, then a file named <tabId>-<now>.pdf is written in the capture folder and the answer carries its path and sizeBytes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pdf.ac2",
+            "title": "Given a PDF larger than 50 MiB, when pdf runs, then the file is removed and it answers 413 browser_result_too_large",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pdf.ac3",
+            "title": "Given no options, when pdf runs, then page.pdf receives printBackground true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "print",
+        "title": "Handle window.print: refuse and count on agent-led tabs, save a PDF to the downloads shelf otherwise",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-print.ts",
+            "src/lib/browser/tab-chrome.ts",
+            "src/lib/browser/tab-downloads.ts",
+            "src/lib/browser/agent-effects.ts",
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/browser/__tests__/tab-print.test.ts",
+            "src/lib/browser/__tests__/agent-effects.test.ts",
+            "src/lib/browser/__tests__/tab-downloads.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-print.test.ts",
+            "npx vitest run src/lib/browser/__tests__/agent-effects.test.ts",
+            "npx vitest run src/lib/browser/__tests__/tab-downloads.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-print.test.ts passes",
+            "agent-effects.test.ts passes",
+            "tab-downloads.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12, §5.9, D-12. tab-print.ts: TabChromeFeature registered after tabPdf in TAB_CHROME_FEATURES; random binding __overdeck_print_<hex>, Runtime.addBinding and Page.addScriptToEvaluateOnNewDocument(runImmediately) replacing window.print, following permission-shim's shimSource hiding pattern. On a call: agent-led tab -> blockedPrints counter +1; no controlling viewer -> ignored; a viewer controls the tab -> at most one print per 10 s, render page.pdf (one in flight; over 256 MiB dropped with a warning) and saveBufferAsDownload(tab, internals, '<title or host>.pdf', buffer). tab-downloads.ts adds saveBufferAsDownload modelled on saveUrlAsDownload. agent-effects.ts: ActionEffectsHost.blockedPrints? and effects.blockedPrints = delta, always set (0 without the getter). agent-browser.ts effectsHost passes the getter."
+        },
+        "items": [
+          {
+            "id": "print.ac1",
+            "title": "Given an agent-led tab, when the page calls window.print, then blockedPrints increases by 1 and no PDF is rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "print.ac2",
+            "title": "Given a tab a viewer controls, when the page calls window.print, then page.pdf runs once and saveBufferAsDownload lists a completed .pdf item, and on a tab nobody controls nothing renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "print.ac3",
+            "title": "Given a print happened less than 10 s ago (fake timers), when the page calls window.print again, then no second render starts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "print.ac4",
+            "title": "Given an action during which the page calls window.print twice on an agent-led tab, when runWithActionEffects returns, then effects.blockedPrints is 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "full-screenshot",
+        "title": "Add fullPage to browser_screenshot with Orca's full-page limits",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-full-page.ts",
+            "src/lib/browser/agent-page-ops.ts",
+            "src/lib/browser/__tests__/agent-full-page.test.ts",
+            "src/lib/browser/__tests__/agent-page-ops.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-full-page.test.ts",
+            "npx vitest run src/lib/browser/__tests__/agent-page-ops.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-full-page.test.ts passes",
+            "agent-page-ops.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13, §5.11, D-15, D-22. agent-full-page.ts (structure-only Orca port with provenance header from origin/main): MAX_FULL_PAGE_EDGE_PX 16 384, MAX_FULL_PAGE_PIXELS 32 Mi, captureFullPage(cdp, { format, quality }) using Page.getLayoutMetrics and one Page.captureScreenshot with captureBeyondViewport true and the D-15 clip scale, 45 s timeout. agent-page-ops.ts screenshot branches on input.fullPage; fullPage with annotate or ifChanged -> 400; answer adds fullPage true."
+        },
+        "items": [
+          {
+            "id": "full-screenshot.ac1",
+            "title": "Given a 1280 x 20 000 CSS px page, when captureFullPage plans the clip, then both output edges are at most 16 384 px and the pixel count is at most 32 Mi",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-screenshot.ac2",
+            "title": "Given fullPage true, when screenshot runs, then Page.captureScreenshot is sent with captureBeyondViewport true and the answer carries fullPage true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "full-screenshot.ac3",
+            "title": "Given fullPage with annotate true, when screenshot runs, then it answers 400 bad_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-downloads",
+        "title": "Save downloads of agent-led tabs to the agent folder and add browser_download",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/tab-downloads.ts",
+            "src/lib/browser/agent-download.ts",
+            "src/lib/browser/__tests__/tab-downloads.test.ts",
+            "src/lib/browser/__tests__/agent-download.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/tab-downloads.test.ts",
+            "npx vitest run src/lib/browser/__tests__/agent-download.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tab-downloads.test.ts passes",
+            "agent-download.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-11",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14, §5.10, D-13, D-16. tab-downloads.ts: on an agent-led tab whose profileId equals agentProfileFor(tab.owner) (dynamic import if lint:circular complains; lookup failure = foreign) save into ~/.overdeck/tmp/browser-downloads/<agent> (0700) and record agentId on TabDownload; agent files over 1 GiB are removed and marked failed; new exports listTabDownloads, findDownloadByObject, awaitTabDownload(tabId, downloadId, ms) (fake-timer friendly), tabDownloadPath. agent-download.ts: download(rt, caller, input) as a mutation refusing foreign-profile tabs; with target arm page.waitForEvent('download') then P6 click with the pointer; with downloadId wait for it; completed -> path of the caller's own agent file (else null) and an optional copy to path via resolveAgentWritePath and COPYFILE_EXCL; still running at the deadline -> { downloadId, state: 'inProgress' }; neither target nor downloadId -> 400."
+        },
+        "items": [
+          {
+            "id": "agent-downloads.ac1",
+            "title": "Given an agent-led tab in the agents' own profile, when the page downloads a file, then it is saved under tmp/browser-downloads/<agent id>, and on a tab a person drives or an agent-led foreign-profile tab it is saved in downloadsDir",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-downloads.ac2",
+            "title": "Given an agent download larger than 1 GiB, when it finishes, then the file is removed and the item is failed with 'Agent downloads are limited to 1 GiB.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-downloads.ac3",
+            "title": "Given a target that starts a download that finishes in time, when browser_download runs, then it answers state completed with the agent file path",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-downloads.ac4",
+            "title": "Given a download still running at the deadline, when browser_download runs, then it answers { state: 'inProgress', downloadId } and a later call with that downloadId returns the completed item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-downloads.ac5",
+            "title": "Given path /etc/out.bin, when browser_download runs, then it answers 403 browser_write_path_denied",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "recording",
+        "title": "Port t3code agent recording as browser_record start/stop with the agent cursor",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-recording.ts",
+            "src/lib/browser/agent-sessions.ts",
+            "src/lib/browser/__tests__/agent-recording.test.ts",
+            "src/lib/browser/__tests__/agent-sessions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-recording.test.ts",
+            "npx vitest run src/lib/browser/__tests__/agent-sessions.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-recording.test.ts passes",
+            "agent-sessions.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15, §5.11, D-14, D-22, CP-7D. Fetch t3code, port startRecording/stopRecording/setRecordingScreencast (ServerBrowser.ts) and recordingEncoderScript/captureFinalRecordingFrame (ServerBrowserPage.ts) from origin/main with the provenance header. Adaptations: encoder in withHelperPage-style helper page kept open for the recording, own CDP session screencast (jpeg q90), 30 fps, 50 MiB limit (prefix kept, truncated true), chunked transfer only, stop capped at 50 s (timeout -> discard, 408 browser_timeout), file <tabId>-<now>.webm|mp4 via captureFilePath. start/stop are mutations; errors browser_recording_active / browser_recording_not_active. Export recordingOf, recordingPointer, endRecording. agent-sessions.ts pointerFor calls recordingPointer for each move and click, also with no viewers."
+        },
+        "items": [
+          {
+            "id": "recording.ac1",
+            "title": "Given no recording, when start runs, then a helper page evaluates the encoder script and the recording session starts Page.startScreencast with quality 90",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording.ac2",
+            "title": "Given a running recording, when start runs again, then it answers 409 browser_recording_active, and stop without a recording answers 409 browser_recording_not_active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording.ac3",
+            "title": "Given a running recording, when stop runs, then the chunks are joined and a <tabId>-<now>.webm file is written in the capture folder and the helper page is closed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording.ac4",
+            "title": "Given a stop that takes longer than 50 s (fake timers), when the deadline passes, then it answers 408 browser_timeout and the recording is discarded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "recording.ac5",
+            "title": "Given a running recording on a tab with no viewers, when an agent click is reported by pointerFor, then recordingPointer forwards it to the encoder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "status-summary",
+        "title": "Report downloads and the live agent environment in browser_status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/agent-browser.ts",
+            "src/lib/browser/__tests__/agent-browser.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/agent-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-16, D-18. agent-browser.ts statusOf adds downloads (listTabDownloads; omitted for an agent caller on a foreign-profile tab) and environment built from environmentOf, credentialsOriginOf, interceptRuleCount, harCaptureOf and recordingOf. Header values and the password never appear."
+        },
+        "items": [
+          {
+            "id": "status-summary.ac1",
+            "title": "Given a tab with two downloads, when status runs, then downloads lists both items, and for an agent caller on a foreign-profile tab downloads is omitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-summary.ac2",
+            "title": "Given offline, one header, credentials, two intercept rules, a capture and a recording are active, when status runs, then environment shows offline true, the header name only, credentials { origin } without the password, interceptRules 2, and capture and recording set",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "status-summary.ac3",
+            "title": "Given nothing is active, when status runs, then environment shows offline false, no headers, null geolocation, credentials and media, interceptRules 0 and null capture and recording",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "observe-routes",
+        "title": "Add the eleven /api/browser/agent observe routes with all registry rows and the observation enders",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/browser-agent-observe.ts",
+            "src/dashboard/server/server.ts",
+            "src/lib/browser/agent-observe-end.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "src/dashboard/server/routes/__tests__/browser-agent-observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/browser-agent-observe.test.ts",
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-agent-observe.test.ts passes",
+            "route-scopes, telemetry-docs, no-loss-matrix and isolated-agent-fence tests pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-17, §5.12, D-17, D-20. New route file using the exported agentRoute/decode/json: console, network, pdf (read:state) and capture, intercept, emulate, cookies, storage, clipboard, download, recording (tell), each decoding its §5.1 schema and calling its operation with runtime.observe. Mount in server.ts beside browserAgentRouteLayer. Fill OBSERVATION_ENDERS with endHar and endRecording and ENVIRONMENT_ENDERS with endEnvironment, endCredentials and endIntercept. Add an ISOLATED_ROUTE_CLASS entry handler for each of the eight tell routes in isolated-agent-fence.test.ts under a PAN-6043 comment. Add route-scopes rows (comment '// PAN-6043: agent observe and environment (P7).'), no-loss rows (door 'ServerBrowser agent observe (PAN-6043)', READ for console/network/pdf, WRITE otherwise), the 11 paths in TELEMETRY_PROPERTY_DOMAINS.client_route (alphabetical) and the docs/TELEMETRY.md client_route row."
+        },
+        "items": [
+          {
+            "id": "observe-routes.ac1",
+            "title": "Given a bot token, when it posts to /api/browser/agent/console, then it answers 403 browser_agent_only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-routes.ac2",
+            "title": "Given agent access is disabled, when an agent posts to /api/browser/agent/emulate, then it answers 403 browser_use_disabled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-routes.ac3",
+            "title": "Given an invalid body, when posted to /api/browser/agent/cookies, then it answers 400 bad_request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-routes.ac4",
+            "title": "Given an agent set offline through /api/browser/agent/emulate, when it posts /api/browser/agent/release, then endAgentObservations runs for that tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "observe-routes.ac5",
+            "title": "Given the registries, when route-scopes, telemetry-docs, no-loss and isolated-agent-fence tests run, then all 11 paths are listed with their scopes and classes and the tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-tools",
+        "title": "Add the eleven browser_* observe MCP tools and fullPage on browser_screenshot",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-browser-observe.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "src/lib/mcp/server.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/tools-browser-observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-browser-observe.test.ts",
+            "npx vitest run tests/unit/lib/mcp/tool-annotations.test.ts",
+            "npx vitest run tests/unit/lib/mcp/tools-browser.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tools-browser-observe.test.ts passes",
+            "tool-annotations.test.ts passes",
+            "tools-browser.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-18, §5.12, D-5, D-20. tools-browser-observe.ts exports BROWSER_OBSERVE_TOOLS (browser_console, browser_network, browser_capture, browser_intercept, browser_emulate, browser_cookies, browser_storage, browser_clipboard, browser_pdf, browser_download, browser_record), audience agent, one route each, descriptions from §5.12, untrusted shape for console, network, intercept, cookies, storage, clipboard. Export the helpers needed from tools-browser.ts; add fullPage to browser_screenshot's schema. Append to ALL_TOOLS in server.ts. tool-annotations.test.ts: 11 SINGLE_ROUTE_PATHS rows and BROWSER_OBSERVE_TOOLS in the agent-audience loop."
+        },
+        "items": [
+          {
+            "id": "mcp-tools.ac1",
+            "title": "Given BROWSER_OBSERVE_TOOLS, when listed, then it holds 11 tools, all with audience agent, and each tool's scope equals requiredScopeFor of its route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-tools.ac2",
+            "title": "Given browser_cookies with action get, when run against a fake API, then it posts to /api/browser/agent/cookies with the arguments and its text starts with UNTRUSTED_PAGE_SENTENCE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-tools.ac3",
+            "title": "Given a 403 browser_profile_data_denied answer, when a tool runs, then its error text reads 'HTTP 403 browser_profile_data_denied: ...'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-tools.ac4",
+            "title": "Given browser_screenshot, when its input schema is read, then it has a boolean fullPage property and BROWSER_TOOLS still holds 15 tools",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-verbs",
+        "title": "Add the pan browser observe and environment verbs with the pan-browser skill update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/browser-observe.ts",
+            "src/cli/commands/browser.ts",
+            "sync-sources/skills/pan-browser/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "src/cli/commands/__tests__/browser-observe.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/browser-observe.test.ts",
+            "npm run lint:skills",
+            "npm run lint:slash-commands",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "browser-observe.test.ts passes",
+            "lint:skills passes",
+            "lint:slash-commands passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-19, §5.13, D-8, D-9. browser-observe.ts registerBrowserObserveCommands(browser) with every verb of §5.13, --tab and --json on all; set device and viewport call P6 /api/browser/agent/resize; set media --color-scheme calls /api/browser/agent/appearance; viewport --scale or --mobile exits 2 with the D-9 message and sends nothing; --pass-stdin, --value-stdin and --stdin use readStdin from browser-agent.ts; full-screenshot writes --out like P6 screenshot. browser.ts calls it after registerBrowserAgentCommands. Update sync-sources/skills/pan-browser/SKILL.md in the same commit (lockstep) and regenerate packages/contracts/src/composer-commands.generated.ts with npm run generate:slash-commands."
+        },
+        "items": [
+          {
+            "id": "cli-verbs.ac1",
+            "title": "Given pan browser set credentials --user u --pass-stdin with 'pw' on stdin, when run, then it posts emulate with credentials { username: 'u', password: 'pw' } and no argv element contains pw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac2",
+            "title": "Given pan browser viewport --width 400 --height 800 --mobile, when run, then it exits 2 with the D-9 message and sends no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac3",
+            "title": "Given pan browser set device iphone-15 --landscape, when run, then it posts /api/browser/agent/resize with mode preset and landscape orientation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac4",
+            "title": "Given pan browser full-screenshot --out f.png, when run, then it posts screenshot with fullPage true and writes f.png",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-verbs.ac5",
+            "title": "Given the skill file and the regenerated composer command manifest, when npm run lint:skills and npm run lint:slash-commands run, then both pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-chromium-check",
+        "title": "Prove the P7 tools and checkpoints CP-7A, CP-7B and CP-7D against real Chromium",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/agent-observe.slow.test.ts",
+            "tests/fixtures/browser/pan-6043-observe-fixture.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/agent-observe.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-observe.slow.test.ts passes with real Chromium and records the checkpoint table"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-20, §8. node:http fixture (no external network) and a slow test on a temp OVERDECK_HOME covering every tool path listed in WI-20, CP-7A (CP-6A paths stay blocked with intercept continue on **/* and with a fulfill rule; blocked listener gets no request), CP-7B (Host refused in emulate and intercept) and CP-7D (MediaRecorder in the helper page). Write the checkpoint table in a comment block at the top of the file. No skipIf or .only."
+        },
+        "items": [
+          {
+            "id": "real-chromium-check.ac1",
+            "title": "Given intercept enable **/* with action continue, when the page navigates, fetches, loads an img, an iframe, a popup and a WebSocket to the fake API-port listener, then the listener receives no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac2",
+            "title": "Given emulate offline then reset, when the fixture page fetches, then the first fetch fails and the second succeeds, and an allowed X-Overdeck-Test header set with emulate reaches the fixture under the context route",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac3",
+            "title": "Given the fixture's Basic-auth path and agent credentials for its origin, when the page navigates there, then the page loads without an auth dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac4",
+            "title": "Given window.print on an agent-led tab, on a tab a viewer controls and on an unwatched unclaimed tab, when clicked, then blockedPrints becomes 1, a .pdf download is listed, and nothing happens, respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac5",
+            "title": "Given a 2-second recording, when stopped, then a non-empty video file exists in the capture folder",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document P7 in the user, CLI, developer and isolation docs, the epic gap matrix and the changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/browser.mdx",
+            "configuration/browser.mdx",
+            "cli/core-commands.mdx",
+            "docs/BROWSER-ARCHITECTURE.md",
+            "docs/AGENT-ISOLATION.md",
+            "configuration/agent-isolation.mdx",
+            ".pan/drafts/pan-6035.md",
+            "CLAUDE.md",
+            "changelog.d/PAN-6043.md"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run lint:docs",
+            "test -f changelog.d/PAN-6043.md"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "changelog.d/PAN-6043.md exists"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-11",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-21. Write exactly what WI-21 lists for each file: features/browser.mdx section 'What agents can observe and change' plus two Limits lines; configuration/browser.mdx 'Agent captures and downloads'; cli/core-commands.mdx every §5.13 verb with one example; docs/BROWSER-ARCHITECTURE.md 'Agent observe and environment (P7)' with module map rows, routes, D-3, D-4, D-6, D-7, D-17 and the CP-7A to CP-7D results, and the seams update; AGENT-ISOLATION docs on D-16 write roots; pan-6035.md §7 ORCA-21 and ORCA-36 pointers; CLAUDE.md Topic Index browser row; changelog.d/PAN-6043.md in the changelog.d/README.md format."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/browser.mdx, when read, then a section titled 'What agents can observe and change' names every P7 tool area, the two file folders, the per-tab and release rule, that Take control removes the agent environment, and the Default-profile refusals",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given cli/core-commands.mdx, when read, then each verb of PRD §5.13 appears with an example command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given docs/BROWSER-ARCHITECTURE.md, when read, then an 'Agent observe and environment (P7)' section lists every new file and route and a table with CP-7A, CP-7B, CP-7C and CP-7D results",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "Given .pan/drafts/pan-6035.md, when grepped for PAN-6043 D-9 and PAN-6043 D-12, then the ORCA-21 and ORCA-36 rows carry the pointers, and changelog.d/PAN-6043.md exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "upstream-ledger",
+        "title": "Record the ported recording and full-page files in the upstream ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/research/browser/UPSTREAM.md",
+            "scripts/upstream-ports.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:upstream-ports"
+          ],
+          "expected_outputs": [
+            "lint:upstream-ports passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-22, D-22. Add rows for src/lib/browser/agent-recording.ts (t3code, adapted, both upstream files) and src/lib/browser/agent-full-page.ts (Orca, structure only) with the SHAs from their headers to UPSTREAM.md and scripts/upstream-ports.json."
+        },
+        "items": [
+          {
+            "id": "upstream-ledger.ac1",
+            "title": "Given UPSTREAM.md, when read, then it has rows for agent-recording.ts and agent-full-page.ts with the SHAs their headers carry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "upstream-ledger.ac2",
+            "title": "Given scripts/upstream-ports.json, when npm run lint:upstream-ports runs, then it passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uat",
+        "title": "Run browser UAT of print, console, offline and downloads on a test dashboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:26:54.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6043",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser/pan-6043-uat-server.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node tests/fixtures/browser/pan-6043-uat-server.mjs --check"
+          ],
+          "expected_outputs": [
+            "the fixture prints its URL and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-7",
+            "FR-9",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-23. Build the dashboard, start a test dashboard on a temp OVERDECK_HOME (never the operator's), start the fixture, and in a fresh isolated Playwright context with its own profile run the WI-23 steps. Record the outcome in the PR description."
+        },
+        "items": [
+          {
+            "id": "uat.ac1",
+            "title": "Given a person clicks the fixture's print button in the browser pane, when the print finishes, then a .pdf item appears in the pane's downloads shelf",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat.ac2",
+            "title": "Given an agent runs pan browser set offline and the page reloads, when the pane shows the tab, then it shows the offline error, and after pan browser tab release a reload loads the page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uat.ac3",
+            "title": "Given an agent runs pan browser console and pan browser download --element <ref>, when they finish, then the console error is listed and the printed path is under ~/.overdeck/tmp/browser-downloads/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "observe-contract",
+        "to": "observe-runtime",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "console-network",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "har-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "intercept",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "environment",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "web-storage",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "clipboard",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "pdf",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "print",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "full-screenshot",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "agent-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "recording",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "mcp-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-contract",
+        "to": "cli-verbs",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "console-network",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "har-capture",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "intercept",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "environment",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "credentials",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "cookies",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "web-storage",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "clipboard",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "pdf",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "print",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "agent-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "recording",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-runtime",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "credentials",
+        "to": "environment",
+        "type": "blocks"
+      },
+      {
+        "from": "print",
+        "to": "agent-downloads",
+        "type": "blocks"
+      },
+      {
+        "from": "print",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-downloads",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "har-capture",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "intercept",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "environment",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "credentials",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "recording",
+        "to": "status-summary",
+        "type": "blocks"
+      },
+      {
+        "from": "console-network",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "har-capture",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "intercept",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "environment",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "credentials",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "cookies",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "web-storage",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "pdf",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-downloads",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "recording",
+        "to": "observe-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-routes",
+        "to": "mcp-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-routes",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "status-summary",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "print",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "full-screenshot",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-routes",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-tools",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-verbs",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "real-chromium-check",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "clipboard",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "full-screenshot",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "recording",
+        "to": "upstream-ledger",
+        "type": "blocks"
+      },
+      {
+        "from": "observe-routes",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-tools",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "cli-verbs",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "print",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-downloads",
+        "to": "uat",
+        "type": "blocks"
+      },
+      {
+        "from": "status-summary",
+        "to": "uat",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
