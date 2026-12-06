@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6151",
   "created": "2026-12-05T23:44:36.264Z",
-  "updated": "2026-12-06T00:15:05.437Z",
+  "updated": "2026-12-06T00:18:09.581Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -108,9 +108,30 @@
       "doneAt": "2026-12-06T00:14:56.144Z"
     },
     "checkpoint-summary-reader": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6151",
-      "claimedAt": "2026-12-06T00:15:05.437Z"
+      "claimedAt": "2026-12-06T00:15:05.437Z",
+      "doneAt": "2026-12-06T00:18:09.581Z"
+    },
+    "checkpoint-summary-reader.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:09.581Z"
+    },
+    "checkpoint-summary-reader.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:09.581Z"
+    },
+    "checkpoint-summary-reader.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:09.581Z"
+    },
+    "checkpoint-summary-reader.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:09.581Z"
+    },
+    "checkpoint-summary-reader.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:09.581Z"
     }
   }
 }
