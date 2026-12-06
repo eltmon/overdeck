@@ -11,13 +11,28 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { AlertCircle, Mic, MicOff } from 'lucide-react';
+import { AlertCircle, Mic, MicOff, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import { $createParagraphNode, $createTextNode, $getRoot, $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 
 import { ComposerPromptEditor } from '../chat/ComposerPromptEditor';
+import { ComposerAttachmentStrip } from '../chat/ComposerAttachmentStrip';
+import { openImageLightbox } from '../chat/ImageLightbox';
+import { useComposerAttachments } from '../chat/useComposerAttachments';
+import { getAttachmentAccept, useComposerStore } from '../../lib/composerStore';
+import { HOME_DRAFT_KEY_PREFIX } from '../../lib/attachmentEndpoint';
+import { planHomeSend, type HomeCreateBody } from './homeSendPlan';
+import { loadRecentSkills, pickedInText, rememberSkill } from './homeSkills';
+import { skillMentionInsert } from '../chat/composerTriggers';
+import { getHarnessBehavior, harnessSupportsScheduledMessages } from '@overdeck/contracts';
+import { SendModeMenu, type DeliverAs } from '../chat/SendModeMenu';
+import { homeSkillMenuChrome } from './HomeSkillMenuChrome';
+import { SkillOffWarning } from './SkillOffWarning';
+import { useHomeSkillStates } from './useHomeSkillStates';
 import { VoiceWidget } from '../chat/VoiceWidget';
-import { clearDraft, loadDraft } from '../../lib/composerDraft';
-import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, seedDiscussPrompt, type HomeRouteId } from './homeComposerIntents';
+import { clearDraft, loadDraft, saveDraft } from '../../lib/composerDraft';
+import { writePendingComposerCommand } from '../../lib/pendingComposerCommand';
+import { HOME_TALK_LINK, homeEditorHint, homeSendRoutes, homeWhere, type HomeRouteId } from './homeComposerIntents';
 import { useTypeToFocus } from './useTypeToFocus';
 import { useHomeComposerSeed } from './homeComposerSeed';
 import { HomeComposerProjectChip } from './HomeComposerProjectChip';
@@ -41,6 +56,24 @@ const TALK_PROJECT_STORAGE_KEY = 'overdeck:talk-project';
 
 interface ConversationSpawn {
   name: string;
+  /** PAN-6034: the draft attachments' paths after the create moved them. */
+  attachments?: string[];
+}
+
+/**
+ * PAN-6034 FR-14: "when the limit resets" — the new conversation holds its first
+ * message on the server. The message is composed like the conversation
+ * composer's: the moved attachments' `@` lines, then the text. If the schedule
+ * fails, the text becomes the conversation's composer draft, so nothing is lost.
+ */
+async function scheduleFirstMessage(conv: ConversationSpawn, text: string): Promise<void> {
+  const composed = [(conv.attachments ?? []).map((path) => `@${path}`).join('\n'), text].filter(Boolean).join('\n');
+  const res = await fetch(`/api/conversations/${encodeURIComponent(conv.name)}/scheduled-messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: composed }),
+  }).catch(() => null);
+  if (!res?.ok) saveDraft(conv.name, composed);
 }
 
 function initialProjectKey(projects: RegisteredProject[]): string | undefined {
@@ -65,6 +98,12 @@ export interface HomeComposerProps {
 
 export function HomeComposer({ mode }: HomeComposerProps) {
   const editorRef = useRef<LexicalEditor | null>(null);
+  // PAN-6034: the draft's attachment slice; a fresh id after each successful send.
+  const [draftId, setDraftId] = useState(() => crypto.randomUUID());
+  const attachmentKey = `${HOME_DRAFT_KEY_PREFIX}${draftId}`;
+  const consumeAttachments = useComposerStore((state) => state.consumeAttachments);
+  // PAN-6034 FR-9: skills picked from a menu in this draft.
+  const [picked, setPicked] = useState<string[]>([]);
   const [text, setText] = useState(() => loadDraft(HOME_DRAFT_KEY));
   const [autoFocus] = useState(() => !isOtherInputFocused());
   useTypeToFocus((char) => {
@@ -140,9 +179,6 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   });
   const codexAvailable = prerequisitesQuery.data?.checks?.find((c) => c.id === 'codex')?.found === true;
 
-  const routes = homeSendRoutes({ where: homeWhere(selectedProjectLabel), codexAvailable, harness });
-  const terminalRoute = routes.find((r) => r.id === 'terminal');
-  const codexRoute = routes.find((r) => r.id === 'codex');
 
   const effortLevels = model
     ? (pickerEffortLevels(model) ?? MODEL_EFFORT_SUPPORT[model as keyof typeof MODEL_EFFORT_SUPPORT])
@@ -164,14 +200,13 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   };
 
   const spawn = useMutation({
-    mutationFn: async (params: { message: string; codex: boolean }): Promise<ConversationSpawn> => {
+    mutationFn: async (params: { body: HomeCreateBody; command?: string; scheduleText?: string }): Promise<ConversationSpawn> => {
       const res = await fetch('/api/conversations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           model,
-          harness: params.codex ? 'codex' : harness,
-          message: params.message,
+          ...params.body,
           ...(projectKey ? { projectKey } : {}),
           ...(effortLevels?.length !== 0 ? { effort } : {}),
         }),
@@ -180,27 +215,75 @@ export function HomeComposer({ mode }: HomeComposerProps) {
         const err = await res.json().catch(() => ({})) as { error?: string };
         throw new Error(err.error || `Failed to start the conversation (${res.status})`);
       }
-      return res.json() as Promise<ConversationSpawn>;
+      const conv = await res.json() as ConversationSpawn;
+      if (params.scheduleText !== undefined) await scheduleFirstMessage(conv, params.scheduleText);
+      return conv;
     },
-    onSuccess: (conv) => {
+    onSuccess: (conv, params) => {
       rememberProjectChoice(projectKey);
+      // FR-2: a /pan command waits in the new conversation's composer and runs once its session is alive.
+      if (params.command !== undefined) {
+        saveDraft(conv.name, params.command);
+        writePendingComposerCommand({ conversationName: conv.name, command: params.command });
+      }
+      // The create moved the draft's files into the conversation; start a fresh draft.
+      consumeAttachments(attachmentKey);
+      setDraftId(crypto.randomUUID());
+      setPicked([]);
       clearComposer();
       window.location.assign(`/conv/${encodeURIComponent(conv.name)}`);
     },
   });
 
-  const openAgent = (message: string, codex: boolean) => {
-    if (!model || spawn.isPending) return;
-    spawn.mutate({ message, codex });
-  };
+  // PAN-6034 FR-3: attachments upload at once to the draft routes, before any conversation exists.
+  const {
+    pendingAttachments,
+    fileInputRef,
+    handleAttachClick,
+    handleFileInputChange,
+    removePendingAttachment,
+    handlePaste,
+    handleDrop,
+    handleDragOver,
+  } = useComposerAttachments({ storeKey: attachmentKey, model, pasteBlocked: spawn.isPending, dropBlocked: spawn.isPending, editorRef });
+  const uploadedPaths = pendingAttachments.flatMap((attachment) => (attachment.serverPath ? [attachment.serverPath] : []));
 
-  const openTalk = (message: string) => {
-    if (!model || spawn.isPending) return;
-    spawn.mutate({ message: seedDiscussPrompt(message), codex: false });
+  // FR-9, FR-10: picked skills still in the text, in the selected harness's form.
+  const skillForm = getHarnessBehavior(harness ?? 'claude-code').capabilities.skillMention;
+  const pickedInUse = pickedInText(picked, text);
+  const skillStates = useHomeSkillStates(projectKey, pickedInUse.length > 0);
+
+  // PAN-6034 FR-13: Send mode, only for a harness whose new conversations can schedule.
+  const [sendMode, setSendMode] = useState<DeliverAs>('auto');
+  const scheduleAvailable = harnessSupportsScheduledMessages(harness ?? 'claude-code');
+  const effectiveSendMode: DeliverAs = scheduleAvailable ? sendMode : 'auto';
+  const handleHarnessChange = (next: Harness | undefined) => {
+    setHarness(next);
+    if (!harnessSupportsScheduledMessages(next ?? 'claude-code')) setSendMode('auto');
+  };
+  const runsSkills = skillForm ? pickedInUse.map((name) => skillMentionInsert(name, skillForm).trimEnd()).join(' ') : '';
+  const routes = homeSendRoutes({
+    where: homeWhere(selectedProjectLabel),
+    codexAvailable,
+    harness,
+    attachments: pendingAttachments.length,
+    pickedSkills: pickedInUse,
+    skillForm,
+  });
+  const terminalRoute = routes.find((r) => r.id === 'terminal');
+  const codexRoute = routes.find((r) => r.id === 'codex');
+
+  // PAN-6034 FR-6..FR-12: skills follow the project chip; menu picks are remembered as recents.
+  const [recentSkills, setRecentSkills] = useState(loadRecentSkills);
+  const handleSkillInserted = (name: string) => {
+    setPicked((current) => (current.includes(name) ? current : [...current, name]));
+    setRecentSkills(rememberSkill(name));
   };
 
   // FR-11: a hand-off that could not be stored keeps the text and says so.
   const [terminalError, setTerminalError] = useState<string | null>(null);
+  // PAN-6034: a refusal from the send plan (FR-16, FR-17, FR-20), shown under the card.
+  const [planError, setPlanError] = useState<string | null>(null);
   const openTerminal = (command: string) => {
     const deckKey = projectKey ?? NO_PROJECT_KEY;
     if (!writePendingTerminal({ deckKey, command })) {
@@ -212,14 +295,37 @@ export function HomeComposer({ mode }: HomeComposerProps) {
     window.location.assign(`/command-deck/${encodeURIComponent(deckKey)}`);
   };
 
-  // D-6: every route does nothing when the trimmed text is empty.
+  // PAN-6034: every send, the mic's direct send included, follows the send plan (WI-14).
   const sendText = (id: HomeRouteId, raw: string) => {
-    const message = raw.trim();
-    if (!message) return;
-    if (id === 'conversation') openAgent(message, false);
-    else if (id === 'codex') openAgent(message, true);
-    else if (id === 'talk') openTalk(message);
-    else openTerminal(message);
+    if (spawn.isPending) return;
+    const plan = planHomeSend({
+      route: id,
+      text: raw,
+      sendMode: effectiveSendMode === 'when_limit_resets' ? 'when_limit_resets' : 'normally',
+      uploaded: uploadedPaths,
+      uploading: pendingAttachments.filter((attachment) => !attachment.serverPath && !attachment.error).length,
+      failed: pendingAttachments.filter((attachment) => attachment.error).length,
+      harness,
+      picked,
+      draftId,
+    });
+    if (plan.kind === 'noop') return;
+    if (plan.kind === 'refuse') {
+      if (plan.toast) toast.error(plan.toast);
+      setPlanError(plan.error ?? null);
+      return;
+    }
+    setPlanError(null);
+    if (plan.kind === 'terminal') {
+      openTerminal(plan.text);
+      return;
+    }
+    if (!model) return;
+    spawn.mutate({
+      body: plan.body,
+      ...(plan.then === 'handoff-command' ? { command: plan.command } : {}),
+      ...(plan.then === 'schedule' ? { scheduleText: plan.scheduleText } : {}),
+    });
   };
   const send = (id: HomeRouteId) => sendText(id, text);
 
@@ -247,12 +353,22 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   return (
     <div>
       <FallbackModelNotice model={model} harness={harness} onModelChange={setModel} />
-      <div className={styles.composerBox} data-testid="home-composer-card">
+      <div className={styles.composerBox} data-testid="home-composer-card" onDrop={handleDrop} onDragOver={handleDragOver}>
+        <ComposerAttachmentStrip
+          attachments={pendingAttachments}
+          onOpenImage={(attachment) => openImageLightbox(attachment.previewUrl!, attachment.file.name)}
+          onRemove={removePendingAttachment}
+        />
         <ComposerPromptEditor
           conversationName={HOME_DRAFT_KEY}
-          slashCommandsEnabled={false}
+          harness={harness}
+          excludeConversationOnlyCommands
+          skillContext={projectKey ? { projectKey } : { global: true }}
+          skillRecents={recentSkills}
+          onSkillInserted={handleSkillInserted}
+          menuChrome={homeSkillMenuChrome(selectedProjectLabel)}
           fileRootId={projectKey ? `project:${projectKey}` : null}
-          placeholder={homeEditorHint(Boolean(projectKey))}
+          placeholder={homeEditorHint(Boolean(projectKey), harness)}
           disabled={spawn.isPending}
           onCommandKeyDown={(key) => send(key === 'Enter' ? 'conversation' : 'terminal')}
           onShiftCommandEnter={() => {
@@ -260,11 +376,22 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           }}
           editorRef={editorRef}
           onChange={setText}
+          onPaste={handlePaste}
           contentEditableTestId="home-composer-input"
         />
         {/* NFR-3: at 640 px and below the toolbar wraps, the chip takes its own
             row and the model picker keeps only its icon and cost warning. */}
         <div className={`${styles.composerToolbar} flex-wrap gap-y-1`}>
+          <button
+            className={styles.voiceToolbarButton}
+            onClick={handleAttachClick}
+            disabled={spawn.isPending}
+            type="button"
+            title="Attach files"
+            aria-label="Attach files"
+          >
+            <Plus size={16} />
+          </button>
           <div className="min-w-0 max-sm:order-first max-sm:basis-full" data-testid="home-composer-project-slot">
             <HomeComposerProjectChip
               projects={projects}
@@ -275,11 +402,23 @@ export function HomeComposer({ mode }: HomeComposerProps) {
             />
           </div>
           <div className="min-w-0 max-w-full max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
-            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={setHarness} followProviderDefault disabled={spawn.isPending} />
+            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
           </div>
           <div className="min-w-0 max-w-full">
             <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
           </div>
+          {scheduleAvailable && (
+            <div className="min-w-0 max-w-full" data-testid="home-composer-send-mode">
+              <SendModeMenu
+                value={effectiveSendMode}
+                onChange={setSendMode}
+                steerKind={getHarnessBehavior(harness ?? 'claude-code').steerKind}
+                sessionAlive={false}
+                scheduleAvailable
+                newConversation
+              />
+            </div>
+          )}
           <div className={styles.composerToolbarSpacer} />
           <button
             type="button"
@@ -291,8 +430,18 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           >
             {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
           </button>
-          <HomeSendButton routes={routes} disabled={!text.trim() || spawn.isPending} onSend={send} />
+          <HomeSendButton routes={routes} disabled={(!text.trim() && uploadedPaths.length === 0) || spawn.isPending} onSend={send} />
         </div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept={getAttachmentAccept()}
+          onChange={handleFileInputChange}
+          style={{ display: 'none' }}
+          aria-hidden="true"
+          data-testid="home-composer-attach-input"
+        />
         {voiceOpen && (
           <VoiceWidget
             onInsert={appendVoiceText}
@@ -310,6 +459,8 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           ) : (
             homeWhere(undefined)
           )}
+          {runsSkills && <> and runs {runsSkills}</>}
+          {effectiveSendMode === 'when_limit_resets' && ' when the limit resets'}
         </span>
         {mode === 'advanced' && (
           <span className="hidden gap-x-3 sm:inline-flex">
@@ -328,8 +479,10 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           </button>
         )}
       </div>
+      <SkillOffWarning skills={pickedInUse} states={skillStates} projectKey={projectKey} projectLabel={selectedProjectLabel} form={skillForm} />
       {spawn.error && <p role="alert" className="mt-1.5 text-xs text-destructive">{spawn.error.message}</p>}
       {terminalError && <p role="alert" className="mt-1.5 text-xs text-destructive">{terminalError}</p>}
+      {planError && <p role="alert" className="mt-1.5 text-xs text-destructive">{planError}</p>}
       {!model && <p className="mt-1.5 text-xs text-muted-foreground">Choose a model to start the conversation.</p>}
     </div>
   );

@@ -13,7 +13,7 @@
  *   TriggerMenu; the default placeholder lists the triggers this composer offers
  */
 
-import { useEffect, useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { LexicalComposer } from '@lexical/react/LexicalComposer';
 import { PlainTextPlugin } from '@lexical/react/LexicalPlainTextPlugin';
 import { ContentEditable } from '@lexical/react/LexicalContentEditable';
@@ -39,8 +39,11 @@ import { useSkillMentionCommands, useSkillSlashCommands, type SkillSlashContext 
 import { TriggerMenu, caretAnchorRect, useTriggerMenuKeys } from './TriggerMenu';
 import {
   composerPromptHint,
+  groupMentionSkillsByRecency,
   isWordStart,
   mentionTriggerContext,
+  orderSlashSkillsByRecency,
+  skillNameOfRow,
   slashTriggerContext,
   toSkillMentionItems,
   type TriggerContext,
@@ -199,6 +202,8 @@ export interface ComposerPromptEditorProps {
   conversationName: string;
   harness?: Harness;
   slashCommandsEnabled?: boolean;
+  /** Home (PAN-6034): the / menu leaves out commands that need an open conversation. */
+  excludeConversationOnlyCommands?: boolean;
   /** The open conversation's skill scope (PAN-5347); the / menu's Skills group fetches from it. */
   skillContext?: SkillSlashContext;
   /** Explorer root the @ menu searches (PAN-5662); null/undefined = no @ menu. */
@@ -216,6 +221,22 @@ export interface ComposerPromptEditorProps {
   onChange?: (text: string) => void;
   /** Paste handler registered on the editor root element */
   onPaste?: (event: React.ClipboardEvent<HTMLDivElement>) => void;
+  /**
+   * PAN-6034: a header and footer for the `/` and `$` menus. `skillRowsShown`
+   * counts the skill rows on screen; `skillTotal` the skills this editor fetched.
+   */
+  menuChrome?: (menu: ComposerMenuChromeInput) => { header?: ReactNode; footer?: ReactNode };
+  /** PAN-6034: skill names to list first while a menu's filter is empty, most recent first. */
+  skillRecents?: readonly string[];
+  /** PAN-6034: called with the bare skill name after a skill row from either menu is inserted. */
+  onSkillInserted?: (name: string) => void;
+}
+
+export interface ComposerMenuChromeInput {
+  char: '/' | '$';
+  filter: string;
+  skillRowsShown: number;
+  skillTotal: number;
 }
 
 // ─── Slash Menu ───────────────────────────────────────────────────────────────
@@ -227,6 +248,8 @@ interface SlashMenuProps {
   onSelect: (command: SlashCommand) => void;
   onClose: () => void;
   anchorRect: DOMRect | null;
+  header?: ReactNode;
+  footer?: ReactNode;
 }
 
 // `pan` is the canonical CLI verb; `ovr` and `overdeck` are brand aliases.
@@ -299,7 +322,7 @@ function filterCommands(commands: SlashCommand[], filter: string): SlashCommand[
   return rankWithinCategories(matches, normalizedFilter, aliasFilter);
 }
 
-export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, anchorRect }: SlashMenuProps) {
+export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, anchorRect, header, footer }: SlashMenuProps) {
   const filtered = filterCommands(commands, filter);
   if (filtered.length === 0) return null;
   return (
@@ -311,6 +334,8 @@ export function SlashMenu({ commands, filter, selectedIndex, onSelect, onClose, 
       onClose={onClose}
       anchorRect={anchorRect}
       ariaLabel="Slash commands"
+      header={header}
+      footer={footer}
     />
   );
 }
@@ -353,6 +378,7 @@ function mentionKey(context: TriggerContext | null): string | null {
 
 export function ComposerPromptEditor({
   slashCommandsEnabled = true,
+  excludeConversationOnlyCommands = false,
   conversationName,
   harness = 'claude-code',
   skillContext,
@@ -365,6 +391,9 @@ export function ComposerPromptEditor({
   editorRef,
   onChange,
   onPaste,
+  menuChrome,
+  skillRecents,
+  onSkillInserted,
 }: ComposerPromptEditorProps) {
   const draft = loadDraft(conversationName);
 
@@ -447,10 +476,13 @@ export function ComposerPromptEditor({
 
   const slashContext = useMemo(() => slashTriggerContext(text), [text]);
 
-  const slashCommands = useMemo(
-    () => slashCommandsEnabled ? getSlashCommands(harness, skillCommands) : [],
-    [harness, slashCommandsEnabled, skillCommands],
-  );
+  // PAN-6034: with an empty filter, recent skills lead the Skills group.
+  const slashFilterEmpty = !slashContext?.filter;
+  const slashCommands = useMemo(() => {
+    if (!slashCommandsEnabled) return [];
+    const commands = getSlashCommands(harness, skillCommands, { excludeConversationOnly: excludeConversationOnlyCommands });
+    return skillRecents && slashFilterEmpty ? orderSlashSkillsByRecency(commands, skillRecents) : commands;
+  }, [harness, slashCommandsEnabled, skillCommands, excludeConversationOnlyCommands, skillRecents, slashFilterEmpty]);
   const filteredCommands = useMemo(
     () => filterCommands(slashCommands, slashContext?.filter ?? ''),
     [slashCommands, slashContext],
@@ -485,8 +517,9 @@ export function ComposerPromptEditor({
       setIsSlashMenuOpen(false);
       pendingSlashTriggerRef.current = false;
       setSelectedIndex(0);
+      if (command.id.startsWith('skill-')) onSkillInserted?.(command.id.slice('skill-'.length));
     },
-    [editorRef, slashContext],
+    [editorRef, slashContext, onSkillInserted],
   );
 
   const handleSlashClose = useCallback(() => {
@@ -517,9 +550,13 @@ export function ComposerPromptEditor({
     context: skillContext,
     active: mentionOpen && mentionContext.char === '$',
   });
-  const skillItems = mentionContext?.char === '$' && skillMention
+  const mentionSkillRows = mentionContext?.char === '$' && skillMention
     ? toSkillMentionItems(mentionSkills, skillMention, mentionContext.filter)
     : NO_MENTION_ITEMS;
+  // PAN-6034: with an empty filter, "Recently used" then "All skills".
+  const skillItems = skillRecents && mentionContext?.char === '$' && mentionContext.filter === ''
+    ? groupMentionSkillsByRecency(mentionSkillRows, skillRecents)
+    : mentionSkillRows;
   const mentionItems = mentionContext?.char === '@' ? fileItems : mentionContext?.char === '$' ? skillItems : NO_MENTION_ITEMS;
   const mentionHint = mentionContext?.char === '@' && mentionContext.filter === '' ? 'Type to search files' : undefined;
   // Keys are captured only while a menu is on screen: a $ token matching no skill shows nothing and leaves keys alone.
@@ -543,6 +580,8 @@ export function ComposerPromptEditor({
       node.spliceText(start, token.length + tokenTail, item.insert, true);
     });
     setMentionSelectedIndex(0);
+    const skillName = item.id.startsWith('mention-') ? skillNameOfRow(item) : null;
+    if (skillName) onSkillInserted?.(skillName);
   };
   const handleMentionSelectIndex = (index: number) => {
     const item = mentionItems[index];
@@ -568,6 +607,18 @@ export function ComposerPromptEditor({
     const command = filteredCommands[index];
     if (command) handleSlashSelect(command);
   };
+
+  const slashChrome = isSlashMenuVisible && menuChrome
+    ? menuChrome({
+        char: '/',
+        filter: slashContext.filter,
+        skillRowsShown: filteredCommands.filter((command) => command.id.startsWith('skill-')).length,
+        skillTotal: skillCommands.length,
+      })
+    : undefined;
+  const mentionChrome = mentionVisible && mentionContext.char === '$' && menuChrome
+    ? menuChrome({ char: '$', filter: mentionContext.filter, skillRowsShown: skillItems.length, skillTotal: mentionSkills.length })
+    : undefined;
 
   useTriggerMenuKeys({
     open: isSlashMenuVisible,
@@ -619,6 +670,8 @@ export function ComposerPromptEditor({
           onSelect={handleSlashSelect}
           onClose={handleSlashClose}
           anchorRect={menuAnchorRect}
+          header={slashChrome?.header}
+          footer={slashChrome?.footer}
         />
       )}
       {mentionVisible && (
@@ -631,6 +684,8 @@ export function ComposerPromptEditor({
           anchorRect={mentionAnchorRect}
           ariaLabel={mentionContext.char === '@' ? 'Files' : 'Skills'}
           hint={mentionHint}
+          header={mentionChrome?.header}
+          footer={mentionChrome?.footer}
         />
       )}
     </div>

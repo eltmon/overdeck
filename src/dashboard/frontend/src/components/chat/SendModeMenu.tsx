@@ -31,11 +31,20 @@ interface SendModeMenuProps {
   sessionAlive: boolean;
   /** PAN-4641: offer "when the limit resets" (the server holds the message). */
   scheduleAvailable?: boolean;
+  /**
+   * PAN-6034 FR-13: Home, before a conversation exists. Only "normally" and
+   * "when the limit resets" (no running turn to interrupt or wait for), and the
+   * button works without a session.
+   */
+  newConversation?: boolean;
 }
 
-function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean): SendMode[] {
+function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean, newConversation: boolean): SendMode[] {
+  const normally: SendMode = { value: 'auto', label: 'normally', description: 'Delivered the usual way for this agent.' };
+  const whenLimitResets: SendMode = { value: 'when_limit_resets', label: 'when the limit resets', description: 'Holds the message on the server until the usage limit resets.' };
+  if (newConversation) return scheduleAvailable ? [normally, whenLimitResets] : [normally];
   const modes: SendMode[] = [
-    { value: 'auto', label: 'normally', description: 'Delivered the usual way for this agent.' },
+    normally,
     {
       value: 'steer',
       label: 'interrupt now',
@@ -48,17 +57,17 @@ function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean): Sen
     modes.push({ value: 'follow_up', label: 'after this turn', description: 'Waits until the current turn ends.' });
   }
   if (scheduleAvailable) {
-    modes.push({ value: 'when_limit_resets', label: 'when the limit resets', description: 'Holds the message on the server until the usage limit resets.' });
+    modes.push(whenLimitResets);
   }
   return modes;
 }
 
-export function SendModeMenu({ value, onChange, steerKind, sessionAlive, scheduleAvailable = false }: SendModeMenuProps) {
+export function SendModeMenu({ value, onChange, steerKind, sessionAlive, scheduleAvailable = false, newConversation = false }: SendModeMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const { style: dropdownStyle } = useFloatingPickerPosition(open, ref, dropdownRef, { preferredHeight: 240 });
-  const modes = sendModes(steerKind, scheduleAvailable);
+  const modes = sendModes(steerKind, scheduleAvailable, newConversation);
   const selected = modes.find((mode) => mode.value === value) ?? modes[0]!;
 
   useEffect(() => {
@@ -84,7 +93,7 @@ export function SendModeMenu({ value, onChange, steerKind, sessionAlive, schedul
       <button
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
-        disabled={!sessionAlive}
+        disabled={!sessionAlive && !newConversation}
         title="How your message reaches a busy agent"
         type="button"
         aria-haspopup="menu"

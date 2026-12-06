@@ -103,7 +103,7 @@
 7 src/dashboard/frontend/src/components/autopreso/AutoPresoView.tsx
 3 src/dashboard/frontend/src/components/backlog/BacklogDAG.tsx
 7 src/dashboard/frontend/src/components/chat/ChatMarkdown.tsx
-15 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx
+8 src/dashboard/frontend/src/components/chat/ComposerFooter.tsx
 8 src/dashboard/frontend/src/components/chat/ComposerPromptEditor.tsx
 1 src/dashboard/frontend/src/components/chat/ContextWindowMeter.tsx
 13 src/dashboard/frontend/src/components/chat/ConversationPanel.tsx

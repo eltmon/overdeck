@@ -223,10 +223,13 @@ Origin, then session cookie or internal token — see [DASHBOARD-AUTH.md](DASHBO
 mounted on both Simple and Advanced Home. It is the conversation composer's
 card (`styles.composerBox`) adapted for Home: a `ComposerPromptEditor` with
 draft key `home-composer` (so the draft survives a reload) and
-`slashCommandsEnabled={false}`, over a toolbar with the project chip, the
-model and Thinking pickers, a mic and `HomeSendButton`. The `@` file menu
-works only with a project (`fileRootId` is `project:<key>`); no `skillContext`
-is passed, so the `$` menu is off. Four routes, all no-ops on blank text:
+`excludeConversationOnlyCommands` (the `/` menu without `/handoff`,
+`/usage-limits`, `/pan handoff …` and `/pan fork …`), over a toolbar with
+`+`, the project chip, the model and Thinking pickers, Send mode, a mic and
+`HomeSendButton`. The `@` file menu works only with a project (`fileRootId` is
+`project:<key>`); `skillContext` is `{ projectKey }` or `{ global: true }`, so
+the `$` and `/` skill lists follow the chip (`GET /api/skills/overrides?project=`).
+Four routes:
 Enter starts a conversation (`POST /api/conversations`, no `projectKey` when
 no project is chosen, then `/conv/:name`); Ctrl/Cmd+Enter runs the text in a
 terminal; Ctrl/Cmd+Shift+Enter asks Codex (`harness: 'codex'`) when Codex is
@@ -239,8 +242,34 @@ chip's menu has a search field and a Recent group ordered by working agents
 from one `useAgentsWorking()` call. The mic opens `VoiceWidget` in the card
 with no conversation. A successful send empties the editor and removes the
 draft before leaving Home; a launch error shows in a `role="alert"` line and
-the text stays. File attachments, skills and the full `/` menu are not on Home
-yet: [PAN-6034](https://github.com/eltmon/overdeck/issues/6034) adds them.
+the text stays. Every send goes through `planHomeSend`
+(`components/home/homeSendPlan.ts`), one pure function for the message kind ×
+route × send mode table (PAN-6034).
+
+*Composer parity (PAN-6034).* Attachments use the conversation composer's
+`useComposerAttachments` hook under the slice key `home-draft:<draftId>`, which
+`attachmentEndpoint` sends to `POST /api/conversation-drafts/:draftId/upload-image`
+and `/delete-image` (`routes/conversation-drafts.ts`; files land in
+`conversation-attachments/draft-<draftId>/`). `POST /api/conversations` takes
+`draftId`, `attachments` and `deliverFirstMessage` (default true):
+`prepareFirstMessage` (`lib/overdeck/conversation-first-message.ts`) validates
+them before any row exists, renames the draft folder into the conversation's
+folder, and composes `@<moved path>` lines plus the text through the message
+route's attachment stage; `startConversationRuntime` still delivers the first
+message raw. The orphan sweep keeps a `draft-<id>` folder until its newest file
+is 24 hours old and re-checks the database before removing any other folder.
+A `/pan` command is not run at create: Home creates without a message, saves
+the command as the conversation's composer draft and writes a pending composer
+command (`lib/pendingComposerCommand.ts`, sessionStorage, 120 s), and
+`ComposerFooter`'s `usePendingComposerCommand` submits it once the session is
+alive. The editor props Home uses are `excludeConversationOnlyCommands`,
+`skillRecents` and `onSkillInserted` (recents in `overdeck:home-recent-skills`)
+and `menuChrome` (`homeSkillMenuChrome`); only picked skills are rewritten to the
+target harness's mention form. Send mode (`SendModeMenu newConversation`) shows
+when `harnessSupportsScheduledMessages` (contracts); "when the limit resets"
+creates with `deliverFirstMessage: false` and posts the composed text to
+`/scheduled-messages`, whose POST falls back to the usage-limit hold
+(`accountLimitFromHold`) when the new conversation has no limit record yet.
 The terminal route writes a hand-off through
 `components/home/pendingTerminal.ts` — a sessionStorage record plus a
 same-tab `CustomEvent` — then navigates to the deck; `Stage` peeks it
