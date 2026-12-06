@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <!-- Overdeck mark: control ring — orbit + hub + agent satellite -->
+  <circle cx="16" cy="16" r="12.5" stroke="#4f46e5" stroke-width="4"/>
+  <circle cx="16" cy="16" r="4.5" fill="#4f46e5"/>
+  <circle cx="26.8" cy="9.2" r="3.4" fill="#818cf8"/>
+</svg>
