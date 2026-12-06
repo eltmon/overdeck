@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T00:55:08.819Z",
+  "updated": "2026-12-06T01:04:00.643Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -142,9 +142,26 @@
       "doneAt": "2026-12-06T00:54:56.592Z"
     },
     "mobile-pipeline-skeleton": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6156",
-      "claimedAt": "2026-12-06T00:55:08.819Z"
+      "claimedAt": "2026-12-06T00:55:08.819Z",
+      "doneAt": "2026-12-06T01:04:00.642Z"
+    },
+    "mobile-pipeline-skeleton.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:04:00.642Z"
+    },
+    "mobile-pipeline-skeleton.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:04:00.642Z"
+    },
+    "mobile-pipeline-skeleton.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:04:00.642Z"
+    },
+    "mobile-pipeline-skeleton.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:04:00.642Z"
     }
   }
 }
