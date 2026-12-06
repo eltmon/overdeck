@@ -1,0 +1,1234 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:44:33Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6239: Skills button on every conversation and issue agent: see which skills are active, who can run them, and add or remove them",
+    "updated": "2026-12-06T22:47:41.860Z"
+  },
+  "plan": {
+    "id": "pan-6239",
+    "title": "Skills button on every conversation and issue agent: see which skills are active, who can run them, and add or remove them",
+    "status": "proposed",
+    "uid": "e80b4d0b-f15a-42f8-aef9-66daf23ba51d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:44:33Z",
+    "updated": "2026-12-06T22:47:41.860Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6239",
+        "label": "PAN-6239",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6239.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "skills",
+      "skill-packs",
+      "dashboard",
+      "conversation-header",
+      "issue-agents",
+      "launcher"
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 54 files (about 20 of them tests) across src/lib, src/cli, src/dashboard, packages/contracts, tests/unit and five doc paths, but it is one feature with one response contract: the UI items render the exact shape the read-model items return, so sibling issues would run strictly in series and each would ship nothing the operator can see on its own. The operator-approval gate for the mockup does not need an issue boundary because the work role parks on it with pan ask while the server items continue. About a third of the files are tests, docs and route registrations that a new HTTP route requires (route-scopes, no-loss matrix, telemetry client_route, docs/TELEMETRY.md). The work is decomposed into 14 items with file-level edges.",
+      "canonicalFilename": "2026-12-06-PAN-6239-skills-button-on-every-conversation-and-issue-agent-see-which-skills-are-active-who-can-run-them-and-add-or-remove-them.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The operator cannot see which skills a conversation or an issue agent has, whether the live session loaded them, or who can run them, and cannot add or remove one without knowing where to look. The only control is 'Add skills…' hidden in the conversation ⋯ menu; it shows only the conversation's own overrides. Issue agents have no skills control. Nothing parses disable-model-invocation, so the dashboard never says that a skill such as pstack/unslop runs only when the operator types /pstack:unslop.",
+      "Proposal": "Add a per-launch record (launched-skills.json beside the plugin link) that the launch step writes and a confirmed hot apply updates; build an effective skill set (on/off for the next launch from the launcher's own resolution functions, source, origin, live state from the record, user-invoked flag, harness-specific invocation string); return it from GET /api/conversations/:name/skills and a new GET /api/agents/:id/skills; and add a Skills button with a count to the conversation header and the agent SessionPanel header, plus Skills… in the agent row menu and both conversation ⋯ menus, opening one Skills panel that searches, explains and toggles skills and packs (conversation changes through the existing apply route; agent changes as issue-level writes). A clickable mockup is approved by the operator before UI items start. The old Add skills dialog is deleted.",
+      "NonGoals": "- Loading a skill change into a running issue agent without a restart\n- Clearing a conversation's own skill value back to inherit (the apply body stays add-only plus explicit off)\n- Reading Codex agents/openai.yaml policy.allow_implicit_invocation as a user-only signal\n- Listing skills from Claude Code plugins installed outside Overdeck or from workspace .claude/skills copies\n- Showing a skills count on Command Deck conversation rows or agent rows\n- Changing project or global skill settings from the Skills panel\n- Detecting a /reload-plugins the operator typed by hand\n- Live state for remote (Fly) launches or harnesses without conversationSkillApply (they show live 'unknown' and disabled switches)\n- Any new apply path: conversation changes go only through POST /api/conversations/:name/skills, agent changes only through PUT /api/skills/overrides\n- Running launchPackExclude, resolveSageoxLaunch, applyDeftForLaunch or any file write from a GET route"
+    },
+    "autoDecisions": [
+      {
+        "summary": "One issue with sizeJustification instead of sibling issues",
+        "rationale": "The work role parks on the mockup approval with pan ask, and the UI depends on the read model's response shape, so siblings would only serialize the same work."
+      },
+      {
+        "summary": "Live state comes from a per-launch launched-skills.json written by the launch step",
+        "rationale": "The hidden native set includes Deft and Semgrep hides added at launch; argv parsing of --settings is fragile and does not cover Codex; the record sits beside the existing per-launch available-skills.md and deft.env."
+      },
+      {
+        "summary": "Only a confirmed 'hot' apply marks pack skills loaded; 'sent' and 'queued' show 'Reload sent, not confirmed'",
+        "rationale": "The hot apply only confirms a reload on 'hot'; calling an unconfirmed reload 'loaded' would mislead the operator."
+      },
+      {
+        "summary": "Issue-agent changes write the issue level and say they load at the agent's next launch",
+        "rationale": "No apply path reaches a running agent; the issue names set_skill_pack with issue as the write, and features/skills.mdx already says a running agent keeps the skills it launched with."
+      },
+      {
+        "summary": "Conversation removal is an explicit off; pack off lists the pack's on skills in 'off'",
+        "rationale": "Reuses the existing apply body (PAN-5465 D-1) with no server change, as FR-4 requires one apply path."
+      },
+      {
+        "summary": "The Skills panel replaces the Add skills dialog; both ⋯ items become Skills…",
+        "rationale": "FR-4 asks for add and remove from the same panel; two dialogs for one job would confuse the operator."
+      },
+      {
+        "summary": "The button count is skills that are on (core included), fetched only for the open conversation or agent",
+        "rationale": "The issue asks for the count of active skills; per-row fetches would read the catalog once per Command Deck row."
+      },
+      {
+        "summary": "Invocation strings follow the harness skillMention capability: /name and /pack:name on Claude Code, $name and $pack:name on Codex",
+        "rationale": "The mount names the plugin after the pack id, and the composer already uses skillMention for the same choice."
+      },
+      {
+        "summary": "The new agent route uses scope read:state and lives in routes/conversation-skills.ts",
+        "rationale": "It matches GET /api/agents/:id/runtime and keeps the two skills read routes in one file."
+      }
+    ],
+    "items": [
+      {
+        "id": "skills-panel-mockup",
+        "title": "Clickable Skills panel mockup approved by the operator",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "design",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/design/skills-panel-mockup.html"
+          ],
+          "verify_commands": [
+            "test -f docs/design/skills-panel-mockup.html",
+            "grep -c 'pstack:unslop' docs/design/skills-panel-mockup.html"
+          ],
+          "expected_outputs": [
+            "the mockup file exists",
+            "the grep count is at least 1"
+          ],
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 and Section 5.1. Write docs/design/skills-panel-mockup.html: one self-contained HTML file with inline CSS using Broadsheet token names from src/dashboard/frontend/src/index.css. Show the conversation header with a 'Skills 42' button; the panel for a running Claude Code conversation (target line, search box, Native group, a pack group with its pack switch, one row per live state from PRD Section 4.4, a user-invoked row 'You run this: type /pstack:unslop in the conversation' with Copy, an outcome line, Apply now and Restart and load); the panel for a work agent (target line 'Changes apply to issue PAN-6239: every agent on it, at its next launch'); and the agent row context menu with 'Skills…'. Clicking a switch flips its row and shows the matching outcome sentence. Commit with an Item: trailer, push, then run the exact `pan ask PAN-6239 ...` command in PRD Section 5.1. While waiting for the answer, continue only server items (skill-invocation-flag through agent-skills-route). If the operator asks for changes, update the file, push, and ask again. Record the approving answer in the PR description."
+        },
+        "items": [
+          {
+            "id": "skills-panel-mockup.ac1",
+            "title": "Given the branch is pushed, when docs/design/skills-panel-mockup.html is opened in a browser, then it renders the conversation header Skills button, the conversation panel, the agent panel and the agent row menu with Skills…",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-mockup.ac2",
+            "title": "Given the mockup panel, when a row switch is clicked, then the row's state text flips and an outcome sentence renders in the footer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-mockup.ac3",
+            "title": "Given the mockup is pushed, when the work agent runs pan ask PAN-6239 with the mockup path, then an approving operator answer is recorded in the PR description before any commit for skills-client-module, skills-panel-read-view, skills-panel-changes, skills-button-mounts or retire-add-skills-dialog",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-invocation-flag",
+        "title": "Parse disable-model-invocation into catalog and pack skill states",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-overrides/catalog.ts",
+            "src/lib/skill-overrides/resolve.ts",
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/skill-packs/__tests__/adapters.test.ts",
+            "src/lib/skill-overrides/__tests__/catalog.test.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/adapters.test.ts src/lib/skill-overrides/__tests__/catalog.test.ts src/lib/skill-overrides/__tests__/store.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and Section 4.1. In src/lib/skill-packs/adapters.ts, readSkillFrontmatter returns SkillFrontmatter {name, description, userInvoked}; userInvoked is true only for frontmatter `disable-model-invocation: true` or the string 'true'. Add optional `userInvoked?: boolean` to PackSkill and set it at every PackSkill built from a SKILL.md read in adapters.ts (near lines 688, 700, 711). Add optional `userInvoked?: boolean` to SkillCatalogEntry in src/lib/skill-overrides/catalog.ts; readRoot sets it from one readSkillFrontmatter call (keep parseSkillDescription exported). Add `userInvoked: boolean` to SkillState (resolve.ts, set in resolveSkillStates as entry.userInvoked === true) and to PackSkillState (store.ts, set in resolvePackStates as skill.userInvoked === true)."
+        },
+        "items": [
+          {
+            "id": "skill-invocation-flag.ac1",
+            "title": "Given a SKILL.md whose frontmatter has disable-model-invocation: true, when readSkillFrontmatter parses it, then it returns userInvoked: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-invocation-flag.ac2",
+            "title": "Given a SKILL.md without the key or with disable-model-invocation: false, when readSkillFrontmatter parses it, then it returns userInvoked: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-invocation-flag.ac3",
+            "title": "Given a catalog root skill and a cached pack skill that both set the flag, when listSkillStates runs, then the SkillState and the PackSkillState for them carry userInvoked: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-record-module",
+        "title": "Launch record module: types, path, atomic write, tolerant read, hot-apply update",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "launch-step-writes-record",
+            "hot-apply-records-outcome",
+            "effective-skill-set"
+          ],
+          "files_scope": [
+            "src/lib/skill-overrides/launch-record.ts",
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/skill-overrides/__tests__/launch-record.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/launch-record.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "launch-record.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and Section 4.2. Create src/lib/skill-overrides/launch-record.ts with LAUNCH_RECORD_FILE = 'launched-skills.json', interface LaunchRecord {version: 1; harness; launchedAt; hidden; hiddenBy; packs; pendingPacks}, launchRecordPath(launchKey), writeLaunchRecord(path, record) (temp file, mode 0600, rename, like writeAvailableSkillsFile in launch.ts), readLaunchRecord(path) (null for missing, empty, non-JSON or version != 1; never throws), recordHotApply(path, packs, outcome) ('hot' replaces packs and sets pendingPacks null; 'sent'/'queued' sets pendingPacks and keeps packs; a missing record writes nothing), and packsOfSelection(selection: MountSelection). In src/lib/skill-overrides/launcher-lines.ts export launchDirFor(key) holding the LAUNCH_KEY_PATTERN and '.'/'..' check that skillPackLinkPath does today; skillPackLinkPath and launchRecordPath both call it. launcher-lines.ts must stay a leaf (imports only node:path, ../paths.js, ../shell-quote.js)."
+        },
+        "items": [
+          {
+            "id": "launch-record-module.ac1",
+            "title": "Given a record written with writeLaunchRecord, when readLaunchRecord reads the same path, then it returns an equal object and the file mode is 0600",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-record-module.ac2",
+            "title": "Given a missing file, an empty file, a non-JSON file or a version 2 file, when readLaunchRecord reads it, then it returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-record-module.ac3",
+            "title": "Given an existing record, when recordHotApply runs with 'hot', then packs equals the new packs and pendingPacks is null; when it runs with 'queued', then pendingPacks equals the new packs and packs is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-record-module.ac4",
+            "title": "Given no record file, when recordHotApply runs, then no file is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-record-module.ac5",
+            "title": "Given the key '../x' or '..', when launchRecordPath is called, then it returns undefined",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "launch-step-writes-record",
+        "title": "Launch step writes launched-skills.json for Claude Code and Codex launches",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/skill-overrides/launcher-lines.ts",
+            "src/lib/skill-overrides/launch.ts",
+            "src/cli/commands/skills.ts",
+            "src/lib/skill-overrides/__tests__/launch.test.ts",
+            "src/cli/commands/__tests__/skills.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/launch.test.ts src/cli/commands/__tests__/skills.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and Section 4.2 items 1-4. launcherSkillOverrideLines gains launchRecord?: string: when set, add `--launch-record <quoted path>` to the pan skills launch-settings command and, before it, a truncate line `{ mkdir -p <dir> && : > <record>; } 2>/dev/null || true`. claudeSkillOverrideLaunch and codexSkillOverrideLines pass launchRecord: launchRecordPath(config.managedStateKey ?? config.overdeckEnv?.agentId ?? config.sessionId). applyClaudePacks and applyCodexPacks in launch.ts return { warnings, packs } where packs = packsOfSelection(selection). skillsLaunchSettingsCommand gets option `--launch-record <path>` ('Per-launch record of the skills this launch applied') and, after the packs step in both harness branches, writes the record: hidden = the merged hidden list it applied, hiddenBy marks deft.hideSkills names 'deft' and 'semgrep' when semgrep.hideSkill, packs = the packs step result or {} when it failed open, pendingPacks = null, launchedAt = now. A write error prints `[launcher] WARNING: launch record not written: <message>` to stderr and the launch continues; Claude stdout stays exactly the settings JSON line or empty."
+        },
+        "items": [
+          {
+            "id": "launch-step-writes-record.ac1",
+            "title": "Given a Claude Code and a Codex launch config with a launch key, when their skill launcher lines are generated, then each contains --launch-record with <OVERDECK_HOME>/launch/<key>/launched-skills.json and a truncate line for that file before the command",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-record.ac2",
+            "title": "Given overrides that hide skill a and a Deft plan that hides skill b, when skillsLaunchSettingsCommand runs with --launch-record, then the record's hidden contains a and b and hiddenBy maps b to 'deft' only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-record.ac3",
+            "title": "Given the packs step throws, when skillsLaunchSettingsCommand runs with --launch-record, then the record is written with packs {}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "launch-step-writes-record.ac4",
+            "title": "Given writing the record fails, when skillsLaunchSettingsCommand runs for claude-code, then stderr contains '[launcher] WARNING: launch record not written' and stdout is exactly the settings JSON line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hot-apply-records-outcome",
+        "title": "Hot apply updates the launch record from its outcome",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-skill-apply.ts",
+            "src/lib/overdeck/__tests__/conversation-skill-apply.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-skill-apply.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-skill-apply.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In src/lib/overdeck/conversation-skill-apply.ts add an injectable dep recordHotApply(session, packs, outcome) to SkillApplyDeps; the default lazily imports launch-record.ts, resolves launchRecordPath(session) and calls recordHotApply, catching every error. In applyToHead, after `const result = await deps.hotApplyRun(...)`, call deps.recordHotApply(head.tmuxSession, packsOfSelection(precheck.selection), result.outcome). No other outcome path calls it."
+        },
+        "items": [
+          {
+            "id": "hot-apply-records-outcome.ac1",
+            "title": "Given a hot apply that answers hot, when applyConversationSkills returns, then recordHotApply was called once with the selection's packs and 'hot'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hot-apply-records-outcome.ac2",
+            "title": "Given a hot apply that answers queued, when applyConversationSkills returns, then recordHotApply was called with 'queued'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hot-apply-records-outcome.ac3",
+            "title": "Given an apply that answers needs-restart or next-launch, when applyConversationSkills returns, then recordHotApply was not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hot-apply-records-outcome.ac4",
+            "title": "Given recordHotApply throws, when a hot apply answers hot, then the response body is still { outcome: 'hot', ... } with status 200",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "effective-skill-set",
+        "title": "Effective skill set builder with live state, invocation and source",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "complex",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "conversation-skills-route",
+            "agent-skills-route",
+            "skills-client-module",
+            "skills-panel-read-view"
+          ],
+          "files_scope": [
+            "src/lib/skill-overrides/effective-skills.ts",
+            "src/lib/overdeck/conversation-skill-hot-apply.ts",
+            "src/lib/skill-overrides/__tests__/effective-skills.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/effective-skills.test.ts src/lib/overdeck/__tests__/conversation-skill-hot-apply.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors (including lint:circular)"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and Sections 4.3-4.5. Create src/lib/skill-overrides/effective-skills.ts with the exact types in PRD Section 4.3 (SkillLiveState, EffectiveSkill, EffectivePack, EffectiveSkillSet), a pure resolveEffectiveSkills(parts) implementing the live-state decision table of PRD Section 4.4 top to bottom, and loadEffectiveSkills(input, deps) per Section 4.5 (resolveLaunchScope + listSkillStates with the unknown-issue retry, resolveLaunchPackSelection, readLaunchRecord only when running; all behind EffectiveSkillsDeps). Pack 'on' = membership in resolveLaunchPackSelection's selection. invocation follows getHarnessBehavior(harness).capabilities.skillMention: slash -> /name and /pack:name, dollar -> $name and $pack:name, null -> null. In src/lib/overdeck/conversation-skill-hot-apply.ts export isLaunchWiredPack(id, { gstackRuntime, mcp }) (deft, sageox, gstack-runtime or MCP packs) and use it inside launchWiredChange; effective-skills.ts imports it lazily. The loader must never call launchPackExclude, resolveSageoxLaunch, applyDeftForLaunch or any write."
+        },
+        "items": [
+          {
+            "id": "effective-skill-set.ac1",
+            "title": "Given one fixture per row of the PRD Section 4.4 table, when resolveEffectiveSkills runs, then each skill's live value equals that row's live state",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-skill-set.ac2",
+            "title": "Given harnesses with skillMention slash, dollar and null, when resolveEffectiveSkills runs, then invocation is /pstack:unslop, $pstack:unslop and null for pack skill pstack/unslop",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-skill-set.ac3",
+            "title": "Given a cached pack skill that listSkillStates resolves enabled but resolveLaunchPackSelection leaves out, when the set is built, then that skill has on: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-skill-set.ac4",
+            "title": "Given injected deps where every write and spawn dep throws, when loadEffectiveSkills runs for a running conversation, then it returns a set without calling them",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effective-skill-set.ac5",
+            "title": "Given an agent target with a project value off and no issue value, when the set is built, then inheritedOn is false and count equals the number of skills with on true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "conversation-skills-route",
+        "title": "GET /api/conversations/:name/skills returns the effective set",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/overdeck/conversation-skill-apply.ts",
+            "src/dashboard/server/routes/conversation-skills.ts",
+            "src/lib/overdeck/__tests__/conversation-skill-apply.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-skill-apply.test.ts src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and Section 4.5 'Conversation route'. ConversationSkillsBody gains effective: EffectiveSkillSet. readConversationSkills calls a new injectable dep loadEffective(input) (default lazy loadEffectiveSkills) with cwd head.cwd, issueId head.issueId ?? undefined, harness head.harness ?? 'claude-code', conversation head.tmuxSession, conversationOverrides head.skillOverrides ?? undefined, launchKey head.tmuxSession, running verdict.alive, target 'conversation', name head.name. skillOverrides stays in the body. Update the header comment in src/dashboard/server/routes/conversation-skills.ts to describe the new field."
+        },
+        "items": [
+          {
+            "id": "conversation-skills-route.ac1",
+            "title": "Given a conversation row, when GET /api/conversations/:name/skills is requested, then the 200 body contains conversation, harness, running, skillOverrides and effective with changeTarget { kind: 'conversation', name }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-skills-route.ac2",
+            "title": "Given a superseded /clear row, when its skills are read, then effective is built from the chain head's cwd, issue and skill map",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "conversation-skills-route.ac3",
+            "title": "Given an unknown conversation name, when the route is requested, then it answers 404 and loadEffective is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-skills-route",
+        "title": "GET /api/agents/:id/skills returns an issue agent's effective set",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/skill-overrides/agent-skills.ts",
+            "src/dashboard/server/routes/conversation-skills.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/lib/skill-overrides/__tests__/agent-skills.test.ts",
+            "src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/agent-skills.test.ts src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "all four test files pass",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 and Section 4.5 'Agent route'. Create src/lib/skill-overrides/agent-skills.ts with readAgentSkills(agentId, deps): assertSafeAgentId (400 { error: 'invalid agent id' }), getAgentState from ../agents/agent-state-read.js (404 { error: 'Agent not found' }), running from isAlive(agentId), then loadEffectiveSkills({ cwd: state.workspace, issueId: state.issueId, harness: state.harness ?? 'claude-code', launchKey: agentId, running, target: 'agent', name: agentId }); answer 200 { agent, issueId, role, harness, running, effective }. Add the GET route in src/dashboard/server/routes/conversation-skills.ts (validateOrigin like the conversation GET) and register it in conversationSkillRoutes. Add rows: route-scopes.ts { method: 'GET', path: '/api/agents/:id/skills', scope: 'read:state' } beside /api/agents/:id/runtime; tests/unit/lib/overdeck/no-loss-matrix.ts READ row with door 'agent-skills.readAgentSkills (PAN-6239)'; packages/contracts/src/telemetry.ts client_route entry after /api/agents/:id/send-now; docs/TELEMETRY.md client_route row, sorted."
+        },
+        "items": [
+          {
+            "id": "agent-skills-route.ac1",
+            "title": "Given an unknown agent id, when GET /api/agents/:id/skills is requested, then it answers 404 { error: 'Agent not found' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-skills-route.ac2",
+            "title": "Given the agent id '..', when the route is requested, then it answers 400",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-skills-route.ac3",
+            "title": "Given a work agent with issueId PAN-1 and harness claude-code, when the route is requested, then the body has effective.changeTarget { kind: 'issue', issueId: 'PAN-1' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-skills-route.ac4",
+            "title": "Given a review agent whose workspace is the project root and whose issueId is PAN-1, when the route is requested, then loadEffectiveSkills receives issueId 'PAN-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-skills-route.ac5",
+            "title": "Given route-scopes.ts, when requiredScopeFor('GET', '/api/agents/x/skills') is called, then it returns 'read:state'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-client-module",
+        "title": "Client module: response types, fetch hook, panel store and label helpers",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/sessionSkills.ts",
+            "src/dashboard/frontend/src/components/skills/sessionSkills.test.ts",
+            "src/dashboard/frontend/src/components/skills/liveLoad.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/sessionSkills.test.ts src/components/skills/LiveLoadNotice.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and Section 5.2. Create src/dashboard/frontend/src/components/skills/sessionSkills.ts with the response types mirroring PRD Section 4.3, SkillsTarget, SkillApplyOutcome and outcomeSentence (copied unchanged from CommandDeck/AddSkillsModal.tsx), sessionSkillsPath, fetchSessionSkills (throws an Error carrying status), sessionSkillsQueryKey ['session-skills', kind, id], useSessionSkills (useQuery, staleTime 30_000, retry false), the zustand store useSkillsPanelStore { target, open, close }, and the pure helpers originLabel, sourceLabel, liveLabel, whoRunsLabel with the exact strings in PRD Section 5.2. Point components/skills/liveLoad.ts's SkillApplyOutcome import at sessionSkills.ts. Add sessionSkills.test.ts to scripts/frontend-test-subset.txt in sorted position. No useMemo/useCallback/memo."
+        },
+        "items": [
+          {
+            "id": "skills-client-module.ac1",
+            "title": "Given each SkillLiveState value, when liveLabel is called, then it returns the PRD Section 5.2 string for that value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-client-module.ac2",
+            "title": "Given a user-invoked skill with invocation /pstack:unslop, when whoRunsLabel is called, then it returns 'You run this: type /pstack:unslop in the conversation'; given a model-invocable skill, then it returns 'The agent can use this skill'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-client-module.ac3",
+            "title": "Given every SkillApplyOutcome, when outcomeSentence is called, then it returns the same sentences the AddSkillsModal tests expected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-client-module.ac4",
+            "title": "Given an agent target { kind: 'agent', id: 'agent-pan-1' }, when sessionSkillsPath is called, then it returns /api/agents/agent-pan-1/skills",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-panel-read-view",
+        "title": "Skills panel dialog: target line, search, grouped rows, who-can-run with Copy",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.module.css",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.test.tsx",
+            "src/dashboard/frontend/src/main.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillsPanel.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "SkillsPanel.test.tsx passes",
+            "typecheck completes without errors",
+            "lint completes without errors (including lint:manual-memo)"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10 and Section 5.3 items 1-6, read view only. Create components/skills/SkillsPanel.tsx exporting SkillsPanelHost (renders SkillsPanel when useSkillsPanelStore target is set) and SkillsPanel({ target, onClose }) through components/shared/Modal.tsx (size 'wide', title 'Skills') with ModalForm.module.css plus a new SkillsPanel.module.css. Render: the target line; the 'started before Overdeck recorded launches' banner when running and !liveKnown; a search box (aria-label 'Search skills') matching name, id and description case-insensitively; groups 'Native skills' then one per pack with 'onCount of skillCount on'; rows with name, description, 'originLabel · sourceLabel · liveLabel', the whoRunsLabel line and a Copy button for user-invoked skills (navigator.clipboard.writeText + sonner toast 'Copied <invocation>'), and a SkillSwitch from SkillControls.tsx (core skills locked). Switches stay disabled in this item; skills-panel-changes wires them. Mount <SkillsPanelHost /> in src/dashboard/frontend/src/main.tsx beside <LinkPullRequestDialogHost />. Follow pan-style-guide: no pill badges, muted status text, no green for Loaded. Add SkillsPanel.test.tsx to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "skills-panel-read-view.ac1",
+            "title": "Given a mocked effective set with a native group and a pstack group, when the panel opens, then it renders the target line, both group headings and one row per skill",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-read-view.ac2",
+            "title": "Given the search text 'unslop', when it is typed into the Search skills box, then only rows whose name, id or description contain it remain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-read-view.ac3",
+            "title": "Given a user-invoked skill with invocation /pstack:unslop, when its Copy button is clicked, then navigator.clipboard.writeText receives '/pstack:unslop'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-read-view.ac4",
+            "title": "Given running true and liveKnown false, when the panel renders, then it shows the banner 'This session started before Overdeck recorded launches; live state appears after its next launch.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-panel-changes",
+        "title": "Skills panel changes: conversation apply bodies and issue-level writes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillsPanel.test.tsx"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillsPanel.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "SkillsPanel.test.tsx passes",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and Section 5.3 'Conversation changes' and 'Agent changes'. Make the switches live. Conversation target: POST /api/conversations/:name/skills with dashboardMutationJsonHeaders, one request per click, bodies exactly as the PRD table (skill on { skills: [id] }, skill off { off: [id] }, pack on { packs: [packId] }, pack off { off: [every on skill id of that pack] }, Apply now { refresh: true }, Restart and load = last body + restart: true). Show outcomeSentence(outcome, added.length, label) and each warning; Apply now only when some skill is loads-on-reload or unloads-on-reload; Restart and load only after needs-restart. Agent target: PUT /api/skills/overrides { level: 'issue', issueId, skill | pack, enabled } with enabled null when the new value equals the skill's or pack's inheritedOn; outcome line 'Saved for every agent on <ISSUE>. <label> loads it at its next launch.' changeTarget null disables every switch. After every answer invalidate sessionSkillsQueryKey(target); an error shows its message and keeps the panel open."
+        },
+        "items": [
+          {
+            "id": "skills-panel-changes.ac1",
+            "title": "Given a conversation target, when the pstack pack switch is turned off with two on skills, then the panel posts { off: ['pstack/a', 'pstack/b'] } to /api/conversations/<name>/skills",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-changes.ac2",
+            "title": "Given a conversation answer { outcome: 'needs-restart' }, when it arrives, then the footer shows Restart and load, and clicking it re-posts the same body with restart: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-changes.ac3",
+            "title": "Given an agent target for issue PAN-1 and a skill with inheritedOn true that is off at issue level, when its switch is turned on, then the panel sends PUT /api/skills/overrides { level: 'issue', issueId: 'PAN-1', skill: id, enabled: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-changes.ac4",
+            "title": "Given an answer with status 409 and an error message, when it arrives, then the message renders in the outcome line and the panel stays open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-changes.ac5",
+            "title": "Given changeTarget null, when the panel renders, then every switch is disabled and the target line says the harness does not take Overdeck skill settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-button-mounts",
+        "title": "Skills button with count in conversation and agent session headers, Skills… in agent row menu",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillsButton.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillsButton.test.tsx",
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeader.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/SessionView/SessionPanel.tsx",
+            "src/dashboard/frontend/src/components/issue-view/AgentStepRow.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillsButton.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "SkillsButton.test.tsx passes",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12 and Section 5.4 first four bullets. Create components/skills/SkillsButton.tsx ({ target }): useSessionSkills(target); class styles.conversationAboutToggle from CommandDeck/styles/command-deck.module.css; lucide Sparkles at 14px; text 'Skills <count>' (just 'Skills' while loading or on a non-404 error); aria-label 'Skills: <count> on'; renders nothing on a 404; click opens useSkillsPanelStore. Mount it in chat/header/ConversationHeader.tsx before the Browser button when conversation.id > 0 and origin is not linked or vault (agent target when agentId is set); in CommandDeck/SessionView/SessionPanel.tsx sessionPanelHeader after the Tools button when session.type !== 'lint' and session.presence !== 'ended'; and in issue-view/AgentStepRow.tsx renderContextMenu before Open State Dir as <ContextMenuItem>Skills…</ContextMenuItem> calling useSkillsPanelStore.getState().open({ kind: 'agent', id: session.sessionId, label }). Do not add an AgentStepActionKind. Command Deck rows must not fetch. Add SkillsButton.test.tsx to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "skills-button-mounts.ac1",
+            "title": "Given a conversation whose effective count is 42, when its header renders, then a button labelled 'Skills 42' with aria-label 'Skills: 42 on' renders and clicking it sets the panel store target to that conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-button-mounts.ac2",
+            "title": "Given an agent id whose GET /api/agents/:id/skills answers 404, when SkillsButton renders, then it renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-button-mounts.ac3",
+            "title": "Given an agent row, when its context menu opens, then it lists Skills… and selecting it opens the panel for that agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-button-mounts.ac4",
+            "title": "Given a Command Deck project tree with agent rows, when it renders without an open panel, then no request to /api/agents/*/skills is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retire-add-skills-dialog",
+        "title": "Replace Add skills… with Skills… and delete AddSkillsModal",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/header/ConversationHeaderMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/useConversationMutations.ts",
+            "src/dashboard/frontend/src/components/Stage/index.tsx",
+            "src/dashboard/frontend/src/components/chat/ConversationPanel.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/AddSkillsModal.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/__tests__/AddSkillsModal.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx",
+            "grep -rn AddSkillsModal src/dashboard/frontend/src scripts/frontend-test-subset.txt; test $? -eq 1",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the menu test passes",
+            "the grep finds nothing",
+            "typecheck completes without errors",
+            "lint completes without errors"
+          ],
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 and Section 5.5. In chat/header/ConversationHeaderMenu.tsx (line ~290) and CommandDeck/ConversationActionMenu.tsx (line ~293) rename the item to 'Skills…' and make it call useSkillsPanelStore.getState().open({ kind: 'conversation', name: conversation.name, label }). Delete CommandDeck/AddSkillsModal.tsx and CommandDeck/__tests__/AddSkillsModal.test.tsx. Remove addSkillsTarget, openAddSkillsModal, closeAddSkillsModal and their dependency-array entry from CommandDeck/useConversationMutations.ts, and the AddSkillsModal mounts and imports in Stage/index.tsx (line ~896) and chat/ConversationPanel.tsx (line ~530). Update CommandDeck/__tests__/ConversationActionMenu.addSkills.test.tsx (keep its filename) to assert Skills… opens the store. Remove the AddSkillsModal.test.tsx line from scripts/frontend-test-subset.txt. Stage/index.tsx and ConversationPanel.tsx only shrink."
+        },
+        "items": [
+          {
+            "id": "retire-add-skills-dialog.ac1",
+            "title": "Given the conversation ⋯ menu in the header and in the Command Deck row, when it opens, then it lists Skills… and no Add skills… item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-add-skills-dialog.ac2",
+            "title": "Given Skills… is clicked, when the menu closes, then useSkillsPanelStore's target is that conversation",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "retire-add-skills-dialog.ac3",
+            "title": "Given the repository after this item, when grep -rn AddSkillsModal runs over src/dashboard/frontend/src and scripts/frontend-test-subset.txt, then it finds nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-panel-docs",
+        "title": "Document the Skills panel, the launch record and --launch-record",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:44:33Z",
+        "metadata": {
+          "issueLabel": "pan-6239",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/SKILL-PACKS.md",
+            "features/skills.mdx",
+            "configuration/skills.mdx",
+            "changelog.d/PAN-6239.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "verify_commands": [
+            "grep -c 'launch-record' docs/SKILL-PACKS.md",
+            "grep -rn 'Add skills…' docs/SKILL-PACKS.md features/skills.mdx configuration/skills.mdx; test $? -eq 1",
+            "test -f changelog.d/PAN-6239.md",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "the count is at least 2",
+            "the grep finds nothing",
+            "the changelog entry exists",
+            "lint completes without errors (including lint:docs)"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. docs/SKILL-PACKS.md: the 'Hidden launch step' synopsis gains [--launch-record <path>]; add a section 'Skills panel and launch record (PAN-6239)' after 'Live apply (PAN-5465)' covering the record file path and fields, GET /api/conversations/:name/skills effective field and GET /api/agents/:id/skills, the live-state table, and the rule that only a hot outcome marks skills loaded; change '**Add skills…** dialog' to '**Skills** panel'. features/skills.mdx: under 'From the dashboard' add a Skills button bullet (where it appears, what the count means, who-can-run with Copy, conversation vs issue-agent changes); line 239 'Add skills… in the conversation menu' becomes 'the Skills button'; 'When changes apply' lists the live-state labels and says a skill with disable-model-invocation: true is run only by typing its command. configuration/skills.mdx lines 30 and 41: 'Add skills…' becomes 'the Skills panel'. Add changelog.d/PAN-6239.md per changelog.d/README.md. In .overdeck/context/codebase/architecture.md, the skills paragraph (line ~290) gains one sentence on launched-skills.json and the Skills panel; leave its last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "skills-panel-docs.ac1",
+            "title": "Given docs/SKILL-PACKS.md, when it is read, then the Hidden launch step synopsis shows --launch-record and a PAN-6239 section names launched-skills.json, GET /api/agents/:id/skills and every live-state value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-docs.ac2",
+            "title": "Given features/skills.mdx, when it is read, then 'From the dashboard' describes the Skills button and its count, and the page states that a disable-model-invocation skill runs only when typed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-docs.ac3",
+            "title": "Given docs/SKILL-PACKS.md, features/skills.mdx and configuration/skills.mdx, when they are searched for 'Add skills…', then no match is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-panel-docs.ac4",
+            "title": "Given changelog.d/PAN-6239.md, when npm run lint runs, then lint:docs accepts it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "launch-record-module",
+        "to": "launch-step-writes-record",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-record-module",
+        "to": "hot-apply-records-outcome",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-record-module",
+        "to": "effective-skill-set",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-invocation-flag",
+        "to": "effective-skill-set",
+        "type": "blocks"
+      },
+      {
+        "from": "hot-apply-records-outcome",
+        "to": "conversation-skills-route",
+        "type": "blocks"
+      },
+      {
+        "from": "effective-skill-set",
+        "to": "conversation-skills-route",
+        "type": "blocks"
+      },
+      {
+        "from": "effective-skill-set",
+        "to": "agent-skills-route",
+        "type": "blocks"
+      },
+      {
+        "from": "conversation-skills-route",
+        "to": "agent-skills-route",
+        "type": "blocks"
+      },
+      {
+        "from": "effective-skill-set",
+        "to": "skills-client-module",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-mockup",
+        "to": "skills-client-module",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-mockup",
+        "to": "skills-panel-read-view",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-client-module",
+        "to": "skills-panel-read-view",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-read-view",
+        "to": "skills-panel-changes",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-read-view",
+        "to": "skills-button-mounts",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-button-mounts",
+        "to": "retire-add-skills-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-read-view",
+        "to": "retire-add-skills-dialog",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-skills-route",
+        "to": "skills-panel-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "retire-add-skills-dialog",
+        "to": "skills-panel-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-panel-changes",
+        "to": "skills-panel-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "launch-step-writes-record",
+        "to": "skills-panel-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
