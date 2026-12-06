@@ -1,0 +1,909 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T15:21:18Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6202: Setup treats Claude Code as required; accept any harness, or none",
+    "updated": "2026-12-06T15:29:10.069Z"
+  },
+  "plan": {
+    "id": "pan-6202",
+    "title": "Setup treats Claude Code as required; accept any harness, or none",
+    "status": "proposed",
+    "uid": "7a74b5d4-8941-4679-8434-ec8f5038cebb",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T15:21:18Z",
+    "updated": "2026-12-06T15:29:10.069Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6202",
+        "label": "PAN-6202",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6202.md",
+        "label": "PRD draft (.pan/drafts/pan-6202.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "setup",
+      "onboarding",
+      "harness",
+      "doctor",
+      "install",
+      "dashboard",
+      "home"
+    ],
+    "metadata": {
+      "sizeJustification": "One rule (any ready coding agent satisfies setup; none installed is not a failure) applied to the three setup surfaces the issue's acceptance names: the Home card/strip, pan doctor and pan install. All three read one new readiness module; shipping any surface alone would leave Overdeck giving contradictory answers about the same machine (e.g. Home green while pan doctor exits 1 on a missing Claude). The projected file count is inflated by tests (one per source file) and five separate doc pages, each of which the lint counts as its own subsystem.",
+      "canonicalFilename": "2026-12-06-PAN-6202-setup-treats-claude-code-as-required-accept-any-harness-or-none.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck supports many coding-agent harnesses, and Home, projects, workspaces and plain terminals work with none. But setup treats Claude Code as mandatory: the prerequisite catalog marks `claude` required (src/lib/system-prerequisites.ts:121-132), GetSetUpCard's hasRequiredFailing() fails on a missing Claude login (GetSetUpCard.tsx:198), pan doctor emits two `error` rows when Claude is missing (doctor-first-run.ts:66-75, doctor-claude-code.ts:36-43), the node prerequisite's purpose names Claude Code, and quickstart.mdx lists Claude Code as a requirement. A Codex-only or Pi-only user is told setup is broken when it is not.",
+      "Proposal": "Add one readiness module (src/lib/coding-agent-readiness.ts) that reports, per supported coding agent, installed (from the shared prerequisite resolver), sign-in state (ok / missing / unchecked, via existing probes for Claude, Codex, Grok, Antigravity and Pi-provider keys) and ready; plus the default harness (by provider from the default conversation model), the sign-in harness, and a state of ready / needs-sign-in / none-installed. /api/prerequisites carries it as `codingAgents`; the Get set up card's sign-in row follows the sign-in harness, hasRequiredFailing fails only on needs-sign-in, none-installed shows the card with a neutral info row and install commands, and the strip names an unready default agent. pan doctor gains a Coding agent row (never error) and demotes a missing or signed-out Claude Code to a note when another agent is ready; pan install prints a forgiven Coding agent line. The claude catalog entry becomes optional, the node purpose stops naming Claude Code, and the quickstart, dashboard-views, core-commands and dashboard-architecture docs plus a changelog entry describe the new rule. Full decision table in PRD §4.",
+      "NonGoals": "- pan install or the card installing a coding agent (the user picks the agent and account)\n- New sign-in probes for OpenCode, Kimi Code or Prime Agent (installed counts as ready)\n- Changing resolveHarness(), launch preflights, or what happens when a conversation starts on an unready harness\n- Changing the seeded default conversation model (claude-sonnet-5-5) or choosing a default model automatically\n- Changing collectSetupDiagnostics' Claude lookup section\n- Changing doctor-agent-isolation.ts configuredHarnesses() seeding claude-code\n- Changing ClaudeCodeUpgradeBanner\n- Changing SetupChecklistBanner logic (it keys on catalog `required`, which WI-2 fixes)\n- Removing `auth.claude` from the /api/prerequisites payload\n- Adding an `info` status to pan doctor's CheckResult\n- Adding a Settings link button to card rows whose fix is a text hint\n- Any `harness === '<literal>'` comparison in non-test src (lint:harness-branches)\n- Growing src/cli/commands/doctor.ts or raising any scripts/file-size-allowlist.txt row"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Harnesses with no sign-in probe (OpenCode, Kimi Code, Prime Agent, and Pi when Pi is not the default harness) count as ready once installed.",
+        "rationale": "Overdeck cannot know which provider a non-default Pi user will use, and calling a working setup broken is the bug this issue fixes; a probe that throws is also treated as 'unchecked', never 'missing'."
+      },
+      {
+        "summary": "With no coding agent installed, Home shows the full Get set up card (not the strip) with a neutral info-icon row and install commands, while hasRequiredFailing stays false.",
+        "rationale": "Issue item 1 says the card tells the user agents need a coding agent; item 3 says this is not a failure. Implemented as showCard = requiredFailing || needsCodingAgent; the card's subtitle already says nothing here stops you from starting."
+      },
+      {
+        "summary": "The default harness is derived by provider precedence (providerHarnesses[provider] ?? built-in default) rather than by calling resolveHarness().",
+        "rationale": "resolveHarness() throws on policy denials and missing binaries; the setup report must never throw."
+      },
+      {
+        "summary": "When none is ready, the sign-in row follows the default harness if installed, else the first installed agent in table order (Claude Code, Codex, Pi, OpenCode, Kimi Code, Grok Build, Antigravity, Prime Agent).",
+        "rationale": "Covers the case the issue does not state: Codex installed but signed out with the seeded Claude default and no Claude installed must ask for `codex login`, not for a Claude sign-in that cannot help."
+      },
+      {
+        "summary": "A pan doctor 'note' is a status-ok row with an explanatory message; the Coding agent row is warn (never error) when no agent is ready.",
+        "rationale": "CheckResult has only ok/warn/error and is re-declared in ~15 modules plus the JSON schema; Overdeck runs without agents, so no agent is not an error. --strict failing on warn is what strict means."
+      },
+      {
+        "summary": "pan install reports the coding agent (a forgiven prerequisite line) but does not install one.",
+        "rationale": "Choosing a coding agent means choosing an account and provider, unlike Herdr or socat which have one right answer."
+      },
+      {
+        "summary": "auth.claude stays in /api/prerequisites; a report without codingAgents (older server, fixtures) shows no sign-in/coding-agent rows and never fails on coding agents.",
+        "rationale": "Keeps the payload backward compatible and keeps unrelated fixtures (three Playwright specs) valid without edits."
+      },
+      {
+        "summary": "Add a strip notice 'Default model needs <agent>' with Set up when some agent is ready but the default model's agent is not.",
+        "rationale": "Without it, a Codex-only user on the seeded Claude default sees a green strip while every new conversation fails to launch."
+      },
+      {
+        "summary": "The 'main ones' offered when none is installed are Claude Code, Codex, Pi and OpenCode, using the catalog's per-OS install hints.",
+        "rationale": "Those are the four the issue names; installHintFor() already maps the catalog to the host platform."
+      }
+    ],
+    "items": [
+      {
+        "id": "readiness-module",
+        "title": "Add src/lib/coding-agent-readiness.ts: per-agent installed/sign-in/ready, default and sign-in harness, state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "server-report",
+            "card-rows",
+            "doctor-coding-agent-rows",
+            "install-coding-agent-line"
+          ],
+          "files_scope": [
+            "src/lib/coding-agent-readiness.ts",
+            "tests/unit/lib/coding-agent-readiness.test.ts",
+            "src/lib/diagnostics/harness.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/coding-agent-readiness.test.ts",
+            "npm run typecheck",
+            "npm run lint:harness-branches",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/coding-agent-readiness.test.ts passes, including truth-table rows A-F",
+            "typecheck completes without errors",
+            "lint:harness-branches reports no new rows",
+            "lint:circular reports no cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-3",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 exactly: the CodingAgentStatus / CodingAgentsReport types, CODING_AGENT_SETUP table (claude-code, codex, pi, opencode, kimi-code, grok, antigravity, prime-agent, in that order, with label, shortLabel, catalog prerequisiteId and optional sign-in probe), SUGGESTED_CODING_AGENT_IDS, pure resolveDefaultCodingAgent() and classifyCodingAgents(), and checkCodingAgents(options, deps) with injectable deps. Installed comes from options.checks when given, else checkSystemPrerequisite(id).found. Probe only installed agents; a throwing probe yields 'unchecked'. Export the codex auth file reader from src/lib/diagnostics/harness.ts as readCodexAuthFile and reuse it. No harness-vs-string-literal comparisons; no execSync."
+        },
+        "items": [
+          {
+            "id": "readiness-module.ac1",
+            "title": "Given Codex installed with a valid native auth file and Claude not installed and the seeded default model claude-sonnet-5-5, when checkCodingAgents runs, then it returns state 'ready', defaultHarness 'claude-code', signInHarness null, and the codex agent has ready true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-module.ac2",
+            "title": "Given no agent installed, checkCodingAgents returns state 'none-installed' and calls no sign-in probe; given only Claude installed with checkClaudeLogin ok false, it returns state 'needs-sign-in' and signInHarness 'claude-code'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-module.ac3",
+            "title": "Given Codex installed but signed out, Claude not installed and the seeded Claude default, checkCodingAgents returns state 'needs-sign-in', signInHarness 'codex' and the codex agent's signInCommands equal ['codex login']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-module.ac4",
+            "title": "Given Pi is the default harness for a google model with an empty apiKeys.google, the pi agent reports signIn 'missing' with a signInHint containing 'API key in Settings → Providers'; given Pi is not the default harness, the pi agent reports signIn 'unchecked'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readiness-module.ac5",
+            "title": "Given a sign-in probe that rejects, the agent falls back to signIn 'unchecked' with ready true, and given options.checks containing an id, deps.isInstalled is not called for that id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "catalog-claude-optional",
+        "title": "Make the claude prerequisite optional and reword the claude and node purposes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/system-prerequisites.ts",
+            "src/lib/__tests__/system-prerequisites.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/system-prerequisites.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/system-prerequisites.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-2: in PREREQUISITES set claude.required to false and its purpose to 'Claude Code coding agent — runs agents and conversations on Anthropic models'; set node's purpose to 'Runs the Overdeck CLI, the dashboard and the PTY supervisor'; change the module header's 'the Claude Code CLI, git' to 'coding-agent CLIs, git'. Do not touch collectSetupDiagnostics. Add the test cases listed in WI-2."
+        },
+        "items": [
+          {
+            "id": "catalog-claude-optional.ac1",
+            "title": "Given the PREREQUISITES catalog, then the entry with id 'claude' returns required false and its purpose contains no 'default'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-claude-optional.ac2",
+            "title": "Given the PREREQUISITES catalog, then the entry with id 'node' has a purpose that contains no 'Claude'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "catalog-claude-optional.ac3",
+            "title": "Given a resolver that finds every tool except claude, checkSystemPrerequisites returns allRequiredFound true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "server-report",
+        "title": "Add codingAgents to GET /api/prerequisites (prerequisites-report.ts)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/misc/prerequisites-report.ts",
+            "tests/unit/dashboard/prerequisites-report.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/prerequisites-report.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/dashboard/prerequisites-report.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-3: add checkCodingAgents to PrerequisitesReportDeps and defaultDeps; in buildPrerequisitesReport call deps.checkCodingAgents({ force, checks: catalogReport.checks }).catch(() => null) inside the existing Promise.all; return it as codingAgents (type CodingAgentsReport | null) beside the unchanged auth field. Add checkCodingAgents to makeDeps in the test and the cases WI-3 lists."
+        },
+        "items": [
+          {
+            "id": "server-report.ac1",
+            "title": "Given refresh true, buildPrerequisitesReport calls checkCodingAgents with { force: true, checks: <the catalog report's checks> } and returns its result as codingAgents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "server-report.ac2",
+            "title": "Given checkCodingAgents rejects, buildPrerequisitesReport still resolves, with codingAgents null and auth.claude present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "card-rows",
+        "title": "Get set up card: sign-in row follows the sign-in harness, coding-agent row, failing rule",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/lib/simple/strings.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/lib/__tests__/simple-foundations.test.ts",
+            "npm run typecheck",
+            "npm run lint:manual-memo"
+          ],
+          "expected_outputs": [
+            "GetSetUpCard.test.tsx passes, including cases A, B, C, D, E and the no-codingAgents case",
+            "simple-foundations banned-words test passes",
+            "typecheck completes without errors",
+            "lint:manual-memo reports no new manual memo"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-4: add the local CodingAgentsReport interface and codingAgents?: CodingAgentsReport | null to GetSetUpReport; add tone?: 'info' to Row and render the lucide Info icon with aria-label 'note' for it; replace the claude row in buildRows with the 'sign-in' row (for codingAgents.signInHarness) and the 'coding-agent' row (none-installed info row with install commands for claude/codex/pi/opencode; ready-but-default-not-installed todo row; ready done row; no row for needs-sign-in); in hasRequiredFailing replace the auth.claude line with codingAgents?.state === 'needs-sign-in'. In strings.ts replace claudeDone/claudeTodo with the signInDone, signInTodo, agentInstalled, codingAgentReady, codingAgentNone, defaultAgentNotInstalled and defaultAgentMissing strings from WI-4, with Advanced overriding signInTodo to 'Log in to {name}'. Simple uses shortLabel, Advanced uses label. Update GetSetUpCard.test.tsx per WI-4."
+        },
+        "items": [
+          {
+            "id": "card-rows.ac1",
+            "title": "Given case C (Claude installed, signed out, nothing else), the Advanced card renders 'Log in to Claude Code', the Simple card renders 'Sign in to Claude', Set up reveals 'claude' and '/login', and hasRequiredFailing returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac2",
+            "title": "Given case A (Codex ready, Claude not installed, Claude default), hasRequiredFailing returns false and the card renders 'Your default model needs Claude Code. Ready now: Codex'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac3",
+            "title": "Given case B (no agent installed), hasRequiredFailing returns false and the card renders 'Agents need a coding agent' with an icon whose aria-label is 'note', and Set up reveals the install commands of the claude, codex, pi and opencode checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac4",
+            "title": "Given case D (Codex installed signed out, no Claude), the Advanced card renders 'Log in to Codex' and Set up reveals 'codex login'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "card-rows.ac5",
+            "title": "Given a report with auth.claude.ok false and no codingAgents field, hasRequiredFailing returns false and no sign-in row renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-show-card",
+        "title": "Home shows the card when no coding agent is installed (showCard in useGetSetUpReport)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "src/dashboard/frontend/src/pages/HomePage.tsx",
+            "src/dashboard/frontend/src/components/simple/SimpleHomePage.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/GetSetUpCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "GetSetUpCard.test.tsx hook tests pass for cases A, B and C",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-5: add needsCodingAgent and showCard to GetSetUpReportState (needsCodingAgent = valid && codingAgents?.state === 'none-installed'; showCard = requiredFailing || needsCodingAgent). Replace setup.requiredFailing with setup.showCard at HomePage.tsx lines 136 and 172 and SimpleHomePage.tsx lines 87 and 100. Add the hook-level tests WI-5 lists."
+        },
+        "items": [
+          {
+            "id": "home-show-card.ac1",
+            "title": "Given case B, useGetSetUpReport returns showCard true and requiredFailing false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-show-card.ac2",
+            "title": "Given case A, useGetSetUpReport returns showCard false; given case C, it returns showCard true and requiredFailing true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-show-card.ac3",
+            "title": "HomePage.tsx and SimpleHomePage.tsx render GetSetUpCard when setup.showCard is true and SetupStrip only when it is false (grep shows no remaining setup.requiredFailing in either file)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "strip-default-notice",
+        "title": "Setup strip names an unready default coding agent with a Set up button",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/SetupStrip.tsx",
+            "src/dashboard/frontend/src/components/home/__tests__/SetupStrip.test.tsx",
+            "src/dashboard/frontend/src/components/home/GetSetUpCard.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/home/__tests__/SetupStrip.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SetupStrip.test.tsx passes, including the case A and case F notice tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-6: add defaultAgentNotReady: string | null to useGetSetUpReport (the default agent's name — shortLabel in Simple, label in Advanced — when state is 'ready' and the default agent exists and is not ready). In SetupStrip.tsx, after the dockerMissing block, render strings.defaultAgentMissing with {name} filled and a Set up button that calls setShowCard(true); add defaultAgentMissing: 'Default model needs {name}' to ADVANCED_STRIP_STRINGS. Add the SetupStrip tests WI-6 lists."
+        },
+        "items": [
+          {
+            "id": "strip-default-notice.ac1",
+            "title": "Given case A in Simple mode, the strip renders text containing 'Default model needs Claude', and clicking its Set up button renders the 'Get set up' card",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "strip-default-notice.ac2",
+            "title": "Given case F (Claude signed in), the strip renders no 'Default model needs' text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-claude-code-note",
+        "title": "pan doctor Claude Code row: a note when another agent is ready, a warning otherwise, never an error",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-claude-code.ts",
+            "src/cli/commands/__tests__/doctor-claude-code.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-claude-code.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "doctor-claude-code.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: add readyAgentLabels?: readonly string[] to ClaudeCodeDoctorDeps and replace the not-found branch (doctor-claude-code.ts lines 36-43) with the before/after in WI-7. Version, requirement and shadow rows stay unchanged."
+        },
+        "items": [
+          {
+            "id": "doctor-claude-code-note.ac1",
+            "title": "Given status.found false and readyAgentLabels ['Codex'], checkClaudeCode returns exactly one row with status 'ok' whose message contains 'Codex'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-claude-code-note.ac2",
+            "title": "Given status.found false and no readyAgentLabels, checkClaudeCode returns one row with status 'warn' and never status 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-permission-mode-note",
+        "title": "pan doctor Claude Permission Mode row is a note when Claude Code is not installed",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-permission-mode.ts",
+            "src/cli/commands/__tests__/doctor-permission-mode.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/doctor-permission-mode.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "doctor-permission-mode.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7b: add claudeInstalled: boolean to checkClaudePermissionMode's deps and return { status: 'ok', message: 'Claude Code is not installed; the auto-approve hook is not needed' } when it is false, before any other check; checkClaudePermissionModeLive resolves it with (await checkSystemPrerequisite('claude')).found. Update existing tests to pass claudeInstalled: true and add the not-installed case."
+        },
+        "items": [
+          {
+            "id": "doctor-permission-mode-note.ac1",
+            "title": "Given claudeInstalled false, mode 'auto' and no settings text, checkClaudePermissionMode returns status 'ok' with a message containing 'not installed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-permission-mode-note.ac2",
+            "title": "Given claudeInstalled true, mode 'auto' and an unregistered hook, checkClaudePermissionMode still returns status 'error' as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "doctor-coding-agent-rows",
+        "title": "pan doctor: Coding agent row, Claude login note, drop the Claude CLI core row, wire into doctor.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/doctor-first-run.ts",
+            "src/cli/commands/doctor.ts",
+            "tests/unit/cli/doctor-first-run.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/doctor-first-run.test.ts",
+            "npm run typecheck",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "doctor-first-run.test.ts passes",
+            "typecheck completes without errors",
+            "lint:file-size passes with src/cli/commands/doctor.ts at or below 1003 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-8: delete the Claude CLI block from checkCoreCommands; add otherReadyLabels to checkFirstRunLogins (signed-out Claude becomes an ok note when another agent is ready); add checkCodingAgentRows(deps) returning the Coding agent row (ok when ready; warn with sign-in fix when needs-sign-in; warn with install hints for Claude Code, Codex, Pi, OpenCode when none-installed), then the login rows, then checkClaudeCode({ readyAgentLabels }). In doctor.ts replace lines 730-735 with one checkCodingAgentRows({ has: checkCommand }) call, delete the checkClaudeCode line at 756, drop unused imports, and fix the comment at 707-708. doctor.ts must not grow. Update the checkCoreCommands tests and add checkCodingAgentRows tests. Find the Claude Code agent by prerequisiteId === 'claude' (never a harness string literal). When the coding-agents check rejects, emit a warn 'Coding agent' row ('Could not check coding agents: ...') and fall back to checkClaudeLogin with no other ready labels, so doctor never aborts. In doctor.ts's Claude Code integration block, change the not-found 'Claude Code Directory' row (fix 'Install Claude Code first') to status ok with message 'Not found (needed only for Claude Code agents)', edited in place."
+        },
+        "items": [
+          {
+            "id": "doctor-coding-agent-rows.ac1",
+            "title": "checkCoreCommands returns no row named 'Claude CLI' when every command is missing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-coding-agent-rows.ac2",
+            "title": "Given a ready report naming Codex and Claude not installed, checkCodingAgentRows returns a 'Coding agent' row with status 'ok' whose message contains 'Codex', and no row with status 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-coding-agent-rows.ac3",
+            "title": "Given a none-installed report, the 'Coding agent' row has status 'warn' and a fix naming Claude Code, Codex, Pi and OpenCode; given case D, the row is 'warn' with 'codex login' in its fix",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-coding-agent-rows.ac4",
+            "title": "Given the change, src/cli/commands/doctor.ts contains at most 1003 lines, one checkCodingAgentRows call and no checkClaudeCode call, and its Claude Code Directory not-found row returns status 'ok'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "doctor-coding-agent-rows.ac5",
+            "title": "Given a codingAgents dep that rejects, checkCodingAgentRows resolves with a 'Coding agent' row of status 'warn' whose message contains 'Could not check coding agents', and still returns the GitHub login row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-coding-agent-line",
+        "title": "pan install prints a forgiven Coding agent prerequisite line",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/install-prereqs.ts",
+            "src/cli/commands/install.ts",
+            "tests/unit/cli/install-prereqs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/install-prereqs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "install-prereqs.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-9: add 'Coding agent' to forgivenPrereqNames and a warning branch for it in evaluatePrereqGate; add codingAgentPrereq(report): PrereqResult; give checkPrerequisites in install.ts a third parameter and push that result before evaluatePrereqGate; at install.ts line 265 pass await codingAgentPrereqSafe(), a local function in install.ts (install-prereqs.ts stays pure) that maps a rejected checkCodingAgents() to a failing, forgiven 'Coding agent' result with message 'could not be checked (...)'. Add the install-prereqs tests WI-9 lists."
+        },
+        "items": [
+          {
+            "id": "install-coding-agent-line.ac1",
+            "title": "Given a failing 'Coding agent' PrereqResult and every other result passing, evaluatePrereqGate returns allPassed true and a warning containing 'No coding agent is ready'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-coding-agent-line.ac2",
+            "title": "codingAgentPrereq returns passed true with a message naming the ready agents for a ready report, and passed false with message 'none installed' for a none-installed report",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright-home-states",
+        "title": "Playwright spec for Home with Codex-only, no agent, and Claude signed out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6202-setup-coding-agent.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6202-setup-coding-agent.spec.ts"
+          ],
+          "expected_outputs": [
+            "pan-6202-setup-coding-agent.spec.ts passes all three tests"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-10: copy the setup pattern of src/dashboard/frontend/tests/pan-6033-home-sheet.spec.ts (route /api/prerequisites to a fixture) into a new spec with three tests (cases A, B, C), each in its own isolated browser context, asserting the strip/card selectors and texts WI-10 names. Append the spec path to the test:playwright script in src/dashboard/frontend/package.json."
+        },
+        "items": [
+          {
+            "id": "playwright-home-states.ac1",
+            "title": "Given case A, Home renders [data-testid=\"home-setup-strip\"] containing 'Default model needs' and no [data-component=\"get-set-up-card\"]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-home-states.ac2",
+            "title": "Given case B, Home renders the get-set-up-card containing 'Agents need a coding agent' with an aria-label='note' icon on that row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-home-states.ac3",
+            "title": "Given case C with localStorage 'overdeck:ui-mode' set to 'advanced', Home renders the get-set-up-card containing 'Log in to Claude Code'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs and changelog: coding agent replaces Claude Code as the requirement",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T15:21:18Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6202",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "quickstart.mdx",
+            "features/dashboard-views.mdx",
+            "cli/core-commands.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "sync-sources/skills/pan-doctor/SKILL.md",
+            "changelog.d/pan-6202.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "bash scripts/lint-skills.sh"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "lint-skills reports no drift"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Apply PRD WI-11 exactly: quickstart.mdx line 53 bullet becomes 'A coding agent' (Claude Code, Codex, Pi, OpenCode or another supported CLI) and line 57 adds 'or while no coding agent is installed'; features/dashboard-views.mdx lines 131-142 describe the sign-in row following the default model's coding agent, the coding-agent row, the card for no coding agent, and the strip's default-agent notice; cli/core-commands.mdx updates the pan install gate paragraph (line ~33) and the pan doctor list (lines 70 and 75); docs/DASHBOARD-ARCHITECTURE.md line 297 adds 'or no coding agent is installed (useGetSetUpReport().showCard, PAN-6202)'; add changelog.d/pan-6202.md with the Fixed entry from WI-11. Add a '### Coding agent' section to sync-sources/skills/pan-doctor/SKILL.md after '### 6. Herdr' with the Coding agent row's fixes (Claude Code: claude then /login; Codex: codex login; Pi: a provider API key in Settings → Providers) and the sentence that a missing or signed-out Claude Code is only a note when another coding agent is ready."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "quickstart.mdx Requirements no longer contains a bullet beginning '**Claude Code**, signed in' and contains a '**A coding agent**' bullet naming Claude Code, Codex, Pi and OpenCode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given cli/core-commands.mdx, its pan doctor list contains no claim that a missing Claude CLI errors and contains the sentence that a missing Claude Code is only a note when another coding agent is ready",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given features/dashboard-views.mdx, the Get set up paragraph contains that the card shows while no coding agent is installed and that the sign-in row follows the coding agent the default model runs on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac4",
+            "title": "changelog.d/pan-6202.md exists with a '#### Fixed' heading and one bullet linking issue 6202, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "readiness-module",
+        "to": "server-report",
+        "type": "blocks"
+      },
+      {
+        "from": "readiness-module",
+        "to": "doctor-coding-agent-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "readiness-module",
+        "to": "install-coding-agent-line",
+        "type": "blocks"
+      },
+      {
+        "from": "doctor-claude-code-note",
+        "to": "doctor-coding-agent-rows",
+        "type": "blocks"
+      },
+      {
+        "from": "card-rows",
+        "to": "home-show-card",
+        "type": "blocks"
+      },
+      {
+        "from": "home-show-card",
+        "to": "strip-default-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "home-show-card",
+        "to": "playwright-home-states",
+        "type": "blocks"
+      },
+      {
+        "from": "strip-default-notice",
+        "to": "playwright-home-states",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
