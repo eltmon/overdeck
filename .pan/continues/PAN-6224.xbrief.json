@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T22:15:44.366Z",
+  "updated": "2026-12-06T22:16:39.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,9 +88,10 @@
       "doneAt": "2026-12-06T22:05:47.816Z"
     },
     "herdr-prepaste-menu-refusal": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6224",
-      "claimedAt": "2026-12-06T22:04:59.990Z"
+      "claimedAt": "2026-12-06T22:04:59.990Z",
+      "doneAt": "2026-12-06T22:16:39.499Z"
     },
     "resume-gate-backend-read.ac1": {
       "status": "completed",
@@ -108,6 +109,18 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6224",
       "claimedAt": "2026-12-06T22:15:44.366Z"
+    },
+    "herdr-prepaste-menu-refusal.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:16:39.499Z"
+    },
+    "herdr-prepaste-menu-refusal.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:16:39.499Z"
+    },
+    "herdr-prepaste-menu-refusal.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:16:39.499Z"
     }
   }
 }
