@@ -278,7 +278,7 @@ describe('CodexAppServerHost', () => {
     const result = await host.handleOp({ op: 'message', content: 'build it', model: 'gpt-5.6-sol', effort: 'high' });
 
     expect(result.status).toBe(200);
-    expect(manager.startThreadCalls).toEqual([{ model: 'gpt-5.6-sol', cwd: '/tmp/workspace', runtimeMode: 'default' }]);
+    expect(manager.startThreadCalls).toEqual([{ model: 'gpt-5.6-sol', cwd: '/tmp/workspace' }]);
     expect(manager.startTurnCalls).toEqual([{ text: 'build it', options: { model: 'gpt-5.6-sol', effort: 'high' } }]);
     expect(readFileSync(join(overdeckHome, 'agents', 'agent-host-test', 'codex-thread-id'), 'utf8')).toBe('thread-started');
     await vi.waitFor(() => {
@@ -380,9 +380,24 @@ describe('CodexAppServerHost', () => {
     await host.handleOp({ op: 'message', content: 'resume work', model: 'gpt-5.6-sol' });
 
     expect(manager.resumeThreadCalls).toEqual([
-      { threadId: 'thread-existing', options: { model: 'gpt-5.6-sol', cwd: '/tmp/workspace', runtimeMode: 'default' } },
+      { threadId: 'thread-existing', options: { model: 'gpt-5.6-sol', cwd: '/tmp/workspace' } },
     ]);
     expect(manager.startThreadCalls).toHaveLength(0);
+  });
+
+  // PAN-5567: the managed CODEX_HOME's permissions reach start and resume (resume keeps a thread's
+  // stored settings unless they are sent again).
+  it.each(['start', 'resume'] as const)('sends a Full access CODEX_HOME as danger-full-access on thread %s', async (operation) => {
+    const codexHomeDir = join(tmpHome, 'codex-home-full-access');
+    mkdirSync(codexHomeDir, { recursive: true });
+    writeFileSync(join(codexHomeDir, 'config.toml'), 'approval_policy = "never"\nsandbox_mode = "danger-full-access"\n');
+    const manager = new FakeManager();
+    const host = makeHost(manager, { codexHome: codexHomeDir, ...(operation === 'resume' ? { resumeThreadId: 'thread-existing' } : {}) });
+
+    await host.handleOp({ op: 'message', content: 'go', model: 'gpt-5.6-sol' });
+
+    const options = operation === 'start' ? manager.startThreadCalls[0] : manager.resumeThreadCalls[0]?.options;
+    expect(options?.permissions).toEqual({ approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' });
   });
 
   it('resolves approval and user-input request ids through the manager', async () => {

@@ -259,6 +259,8 @@ export interface InitCodexHomeOpts {
   approvalPolicy?: string
   sandboxMode?: string
   approvalsReviewer?: string
+  /** PAN-5567: `[sandbox_workspace_write]`, which Codex applies only while the sandbox is `workspace-write`. */
+  sandboxWorkspaceWrite?: { networkAccess: boolean; writableRoots: string[] }
   mcpServers?: Record<string, CodexMcpServerDef>
 }
 
@@ -318,6 +320,10 @@ export function initCodexHome(codexHomeDir: string, opts: InitCodexHomeOpts): vo
     // must run on their configured model, so the nudge is pure downside here.
     // `[notice] hide_rate_limit_model_nudge` is the Codex config knob that hides it
     // (equivalent to the prompt's "never show again" option).
+    if (opts.sandboxWorkspaceWrite) {
+      const roots = opts.sandboxWorkspaceWrite.writableRoots.map(root => `"${escapeTomlBasicString(root)}"`)
+      lines.push('', '[sandbox_workspace_write]', `network_access = ${opts.sandboxWorkspaceWrite.networkAccess}`, `writable_roots = [${roots.join(', ')}]`)
+    }
     lines.push('', '[notice]', 'hide_rate_limit_model_nudge = true')
     if (opts.trustedDir) {
       // Pre-seed folder trust so the TUI skips its first-run autonomy wizard.
