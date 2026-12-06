@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6221",
   "created": "2026-12-06T20:54:50.625Z",
-  "updated": "2026-12-06T20:58:23.308Z",
+  "updated": "2026-12-06T20:59:02.269Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -28,9 +28,30 @@
       "doneAt": "2026-12-06T20:55:26.737Z"
     },
     "wi-2-subagent-tail-module": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6221",
-      "claimedAt": "2026-12-06T20:58:23.308Z"
+      "claimedAt": "2026-12-06T20:58:23.308Z",
+      "doneAt": "2026-12-06T20:59:02.269Z"
+    },
+    "wi-2-subagent-tail-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.269Z"
+    },
+    "wi-2-subagent-tail-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.269Z"
+    },
+    "wi-2-subagent-tail-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.269Z"
+    },
+    "wi-2-subagent-tail-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.269Z"
+    },
+    "wi-2-subagent-tail-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.269Z"
     }
   }
 }
