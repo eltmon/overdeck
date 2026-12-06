@@ -779,6 +779,20 @@ describe('channel bridge delivery', () => {
     }
   });
 
+  it('PAN-6190: a stale app-server socket does not refuse keyed delivery to a Claude Code agent', async () => {
+    const agentId = 'agent-dedup-stale-appserver';
+    writeAgentState(agentId, { harness: 'claude-code', channelsEnabled: false });
+    writeFileSync(join(socketDir, `appserver-${agentId}.sock`), '');
+    const { sendKeysDedup, completeKeyedSubmit } = await import('../tmux-dedup.js');
+    vi.mocked(sendKeysDedup).mockClear();
+    vi.mocked(completeKeyedSubmit).mockClear();
+
+    const result = await deliverAgentMessage(agentId, 'wake', 'caller-wake', undefined, { dedupKey: 'wake:seq-1' });
+
+    expect(result).toMatchObject({ ok: true, path: 'tmux', deduplicated: false });
+    expect(vi.mocked(sendKeysDedup)).toHaveBeenCalledWith(agentId, 'wake', 'wake:seq-1', 'caller-wake');
+  });
+
   it('does NOT cross to tmux when the keyed supervisor response is lost (ambiguous — cycle 8)', async () => {
     const agentId = 'agent-dedup-ambiguous';
     writeAgentState(agentId, { channelsEnabled: false });
