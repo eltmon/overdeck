@@ -40,4 +40,9 @@ describe('pan-skills skill', () => {
       expect(SKILL).toContain(command);
     }
   });
+
+  it('checks added-but-off packs and custom packs before saying a skill is missing (PAN-6211)', () => {
+    expect(SKILL).toContain('pan skills list');
+    expect(SKILL).toContain('known: false');
+  });
 });
