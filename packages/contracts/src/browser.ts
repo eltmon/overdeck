@@ -12,7 +12,7 @@
 // stream close codes and local-server discovery belong to later pillars.
 import { Schema } from "effect"
 
-import { BrowserCertificateError, BrowserPermissionRequest } from "./browser-profile"
+import { BrowserAppearance, BrowserCertificateError, BrowserPermissionRequest } from "./browser-profile"
 
 const NonEmptyString = Schema.String.check(Schema.isMinLength(1))
 const NonNegativeInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
@@ -58,6 +58,72 @@ export const BrowserViewportSize = Schema.Struct({
   height: BrowserViewportDimension,
 }).check(viewportAreaFilter)
 export type BrowserViewportSize = typeof BrowserViewportSize.Type
+
+// ── PAN-6039 (P3): viewport setting, favicon and PDF fields ────────────────
+// The preset table (labels, sizes, categories) lives in browser-chrome.ts; the ids and
+// the setting live here because the tab snapshot carries the setting.
+
+/** t3code's 17 device presets (Chromium DevTools order) plus Orca's three desktop widths. */
+export const BROWSER_VIEWPORT_PRESET_IDS = [
+  "iphone-se",
+  "iphone-xr",
+  "iphone-12-pro",
+  "iphone-14-pro-max",
+  "pixel-7",
+  "samsung-galaxy-s8-plus",
+  "samsung-galaxy-s20-ultra",
+  "ipad-mini",
+  "ipad-air",
+  "ipad-pro",
+  "surface-pro-7",
+  "surface-duo",
+  "galaxy-z-fold-5",
+  "asus-zenbook-fold",
+  "samsung-galaxy-a51-71",
+  "nest-hub",
+  "nest-hub-max",
+  "laptop",
+  "laptop-small",
+  "desktop",
+] as const
+export const BrowserViewportPresetId = Schema.Literals(BROWSER_VIEWPORT_PRESET_IDS)
+export type BrowserViewportPresetId = typeof BrowserViewportPresetId.Type
+
+export const BrowserViewportOrientation = Schema.Literals(["portrait", "landscape"])
+export type BrowserViewportOrientation = typeof BrowserViewportOrientation.Type
+
+/**
+ * How a tab sizes its page: `Fill` follows the controller's pane (P2), `Preset` a device in
+ * the given orientation, `Freeform` a fixed size. `fixedViewportSize` (browser-chrome.ts)
+ * turns a setting into a size.
+ */
+export const BrowserViewportSetting = Schema.Union([
+  Schema.TaggedStruct("Fill", {}),
+  Schema.TaggedStruct("Preset", {
+    presetId: BrowserViewportPresetId,
+    orientation: BrowserViewportOrientation,
+  }),
+  Schema.TaggedStruct("Freeform", {
+    width: BrowserViewportDimension,
+    height: BrowserViewportDimension,
+  }).check(viewportAreaFilter),
+])
+export type BrowserViewportSetting = typeof BrowserViewportSetting.Type
+
+/** Longest favicon a snapshot carries: a PNG data URL of a small icon. */
+export const BROWSER_FAVICON_MAX_DATA_URL = 8_192
+
+const FaviconDataUrl = Schema.String.check(
+  Schema.isMaxLength(BROWSER_FAVICON_MAX_DATA_URL),
+  Schema.isStartsWith("data:image/png;base64,"),
+)
+
+/** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
+export const BrowserTabPdf = Schema.Struct({
+  url: Url,
+  fileName: NonEmptyString.check(Schema.isMaxLength(255)),
+})
+export type BrowserTabPdf = typeof BrowserTabPdf.Type
 
 export const BrowserNavStatus = Schema.Union([
   Schema.TaggedStruct("Idle", {}),
@@ -107,7 +173,11 @@ export type BrowserEngineFailureReason = typeof BrowserEngineFailureReason.Type
 export const BrowserTabOwner = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("conversation"), name: NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("issue"), issueId: NonEmptyString }),
-  Schema.Struct({ kind: Schema.Literal("floating") }),
+  /** PAN-6039 D-18: a floating pane's tabs share its `group`; two floating owners match iff their groups are equal. */
+  Schema.Struct({
+    kind: Schema.Literal("floating"),
+    group: Schema.optional(NonEmptyString.check(Schema.isMaxLength(128))),
+  }),
 ])
 export type BrowserTabOwner = typeof BrowserTabOwner.Type
 
@@ -149,6 +219,21 @@ export const BrowserTabSnapshot = Schema.Struct({
   certificateError: Schema.optional(BrowserCertificateError),
   /** PAN-6044: a page asked for a site permission and waits for an answer. */
   permissionRequest: Schema.optional(BrowserPermissionRequest),
+  // PAN-6039 (P3) chrome fields; absent means the default noted on each.
+  /** Absent: Fill. */
+  viewportSetting: Schema.optional(BrowserViewportSetting),
+  /** The page zoom of the tab's site, in percent. Absent: 100. */
+  zoomPercent: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 25, maximum: 500 }))),
+  /** Absent: system. */
+  appearance: Schema.optional(BrowserAppearance),
+  /** The tab's media is muted (persisted). Absent: false. */
+  muted: Schema.optional(Schema.Boolean),
+  /** The page is playing unmuted media. Absent: false. */
+  audible: Schema.optional(Schema.Boolean),
+  /** The page's icon as a PNG data URL. Absent or null: none. */
+  favicon: Schema.optional(Schema.NullOr(FaviconDataUrl)),
+  /** The PDF the tab shows. Absent or null: not a PDF. */
+  pdf: Schema.optional(Schema.NullOr(BrowserTabPdf)),
   createdAt: Schema.String,
   updatedAt: Schema.String,
 })
@@ -218,6 +303,12 @@ const BrowserTabSiteStateEvent = Schema.Struct({
   permissionRequest: Schema.NullOr(BrowserPermissionRequest),
 })
 
+/** PAN-6039: a chrome field of the tab changed; the snapshot (`opened`/`navigated`, tab list) carries the values. */
+const BrowserTabChromeEvent = Schema.Struct({
+  ...BrowserTabEventBaseSchema.fields,
+  type: Schema.Literal("chrome"),
+})
+
 export const BrowserTabEvent = Schema.Union([
   BrowserTabOpenedEvent,
   BrowserTabNavigatedEvent,
@@ -226,6 +317,7 @@ export const BrowserTabEvent = Schema.Union([
   BrowserTabLifecycleEvent,
   BrowserTabPopupBlockedEvent,
   BrowserTabSiteStateEvent,
+  BrowserTabChromeEvent,
 ])
 export type BrowserTabEvent = typeof BrowserTabEvent.Type
 
