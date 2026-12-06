@@ -296,6 +296,21 @@ credits**. To turn off the automatic resumes on a machine, start the dashboard
 with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`; the row and **Resume all
 now** still work.
 
+#### The account dialog
+
+If the machine's Claude Code login is not the account that started a
+conversation, resuming it shows another menu: "This session belongs to
+another account" with three choices — **Exit Claude Code**, **Change
+login**, and **Copy to `<login>` and continue**. Change login signs the
+whole machine in as that other account, which affects every session running
+there, not just this one. Copy shares the conversation's history and the
+files Claude read with the account you copy to, and continues in the copy;
+the conversation then follows the session the copy writes. Overdeck never
+answers this menu, or the "Copy this session to …?" confirmation that
+follows a Copy, for you — it only shows the card. If Claude Code exits while
+a resume is waiting on either of these, the resume fails with an error that
+says so.
+
 #### Usage limits on every harness
 
 Overdeck detects a usage limit for Claude Code, Codex, OpenCode, Grok, ACP and

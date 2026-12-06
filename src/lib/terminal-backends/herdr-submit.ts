@@ -29,7 +29,7 @@ export const HERDR_BLOCKED_AFTER_PASTE = 'agent_blocked_after_paste';
 /** Structural, like steer-keys.ts: importing herdr-api here would close an import cycle through types.ts. */
 export interface HerdrSubmitApi { call(method: string, params: Record<string, unknown>): Promise<unknown> }
 export interface HerdrSubmitDeps { readonly sleep?: (ms: number) => Promise<void>; readonly now?: () => number }
-export type HerdrSubmitOutcome = 'submitted' | 'resubmitted' | 'held' | 'unconfirmed' | 'blocked';
+export type HerdrSubmitOutcome = 'submitted' | 'resubmitted' | 'held' | 'unconfirmed' | 'blocked' | 'menu-before-paste';
 
 export const PASTE_VISIBLE_TIMEOUT_MS = 3_000;
 export const SUBMIT_CONFIRM_MS = 2_000;
@@ -75,6 +75,11 @@ export async function pasteAndSubmitHerdrPane(
       return false;
     }
   };
+
+  // Step 0 (PAN-6224): a menu already on screen has focus, so a paste cannot reach
+  // the composer and its Enter would answer the menu. Type nothing.
+  const before = await read();
+  if (before !== null && paneHasBlockingChoiceMenu(before)) return 'menu-before-paste';
 
   // Step 1: a throw here propagates — nothing was typed.
   await api.call('pane.send_text', { pane_id: paneId, text: `\x1b[200~${text}\x1b[201~` });

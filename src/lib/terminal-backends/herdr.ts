@@ -807,7 +807,7 @@ export class HerdrBackend implements TerminalBackend {
         if (info.agent.agent_status === 'blocked') return { refused: true, reason: 'agent_blocked' };
         const outcome = await pasteAndSubmitHerdrPane(this.api, info.agent.pane_id, text, options.submit ?? 'enter');
         // PAN-4242: blocked after the paste leaves the text unsent in the composer — not the pre-paste refusal above.
-        return outcome === 'blocked' ? { refused: true, reason: HERDR_BLOCKED_AFTER_PASTE } : { delivered: true, messageId: options.messageId };
+        return outcome === 'blocked' ? { refused: true, reason: HERDR_BLOCKED_AFTER_PASTE } : outcome === 'menu-before-paste' ? { refused: true, reason: 'agent_blocked' } : { delivered: true, messageId: options.messageId };
       }
 
       const wait = options.wait
