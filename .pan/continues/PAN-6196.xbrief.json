@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6196",
   "created": "2026-12-06T14:59:26.135Z",
-  "updated": "2026-12-06T15:50:08.174Z",
+  "updated": "2026-12-06T15:50:13.057Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -180,6 +180,11 @@
     "docs-user-page.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-settings-reference": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:50:13.057Z"
     }
   }
 }
