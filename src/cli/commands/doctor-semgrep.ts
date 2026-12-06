@@ -8,15 +8,19 @@ interface CheckResult {
 }
 import type { NormalizedConfig } from '../../lib/config-yaml/schema.js';
 import { managedSemgrepPath, readSemgrepVersion, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { loadSemgrepPlatformContext, type SemgrepPlatformContext } from '../../lib/semgrep/platform.js';
 
 export const SEMGREP_REGISTRY_PROBE_URL = 'https://semgrep.dev/c/p/default';
 const REGISTRY_TIMEOUT_MS = 5_000;
+const PLATFORM_TIMEOUT_MS = 5_000;
 
 export interface CheckSemgrepOptions {
   config: NormalizedConfig;
   platform?: NodeJS.Platform;
   readVersion?: () => Promise<string | null>;
   fetchImpl?: typeof fetch;
+  platformFetchImpl?: typeof fetch;
+  loadPlatformContext?: () => Promise<SemgrepPlatformContext>;
 }
 
 /**
@@ -64,7 +68,67 @@ export async function checkSemgrep(options: CheckSemgrepOptions): Promise<CheckR
   }
 
   checks.push(await checkSemgrepRegistry(options.fetchImpl));
+  if (options.config.security.semgrep.tier === 'platform') {
+    try {
+      const context = await (options.loadPlatformContext ?? loadSemgrepPlatformContext)();
+      if (context.semgrep.tier === 'platform') {
+        checks.push(await checkSemgrepPlatform(context, options.platformFetchImpl));
+      }
+    } catch {
+      checks.push(platformUnavailable());
+    }
+  }
   return checks;
+}
+
+function platformUnavailable(): CheckResult {
+  return {
+    name: 'Semgrep Platform',
+    status: 'warn',
+    message: 'Semgrep Platform token validation is unavailable',
+    fix: 'Check network access and run pan doctor again',
+  };
+}
+
+async function checkSemgrepPlatform(
+  context: SemgrepPlatformContext,
+  fetchImpl: typeof fetch = fetch,
+): Promise<CheckResult> {
+  if (!context.token) {
+    return {
+      name: 'Semgrep Platform',
+      status: 'error',
+      message: 'Semgrep Platform token is not configured',
+      fix: 'Set api_keys.semgrep in ~/.overdeck/config.yaml or SEMGREP_APP_TOKEN',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLATFORM_TIMEOUT_MS);
+  try {
+    const url = `${context.appUrl.replace(/\/+$/, '')}/api/agent/deployments/current`;
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${context.token}` },
+      signal: controller.signal,
+    });
+    if (response.ok) {
+      return { name: 'Semgrep Platform', status: 'ok', message: 'Platform token is valid' };
+    }
+    if (response.status === 401 || response.status === 403) {
+      return {
+        name: 'Semgrep Platform',
+        status: 'error',
+        message: 'Semgrep Platform token is invalid',
+        fix: 'Replace api_keys.semgrep or SEMGREP_APP_TOKEN, then run pan doctor again',
+      };
+    }
+    return platformUnavailable();
+  } catch {
+    return platformUnavailable();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** A bare `HEAD` to semgrep.dev — sends no code and no project data. */
