@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6042",
   "created": "2026-12-06T14:46:45.612Z",
-  "updated": "2026-12-06T17:09:48.895Z",
+  "updated": "2026-12-06T17:09:54.568Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -490,6 +490,11 @@
     "real-chromium-check.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T17:09:48.895Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6042",
+      "claimedAt": "2026-12-06T17:09:54.568Z"
     }
   }
 }
