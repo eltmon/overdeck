@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6168",
   "created": "2026-12-06T01:42:34.849Z",
-  "updated": "2026-12-06T01:54:11.951Z",
+  "updated": "2026-12-06T01:54:19.114Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -54,6 +54,11 @@
     "model-picker-tooltip.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T01:54:11.951Z"
+    },
+    "home-toolbar-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6168",
+      "claimedAt": "2026-12-06T01:54:19.114Z"
     }
   }
 }
