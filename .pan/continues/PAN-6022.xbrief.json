@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T04:51:21.260Z",
+  "updated": "2026-12-06T04:52:55.825Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T04:52:53.793Z"
+    }
+  ],
   "items": {
     "turn-snapshots-module": {
       "status": "completed",
@@ -74,9 +80,19 @@
       "doneAt": "2026-12-06T04:51:19.697Z"
     },
     "end-on-conversation-idle": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T04:51:21.260Z"
+      "claimedAt": "2026-12-06T04:51:21.260Z",
+      "doneAt": "2026-12-06T04:52:55.825Z"
+    },
+    "end-on-conversation-idle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:52:55.825Z"
+    },
+    "end-on-conversation-idle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:52:55.825Z"
     }
-  }
+  },
+  "agentModel": "claude-opus-5-5"
 }
