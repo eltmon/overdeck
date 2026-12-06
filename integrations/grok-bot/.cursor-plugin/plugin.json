@@ -10,6 +10,7 @@
   "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"],
   "skills": "./skills/",
   "mcpServers": "./mcp.json",
+  "logo": "assets/logo.svg",
   "variables": {
     "type": "object",
     "properties": {

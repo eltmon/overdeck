@@ -57,6 +57,19 @@ describe('integrations/grok-bot manifest', () => {
     for (const name of names) expect(Object.keys(plugin.variables.properties), name).toContain(name);
   });
 
+  it('plugin.json names a square logo on a background plate (PAN-6237)', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    expect(plugin.logo).toBe('assets/logo.svg');
+    const logoPath = new URL(`../../../integrations/grok-bot/${plugin.logo}`, import.meta.url);
+    expect(existsSync(logoPath)).toBe(true);
+    const svg = readFileSync(logoPath, 'utf-8');
+    const viewBox = svg.match(/<svg[^>]*\sviewBox="0 0 (\d+) (\d+)"/);
+    expect(viewBox?.[1]).toBeDefined();
+    expect(viewBox?.[1]).toBe(viewBox?.[2]);
+    const plate = svg.match(/<rect[^>]*\swidth="(\d+)"/);
+    expect(plate?.[1]).toBe(viewBox?.[1]);
+  });
+
   it('LICENSE is a byte copy of integrations/LICENSE', () => {
     expect(readFileSync(licensePath)).toEqual(readFileSync(rootLicensePath));
   });
