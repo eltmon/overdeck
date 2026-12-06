@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T01:32:01.447Z",
+  "updated": "2026-12-06T01:32:08.280Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -252,6 +252,11 @@
     "webhook-route.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "miniflare-e2e": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:32:08.280Z"
     }
   }
 }
