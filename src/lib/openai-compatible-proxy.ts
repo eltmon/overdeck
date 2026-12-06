@@ -1,7 +1,9 @@
 import http from 'http';
 
 const HOST = '127.0.0.1';
-const PORT = 12436;
+/** The key proxy's loopback port; the browser navigation policy blocks it (PAN-6042 D-8). */
+export const OPENAI_COMPATIBLE_PROXY_PORT = 12436;
+const PORT = OPENAI_COMPATIBLE_PROXY_PORT;
 
 const UPSTREAMS: Record<string, string> = {
   nous: 'https://inference-api.nousresearch.com/v1',

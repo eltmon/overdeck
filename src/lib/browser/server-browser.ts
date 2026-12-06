@@ -65,6 +65,7 @@ import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
 import { installTabDiagnostics } from './tab-diagnostics.js';
+import { applyTabBlocks, defaultNavigationPolicyInput, navigationPolicyArgs, type NavigationPolicyInput } from './navigation-policy.js';
 import { installPageDialogs } from './page-dialogs.js';
 import { installSelectMenuWithdrawal } from './select-menu.js';
 import { SessionControl } from './session-control.js';
@@ -229,6 +230,8 @@ export interface ServerBrowserDeps {
   readonly conversationExists: (name: string) => boolean | Promise<boolean>;
   /** Whether Fontconfig finds a system font (status warning `no_fonts`). */
   readonly hasFonts: () => Promise<boolean>;
+  /** The navigation policy's addresses (PAN-6042 D-8), read at each launch and tab creation. */
+  readonly navigationPolicy: () => Promise<NavigationPolicyInput>;
   /** Linux: user namespaces restricted and no AppArmor profile (status pre-check). */
   readonly sandboxBlocked: (executable: string) => Promise<boolean>;
   readonly now: () => number;
@@ -256,6 +259,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     conversationExists: defaultConversationExists,
     sandboxBlocked: (executable) => Effect.runPromise(sandboxBlocked(executable).pipe(Effect.provide(NodeServicesLayer))),
     hasFonts: hostHasFonts,
+    navigationPolicy: defaultNavigationPolicyInput,
     now: Date.now,
     warn: (message, error) => console.warn(message, error instanceof Error ? error.message : (error ?? '')),
     host: { platform: process.platform, arch: process.arch },
@@ -371,6 +375,7 @@ export const make = (deps: ServerBrowserDeps) =>
             return new BrowserEngineError(await classifyLaunchFailure(new Error(output), executable, engineDeps));
           },
           onContextClose: (context) => onContextClosed(context),
+          policyArgs: async (options) => navigationPolicyArgs(await deps.navigationPolicy(), options),
         });
         try {
           await contexts.contextFor(DEFAULT_PROFILE_ID);
@@ -467,6 +472,7 @@ export const make = (deps: ServerBrowserDeps) =>
         // HTTP auth challenges (WI-9); without it a 401 page simply shows its body.
         await installDocumentFetch(tab).catch((error: unknown) => deps.warn('[browser] HTTP auth interception failed:', error));
         await installExternalApp(tab).catch((error: unknown) => deps.warn('[browser] external-app detection failed:', error));
+        await deps.navigationPolicy().then((input) => applyTabBlocks(tab, input)).catch((error: unknown) => deps.warn('[browser] address blocks failed:', error));
         // Closed while its page was being made (upstream `closedPendingTabs`): never register it.
         if (stopping || tab.page.isClosed() || closedTabIds.has(tab.tabId)) {
           throw new BrowserTabNotFoundError({ tabId: tab.tabId });

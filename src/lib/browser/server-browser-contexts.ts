@@ -6,7 +6,8 @@
 // `sandbox` option (browser.sandbox) instead of an environment variable; launch options add
 // `channel: "chromium"` so Playwright's full Chromium runs in new headless mode (D-4, CP-1);
 // `stubWorkerBadges` reports whether it found Playwright's in-process session, so a test can
-// pin it to the installed playwright-core. The `launcher` option stays in the type but
+// pin it to the installed playwright-core. PAN-6042 adds the navigation-policy PAC arguments
+// per browser process (`policyArgs`; the private rule only for the agents profile). The `launcher` option stays in the type but
 // Overdeck leaves it unset: Chromium runs in the dashboard's process tree.
 import { constVoid } from "effect/Function";
 import * as NodeFSP from "node:fs/promises";
@@ -14,6 +15,7 @@ import * as NodeModule from "node:module";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import type { Browser, BrowserContext, CDPSession } from "playwright-core";
+import { AGENT_BROWSER_PROFILE_ID } from "@overdeck/contracts";
 
 import { sandboxDisabled } from "./preview-browser-host.js";
 
@@ -82,6 +84,11 @@ interface Options {
   /** Closes the shared browser once it has held no context for this long. */
   readonly idleBrowserMs?: number;
   readonly onContextClose?: (context: BrowserContext) => void;
+  /**
+   * Overdeck (PAN-6042 D-8): navigation-policy launch arguments (the PAC) for one browser
+   * process; `privateNetwork` is true for the agents profile. A failure refuses the launch.
+   */
+  readonly policyArgs?: (options: { readonly privateNetwork: boolean }) => Promise<readonly string[]>;
 }
 
 const UA_PLATFORMS: Partial<Record<NodeJS.Platform, string>> = {
@@ -160,11 +167,22 @@ export class ServerBrowserContexts {
     this.options = options;
   }
 
-  private async launchOptions() {
+  private async launchOptions(profileId?: string) {
     const executable = await this.options.executable();
     const env = this.options.env ?? process.env;
     // A page's override never reaches its workers, so the browser itself must name Chrome.
     const userAgent = chromeUserAgent(this.options.chrome);
+    // Overdeck (PAN-6042 D-8): never launch without the address blocks (fail closed).
+    let policyArgs: readonly string[] = [];
+    try {
+      policyArgs =
+        (await this.options.policyArgs?.({ privateNetwork: profileId === AGENT_BROWSER_PROFILE_ID })) ?? [];
+    } catch (cause) {
+      const error = new Error(
+        `Overdeck could not build its browser address blocks: ${cause instanceof Error ? cause.message : String(cause)}`,
+      );
+      throw (await this.options.diagnose?.(executable, error)) ?? error;
+    }
     return {
       executable,
       env,
@@ -173,6 +191,7 @@ export class ServerBrowserContexts {
         "--force-device-scale-factor=2",
         "--disable-blink-features=AutomationControlled",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
+        ...policyArgs,
       ],
       ignoreDefaultArgs: ["--enable-automation"],
       headless: true,
@@ -284,7 +303,7 @@ export class ServerBrowserContexts {
     // Overdeck (security review): profiles hold cookies and logins, so only the owner reads them.
     await NodeFSP.mkdir(directory, { recursive: true, mode: 0o700 });
     await NodeFSP.chmod(directory, 0o700);
-    const { executable, ...options } = await this.launchOptions();
+    const { executable, ...options } = await this.launchOptions(profileId);
     const { chromium } = loadPlaywright();
     const context = await this.launch(executable, (executablePath) =>
       chromium.launchPersistentContext(directory, {

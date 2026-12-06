@@ -8,6 +8,8 @@
 
 export const NET_ERROR_CODES: Readonly<Record<string, number>> = {
   ERR_FAILED: -2,
+  ERR_BLOCKED_BY_CLIENT: -20,
+  ERR_PROXY_CONNECTION_FAILED: -130,
   ERR_TIMED_OUT: -7,
   ERR_CONNECTION_CLOSED: -100,
   ERR_CONNECTION_RESET: -101,
@@ -19,8 +21,17 @@ export const NET_ERROR_CODES: Readonly<Record<string, number>> = {
   ERR_EMPTY_RESPONSE: -324,
 };
 
+/**
+ * What a tab shows for an address the navigation policy blocks (PAN-6042 D-8): the PAC sends
+ * it to a dead proxy (ERR_PROXY_CONNECTION_FAILED; the server browser has no other proxy) and
+ * `Network.setBlockedURLs` fails it with ERR_BLOCKED_BY_CLIENT.
+ */
+export const BLOCKED_ADDRESS_MESSAGE = 'Overdeck blocks this address in its browser.';
+const BLOCKED_ERRORS = new Set(['ERR_BLOCKED_BY_CLIENT', 'ERR_PROXY_CONNECTION_FAILED']);
+
 export const parseNetError = (errorText: string) => {
   // Names can hold digits, as in ERR_HTTP2_PROTOCOL_ERROR.
-  const description = /ERR_[A-Z\d_]+/.exec(errorText)?.[0] ?? errorText;
-  return { description, code: NET_ERROR_CODES[description] ?? -2 };
+  const name = /ERR_[A-Z\d_]+/.exec(errorText)?.[0] ?? errorText;
+  const code = NET_ERROR_CODES[name] ?? -2;
+  return { description: BLOCKED_ERRORS.has(name) ? BLOCKED_ADDRESS_MESSAGE : name, code };
 };

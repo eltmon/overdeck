@@ -86,6 +86,35 @@ beforeEach(() => {
 });
 
 describe("ServerBrowserContexts", () => {
+  // Overdeck (PAN-6042 D-8): the navigation-policy PAC per browser process.
+  it("launches the agents profile with the private rule and default without it", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const policyArgs = vi.fn(async ({ privateNetwork }: { readonly privateNetwork: boolean }) => [
+      `--proxy-pac-url=data:private-${privateNetwork}`,
+      "--proxy-bypass-list=<-loopback>",
+    ]);
+    const pool = new ServerBrowserContexts({ ...options(), policyArgs });
+    await pool.contextFor("agents");
+    await pool.contextFor("default");
+    const args = launches.persistent.mock.calls.map(([, launchOptions]) => launchOptions?.args ?? []);
+    expect(args[0]).toContain("--proxy-pac-url=data:private-true");
+    expect(args[1]).toContain("--proxy-pac-url=data:private-false");
+    expect(args[1]).toContain("--proxy-bypass-list=<-loopback>");
+    await pool.close();
+  });
+
+  it("refuses to launch when the address blocks cannot be built", async () => {
+    const policyArgs = vi.fn(async () => {
+      throw new Error("no origins");
+    });
+    const pool = new ServerBrowserContexts({ ...options(), policyArgs });
+    await expect(pool.contextFor("default")).rejects.toThrow(
+      "Overdeck could not build its browser address blocks: no origins",
+    );
+    expect(launches.persistent).not.toHaveBeenCalled();
+    await pool.close();
+  });
+
   it("closes the shared browser only after it holds no context for the idle period", async () => {
     vi.useFakeTimers();
     try {
