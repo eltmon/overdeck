@@ -33,9 +33,9 @@ import { classifySessionBucket, type ConversationSessionLookup } from './attribu
 import type { CostEvent } from './events.js';
 import { lookupSkipVerdict, recordSkipVerdict } from './skip-cache.js';
 import { readLaunchEfforts, readSessionIndexWithLegacy } from '../session-history.js';
-import { observedEffortFromRecord } from '../claude-effort-transcript.js';
 import type { EffortLevel } from '@overdeck/contracts';
 import { claudeProjectsRoot } from '../runtimes/storage/claude-code.js';
+import { extractCostEvents } from './claude-cost-lines.js';
 
 // ============== Types ==============
 
@@ -64,23 +64,6 @@ export interface SessionMapping {
   issueId: string | null;
   sessionType: string;  // planning, implementation, review, test, merge
   effort?: EffortLevel;
-}
-
-interface TranscriptEntry {
-  type?: string;
-  requestId?: string;
-  timestamp?: string;
-  ts?: string;
-  created_at?: string;
-  message?: {
-    model?: string;
-    usage?: {
-      input_tokens?: number;
-      output_tokens?: number;
-      cache_read_input_tokens?: number;
-      cache_creation_input_tokens?: number;
-    };
-  };
 }
 
 /**
@@ -305,84 +288,7 @@ function readNewBytes(filePath: string, fromOffset: number): { content: string; 
   }
 }
 
-/**
- * Parse transcript content and extract cost events.
- * Only processes assistant messages with usage data and a requestId.
- */
-export function extractCostEvents(
-  content: string,
-  agentId: string,
-  issueId: string,
-  sessionType: string,
-  sessionId: string,
-  launchEffort?: EffortLevel,
-): CostEvent[] {
-  const events: CostEvent[] = [];
-  const lines = content.split('\n');
-
-  for (const line of lines) {
-    if (!line.trim()) continue;
-
-    try {
-      const entry = JSON.parse(line) as TranscriptEntry;
-
-      if (entry.type !== 'assistant' || !entry.message?.usage) continue;
-
-      const requestId: string | undefined = entry.requestId ?? undefined;
-
-      const usage = entry.message.usage;
-      const model = entry.message.model || 'claude-sonnet-4';
-      const inputTokens = usage.input_tokens || 0;
-      const outputTokens = usage.output_tokens || 0;
-      const cacheReadTokens = usage.cache_read_input_tokens || 0;
-      const cacheWriteTokens = usage.cache_creation_input_tokens || 0;
-
-      if (inputTokens === 0 && outputTokens === 0 && cacheReadTokens === 0 && cacheWriteTokens === 0) continue;
-
-      let provider: AIProvider = 'anthropic';
-      if (model.includes('gpt')) provider = 'openai';
-      else if (model.includes('gemini')) provider = 'google';
-      else if (model.includes('kimi')) provider = 'custom' as AIProvider;
-      else if (model.toLowerCase().startsWith('minimax')) provider = 'custom' as AIProvider;
-
-      // Strip claudish prefix for pricing lookup: "oai@gpt-5.4" → "gpt-5.4"
-      const pricingModel = model.replace(/^(?:oai|cx|go)@/, '');
-      const pricing = getPricing(provider, pricingModel);
-
-      // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
-      const tokenUsage: TokenUsage = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheTTL: '5m' };
-      const cost = pricing ? calculateCost(tokenUsage, pricing) : 0;
-      const timestamp = entry.timestamp || entry.ts || entry.created_at || new Date().toISOString();
-      const effort = observedEffortFromRecord(entry) ?? launchEffort;
-
-      events.push({
-        ts: timestamp,
-        type: 'cost',
-        agentId,
-        issueId,
-        sessionType,
-        provider,
-        model,
-        input: inputTokens,
-        output: outputTokens,
-        cacheRead: cacheReadTokens,
-        cacheWrite: cacheWriteTokens,
-        cost,
-        requestId,
-        sessionId,
-        ...(effort ? { effort } : {}),
-        // The launch env is not recoverable from a transcript; hook events for
-        // the same request id carry the real key and win the dedup (PAN-6056).
-        accountKey: 'unknown',
-        ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
-      });
-    } catch {
-      // Skip malformed lines
-    }
-  }
-
-  return events;
-}
+export { extractCostEvents };
 
 /**
  * Parse Pi/oh-my-pi transcript content and extract cost events (PAN-1935).
