@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-06T20:13:17.099Z",
+  "updated": "2026-12-06T20:14:23.445Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "relay-cp3-record": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-5602",
-      "claimedAt": "2026-12-06T20:13:17.098Z"
+      "claimedAt": "2026-12-06T20:13:17.098Z",
+      "doneAt": "2026-12-06T20:14:23.444Z"
+    },
+    "relay-cp3-record.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:14:23.444Z"
+    },
+    "relay-cp3-record.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:14:23.444Z"
+    },
+    "relay-cp3-record.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:14:23.444Z"
     }
   }
 }
