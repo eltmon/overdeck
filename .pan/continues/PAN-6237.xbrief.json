@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:48:55.538Z",
+  "updated": "2026-12-06T23:48:57.631Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -163,6 +163,11 @@
     "claude-submission.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "chatgpt-template-request": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:48:57.631Z"
     }
   }
 }
