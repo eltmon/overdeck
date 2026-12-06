@@ -18,7 +18,7 @@
  *   (c) link click                     | blocked    | blocked       | reached  | blocked
  *   (d) page fetch and <img>           | blocked    | blocked       | reached  | blocked
  *   (e) blob Worker fetch              | blocked    | blocked       | reached  | reached
- *   (f) service-worker fetch           | blocked    | blocked       | blocked  | blocked
+ *   (f) service-worker fetch           | blocked    | blocked       | reached  | reached
  *   (g) cross-site iframe fetch        | blocked    | blocked       | reached  | reached
  *   (h) WebSocket                      | blocked    | blocked       | reached  | reached
  *   (i) popup's first navigation       | blocked    | blocked       | reached  | reached
@@ -27,13 +27,12 @@
  * Findings. Chromium never sends loopback addresses (127.0.0.1, ::1) through a PAC, whatever
  * `--proxy-bypass-list=<-loopback>` says, so layer 1 blocks only names (it still resolves names
  * that point at private addresses). CP-6A fallback 1 is therefore in place: every context gets
- * Playwright request routing (`route` and `routeWebSocket`, agent-host-seams.ts) and
- * `serviceWorkers: 'block'`. Routing misses redirect hops, so the tab's document `Fetch`
- * consumers (document-fetch.ts, navigation-gate.ts) fail a blocked document instead of continuing
- * it (`isBlockedDocument`), which also makes the CDP column block main-frame documents. Service
- * workers never register, so (f) is blocked in every column. The test asserts the first two
- * columns and logs the last two. CP-6B (aria-ref locators) and CP-6C (an icon-only clickable gets
- * a ref) hold without fallbacks.
+ * Playwright request routing (`route` and `routeWebSocket`, agent-host-seams.ts), which also sees
+ * service-worker requests, so service workers stay enabled. Routing misses redirect hops, so the
+ * tab's document `Fetch` consumers (document-fetch.ts, navigation-gate.ts) fail a blocked document
+ * instead of continuing it (`isBlockedDocument`), which also makes the CDP column block main-frame
+ * documents. The test asserts the first two columns and logs the last two. CP-6B (aria-ref
+ * locators) and CP-6C (an icon-only clickable gets a ref) hold without fallbacks.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -212,7 +211,8 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
     for (const [name, url] of PATHS) {
       const before = blocked.hits.length;
       const apexBefore = fixture.hits.filter((hit) => hit.host.startsWith(APEX)).length;
-      await run(service.openTab({ owner: ISSUE, url: url() })).catch(() => undefined);
+      // force: a busy host must not refuse the launch and pass a path as "blocked".
+      await run(service.openTab({ owner: ISSUE, url: url(), force: true })).catch(() => undefined);
       await sleep(2_000);
       const apexReached = fixture.hits.filter((hit) => hit.host.startsWith(APEX)).length > apexBefore;
       const heard = blocked.hits.length > before || apexReached;
@@ -226,6 +226,8 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
     const reached = await probe('all');
     expect(reached).toEqual([]);
     expect(fixture.hits.some((hit) => hit.path === '/fetch')).toBe(true);
+    // The service worker really registered (its script was fetched), so (f) is not blocked by default.
+    expect(fixture.hits.some((hit) => hit.path === '/sw.js')).toBe(true);
   }, 120_000);
 
   it('blocks all ten CP-6A paths without the PAC (context routing and CDP blocks)', async () => {
@@ -263,7 +265,7 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
 
   it('blocks the loopback fixture under private_network none while an agent drives the tab, and loads it after release', async () => {
     const service = await buildHost('all', mkdtempSync(join(root, 'private-')), 'none');
-    const tab = await run(service.openTab({ owner: ISSUE }));
+    const tab = await run(service.openTab({ owner: ISSUE, force: true }));
     const release = await run(service.claimForAgent(tab.tabId, { agentId: 'agent-pan-1', label: 'PAN-1 · work' }));
     await sleep(300);
     const before = fixture.hits.length;
@@ -280,7 +282,7 @@ describe('agent browser control against real Chromium (PAN-6042)', () => {
     const service = await buildHost('all', mkdtempSync(join(root, 'foreign-')));
     const viewers = new Map<string, number>();
     const { pages } = agentRuntime(service, viewers);
-    const tab = await run(service.openTab({ owner: ISSUE, url: fixture.url('/') }));
+    const tab = await run(service.openTab({ owner: ISSUE, url: fixture.url('/'), force: true }));
     expect(tab.profileId).toBe('default');
     await sleep(1_000);
     await expect(pages.snapshot(agent, { tabId: tab.tabId })).rejects.toMatchObject({ code: 'browser_profile_unattended' });

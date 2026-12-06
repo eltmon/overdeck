@@ -7,8 +7,8 @@
  * - `agentPolicyArgs`: the navigation-policy PAC for each browser process (layer 1).
  * - `makeContextBlocks`: request-level blocks on every context (CP-6A fallback 1). Chromium never
  *   sends loopback addresses through a PAC, so layer 1 alone cannot keep pages off the dashboard;
- *   Playwright's context routing sees every frame's and dedicated worker's requests, and
- *   WebSockets through `routeWebSocket`. Service workers are blocked in the contexts' options.
+ *   Playwright's context routing sees every frame's, worker's and service worker's requests, and
+ *   WebSockets through `routeWebSocket`.
  * - `syncAgentClaim`: wraps `claimForAgent` so the tab snapshot's `agent` and the tab's private
  *   blocks follow the assignment, on claim and on release.
  * - `makeWithLiveTab` / `makeViewerCounts`: `ServerBrowser.withLiveTab` and `viewerCounts`.

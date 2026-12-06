@@ -302,9 +302,7 @@ export class ServerBrowserContexts {
   }
 
   private async createContext(profileId: string, isolationKey?: string) {
-    // Overdeck (PAN-6042 CP-6A): service workers are blocked, since request routing cannot see
-    // their fetches and the PAC cannot block loopback addresses.
-    const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2, serviceWorkers: "block" as const };
+    const contextOptions = { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 };
     if (isolationKey !== undefined || profileId === INCOGNITO_BROWSER_PROFILE_ID) {
       return this.sharedContext(contextOptions);
     }

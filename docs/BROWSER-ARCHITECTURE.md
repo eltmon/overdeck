@@ -556,7 +556,7 @@ agent drives a tab. Enforcement layers:
    sends loopback addresses through it, so it blocks names, including names that resolve to
    private addresses.
 2. **Context request routing** (CP-6A fallback 1, `makeContextBlocks`): Playwright `route` and
-   `routeWebSocket` on every context before any page, with `serviceWorkers: 'block'`.
+   `routeWebSocket` on every context before any page; it also sees service-worker requests.
 3. **Per-tab CDP blocks** (`Network.setBlockedURLs`) plus the document check: the tab's document
    `Fetch` consumers (`document-fetch.ts`, `navigation-gate.ts`) fail a blocked document,
    redirect hops included (`isBlockedDocument`).
@@ -566,7 +566,7 @@ agent drives a tab. Enforcement layers:
 
 | Check | Result |
 | --- | --- |
-| CP-6A request-level blocking | All ten paths (navigation, redirect last hop, link, page fetch and `<img>`, blob Worker, service worker, cross-site iframe, WebSocket, popup, trailing-dot apex) blocked with all layers and without the PAC. The PAC alone blocks only the apex name and service workers (blocked by option); the CDP blocks alone miss workers, iframes, WebSockets and popups. Fallback 1 is in place. |
+| CP-6A request-level blocking | All ten paths (navigation, redirect last hop, link, page fetch and `<img>`, blob Worker, service worker, cross-site iframe, WebSocket, popup, trailing-dot apex) blocked with all layers and without the PAC. The PAC alone blocks only the apex name; the CDP blocks alone miss workers, service workers, iframes, WebSockets and popups. Fallback 1 is in place. |
 | CP-6B `aria-ref` locators | Hold: a snapshot ref clicks through `aria-ref=`. |
 | CP-6C icon-only clickables | Hold: a `div` with a click handler and `cursor: pointer` gets a ref. |
 

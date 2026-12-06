@@ -220,8 +220,8 @@ browser must not become a way around isolation:
   + 1), the dev UI port, CLIProxy (8317), the key proxy (12436), the dashboard's own host names
   (default-port trusted origins and the Traefik apex), or link-local and metadata addresses. The
   blocks are request-level (PAC, context request routing, per-tab CDP blocks and the document
-  check), so redirects, scripts, workers, frames, popups and WebSockets are covered; service
-  workers are disabled. See `docs/BROWSER-ARCHITECTURE.md` "Navigation policy".
+  check), so redirects, scripts, workers, service workers, frames, popups and WebSockets are
+  covered. See `docs/BROWSER-ARCHITECTURE.md` "Navigation policy".
 - **Upload roots.** `browser_act upload` reads files as the dashboard user, so its paths must
   resolve (`realpath`) inside the caller's roots: an issue agent's workspace, a conversation's
   working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
