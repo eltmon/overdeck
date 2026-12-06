@@ -1,0 +1,365 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T21:12:56Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6223: Composer limits readout ('wk 23%' and its gauge icon) is clipped at the bottom in the composer toolbar",
+    "updated": "2026-12-06T21:14:45.940Z"
+  },
+  "plan": {
+    "id": "pan-6223",
+    "title": "Composer limits readout ('wk 23%' and its gauge icon) is clipped at the bottom in the composer toolbar",
+    "status": "proposed",
+    "uid": "2c207dad-dabc-450d-9239-468eb82eeca6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T21:12:56Z",
+    "updated": "2026-12-06T21:14:45.940Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6223",
+        "label": "PAN-6223",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6223.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "composer",
+      "plan-usage",
+      "ui-polish"
+    ],
+    "narratives": {
+      "Problem": "The operator reported that the composer limits readout (gauge icon + 'wk 23%') seems cut off at the bottom. Planning measured the live dashboard (/conv/4400, build f79474f3) in headless Chromium and Google Chrome at widths 520-1440 px, pixel ratios 0.9-2, light/dark, Broadsheet/Ledger: no ancestor clips the readout (toolbar row 839-883 with overflow visible, readout 844.375-865.625, nearest overflow:hidden ancestor ends at the viewport bottom, no overlay hit-tests over it), and every glyph in the operator's own screenshot is complete. The cut-off look comes from lucide's Gauge icon, whose arc stops at y=19 of 24 and is open at the bottom by design, plus a readout box (11.5px text, 21.25px tall) that sits 2.4px inside the pickers' 26px box at both edges.",
+      "Proposal": "In LimitsReadout.tsx, swap the Gauge icon for lucide CircleGauge (closed at the bottom, already exported by lucide-react 0.400.0), and change the readout button's 'py-0.5 text-[11.5px]' to 'py-1 text-[12px]' so its box equals the pickers' 26px box. Add Vitest cases for the icon and classes, an isolated-dashboard Playwright spec that measures the readout against the Thinking picker in Broadsheet and Ledger, before/after 1x screenshots in docs/screenshots/pan-6223/, a features/usage.mdx sentence and changelog.d/pan-6223.md.",
+      "NonGoals": "- Adding any overflow, height or line-height rule to .composerToolbar or its ancestors (no clipping ancestor exists)\n- Editing command-deck.module.css or ComposerToolbar.tsx\n- Changing the Gauge icon in LeftNav.tsx, RoleBadge.tsx or MobileApp.tsx\n- Changing the context-window meter or the model/Thinking/Send pickers\n- Changing the readout panel (dialog) or its 'Set up' button\n- Shrinking any text\n- Writing the design-language setting through PUT /api/settings/design-language in tests"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Treat the report as the icon's open-bottom shape, not CSS clipping.",
+        "rationale": "The operator wrote 'seem to be cut off'; the issue body called its CSS cause only 'likely'. Measurement on the live dashboard and in the operator's own screenshot found no clipped pixels and no clipping ancestor, while lucide Gauge's arc is open at the bottom by design. Fixing the look the operator saw is the defensible reading; no authoritative input requires a CSS clipping fix."
+      },
+      {
+        "summary": "Also match the readout's box to the pickers' (py-1 text-[12px]).",
+        "rationale": "A 1x mock showed the readout box 2.4px inside the pickers' box at top and bottom. One class change makes them equal and gives a geometry criterion that fails on main and passes after. The text grows 0.5px, so nothing shrinks."
+      },
+      {
+        "summary": "Use an isolated-dashboard Playwright spec for the layout test.",
+        "rationale": "jsdom has no layout, so Vitest cannot measure boxes. The repo already runs isolated-dashboard specs in CI (pan-6195, pan-4523, pan-6056) through the test:playwright list."
+      }
+    ],
+    "items": [
+      {
+        "id": "readout-icon",
+        "title": "Swap the limits readout icon from Gauge to CircleGauge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T21:12:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6223",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/plan-usage/__tests__/LimitsReadout.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LimitsReadout.test.tsx passes, including the new PAN-6223 CircleGauge case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx change `import { Gauge } from 'lucide-react';` to `import { CircleGauge } from 'lucide-react';` and `<Gauge size={12} className=\"text-muted-foreground\" aria-hidden />` to `<CircleGauge size={12} className=\"text-muted-foreground\" aria-hidden />` (keep size, class and aria-hidden). Add one sentence to the module header comment: \"PAN-6223: the icon is `CircleGauge`, whose circle is closed at the bottom; the open-bottomed `Gauge` read as clipped at 12 px.\" In __tests__/LimitsReadout.test.tsx add the case 'draws the closed CircleGauge icon, not the open-bottomed Gauge (PAN-6223)' from the PRD: seed([account('claude:native')]), render the readout for claude-opus-5-5 / claude-code, and assert the button contains svg.lucide-circle-gauge and no svg.lucide-gauge. Do not touch any other file or any other Gauge usage."
+        },
+        "items": [
+          {
+            "id": "readout-icon.ac1",
+            "title": "Given a Claude conversation with plan usage, when LimitsReadout renders, then [data-testid=\"limits-readout\"] contains an svg.lucide-circle-gauge element and no svg.lucide-gauge element (new Vitest case passes; it fails on main)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-icon.ac2",
+            "title": "The CircleGauge element keeps size 12 (renders width=\"12\" and height=\"12\"), the text-muted-foreground class and aria-hidden, and LimitsReadout.tsx no longer imports Gauge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readout-box",
+        "title": "Give the limits readout button the pickers' 26px box (py-1 text-[12px])",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:12:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6223",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/plan-usage/LimitsReadout.tsx",
+            "src/dashboard/frontend/src/components/plan-usage/__tests__/LimitsReadout.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/plan-usage/__tests__/LimitsReadout.test.tsx"
+          ],
+          "expected_outputs": [
+            "LimitsReadout.test.tsx passes, including the new PAN-6223 class case"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. On the readout <button> in LimitsReadout.tsx (search data-testid=\"limits-readout\"), change className \"list-row inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11.5px]\" to \"list-row inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[12px]\". Body line height is 1.5, so the box becomes 4 + 18 + 4 = 26px, equal to .pickerBtn. Do NOT change the panel's 'Set up' button, which also has text-[11.5px]. Add the Vitest case 'uses the pickers' 12px text and 4px vertical padding (PAN-6223)' from the PRD asserting the class list contains py-1 and text-[12px] and not text-[11.5px]."
+        },
+        "items": [
+          {
+            "id": "readout-box.ac1",
+            "title": "Given the readout renders, then the [data-testid=\"limits-readout\"] button's class list contains py-1 and text-[12px] and does not contain text-[11.5px] or py-0.5 (new Vitest case passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-box.ac2",
+            "title": "When the panel is opened in the not-configured state, the [data-testid=\"limits-readout-setup\"] 'Set up' button still renders with text-[11.5px] (unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readout-geometry-spec",
+        "title": "Playwright spec measuring the readout against the Thinking picker in Broadsheet and Ledger",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:12:56Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6223",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6223-composer-readout.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6223-composer-readout.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "pan-6223-composer-readout.spec.ts reports 2 passed (broadsheet, ledger)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (spec part). Create src/dashboard/frontend/tests/pan-6223-composer-readout.spec.ts following tests/pan-6195-permission-card.spec.ts Test C and tests/pan-4523-river-bands.spec.ts: beforeAll generates plan-usage fixtures into a mkdtemp dir with tests/fixtures/plan-usage/generate.mjs (repo-root path) and starts startIsolatedDashboard({ env: { OVERDECK_PLAN_USAGE_FIXTURE: <dir>/pooled.json } }); afterAll stops it and removes the dir. For each of ['broadsheet','ledger']: new context (viewport 1100x800, deviceScaleFactor 1, colorScheme 'light'); addInitScript sets localStorage overdeck.ui.theme='light' and seeds pan-snapshot-cache-v1 with { data: { sequence: 1, timestamp, specialists: [], backendPanes: [], derivedIssueStates: [], issues: [], agents: [], planUsage: <pooled.json> }, timestamp }; route **/api/conversations/42 to { id: 42, name: 'conv-readout', tmuxSession: 'conv-readout', status: 'active', cwd: '/repos/overdeck', sessionAlive: true, harness: 'claude-code', model: 'claude-fable-5-2' }, **/api/conversations/pending-input to [], **/api/conversations/conv-readout/** to the Test C empty messages body; close /ws/rpc with page.routeWebSocket. Go to /popout/conversation/42, wait for [data-testid=\"limits-readout\"], then page.evaluate(document.documentElement.dataset.theme = <language>) (never PUT /api/settings/design-language). Assert via getBoundingClientRect: button contains svg.lucide-circle-gauge and no svg.lucide-gauge; |readout.top - picker.top| <= 0.5 and |readout.bottom - picker.bottom| <= 0.5 where picker is the first [class*=\"pickerBtn\"] in the same toolbar; every button child lies within the button box +/- 0.5; button.bottom <= toolbar.bottom (toolbar = wrapper's parent). When PAN_6223_SCREENSHOTS is set, write <dir>/after-<language>.png clipping the toolbar's right 300px; write nothing by default. Append tests/pan-6223-composer-readout.spec.ts to the test:playwright script in src/dashboard/frontend/package.json. IMPLEMENTATION CHECKPOINT: if the readout does not render after 30 minutes on the seed, switch to /flywheel with pan-6195 Test A routing plus the seeded planUsage; if that also fails, keep the assertions, run once against :3011 for screenshots, leave the spec out of test:playwright and say why in the PR description."
+        },
+        "items": [
+          {
+            "id": "readout-geometry-spec.ac1",
+            "title": "Given the isolated dashboard with the pooled plan-usage fixture, when the spec runs for Broadsheet and Ledger, then it asserts readout top and bottom within 0.5px of the Thinking picker's and reports 2 passed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-geometry-spec.ac2",
+            "title": "The spec asserts every child of [data-testid=\"limits-readout\"] lies inside the button box and the button bottom is <= the toolbar row bottom, and run against main's LimitsReadout it fails on the picker-edge assertion (readout top 2.4px below the picker top)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-geometry-spec.ac3",
+            "title": "The test:playwright script in src/dashboard/frontend/package.json contains tests/pan-6223-composer-readout.spec.ts, and the spec opens only isolated-dashboard pages in new browser contexts (it sends no request to localhost:3011 and no PUT to /api/settings)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readout-screenshots",
+        "title": "Capture and commit 1x before/after composer toolbar screenshots for the PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:12:56Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6223",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/screenshots/pan-6223/before.png",
+            "docs/screenshots/pan-6223/after-broadsheet.png",
+            "docs/screenshots/pan-6223/after-ledger.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "ls docs/screenshots/pan-6223/before.png docs/screenshots/pan-6223/after-broadsheet.png docs/screenshots/pan-6223/after-ledger.png",
+            "python3 -c \"from PIL import Image; [print(p, Image.open(p).size) for p in ['docs/screenshots/pan-6223/before.png','docs/screenshots/pan-6223/after-broadsheet.png','docs/screenshots/pan-6223/after-ledger.png']]\""
+          ],
+          "expected_outputs": [
+            "all three PNG files exist",
+            "each PNG is about 300 px wide (1x clip of the toolbar's right side)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 (screenshot part). BEFORE: from the live dashboard http://localhost:3011 (still on main; read-only), with a throwaway Playwright script in the session scratchpad (never in the repo, never /tmp), open any active Claude conversation from GET /api/conversations at /conv/<id> with deviceScaleFactor 1, colorScheme 'light', localStorage overdeck.ui.theme='light', wait for [data-testid=\"limits-readout\"], and clip the composer toolbar's right 300px to docs/screenshots/pan-6223/before.png. Capture it before readout-icon is deployed anywhere (the live dashboard only changes after merge, so any time before merge works). The operator's original screenshot (/home/eltmon/.overdeck/conversation-attachments/conv-flywheel/91e40518-5d4e-4fdf-a89b-d54d607bfb4c.png) may be referenced as a second before in the PR. AFTER: run `npm run build`, then `cd src/dashboard/frontend && PAN_6223_SCREENSHOTS=../../../docs/screenshots/pan-6223 npx playwright test tests/pan-6223-composer-readout.spec.ts` (adjust the relative path so the files land in <repo>/docs/screenshots/pan-6223/). Open each PNG with the Read tool and check: before shows the open-bottomed gauge; after shows a closed circular gauge and the readout edges level with the pickers. Commit the three PNGs and embed them in the PR description."
+        },
+        "items": [
+          {
+            "id": "readout-screenshots.ac1",
+            "title": "docs/screenshots/pan-6223/before.png exists, was captured at deviceScaleFactor 1 in the light theme from main's build, and shows the open-bottomed Gauge icon",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-screenshots.ac2",
+            "title": "docs/screenshots/pan-6223/after-broadsheet.png and after-ledger.png exist at 1x and each shows the closed CircleGauge icon with the readout's top and bottom level with the pickers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-screenshots.ac3",
+            "title": "The PR description contains before.png, after-broadsheet.png and after-ledger.png as embedded images and states the agent opened and checked each one",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "readout-docs",
+        "title": "Describe the circular gauge readout in features/usage.mdx and add changelog.d/pan-6223.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T21:12:56Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6223",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/usage.mdx",
+            "changelog.d/pan-6223.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'a circular gauge icon' features/usage.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints the updated sentence in the 'Limits readout in the composer' section"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In features/usage.mdx, section '## Limits readout in the composer', change the first sentence 'Left of the context meter, a conversation whose model bills a plan shows a small readout: \"5h 40% wk 20%\".' to 'Left of the context meter, a conversation whose model bills a plan shows a small readout: a circular gauge icon and \"5h 40% wk 20%\", the same height as the model and Thinking pickers.' Leave the rest of the section unchanged. Create changelog.d/pan-6223.md with exactly one '#### Fixed' heading and the bullet from the PRD: '- **Composer limits readout:** the gauge icon left of \"5h N% wk N%\" no longer looks cut off at the bottom. It is now a closed circle, and the readout lines up with the model and Thinking pickers. ([#6223](https://github.com/eltmon/overdeck/issues/6223))'. Do not edit changelog.mdx."
+        },
+        "items": [
+          {
+            "id": "readout-docs.ac1",
+            "title": "Given a reader opens features/usage.mdx, then the 'Limits readout in the composer' section shows 'a circular gauge icon and \"5h 40% wk 20%\", the same height as the model and Thinking pickers'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "readout-docs.ac2",
+            "title": "changelog.d/pan-6223.md exists with one '#### Fixed' heading and one bullet linking issue #6223, changelog.mdx is unchanged, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "readout-icon",
+        "to": "readout-box",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-icon",
+        "to": "readout-geometry-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-box",
+        "to": "readout-geometry-spec",
+        "type": "blocks"
+      },
+      {
+        "from": "readout-geometry-spec",
+        "to": "readout-screenshots",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6223-composer-limits-readout-wk-23-and-its-gauge-icon-is-clipped-at-the-bottom-in-the-composer-toolbar.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "proposed"
+}
