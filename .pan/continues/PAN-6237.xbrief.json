@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:52:43.565Z",
+  "updated": "2026-12-06T22:52:45.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -93,6 +93,11 @@
     "titles-browser.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T22:52:43.565Z"
+    },
+    "title-required": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:52:45.459Z"
     }
   }
 }
