@@ -871,6 +871,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
   { surface: 'GET /api/browser/agent/status', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'GET /api/browser/agent/tabs', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6042)' },
+  { surface: 'GET /api/browser/agent/notes', kind: 'http', disposition: 'READ', door: 'ServerBrowser agent control (PAN-6041)' },
   { surface: 'POST /api/browser/agent/open', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/close', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },
   { surface: 'POST /api/browser/agent/release', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser agent control (PAN-6042)' },

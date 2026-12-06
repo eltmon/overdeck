@@ -141,6 +141,7 @@ const TELEMETRY_MCP_TOOLS = [
   "answer_question",
   "archive_conversation",
   "browser_act",
+  "browser_annotations",
   "browser_close",
   "browser_dialog",
   "browser_evaluate",

@@ -7,6 +7,8 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { insertNote } from '../../../../lib/browser/design/note-store.js';
+
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { AGENT_TOKEN_SCOPES } from '../../../../lib/mcp/agent-token.js';
@@ -116,6 +118,7 @@ afterEach(async () => {
 describe('agent browser route scopes', () => {
   it('reads need read:state, writes tell, settings admin', () => {
     expect(requiredScopeFor('GET', '/api/browser/agent/status')).toBe('read:state');
+    expect(requiredScopeFor('GET', '/api/browser/agent/notes')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/browser/agent/snapshot')).toBe('read:state');
     expect(requiredScopeFor('POST', '/api/browser/agent/act')).toBe('tell');
     expect(requiredScopeFor('POST', '/api/browser/agent/evaluate')).toBe('tell');
@@ -205,5 +208,47 @@ describe('agent browser routes', () => {
     expect(read.body).toMatchObject({ enabled: false, policy: { organization: 'Acme IT', lockedAgentAccess: false } });
     const bad = await callRoute(harness, 'PUT', '/api/browser/agent-access', ROOT, { privateNetwork: 'lan' });
     expect(bad.status).toBe(400);
+  });
+});
+
+describe('agent notes route (PAN-6041)', () => {
+  it("returns the caller's in-scope notes and 404s another issue's tab", async () => {
+    const harness = hostHarness();
+    const mine = await openTab(harness, 'PAN-1');
+    const other = await openTab(harness, 'PAN-2');
+    await openTab(harness, 'PAN-1');
+    await insertNote({
+      id: `note-${mine.tabId}`,
+      tabId: mine.tabId,
+      kind: 'region',
+      page: {
+        sanitizedUrl: 'https://a.test/',
+        title: 'A',
+        viewportWidth: 1280,
+        viewportHeight: 800,
+        scrollX: 0,
+        scrollY: 0,
+        devicePixelRatio: 1,
+        capturedAt: '2026-12-06T12:00:00.000Z',
+      },
+      comment: 'Wider',
+      intent: 'change',
+      priority: 'suggestion',
+      elements: [],
+      regions: [{ x: 0, y: 0, width: 10, height: 10 }],
+      styleChanges: [],
+      screenshot: null,
+      screenshotFailed: false,
+      images: [],
+      createdAt: '2026-12-06T12:00:00.000Z',
+    });
+    const read = await callRoute(harness, 'GET', '/api/browser/agent/notes', AGENT_1);
+    expect(read.status).toBe(200);
+    const tabs = read.body.tabs as Array<{ tabId: string; markdown: string; notes: unknown[] }>;
+    expect(tabs.map((tab) => tab.tabId)).toEqual([mine.tabId]);
+    expect(tabs[0]!.notes).toHaveLength(1);
+    expect(tabs[0]!.markdown.startsWith('## Design Feedback:')).toBe(true);
+    const refused = await callRoute(harness, 'GET', `/api/browser/agent/notes?tabId=${other.tabId}`, AGENT_1);
+    expect(refused).toMatchObject({ status: 404, body: { error: 'tab_not_found' } });
   });
 });

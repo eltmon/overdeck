@@ -32,6 +32,7 @@ const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   browser_snapshot: { method: 'POST', path: '/api/browser/agent/snapshot' },
   browser_screenshot: { method: 'POST', path: '/api/browser/agent/screenshot' },
   browser_act: { method: 'POST', path: '/api/browser/agent/act' },
+  browser_annotations: { method: 'GET', path: '/api/browser/agent/notes' },
   browser_query: { method: 'POST', path: '/api/browser/agent/query' },
   browser_evaluate: { method: 'POST', path: '/api/browser/agent/evaluate' },
   browser_wait: { method: 'POST', path: '/api/browser/agent/wait' },

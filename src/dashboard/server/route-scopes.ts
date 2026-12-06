@@ -370,6 +370,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
   { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
+  // PAN-6041: the unsent Design Mode notes of the caller's in-scope tabs.
+  { method: 'GET', path: '/api/browser/agent/notes', scope: 'read:state' },
   { method: 'POST', path: '/api/browser/agent/open', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/close', scope: 'tell' },
   { method: 'POST', path: '/api/browser/agent/release', scope: 'tell' },
