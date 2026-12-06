@@ -4,17 +4,17 @@
     "created": "2026-12-06T19:55:30Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6218: Bots page: connect a bot from the sidebar or a link, and show what can reach this machine",
-    "updated": "2026-12-06T20:02:04.098Z"
+    "updated": "2026-12-06T20:03:00.645Z"
   },
   "plan": {
     "id": "pan-6218",
     "title": "Bots page: connect a bot from the sidebar or a link, and show what can reach this machine",
-    "status": "proposed",
+    "status": "running",
     "uid": "61ddfcd5-371e-470c-a37c-2502ea911b27",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T19:55:30Z",
-    "updated": "2026-12-06T20:02:04.098Z",
+    "updated": "2026-12-06T20:03:00.645Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6218",
@@ -1080,5 +1080,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
