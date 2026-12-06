@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T00:27:06.892Z",
+  "updated": "2026-12-06T00:27:22.084Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -96,6 +96,11 @@
     "phone-retry-responder-closed.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T00:27:06.892Z"
+    },
+    "phone-channel-telemetry": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T00:27:22.084Z"
     }
   }
 }
