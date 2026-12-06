@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6201",
   "created": "2026-12-06T15:56:42.396Z",
-  "updated": "2026-12-06T16:14:21.557Z",
+  "updated": "2026-12-06T16:16:02.027Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -61,6 +61,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6201",
       "claimedAt": "2026-12-06T16:14:21.557Z"
+    },
+    "progress-duplicates": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6201",
+      "claimedAt": "2026-12-06T16:16:02.027Z"
     }
   }
 }
