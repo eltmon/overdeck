@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { createElement, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,6 +11,7 @@ import type {
   UsageLimitHoldSnapshot,
 } from '@overdeck/contracts';
 import { useDashboardStore } from '../store';
+import { useConnectionState } from '../connectionState';
 import { describePendingInput } from '../pendingInput';
 import { DISK_ALERT_QUERY_KEY } from '../diskAlert';
 import { HARNESS_AUTO_UPDATE_QUERY_KEY } from '../harnessAutoUpdate';
@@ -26,6 +27,7 @@ import {
   harnessUpdateDecisions,
   isBlockingDecision,
   useDecisions,
+  useDecisionsFreshness,
   usageLimitHoldDecisions,
   usePendingAgentRequestDecisions,
   withPendingAgentRequests,
@@ -589,6 +591,75 @@ describe('fetchConversationPendingInput (PAN-6220 FR-1)', () => {
     const rows = [{ name: 'conv-a', kind: 'ask-user-question' }];
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(rows), { status: 200 })));
     await expect(fetchConversationPendingInput()).resolves.toEqual(rows);
+  });
+});
+
+describe('useDecisionsFreshness (PAN-6220 FR-2)', () => {
+  const FEED_KEY = ['conv-ask-user-question'];
+  let queryClient: QueryClient;
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client: queryClient }, children);
+  const feedState = () => queryClient.getQueryState(FEED_KEY);
+  // Unmount each hook before the next test, so a connection-state change there cannot re-render it into a fetch.
+  let unmount: (() => void) | undefined;
+  const renderFreshness = () => {
+    const rendered = renderHook(() => useDecisionsFreshness(), { wrapper });
+    unmount = rendered.unmount;
+    return rendered;
+  };
+
+  beforeEach(() => {
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    useConnectionState.setState({ liveSnapshot: false, streamLive: false, serverReachable: true, restarting: false, sessionAuthFailed: false });
+  });
+
+  afterEach(() => {
+    unmount?.();
+    unmount = undefined;
+    queryClient.clear();
+    useConnectionState.setState({ liveSnapshot: false, streamLive: false });
+    vi.unstubAllGlobals();
+  });
+
+  it('is not loaded before the live snapshot applies, even with rows', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([{ name: 'conv-a' }]), { status: 200 })));
+    const { result } = renderFreshness();
+    await waitFor(() => expect(result.current.conversationsAt).toBeGreaterThan(0));
+    expect(result.current.loaded).toBe(false);
+    expect(result.current.live).toBe(false);
+  });
+
+  it('is not loaded before the feed succeeds, even with a live snapshot', async () => {
+    useConnectionState.getState().setStreamLive(true);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    const { result } = renderFreshness();
+    await waitFor(() => expect(feedState()?.status).toBe('error'));
+    expect(result.current.loaded).toBe(false);
+    expect(result.current.conversationsAt).toBe(0);
+    expect(result.current.live).toBe(true);
+  });
+
+  it("is loaded with a live snapshot and one successful fetch, and conversationsAt is that fetch's dataUpdatedAt", async () => {
+    useConnectionState.getState().setStreamLive(true);
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })));
+    const { result } = renderFreshness();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    expect(result.current.conversationsAt).toBe(feedState()?.dataUpdatedAt);
+    expect(result.current.conversationsAt).toBeGreaterThan(0);
+  });
+
+  it('a failed refetch keeps conversationsAt at the last success', async () => {
+    useConnectionState.getState().setStreamLive(true);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { result } = renderFreshness();
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const firstSuccessAt = result.current.conversationsAt;
+
+    fetchMock.mockImplementation(async () => new Response('', { status: 503 }));
+    act(() => result.current.refresh());
+    await waitFor(() => expect(feedState()?.status).toBe('error'));
+    expect(result.current.conversationsAt).toBe(firstSuccessAt);
+    expect(result.current.loaded).toBe(true);
   });
 });
 

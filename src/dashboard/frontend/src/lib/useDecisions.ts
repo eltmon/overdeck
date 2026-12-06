@@ -14,7 +14,7 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
@@ -25,6 +25,7 @@ import {
   type PendingInputSource,
 } from './store';
 import { fetchWithTimeout } from './apiFetch';
+import { useConnectionPhase, useConnectionState } from './connectionState';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
@@ -831,4 +832,29 @@ export function useDecisions(): Decision[] {
     });
     return out;
   }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
+}
+
+/** PAN-6220 FR-2: whether the decision feeds have answered, so a phone screen can tell loading from empty. */
+export interface DecisionsFreshness {
+  /** This page's live snapshot has applied and the conversation feed has succeeded at least once. */
+  loaded: boolean;
+  /** The `/ws/rpc` stream is live now. */
+  live: boolean;
+  /** Epoch ms of the conversation feed's last success; 0 before one. */
+  conversationsAt: number;
+  /** Refetch the conversation feed now. */
+  refresh(): void;
+}
+
+export function useDecisionsFreshness(): DecisionsFreshness {
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
+  const live = useConnectionPhase() === 'live';
+  const { dataUpdatedAt, refetch } = useQuery({
+    queryKey: ['conv-ask-user-question'],
+    queryFn: ({ signal }) => fetchConversationPendingInput(signal),
+    refetchInterval: 5000,
+  });
+  // cancelRefetch false: never cancel a first fetch that is still in flight (react-query's default cancels it).
+  const refresh = useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]);
+  return { loaded: liveSnapshot && dataUpdatedAt > 0, live, conversationsAt: dataUpdatedAt, refresh };
 }
