@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T18:08:03Z · model: claude-opus-5-5 · open: 771_
+_Last sequenced: 2026-12-06T19:28:01Z · model: claude-opus-5-5 · open: 771_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -340,11 +340,10 @@ _Last sequenced: 2026-12-06T18:08:03Z · model: claude-opus-5-5 · open: 771_
 | 300 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
-| 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
+| 306 | PAN-6043 | L | medium | ok |  |  | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; P6 merged. |
 | 308 | PAN-6045 | L | medium | ok |  |  | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
-| 310 | PAN-6047 | L | medium | ok |  | PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
+| 310 | PAN-6047 | L | medium | ok |  |  | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 (P6 merged). |
 | 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
@@ -371,7 +370,7 @@ _Last sequenced: 2026-12-06T18:08:03Z · model: claude-opus-5-5 · open: 771_
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
 | 330 | PAN-6048 | L | low | ok |  |  | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 335 | PAN-6050 | XL | low | ok |  | PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
+| 335 | PAN-6050 | XL | low | ok |  |  | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged). |
 | 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
@@ -464,6 +463,7 @@ _Last sequenced: 2026-12-06T18:08:03Z · model: claude-opus-5-5 · open: 771_
 | 455 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
 | 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
 | 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
+| 455 | PAN-6216 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -1106,7 +1106,7 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T18:08:03Z",
+  "generatedAt": "2026-12-06T19:28:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 771,
@@ -5432,19 +5432,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "interactive"
     },
     {
-      "issue": "PAN-6042",
-      "rank": 302,
-      "size": "L",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
-      "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-466",
       "rank": 305,
       "size": "M",
@@ -5463,11 +5450,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6042"
-      ],
-      "why": "Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6.",
-      "rationale": "Extends P6 agent control with observability; ranked after the core pillars.",
+      "dependsOn": [],
+      "why": "Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; P6 merged.",
+      "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5491,11 +5476,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6042"
-      ],
-      "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6.",
-      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
+      "dependsOn": [],
+      "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 (P6 merged).",
+      "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5838,11 +5821,9 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6042"
-      ],
-      "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6.",
-      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
+      "dependsOn": [],
+      "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged).",
+      "rationale": "Rank unchanged; dropped PAN-6042 (P6 agent browser control) from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6990,6 +6971,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item.",
       "rationale": "New CodeRabbit follow-up on the merged false Needs-you fix; both findings can still mis-report planner turn-end state, so it ranks beside comparable minor follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6216",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "2 Minor CodeRabbit findings on merged PAN-6212 reconciler fix: eventsImported undercount, oversized unterminated last line unreported.",
+      "rationale": "New auto-filed CodeRabbit follow-up on the merged cost reconciler fix; two Minor reporting gaps, ranked beside comparable minor follow-ups such as PAN-6166.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11859,13 +11853,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6042",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6043",
       "type": "contains",
       "source": "github-ref",
@@ -11942,41 +11929,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
-      "from": "PAN-6042",
-      "to": "PAN-6043",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6042",
-      "to": "PAN-6047",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6042",
-      "to": "PAN-6050",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6042",
-      "to": "PAN-6213",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6064",
-      "to": "PAN-6042",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6087",
       "to": "PAN-6086",
       "type": "informs",
@@ -12038,13 +11990,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-6124",
-      "to": "PAN-6042",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
     },
     {
       "from": "PAN-6125",
@@ -12225,6 +12170,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "from": "PAN-6212",
       "to": "PAN-6086",
       "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6212",
+      "to": "PAN-6216",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
