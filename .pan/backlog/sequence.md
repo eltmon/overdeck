@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T13:22:43Z · model: claude-opus-5-5 · open: 771_
+_Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -242,7 +242,7 @@ _Last sequenced: 2026-12-06T13:22:43Z · model: claude-opus-5-5 · open: 771_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
@@ -1106,7 +1106,7 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T13:22:43Z",
+  "generatedAt": "2026-12-06T14:31:03Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 771,
@@ -4185,8 +4185,8 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "score": 54,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged.",
-      "rationale": "Rank kept at 200; PAN-6109 merged and closed, so its dependency is dropped and the backfill re-run is unblocked.",
+      "why": "Refresh public token spend report and Gource video; blocker PAN-6109 merged and planning has started.",
+      "rationale": "Rank kept at 200; the only delta is the planning label, and the body is unchanged.",
       "gate": "auto",
       "planning": "auto"
     },
