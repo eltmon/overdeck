@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6144",
   "created": "2026-12-05T23:42:08.011Z",
-  "updated": "2026-12-06T00:29:25.165Z",
+  "updated": "2026-12-06T00:36:07.137Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T00:36Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T00:36:07.137Z"
+    }
+  ],
   "items": {
     "journal-step-semantics": {
       "status": "completed",
@@ -123,5 +129,14 @@
       "status": "completed",
       "doneAt": "2026-12-06T00:29:25.164Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T00:36:07Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6144\n\nPull request: https://github.com/eltmon/overdeck/pull/6163 (head `873ade02`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145887698879/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47588058367/job/145887698879  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/flywheel/board.test.ts\u001b[2m > \u001b[22mactivity labels (FR-5)\u001b[2m > \u001b[22mJOURNAL_ACTIVITY_LABELS has a label for every journal type and none contains a dot\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/lib/flywheel/board.test.ts\u001b[2m > \u001b[22mactivity labels (FR-5)\u001b[2m > \u001b[22mJOURNAL_ACTIVITY_LABELS has a label for every journal type and none contains a dot\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ 'blocked.declared', …(51) ] to deeply equal [ 'blocked.declared', …(50) ]\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -17,10 +17,11 @@\u001b[39m\n\u001b[2m    \"merge.completed\",\u001b[22m\n\u001b[2m    \"merge.failed\",\u001b[22m\n\u001b[2m    \"operator.decision-answered\",\u001b[22m\n\u001b[2m    \"operator.decision-requested\",\u001b[22m\n\u001b[2m    \"operator.decision-withdrawn\",\u001b[22m\n\u001b[31m+   \"planning.finalized\",\u001b[39m\n\u001b[2m    \"review.aborted\",\u001b[22m\n\u001b[2m    \"review.approval-carried\",\u001b[22m\n\u001b[2m    \"review.dispatch-failed\",\u001b[22m\n\u001b[2m    \"review.dispatched\",\u001b[22m\n\u001b[2m    \"review.halted\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/lib/flywheel/board.test.ts:\u001b[2m79:57\u001b[22m\u001b[39m\n\n    \u001b[90m 77|\u001b[39m       \u001b[32m'stack.reclaimed'\u001b[39m\u001b[33m,\u001b[39m \u001b[32m'stack.restored'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m 78|\u001b[39m     ]\u001b[33m;\u001b[39m\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m822 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (825)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
