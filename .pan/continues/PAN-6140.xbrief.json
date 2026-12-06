@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T01:34:35.305Z",
+  "updated": "2026-12-06T01:34:42.571Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -278,6 +278,11 @@
     "miniflare-e2e.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "docs-connect": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:34:42.570Z"
     }
   }
 }
