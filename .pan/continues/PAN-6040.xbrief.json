@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T01:26:07.001Z",
+  "updated": "2026-12-06T01:33:22.689Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -402,6 +402,18 @@
     "element-capture.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T01:26:07.001Z"
+    },
+    "screenshot-crop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
+    },
+    "screenshot-crop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
+    },
+    "screenshot-crop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
     }
   }
 }
