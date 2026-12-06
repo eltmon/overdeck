@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:59:42.324Z",
+  "updated": "2026-12-06T18:59:48.660Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "launch-step-writes-file.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T18:59:42.323Z"
+    },
+    "claude-launcher-available-skills": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:59:48.660Z"
     }
   }
 }
