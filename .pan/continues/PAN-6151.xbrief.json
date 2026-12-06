@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6151",
   "created": "2026-12-05T23:44:36.264Z",
-  "updated": "2026-12-06T00:00:48.389Z",
+  "updated": "2026-12-06T00:02:20.917Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,22 @@
       "doneAt": "2026-12-06T00:00:39.000Z"
     },
     "metrics-stuck-single-flight": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6151",
-      "claimedAt": "2026-12-06T00:00:48.389Z"
+      "claimedAt": "2026-12-06T00:00:48.389Z",
+      "doneAt": "2026-12-06T00:02:20.916Z"
+    },
+    "metrics-stuck-single-flight.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:02:20.916Z"
+    },
+    "metrics-stuck-single-flight.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:02:20.916Z"
+    },
+    "metrics-stuck-single-flight.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:02:20.916Z"
     }
   }
 }
