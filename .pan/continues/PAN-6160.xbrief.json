@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6160",
   "created": "2026-12-06T00:14:37.330Z",
-  "updated": "2026-12-06T00:17:15.265Z",
+  "updated": "2026-12-06T00:17:21.632Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -34,6 +34,11 @@
     "test-lookups-and-timeout.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T00:17:15.265Z"
+    },
+    "docs-testing-differential-corpora": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6160",
+      "claimedAt": "2026-12-06T00:17:21.632Z"
     }
   }
 }
