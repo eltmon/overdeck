@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T01:54:45.732Z",
+  "updated": "2026-12-06T01:56:05.582Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -450,6 +450,18 @@
     "design-routes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "upstream-ledger": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "upstream-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "upstream-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
     }
   }
 }
