@@ -1,0 +1,1832 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:13:25Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6230: Finish the rename: remove 'panopticon' from live text, tests and tool output, and add a project key rename",
+    "updated": "2026-12-06T22:14:40.316Z"
+  },
+  "plan": {
+    "id": "pan-6230",
+    "title": "Finish the rename: remove 'panopticon' from live text, tests and tool output, and add a project key rename",
+    "status": "proposed",
+    "uid": "f202d692-a83a-43e5-bd8a-1c2acf1f8bfe",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:13:25Z",
+    "updated": "2026-12-06T22:14:40.316Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6230",
+        "label": "PAN-6230",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6227",
+        "label": "PAN-6227 friction log item 6",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "rename",
+      "cli",
+      "mcp",
+      "lint",
+      "projects"
+    ],
+    "metadata": {
+      "sizeJustification": "The operator filed FR-1 to FR-5 as one deliverable. The rename sweep touches about 100 files in many directories by nature; the guard (FR-4) can only land after the whole sweep (FR-1) or CI goes red, and the operator's key migration (FR-5) needs FR-2. Every item is still a small, separately committed and separately testable slice, and most run in parallel.",
+      "canonicalFilename": "2026-12-06-PAN-6230-finish-the-rename-remove-panopticon-from-live-text-tests-and-tool-output-and-add-a-project-key-rename.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The product was renamed from Panopticon to Overdeck, but the old name still reaches users: MCP tool results give a bot the raw registration key (panopticon-cli on the operator's machine) instead of the display name, UI text, mockups, skills and tests still use the old name, nothing stops new occurrences, and pan project rename cannot change a registration key.",
+      "Proposal": "Classify every occurrence (PRD section 5) and rename live text and test data, moving legacy-detection literals into one constant module; add projectName beside the key in the MCP results that describe a project; add pan project rename-key, which re-keys overdeck.db and projects.yaml in one transaction, moves or merges the memory home and the key-addressed files under ~/.overdeck, records former_keys, and redirects old-key URLs; then add a CI guard that fails on the old name outside the legacy constants and an allowlist.",
+      "NonGoals": "- Renaming, moving or deleting ~/.panopticon, ~/.panopticon.env or panopticon.db on any machine.\n- Running pan project rename-key on the operator's machine or editing ~/.overdeck/projects.yaml or ~/.overdeck/memory: the lead conversation does that after the change ships (FR-5).\n- Rewriting historical records: .pan/ drafts, specs, continues and notes, vbrief/, docs/overdeck-remodel/, changelog.mdx, .release/, commit messages.\n- Renaming the pan command or the PAN- issue prefix.\n- Rewriting append-only event log rows (events.payload.projectKey) or observation JSONL lines.\n- Migrating browser localStorage, peer machines' cached project lists, or a Fly VM's own copy of a project.\n- Removing the no-op pan up --seed-from-legacy flag or changing rule 4 of lint-overdeck-boundaries.sh (reported only).\n- Making the Flywheel author gate configurable (issue #5544).\n- Deleting any file, directory or database row during a key rename."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Keep FR-1 to FR-5 in one issue with plan.metadata.sizeJustification instead of sibling issues.",
+        "rationale": "The operator wrote them as one deliverable; FR-4 must land after FR-1 and FR-5 needs FR-2; items stay small and parallel."
+      },
+      {
+        "summary": "Legacy constants live in a new import-free module src/lib/legacy-names.ts; shell, YAML and docs that describe legacy state are allowlisted by path with a reason.",
+        "rationale": "FR-1 asks for one named constant per concept; non-TypeScript files cannot import it."
+      },
+      {
+        "summary": "The guard is check 5 inside scripts/lint-overdeck-boundaries.sh with scripts/legacy-name-allowlist.txt, which rebrand-codemod.sh also reads.",
+        "rationale": "FR-4 names these two scripts; the boundaries script already runs in npm run lint and CI."
+      },
+      {
+        "summary": "Bot identity becomes overdeck-agent everywhere, and the Flywheel author gate becomes {eltmon, overdeck-agent[bot]}.",
+        "rationale": "The installed app slug is overdeck-agent and none of the last 300 PRs is bot-authored; narrowing a security allowlist fails safe."
+      },
+      {
+        "summary": "Fixtures whose meaning needs key different from name use key od-registry with name overdeck; plain fixtures use overdeck; foreign docker network fixtures use acme.",
+        "rationale": "Keeps each test's meaning (no substring overlap) while following the issue's change-to-overdeck rule."
+      },
+      {
+        "summary": "rename-key requires the dashboard to be stopped (dry run excepted) and re-keys overdeck.db and projects.yaml in one transaction; later steps are idempotent with a resume mode.",
+        "rationale": "The server caches memory database handles and runs boot seeding that would crash on a half-renamed registry."
+      },
+      {
+        "summary": "A memory home collision (memory/<new> exists) is merged, and leftovers move to memory/.renamed-<old>-<timestamp>/ instead of being deleted.",
+        "rationale": "memory/overdeck already exists on the operator's machine, so FR-5 needs a merge; the issue forbids data loss."
+      },
+      {
+        "summary": "former_keys is read structurally by a helper and never added to ProjectConfig; old URLs redirect with server-side 302s.",
+        "rationale": "src/lib/projects.ts is at its file-size cap; bookmarks are full page loads."
+      },
+      {
+        "summary": "MCP results add projectName beside the existing key field instead of renaming fields, except search_conversations, whose projection is fixed in the MCP tool.",
+        "rationale": "Additive fields cannot break existing clients; the palette route's existing projectKey semantics stay for the dashboard."
+      },
+      {
+        "summary": "Event log rows and observation JSONL lines keep the old key; a checkpoint maps JSONL readers through former_keys if any reader derives a project from them.",
+        "rationale": "Both are append-only, and observation_index byte offsets point into the JSONL files."
+      }
+    ],
+    "items": [
+      {
+        "id": "legacy-names-module",
+        "title": "Move legacy-detection literals into src/lib/legacy-names.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6230",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/legacy-names.ts",
+            "src/lib/paths.ts",
+            "src/cli/commands/cost.ts",
+            "src/lib/agent-isolation/policy.ts",
+            "src/lib/claude-hooks-registration.ts",
+            "src/lib/retired-hooks-prune.ts",
+            "src/cli/commands/setup/hooks.ts",
+            "src/lib/context-layers/detach.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts",
+            "src/lib/__tests__/claude-hooks-provision.test.ts",
+            "tests/lib/context-layers/detach.test.ts",
+            "src/lib/overdeck/__tests__/cost-backfill-roots.test.ts",
+            "src/lib/agent-isolation/__tests__/policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/setup-hooks.test.ts src/lib/__tests__/claude-hooks-provision.test.ts tests/lib/context-layers/detach.test.ts src/lib/overdeck/__tests__/cost-backfill-roots.test.ts src/lib/agent-isolation/__tests__/policy.test.ts",
+            "npm run typecheck",
+            "git grep -n -i panopticon -- src/lib/paths.ts src/cli/commands/cost.ts src/lib/agent-isolation/policy.ts src/lib/claude-hooks-registration.ts src/lib/retired-hooks-prune.ts src/cli/commands/setup/hooks.ts src/lib/context-layers/detach.ts"
+          ],
+          "expected_outputs": [
+            "the five named test files report all tests passed",
+            "typecheck completes without errors",
+            "the git grep over the seven source files prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ],
+          "foundationFor": [
+            "bot-identity-rename",
+            "backend-test-fixtures",
+            "legacy-name-guard"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.1 and work item W1: create src/lib/legacy-names.ts with the six exported constants exactly as shown (no imports), repoint every call site in the 5.1 table (paths.ts getLegacyHome, cost.ts legacy Pi root via getLegacyHome, agent-isolation policy deny list, claude-hooks-registration isLegacy and comments, context-layers detach markers), rename the symbol pruneLegacyPanopticonHook to pruneLegacyHookTwin in every file that names it, and make the five legacy-detection tests build their literals from the constants."
+        },
+        "items": [
+          {
+            "id": "legacy-names-module.ac1",
+            "title": "src/lib/legacy-names.ts exports LEGACY_HOME_DIRNAME, LEGACY_DB_FILENAME, LEGACY_HOOK_BIN_SEGMENT, LEGACY_CONTEXT_BEGIN_MARKER, LEGACY_CONTEXT_END_MARKER and LEGACY_GITHUB_APP_SLUG and contains no import statement",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-names-module.ac2",
+            "title": "git grep -n -i panopticon over the seven repointed source files returns no lines, and getLegacyHome() still returns join(homedir(), '.panopticon')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-names-module.ac3",
+            "title": "Given a Claude settings entry whose command is ~/.panopticon/bin/stop-hook, when hooks are registered, then claude-hooks-provision.test.ts shows the stale entry removed by pruneLegacyHookTwin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-names-module.ac4",
+            "title": "policy.test.ts passes and shows the isolation deny list still contains panopticon.db and its -wal and -shm files, built from LEGACY_DB_FILENAME",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-identity-rename",
+        "title": "Rename the hard-coded GitHub App bot identity to overdeck-agent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/anywhere/fly/project.ts",
+            "src/lib/remote-workspace.ts",
+            "src/lib/github-app.ts",
+            "scripts/update-github-app-webhooks.mjs",
+            "scripts/create-github-app.mjs",
+            "src/lib/anywhere/fly/__tests__/project.test.ts",
+            "tests/unit/cli/cloister/status-github-app.test.ts",
+            "src/lib/anywhere/agent-git-identity.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/fly/__tests__/project.test.ts tests/unit/cli/cloister/status-github-app.test.ts",
+            "npm run lint:circular",
+            "git grep -n panopticon-agent -- src/lib scripts/create-github-app.mjs scripts/update-github-app-webhooks.mjs"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "lint:circular reports no new cycle",
+            "the git grep prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.2 (W2): export AGENT_GIT_IDENTITY from src/lib/anywhere/fly/project.ts using overdeck-agent[bot], reuse it in src/lib/remote-workspace.ts instead of the inline copy (move it to a leaf module src/lib/anywhere/agent-git-identity.ts only if lint:circular reports a new cycle), change the 'panopticon-agent' fallbacks in github-app.ts and update-github-app-webhooks.mjs, rename every panopticon-agent string in scripts/create-github-app.mjs, and update the two tests."
+        },
+        "items": [
+          {
+            "id": "bot-identity-rename.ac1",
+            "title": "project.test.ts passes and shows the Fly worktree command configures git user.name overdeck-agent[bot]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-identity-rename.ac2",
+            "title": "src/lib/remote-workspace.ts contains no inline git config user.email literal and uses AGENT_GIT_IDENTITY",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-identity-rename.ac3",
+            "title": "when ~/.overdeck/github-app/app-slug is absent, the github-app.ts slug fallback returns 'overdeck-agent'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-identity-rename.ac4",
+            "title": "status-github-app.test.ts imports LEGACY_GITHUB_APP_SLUG and passes, asserting the status output contains no legacy slug",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "flywheel-author-gate",
+        "title": "Name overdeck-agent[bot] in the Flywheel author gate",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "roles/flywheel.md",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "features/flywheel.mdx",
+            "tests/unit/prompts/prompt-invariants.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/prompts/prompt-invariants.test.ts",
+            "npm run lint:prompt-trailer",
+            "git grep -n -i panopticon -- roles/flywheel.md sync-sources/skills/pan-flywheel/SKILL.md features/flywheel.mdx"
+          ],
+          "expected_outputs": [
+            "prompt-invariants.test.ts reports all tests passed",
+            "lint:prompt-trailer exits 0",
+            "the git grep prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.3 (W3): in roles/flywheel.md line 100 and sync-sources/skills/pan-flywheel/SKILL.md line 100 change the author gate set to {eltmon, overdeck-agent[bot]}; reword features/flywheel.mdx line 183 so it names overdeck-agent[bot] as the bot that passes the gate; update tests/unit/prompts/prompt-invariants.test.ts lines 61-62 to expect overdeck-agent[bot]. The commit must carry a Prompt-Change trailer because it edits roles/*.md."
+        },
+        "items": [
+          {
+            "id": "flywheel-author-gate.ac1",
+            "title": "roles/flywheel.md and the pan-flywheel SKILL.md each contains the text author.login ∈ {eltmon, overdeck-agent[bot]}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-author-gate.ac2",
+            "title": "prompt-invariants.test.ts passes and fails when overdeck-agent[bot] is removed from roles/flywheel.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-author-gate.ac3",
+            "title": "features/flywheel.mdx line 183 shows overdeck-agent[bot] as the bot that passes the gate and contains no claim that the current bot fails it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-author-gate.ac4",
+            "title": "the commit that edits roles/flywheel.md contains a Prompt-Change: trailer and npm run lint:prompt-trailer exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-live-text",
+        "title": "Rename the old product name in dashboard UI text and frontend comments",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/RolesPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/__tests__/RolesPanel.test.tsx",
+            "src/dashboard/frontend/src/App.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/index.tsx",
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx",
+            "src/dashboard/frontend/src/components/frame/ConversationsSection.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/__tests__/RolesPanel.test.tsx",
+            "git grep -n -i panopticon -- src/dashboard/frontend/src/components/Settings/RolesPanel.tsx src/dashboard/frontend/src/App.tsx src/dashboard/frontend/src/components/CommandDeck/index.tsx src/dashboard/frontend/src/App/topbar/Breadcrumb.tsx src/dashboard/frontend/src/components/frame/ConversationsSection.tsx"
+          ],
+          "expected_outputs": [
+            "RolesPanel.test.tsx reports all tests passed",
+            "the git grep prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.4 (W4): change the RolesPanel flywheel-scope help string to \"Orchestrate only the Overdeck repo's issues.\" and its test expectation, and rewrite the example comments in App.tsx, CommandDeck/index.tsx, Breadcrumb.tsx and ConversationsSection.tsx with the example key od-registry and repo eltmon/overdeck so no frontend source file contains the old word."
+        },
+        "items": [
+          {
+            "id": "frontend-live-text.ac1",
+            "title": "Given the flywheel scope is not all-tracked-projects, when Settings → Roles renders, then the flywheel-scope-help element shows \"Orchestrate only the Overdeck repo's issues.\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-live-text.ac2",
+            "title": "git grep -n -i panopticon over the five frontend source files returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-live-text.ac3",
+            "title": "wc -l on App.tsx prints a count at or under its origin/main line count (the item adds no lines)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backend-comments",
+        "title": "Rewrite backend comments and script comments that name the old product",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "refactor",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/costs/sync-wal.ts",
+            "src/lib/backlog/sequencer-agent.ts",
+            "src/lib/overdeck/release-sync.ts",
+            "src/lib/overdeck/merge-types.ts",
+            "src/lib/overdeck/health-events.ts",
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/conversations-search.ts",
+            "src/lib/overdeck/claude-session-file-search.ts",
+            "src/lib/pan-dir/migrate-plan-home.ts",
+            "src/cli/commands/release.ts",
+            "src/lib/workspace/rebuild-stack.ts",
+            "scripts/guard-workspace-doors.sh",
+            "tests/cli/commands/release-notes-grouping.test.ts",
+            "tests/unit/dashboard/server/projection-cache-removed.test.ts",
+            "tests/unit/dashboard/server/routes/conversations-favorite.test.ts",
+            ".gitignore"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "git grep -n -i panopticon -- src/lib/costs/sync-wal.ts src/lib/backlog/sequencer-agent.ts src/lib/overdeck src/lib/pan-dir/migrate-plan-home.ts src/cli/commands/release.ts src/lib/workspace/rebuild-stack.ts scripts/guard-workspace-doors.sh tests/cli/commands/release-notes-grouping.test.ts tests/unit/dashboard/server/projection-cache-removed.test.ts tests/unit/dashboard/server/routes/conversations-favorite.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "the git grep prints no lines outside src/lib/overdeck/__tests__"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.5 (W5) line by line: rewrite each listed comment in src/lib (sync-wal, sequencer-agent, the five overdeck door files, claude-session-file-search, migrate-plan-home, rebuild-stack), src/cli/commands/release.ts, scripts/guard-workspace-doors.sh, the three test-file comments and the .gitignore comments so they keep their meaning without the old word; keep the two .gitignore ignore entries."
+        },
+        "items": [
+          {
+            "id": "backend-comments.ac1",
+            "title": "git grep -n -i panopticon over the W5 source files returns no lines outside src/lib/overdeck/__tests__",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-comments.ac2",
+            "title": "src/lib/costs/sync-wal.ts line 2 contains 'through the overdeck cost door'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-comments.ac3",
+            "title": ".gitignore still contains the two legacy ignore entries and its comments contain no old-name word other than inside those entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-fixtures-plain",
+        "title": "Replace the old project key in plain frontend test fixtures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App.test.tsx",
+            "src/dashboard/frontend/src/pages/__tests__/OrderBookPage.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/ProjectMark.test.tsx",
+            "src/dashboard/frontend/src/App/AppChrome.test.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-flywheel-asks.test.tsx",
+            "src/dashboard/frontend/src/components/simple/simple-pages.test.tsx",
+            "src/dashboard/frontend/tests/freshness.spec.ts",
+            "src/dashboard/frontend/tests/theme-conformance.spec.ts",
+            "src/dashboard/frontend/src/components/CommandDeck/ZoneCOverviewTabs/__tests__/PrDiffTab.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App.test.tsx src/pages/__tests__/OrderBookPage.test.tsx src/components/frame/__tests__/ProjectMark.test.tsx src/App/AppChrome.test.tsx src/components/chat/__tests__/ChatMarkdown.issue-links.test.tsx src/components/simple/simple-flywheel-asks.test.tsx src/components/simple/simple-pages.test.tsx src/components/CommandDeck/ZoneCOverviewTabs/__tests__/PrDiffTab.test.tsx"
+          ],
+          "expected_outputs": [
+            "all eight vitest files report all tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.6 W6 list: in each named frontend test file replace the old key with overdeck and the bot login with overdeck-agent, keeping every assertion's meaning; in ProjectMark.test.tsx set the expected colour to projectMarkColor('overdeck')'s actual output."
+        },
+        "items": [
+          {
+            "id": "frontend-fixtures-plain.ac1",
+            "title": "git grep -n -i panopticon over the ten W6 test files returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-fixtures-plain.ac2",
+            "title": "each of the eight vitest files passes with the overdeck fixture key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-fixtures-plain.ac3",
+            "title": "ProjectMark.test.tsx asserts a fixed colour for projectMarkColor('overdeck') and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-fixtures-key-name",
+        "title": "Replace key-differs-from-name frontend fixtures with od-registry / overdeck",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/topbar/Breadcrumb.test.tsx",
+            "src/dashboard/frontend/src/components/explorer/__tests__/rootForConversation.test.ts",
+            "src/dashboard/frontend/src/lib/uiCommands/openPathInDeck.test.ts",
+            "src/dashboard/frontend/src/App/topbar/AgentsMenu.test.tsx",
+            "src/dashboard/frontend/src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/projectPickerParity.test.tsx",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/agentsWorking.test.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/needsYou.test.ts",
+            "src/dashboard/frontend/src/lib/selectors/__tests__/projectOf.test.ts",
+            "src/dashboard/frontend/tests/pan-5679-merge-train-open-project.spec.ts",
+            "src/dashboard/frontend/tests/pan-5883-project-group-header.spec.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/App/topbar/Breadcrumb.test.tsx src/components/explorer/__tests__/rootForConversation.test.ts src/lib/uiCommands/openPathInDeck.test.ts src/App/topbar/AgentsMenu.test.tsx src/components/flywheel/__tests__/NeedsYouIndicator.test.tsx src/components/frame/__tests__/projectPickerParity.test.tsx src/lib/selectors/__tests__/agentsWorking.test.ts src/lib/selectors/__tests__/needsYou.test.ts src/lib/selectors/__tests__/projectOf.test.ts"
+          ],
+          "expected_outputs": [
+            "all nine vitest files report all tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.6 W7 list and Decision 5: in each named frontend test file change the registration key from the old key to od-registry while the display name stays overdeck, so every assertion that the UI shows the name and never the key keeps its strength; the merge-train spec test id becomes merge-train-project-name-od-registry."
+        },
+        "items": [
+          {
+            "id": "frontend-fixtures-key-name.ac1",
+            "title": "git grep -n -i panopticon over the eleven W7 test files returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-fixtures-key-name.ac2",
+            "title": "Breadcrumb.test.tsx passes and asserts the breadcrumb does not contain od-registry while it shows overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-fixtures-key-name.ac3",
+            "title": "every W7 fixture pairs key od-registry with name overdeck, and each of the nine vitest files passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "backend-test-fixtures",
+        "title": "Replace the old name in backend, contracts and script test fixtures",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/__tests__/ui-commands.test.ts",
+            "src/dashboard/server/routes/__tests__/ui-open.test.ts",
+            "tests/unit/cli/open-command.test.ts",
+            "src/lib/overdeck/__tests__/conversation-retrospective.test.ts",
+            "tests/unit/lib/orders/orders-issue-normalization.test.ts",
+            "tests/unit/dashboard/server/routes/issue-pr.test.ts",
+            "tests/unit/lib/cloister/idle-stack-reaper.test.ts",
+            "tests/unit/scripts/guard-allowlist-raise.test.ts",
+            "tests/unit/scripts/guard-flywheel-orchestrator-commit.test.ts",
+            "tests/unit/scripts/guard-agent-main-push.test.ts",
+            "src/cli/commands/__tests__/doctor-bridge-pool.test.ts",
+            "src/lib/__tests__/docker-bridge-pool.test.ts",
+            "src/lib/workspace/__tests__/orphan-networks.test.ts",
+            "tests/unit/scripts/create-overdeck-db.test.ts",
+            "src/lib/docs/__tests__/state.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/ui-commands.test.ts src/dashboard/server/routes/__tests__/ui-open.test.ts tests/unit/cli/open-command.test.ts src/lib/overdeck/__tests__/conversation-retrospective.test.ts tests/unit/lib/orders/orders-issue-normalization.test.ts tests/unit/dashboard/server/routes/issue-pr.test.ts tests/unit/lib/cloister/idle-stack-reaper.test.ts tests/unit/scripts/guard-allowlist-raise.test.ts tests/unit/scripts/guard-flywheel-orchestrator-commit.test.ts tests/unit/scripts/guard-agent-main-push.test.ts src/cli/commands/__tests__/doctor-bridge-pool.test.ts src/lib/__tests__/docker-bridge-pool.test.ts src/lib/workspace/__tests__/orphan-networks.test.ts tests/unit/scripts/create-overdeck-db.test.ts src/lib/docs/__tests__/state.test.ts"
+          ],
+          "expected_outputs": [
+            "all fifteen test files report all tests passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.6 W8 bullets exactly: key-differs-from-name fixtures become od-registry / overdeck, plain fixtures become overdeck, bot fixtures become overdeck-agent[bot] (guard-agent-main-push loop uses overdeck-agent[bot] and acme-agent[bot]), docker network fixtures become acme, create-overdeck-db.test builds the file name from LEGACY_DB_FILENAME, and state.test.ts line 55 is replaced with the case-sensitive OVERDECK case that can fail."
+        },
+        "items": [
+          {
+            "id": "backend-test-fixtures.ac1",
+            "title": "git grep -n -i panopticon over the fifteen W8 test files returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-test-fixtures.ac2",
+            "title": "ui-commands.test.ts asserts projectDeckKey({ key: 'od-registry', name: 'overdeck' }) returns 'overdeck' and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-test-fixtures.ac3",
+            "title": "guard-agent-main-push.test.ts passes and shows both overdeck-agent[bot] and acme-agent[bot] are treated as agent identities",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "backend-test-fixtures.ac4",
+            "title": "state.test.ts line 55 asserts matchDocsTrigger('OVERDECK', { regexes: ['overdeck'], caseSensitive: true }) returns [] and passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mockups-and-design-docs",
+        "title": "Rename the old project label and wordmark in design mockups",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/cockpit-controls-redesign-mockup.html",
+            "docs/design/command-deck-session-pane.html",
+            "docs/design/mockups/*.html",
+            "docs/design/mockups/overdeck-ux-overhaul/*.html",
+            "docs/design/ISSUE-PANE-DATA.md",
+            "docs/design/mockups/overdeck-feature-graph.png"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git grep -n -i panopticon -- docs/design",
+            "git ls-files docs/design | grep -i panopticon"
+          ],
+          "expected_outputs": [
+            "the git grep prints no lines",
+            "the git ls-files pipeline prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.7 (W9): replace the old project key with overdeck and the old wordmark with Overdeck in every listed HTML mockup under docs/design and docs/design/mockups, reword the two rebrand issue titles in beads-rail-mockup.html, update docs/design/ISSUE-PANE-DATA.md lines 59 and 249, and git mv the unreferenced panopticon-feature-graph.png to overdeck-feature-graph.png."
+        },
+        "items": [
+          {
+            "id": "mockups-and-design-docs.ac1",
+            "title": "git grep -n -i panopticon -- docs/design returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockups-and-design-docs.ac2",
+            "title": "git ls-files shows docs/design/mockups/overdeck-feature-graph.png and returns no tracked file name under docs/design containing the old word",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mockups-and-design-docs.ac3",
+            "title": "beads-rail-mockup.html renders the wordmark text Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-and-skills-text",
+        "title": "Make skills and developer docs key-agnostic instead of naming the old key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "sync-sources/skills/pipeline-status/SKILL.md",
+            "sync-sources/skills/pan-admin-migrate-plan-home/SKILL.md",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "docs/PIPELINE-GATES.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:skills",
+            "npm run lint:docs",
+            "git grep -n -i panopticon -- sync-sources/skills/pipeline-status sync-sources/skills/pan-admin-migrate-plan-home docs/DASHBOARD-ARCHITECTURE.md docs/PIPELINE-GATES.md"
+          ],
+          "expected_outputs": [
+            "lint:skills exits 0",
+            "lint:docs exits 0",
+            "the git grep prints no lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD section 5.8 (W10): change the pipeline-status skill line 89 to point at the project's registration key from pan project list, change the example keys in the pan-admin-migrate-plan-home skill line 94 to overdeck and mind-your-now, change the example keys in docs/DASHBOARD-ARCHITECTURE.md lines 2474 and 3325 to od-registry, and the YAML example in docs/PIPELINE-GATES.md line 263 to overdeck."
+        },
+        "items": [
+          {
+            "id": "docs-and-skills-text.ac1",
+            "title": "git grep -n -i panopticon over the four W10 files returns no lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-skills-text.ac2",
+            "title": "sync-sources/skills/pipeline-status/SKILL.md contains an instruction to take the registration key from pan project list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-and-skills-text.ac3",
+            "title": "npm run lint:skills and npm run lint:docs both exit 0 (exits with status 0)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "legacy-name-guard",
+        "title": "Fail CI on the old product name outside legacy constants and the allowlist",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/lint-overdeck-boundaries.sh",
+            "scripts/legacy-name-allowlist.txt",
+            "scripts/rebrand-codemod.sh",
+            "tests/unit/scripts/lint-legacy-name.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:overdeck-boundaries",
+            "npx vitest run tests/unit/scripts/lint-legacy-name.test.ts"
+          ],
+          "expected_outputs": [
+            "lint:overdeck-boundaries prints the overdeck boundary success line and exits 0",
+            "lint-legacy-name.test.ts reports all tests passed"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-4"
+          ],
+          "readinessReason": "Runs against the whole tree, so it must land after every FR-1 rename item."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W11: add check 5 to scripts/lint-overdeck-boundaries.sh that greps tracked file contents and tracked file names case-insensitively for the old word, excluding src/lib/legacy-names.ts and every entry of the new scripts/legacy-name-allowlist.txt (section 5.9 content, one entry per line with a # reason), prints each hit and exits 1; make scripts/rebrand-codemod.sh skip the same allowlist and replace its stale Family 7 comment; add tests/unit/scripts/lint-legacy-name.test.ts covering a violating source file, an allowlisted history file and a violating file name. Any leftover hit found on the branch is renamed, or allowlisted with a reason only when it is history or describes legacy state."
+        },
+        "items": [
+          {
+            "id": "legacy-name-guard.ac1",
+            "title": "npm run lint:overdeck-boundaries exits 0 on the finished branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-name-guard.ac2",
+            "title": "Given a temp repo where a committed src/x.ts contains the old word, when the guard runs, then it exits 1 and prints src/x.ts with the line number",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-name-guard.ac3",
+            "title": "Given the same text only in .pan/drafts/x.md, when the guard runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-name-guard.ac4",
+            "title": "Given a tracked file whose name contains the old word outside the allowlist, when the guard runs, then it exits 1 and prints that file name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "legacy-name-guard.ac5",
+            "title": "scripts/rebrand-codemod.sh reads scripts/legacy-name-allowlist.txt for its exclusions and contains no mention of src/dashboard/server/main.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-conversations-project-name",
+        "title": "Return projectName with projectKey from list_conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6230",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/display-name.ts",
+            "src/dashboard/server/services/conversation-list-merged.ts",
+            "packages/contracts/src/linked-conversations.ts",
+            "src/lib/overdeck/linked-conversations-merge.ts",
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts",
+            "src/dashboard/server/services/__tests__/conversation-list-merged.project-name.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts src/dashboard/server/services/__tests__/conversation-list-merged.project-name.test.ts",
+            "npm run build:contracts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "foundationFor": [
+            "mcp-search-project-name",
+            "mcp-orders-project-name",
+            "mcp-lanes-project-name",
+            "mcp-skill-packs-project-name"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W12: add src/lib/projects/display-name.ts with projectNameForKey and projectNameMap built on listProjectsAsync; stamp projectName on local and vault rows in getMergedConversationList; add optional projectName to the linked-conversation contract and copy it in linked-conversations-merge.ts (never resolve a linked machine's key locally); add projectName to CONVERSATION_KEYS in src/lib/mcp/tools-read.ts; add the two tests."
+        },
+        "items": [
+          {
+            "id": "mcp-conversations-project-name.ac1",
+            "title": "Given a local conversation row with projectKey od-registry registered under name overdeck, when list_conversations runs, then the result row contains projectKey 'od-registry' and projectName 'overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-conversations-project-name.ac2",
+            "title": "Given a local row whose projectKey is not in projects.yaml, when the merged list is built, then projectName is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-conversations-project-name.ac3",
+            "title": "Given a linked-machine row that carries projectName, when rows merge, then the merged row preserves the remote projectName and the local registry is not consulted for it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-search-project-name",
+        "title": "Return projectName and the real key from search_conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/palette.ts",
+            "src/lib/mcp/tools-read.ts",
+            "tests/unit/lib/mcp/tools-read.test.ts",
+            "src/dashboard/server/routes/__tests__/palette-project-key.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-read.test.ts src/dashboard/server/routes/__tests__/palette-project-key.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W13: add projectRegistrationKey to palette search hits in src/dashboard/server/routes/palette.ts for both hit builders without changing the palette's existing projectKey value, then in the search_conversations MCP tool map each hit so projectName holds the display name, projectKey holds projectRegistrationKey (null when absent), and projectRegistrationKey is dropped."
+        },
+        "items": [
+          {
+            "id": "mcp-search-project-name.ac1",
+            "title": "Given a palette hit with projectKey 'overdeck' and projectRegistrationKey 'od-registry', when search_conversations runs, then the hit returns projectName 'overdeck' and projectKey 'od-registry' and contains no projectRegistrationKey field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-search-project-name.ac2",
+            "title": "the palette route still returns projectKey equal to name ?? key for the dashboard, and a route test asserts projectRegistrationKey equals the YAML key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-search-project-name.ac3",
+            "title": "Given a linked-machine hit without projectRegistrationKey, when search_conversations runs, then projectKey is null and projectName holds the hit's original value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-orders-project-name",
+        "title": "Return projectName beside project in order-book tool results",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/orders.ts",
+            "tests/unit/lib/mcp/tools-orders.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-orders.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tools-orders.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W14: in src/dashboard/server/routes/orders.ts emit projectName next to every emitted project field (top-level snapshot, each enriched book, and the cross-project scan in get_order_book), resolving names once per request with projectNameMap from src/lib/projects/display-name.ts; extend the MCP orders test."
+        },
+        "items": [
+          {
+            "id": "mcp-orders-project-name.ac1",
+            "title": "Given an order book resolved for project od-registry named overdeck, when list_order_books runs, then the result contains project 'od-registry' and projectName 'overdeck' at top level and on each book",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-orders-project-name.ac2",
+            "title": "Given a project key that is not registered, when an order book is enriched, then projectName is null and project is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-lanes-project-name",
+        "title": "Return projectName from lane_status",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/lanes.ts",
+            "tests/unit/lib/mcp/tools-lanes.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-lanes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tools-lanes.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W15: in src/dashboard/server/routes/lanes.ts GET /api/lanes/:name return the LaneView spread with projectName from projectNameForKey(view.projectKey); do not change the LaneView type in src/lib/lanes/views.ts; extend tests/unit/lib/mcp/tools-lanes.test.ts."
+        },
+        "items": [
+          {
+            "id": "mcp-lanes-project-name.ac1",
+            "title": "Given a lane whose projectKey is od-registry registered as overdeck, when lane_status runs, then the result contains projectKey 'od-registry' and projectName 'overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-lanes-project-name.ac2",
+            "title": "Given a lane with projectKey null, when lane_status runs, then projectName is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-skill-packs-project-name",
+        "title": "Return project display names from set_skill_pack results",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/store.ts",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W16: in src/lib/skill-overrides/store.ts return projectName beside project in the resolved skills result, and add projectNames (display name, or the key when unregistered) parallel to packOverriddenBelow[*].projects; extend the MCP skill-pack test and the skill-overrides route test."
+        },
+        "items": [
+          {
+            "id": "mcp-skill-packs-project-name.ac1",
+            "title": "Given a project-scoped override for od-registry named overdeck, when set_skill_pack runs, then the result contains project 'od-registry' and projectName 'overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-skill-packs-project-name.ac2",
+            "title": "Given packOverriddenBelow lists projects ['od-registry'], when the global result is returned, then it contains projectNames ['overdeck'] in the same order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rename-key-plan",
+        "title": "Add rename-key validation, preflight and the step contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/projects/former-keys.ts",
+            "src/lib/projects/rename-key/types.ts",
+            "src/lib/projects/rename-key/plan.ts",
+            "tests/unit/lib/projects/rename-key-plan.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/rename-key-plan.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "rename-key-plan.test.ts reports all tests passed",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "rename-key-db-and-registry",
+            "rename-key-memory-homes",
+            "rename-key-overdeck-files",
+            "rename-key-cli",
+            "former-key-redirect"
+          ],
+          "readinessReason": "New files only; no other item touches them."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W17: add src/lib/projects/former-keys.ts (formerKeysOf, findProjectByFormerKey), src/lib/projects/rename-key/types.ts (RenameKeyContext, RenameKeyStepPreflight, RenameKeyStep, ProjectKeyRenameError exactly as shown) and src/lib/projects/rename-key/plan.ts planProjectKeyRename, which validates the new key per Decision 6, detects resume mode, refuses a non-dry-run while the dashboard answers GET /api/health, runs every step preflight and returns rows and refusals; add tests/unit/lib/projects/rename-key-plan.test.ts. Do not add lines to src/lib/projects.ts (it is at its size cap)."
+        },
+        "items": [
+          {
+            "id": "rename-key-plan.ac1",
+            "title": "Given new key 'Bad.Key', when planProjectKeyRename runs, then it rejects with reason 'invalid'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-plan.ac2",
+            "title": "Given another project whose display name equals the new key ignoring case, when planProjectKeyRename runs, then it rejects with reason 'conflict'; the project's own display name is accepted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-plan.ac3",
+            "title": "Given the dashboard answers GET /api/health, when a non-dry-run plan is requested, then it refuses with reason 'dashboard-running' and the message names pan down; a dry run proceeds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-plan.ac4",
+            "title": "Given the old key is absent and the new key's former_keys contains it, when planning, then ctx.resume is true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rename-key-db-and-registry",
+        "title": "Re-key overdeck.db rows and projects.yaml in one transaction",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/project-key-rename.ts",
+            "src/lib/projects/rename-key/registry.ts",
+            "tests/unit/lib/overdeck/project-key-rename.test.ts",
+            "tests/unit/lib/projects/rename-key-registry.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/project-key-rename.test.ts tests/unit/lib/projects/rename-key-registry.test.ts",
+            "npm run typecheck",
+            "npm run lint:overdeck-boundaries"
+          ],
+          "expected_outputs": [
+            "both test files report all tests passed",
+            "typecheck completes without errors",
+            "lint:overdeck-boundaries exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "readinessReason": "Touches only new files; consumes the W17 step contract."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W18 and section 6.A/6.B: add src/lib/overdeck/project-key-rename.ts with dbRenameStep, whose preflight counts rows per table and refuses when projects.id equals the new key, and whose apply runs BEGIN IMMEDIATE, PRAGMA defer_foreign_keys = ON, one UPDATE per listed table, the registry write, then COMMIT, rolling back on error and restoring the YAML when COMMIT fails; add src/lib/projects/rename-key/registry.ts that renames the YAML pair in place through updateProjectsConfigText with the yaml Document API, appends the old key to former_keys and pins issue_prefix per Decision 7; add both tests."
+        },
+        "items": [
+          {
+            "id": "rename-key-db-and-registry.ac1",
+            "title": "Given a database seeded with one row per section 6.B table under the old key, when apply runs, then no row in those tables holds the old key, PRAGMA foreign_key_check returns no rows, and events rows are unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-db-and-registry.ac2",
+            "title": "Given the registry write throws, when apply runs, then every row still holds the old key and projects.yaml is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-db-and-registry.ac3",
+            "title": "Given projects.yaml with a comment and three projects, when the registry rewrite runs, then the comment is preserved, the renamed entry keeps its position, and it contains former_keys with the old key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-db-and-registry.ac4",
+            "title": "Given a project with no issue_prefix and no issue_prefixes, when the registry rewrite runs, then the entry persists issue_prefix equal to the old key upper-cased without hyphens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-db-and-registry.ac5",
+            "title": "Given projects.id already contains the new key, when preflight runs, then it refuses and names that row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rename-key-memory-homes",
+        "title": "Move or merge the memory home during a key rename",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/memory/project-key-rename.ts",
+            "tests/unit/lib/memory/project-key-rename.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/memory/project-key-rename.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-key-rename.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "readinessReason": "Touches only new files; consumes the W17 step contract."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W19: add src/lib/memory/project-key-rename.ts with memoryRenameStep that renames memory/<old> to memory/<new> and rewrites project ids and paths inside memory-search.db, metadata.json and reset-markers.json, or, when memory/<new> exists, refuses on overlapping child names, moves each workspace subdirectory, merges the old search database into the new one with ATTACH and the column list from fts-operations.ts, and renames the leftover directory to memory/.renamed-<old>-<UTC timestamp>; resolve implementation checkpoint IC-1 about JSONL readers; add the test."
+        },
+        "items": [
+          {
+            "id": "rename-key-memory-homes.ac1",
+            "title": "Given only memory/old exists, when apply runs, then memory/new exists, memory_fts rows carry project_id new, and observation_index paths contain /memory/new/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-memory-homes.ac2",
+            "title": "Given both memory/old and memory/new exist, when apply runs, then search rows from both databases resolve under project new and the leftover old files survive under memory/.renamed-old-<timestamp>/",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-memory-homes.ac3",
+            "title": "Given both homes contain the same workspace subdirectory name, when preflight runs, then it refuses and names the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-memory-homes.ac4",
+            "title": "Given apply already succeeded, when apply runs again, then it changes no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rename-key-overdeck-files",
+        "title": "Move key-addressed files under ~/.overdeck during a key rename",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/rename-key/overdeck-files.ts",
+            "tests/unit/lib/projects/rename-key-overdeck-files.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/projects/rename-key-overdeck-files.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "rename-key-overdeck-files.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-1"
+          ],
+          "readinessReason": "Touches only new files; consumes the W17 step contract."
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W20 and the section 6.D table: add src/lib/projects/rename-key/overdeck-files.ts with one RenameKeyStep per store (triggers.json through the triggers mutate door, fly and sprite machine stores through their save functions, agents/*/remote-state.json, remote-lanes/*/lane.json, specialists/registry.json plus specialists/<key>, packs/sageox/bindings/<key>, state/<key>, and locks/records/<key> which refuses when non-empty); directory stores refuse when the target exists; add the test."
+        },
+        "items": [
+          {
+            "id": "rename-key-overdeck-files.ac1",
+            "title": "Given a temp OVERDECK_HOME holding one file or directory per section 6.D store under the old key, when the steps apply, then each store contains the new key and none contains the old key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-overdeck-files.ac2",
+            "title": "Given locks/records/old contains a lock entry, when preflight runs, then it refuses with a message that a pipeline write is in progress",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-overdeck-files.ac3",
+            "title": "Given state/new already exists, when preflight runs, then it refuses and names the directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-overdeck-files.ac4",
+            "title": "Given the steps already applied, when they apply again, then they change no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "rename-key-cli",
+        "title": "Add pan project rename-key with dry run, JSON output and resume",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/projects/rename-key/index.ts",
+            "src/cli/commands/project.ts",
+            "sync-sources/skills/pan-projects/SKILL.md",
+            "packages/contracts/src/composer-commands.generated.ts",
+            "tests/unit/cli/project-rename-key.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/project-rename-key.test.ts",
+            "npm run build:cli",
+            "npm run lint:skills",
+            "npm run lint:slash-commands",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "project-rename-key.test.ts reports all tests passed",
+            "lint:skills exits 0",
+            "lint:slash-commands prints that the manifest matches the CLI registry",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2",
+            "NFR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W21: add src/lib/projects/rename-key/index.ts renameProjectKey that orders the steps (db and registry, memory, overdeck files), plans, stops on refusals or dry run, applies in order and reports remaining steps after a failure; register rename-key <oldKey> <newKey> with --dry-run and --json in src/cli/commands/project.ts and reword the rename description; update sync-sources/skills/pan-projects/SKILL.md; rebuild the CLI and regenerate packages/contracts/src/composer-commands.generated.ts; add the CLI test."
+        },
+        "items": [
+          {
+            "id": "rename-key-cli.ac1",
+            "title": "When pan project rename-key old new --dry-run runs, then it prints one would-move line per step with a count and changes no store",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-cli.ac2",
+            "title": "Given a refusal from planning, when pan project rename-key runs, then it prints the refusal and exits 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-cli.ac3",
+            "title": "Given a step fails after the db and registry step committed, when the command exits, then it prints the remaining step names and tells the operator to re-run the same command, and the re-run applies only the remaining steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "rename-key-cli.ac4",
+            "title": "npm run lint:slash-commands passes with the regenerated composer-commands.generated.ts containing rename-key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "former-key-redirect",
+        "title": "Redirect old-key dashboard URLs to the current key",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/former-project-key-redirect.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/__tests__/former-project-key-redirect.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/former-project-key-redirect.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "former-project-key-redirect.test.ts reports all tests passed",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W22: add the pure helper src/dashboard/server/former-project-key-redirect.ts formerProjectKeyRedirect for /command-deck/<seg>, /command-deck/<seg>/<issue> and /workspaces/new?project=<seg>, and call it in the static route of src/dashboard/server/server.ts before the SPA fallback, for extensionless paths only, using the async mtime-cached loadProjectsConfig and a 302 redirect; add the test."
+        },
+        "items": [
+          {
+            "id": "former-key-redirect.ac1",
+            "title": "Given project overdeck lists former_keys [old-key], when GET /command-deck/old-key/PAN-1 is requested, then the server redirects with 302 to /command-deck/overdeck/PAN-1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "former-key-redirect.ac2",
+            "title": "Given /workspaces/new?project=old-key, when requested, then the server redirects with 302 to /workspaces/new?project=overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "former-key-redirect.ac3",
+            "title": "Given a segment that is a current key or a display name, when the helper runs, then it returns null and the SPA shell is served",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-rename-key-and-mcp",
+        "title": "Document rename-key, former_keys and MCP projectName",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:13:25Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6230",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/WORKSPACES-AND-PROJECTS.md",
+            "configuration/projects.mdx",
+            "cli/overview.mdx",
+            "configuration/mcp.mdx",
+            "changelog.d/pan-6230.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'Renaming a project key' docs/WORKSPACES-AND-PROJECTS.md",
+            "grep -c 'cannot be renamed' configuration/projects.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints the new section heading",
+            "the grep -c prints 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD work item W23: add the section Renaming a project key (PAN-6230) to docs/WORKSPACES-AND-PROJECTS.md after Creating a project, replace the cannot-be-renamed sentence and add the command and the former_keys field in configuration/projects.mdx, add rename-key to the Project row of cli/overview.mdx, add the projectName paragraph to configuration/mcp.mdx, and write changelog.d/pan-6230.md without the old word."
+        },
+        "items": [
+          {
+            "id": "docs-rename-key-and-mcp.ac1",
+            "title": "docs/WORKSPACES-AND-PROJECTS.md contains a section 'Renaming a project key' that lists every store from PRD section 6 A-E, the dashboard-stopped rule and resume mode",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rename-key-and-mcp.ac2",
+            "title": "configuration/projects.mdx contains pan project rename-key and a former_keys field description, and contains no 'cannot be renamed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rename-key-and-mcp.ac3",
+            "title": "configuration/mcp.mdx contains a paragraph stating project-describing tool results carry projectName beside projectKey",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-rename-key-and-mcp.ac4",
+            "title": "changelog.d/pan-6230.md passes npm run lint:docs with a New bullet for pan project rename-key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "legacy-names-module",
+        "to": "bot-identity-rename",
+        "type": "blocks"
+      },
+      {
+        "from": "legacy-names-module",
+        "to": "backend-test-fixtures",
+        "type": "blocks"
+      },
+      {
+        "from": "legacy-names-module",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "bot-identity-rename",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "flywheel-author-gate",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-live-text",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "backend-comments",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-fixtures-plain",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-fixtures-key-name",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "backend-test-fixtures",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "mockups-and-design-docs",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-and-skills-text",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-rename-key-and-mcp",
+        "to": "legacy-name-guard",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-conversations-project-name",
+        "to": "mcp-search-project-name",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-conversations-project-name",
+        "to": "mcp-orders-project-name",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-conversations-project-name",
+        "to": "mcp-lanes-project-name",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-conversations-project-name",
+        "to": "mcp-skill-packs-project-name",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-conversations-project-name",
+        "to": "docs-rename-key-and-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-plan",
+        "to": "rename-key-db-and-registry",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-plan",
+        "to": "rename-key-memory-homes",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-plan",
+        "to": "rename-key-overdeck-files",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-plan",
+        "to": "former-key-redirect",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-db-and-registry",
+        "to": "rename-key-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-memory-homes",
+        "to": "rename-key-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-overdeck-files",
+        "to": "rename-key-cli",
+        "type": "blocks"
+      },
+      {
+        "from": "rename-key-cli",
+        "to": "docs-rename-key-and-mcp",
+        "type": "blocks"
+      },
+      {
+        "from": "former-key-redirect",
+        "to": "docs-rename-key-and-mcp",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
