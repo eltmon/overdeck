@@ -22,10 +22,13 @@ import { HomeActions } from './HomePane/HomeActions'
 import { HomeFacts } from './HomePane/HomeFacts'
 import { HomeNeedsYou } from './HomePane/HomeNeedsYou'
 import { RecentChanges } from './HomePane/RecentChanges'
+import { BrowserHomeCard } from './HomePane/BrowserHomeCard'
 import { StartIssueDialog } from './HomePane/StartIssueDialog'
 import { useProjectChanges, useProjectSpend } from './HomePane/useHomeData'
 import type { StageApi } from './types'
 import home from './HomePane/home.module.css'
+import { navigateToUsage } from '../usage/navigateToUsage'
+import { projectSpendUsageQuery } from '../usage/OpenInUsageLink'
 
 export interface ProjectHomeProps {
   /** Project key/name shown as the Home title. */
@@ -107,7 +110,7 @@ export function ProjectHome({
   const needsYouAll = useNeedsYouItems({ projectKey })
   const needsYou = projectKey ? needsYouAll : []
   const needsYouIssueIds = useMemo(
-    () => new Set(needsYou.filter((item) => item.key.startsWith('issue:')).map((item) => item.key.slice('issue:'.length).toUpperCase())),
+    () => new Set(needsYou.flatMap((item) => (item.issueId ? [item.issueId.toUpperCase()] : []))),
     [needsYou],
   )
 
@@ -169,7 +172,7 @@ export function ProjectHome({
           onFiles={() => api.openDock?.({ tab: 'files' })}
           onChanges={() => api.openDock?.({ tab: 'changes' })}
           onTerminal={api.toggleTerminal}
-          onWebPage={() => api.openPane({ paneType: 'browser', label: 'Web' })}
+          onBrowser={() => api.openPane({ paneType: 'browser', label: 'Browser', browserOwner: { kind: 'floating' } })}
           onStartIssue={() => setStartIssueOpen(true)}
         />
 
@@ -184,11 +187,12 @@ export function ProjectHome({
             changes={changes}
             spend={spend.data ?? null}
             spendUnavailable={!prefix}
+            spendError={spend.isError}
             onAgents={() => navigate('/agents', 'agents')}
             onNeedsYou={() => needsYouRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             onInReview={() => inReviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
             onLanded={() => api.openDock?.({ tab: 'changes' })}
-            onSpend={() => navigate('/costs', 'costs')}
+            onSpend={() => navigateToUsage(projectSpendUsageQuery(prefix))}
           />
         )}
 
@@ -221,6 +225,19 @@ export function ProjectHome({
             onOpenConversation={(name, conversationTitle) => api.openOrFocusAgentPane(name, conversationTitle)}
             onSelectFeature={(feature) => onSelectFeature?.(feature)}
             onAllChanges={() => api.openDock?.({ tab: 'changes' })}
+          />
+        )}
+
+        {projectKey && (
+          <BrowserHomeCard
+            projectKey={projectKey}
+            features={features ?? []}
+            onOpenBrowser={(url) => api.openPane({
+              paneType: 'browser',
+              label: 'Browser',
+              browserOwner: { kind: 'floating' },
+              ...(url ? { browserInitialUrl: url } : {}),
+            })}
           />
         )}
 

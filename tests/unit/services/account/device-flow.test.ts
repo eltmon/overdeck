@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEVICE_GRANT_TTL_MS, DEVICE_CONNECTED_MESSAGE, DEVICE_NAME_MAX, deviceName, INVALID_CODE_MESSAGE, REQUEST_REJECTED_MESSAGE, TOO_MANY_WRONG_CODES_MESSAGE } from '../../../../services/account/src/device-flow.ts';
+import { DEVICE_GRANT_TTL_MS, DEVICE_CONNECTED_MESSAGE, DEVICE_NAME_MAX, deviceName, INVALID_CODE_MESSAGE, ONLY_YOUR_SIGN_IN_MESSAGE, REQUEST_REJECTED_MESSAGE, requestAge, TOO_MANY_WRONG_CODES_MESSAGE, TOKEN_POWER_MESSAGE } from '../../../../services/account/src/device-flow.ts';
 import { verifyDeviceToken } from '../../../../services/account/src/devices.ts';
 import type { Env } from '../../../../services/account/src/env.ts';
 import type { GitHubIdentity } from '../../../../services/account/src/github.ts';
@@ -239,6 +239,34 @@ describe('device flow (PAN-4293 account-device-flow, RFC 8628)', () => {
     expect(await dbOf(env).prepare("SELECT COUNT(*) AS n FROM rate_limits WHERE bucket = 'activate-fail'").first<number>('n')).toBe(0); // rejected before any lookup
   });
 
+  it('signing in again: current_token of this device rotates it in place; without it a separate device is added', async () => {
+    const { env, deps, rc } = setup();
+    // undefined: a current client with no token (empty field); null: an older client (no field).
+    const signIn = async (currentToken?: string | null, status = 200) => {
+      const code = await issue(env, deps);
+      expect((await approveInBrowser(env, deps, code.user_code)).status).toBe(200);
+      deps.clock.advance(5_000);
+      const fields: Record<string, string> = { grant_type: 'urn:ietf:params:oauth:grant-type:device_code', device_code: code.device_code };
+      if (currentToken !== null) fields['current_token'] = currentToken ?? '';
+      const res = await call('POST', '/oauth/token', { env, deps, ip: CLI_IP, ...form(fields) });
+      expect(res.status).toBe(status);
+      return (await res.json()) as { access_token: string; device_id: string; error?: string; error_description?: string };
+    };
+    const first = await signIn();
+    const rotated = await signIn(first.access_token);
+    expect(rotated.device_id).toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, first.access_token)).toEqual({ ok: false, error: 'invalid_token' });
+
+    const added = await signIn();
+    expect(added.device_id).not.toBe(first.device_id);
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+    expect(await verifyDeviceToken(rc, added.access_token)).toMatchObject({ ok: true, environmentId: '' });
+
+    const old = await signIn(null, 400);
+    expect(old).toEqual({ error: 'update_overdeck_then_sign_in_again', error_description: 'This version of Overdeck cannot sign in again on this machine. Update Overdeck, then sign in again.' });
+    expect(await verifyDeviceToken(rc, rotated.access_token)).toMatchObject({ ok: true, deviceId: first.device_id, environmentId: ENV_ID });
+  });
+
   it('two concurrent polls on one approved code mint exactly one token', async () => {
     const { env, deps } = setup();
     const code = await issue(env, deps);
@@ -412,6 +440,73 @@ describe('device flow (PAN-4293 account-device-flow, RFC 8628)', () => {
       expect(tokenRes.status).toBe(200);
       const body = (await tokenRes.json()) as { access_token: string };
       expect(await verifyDeviceToken(rc, body.access_token)).toMatchObject({ ok: true });
+    });
+  });
+
+  describe('the Authorize step shows where the sign-in came from (PAN-5701)', () => {
+    const PLACE_CF = { city: 'Columbus', region: 'Ohio', country: 'US', asn: 7922 };
+
+    async function issueFrom(env: Env, deps: TestDeps, cf?: Record<string, unknown>): Promise<CodeResponse> {
+      const res = await call('POST', '/oauth/device/code', { env, deps, ip: CLI_IP, ...(cf ? { cf } : {}), ...form({ platform: 'linux-x64', environment_id: ENV_ID }) });
+      expect(res.status).toBe(200);
+      return (await res.json()) as CodeResponse;
+    }
+
+    function linkPage(env: Env, deps: TestDeps, code: CodeResponse) {
+      return call('GET', `/activate?user_code=${code.user_code.replace('-', '')}`, { env, deps, ip: BROWSER_IP });
+    }
+
+    it('stores the city, region and country of the code request, never the IP, and the link page shows them with the age', async () => {
+      const { env, deps } = setup();
+      const code = await issueFrom(env, deps, PLACE_CF);
+      const row = await dbOf(env).prepare('SELECT * FROM device_grants').first<Record<string, unknown>>();
+      expect(row?.['request_place']).toBe('Columbus, Ohio, US');
+      expect(JSON.stringify(row)).not.toContain(CLI_IP);
+
+      const fresh = await (await linkPage(env, deps, code)).text();
+      expect(fresh).toContain('Requested from <strong>Columbus, Ohio, US</strong> less than a minute ago.');
+      expect(fresh).toContain(TOKEN_POWER_MESSAGE);
+      expect(fresh).toContain(ONLY_YOUR_SIGN_IN_MESSAGE);
+      expect(fresh).toContain('>Authorize</button>');
+
+      deps.clock.advance(7 * 60_000 + 30_000);
+      const later = await call('POST', '/activate', { env, deps, ip: BROWSER_IP, ...withOrigin(form({ user_code: code.user_code })) });
+      expect(await later.text()).toContain('Requested from <strong>Columbus, Ohio, US</strong> 7 minutes ago.');
+    });
+
+    it('a request with no Cloudflare location shows an unknown location', async () => {
+      const { env, deps } = setup();
+      const code = await issueFrom(env, deps);
+      const body = await (await linkPage(env, deps, code)).text();
+      expect(body).toContain('Requested from an unknown location less than a minute ago.');
+      expect(body).toContain(ONLY_YOUR_SIGN_IN_MESSAGE);
+    });
+
+    it('cleans and escapes the location parts, drops non-strings and repeats', async () => {
+      const { env, deps } = setup();
+      const code = await issueFrom(env, deps, { city: 'Sing<b>apore</b>\u202e', region: 'Singapore', country: 'SG' });
+      const sameCity = await issueFrom(env, deps, { city: 'Singapore', region: 'Singapore', country: 'SG' });
+      const numeric = await issueFrom(env, deps, { city: 42, region: '', country: 'DE' });
+      expect(await (await linkPage(env, deps, code)).text()).toContain('Requested from <strong>Sing&lt;b&gt;apore&lt;/b&gt;, Singapore, SG</strong>');
+      expect(await (await linkPage(env, deps, sameCity)).text()).toContain('Requested from <strong>Singapore, SG</strong>');
+      expect(await (await linkPage(env, deps, numeric)).text()).toContain('Requested from <strong>DE</strong>');
+    });
+
+    it('Cloudflare placeholder countries T1 and XX are not places', async () => {
+      const { env, deps } = setup();
+      const tor = await issueFrom(env, deps, { country: 'T1' });
+      const unknown = await issueFrom(env, deps, { country: 'XX', city: '' });
+      const cityOnly = await issueFrom(env, deps, { city: 'Berlin', country: 'xx' });
+      expect(await (await linkPage(env, deps, tor)).text()).toContain('Requested from an unknown location');
+      expect(await (await linkPage(env, deps, unknown)).text()).toContain('Requested from an unknown location');
+      expect(await (await linkPage(env, deps, cityOnly)).text()).toContain('Requested from <strong>Berlin</strong>');
+    });
+
+    it('requestAge(): under a minute, one minute, several minutes; a clock behind the row reads as under a minute', () => {
+      expect(requestAge(0, 59_999)).toBe('less than a minute ago');
+      expect(requestAge(0, 60_000)).toBe('1 minute ago');
+      expect(requestAge(0, 14 * 60_000 + 1)).toBe('14 minutes ago');
+      expect(requestAge(10_000, 0)).toBe('less than a minute ago');
     });
   });
 });

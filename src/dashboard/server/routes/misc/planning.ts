@@ -13,7 +13,7 @@ import { workspaceContextFile } from '../../../../lib/context-layers/layers.js';
 import { extractPrefix } from '../../../../lib/issue-id.js';
 import { prepareHarnessLaunch } from '../../../../lib/harness-binary.js';
 import { generateLauncherScript } from '../../../../lib/launcher-generator.js';
-import { prepareClaudeOverdeckMcp } from '../../../../lib/mcp/agent-injection.js';
+import { prepareAgentLaunchAccess } from '../../../../lib/mcp/agent-injection.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
 import { extractTeamPrefix, findProjectByTeam } from '../../../../lib/projects.js';
@@ -33,6 +33,7 @@ import {
   isGitHubIssue,
   readJsonBody,
 } from './shared.js';
+import { writeLauncherScriptAtomic } from '../../../../lib/agents/launcher-write.js';
 
 const PLANNING_FINISHED_STATUSES = new Set(['proposed', 'approved', 'pending', 'running', 'completed', 'blocked']);
 
@@ -345,7 +346,7 @@ Continue the PLANNING session. Do NOT implement anything.
         const launcherScript = join(agentStateDir, 'continuation-launcher.sh');
         await mkdir(agentStateDir, { recursive: true });
 
-        await writeFile(
+        await writeLauncherScriptAtomic(
           launcherScript,
           generateLauncherScript({
             role: 'plan',
@@ -354,10 +355,9 @@ Continue the PLANNING session. Do NOT implement anything.
             extraEnvExports: [harnessLaunch.pathExport],
             appendSystemPromptFiles: await claudePlanningSystemPromptFiles(agentCwd),
             promptInline: `Please read the continuation prompt at ${continuationPromptPath} and continue the planning session.`,
-            ...(await prepareClaudeOverdeckMcp({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: 'claude-code', cwd: agentCwd, issueId })),
+            ...(await prepareAgentLaunchAccess({ agentId: sessionName, agentKind: 'agent', role: 'plan', harness: 'claude-code', cwd: agentCwd, issueId })), // PAN-5754
           }),
-          { mode: 0o755 },
-        );
+        ); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
         // Mark the planner as starting BEFORE anything is closed or launched,
         // with the claude-code harness the continuation runs (the oracle looks

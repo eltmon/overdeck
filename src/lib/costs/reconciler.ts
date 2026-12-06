@@ -25,7 +25,8 @@ import { join, basename } from 'path';
 import { homedir } from 'os';
 import { Effect } from 'effect';
 import { calculateCost, getPricing, type AIProvider, type TokenUsage } from '../cost.js';
-import { CostDoorLive, CostWriter, type CostEvent as OverdeckCostEvent } from '../overdeck/cost.js';
+import { CostDoorLive, CostWriter, type CostBatchResult, type CostEvent as OverdeckCostEvent } from '../overdeck/cost.js';
+import { createCostWritePacer, type CostWritePacer } from '../overdeck/cost-batch.js';
 import { findConversationForCostSession } from '../overdeck/conversations.js';
 import type { IssueId } from '../overdeck/issues.js';
 import { classifySessionBucket, type ConversationSessionLookup } from './attribution.js';
@@ -119,7 +120,9 @@ interface PiTranscriptEntry {
  */
 function piProviderToAiProvider(provider?: string): AIProvider {
   if (provider === 'anthropic') return 'anthropic';
-  if (provider === 'openai') return 'openai';
+  // openai-codex is Pi's ChatGPT-subscription route to OpenAI models (PAN-6056):
+  // mapped to 'custom' it found no price row and every such event was skipped.
+  if (provider === 'openai' || provider === 'openai-codex') return 'openai';
   if (provider === 'google') return 'google';
   return 'custom';
 }
@@ -345,10 +348,10 @@ export function extractCostEvents(
       // Strip claudish prefix for pricing lookup: "oai@gpt-5.4" → "gpt-5.4"
       const pricingModel = model.replace(/^(?:oai|cx|go)@/, '');
       const pricing = getPricing(provider, pricingModel);
-      if (!pricing) continue;
 
+      // PAN-6056: an unpriced model is recorded at $0 so read-time pricing can price it.
       const tokenUsage: TokenUsage = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheTTL: '5m' };
-      const cost = calculateCost(tokenUsage, pricing);
+      const cost = pricing ? calculateCost(tokenUsage, pricing) : 0;
       const timestamp = entry.timestamp || entry.ts || entry.created_at || new Date().toISOString();
       const effort = observedEffortFromRecord(entry) ?? launchEffort;
 
@@ -368,6 +371,10 @@ export function extractCostEvents(
         requestId,
         sessionId,
         ...(effort ? { effort } : {}),
+        // The launch env is not recoverable from a transcript; hook events for
+        // the same request id carry the real key and win the dedup (PAN-6056).
+        accountKey: 'unknown',
+        ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
       });
     } catch {
       // Skip malformed lines
@@ -417,10 +424,10 @@ export function extractPiCostEvents(
     // Strip any routing prefix (oai@/cx@/go@) for pricing lookup.
     const pricingModel = model.replace(/^(?:oai|cx|go)@/, '');
     const pricing = getPricing(provider, pricingModel);
-    if (!pricing) continue;
 
+    // PAN-6056: an unpriced model is recorded at $0 with a warning, as oh-my-pi does.
     const tokenUsage: TokenUsage = { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens, cacheTTL: '5m' };
-    const cost = calculateCost(tokenUsage, pricing);
+    const cost = pricing ? calculateCost(tokenUsage, pricing) : 0;
     // Prefer the provider response id for precise dedup; fall back to a
     // session-scoped synthetic id so re-runs are idempotent.
     const requestId = entry.message?.responseId ?? (entry.id ? `${sessionId}#${entry.id}` : undefined);
@@ -441,6 +448,9 @@ export function extractPiCostEvents(
       cost,
       requestId,
       sessionId,
+      // Pi's openai-codex provider runs on the Codex sign-in (PAN-6056).
+      accountKey: entry.message?.provider === 'openai-codex' ? 'codex:native' : 'unknown',
+      ...(pricing ? {} : { warnings: [{ type: 'unpriced-model' as const, provider, model, reason: 'unpriced-model' }] }),
     });
   }
   return events;
@@ -594,19 +604,17 @@ export async function collectPiCostEvents(opts: {
   return result;
 }
 
-export async function reconcilePiTranscripts(): Promise<ReconcileResult> {
+export async function reconcilePiTranscripts(opts: { pacer?: CostWritePacer } = {}): Promise<ReconcileResult> {
   const collected = await collectPiCostEvents();
   const result: ReconcileResult = {
     sessionsScanned: collected.stats.scanned, cacheSkipped: collected.stats.cacheSkipped,
     sessionsWithNewData: collected.stats.sessionsWithData, eventsImported: 0, duplicatesSkipped: 0,
     errors: collected.errors, earliestEventTs: null, latestEventTs: null,
   };
-  for (const { event, sourceFile } of collected.events) {
-    const recorded = await recordCostEventsThroughOverdeck([event], sourceFile);
-    result.eventsImported += recorded.inserted;
-    result.duplicatesSkipped += recorded.duplicates;
-    mergeCoverage(result, recorded);
-  }
+  const recorded = await recordCollectedCostEvents(collected.events, { pacer: opts.pacer });
+  result.eventsImported += recorded.inserted;
+  result.duplicatesSkipped += recorded.duplicates;
+  mergeCoverage(result, recorded);
   for (const verdict of collected.verdicts) {
     recordSkipVerdict(verdict.path, verdict.mtimeMs, verdict.size, verdict.verdict);
   }
@@ -630,34 +638,39 @@ export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): Overd
     requestId: event.requestId ?? null,
     sourceFile,
     effort: event.effort ?? null,
+    accountKey: event.accountKey ?? null,
+    ...(event.warnings ? { warnings: event.warnings } : {}),
   };
+}
+
+/**
+ * One CostWriter.recordAll call over one connection: the archive once per
+ * 1,000-event chunk, then paced BEGIN IMMEDIATE transactions (PAN-6109).
+ */
+export async function recordOverdeckCostEvents(
+  events: OverdeckCostEvent[],
+  opts: { dryRun?: boolean; pacer?: CostWritePacer } = {},
+): Promise<CostBatchResult> {
+  return Effect.runPromise(
+    CostWriter.use((writer) => writer.recordAll(events, { dryRun: opts.dryRun, pacer: opts.pacer })).pipe(
+      Effect.provide(CostDoorLive),
+    ),
+  );
 }
 
 export async function recordCostEventsThroughOverdeck(
   events: CostEvent[],
   sourceFile: string,
-  opts: { dryRun?: boolean } = {},
-): Promise<{ inserted: number; duplicates: number; earliestEventTs: string | null; latestEventTs: string | null }> {
-  let inserted = 0;
-  let duplicates = 0;
-  let earliestEventTs: string | null = null;
-  let latestEventTs: string | null = null;
-  for (const event of events) {
-    const didInsert = await Effect.runPromise(
-      CostWriter.use((writer) => writer.record(toOverdeckCostEvent(event, sourceFile), { dryRun: opts.dryRun })).pipe(
-        Effect.provide(CostDoorLive),
-      ),
-    );
-    if (didInsert) {
-      inserted++;
-      const iso = new Date(event.ts).toISOString();
-      if (earliestEventTs == null || iso < earliestEventTs) earliestEventTs = iso;
-      if (latestEventTs == null || iso > latestEventTs) latestEventTs = iso;
-    } else {
-      duplicates++;
-    }
-  }
-  return { inserted, duplicates, earliestEventTs, latestEventTs };
+  opts: { dryRun?: boolean; pacer?: CostWritePacer } = {},
+): Promise<CostBatchResult> {
+  return recordOverdeckCostEvents(events.map((event) => toOverdeckCostEvent(event, sourceFile)), opts);
+}
+
+export async function recordCollectedCostEvents(
+  collected: PiCollectedEvent[],
+  opts: { dryRun?: boolean; pacer?: CostWritePacer } = {},
+): Promise<CostBatchResult> {
+  return recordOverdeckCostEvents(collected.map(({ event, sourceFile }) => toOverdeckCostEvent(event, sourceFile)), opts);
 }
 
 function mergeCoverage(
@@ -677,7 +690,11 @@ function mergeCoverage(
  * reported in `result.errors`; it rejects only on a catastrophic failure (for
  * example, the SQLite open failing).
  */
-export async function reconcile(opts: { dryRun?: boolean; includePi?: boolean } = {}): Promise<ReconcileResult> {
+export async function reconcile(
+  opts: { dryRun?: boolean; includePi?: boolean; pacer?: CostWritePacer } = {},
+): Promise<ReconcileResult> {
+  // One pacer per run, so lock-hold time and dry-run dedup keys span transcripts.
+  const pacer = opts.pacer ?? createCostWritePacer();
   const result: ReconcileResult = {
     sessionsScanned: 0,
     cacheSkipped: 0,
@@ -768,7 +785,7 @@ export async function reconcile(opts: { dryRun?: boolean; includePi?: boolean } 
 
         result.sessionsWithNewData++;
 
-        const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun });
+        const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun, pacer });
         result.eventsImported += inserted;
         result.duplicatesSkipped += duplicates;
         mergeCoverage(result, { earliestEventTs, latestEventTs });
@@ -816,7 +833,7 @@ export async function reconcile(opts: { dryRun?: boolean; includePi?: boolean } 
             }
 
             result.sessionsWithNewData++;
-            const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun });
+            const { inserted, duplicates, earliestEventTs, latestEventTs } = await recordCostEventsThroughOverdeck(events, `reconciler:${transcriptPath}`, { dryRun: opts.dryRun, pacer });
             result.eventsImported += inserted;
             result.duplicatesSkipped += duplicates;
             mergeCoverage(result, { earliestEventTs, latestEventTs });
@@ -839,7 +856,7 @@ export async function reconcile(opts: { dryRun?: boolean; includePi?: boolean } 
   // PAN-1935: also sweep pi/oh-my-pi harness transcripts under
   // ~/.overdeck/agents/*/ (the Claude scan above only covers ~/.claude/projects).
   if (opts.includePi ?? true) {
-    const piResult = await reconcilePiTranscripts();
+    const piResult = await reconcilePiTranscripts({ pacer });
     result.sessionsScanned += piResult.sessionsScanned;
     result.cacheSkipped += piResult.cacheSkipped;
     result.sessionsWithNewData += piResult.sessionsWithNewData;

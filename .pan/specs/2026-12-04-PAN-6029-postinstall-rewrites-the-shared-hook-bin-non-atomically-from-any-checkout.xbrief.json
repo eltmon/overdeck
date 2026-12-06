@@ -1,0 +1,519 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-04T19:45:45Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6029: postinstall rewrites the shared hook bin non-atomically, from any checkout",
+    "updated": "2026-12-04T19:53:22.760Z"
+  },
+  "plan": {
+    "id": "pan-6029",
+    "title": "postinstall rewrites the shared hook bin non-atomically, from any checkout",
+    "status": "running",
+    "uid": "c0832f1b-60e7-4721-a5cb-32c5884334ae",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-04T19:45:45Z",
+    "updated": "2026-12-04T19:53:22.760Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6029",
+        "label": "PAN-6029",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6029.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "hooks",
+      "postinstall",
+      "atomic-write",
+      "install",
+      "agent-isolation"
+    ],
+    "narratives": {
+      "Problem": "Four writers copy sync-sources/hooks/ into the shared ~/.overdeck/bin with an in-place copyFileSync: scripts/postinstall.mjs (every bun install), syncHooks (pan sync), provisionClaudeHooks (before every claude-code agent launch) and setupHooksCommand (pan install). A hook that runs during the copy reads a truncated script (observed 2026-12-04: permission-event-hook 'unexpected EOF'). Postinstall also runs in feature workspaces and other unmerged worktrees, so a gate install replaces the hooks every session on the host runs with that branch's unmerged versions (agent-isolation-guard leaked from the PAN-5754 branch).",
+      "Proposal": "Add copyFileAtomicSync (temp file in the same directory, chmod, rename) in src/lib/atomic-copy.ts and use it in the three TypeScript writers. Inline the same steps in scripts/postinstall.mjs, which runs before any build. Add sharedHooksSkipReason(root) to postinstall: an fs-only checkout classifier (PRD decision D5 truth table) that lets only the primary checkout, a pan reload generation, a linked worktree on main, or an installed package write ~/.overdeck/bin, and prints one skip line otherwise. Document the writers and the checkout rule in docs/BUILD.md, docs/USAGE.md and changelog.d/pan-6029.md.",
+      "NonGoals": "- Guarding pan sync, pan install or launch provisioning against the wrong source tree\n- Removing hook files already leaked into ~/.overdeck/bin by earlier branch installs (for example agent-isolation-guard)\n- Making other copyFileSync loops atomic (skills, rules, agent definitions in src/lib/sync.ts, copyDirectoryRecursive in src/cli/commands/install.ts)\n- Changing which files postinstall selects (extensionless + .sh) versus syncHooks (extensionless + .js)\n- Stopping an npm package installed as another project's dependency from writing hooks\n- An env var or flag that forces postinstall to install from a feature workspace\n- Spawning git (or any subprocess) from postinstall to classify the checkout\n- Making syncHooks skip byte-identical hooks"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Make all four hook writers atomic, not only postinstall",
+        "rationale": "provisionClaudeHooks does the same in-place copy before every claude-code launch, so fixing postinstall alone leaves the truncated-hook race reachable many times a day."
+      },
+      {
+        "summary": "Restrict the 'wrong source' guard to postinstall",
+        "rationale": "pan sync, pan install and launch provisioning are the sanctioned writers named in the issue and resolve their sources through resolveSyncSourcesRoot."
+      },
+      {
+        "summary": "Keep postinstall self-contained; duplicate the reload-generation regex with a comment naming src/lib/paths.ts",
+        "rationale": "Postinstall runs before any build and '|| true' would hide a missing sibling module, silently stopping hook sync."
+      },
+      {
+        "summary": "Classify the checkout by reading .git metadata with fs only, in the D5 order: workspaces/feature-* path skips; no .git installs; .git directory installs; reload-generation basename installs; unreadable metadata skips; HEAD refs/heads/main installs; anything else skips",
+        "rationale": "The comment's shorthand 'linked worktree whose branch isn't main' would skip pan reload generations (detached HEAD), contradicting the comment's own requirement that generations install; the explicit generation row resolves it. Requiring the feature- prefix keeps a primary clone under a directory named workspaces installing."
+      },
+      {
+        "summary": "No test-only env override; tests copy postinstall.mjs into fixture trees",
+        "rationale": "PACKAGE_ROOT derives from the script's location, so fixtures control classification; an override would double as a bypass."
+      },
+      {
+        "summary": "Test atomicity with a held file descriptor and inode change instead of a race loop",
+        "rationale": "An in-place copy changes the bytes visible through a held fd and keeps the inode; rename does neither, so the check is deterministic."
+      }
+    ],
+    "items": [
+      {
+        "id": "atomic-copy-helper",
+        "title": "Add copyFileAtomicSync in src/lib/atomic-copy.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/atomic-copy.ts",
+            "tests/unit/lib/atomic-copy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/atomic-copy.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/atomic-copy.test.ts passes 3 tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create src/lib/atomic-copy.ts exactly as in PRD WI-1: export only copyFileAtomicSync(source, target, mode). Temp name join(dirname(target), `.${basename(target)}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`); copyFileSync to temp, chmodSync(temp, mode), renameSync(temp, target); on any error rmSync(temp, { force: true }) and rethrow. Header comment names the synchronous callers (syncHooks, provisionClaudeHooks, setupHooksCommand) and why postinstall keeps its own copy. Add tests/unit/lib/atomic-copy.test.ts with the three PRD WI-1 cases using temp dirs; never readFileSync a path literal ending in .ts."
+        },
+        "items": [
+          {
+            "id": "atomic-copy-helper.ac1",
+            "title": "Given no target file, when copyFileAtomicSync(src, target, 0o755) runs, then target exists with the source bytes and statSync(target).mode & 0o777 returns 0o755",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-copy-helper.ac2",
+            "title": "Given a file descriptor held open on an existing target, when copyFileAtomicSync runs, then reading the held fd returns the complete old bytes, the path returns the new bytes, and statSync(target).ino differs from the inode before the copy",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-copy-helper.ac3",
+            "title": "Given a missing source, when copyFileAtomicSync runs, then it throws, the existing target preserves its old bytes, and the target directory has no entry containing '.tmp-'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "atomic-copy-helper.ac4",
+            "title": "src/lib/atomic-copy.ts exports exactly one function, copyFileAtomicSync, and npm run lint:effect-facades exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sync-hooks-atomic",
+        "title": "syncHooks (pan sync) replaces hooks with copyFileAtomicSync",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/sync-hooks.ts",
+            "tests/unit/lib/sync-hooks-drift.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/sync-hooks-drift.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tests/unit/lib/sync-hooks-drift.test.ts passes including the new fd/inode case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/sync-hooks.ts replace the copyFileSync + chmodSync pair at lines 112-113 with copyFileAtomicSync(hook.sourcePath, hook.targetPath, 0o755) imported from './atomic-copy.js'; remove copyFileSync and chmodSync from the line 11 'fs' import. Keep copying every hook, including 'current' ones. Add one case to tests/unit/lib/sync-hooks-drift.test.ts using its hookSource/deployedHook helpers and loadSync().syncHooks: held fd keeps old bytes, path has new bytes, inode changed, no '.tmp-' entry in bin/."
+        },
+        "items": [
+          {
+            "id": "sync-hooks-atomic.ac1",
+            "title": "Given a deployed hook held open by an fd, when syncHooks() runs, then the fd reads the old bytes, the path reads the source bytes, the inode changed, and bin/ has no entry containing '.tmp-'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sync-hooks-atomic.ac2",
+            "title": "grep -n copyFileSync src/lib/sync-hooks.ts produces no output and the existing sync-hooks-drift cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "provision-atomic",
+        "title": "provisionClaudeHooks (agent launch) replaces hooks with copyFileAtomicSync",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/claude-hooks-provision.ts",
+            "src/lib/__tests__/claude-hooks-provision.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/__tests__/claude-hooks-provision.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/__tests__/claude-hooks-provision.test.ts passes including the new fd/inode case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/lib/claude-hooks-provision.ts replace lines 103-104 (copyFileSync + chmodSync into join(binDir, scriptName)) with copyFileAtomicSync(sourcePath, join(binDir, scriptName), 0o755) imported from './atomic-copy.js'; remove chmodSync and copyFileSync from the line 19 'node:fs' import. Add one case to src/lib/__tests__/claude-hooks-provision.test.ts inside the describe that passes { settingsPath, binDir }: pre-create join(binDir, 'auto-approve-hook') with sentinel bytes, hold an fd, run provisionClaudeHooks, assert the D11 conditions from the PRD."
+        },
+        "items": [
+          {
+            "id": "provision-atomic.ac1",
+            "title": "Given binDir/auto-approve-hook holds sentinel bytes and an fd is open on it, when provisionClaudeHooks({ settingsPath, binDir }) returns ok, then the fd reads the sentinel, the path no longer equals the sentinel, the inode changed, and binDir has no entry containing '.tmp-'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "provision-atomic.ac2",
+            "title": "grep -n copyFileSync src/lib/claude-hooks-provision.ts produces no output and the existing provisioning cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "setup-hooks-atomic",
+        "title": "setupHooksCommand (pan install) replaces hooks with copyFileAtomicSync",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/setup/hooks.ts",
+            "src/cli/commands/__tests__/setup-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/setup-hooks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/cli/commands/__tests__/setup-hooks.test.ts passes including the new fd/inode case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "In src/cli/commands/setup/hooks.ts replace lines 338-339 (copyFileSync(sourcePath, scriptDest); chmodSync(scriptDest, 0o755)) with copyFileAtomicSync(sourcePath, scriptDest, 0o755) imported from '../../../lib/atomic-copy.js'. Remove copyFileSync from the 'fs' import block (lines 4-13); keep chmodSync (still used at line 189 for rtk). Add one case to src/cli/commands/__tests__/setup-hooks.test.ts following 'registers restored tool-event hooks globally during setup' (temp HOME): pre-create <home>/.overdeck/bin/pre-tool-hook with sentinel bytes, hold an fd, run setupHooksCommand({ harness: 'claude-code' }), assert the D11 conditions."
+        },
+        "items": [
+          {
+            "id": "setup-hooks-atomic.ac1",
+            "title": "Given <home>/.overdeck/bin/pre-tool-hook holds sentinel bytes and an fd is open on it, when setupHooksCommand({ harness: 'claude-code' }) runs, then the fd reads the sentinel, the path no longer equals the sentinel, the inode changed, and bin/ has no entry containing '.tmp-'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "setup-hooks-atomic.ac2",
+            "title": "grep -n copyFileSync src/cli/commands/setup/hooks.ts produces no output and the existing setup-hooks cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "postinstall-atomic",
+        "title": "Postinstall writes each hook to a temp file and renames it into ~/.overdeck/bin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/postinstall.mjs",
+            "tests/unit/scripts/postinstall-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/postinstall-hooks.test.ts tests/unit/scripts/postinstall-pan-hint.test.ts"
+          ],
+          "expected_outputs": [
+            "both postinstall test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "In scripts/postinstall.mjs replace the copy loop (lines 66-76) with the PRD WI-5 'after' block: temp name join(BIN_DIR, `.${script}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`), copyFileSync to temp, chmodSync 0o755, renameSync over the target, rmSync(tmp, { force: true }) in the catch. Add renameSync and rmSync to the line 9 fs import and import { randomBytes } from 'crypto'. Import only Node built-ins. Create tests/unit/scripts/postinstall-hooks.test.ts with the makeCheckout fixture builder from PRD WI-5 (copy the real scripts/postinstall.mjs into <fixture>/scripts/, fixture sync-sources/hooks/stop-hook and pan-hook-lib.sh, .git kind dir/file/none, spawnSync node with HOME=<temp home> whose .overdeck/ exists) and the atomic case using a '.git' directory fixture."
+        },
+        "items": [
+          {
+            "id": "postinstall-atomic.ac1",
+            "title": "Given a primary-checkout fixture and an fd held on <home>/.overdeck/bin/stop-hook, when postinstall runs, then it exits 0, stdout contains 'Synced 2 hooks', the fd reads the old bytes, the path reads the fixture bytes, and the inode changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "postinstall-atomic.ac2",
+            "title": "Given that run finished, then a directory listing of <home>/.overdeck/bin returns no entry containing '.tmp-' and statSync(stop-hook).mode & 0o777 returns 0o755",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "postinstall-atomic.ac3",
+            "title": "scripts/postinstall.mjs imports only Node built-in modules and tests/unit/scripts/postinstall-pan-hint.test.ts still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "postinstall-checkout-guard",
+        "title": "Postinstall skips ~/.overdeck/bin outside the primary checkout, reload generations, main worktrees and installed packages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/postinstall.mjs",
+            "tests/unit/scripts/postinstall-hooks.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/scripts/postinstall-hooks.test.ts tests/unit/scripts/postinstall-pan-hint.test.ts"
+          ],
+          "expected_outputs": [
+            "both postinstall test files pass, including the nine D5 classification cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "acJustification": "Nine classification rows are grouped into skip and install criteria plus ordering and no-subprocess constraints; splitting per row would duplicate one fixture builder."
+        },
+        "narrative": {
+          "Action": "Add sharedHooksSkipReason(root) to scripts/postinstall.mjs implementing the PRD D5 truth table in order, using only existsSync, statSync, readFileSync, basename and resolve (no child_process). Row 1 regex /(^|\\/)workspaces\\/feature-[^/]+(\\/|$)/; row 4 regex /^\\.pan-reload-generation-[a-z]$/ with the comment '// Same pattern as DEPLOYMENT_GENERATION_DIR_RE in src/lib/paths.ts; this script cannot import it.'; rows 5-7 parse '.git' as /^gitdir:\\s*(.+)$/, resolve(root, match), read <gitdir>/HEAD trimmed. Call it in syncHooksIfInitialized() after the ~/.overdeck existence check and before mkdirSync(BIN_DIR); on a reason print exactly 'Overdeck: left ~/.overdeck/bin unchanged (<reason>); only the primary checkout, a linked worktree on main, a pan reload generation, or an installed package installs shared hooks.' and return. Update the file header comment. Add the nine fixture cases from PRD WI-6 to tests/unit/scripts/postinstall-hooks.test.ts."
+        },
+        "items": [
+          {
+            "id": "postinstall-checkout-guard.ac1",
+            "title": "Given fixtures at <tmp>/workspaces/feature-x (.git dir), a linked worktree on refs/heads/feature/pan-1, a linked worktree with a detached SHA HEAD, and a .git file reading 'not a pointer', when postinstall runs, then stdout prints the skip line with reasons 'this checkout is an Overdeck feature workspace', 'this checkout is a linked worktree on branch feature/pan-1', 'this checkout is a linked worktree on a detached HEAD' and 'its git metadata could not be read' respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "postinstall-checkout-guard.ac2",
+            "title": "In every skip case a pre-existing bin/stop-hook preserves its bytes and inode, bin/pan-hook-lib.sh is not created, and when bin/ did not exist beforehand it still does not exist afterward",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "postinstall-checkout-guard.ac3",
+            "title": "Given fixtures with a .git directory at <tmp>/primary and at <tmp>/workspaces/overdeck, a detached worktree at <tmp>/deployments/.pan-reload-generation-a, a linked worktree on refs/heads/main, and no .git at all, when postinstall runs, then bin/stop-hook equals the fixture bytes and stdout does not contain 'left ~/.overdeck/bin unchanged'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "postinstall-checkout-guard.ac4",
+            "title": "scripts/postinstall.mjs contains no child_process import and every fixture run exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-shared-hooks",
+        "title": "Document the shared hook writers, atomic replace, and the postinstall checkout rule",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-04T19:45:45Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6029",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BUILD.md",
+            "docs/USAGE.md",
+            "CONTRIBUTING.md",
+            "changelog.d/pan-6029.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-7: (1) add '## Shared hook scripts (~/.overdeck/bin)' to docs/BUILD.md directly after the '## Running the CLI from a checkout' section, naming the four writers (pan sync; pan install and pan admin hooks install; launch-time provisioning before every Claude Code agent launch and at desktop boot; scripts/postinstall.mjs on bun/npm install), stating every writer replaces scripts atomically via temp file + rename (PAN-6029), and stating postinstall writes only from the primary checkout, a pan reload generation, a linked worktree on main, or an installed npm package, and otherwise prints one 'left ~/.overdeck/bin unchanged' line. (2) In docs/USAGE.md '### From a source checkout', after the paragraph starting '`npm link` is the usual path', add one paragraph saying bun install in the primary checkout also copies hook scripts into ~/.overdeck/bin, a feature workspace or other linked worktree not on main leaves them unchanged, with a pointer to docs/BUILD.md. (3) In CONTRIBUTING.md, after the setup code block that runs bun install (line 40), add one sentence: bun install also refreshes the hook scripts in ~/.overdeck/bin, but only from the primary checkout; feature workspaces leave them unchanged (see docs/BUILD.md). (4) Create changelog.d/pan-6029.md with the '#### Fixed' bullet from the PRD."
+        },
+        "items": [
+          {
+            "id": "docs-shared-hooks.ac1",
+            "title": "docs/BUILD.md renders a '## Shared hook scripts (~/.overdeck/bin)' section that names pan sync, pan install, launch-time provisioning and scripts/postinstall.mjs as the four writers and says each replaces scripts by temp file and rename",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-shared-hooks.ac2",
+            "title": "The same section states postinstall writes ~/.overdeck/bin only from the primary checkout, a pan reload generation, a linked worktree on main or an installed npm package, and prints a 'left ~/.overdeck/bin unchanged' line in a feature workspace or .swarm worktree",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-shared-hooks.ac3",
+            "title": "docs/USAGE.md 'From a source checkout' contains a paragraph that links to docs/BUILD.md for the hook rule, CONTRIBUTING.md contains a sentence after its bun install block saying feature workspaces leave ~/.overdeck/bin unchanged, changelog.d/pan-6029.md contains a '#### Fixed' heading and a #6029 link, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "atomic-copy-helper",
+        "to": "sync-hooks-atomic",
+        "type": "blocks"
+      },
+      {
+        "from": "atomic-copy-helper",
+        "to": "provision-atomic",
+        "type": "blocks"
+      },
+      {
+        "from": "atomic-copy-helper",
+        "to": "setup-hooks-atomic",
+        "type": "blocks"
+      },
+      {
+        "from": "postinstall-atomic",
+        "to": "postinstall-checkout-guard",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The 8 subsystems come from 14 small files: one new src/lib helper, its three one-line call sites (src/lib, src/cli), postinstall in scripts/, their co-located tests (tests/unit, src/lib/__tests__, src/cli/commands/__tests__), and three doc files (docs/, CONTRIBUTING.md, changelog.d/). It is one defect (non-atomic writes to the shared hook bin) fixed at every writer plus its docs; splitting it into sibling issues would ship a fix that leaves the same truncated-hook race reachable through the other writers.",
+      "canonicalFilename": "2026-12-04-PAN-6029-postinstall-rewrites-the-shared-hook-bin-non-atomically-from-any-checkout.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

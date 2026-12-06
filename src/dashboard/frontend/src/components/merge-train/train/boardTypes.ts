@@ -105,7 +105,7 @@ export interface UatGenerationPayload {
     errorCode?: string;
     at: string;
   } | null;
-  /** Why the batch became superseded or invalidated (WI-3); null otherwise. */
+  /** Why the batch became superseded or invalidated (WI-3), or that it is partially promoted (PAN-5995); null otherwise. */
   statusReason?: string | null;
   /** PAN-5364: the batch whose merge voided this one (invalidated only); null otherwise. */
   voidedBy?: string | null;
@@ -128,12 +128,16 @@ export interface UatGenerationPayload {
   };
 }
 
+export type ManualMergeReason = 'disabled' | 'polyrepo' | 'gitlab';
+
 export interface BoardProject {
   projectKey: string;
   projectName: string;
   repo: string | null;
   forge: 'github' | 'gitlab' | null;
   polyrepo: string[] | null;
+  /** PAN-5965: why nothing here merges without a click; null when it can auto-merge. */
+  manualMerge: ManualMergeReason | null;
   enabled: boolean;
   override: 'enabled' | 'disabled' | null;
   mode: 'auto' | 'hold';

@@ -118,8 +118,16 @@ describe('#4019: the stuck notice never un-pauses the agent escalation paused', 
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
+  it('escalation pauses and returns the reason, and announces nothing itself: the caller puts it on the failure (PAN-5766)', async () => {
+    const reason = await escalateVerificationStuck('PAN-4019', 'test', 3, 'verification');
+
+    expect(reason).toMatch(new RegExp(`^${VERIFICATION_STUCK_PAUSE_PREFIX} after 3/`));
+    expect(h.states.get(AGENT)).toEqual(expect.objectContaining({ paused: true, pausedReason: reason }));
+    expect(h.emitActivity).not.toHaveBeenCalled();
+  });
+
   it('reaching the budget leaves the agent paused and surfaces the stuck notice to the operator', async () => {
-    await escalateVerificationStuck('PAN-4019', 'test', 3, 'three red heads', 'verification');
+    await escalateVerificationStuck('PAN-4019', 'test', 3, 'verification');
     const delivered = await deliverVerificationFeedback('PAN-4019', STUCK, { failedCheck: 'test' }, 'verification');
 
     expect(delivered).toBe(false);
@@ -136,7 +144,7 @@ describe('#4019: the stuck notice never un-pauses the agent escalation paused', 
   });
 
   it('a pane that outlived the stop (Herdr) gets the notice queued to mail, not a resume', async () => {
-    await escalateVerificationStuck('PAN-4019', 'test', 3, 'three red heads', 'verification');
+    await escalateVerificationStuck('PAN-4019', 'test', 3, 'verification');
     h.live.add(AGENT);
 
     const delivered = await deliverVerificationFeedback('PAN-4019', STUCK, { failedCheck: 'test' }, 'verification');
@@ -192,7 +200,7 @@ describe('#4019: the stuck notice never un-pauses the agent escalation paused', 
   });
 
   it('a verification pass lifts the stuck pause; later feedback then reaches the agent normally', async () => {
-    await escalateVerificationStuck('PAN-4019', 'test', 3, 'three red heads', 'verification');
+    await escalateVerificationStuck('PAN-4019', 'test', 3, 'verification');
 
     await expect(liftVerificationStuckPause('PAN-4019', 'verification')).resolves.toBe(true);
     expect(h.states.get(AGENT)).toEqual(expect.objectContaining({ paused: false }));

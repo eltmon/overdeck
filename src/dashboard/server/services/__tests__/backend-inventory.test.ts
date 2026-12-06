@@ -11,6 +11,7 @@ import {
   isBackendInventoryDegraded,
   listBackendPanes,
   parseAgentSessionName,
+  tmuxProbesFromPaneRows,
   type TmuxPaneProbe,
 } from '../backend-inventory.js';
 import { unsupported, type TerminalBackend } from '../../../../lib/terminal-backends/types.js';
@@ -121,6 +122,17 @@ describe('listBackendPanes — Herdr fixture', () => {
     });
     expect(panes[0]?.agentId).toBe('agent-pan-3917');
     expect(panes[1]).not.toHaveProperty('agentId');
+  });
+
+  it('gives a restored pane with no metadata no role and no agentId (PAN-5842)', async () => {
+    const panes = await listBackendPanes({
+      backend: herdrBackend([{ backend: 'herdr', paneId: 'w8G:p1', terminalId: 'term-w8Gp1', workspaceId: 'w8G', state: 'idle', tokens: {} }]),
+      now: () => NOW,
+    });
+    expect(panes).toHaveLength(1);
+    expect(panes[0]?.role).toBeUndefined();
+    expect(panes[0]?.agentId).toBeUndefined();
+    expect(panes[0]).toMatchObject({ id: 'w8G:p1', harness: 'unknown', model: 'unknown' });
   });
 
   // PAN-3956 D8: a Herdr host never reads tmux as a fallback inventory.
@@ -247,6 +259,31 @@ describe('listBackendPanes — tmux fixture', () => {
   });
 });
 
+describe('tmuxProbesFromPaneRows (PAN-6174)', () => {
+  it('takes the first row per session, in #{pane_dead}\\t#{pane_activity}\\t#{pane_current_path} order', () => {
+    const rows = [
+      'agent-pan-1-review\t0\t1700000000\t/w/a',
+      'agent-pan-1-review\t1\t1\t/w/b',
+    ].join('\n');
+    const [probe] = tmuxProbesFromPaneRows(['agent-pan-1-review'], rows);
+    expect(probe).toEqual({ session: 'agent-pan-1-review', dead: false, activityMs: 1_700_000_000_000, cwd: '/w/a' });
+  });
+
+  it('marks a session with no row dead, and every session dead when rows are empty', () => {
+    const rows = 'agent-pan-1-review\t0\t1700000000\t/w/a';
+    const probes = tmuxProbesFromPaneRows(['agent-pan-1-review', 'agent-pan-2'], rows);
+    expect(probes).toEqual([
+      { session: 'agent-pan-1-review', dead: false, activityMs: 1_700_000_000_000, cwd: '/w/a' },
+      { session: 'agent-pan-2', dead: true, activityMs: null },
+    ]);
+
+    expect(tmuxProbesFromPaneRows(['agent-pan-1-review', 'agent-pan-2'], '')).toEqual([
+      { session: 'agent-pan-1-review', dead: true, activityMs: null },
+      { session: 'agent-pan-2', dead: true, activityMs: null },
+    ]);
+  });
+});
+
 describe('BackendPaneCache — events folded onto the snapshot', () => {
   it('moves a pane to a new state and stamps stateSince', () => {
     const cache = new BackendPaneCache([
@@ -273,6 +310,13 @@ describe('BackendPaneCache — events folded onto the snapshot', () => {
       tokens: { issue: 'PAN-4000', role: 'review', harness: 'codex', model: 'gpt-5.5' },
     }, NOW);
     expect(cache.get('w2:p1')).toMatchObject({ issue: 'PAN-4000', role: 'review', harness: 'codex', model: 'gpt-5.5' });
+  });
+
+  it('gives a pane created with no metadata no role (PAN-5842)', () => {
+    const cache = new BackendPaneCache();
+    cache.apply({ kind: 'pane-created', paneId: 'w2:p1', workspaceId: 'w2' }, NOW);
+    expect(cache.get('w2:p1')?.role).toBeUndefined();
+    expect(cache.get('w2:p1')?.agentId).toBeUndefined();
   });
 
   it('carries agentId from metadata onto a pane created without one (PAN-4320)', () => {

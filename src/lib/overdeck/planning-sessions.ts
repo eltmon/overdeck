@@ -14,6 +14,7 @@ import { getSharedIssueService } from '../../dashboard/server/services/issue-ser
 import { getGitHubConfig } from '../../dashboard/server/services/tracker-config.js';
 import { cleanupAgentStateDirs } from './workspace-hygiene.js';
 import { getAgentState, getProviderAuthMode, saveAgentStateSync } from '../agents.js';
+import { buildHostOverrideConfirmation } from '../agents/host-override.js';
 import { emitActivityEntry, emitActivityTts } from '../activity-logger.js';
 import { appendContinueSessionEntryForIssue } from '../xbrief/lifecycle-io.js';
 import { isPlanningComplete, findPlan } from '../xbrief/io.js';
@@ -24,8 +25,8 @@ import { createJiraTrackerForProject } from '../tracker/factory.js';
 import { transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 import { requireModelOverride } from '../model-validation.js';
 import { resolveGitHubIssue, resolveTrackerType } from '../tracker-utils.js';
-import { killSession, listSessionNames, sessionExists } from '../tmux.js';
-import { closeAgentPane } from '../terminal-backends/launch.js';
+import { listSessionNames } from '../tmux.js';
+import { closeAgentPane, closeAgentPaneDetailed } from '../terminal-backends/launch.js';
 import { canUseHarness } from '../harness-policy.js';
 import { EFFORT_LEVELS, isEffortLevel, KNOWN_HARNESSES } from '@overdeck/contracts';
 import type { RuntimeName } from '../runtimes/types.js';
@@ -132,7 +133,7 @@ function loadJiraPlanningIssue(id: string) {
       description: jiraIssue.description,
       url: jiraIssue.url,
       source: 'jira' as const,
-      comments: comments.length > 0 ? comments.map(c => ({ author: c.author, body: c.body, createdAt: c.createdAt })) : undefined,
+      comments: comments.length > 0 ? comments.map(c => ({ author: c.author, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation })) : undefined,
       artifactType: jiraIssue.artifactType,
       childStories: children.length > 0
         ? children.map(child => ({ ref: child.ref, title: child.title, status: child.rawState ?? '', description: child.description }))
@@ -216,6 +217,17 @@ export function startPlanningForIssue(options: {
     } = body as any;
     void skipWorkspace;
     void startDocker;
+    // PAN-5498: `pan start --plan auto --host` records the host override on the
+    // auto-start consent so the post-planning start skips the workspace Docker
+    // stack gate. Like POST /api/agents, it needs the exact confirmation phrase.
+    const hostOverride = (body as any).host === true;
+    if (hostOverride && (body as any).hostOverrideConfirmation !== buildHostOverrideConfirmation(id)) {
+      return jsonResponse({
+        error: 'host_override_confirmation_required',
+        requiresHostConfirmation: true,
+        confirmation: buildHostOverrideConfirmation(id),
+      }, { status: 409 });
+    }
     if (effort !== undefined && effort !== null && effort !== '' && !isEffortLevel(effort)) {
       return jsonResponse({ error: `Invalid effort "${effort}". Expected one of: ${EFFORT_LEVELS.join(', ')}.` }, { status: 400 });
     }
@@ -295,7 +307,7 @@ export function startPlanningForIssue(options: {
       description: string;
       url: string;
       source: 'linear' | 'github' | 'rally' | 'jira';
-      comments?: Array<{ author: string; body: string; createdAt: string }>;
+      comments?: Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>;
       artifactType?: string;
       childStories?: Array<{ ref: string; title: string; status: string; description: string }>;
     };
@@ -310,8 +322,8 @@ export function startPlanningForIssue(options: {
       const prefix = repoConfig?.prefix || repo.toUpperCase();
 
       const ghComments = yield* github.getComments(owner, repo, number, 50).pipe(
-        Effect.map((cs: any[]) => cs.map((c) => ({ author: c.user, body: c.body, createdAt: c.createdAt }))),
-        Effect.catch(() => Effect.succeed([] as Array<{ author: string; body: string; createdAt: string }>)),
+        Effect.map((cs: any[]) => cs.map((c) => ({ author: c.user, body: c.body, createdAt: c.createdAt, authorAssociation: c.authorAssociation }))),
+        Effect.catch(() => Effect.succeed([] as Array<{ author: string; body: string; createdAt: string; authorAssociation?: string }>)),
       );
 
       issue = {
@@ -480,6 +492,7 @@ export function startPlanningForIssue(options: {
             probe: probe === true,
             autoSpawnOnFinalize: autoStart === true,
             workModel: trimmedWorkModel,
+            hostOverride,
             startedBy,
             onProgress: (event) => {
               console.log(`[start-planning] Progress: step=${event.step} label="${event.label}" status=${event.status} detail="${event.detail}"`);
@@ -658,15 +671,12 @@ export function restartFromPlan(options: {
       return jsonResponse({ success: false, error: 'Workspace not found' }, { status: 404 });
     }
 
-    // 2. Kill work agent tmux session and remove agent state dir
+    // 2. Kill work agent session and remove agent state dir. PAN-5652: through
+    // the host's backend, so a Herdr pane is closed too (never throws).
     yield* Effect.promise(async () => {
       const workAgentSession = `agent-${issueLower}`;
-      try {
-        if (await Effect.runPromise(sessionExists(workAgentSession))) {
-          await Effect.runPromise(killSession(workAgentSession));
-          console.log(`[restart-from-plan] Killed work agent session ${workAgentSession}`);
-        }
-      } catch { /* non-fatal */ }
+      const close = await closeAgentPaneDetailed(workAgentSession);
+      if (close.outcome === 'closed') console.log(`[restart-from-plan] Killed work agent session ${workAgentSession}`);
       const agentStateDir = join(homedir(), '.overdeck', 'agents', `agent-${issueLower}`);
       if (existsSync(agentStateDir)) {
         try {

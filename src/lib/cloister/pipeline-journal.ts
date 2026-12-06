@@ -16,7 +16,10 @@
  *     an action and never rewrites it. There is no update, no delete, no
  *     repair routine, and no API that exports one.
  *   - **Not authority.** Readers take the last entry plus the PR. If the two
- *     disagree, the PR wins and the journal is merely stale.
+ *     disagree, the PR wins and the journal is merely stale. A polyrepo
+ *     approval's reviewed heads are not read from here: since PAN-5786 they
+ *     are the server's record (`review-run-records.ts`), because the work
+ *     agent can write this file.
  *   - **Event-based, never polled.** Appending fires `pipeline.entry` on the
  *     existing pipeline-notifier; consumers subscribe.
  *   - **Disposable.** It lives in the workspace runtime dir beside
@@ -31,21 +34,23 @@ import { dirname, join } from 'node:path';
 import { notifyPipeline } from '../pipeline-notifier.js';
 
 export type PipelineJournalEntryType =
-  | 'verification.started' | 'verification.passed' | 'verification.failed'
+  | 'verification.started' | 'verification.passed' | 'verification.failed' | 'verification.deferred'
+  | 'verification.deferral-escalated' | 'verification.retry-refused' | 'verification.refused'
   | 'review.requested' | 'review.dispatched' | 'review.redispatched' | 'review.halted' | 'review.verdict'
   | 'review.verdict-refused' | 'review.aborted' | 'review.synthesis-gave-up'
   | 'review.verdict-deferred' | 'review.verdict-replay-gave-up'
   | 'review.stalled' | 'review.stall-escalated' | 'review.dispatch-failed' | 'review.resume-declined'
-  | 'review.approval-carried' | 'review.stale-approval-rerequested'
+  | 'review.approval-carried' | 'review.stale-approval-rerequested' | 'review.skipped-merged'
   | 'uat.verdict' | 'feedback.delivered' | 'feedback.skipped'
   | 'feedback.undelivered' | 'feedback.followup_filed' | 'feedback.followup_failed'
   | 'merge.attempted' | 'merge.completed' | 'merge.failed'
   | 'strike.landed'
   | 'conflict.repair-requested' | 'conflict.repair-escalated'
   | 'blocked.declared' | 'blocked.woken'
-  | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned'
+  | 'handoff.requested' | 'handoff.deferred' | 'handoff.retried' | 'handoff.started' | 'handoff.abandoned' | 'planning.finalized'
   | 'workspace.adopted' | 'workspace.adoption-failed' | 'workspace.synced-to-pr-head'
-  | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn';
+  | 'operator.decision-requested' | 'operator.decision-answered' | 'operator.decision-withdrawn'
+  | 'stack.reclaimed' | 'stack.restored';
 
 export interface PipelineJournalEntry {
   /** ISO timestamp, stamped at append time. */
@@ -122,19 +127,24 @@ function endsWithoutNewline(path: string): boolean {
 
 /**
  * Read the journal, oldest entry first. A malformed line is skipped rather
- * than throwing — a half-written line must not blind every reader.
+ * than throwing — a half-written line must not blind every reader. Returns
+ * `null` when the journal exists but cannot be read (e.g. it is a directory,
+ * or a permissions error), so a caller that must fail closed can tell that
+ * apart from a workspace that simply has no journal yet. Use
+ * `readPipelineJournal` when an empty result is an acceptable stand-in for
+ * "unreadable".
  */
-export function readPipelineJournal(
+export function tryReadPipelineJournal(
   workspacePath: string,
   opts: { limit?: number } = {},
-): PipelineJournalEntry[] {
+): PipelineJournalEntry[] | null {
   const path = pipelineJournalPath(workspacePath);
   if (!existsSync(path)) return [];
   let raw: string;
   try {
     raw = readFileSync(path, 'utf-8');
   } catch {
-    return [];
+    return null;
   }
   const entries: PipelineJournalEntry[] = [];
   for (const line of raw.split('\n')) {
@@ -149,6 +159,14 @@ export function readPipelineJournal(
   return opts.limit !== undefined && opts.limit >= 0 ? entries.slice(-opts.limit) : entries;
 }
 
+/** `tryReadPipelineJournal`, with an unreadable journal treated as empty. */
+export function readPipelineJournal(
+  workspacePath: string,
+  opts: { limit?: number } = {},
+): PipelineJournalEntry[] {
+  return tryReadPipelineJournal(workspacePath, opts) ?? [];
+}
+
 /**
  * PAN-3911: a review run that has not posted its verdict. Only the LAST entry
  * overall decides, the same rule stalled-review recovery uses: a verdict,
@@ -158,7 +176,99 @@ export function isReviewInFlightEntry(entry: Pick<PipelineJournalEntry, 'type'> 
   return entry?.type === 'review.requested' || entry?.type === 'review.dispatched' || entry?.type === 'review.redispatched';
 }
 
-/** The last entry, or the last whose type starts with `prefix`. */
+/** PAN-5623: a `stack.*` entry records what Overdeck did to an issue's containers, not a pipeline step. */
+export function isHousekeepingEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
+  return entry.type.startsWith('stack.');
+}
+
+/**
+ * PAN-6144: a pipeline step, as the last-step readers mean it. `stack.*`
+ * housekeeping and `planning.finalized` (a planner fact written at finalize)
+ * are journaled beside the pipeline and never end or replace a step.
+ */
+export function isPipelineStepEntry(entry: Pick<PipelineJournalEntry, 'type'>): boolean {
+  return !isHousekeepingEntry(entry) && entry.type !== 'planning.finalized';
+}
+
+/** The last entry that is a pipeline step (non-step entries skipped), or null. */
+export function lastPipelineStep(entries: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    if (isPipelineStepEntry(entries[index])) return entries[index];
+  }
+  return null;
+}
+
+/** Why a reclaim stopped containers. An entry without `reason` predates PAN-5250 and is a memory reclaim. */
+export type StackReclaimReason = 'gate-starvation' | 'idle';
+
+export interface OpenStackReclaim {
+  /** Newest open reclaim entry's timestamp. */
+  at: string;
+  /** Union, in journal order without duplicates, of every open reclaim entry's container names. */
+  containers: string[];
+  /** Newest open reclaim entry's compose project. */
+  composeProject: string | null;
+  /** Distinct reasons of the open reclaim entries. */
+  reasons: StackReclaimReason[];
+  /** PAN-5250 D4: the newest entry alone, for the stop sequences' read-back check. */
+  latestAt: string;
+  latestContainers: string[];
+  /** PAN-5250 FR-9: container name → the service its reclaim entry recorded (from paired data.containers/data.services). */
+  recordedServices: Record<string, string>;
+}
+
+function reclaimReason(entry: PipelineJournalEntry): StackReclaimReason {
+  return entry.data?.reason === 'idle' ? 'idle' : 'gate-starvation';
+}
+
+function recordedServicesOf(entry: PipelineJournalEntry): [string, string][] {
+  const names = Array.isArray(entry.data?.containers) ? entry.data.containers : [];
+  const services = Array.isArray(entry.data?.services) ? entry.data.services : [];
+  return names.flatMap((name: unknown, i): [string, string][] => {
+    const service: unknown = services[i];
+    return typeof name === 'string' && name.length > 0 && typeof service === 'string' ? [[name, service]] : [];
+  });
+}
+
+/**
+ * PAN-5623/PAN-5250: every `stack.reclaimed` entry after the newest `stack.restored`,
+ * merged. Entries without a valid container name are skipped. Null when nothing is open.
+ */
+export function openStackReclaim(entries: readonly PipelineJournalEntry[]): OpenStackReclaim | null {
+  const open: { entry: PipelineJournalEntry; containers: string[] }[] = [];
+  for (let index = entries.length - 1; index >= 0; index -= 1) {
+    const entry = entries[index];
+    if (entry.type === 'stack.restored') break;
+    if (entry.type !== 'stack.reclaimed') continue;
+    const raw = entry.data?.containers;
+    const containers = Array.isArray(raw) ? raw.filter((name): name is string => typeof name === 'string' && name.length > 0) : [];
+    if (containers.length > 0) open.unshift({ entry, containers });
+  }
+  if (open.length === 0) return null;
+  const latest = open[open.length - 1];
+  const project = latest.entry.data?.composeProject;
+  return {
+    at: latest.entry.at,
+    containers: [...new Set(open.flatMap((item) => item.containers))],
+    composeProject: typeof project === 'string' ? project : null,
+    reasons: [...new Set(open.map((item) => reclaimReason(item.entry)))],
+    latestAt: latest.entry.at,
+    latestContainers: latest.containers,
+    recordedServices: Object.fromEntries(open.flatMap(({ entry }) => recordedServicesOf(entry))),
+  };
+}
+
+/** PAN-5250 FR-8: whether the open reclaim may be restored by an agent turn. */
+export function reclaimRestoresOnTurn(open: OpenStackReclaim | null): boolean {
+  return open !== null && open.reasons.includes('gate-starvation');
+}
+
+/** PAN-5623 D8: whether this issue was already reclaimed in the episode that opened at `episodeSince`. */
+export function reclaimedInEpisode(entries: readonly PipelineJournalEntry[], episodeSince: string): boolean {
+  return entries.some((entry) => entry.type === 'stack.reclaimed' && entry.data?.episodeSince === episodeSince);
+}
+
+/** The last pipeline step (non-step entries skipped), or the last entry whose type starts with `prefix`. */
 export function lastPipelineEntry(
   workspacePath: string,
   prefix?: string,
@@ -166,7 +276,7 @@ export function lastPipelineEntry(
   const entries = readPipelineJournal(workspacePath);
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index];
-    if (!prefix || entry.type.startsWith(prefix)) return entry;
+    if (prefix ? entry.type.startsWith(prefix) : isPipelineStepEntry(entry)) return entry;
   }
   return null;
 }

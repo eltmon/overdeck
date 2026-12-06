@@ -281,6 +281,17 @@ describe('assemblePolyrepoUatGeneration — happy path', () => {
     expect(api.pushes).toEqual([gen.name]);
   });
 
+  it('PAN-5995: records each published repo\'s uat head, for a resumed promote to check', async () => {
+    const gen = await assemblePolyrepoUatGeneration(
+      input(),
+      deps(new Map([['fe', makeRepoGit('fe')], ['api', makeRepoGit('api')]]), makeStore()),
+    );
+
+    expect(gen.repos.map((r) => [r.repoKey, r.headSha])).toEqual(
+      gen.repos.map((r) => [r.repoKey, expect.stringMatching(new RegExp(`^${r.repoKey}-head-\\d+$`))]),
+    );
+  });
+
   it('supersedes older ready generations for the project', async () => {
     const older = {
       name: 'uat/min-older-0726', projectRoot: PROJECT_ROOT, status: 'ready',
@@ -295,6 +306,47 @@ describe('assemblePolyrepoUatGeneration — happy path', () => {
     );
 
     expect(store.rows.get('uat/min-older-0726')!.status).toBe('superseded');
+  });
+
+  it('PAN-5995: never supersedes a partially promoted ready generation', async () => {
+    const older = {
+      name: 'uat/min-older-0726', projectRoot: PROJECT_ROOT, status: 'ready',
+      worktreePath: '', baseSha: '', members: [], heldOut: [], resolutions: [],
+      repos: [{ repoKey: 'fe', repoPath: '', branch: 'uat/min-older-0726', baseSha: '', targetBranch: 'main', worktreePath: '', mergeOrder: 0, promotedAt: '2026-07-26T12:00:00.000Z', mergeSha: 'm1' }],
+      stackStartedAt: null, cleanedAt: null, createdAt: '', updatedAt: '',
+    } as unknown as UatGeneration;
+    const store = makeStore([older]);
+
+    await assemblePolyrepoUatGeneration(
+      input(),
+      deps(new Map([['fe', makeRepoGit('fe')], ['api', makeRepoGit('api')]]), store),
+    );
+
+    expect(store.rows.get('uat/min-older-0726')!.status).toBe('ready');
+  });
+});
+
+// PAN-5786: a contribution pinned to its reviewed head merges that commit, and the
+// member records it, never the head the branch has moved to since.
+describe('assemblePolyrepoUatGeneration — reviewed-head pins', () => {
+  it('merges the pinned SHA and records it as the member repo head', async () => {
+    const api = makeRepoGit('api');
+    const pinnedCalls: Array<[string, string | undefined]> = [];
+    const pinnedApi: FakeRepoGit = {
+      ...api,
+      mergeBranch: async (branch: string, sha?: string) => { pinnedCalls.push([branch, sha]); return api.mergeBranch(branch); },
+    };
+    const reviewed = 'f'.repeat(40);
+    const pinned = feature('MIN-902', ['api']);
+    pinned.repoContributions = pinned.repoContributions!.map((c) => ({ ...c, reviewedSha: reviewed }));
+
+    const gen = await assemblePolyrepoUatGeneration(
+      input({ features: [pinned] }),
+      deps(new Map([['api', pinnedApi]]), makeStore()),
+    );
+
+    expect(pinnedCalls).toEqual([['feature/min-902', reviewed]]);
+    expect(gen.members[0]!.repos!.map((r) => r.headSha)).toEqual([reviewed]);
   });
 });
 

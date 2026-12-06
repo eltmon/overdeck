@@ -1,10 +1,12 @@
 import { existsSync } from 'node:fs';
 import { stat } from 'node:fs/promises';
 
-import { resolveEffectivePullRequest } from '@overdeck/contracts';
+import { resolveEffectivePullRequest, type HarnessTranscriptKind } from '@overdeck/contracts';
 
 import { scanPendingInputs, type PendingAskUserQuestionSnapshot, type PendingInputKind } from '../agent-enrichment.js';
 import { getAgentRuntimeStateSync } from '../agents.js';
+import { getReadySignalPath } from '../agents/identity.js';
+import { getNativeCodexAuthPath } from '../codex-auth.js';
 import { withConcurrencyLimit } from '../concurrency.js';
 import { laneFieldsByRun } from '../lanes/lane-list-fields.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
@@ -20,7 +22,9 @@ import {
 import { isSupersededConversation } from './conversation-clear-chain.js';
 import { codexConversationPendingInput } from './conversation-delivery.js';
 import { readConversationInputTarget } from './conversation-input-target.js';
-import { readConversationProviderError } from './conversation-provider-error.js';
+import { readCodexConversationProviderError } from './codex-provider-error.js';
+import { readAcpConversationProviderError } from './acp-usage-limit.js';
+import { readConversationProviderError, type ConversationProviderError } from './conversation-provider-error.js';
 import { listPullRequestLinksForConversations } from './conversation-pull-requests.js';
 import { EMPTY_SCHEDULE_SUMMARY, listScheduleSummariesForConversations } from './conversation-schedules.js';
 import { EMPTY_CONVERSATION_TRIAGE, listConversationTriage } from './conversation-triage-store.js';
@@ -74,14 +78,44 @@ interface ListEnrichmentEntry {
 
 const listEnrichmentInFlight = new Map<string, ListEnrichmentEntry>();
 
+// PAN-5805 — the last finished enrichment per page, for stale-while-revalidate
+// readers. On a busy event loop each awaited step costs a full loop turn, and a
+// build needs a few hundred of them, so a build took 3-29 s. GET
+// /api/conversations answers from this snapshot and refreshes it in the
+// background, so its latency no longer depends on the build's.
+const LIST_STALE_MAX_AGE_MS = 60_000;
+const lastSettledList = new Map<string, { rows: readonly unknown[]; settledAt: number }>();
+
 // PAN-1577 — a move writes project_key and must not let the next
 // GET /api/conversations serve an enrichment settled before the write.
 export function invalidateConversationListEnrichmentCache(): void {
   listEnrichmentInFlight.clear();
+  lastSettledList.clear();
 }
 
-export function getEnrichedConversationList(limit: number, offset: number): Promise<readonly unknown[]> {
+export interface EnrichedConversationListOptions {
+  /** PAN-5805: answer from the last finished build (up to 60 s old) and refresh it in the background. */
+  allowStale?: boolean;
+}
+
+export function getEnrichedConversationList(
+  limit: number,
+  offset: number,
+  options: EnrichedConversationListOptions = {},
+): Promise<readonly unknown[]> {
   const key = `${limit}:${offset}`;
+  if (options.allowStale) {
+    const last = lastSettledList.get(key);
+    const age = last ? Date.now() - last.settledAt : Infinity;
+    if (last && age < LIST_STALE_MAX_AGE_MS) {
+      if (age >= LIST_ENRICHMENT_TTL_MS) void startOrJoinEnrichment(key, limit, offset).catch(() => {});
+      return Promise.resolve(last.rows);
+    }
+  }
+  return startOrJoinEnrichment(key, limit, offset);
+}
+
+function startOrJoinEnrichment(key: string, limit: number, offset: number): Promise<readonly unknown[]> {
   const now = Date.now();
   const hit = listEnrichmentInFlight.get(key);
   if (hit && (hit.settledAt === null || now - hit.settledAt < LIST_ENRICHMENT_TTL_MS)) {
@@ -93,7 +127,12 @@ export function getEnrichedConversationList(limit: number, offset: number): Prom
   };
   listEnrichmentInFlight.set(key, entry);
   entry.promise
-    .then(() => { entry.settledAt = Date.now(); })
+    .then((rows) => {
+      entry.settledAt = Date.now();
+      // A build that started before an invalidation is no longer in the map;
+      // its rows must not become the snapshot (PAN-1577).
+      if (listEnrichmentInFlight.get(key) === entry) lastSettledList.set(key, { rows, settledAt: entry.settledAt });
+    })
     .catch(() => {
       if (listEnrichmentInFlight.get(key) === entry) listEnrichmentInFlight.delete(key);
     });
@@ -117,10 +156,10 @@ export function getEnrichedConversationList(limit: number, offset: number): Prom
  */
 export async function getConversationListWithVaultCopies(limit: number, offset: number): Promise<readonly unknown[]> {
   const [enrichedRows, lookup] = await Promise.all([
-    getEnrichedConversationList(limit, offset),
+    getEnrichedConversationList(limit, offset, { allowStale: true }),
     loadVaultContinuityLookup(),
   ]);
-  const enriched = (enrichedRows as ReadonlyArray<Record<string, unknown> & ConversationContinuityInput>).map((row) => ({
+  const enriched = (await withCurrentRows(enrichedRows, limit, offset)).map((row) => ({
     ...row,
     vaultContinuity: vaultContinuityFor(row, lookup),
   }));
@@ -139,6 +178,72 @@ export async function getConversationListWithVaultCopies(limit: number, offset: 
   return [...enriched, ...copies];
 }
 
+type EnrichedListRow = Record<string, unknown> & ConversationContinuityInput & { name: string };
+
+/**
+ * PAN-5805: the page's rows as the DB has them now, each with its enrichment from
+ * `enrichedRows` (which may be a stale-while-revalidate snapshot). A row created
+ * since that build shows at once with empty enrichment; an archived row drops at
+ * once; a row that has ended since never reads as live; a starting row whose
+ * SessionStart hook has written `ready.json` reads as live at once. One
+ * synchronous query, plus one parallel stat per starting row.
+ */
+export async function withCurrentRows(enrichedRows: readonly unknown[], limit: number, offset: number): Promise<EnrichedListRow[]> {
+  const enrichedByName = new Map((enrichedRows as readonly EnrichedListRow[]).map((row) => [row.name, row]));
+  const favorites = getCachedFavoritedIds();
+  const rows = listConversations({ limit, offset }).map((conv): EnrichedListRow => {
+    const enriched = enrichedByName.get(conv.name);
+    if (!enriched) return unenrichedListRow(conv, favorites.has(conv.name));
+    const ended = conv.status !== 'active' || conv.endedAt !== null;
+    return {
+      ...enriched,
+      ...conv,
+      totalCost: enriched.totalCost,
+      totalTokens: enriched.totalTokens,
+      isFavorited: favorites.has(conv.name),
+      ...(ended ? { sessionAlive: false, isWorking: false, currentTool: null } : {}),
+    } as EnrichedListRow;
+  });
+  const started = await startedSinceBuild(rows);
+  return started.size === 0 ? rows : rows.map((row) => (started.has(row.name) ? { ...row, sessionAlive: true } : row));
+}
+
+/** How long after creation a row without a live session is still starting (the panel's spawn window). */
+const SPAWN_WINDOW_MS = 10 * 60_000;
+
+/**
+ * PAN-5805: starting rows whose SessionStart hook wrote `ready.json` after the row
+ * was created. The hook writes the file directly, so this holds when its
+ * heartbeat POST times out on a busy dashboard and lands in pending-events.jsonl.
+ */
+async function startedSinceBuild(rows: readonly EnrichedListRow[], nowMs = Date.now()): Promise<Set<string>> {
+  const starting = rows.filter((row) => {
+    if (row.sessionAlive || row.status !== 'active' || row.endedAt !== null || row.forkStatus || row.spawnError) return false;
+    const createdMs = Date.parse(String(row.createdAt));
+    return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_WINDOW_MS;
+  });
+  if (starting.length === 0) return new Set();
+  const names = await Promise.all(starting.map(async (row) => {
+    // The hook stamps whole seconds; ready.json's mtime is exact, so compare from the row's second.
+    const createdSecondMs = Math.floor(Date.parse(String(row.createdAt)) / 1000) * 1000;
+    const ready = await stat(getReadySignalPath(row.tmuxSession)).catch(() => null);
+    return ready && ready.mtimeMs >= createdSecondMs ? row.name : null;
+  }));
+  return new Set(names.filter((name): name is string => name !== null));
+}
+
+function unenrichedListRow(conv: ReturnType<typeof listConversations>[number], isFavorited: boolean): EnrichedListRow {
+  return {
+    ...conv,
+    sessionAlive: false, isWorking: false, currentTool: null, isFavorited, compacting: false, contextUsage: null,
+    lastActivityAt: null, branch: null, isWorktree: false,
+    pullRequest: null, pullRequestCount: 0, pendingInputCount: 0, pendingInputKinds: [],
+    transcriptMissing: false, needsTerminal: false, providerError: null,
+    ...EMPTY_CONVERSATION_TRIAGE,
+    ...EMPTY_SCHEDULE_SUMMARY,
+  } as EnrichedListRow;
+}
+
 async function enrichConversationList(limit: number, offset: number): Promise<readonly unknown[]> {
   const conversations = listConversations({ limit, offset });
   const favoritedNames = getCachedFavoritedIds();
@@ -154,6 +259,15 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
   const schedules = listScheduleSummariesForConversations(conversations.map((conv) => conv.name));
   // PAN-5005: lane fields over local and remote lanes of the page's runs.
   const lanes = await laneFieldsByRun(conversations.filter((conv) => conv.laneKey && conv.gauntletRun).map((conv) => conv.gauntletRun as string));
+  // PAN-5633: one stat of ~/.codex/auth.json per page, only when a Codex row needs it.
+  let nativeAuthMtimeP: Promise<number | null> | undefined;
+  const nativeAuthMtime = () => (nativeAuthMtimeP ??= stat(getNativeCodexAuthPath()).then((s) => s.mtimeMs, () => null));
+  // The transcript kinds whose last turn can carry a provider error, and how to read it.
+  const providerErrorReaders: Partial<Record<HarnessTranscriptKind, (path: string) => Promise<ConversationProviderError | null>>> = {
+    'claude-jsonl': readConversationProviderError,
+    'codex-rollout-jsonl': async (path) => readCodexConversationProviderError(path, await nativeAuthMtime()),
+    'acp-jsonl': readAcpConversationProviderError, // PAN-6057
+  };
   return withConcurrencyLimit(
     conversations.map((conv) => async () => {
       let row = conv;
@@ -254,10 +368,10 @@ async function enrichConversationList(limit: number, offset: number): Promise<re
           if (codex.approval) pendingAskUserQuestion = codex.approval;
         }
       }
-      let providerError = null;
+      let providerError: ConversationProviderError | null = null;
       if (sessionAlive && !isWorking && pendingInputCount === 0 && convSf) {
-        const transcriptKind = getHarnessBehavior(row.harness).transcriptKind;
-        if (transcriptKind === 'claude-jsonl') providerError = await readConversationProviderError(convSf);
+        const readProviderError = providerErrorReaders[getHarnessBehavior(row.harness).transcriptKind];
+        if (readProviderError) providerError = await readProviderError(convSf);
       }
       const ledger = ledgerCosts.get(String(row.id));
       return {

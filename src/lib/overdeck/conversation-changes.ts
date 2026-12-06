@@ -16,9 +16,7 @@
  * {@link ConversationChangesDependencies}, which keeps the list service free
  * of an import cycle and lets tests inject parse results.
  */
-import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { promisify } from 'node:util';
 
 import type {
   ChangeCommit,
@@ -28,11 +26,14 @@ import type {
   UncommittedFile,
 } from '@overdeck/contracts';
 
+import { pendingTurnEnd, turnSnapshotGeneration } from '../conversations/turn-snapshots.js';
 import { listCommitFilesAt } from '../git/attributed-commits.js';
 import { localDayStartIso } from '../costs/request-digest.js';
 import { listProjectsAsync } from '../projects.js';
 import { listConversationCommits, listLocalShas } from './conversation-change-commits.js';
+import { readRepoState } from './conversation-change-repo-state.js';
 import { listUncommittedFiles } from './conversation-change-uncommitted.js';
+import { conversationTurnEvidence } from './conversation-turn-evidence.js';
 import {
   lookupConversation,
   repoRootForDir,
@@ -40,8 +41,6 @@ import {
 } from './conversation-diffs.js';
 import type { LegacyConversation as Conversation } from './conversations.js';
 import { byForAttribution, listBranchCommits } from './project-changes.js';
-
-const execFileAsync = promisify(execFile);
 
 export interface ConversationChangesDependencies {
   resolveSessionFile(conv: Conversation): Promise<string | null>;
@@ -68,6 +67,7 @@ interface CacheEntry {
   size: number;
   mtimeMs: number;
   head: string;
+  snapshots: number;
   at: number;
   body: ConversationChanges;
   /** Full shas tied to the conversation only by tool output (scope `main` needs them). */
@@ -91,15 +91,6 @@ function remember(key: string, entry: CacheEntry): void {
 function underPath(path: string, root: string): boolean {
   const base = root.replace(/\/+$/, '');
   return path === base || path.startsWith(`${base}/`);
-}
-
-async function gitOut(repoRoot: string, args: string[]): Promise<string | null> {
-  try {
-    const { stdout } = await execFileAsync('git', ['-C', repoRoot, ...args], { encoding: 'utf8' });
-    return stdout.trim();
-  } catch {
-    return null;
-  }
 }
 
 /** The tree root a conversation belongs to, from what the server knows (A-D10). */
@@ -153,21 +144,25 @@ function sinceFor(conv: Conversation, parsed: ConversationDiffParseResult | null
   return new Date((Number.isFinite(earliest) ? earliest : 0) - SINCE_MARGIN_MS).toISOString();
 }
 
-function othersFor(conv: Conversation, repoRoot: string, deps: ConversationChangesDependencies) {
-  return async (): Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>> => {
-    const now = deps.now();
-    const candidates = deps.listConversations()
-      .filter((c) => c.name !== conv.name && underPath(c.cwd, repoRoot))
-      .filter((c) => c.endedAt === null || now - Date.parse(c.endedAt) <= OTHERS_ENDED_WINDOW_MS)
-      .slice(0, OTHERS_MAX);
-    const others: Array<{ name: string; title: string; parsed: ConversationDiffParseResult }> = [];
-    for (const candidate of candidates) {
-      const file = await deps.resolveSessionFile(candidate);
-      // Cache only: a cold transcript is never parsed to name another conversation (D-5).
-      const parsed = file ? deps.peekCachedMessages(file) : null;
-      if (parsed) others.push({ name: candidate.name, title: candidate.title ?? candidate.name, parsed });
-    }
-    return others;
+export function otherConversationParses(conv: Conversation, repoRoot: string, deps: ConversationChangesDependencies) {
+  let cached: Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>> | null = null;
+  return (): Promise<Array<{ name: string; title: string; parsed: ConversationDiffParseResult }>> => {
+    cached ??= (async () => {
+      const now = deps.now();
+      const candidates = deps.listConversations()
+        .filter((c) => c.name !== conv.name && underPath(c.cwd, repoRoot))
+        .filter((c) => c.endedAt === null || now - Date.parse(c.endedAt) <= OTHERS_ENDED_WINDOW_MS)
+        .slice(0, OTHERS_MAX);
+      const others: Array<{ name: string; title: string; parsed: ConversationDiffParseResult }> = [];
+      for (const candidate of candidates) {
+        const file = await deps.resolveSessionFile(candidate);
+        // Cache only: a cold transcript is never parsed to name another conversation (D-5).
+        const parsed = file ? deps.peekCachedMessages(file) : null;
+        if (parsed) others.push({ name: candidate.name, title: candidate.title ?? candidate.name, parsed });
+      }
+      return others;
+    })();
+    return cached;
   };
 }
 
@@ -186,12 +181,16 @@ async function fullResult(
   repoRoot: string,
   deps: ConversationChangesDependencies,
 ): Promise<CacheEntry> {
+  await pendingTurnEnd(conv.tmuxSession)?.catch(() => undefined);
   const sessionFile = await deps.resolveSessionFile(conv);
   const stamp = await fileStamp(sessionFile);
-  const head = (await gitOut(repoRoot, ['rev-parse', 'HEAD'])) ?? '';
+  // One shared per-repo read (PAN-5812 FR-3), never older than the transcript.
+  const state = await readRepoState(repoRoot, { notBefore: stamp.mtimeMs });
+  const { head } = state;
+  const snapshots = turnSnapshotGeneration(conv.tmuxSession);
   const now = deps.now();
   const cached = cache.get(conv.name);
-  if (cached && cached.size === stamp.size && cached.mtimeMs === stamp.mtimeMs && cached.head === head && now - cached.at < CACHE_TTL_MS) {
+  if (cached && cached.size === stamp.size && cached.mtimeMs === stamp.mtimeMs && cached.head === head && cached.snapshots === snapshots && now - cached.at < CACHE_TTL_MS) {
     return cached;
   }
 
@@ -203,16 +202,20 @@ async function fullResult(
     sessionName: conv.tmuxSession,
     since: sinceFor(conv, parsed),
     parsed,
+    repoState: state,
   });
+  const others = otherConversationParses(conv, repoRoot, deps);
+  const turnEvidence = parsed
+    ? await conversationTurnEvidence({ repoRoot, cwd: conv.cwd, tmuxSession: conv.tmuxSession, parsed, others: await others() })
+    : new Map();
   const uncommitted = parsed
-    ? await listUncommittedFiles({ repoRoot, cwd: conv.cwd, parsed, others: othersFor(conv, repoRoot, deps) })
+    ? await listUncommittedFiles({ repoRoot, cwd: conv.cwd, parsed, others, repoState: state, turnEvidence })
     : [];
-  const abbrev = await gitOut(repoRoot, ['rev-parse', '--abbrev-ref', 'HEAD']);
   const body: ConversationChanges = {
     conversation: conv.name,
     repoRoot,
     rootId: rootIdForConversationRow(conv, await listProjectsAsync()),
-    branch: abbrev && abbrev !== 'HEAD' ? abbrev : null,
+    branch: state.branch,
     scope: 'conversation',
     uncommitted,
     commits,
@@ -222,7 +225,7 @@ async function fullResult(
     .filter((m) => m.role === 'assistant')
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((m) => m.id);
-  const entry: CacheEntry = { ...stamp, head, at: now, body, toolOutputOnly, turnOrder };
+  const entry: CacheEntry = { ...stamp, head, snapshots, at: now, body, toolOutputOnly, turnOrder };
   remember(conv.name, entry);
   const { files, additions, deletions, uncommittedFiles, commitsLocal } = body.totals;
   totalsMap.set(conv.name, { totals: { files, additions, deletions, uncommittedFiles, commitsLocal }, at: now });

@@ -1,0 +1,247 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T01:37:27.111Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5813: edit-hook test: runShim writes stdin without an error handler, so EPIPE fails main CI as an unhandled error",
+    "updated": "2026-12-02T02:19:39.459Z"
+  },
+  "plan": {
+    "id": "pan-5813",
+    "title": "edit-hook test: runShim writes stdin without an error handler, so EPIPE fails main CI as an unhandled error",
+    "status": "running",
+    "uid": "6e25c518-5271-4313-9064-a54452daa024",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T01:37:27.111Z",
+    "updated": "2026-12-02T02:19:39.459Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5813",
+        "label": "PAN-5813",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5813.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "test-flake",
+      "ci",
+      "semgrep",
+      "vitest",
+      "epipe"
+    ],
+    "narratives": {
+      "Problem": "runShim in src/lib/semgrep/__tests__/edit-hook.test.ts writes a payload to child.stdin with no 'error' listener. The semgrep-edit-hook shim exits 0 without reading stdin when its bundle is missing (or when the bundle exits immediately). If the child exits before the write flushes, the write fails with EPIPE, the unlistened stream throws, and Vitest fails the CI shard with an unhandled error even though every test passed (main CI run 46785013180, commit 7d5563a).",
+      "Proposal": "Attach a stdin 'error' listener in runShim that records the error code, and settle the helper only after both the child's 'close' and child.stdin's 'close' events so the recorded code is final. Add a regression test that runs the real shim with no bundle and an 8 MiB stdin payload (probed: EPIPE 30/30 on Linux, Node 22) and asserts exit 0, empty stdout, stdinError === 'EPIPE', and no uncaughtException during the run. Document the convention in docs/TESTING.md 'Real-process fixtures'. An audit of every other stdin-writing test helper found they already have the listener, write to a PassThrough, write to a long-lived child, or are skipped; see the PRD audit table.",
+      "NonGoals": "- No change to other test helpers: tests/scripts/*-hook.test.ts, tests/lib/auq-hook-detector-contract.test.ts and evals/lib/claude-cli.ts already attach the listener; mcp.test.ts, serve.test.ts and app-server-host.test.ts write to PassThrough streams.\n- No change to src/dashboard/server/services/explorer/__tests__/folder-archive.test.ts (tar reads its whole small input), tests/helpers/anywhere/__tests__/fake-claude.test.ts (long-lived child, writes after the prompt appears), or src/lib/channels/__tests__/overdeck-bridge.test.ts (it.skip).\n- No change to the shim sync-sources/hooks/semgrep-edit-hook or the bundle sync-sources/hooks/semgrep-edit-hook.js; production behavior is unchanged.\n- No guard test that reads other test files to check for the listener (source-reading tests fail lint:source-introspection).\n- No skip, skipIf or only added to any test; no platform skip on the new test.\n- No changelog.d entry: the change is test-only and users notice nothing.\n- No Mintlify page, CLAUDE.md or bundled rule change."
+    },
+    "autoDecisions": [
+      {
+        "summary": "runShim records the stdin error code and settles after both child 'close' and stdin 'close', instead of a bare no-op listener.",
+        "rationale": "The issue's acceptance requires a test that asserts the run has no unhandled error; recording the code lets the test prove the EPIPE path actually ran (non-vacuous), and Node's ChildProcess 'close' does not wait for stdin, so waiting on stdin 'close' makes the recorded code deterministic."
+      },
+      {
+        "summary": "The listener does not filter to EPIPE only; it records any stdin write error.",
+        "rationale": "The issue offers both forms. Any stdin write failure is an expected outcome for a shim that may not read stdin, and rethrowing from a listener would recreate an uncaught exception."
+      },
+      {
+        "summary": "Regression payload is 8 MiB and the test asserts stdinError === 'EPIPE' exactly, with no platform skip.",
+        "rationale": "8 MiB produced EPIPE in 30/30 probe runs on Linux/Node 22; UNIX socketpair writes to a closed peer return EPIPE; CI is Linux; the test-skip gate rejects new skips."
+      },
+      {
+        "summary": "Docs go in docs/TESTING.md 'Real-process fixtures'; no changelog entry.",
+        "rationale": "The only documented surface is the test-writing guide; the change is invisible to users."
+      }
+    ],
+    "items": [
+      {
+        "id": "harden-runshim",
+        "title": "Attach a recording stdin 'error' listener to runShim and settle after both closes",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:37:27.111Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/semgrep/__tests__/edit-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/semgrep/__tests__/edit-hook.test.ts",
+            "npx eslint --no-inline-config src/lib/semgrep/__tests__/edit-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports edit-hook.test.ts passed with 0 failed tests and no unhandled errors",
+            "eslint exits 0 with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Replace runShim (src/lib/semgrep/__tests__/edit-hook.test.ts lines 17-28, grep anchor 'function runShim(scriptPath: string, stdin: string)') with the 'After' snippet in PRD WI-1: add a child.stdin.on('error') listener before the write that stores err.code ?? err.message in stdinError, add child.stdin.on('close', settle), make child 'close' store the exit code and call settle, resolve { stdout, code, stdinError } only when both closes have fired, keep child.on('error', reject), and update the JSDoc to cite PAN-5813. Do not edit the two existing shim tests."
+        },
+        "items": [
+          {
+            "id": "harden-runshim.ac1",
+            "title": "Given runShim in edit-hook.test.ts, then it attaches child.stdin.on('error', ...) before child.stdin.write(stdin) and returns stdinError in its resolved object",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harden-runshim.ac2",
+            "title": "runShim resolves only after both the child 'close' event and the child.stdin 'close' event have fired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "harden-runshim.ac3",
+            "title": "When npx vitest run src/lib/semgrep/__tests__/edit-hook.test.ts runs, it exits 0 and the two pre-existing shim tests pass under their original names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "epipe-regression-test",
+        "title": "Add a regression test: shim with no bundle and an 8 MiB stdin payload",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T01:37:27.111Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/semgrep/__tests__/edit-hook.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/semgrep/__tests__/edit-hook.test.ts",
+            "npx eslint --no-inline-config src/lib/semgrep/__tests__/edit-hook.test.ts"
+          ],
+          "expected_outputs": [
+            "vitest reports 'absorbs EPIPE when the shim exits before reading an 8 MiB stdin payload (PAN-5813)' passed and the file has 0 failed tests and no unhandled errors",
+            "eslint exits 0 with no errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Inside describe('semgrep-edit-hook shell entry point (PAN-4591 WI-4 ac7)'), after the 'bundle exits 3' test, add the test from PRD WI-2 verbatim: copy REAL_SHIM into the temp dir with no bundle, install a process 'uncaughtException' listener for the duration of the test (removed in finally), call runShim with 'x'.repeat(8 * 1024 * 1024), and assert code 0, stdout '', stdinError 'EPIPE', and an empty uncaught list. Then run the red-first checkpoint: temporarily delete the stdin 'error' listener line in runShim, confirm the vitest run of this file exits non-zero, restore the line, confirm it exits 0. Never commit the red state; if the red run passes, stop and report via pan tell instead of weakening assertions. Add no skip, skipIf or only."
+        },
+        "items": [
+          {
+            "id": "epipe-regression-test.ac1",
+            "title": "Given the shim copied with no bundle and an 8 MiB payload, when the new test runs, then it passes asserting code 0, stdout '', stdinError 'EPIPE', and zero uncaughtException events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epipe-regression-test.ac2",
+            "title": "When the stdin 'error' listener line is temporarily removed from runShim, the vitest run of edit-hook.test.ts exits non-zero (red-first checkpoint recorded in the commit message, not committed)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "epipe-regression-test.ac3",
+            "title": "The committed diff contains no skip, skipIf or only call and no read of source files from the new test",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-stdin-listener-convention",
+        "title": "Document the stdin 'error' listener convention in docs/TESTING.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T01:37:27.111Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5813",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-5813' docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "grep prints one line inside the Real-process fixtures section"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Append the paragraph from PRD WI-3 verbatim to the end of the '### Real-process fixtures' section of docs/TESTING.md, immediately before the '### Wall-clock tests (*.slow.test.ts)' heading. It requires a child.stdin 'error' listener before writing to a spawned child that may exit without reading stdin, explains the EPIPE unhandled-error failure, explains waiting for child.stdin 'close' when the code is needed, and points at runShim in src/lib/semgrep/__tests__/edit-hook.test.ts."
+        },
+        "items": [
+          {
+            "id": "docs-stdin-listener-convention.ac1",
+            "title": "docs/TESTING.md 'Real-process fixtures' contains a paragraph that requires attaching child.stdin.on('error', ...) before writing to a spawned child that may exit without reading stdin, and names PAN-5813",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-stdin-listener-convention.ac2",
+            "title": "The paragraph states that the child's 'close' event does not wait for stdin and points at runShim in src/lib/semgrep/__tests__/edit-hook.test.ts; npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "harden-runshim",
+        "to": "epipe-regression-test",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5813-edit-hook-test-runshim-writes-stdin-without-an-error-handler-so-epipe-fails-main-ci-as-an-unhandled-error.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

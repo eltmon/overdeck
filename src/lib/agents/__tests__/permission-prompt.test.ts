@@ -59,6 +59,23 @@ describe('parsePermissionPrompt', () => {
     expect(prompt!.options.map((o) => o.choice)).toEqual(['allow-once', 'deny']);
   });
 
+  // PAN-6014: Claude Code 2.1.336's unparsed-command safety check (wording from the installed binary),
+  // in the layout of the verbatim dangerous-rm capture above.
+  it("recognises the \"can't rule out a dangerous removal\" safety check as the reason", () => {
+    const pane = fixture('permission-dangerous-rm.txt').replace(
+      /^ │ Dangerous rm operation.*$/m,
+      " │ Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.\n"
+        + " │ Read the command, and don't go ahead if you can't tell what it does.",
+    );
+    const prompt = parsePermissionPrompt(pane);
+    expect(prompt).not.toBeNull();
+    expect(prompt!.reason).toBe(
+      "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal."
+        + " Read the command, and don't go ahead if you can't tell what it does.",
+    );
+    expect(prompt!.detailLines).toEqual(['Q=$(pwd)/queue; rm -f "$Q"/*', 'Clear scratch queue files']);
+  });
+
   it('parses the subagent prompt', () => {
     const prompt = parsePermissionPrompt(fixture('permission-subagent.txt'));
     expect(prompt).not.toBeNull();

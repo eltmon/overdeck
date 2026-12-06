@@ -19,6 +19,7 @@
  * Imports only Node built-ins and the agent-dir leaf.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mkdir, open, readFile, stat, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getAgentDir } from './agent-state-read.js';
@@ -28,11 +29,19 @@ export const START_CLAIM_FILE = 'start.claim';
 export const START_CLAIM_STALE_MS = 30 * 60_000;
 /** An unreadable claim (its writer died between create and write) is abandoned after this. */
 const UNREADABLE_CLAIM_STALE_MS = 60_000;
+/**
+ * PAN-6068: a launch whose own launcher process is still alive (same pid and
+ * same process start time, so not a reused pid) is in flight for this long,
+ * however slow it is. Past it the launcher is taken as hung.
+ */
+export const START_LAUNCH_HUNG_MS = 2 * 60 * 60_000;
 
 export interface StartClaimHolder {
   readonly pid: number;
   readonly claimedAt: string;
   readonly token: string;
+  /** The holder process's start time (Linux `/proc/<pid>/stat` field 22), so a reused pid is not taken for it. */
+  readonly pidStartTicks?: string;
 }
 
 export interface StartClaim {
@@ -46,6 +55,8 @@ export interface StartClaim {
 export interface StartClaimOptions {
   readonly now?: () => number;
   readonly isPidAlive?: (pid: number) => boolean;
+  /** A process's start time, or null where it cannot be read (not Linux, or the process is gone). */
+  readonly readPidStartTicks?: (pid: number) => string | null;
 }
 
 /**
@@ -76,11 +87,27 @@ function defaultIsPidAlive(pid: number): boolean {
   }
 }
 
+/** Field 22 (starttime) of `/proc/<pid>/stat`; the command name in field 2 may hold spaces, so count after its `)`. */
+function defaultReadPidStartTicks(pid: number): string | null {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return fields[19] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function parseHolder(raw: string): StartClaimHolder | null {
   try {
     const parsed = JSON.parse(raw) as Partial<StartClaimHolder>;
     if (typeof parsed.pid !== 'number' || typeof parsed.claimedAt !== 'string' || typeof parsed.token !== 'string') return null;
-    return { pid: parsed.pid, claimedAt: parsed.claimedAt, token: parsed.token };
+    return {
+      pid: parsed.pid,
+      claimedAt: parsed.claimedAt,
+      token: parsed.token,
+      ...(typeof parsed.pidStartTicks === 'string' ? { pidStartTicks: parsed.pidStartTicks } : {}),
+    };
   } catch {
     return null;
   }
@@ -111,6 +138,37 @@ function describeHolder(raw: string): string | undefined {
 }
 
 /**
+ * PAN-6068: is a start launching `agentId` right now? True while a live claim
+ * exists, the same test `claimAgentStart` applies before it refuses a second
+ * start. A claim that cannot be read is in flight: a reader must never settle
+ * a launch it cannot see.
+ */
+export async function isAgentStartInFlight(agentId: string, options: StartClaimOptions = {}): Promise<boolean> {
+  const now = options.now ?? Date.now;
+  const isPidAlive = options.isPidAlive ?? defaultIsPidAlive;
+  const readPidStartTicks = options.readPidStartTicks ?? defaultReadPidStartTicks;
+  const path = startClaimPath(agentId);
+  try {
+    const raw = await readRaw(path);
+    if (raw === null) return false;
+    const holder = parseHolder(raw);
+    // A launcher process that is provably still the claim's holder keeps the
+    // launch in flight however slow it is (CPU or memory pressure), up to the
+    // hung ceiling. A pid that answers but started at another time is reused.
+    if (holder?.pidStartTicks !== undefined && isPidAlive(holder.pid)) {
+      const ticks = readPidStartTicks(holder.pid);
+      if (ticks !== null) {
+        const claimedAt = Date.parse(holder.claimedAt);
+        return ticks === holder.pidStartTicks && Number.isFinite(claimedAt) && now() - claimedAt <= START_LAUNCH_HUNG_MS;
+      }
+    }
+    return !(await isAbandoned(path, raw, now(), isPidAlive));
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Take the start claim for `agentId`, or throw `AgentAlreadyRunningError`
  * (`starting`) when a live start already holds it.
  */
@@ -119,7 +177,13 @@ export async function claimAgentStart(agentId: string, options: StartClaimOption
   const isPidAlive = options.isPidAlive ?? defaultIsPidAlive;
   const path = startClaimPath(agentId);
   await mkdir(getAgentDir(agentId), { recursive: true });
-  const holder: StartClaimHolder = { pid: process.pid, claimedAt: new Date(now()).toISOString(), token: randomUUID() };
+  const pidStartTicks = (options.readPidStartTicks ?? defaultReadPidStartTicks)(process.pid);
+  const holder: StartClaimHolder = {
+    pid: process.pid,
+    claimedAt: new Date(now()).toISOString(),
+    token: randomUUID(),
+    ...(pidStartTicks !== null ? { pidStartTicks } : {}),
+  };
   const body = `${JSON.stringify(holder)}\n`;
 
   for (let attempt = 0; attempt < 2; attempt++) {

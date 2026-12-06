@@ -65,6 +65,54 @@ describe('core services resources payload', () => {
     });
   });
 
+  it('reads the deacon row CPU and memory from the census record for deaconStatus.pid (PAN-5843)', () => {
+    const rows = buildCoreServices({
+      nowMs: NOW_MS,
+      processInfo: dashboardFixture(),
+      eventLoopSample: eventLoopFixture(),
+      deaconStatus: deaconStatusFixture(),
+      processesByPid: new Map([
+        [1234, { cpuPercent: 2.44, rssBytes: 224_000_000 }],
+      ]),
+    });
+
+    expect(rows[1]).toMatchObject({ id: 'deacon', cpuPercent: 2.4, memoryBytes: 224_000_000 });
+  });
+
+  it('zeroes the deacon row when its pid is absent from the census, or null (PAN-5843)', () => {
+    const rowsAbsentFromCensus = buildCoreServices({
+      nowMs: NOW_MS,
+      processInfo: dashboardFixture(),
+      eventLoopSample: eventLoopFixture(),
+      deaconStatus: deaconStatusFixture(),
+      processesByPid: new Map([[9999, { cpuPercent: 50, rssBytes: 500_000_000 }]]),
+    });
+    expect(rowsAbsentFromCensus[1]).toMatchObject({ id: 'deacon', cpuPercent: 0, memoryBytes: 0 });
+
+    const rowsNullPid = buildCoreServices({
+      nowMs: NOW_MS,
+      processInfo: dashboardFixture(),
+      eventLoopSample: eventLoopFixture(),
+      deaconStatus: deaconStatusFixture({ pid: null }),
+      processesByPid: new Map([[1234, { cpuPercent: 50, rssBytes: 500_000_000 }]]),
+    });
+    expect(rowsNullPid[1]).toMatchObject({ id: 'deacon', cpuPercent: 0, memoryBytes: 0 });
+  });
+
+  it('reads the dashboard row CPU from the census for its own pid when processInfo is omitted (PAN-5843)', () => {
+    // The file-local `process(pid, command, ...)` fixture helper below shadows
+    // the Node global for this module, so the real pid is read off globalThis.
+    const ownPid = globalThis.process.pid;
+    const rows = buildCoreServices({
+      nowMs: NOW_MS,
+      eventLoopSample: eventLoopFixture(),
+      deaconStatus: deaconStatusFixture(),
+      processesByPid: new Map([[ownPid, { cpuPercent: 12.34, rssBytes: 300_000_000 }]]),
+    });
+
+    expect(rows[0]).toMatchObject({ id: 'dashboard', cpuPercent: 12.3 });
+  });
+
   it('returns one aggregated support-fleet row across traefik, smee, and pty processes', () => {
     const rows = buildCoreServices({
       nowMs: NOW_MS,

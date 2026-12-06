@@ -17,6 +17,8 @@ export type PendingInputKind =
   | 'sessionResume'
   | 'rateLimit'
   | 'paneChoice'
+  /** PAN-5681 — Claude Code's usage-limit menu is up; the session waits for a choice. */
+  | 'usageLimit'
   | 'agentTurnEnded'
   | 'paneQuestion'
   /** PAN-4596 — a `--hold` handoff whose kickoff was never sent. */
@@ -27,6 +29,8 @@ export type PendingInputKind =
   | 'machineLink'
   /** PAN-4946 — an MCP client is waiting on an OAuth sign-in approval decision. */
   | 'mcpSignIn'
+  /** PAN-5686 — a bot asks this machine for access; root compares its code and approves or denies. */
+  | 'connectorRequest'
   /** PAN-5093 — free disk on the Overdeck home's filesystem is below the warning threshold. */
   | 'diskLow'
   /** PAN-5093 — free disk is below the critical threshold; writes may fail soon. */
@@ -35,10 +39,12 @@ export type PendingInputKind =
   | 'machineUnreachable'
   /** PAN-5108 — the daily background update of a coding-agent CLI failed. */
   | 'harnessUpdateFailed'
-  /** PAN-5091: conversations stopped when the terminal backend restarted. */
+  /** PAN-5091: conversations stopped when the terminal backend restarted; PAN-5342: sessions `pan shutdown` stopped. */
   | 'backendRestart'
   /** PAN-5070 — a bot connector just paired with this machine. */
-  | 'connectorConnected';
+  | 'connectorConnected'
+  /** PAN-6057 — a plan window at or above usage.warn_percent; nothing waits on it. */
+  | 'planUsageAlert';
 
 /** Short label for a single kind (used in tooltips, joined by comma). */
 export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
@@ -49,18 +55,21 @@ export const PENDING_INPUT_KIND_LABEL: Record<string, string> = {
   sessionResume: 'Session resume waiting',
   rateLimit: 'Rate-limit modal — pick a model',
   paneChoice: 'Choice menu waiting — pick an option',
+  usageLimit: 'Blocked on usage limit — pick an option',
   agentTurnEnded: 'Answer the agent',
   paneQuestion: 'Question in terminal — answer the agent',
   heldKickoff: 'Held handoff — kickoff not sent',
   secretRequest: 'Secret requested',
   machineLink: 'Machine link requested',
   mcpSignIn: 'MCP sign-in waiting',
+  connectorRequest: 'Bot asks to connect',
   diskLow: 'Disk space low',
   diskCritical: 'Disk space critical',
   machineUnreachable: "Can't reach machine",
   harnessUpdateFailed: 'Coding agent update failed',
-  backendRestart: 'Stopped by a terminal-backend restart',
+  backendRestart: 'Stopped by a restart or shutdown',
   connectorConnected: 'Bot connected',
+  planUsageAlert: 'Plan near its usage limit',
 };
 
 /** PAN-4371 — replaces "Answer the agent" when Jev read the turn end with confidence. */

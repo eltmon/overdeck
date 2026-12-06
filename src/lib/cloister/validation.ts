@@ -19,8 +19,9 @@ import {
   acquireQualityGateAdmission,
   type QualityGateAdmissionHandle,
 } from './quality-gate-admission.js';
-import { admittedAloneMessage, describeMemoryWait, describeWait } from './gate-admission-run.js';
+import { admittedAloneMessage, cpuBypassedMessage, describeMemoryWait, describeWait } from './gate-admission-run.js';
 import { startPeakRssSampler, type PeakRssSampler } from '../system-health/process-tree-rss.js';
+import { ensureGateContainerRunning } from './container-gate-readiness.js';
 
 const execAsync = promisify(exec);
 const DASHBOARD_RUNTIME_ENV_KEYS = ['API_PORT', 'PORT', 'DASHBOARD_URL'] as const;
@@ -185,6 +186,15 @@ export interface QualityGateResult {
    *  Callers must treat this as retryable infrastructure failure — never as a
    *  code failure, and never count it against verification attempt budgets. */
   infraUnavailable?: boolean;
+  /** PAN-5950: with `infraUnavailable`, the gate's workspace stack is broken
+   *  (its container is missing or would not start), so a rebuild may help. */
+  stackBroken?: boolean;
+  /** PAN-4590: the gate checked nothing (e.g. Semgrep missing or failed). Always
+   *  paired with `passed: true, required: false`; `error` carries the reason. */
+  skipped?: boolean;
+  /** PAN-4590: keep `output` in the artifact even though the gate passed
+   *  (a sast row that lists new suppressions or repos it could not scan). */
+  keepOutput?: boolean;
 }
 
 /**
@@ -385,33 +395,19 @@ export async function runQualityGates(
       }
       // PAN-2461: a missing container previously burned verification attempts as a
       // fake check failure ("frontend-lint failed" in 33ms because docker exec had
-      // no target). Pre-check and report infra-unavailable instead.
-      try {
-        const { stdout: liveCheck } = await execAsync(
-          `docker ps --filter "name=^${containerName}$" --format "{{.Names}}"`,
-          { timeout: 10_000 },
-        );
-        if (!liveCheck.split('\n').map(s => s.trim()).includes(containerName)) {
-          console.log(`[quality-gate] ⚠ "${name}" skipped: container ${containerName} is not running (infra-unavailable, does not count as a check failure)`);
-          results.push({
-            name, passed: false, required,
-            output: `container ${containerName} is not running`,
-            durationMs: Date.now() - startTime,
-            error: `container ${containerName} is not running`,
-            infraUnavailable: true,
-          });
-          opts.onGateResult?.(results[results.length - 1]!);
-          if (required) break;
-          continue;
-        }
-      } catch {
-        // docker itself unreachable — same treatment.
+      // no target). PAN-5809: a stopped container's stack is started first
+      // (`docker compose start`); one that still is not running reports
+      // infra-unavailable with the reason.
+      const readiness = await ensureGateContainerRunning(containerName, projectPath);
+      if (!readiness.ready) {
+        console.log(`[quality-gate] ⚠ "${name}" skipped: ${readiness.reason} (infra-unavailable, does not count as a check failure)`);
         results.push({
           name, passed: false, required,
-          output: 'docker daemon unreachable',
+          output: readiness.reason,
           durationMs: Date.now() - startTime,
-          error: 'docker daemon unreachable',
+          error: readiness.reason,
           infraUnavailable: true,
+          stackBroken: readiness.stackBroken,
         });
         opts.onGateResult?.(results[results.length - 1]!);
         if (required) break;
@@ -490,6 +486,10 @@ export async function runQualityGates(
           if (admission.admittedAlone) {
             console.log(admittedAloneMessage(identity, admission.footprintBytes));
             opts.onLog?.(`${name} admitted alone after waiting past the bypass bound`);
+          }
+          if (admission.cpuBypassed) {
+            console.log(cpuBypassedMessage(identity));
+            opts.onLog?.(`${name} admitted alone: the admission queue has been blocked on CPU past the bypass bound`);
           }
           if (await opts.shouldStop?.()) {
             stopped = true;

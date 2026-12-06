@@ -808,6 +808,9 @@ const postProjectAutoMergeDefaultRoute = HttpRouter.add(
   'POST',
   '/api/projects/:projectKey/auto-merge-default',
   httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const authError = rejectUnsafeDashboardMutationRequest(request);
+    if (authError) return authError;
     const params = yield* HttpRouter.params;
     const key = params['projectKey'] ?? '';
     if (!getProjectSync(key)) return jsonResponse({ error: 'Project not found' }, { status: 404 });
@@ -828,6 +831,9 @@ const getProjectSwarmPolicyRoute = HttpRouter.add('GET', '/api/projects/:project
   return jsonResponse({ configured: config.swarm ? { mode: config.swarm.mode, maxSlots: config.swarm.maxSlots, autoAdvance: config.swarm.autoAdvance } : null });
 })));
 const postProjectSwarmPolicyRoute = HttpRouter.add('POST', '/api/projects/:projectKey/swarm-policy', httpHandler(Effect.gen(function* () {
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const authError = rejectUnsafeDashboardMutationRequest(request);
+  if (authError) return authError;
   const key = (yield* HttpRouter.params)['projectKey'] ?? '';
   if (!getProjectSync(key)) return jsonResponse({ error: 'Project not found' }, { status: 404 });
   const body = (yield* readProjectJsonBody) as { value?: { mode?: unknown; maxSlots?: unknown; autoAdvance?: unknown } | null };

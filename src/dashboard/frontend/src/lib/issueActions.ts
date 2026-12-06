@@ -1,4 +1,4 @@
-import type { SessionNode } from '@overdeck/contracts';
+import { RESOURCE_ACTION_CATALOG, RESOURCE_ACTION_PREVIEW_ENDPOINT, type ResourceActionId, type SessionNode } from '@overdeck/contracts';
 import type { WorkspaceInfo } from './workspace-types';
 import type { Agent, BackendPane, DerivedIssueState, WorkAgentLifecycle } from '../types';
 import { derivePipelineState, normalizeCanonicalState } from './issuePipelineState';
@@ -496,6 +496,26 @@ export const ZONE_B_SESSION_ACTIONS: NonIssueActionEntry[] = [
       variant: 'destructive',
     },
   },
+];
+
+/** PAN-5845: Resources page actions. Every entry goes through the resource action door. */
+export interface ResourceActionEntry extends ActionEntryBase<ResourceActionId> {
+  scope: 'resource';
+  panVerb: string;
+  endpoint: typeof RESOURCE_ACTION_PREVIEW_ENDPOINT;
+}
+
+export const RESOURCE_ACTIONS: ResourceActionEntry[] = [
+  { key: 'agent-stop', label: 'Stop', description: 'Stop a live agent or conversation; its workspace, branch and transcript are kept.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['agent-stop'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'agent-release', label: 'Release session', description: 'Close a finished session’s warm pane to free its memory; the transcript is kept.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['agent-release'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'finished-release-all', label: 'Release all finished', description: 'Release every finished session on this machine, except those of issues that are merging.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['finished-release-all'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-docker-volumes', label: 'Prune anonymous volumes', description: 'Remove Docker volumes no container uses and no compose file names; named volumes are kept.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-docker-volumes'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-docker-images', label: 'Prune unused images', description: 'Remove Docker images no container uses.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-docker-images'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-docker-build-cache', label: 'Prune build cache', description: 'Remove Docker build cache no running build uses.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-docker-build-cache'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-venv', label: 'Delete .venv', description: 'Delete a closed issue’s workspace .venv; the next run that needs it recreates it.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-venv'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-cache-npm', label: 'Clean npm cache', description: 'Run npm’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-npm'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-cache-bun', label: 'Clean bun cache', description: 'Run bun’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-bun'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
+  { key: 'reclaim-cache-uv', label: 'Clean uv cache', description: 'Run uv’s own cache clean; packages download again when needed.', kind: 'dialog', scope: 'resource', panVerb: RESOURCE_ACTION_CATALOG['reclaim-cache-uv'].panVerb, endpoint: RESOURCE_ACTION_PREVIEW_ENDPOINT },
 ];
 
 const hasAgent = (state: IssueActionState) => !!state.agent;

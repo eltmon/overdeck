@@ -1,0 +1,363 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T22:26:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5763: bare-host-macos idle cost crept from 25 to 29 of 30; one extra sampling round fails CI",
+    "updated": "2026-11-30T22:40:43.845Z"
+  },
+  "plan": {
+    "id": "pan-5763",
+    "title": "bare-host-macos idle cost crept from 25 to 29 of 30; one extra sampling round fails CI",
+    "status": "running",
+    "uid": "1f50c89e-c3fb-4697-b9ca-a5f253dbb045",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-30T22:26:58Z",
+    "updated": "2026-11-30T22:40:43.845Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5763",
+        "label": "PAN-5763",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5763.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "ci",
+      "bare-host",
+      "macos",
+      "cloister",
+      "gate-starvation",
+      "performance"
+    ],
+    "narratives": {
+      "Problem": "bare-host-macos failed on main at 07e02cab (run 46518596042, attempt 1) with traced cost 33 against budget 30. Two causes, both proven from CI spawn traces: (1) PAN-5621's 30 s gate-starvation poll (gate-starvation-service.ts step 5) reads memory on every poll even with an empty admission queue; on macOS one memory read spawns memory_pressure, vm_stat and two sysctl calls, which raised the idle cost from 25 to 29 exactly at commit e7e0c3bf5a (runs 45258137629 -> 45261010705). (2) The smoke stamps the macOS idle window with second granularity and counts it inclusively, so the window is up to 32 s wide and a 15 s memory reader can land a third round (+3 or +4); in the failing attempt the deacon child's reader ticked at 20.80, 35.81 and 50.80 s, giving 29 + 4 = 33. The issue's 'every 4 s' guess is wrong: there are three independent 15 s readers plus the 30 s starvation poll.",
+      "Proposal": "Add gateStarvationPrecheck to src/lib/cloister/gate-starvation.ts (the four memory-free not-starved reasons in the existing D3 order; evaluateGateStarvation calls it first). The starvation poll calls it before reading memory and returns early when it is not null, so an idle queue never reads memory. Stamp the macOS idle window in milliseconds with the smoke's own Node binary and count the darwin traced cost over exactly [from, from + 30000) (the measured end, always slightly later, stays in result.json), so each 15 s reader lands exactly two rounds. Keep the budget at 30 (no recalibration: expected value back to 25, D14 gives 30). Document the finding in docs/RELEASING.md, docs/PIPELINE-GATES.md, the smoke's calibration comment and changelog.d/pan-5763.md.",
+      "NonGoals": "- Raising IDLE_BUDGET_MACOS or IDLE_BUDGET_LINUX, or changing WINDOW_SECS, SETTLE_SECS or WINDOWS_PER_SIDE_*\n- Changing GATE_STARVATION_POLL_MS, the starvation episode logic, or any starvation verdict\n- Merging the remaining three 15 s memory readers (machine-load sampler, system-health Darwin collector, deacon memory-pressure patrol) into one shared sample\n- Merging the two sysctl calls in readProcMemoryDarwin into one call\n- Changing handleHandover's or stack-reclaim-service.ts's memory reads (they run only during an open episode)\n- Changing the Linux PID-net idle measure or Linux window stamping\n- Adding a spawn-ledger test on default deps for the starvation poll (it would pass vacuously on Linux)",
+      "Verification": "Review/test must check the PR's bare-host-macos CI job (it runs on this PR: its path filter covers src/lib/**, src/dashboard/server/** and scripts/bare-host-smoke.sh). Expected: pass, result.json idle.value 25 with memory_pressure 6, vm_stat 6 and sysctl 10 in idle.spawns.top. bare-host-macos-known-bad must still fail @overdeck/core 0.81.0 for the PAN-5168/5169 reasons. A value of 26-29 whose difference is a non-memory program is not a regression of this fix; report it with the trace."
+    },
+    "metadata": {
+      "sizeJustification": "Small: 4 items, 2 subsystems (cloister starvation poll, bare-host smoke harness).",
+      "canonicalFilename": "2026-11-30-PAN-5763-bare-host-macos-idle-cost-crept-from-25-to-29-of-30-one-extra-sampling-round-fails-ci.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the regression by reading memory only after the precheck reasons clear; do not slow the 30 s starvation poll or add a cache.",
+        "rationale": "The extra read is unused on an empty queue (evaluateGateStarvation returns 'empty' before it looks at memory), so skipping it removes the cost with zero behavior change; a slower poll would delay real starvation detection."
+      },
+      {
+        "summary": "Also fix the macOS idle measure: millisecond stamps and a traced span capped at exactly 30 000 ms, half-open.",
+        "rationale": "The issue title names 'one extra sampling round' as the failure; the extra round exists only because second-granular inclusive stamps widen the window to up to 32 s. Without this, two 15 s readers landing a third round together still fails CI about 1.3% of runs even after the cost fix."
+      },
+      {
+        "summary": "No recalibration; IDLE_BUDGET_MACOS stays 30.",
+        "rationale": "The issue says recalibrate only if the sampling is intentional. The 25 -> 29 rise was an unused sample, and after the fix the expected value is 25, for which the D14 rule gives 30."
+      },
+      {
+        "summary": "Do not merge the three remaining 15 s memory readers in this issue.",
+        "rationale": "They predate and make up the calibrated 25, live in two processes (dashboard and deacon child) and two modules, so a module-level cache cannot merge them; that is a separate design."
+      },
+      {
+        "summary": "One shape for the reorder: an exported pure gateStarvationPrecheck used by both evaluateGateStarvation and the service.",
+        "rationale": "Keeps PAN-5621's fixed reason order defined once and makes the two plausible diffs (service-side duplicate checks vs lazy memory thunk) collapse to one."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-starvation-precheck",
+        "title": "Export gateStarvationPrecheck from the starvation predicate",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:26:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-5763",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/cloister/gate-starvation.ts",
+            "tests/unit/lib/cloister/gate-starvation.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/gate-starvation.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "gate-starvation.test.ts passes, including the new 'gateStarvationPrecheck (PAN-5763)' block and every existing 'evaluateGateStarvation (PAN-5621)' test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 (.pan/drafts/PAN-5763.md). In src/lib/cloister/gate-starvation.ts (no semicolons, single quotes) add `export type GateStarvationPrecheckReason = 'empty' | 'owner-running' | 'head-not-memory-blocked' | 'under-threshold'` and `export function gateStarvationPrecheck(input: Omit<EvaluateGateStarvationInput, 'memory' | 'hardReserveBytes'>): GateStarvationPrecheckReason | null`, holding the first four checks moved verbatim from evaluateGateStarvation in the same order and returning null when all pass. evaluateGateStarvation then starts with `const early = gateStarvationPrecheck(input); if (early !== null) return { starved: false, reason: early }`, takes `const head = input.snapshot.waiters[0]!`, and keeps its memory-unreadable / fits-alone / starved tail unchanged (use `input.headEstimateBytes!` where TypeScript lost the narrowing). Add a 'gateStarvationPrecheck (PAN-5763)' describe block next to the existing evaluateGateStarvation block, reusing its head()/owner() fixtures: one test per reason, one for null past the threshold, and one asserting evaluateGateStarvation returns the same reason for each of the four inputs."
+        },
+        "items": [
+          {
+            "id": "wi1-starvation-precheck.ac1",
+            "title": "Given the four precheck inputs (no waiters, an owner holding a slot, a head without footprintKey, a head blocked 1 ms short of starvationMs), gateStarvationPrecheck returns 'empty', 'owner-running', 'head-not-memory-blocked' and 'under-threshold' respectively, and returns null for a head blocked exactly starvationMs with no owner",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-starvation-precheck.ac2",
+            "title": "Given each of those four inputs plus memory and hardReserveBytes, evaluateGateStarvation returns { starved: false, reason } with the same reason gateStarvationPrecheck returns, and every existing 'evaluateGateStarvation (PAN-5621)' test passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-starvation-precheck.ac3",
+            "title": "The body of evaluateGateStarvation calls gateStarvationPrecheck(input) and contains none of the literals 'empty', 'owner-running', 'head-not-memory-blocked' or 'under-threshold'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-poll-skips-idle-memory-read",
+        "title": "Starvation poll reads memory only after the precheck clears",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:26:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5763",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/gate-starvation-service.ts",
+            "src/dashboard/server/services/__tests__/gate-starvation-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/gate-starvation-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "gate-starvation-service.test.ts passes, including the three new PAN-5763 tests and every existing PAN-5621 test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-1",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. In runGateStarvationPoll step 5 (search `// Step 5: detect a new episode.`), reorder to: readStarvationMs; head = snapshot.waiters[0]; headEstimateBytes (unchanged expression); `if (gateStarvationPrecheck({ snapshot, headEstimateBytes, starvationMs, now: nowMs }) !== null) return;` with a two-line PAN-5763 comment saying a macOS memory read spawns memory_pressure, vm_stat and two sysctl calls; then readMemory, readHardReserveBytes and evaluateGateStarvation exactly as before. Add gateStarvationPrecheck to the existing gate-starvation.js import. Do not touch steps 1-4, handleHandover, GATE_STARVATION_POLL_MS or stack-reclaim-service.ts. Add the three service tests from PRD WI-2 under the existing fake timers using makeDeps()."
+        },
+        "items": [
+          {
+            "id": "wi2-poll-skips-idle-memory-read.ac1",
+            "title": "Given an empty admission queue, when the service starts and fake time advances 3 x GATE_STARVATION_POLL_MS (4 polls), readMemory and readHardReserveBytes are called 0 times and no starvation record is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-poll-skips-idle-memory-read.ac2",
+            "title": "Given a waiting head while an owner holds a slot, or a head blocked 1 minute with a 15-minute starvationMs, a poll calls readMemory 0 times and writes no record",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-poll-skips-idle-memory-read.ac3",
+            "title": "Given a head memory-blocked for 15 minutes with no owner and 10.4e9 bytes available against an 8 GiB hard reserve and a 2.86 GB estimate, the first poll calls readMemory exactly once and opens a starvation episode, and the existing 'announces exactly once' test still passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-poll-skips-idle-memory-read.ac4",
+            "title": "Given a reader of runGateStarvationPoll, step 5 returns early when gateStarvationPrecheck(...) is not null, and only after that returns does it call deps.readMemory(); a poll of an empty queue produces no readMemory call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-smoke-ms-window",
+        "title": "Count the macOS idle traced cost over exactly 30 000 ms",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T22:26:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5763",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/bare-host-smoke.sh",
+            "scripts/bare-host-smoke/result.mjs",
+            "tests/unit/scripts/bare-host-smoke-result.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "bash -n scripts/bare-host-smoke.sh",
+            "npx vitest run tests/unit/scripts/bare-host-smoke-result.test.ts",
+            "grep -c 'date +%s)000\\|date +%s)999' scripts/bare-host-smoke.sh",
+            "grep -c inclusiveTo scripts/bare-host-smoke/result.mjs"
+          ],
+          "expected_outputs": [
+            "bash -n exits 0",
+            "bare-host-smoke-result.test.ts passes, including the 'decideIdle darwin traced span (PAN-5763)' block",
+            "both grep -c commands print 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3 (.pan/drafts/PAN-5763.md, revised after critique). In scripts/bare-host-smoke.sh add `now_ms()` next to `new_pids()`: on darwin `\"$NODE_BIN\" -e 'process.stdout.write(String(Date.now()))'`, else `date +%s%3N`, with the PAN-5763 comment from the PRD. In take_windows replace both `from=` stamp lines and the `to=` stamp line with `from=\"$(now_ms)\"` / `to=\"$(now_ms)\"`. Keep bash 3.2 compatibility. In scripts/bare-host-smoke/result.mjs add `windowSecs` to decideIdle's destructured input and pass the already-computed `windowSecs` in the main block's decideIdle call; replace the perWindow line (search `inclusiveTo: os === 'darwin'`) with the PRD's tracedTo version, which counts darwin over [from, min(to, from + windowSecs * 1000)) and every other OS over [from, to); resolvedIdleWindows keeps the measured from/to. Remove the now-unused inclusiveTo option from summarizeSpawns (condition becomes `rec.t >= from && rec.t < to`, doc comment says `[from, to)`) and drop the `inclusiveTo: false` arguments from tests/unit/scripts/bare-host-smoke-result.test.ts. Add the describe block 'decideIdle darwin traced span (PAN-5763)' from the PRD (calls the exported decideIdle; there is no evaluateIdle). Do not change WINDOW_SECS, budgets or the Linux PID measure."
+        },
+        "items": [
+          {
+            "id": "wi3-smoke-ms-window.ac1",
+            "title": "bash -n scripts/bare-host-smoke.sh exits 0, take_windows sets from and to only through now_ms, and grep -c for `date +%s)000` or `date +%s)999` in the script prints 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-smoke-ms-window.ac2",
+            "title": "now_ms on Linux runs `date +%s%3N` exactly as before, and on darwin prints Date.now() from \"$NODE_BIN\" with no newline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-smoke-ms-window.ac3",
+            "title": "Given a darwin idle window measured from 0 to 30050 ms with trace records at 0, 15000 and 30000 and windowSecs 30, decideIdle returns spawns.count 2 and keeps idleWindows[0].to at 30050",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-smoke-ms-window.ac4",
+            "title": "grep -c inclusiveTo in scripts/bare-host-smoke/result.mjs prints 0, and the existing darwin decideIdle test with a 0 to 2000 ms window still returns traced-cost with spawns.count 21",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-docs",
+        "title": "Document the PAN-5763 cause, fix and unchanged budget",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T22:26:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5763",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/RELEASING.md",
+            "docs/PIPELINE-GATES.md",
+            "scripts/bare-host-smoke.sh",
+            "changelog.d/pan-5763.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'PAN-5763' docs/RELEASING.md docs/PIPELINE-GATES.md scripts/bare-host-smoke.sh changelog.d/pan-5763.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints at least one PAN-5763 line in each of the four files"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. docs/RELEASING.md: in the macOS sentence of the idle-dashboard item (search `On macOS it is the traced spawn cost over one window each side`) say the traced cost is counted half-open over exactly 30 000 ms from the millisecond window start, so a 15 s poller lands exactly two rounds (PAN-5763); after the 'Recalibration on 2026-11-15' paragraph add a '**PAN-5763 (2026-11-30).**' paragraph with the 25 -> 29 rise from PAN-5621's empty-queue memory read (runs 45258137629 -> 45261010705), the up-to-32 s window that let run 46518596042 score 33, the fix, and the unchanged budget 30 (expected value 25). docs/PIPELINE-GATES.md 'Starvation (PAN-5621)' bullet: add the sentence from PRD WI-4 step 2. scripts/bare-host-smoke.sh calibration comment: append a '# PAN-5763 2026-11-30' note in the existing style. Create changelog.d/pan-5763.md with the exact '#### Fixed' bullet from PRD WI-4 step 4."
+        },
+        "items": [
+          {
+            "id": "wi4-docs.ac1",
+            "title": "docs/RELEASING.md contains a PAN-5763 paragraph stating the idle traced cost rose from 25 to 29 because the starvation poll read memory on an empty queue, that the macOS traced cost is now counted over exactly 30 000 ms from the window start, and that IDLE_BUDGET_MACOS stays 30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-docs.ac2",
+            "title": "docs/PIPELINE-GATES.md renders a sentence in the Starvation (PAN-5621) bullet stating that the poll reads memory only after the empty-queue, running-owner, not-memory-blocked and under-threshold checks pass, citing PAN-5763",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-docs.ac3",
+            "title": "changelog.d/pan-5763.md exists with one '#### Fixed' bullet about the macOS idle dashboard, scripts/bare-host-smoke.sh's calibration comment gains a '# PAN-5763 2026-11-30' note, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-starvation-precheck",
+        "to": "wi2-poll-skips-idle-memory-read",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-poll-skips-idle-memory-read",
+        "to": "wi4-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-smoke-ms-window",
+        "to": "wi4-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

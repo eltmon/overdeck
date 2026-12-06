@@ -1,0 +1,141 @@
+{
+  "version": "1",
+  "issueId": "PAN-5789",
+  "created": "2026-12-01T14:45:18.516Z",
+  "updated": "2026-12-01T15:33:03.520Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-project-listing-module": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T14:45:18.516Z",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi1-project-listing-module.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:00:46.934Z"
+    },
+    "wi2-refresher-listing-members": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:01:00.124Z",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi2-refresher-listing-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:13:24.184Z"
+    },
+    "wi3-strike-lookup-members": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:13:29.418Z",
+      "doneAt": "2026-12-01T15:20:16.414Z"
+    },
+    "wi3-strike-lookup-members.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:20:16.414Z"
+    },
+    "wi3-strike-lookup-members.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:20:16.414Z"
+    },
+    "wi3-strike-lookup-members.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:20:16.414Z"
+    },
+    "wi3-strike-lookup-members.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:20:16.414Z"
+    },
+    "wi4-board-regression-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:20:21.248Z",
+      "doneAt": "2026-12-01T15:24:56.209Z"
+    },
+    "wi4-board-regression-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:24:56.209Z"
+    },
+    "wi4-board-regression-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:24:56.209Z"
+    },
+    "wi6-refresher-gate-limits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:25:08.927Z",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi6-refresher-gate-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:31:03.691Z"
+    },
+    "wi5-docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5789",
+      "claimedAt": "2026-12-01T15:31:16.137Z",
+      "doneAt": "2026-12-01T15:33:03.519Z"
+    },
+    "wi5-docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:33:03.519Z"
+    },
+    "wi5-docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:33:03.519Z"
+    },
+    "wi5-docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T15:33:03.519Z"
+    }
+  }
+}

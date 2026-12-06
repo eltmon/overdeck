@@ -16,8 +16,11 @@ import { GitHubQuotaSection } from '../components/GitHubQuotaPill';
 import { SetupChecklistBanner } from '../components/SetupChecklistBanner';
 import { ClaudeCodeUpgradeBanner } from '../components/ClaudeCodeUpgradeBanner';
 import { SyncRequiredBanner } from '../components/SyncRequiredBanner';
+import { HiddenWhenShutDown, ShutdownBanner } from '../components/ShutdownBanner';
+import { ShutdownSystemControl } from '../components/ShutdownDialog';
 import { HealthSection, SystemHealthPill } from '../components/SystemHealthPill';
 import { StaleBuildChip } from '../components/StaleBuildChip';
+import { ConversationSearchIndexingIndicator } from '../components/conversation-search-indexing/ConversationSearchIndexingIndicator';
 import type { Tab } from '../components/Header';
 import { useTheme } from '../hooks/useTheme';
 import { useOverdeckBusy } from '../hooks/useOverdeckBusy';
@@ -25,6 +28,7 @@ import { OverdeckMark } from '../components/OverdeckMark';
 import { OPEN_LEFT_COLUMN_EVENT } from '../components/frame/LeftColumn';
 import { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } from './appChromeLabels';
 import { AgentsMenu } from './topbar/AgentsMenu';
+import { ResumeOfferButton } from './topbar/ResumeOfferButton';
 import { Breadcrumb } from './topbar/Breadcrumb';
 import { AddProjectDialogHost } from '../components/project/new/AddProjectDialog';
 import type { CreatedProject } from '../components/project/new/projectCreateTypes';
@@ -77,6 +81,8 @@ export function AppChrome({
   return (
     <>
       <AddProjectDialogHost onCreated={onProjectCreated} />
+      {/* PAN-5342: the safe-shutdown drain, on every page while it runs. */}
+      <ShutdownBanner />
       {/* PAN-2908 C-FRESH: system notices render in ONE slim row instead of
           stacked full-width banners. */}
       <div data-component="system-notices-row" className="flex flex-wrap items-stretch border-b border-border">
@@ -115,11 +121,14 @@ export function AppChrome({
 
       {/* Degraded mode (PAN-4279) — the one outage indicator: restarting,
           unreachable, delayed live updates, then a brief "Reconnected". */}
-      <DegradedModeBanner
-        lifecycle={dashboardLifecycle}
-        onRestartBackend={onRestartBackend}
-        isRestartBackendPending={isRestartBackendPending}
-      />
+      {/* Hidden once a safe shutdown completes, so the reconnect loop never shows (PAN-5342 D-12). */}
+      <HiddenWhenShutDown>
+        <DegradedModeBanner
+          lifecycle={dashboardLifecycle}
+          onRestartBackend={onRestartBackend}
+          isRestartBackendPending={isRestartBackendPending}
+        />
+      </HiddenWhenShutDown>
 
       {/* PAN-5236: this tab runs older frontend code than the server — offer Reload. */}
       <NewBuildBanner />
@@ -170,9 +179,10 @@ export function AppChrome({
       )}
 
       {/* App bar (PAN-5292) — crumb · search box (opens the palette) · agents
-          menu, Needs you, exception chips, health dot, theme. AppChrome calls no
-          store selector: every count lives in its own leaf component (E-D1). */}
-      <div className="relative flex h-12 shrink-0 items-center gap-3 border-b border-border bg-background px-3">
+          menu, Needs you, Resume (PAN-6011), exception chips, health dot, theme. AppChrome calls no
+          store selector: every count lives in its own leaf component (E-D1),
+          including the shutdown banner and its HiddenWhenShutDown gate. */}
+      <div data-testid="topbar" className="relative flex h-12 shrink-0 items-center gap-2 sm:gap-3 border-b border-border bg-background px-3">
         {/* PAN-5293 F-D18: below 900 px the left column is a drawer opened here. */}
         <button
           type="button"
@@ -189,28 +199,35 @@ export function AppChrome({
         <button
           type="button"
           onClick={onPaletteOpen}
-          className="mx-auto flex w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
+          className="mx-auto flex w-auto sm:w-full min-w-0 max-w-md items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-accent"
           title="Search"
           data-testid="topbar-search"
         >
           <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{PALETTE_SEARCH_PLACEHOLDER}</span>
-          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px]">{paletteKeycap()}</kbd>
+          <span className="truncate max-sm:hidden">{PALETTE_SEARCH_PLACEHOLDER}</span>
+          <kbd className="ml-auto shrink-0 rounded border border-border px-1.5 text-[11px] max-sm:hidden">{paletteKeycap()}</kbd>
         </button>
 
         <div className="flex shrink-0 items-center gap-1.5">
           <AgentsMenu />
           <NeedsYouIndicator />
+          <ResumeOfferButton />
           {/* Exception chips: each renders only while its condition is true (E-D9). */}
-          <DeaconFrozenChip />
-          <StoppedAgentsBanner variant="pill" />
-          <LowCostModePill onOpenSettings={onOpenSettings} />
-          <StaleBuildChip />
+          <div data-testid="topbar-exception-chips" className="flex items-center gap-1.5 max-sm:hidden">
+            <DeaconFrozenChip />
+            <StoppedAgentsBanner variant="pill" />
+            <LowCostModePill onOpenSettings={onOpenSettings} />
+            <StaleBuildChip />
+            <ConversationSearchIndexingIndicator onOpenSettings={onOpenSettings} />
+          </div>
           <SystemHealthPill>
             <GitHubQuotaSection />
             <HealthSection title="Auto-resume"><DeaconPauseToggle /></HealthSection>
             <StoppedAgentsBanner variant="section" />
-            <HealthSection title="System controls"><CloisterStatusBar onOpenSettings={onOpenSettings} /></HealthSection>
+            <HealthSection title="System controls">
+              <CloisterStatusBar onOpenSettings={onOpenSettings} />
+              <ShutdownSystemControl />
+            </HealthSection>
           </SystemHealthPill>
           <ThemeToggleButton />
         </div>
@@ -231,7 +248,7 @@ function BrandHome({ onGoHome }: { onGoHome: () => void }) {
       className="flex shrink-0 items-center gap-2 rounded-md px-1 py-1 transition-opacity hover:opacity-80"
     >
       <OverdeckMark className="h-5 w-5 shrink-0 text-primary" orbiting={busy} />
-      <span className="font-display text-base font-semibold text-foreground">Overdeck</span>
+      <span className="font-display text-base font-semibold text-foreground max-sm:hidden">Overdeck</span>
     </button>
   );
 }

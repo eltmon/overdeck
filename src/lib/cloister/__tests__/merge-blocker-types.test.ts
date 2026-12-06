@@ -51,3 +51,23 @@ describe('blockerReasonsFor (PAN-4753 WI-7: six types)', () => {
     expect(blockerReasonsFor(facts({ open: false, merged: true, checks: 'red' }), {})).toEqual([]);
   });
 });
+
+describe('blockerReasonsFor: GitLab non-conflict blockers (PAN-5825)', () => {
+  it('reports not_mergeable for a GitLab non-conflict blocker', () => {
+    expect(blockerReasonsFor(facts({ forge: 'gitlab', mergeable: null, mergeableState: 'discussions_not_resolved' }), {})).toEqual([
+      { type: 'not_mergeable', summary: 'the forge reports the PR is not mergeable (discussions_not_resolved)' },
+    ]);
+  });
+
+  it('reports nothing for a GitLab pending status', () => {
+    expect(blockerReasonsFor(facts({ forge: 'gitlab', mergeable: null, mergeableState: 'unchecked' }), {})).toEqual([]);
+  });
+
+  it('still reports merge_conflict for a real GitLab conflict', () => {
+    expect(types(facts({ forge: 'gitlab', mergeable: false, mergeableState: 'conflict' }), {})).toEqual(['merge_conflict']);
+  });
+
+  it('reports nothing for a GitHub null mergeable', () => {
+    expect(blockerReasonsFor(facts({ forge: 'github', mergeable: null, mergeableState: 'unknown' }), {})).toEqual([]);
+  });
+});

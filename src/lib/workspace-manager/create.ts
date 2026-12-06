@@ -1,5 +1,5 @@
 import { isHarnessNativeTarget } from '../context-layers/native-instructions.js';
-import { existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, realpathSync, rmSync, unlinkSync } from 'fs';
+import { chmodSync, existsSync, mkdirSync, writeFileSync, readFileSync, readdirSync, symlinkSync, realpathSync, rmSync, unlinkSync } from 'fs';
 import { join, dirname, basename, resolve } from 'path';
 import { homedir } from 'os';
 import { exec } from 'child_process';
@@ -23,6 +23,7 @@ import {
 import { copyOverdeckSettingsToWorkspace, ensurePanGitignore } from './migration.js';
 import { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
 export { ensurePolyrepoWorkspaceGitignore, commitPolyrepoWorkspaceGitignoreAsync } from './polyrepo-gitignore.js';
+import { ensureWorkspaceSyncExclude } from './sync-exclude.js';
 import {
   assignPort,
   copyProjectTemplateDirs,
@@ -36,6 +37,7 @@ import {
 import { checkDiskFloor, reserveDiskFloor } from '../disk-floor.js';
 import { estimateWorkspaceDiskCost, invalidateWorkspaceDiskCostMemo } from '../workspace/disk-cost.js';
 import { hasPackageJson, installCommandFor } from './dependency-install.js';
+import { setupStepError } from './step-failure.js';
 import type { WorkspaceCreateOptions, WorkspaceCreateResult } from './types.js';
 import {
   clearWorkspaceSetupIncomplete,
@@ -68,6 +70,16 @@ export async function createWorkspace(options: WorkspaceCreateOptions): Promise<
   } finally {
     await hold.release();
   }
+}
+
+/**
+ * Write the workspace `.env` owner-only (PAN-5743): it can hold credentials. The `mode`
+ * option applies only when the file is created, so an existing file is chmodded too.
+ */
+export function writeWorkspaceEnvFile(workspacePath: string, content: string): void {
+  const envPath = join(workspacePath, '.env');
+  writeFileSync(envPath, content, { mode: 0o600 });
+  chmodSync(envPath, 0o600);
 }
 
 async function createWorkspaceHoldingReservation(
@@ -153,8 +165,8 @@ async function createWorkspaceHoldingReservation(
   // succeeds — for polyrepo, that's the container directory itself (set
   // right after `mkdirSync`, below), since a later sub-repo failing after an
   // earlier one succeeded still leaves real worktrees/symlinks under it. For
-  // monorepo, `createWorktree` either creates the whole thing atomically or
-  // not, so the single post-loop checkpoint is correct there.
+  // monorepo, `createWorktree` removes a worktree when post-add setup fails,
+  // so the single post-loop checkpoint is correct there.
   let createdWorkspaceRowId: string | null = null;
   let worktreeCreated = false;
   if (!getWorkspaceForIssue(issueId)) {
@@ -308,6 +320,15 @@ async function createWorkspaceHoldingReservation(
       // Non-fatal — log but do not block workspace creation
       result.steps.push(`Warning: could not create workspace .gitignore: ${gitignoreErr.message}`);
     }
+  }
+
+  // PAN-5395: a single-repo workspace's .claude/ sync output must not read as
+  // user changes (dirty start gate, pan done preflight) or be swept up by
+  // `git add -A`. Hide it in this worktree only; never fatal.
+  if (workspaceConfig.type !== 'polyrepo') {
+    const syncExclude = await ensureWorkspaceSyncExclude(workspacePath);
+    if (syncExclude.status === 'written') result.steps.push('Hid Overdeck sync output (.claude/) from git in this worktree');
+    if (syncExclude.warning) result.steps.push(`Warning: could not hide Overdeck sync output from git: ${syncExclude.warning}`);
   }
 
   progress('Creating git worktree', 'Worktree ready', 'complete');
@@ -565,7 +586,7 @@ async function createWorkspaceHoldingReservation(
   // Generate .env file
   if (workspaceConfig.env?.template) {
     const envContent = replacePlaceholders(workspaceConfig.env.template, placeholders);
-    writeFileSync(join(workspacePath, '.env'), envContent);
+    writeWorkspaceEnvFile(workspacePath, envContent);
     result.steps.push('Created .env file');
   }
 
@@ -599,13 +620,16 @@ async function createWorkspaceHoldingReservation(
     const tunnelResult = await addTunnelIngress(workspaceConfig.tunnel, placeholders);
     result.steps.push(...tunnelResult.steps);
     if (!tunnelResult.success) {
-      result.errors.push('Tunnel setup had failures (see steps for details)');
+      result.errors.push(setupStepError('Tunnel setup', tunnelResult.steps));
     }
   }
 
   // Create Hume EVI config and write env file for Docker (before Docker so containers pick up the config ID)
+  let humeFailed = false;
   if (workspaceConfig.hume) {
-    const humeResult = await createHumeConfig(workspaceConfig.hume, placeholders);
+    const humeResult = await createHumeConfig(workspaceConfig.hume, placeholders, {
+      project: { key: projectConfig.name, config: projectConfig },
+    });
     result.steps.push(...humeResult.steps);
     if (humeResult.configId) {
       writeFileSync(
@@ -615,7 +639,8 @@ async function createWorkspaceHoldingReservation(
       result.steps.push('Wrote .hume-config with Hume EVI config ID');
     }
     if (!humeResult.success) {
-      result.errors.push('Hume EVI config setup had failures (see steps for details)');
+      humeFailed = true;
+      result.errors.push(setupStepError('Hume EVI config setup', humeResult.steps));
     }
   }
 
@@ -725,8 +750,10 @@ async function createWorkspaceHoldingReservation(
   }
 
   // PAN-4171: every setup step has run. Soft failures above (ports, tunnel,
-  // Hume, Docker) are reported in `errors` but are not re-run on a retry.
-  clearWorkspaceSetupIncomplete(workspacePath);
+  // Docker) are reported in `errors` but are not re-run on a retry. PAN-5489:
+  // a failed Hume step keeps the marker, so the next create re-runs it and
+  // writes .hume-config (the step reuses an existing config by name).
+  if (!humeFailed) clearWorkspaceSetupIncomplete(workspacePath);
 
   result.success = result.errors.length === 0;
   return result;

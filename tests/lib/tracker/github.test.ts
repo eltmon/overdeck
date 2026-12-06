@@ -564,6 +564,7 @@ describe('GitHubTracker', () => {
           id: 1001,
           body: 'First comment',
           user: { login: 'commenter1' },
+          author_association: 'MEMBER',
           created_at: '2024-01-10T00:00:00Z',
           updated_at: '2024-01-10T00:00:00Z',
         },
@@ -593,7 +594,10 @@ describe('GitHubTracker', () => {
         id: '1001',
         body: 'First comment',
         author: 'commenter1',
+        authorAssociation: 'MEMBER',
       });
+      // PAN-5696: a comment without author_association carries none, so it fails closed.
+      expect(comments[1].authorAssociation).toBeUndefined();
     });
 
     it('should handle missing user', async () => {

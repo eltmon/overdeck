@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
-import { INBOX_BODY_MAX_BYTES, INBOX_HOLD_MS } from '../../../../packages/contracts/src/connect.ts';
+import { INBOX_BODY_MAX_BYTES, INBOX_HOLD_MS, type ConnectPlan } from '../../../../packages/contracts/src/connect.ts';
 import type { AccountBinding } from '../../../../services/connect/src/account.ts';
 import type { Deps, Env } from '../../../../services/connect/src/env.ts';
 import { HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH } from '../../../../services/connect/src/env.ts';
@@ -62,7 +62,7 @@ function setup() {
       now += ms;
     },
     now: () => now,
-    intake: (secretHash: string, body = 'hello', plan: 'tester' | 'free' = 'tester') =>
+    intake: (secretHash: string, body = 'hello', plan: ConnectPlan = 'tester') =>
       store.intake({
         secretHash,
         headers: { 'content-type': 'application/json', 'x-github-event': 'push' },
@@ -132,6 +132,14 @@ describe('inbox store (PAN-2356 WI-8)', () => {
     expect(t.intake(hash)).toEqual({ status: 429, body: { error: 'inbox full' }, retryAfter: 3600 });
   });
 
+  it('accepts intake for both paid plans (PAN-4294)', async () => {
+    const t = setup();
+    const { secret } = await t.store.create(ENV_A);
+    const hash = await sha256Hex(secret);
+    expect(t.intake(hash, 'x', 'anywhere').status).toBe(202);
+    expect(t.intake(hash, 'x', 'anywhere_relay').status).toBe(202);
+  });
+
   it('answers a wrong secret with 404', async () => {
     const t = setup();
     await t.store.create(ENV_A);
@@ -174,7 +182,8 @@ describe('POST /h/:id (PAN-2356 WI-8)', () => {
       },
       get: () => ({
         fetch: async (_url: string, init: RequestInit) => {
-          calls.push({ headers: new Headers(init.headers), body: new Uint8Array(init.body as Uint8Array) });
+          // PAN-5701: the Worker forwards the request body stream; the Directory object reads it.
+          calls.push({ headers: new Headers(init.headers), body: new Uint8Array(await new Response(init.body ?? null).arrayBuffer()) });
           return new Response(JSON.stringify({ queued: true }), { status: 202 });
         },
       }),
@@ -185,9 +194,11 @@ describe('POST /h/:id (PAN-2356 WI-8)', () => {
   const post = (id: string, body: BodyInit, headers: HeadersInit = {}) =>
     new Request(`https://c.test/h/${id}`, { method: 'POST', body, headers });
 
-  it('answers a body of INBOX_BODY_MAX_BYTES + 1 with 413 and accepts exactly the cap', async () => {
+  it('answers a declared body of INBOX_BODY_MAX_BYTES + 1 with 413 and accepts exactly the cap', async () => {
+    // PAN-5701: the Worker refuses a declared oversize body; the Directory object caps an undeclared one
+    // after the secret matched, so a wrong secret never costs the read.
     const { env: e, calls } = env();
-    const big = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES + 1)), e, deps);
+    const big = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES + 1), { 'Content-Length': String(INBOX_BODY_MAX_BYTES + 1) }), e, deps);
     expect(big.status).toBe(413);
     expect(await big.json()).toEqual({ error: 'event too large for the directory inbox' });
     const ok = await handle(post(`${DO_ID}.${'1'.repeat(32)}`, new Uint8Array(INBOX_BODY_MAX_BYTES)), e, deps);

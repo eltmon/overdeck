@@ -235,7 +235,10 @@ const MERGE_TRAIN_BOARD = {
   ],
 };
 
-function renderPage(config: Record<string, unknown> = { auto_pickup_backlog: false, require_uat_before_merge: false, merge_train_enabled: true }) {
+function renderPage(
+  config: Record<string, unknown> = { auto_pickup_backlog: false, require_uat_before_merge: false, merge_train_enabled: true },
+  onOpenProject?: (deckKey: string) => void,
+) {
   const configPosts: unknown[] = [];
   fetchControl = installStrictFetchMock(({ method, url, init }) => {
     if (method === 'GET' && url === '/api/merge-train/config') return Response.json(config);
@@ -256,7 +259,7 @@ function renderPage(config: Record<string, unknown> = { auto_pickup_backlog: fal
   queryClients.push(queryClient);
   const utils = render(
     <QueryClientProvider client={queryClient}>
-      <AwaitingMergePage />
+      <AwaitingMergePage onOpenProject={onOpenProject} />
     </QueryClientProvider>,
   );
   return { ...utils, configPosts };
@@ -282,6 +285,15 @@ describe('AwaitingMergePage merge train', () => {
     expect(section.contains(view)).toBe(true);
     expect(section.compareDocumentPosition(screen.getByRole('heading', { name: 'Awaiting Merge' })))
       .toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  });
+
+  it('clicking a card project name calls onOpenProject with that project (PAN-5679)', async () => {
+    const onOpenProject = vi.fn();
+    renderPage(undefined, onOpenProject);
+    await waitFor(() => expect(screen.getByTestId('merge-train-project-overdeck')).toBeTruthy());
+    fireEvent.click(screen.getByTestId('merge-train-project-name-overdeck'));
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('Overdeck');
   });
 
   it('reflects the current enabled state and persists a change through the config endpoint (ac2)', async () => {

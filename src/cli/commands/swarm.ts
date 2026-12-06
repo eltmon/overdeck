@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { Command } from 'commander';
 import chalk from 'chalk';
+import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { resolveProjectFromIssueSync } from '../../lib/projects.js';
 import { getIssueWorkspacePath } from '../../lib/overdeck/issue-projects.js';
 import { createWorkspace } from '../../lib/workspace-manager.js';
@@ -97,6 +98,8 @@ export interface SwarmCommandDeps {
   readSwarmInterventionCount: typeof readSwarmInterventionCount;
   writeSwarmIntervention: typeof writeSwarmIntervention;
   ensureSwarmForeman: typeof ensureSwarmForeman;
+  /** PAN-6057: near-limit lines for the providers the swarm routes to; absent prints none. */
+  headroomWarnings?: (issueId: string, workspacePath: string) => Promise<string[]>;
   console: ConsoleLike;
 }
 
@@ -163,6 +166,7 @@ const defaultDeps: SwarmCommandDeps = {
   readSwarmInterventionCount,
   writeSwarmIntervention,
   ensureSwarmForeman,
+  headroomWarnings: (issueId, workspace) => cliHeadroomWarnings('swarm', { issueId, workspace }),
   console,
 };
 
@@ -204,6 +208,9 @@ export async function swarmCommand(
       + 'which would otherwise prevent automatic foreman lifecycle management after this command.',
     ));
   }
+  // PAN-6057: warn-only pre-flight; a failure prints nothing and never stops the start.
+  const headroom = await (deps.headroomWarnings?.(issue, workspacePath) ?? Promise.resolve([])).catch(() => []);
+  for (const line of headroom) deps.console.error(chalk.yellow(line));
   const actions = await deps.ensureSwarmForeman(issue, workspacePath, { startedBy: 'cli:swarm' });
   for (const action of actions) deps.console.log(action);
   deps.console.log(chalk.dim('The foreman owns dispatch; this command does not dispatch slot work.'));

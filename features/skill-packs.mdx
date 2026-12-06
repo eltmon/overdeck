@@ -1,5 +1,6 @@
 ---
-title: Skill Packs
+title: "Skill packs: third-party skill repositories pinned per project, issue or conversation"
+sidebarTitle: "Skill Packs"
 description: Pin third-party skill repositories to a commit and turn them on per project, issue or conversation
 ---
 
@@ -24,7 +25,7 @@ pan skills set --pack mattpocock inherit --project myapp   # turn it off again
 pan skills pack remove mattpocock                    # unregister and delete the cache
 ```
 
-Changes apply at the next launch; a running agent keeps the skills it launched with. See [When pack changes apply](#when-pack-changes-apply).
+Changes apply at the next launch; a running agent keeps the skills it launched with, but a running conversation can load new ones with `pan skills add` (see [Adding skills to a running conversation](#adding-skills-to-a-running-conversation)). See [When pack changes apply](#when-pack-changes-apply).
 
 ## Pack catalog
 
@@ -37,9 +38,32 @@ Changes apply at the next launch; a running agent keeps the skills it launched w
 | `deft` | `deftai/directive` | fork `eltmon/directive`, `--ref <ref>` (default branch `master`) | `deft-readonly` | 7 / 0 | No | host notice in every mounted skill |
 | `sageox` | `sageox/ox` | fork `eltmon/ox` at `0e6c7e2` (default ref, branch `overdeck/host-managed-v0.25.0`) | `plain`, skills root `extensions/skills` | 17 / 9 | Overdeck builds `ox` (and the Claude Code and Codex adapters) from the pinned commit; Overdeck-added hooks run it | needs Go; Claude Code and Codex; uploads are a second opt-in |
 | `atlassian` | `atlassian/atlassian-mcp-server` | upstream, `3be5562` (default ref) | `claude-plugin` | 3 / 4 | No | Applies its `atlassian` MCP server (consented); `skills/v1` excluded |
+| `remotion` | `remotion-dev/skills` | fork `eltmon/remotion-skills` at `3e20ac7` (default ref) | `plain` | 13 / 0 | No | no license file in the repo |
+| `hyperframes` | `heygen-com/hyperframes` | fork `eltmon/hyperframes` at `34f98e6` (default ref) | `claude-plugin` | 9 / 0 | No. 6 scripts are copied, never run by Overdeck | Apache-2.0; extracts only `skills/` and `plugin.json`; LFS objects skipped |
+| `openmontage` | `OpenMontageInc/OpenMontage` | fork `eltmon/OpenMontage` at `2e003e6` (default ref) | `plain`, skills root `.agents/skills` | 38 / 0 | No | AGPL-3.0; 54 skills excluded, see [Video production](#video-production-remotion-hyperframes-openmontage-video-use) |
+| `video-use` | `browser-use/video-use` | fork `eltmon/video-use` at `43cfc56` (default ref) | `plain` + root skill | 2 / 0 | Helpers run through `uv` when you invoke the skill | MIT; needs ffmpeg, uv and `ELEVENLABS_API_KEY` |
 | any git repo (example `impeccable`) | `pbakaus/impeccable` | the url you pass, `--ref skill-v4.7.0` | detected: `claude-plugin` (has `.claude-plugin/plugin.json`), else `plain` | 1 / 0 | No | `pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0` |
 
 Counts are at the commit in the Source column. The add and update preview shows the counts for your commit. Each pack has its own section under [Packs](#packs).
+
+### Searching for packs
+
+Search on the Skills page matches a pack's id, its name, its author and its aliases, so you can find a pack by who wrote it: `poteto` finds `pstack`. A pack that matches this way is listed with every skill; a search that matches only some skills by name or description lists just those skills. The pack row shows the author and a one-line summary. The same search works in **Available packs**, in the **Add skills…** and **New conversation** skill lists, and for agents through the `list_skill_packs` MCP tool's `query` argument.
+
+| id | Author | Aliases |
+|---|---|---|
+| `mattpocock` | Matt Pocock | `matt pocock`, `pocock` |
+| `deft` | deftai | `directive`, `deftai` |
+| `sageox` | SageOx | `ox` |
+| `gstack` | Garry Tan | `garrytan`, `garry tan` |
+| `pstack` | poteto | `poteto`, `pstack` |
+| `atlassian` | Atlassian | `jira`, `confluence`, `rovo` |
+| `remotion` | Remotion | `remotion-dev` |
+| `hyperframes` | HeyGen | `heygen` |
+| `openmontage` | OpenMontage | `open montage`, `openmontageinc` |
+| `video-use` | Browser Use | `browser-use`, `browser use` |
+
+Wherever you pass a pack id to add skills (`pan skills add --pack`, `pan handoff --pack`, the `add_skills` MCP tool), you can also pass an alias or the author when it has no spaces, for example `pan skills add self --pack poteto`. An exact pack id always wins, and a name that matches two added packs is refused with both ids. Packs outside this table (for example `impeccable`) match on their id and skills only.
 
 ## How packs turn on and off
 
@@ -61,17 +85,21 @@ A conversation value for a pack skill wins first. Whole-pack toggles have no con
 
 | Global | Project | Issue | Result |
 |--------|---------|-------|--------|
-| pack on | `mattpocock/tdd` off | — | `tdd` off (project) |
-| pack on | — | pack off | every skill off (issue pack) |
-| — | `mattpocock/grilling` on | pack off | `grilling` off (the issue level decides first) |
-| `mattpocock/grilling` on | — | — | only `grilling` on |
-| pack on | — | — | `setup-matt-pocock-skills` off (opt-in) |
+| pack on | `mattpocock/tdd` off | unset | `tdd` off (project) |
+| pack on | unset | pack off | every skill off (issue pack) |
+| unset | `mattpocock/grilling` on | pack off | `grilling` off (the issue level decides first) |
+| `mattpocock/grilling` on | unset | unset | only `grilling` on |
+| pack on | unset | unset | `setup-matt-pocock-skills` off (opt-in) |
 
-**Opt-in skills** are skills that change files Overdeck owns, such as `setup-matt-pocock-skills`, which edits `CLAUDE.md`/`AGENTS.md` and writes tracker docs. The pack toggle never turns them on; only a value for that skill does.
+**Opt-in skills** are skills that change files Overdeck owns, such as `setup-matt-pocock-skills`, which edits `CLAUDE.md`/`AGENTS.md` and writes tracker docs. The pack toggle never turns them on; only a value for that skill does. On the Skills page, an opt-in skill that is off while its pack is on says so on its row: "Opt-in: the pack switch does not turn this on. Use this skill's own switch."
+
+On the Skills page, a pack or pack-skill switch moves the moment you click it and shows **Saving…** beside it until the save finishes. If the save fails, the switch moves back and the row shows the error with **Retry**.
 
 ### For one conversation
 
-A conversation can carry its own pack values, the narrowest level of all. In the dashboard, open **New conversation with options…**; its **Skills** section shows a summary (`{on} of {total} skills on`) with a **Customize** button. Customizing lists pack skills grouped by pack, each with **Inherit / On / Off** — there is no whole-pack toggle at this level, only per-skill values.
+A conversation can carry its own pack values, the narrowest level of all. You can set them when you create the conversation, and you can add more while it runs.
+
+When you create one in the dashboard, open **New conversation with options…**; its **Skills** section shows a summary (`{on} of {total} skills on`) with a **Customize** button. Customizing lists pack skills grouped by pack, each with **Inherit / On / Off**. There is no whole-pack toggle at this level, only per-skill values.
 
 From the CLI, `pan handoff` has the same reach:
 
@@ -80,9 +108,66 @@ pan handoff self --pack mattpocock "<focus>"         # turn on every non-opt-in 
 pan handoff self --skill mattpocock/grilling "<focus>"  # turn on one pack skill
 ```
 
+`pan handoff self --group video "<focus>"` does the same for every member pack of a [pack group](#pack-groups) that is added and cached, and prints `skipped <id>: not added (pan skills pack add --group video)` for each member that is not.
+
 `--pack` is a snapshot taken at creation: it writes one explicit `on` value per non-opt-in skill the pack has at that moment. A skill a later `pan skills pack update` adds to the pack is not in that snapshot, and falls back to the normal chain (pack toggles, then off).
 
 Conversation pack values apply only to Claude Code and Codex. Pi stores the values on the conversation row like any other harness, but a Pi launch never reads them.
+
+#### Adding skills to a running conversation
+
+You can add pack skills to a conversation that is already running, without losing its context. There are three ways:
+
+- **CLI:** `pan skills add <conversation> --pack <id>` adds every non-opt-in skill of a pack, `--skill <pack/skill>` adds one skill, and `--off <pack/skill>` turns one off. Use `self` as the conversation name to mean the conversation you run the command in.
+- **MCP tool:** an agent calls `add_skills` with `packs` or `skills`. Without `conversation` it adds them to its own conversation.
+- **Dashboard:** **Add skills…** in the conversation tab menu and the conversation header menu opens the skill list with the conversation's current values selected. It sends only what you changed.
+
+Each way stores the new values on the conversation and then tries to load them. The answer is one of six outcomes:
+
+| Outcome | What it means |
+|---|---|
+| `hot` | Claude Code reloaded its plugins and the skill count rose as expected. The skills are available now. |
+| `sent` | Overdeck re-pointed the plugin dir and sent `/reload-plugins`, but could not confirm the new skill count. Check the conversation. |
+| `queued` | The conversation was mid-turn. Claude Code runs the queued `/reload-plugins` when the turn ends, and the skills arrive then. |
+| `needs-restart` | The values are saved, but this conversation cannot load them in place. Run the command again with `--restart` (or click **Restart and load**), which resumes it with its history. |
+| `restarted` | Overdeck stopped the conversation and resumed it on the same transcript, so the new launch loaded the skills. |
+| `next-launch` | The conversation is not running. The values load when it resumes. |
+
+**Claude Code** loads pack skills in place: Overdeck rebuilds the conversation's pack mount, re-points its plugin dir, and sends `/reload-plugins`, which costs no model tokens. **Codex** has no reload command, so it always answers `needs-restart`. A Claude Code conversation that started before live skill loading also needs one restart.
+
+Some changes always need a restart, because they take effect only through launch-time settings: the `deft` and `sageox` packs, gstack-runtime packs, packs that bring MCP servers, and native (non-pack) skills.
+
+An agent that adds skills to itself is mid-turn when it asks, so it gets `queued`, and the skills are available from its next turn. An agent cannot restart its own conversation; `--restart` with `self` is refused.
+
+#### Loading a Skills page change into running conversations
+
+A change on the Skills page (turning a pack or a pack skill on or off) reaches new launches only. After each successful pack or pack-skill save, the page says "Running conversations get this change at their next launch." and, when Claude Code conversations in that scope are running, offers **Load into N running conversations now**. The global page lists every running conversation; a project or issue page lists only that project's or issue's.
+
+Accepting sends each listed Claude Code conversation a **refresh**: Overdeck rebuilds its pack mount from the current global, project and issue settings and reloads its plugins in place, as above. A refresh stores nothing on the conversation, unlike `pan skills add`, so the conversation keeps following later changes on the Skills page. It also loads a pack you turned off out of the conversation. Each conversation gets one result line; `unchanged` means the conversation already had exactly these skills, so nothing was reloaded. Codex conversations are listed with "needs a restart to load it" and are never restarted by the notice; restart one yourself, or use **Add skills…**.
+
+### Pack groups
+
+A **pack group** is a name for a list of packs, so one command acts on all of them. Overdeck ships one built-in group, `video` (`remotion`, `hyperframes`, `openmontage`, `video-use`). A group has no state of its own: it is not a pack, has no registry entry and no toggle, and `pan skills list` does not show it. Each command expands the group to its member packs when it runs, and the member packs carry all the state.
+
+```bash
+pan skills pack add --group video                         # the add flow for each member, in order
+pan skills set --group video on --project myapp           # set each member's pack toggle
+pan handoff self --group video "<focus>"                  # one conversation, every cached member
+pan skills pack list                                      # lists known packs not added, then the groups with their missing members
+```
+
+`pan skills pack add --group` prints `<id>: already added` for a member that is registered and continues; it exits 1 at the end when any member was declined or failed. `pan skills set --group` writes nothing and exits 1 when any member is not added yet (`pack <id> is not added; run pan skills pack add --group <name>`). `--group` and `--pack` cannot be combined. The MCP tool `set_skill_pack` with `group` follows the same rule; it writes nothing and answers `group-not-added` when a member is not added.
+
+Define your own groups, or replace a built-in, in `~/.overdeck/config.yaml`:
+
+```yaml
+skills:
+  pack_groups:
+    animation: [remotion, hyperframes]   # a new group
+    video: [remotion, video-use]         # replaces the built-in video group
+```
+
+See `skills.pack_groups` in [Skill settings](/configuration/skills) for the format.
 
 ## Trust and safety
 
@@ -105,13 +190,39 @@ Pack mattpocock
 Adding a pack trusts this commit and enables nothing. Turn it on with: pan skills set --pack mattpocock on
 ```
 
-Adding a pack trusts the resolved commit and turns nothing on. In a terminal, Overdeck asks `Trust this commit? [y/N]`. Without a terminal, pass `--yes`; otherwise nothing is written. The pack id must match `[a-z0-9][a-z0-9-]*` and cannot be a core skill name. Overdeck picks the adapter itself (the known-pack default, else `claude-plugin` when the repo has `.claude-plugin/plugin.json`, otherwise `plain`); pass `--adapter plain|claude-plugin|deft-readonly|gstack-runtime` to choose. See [Authoring a skill pack](/guides/skill-pack-authoring) for what makes a repository a valid pack. A repository cannot register a pack by committing a file; only `pan skills pack add` can.
+Adding a pack trusts the resolved commit and turns nothing on. In a terminal, Overdeck asks `Trust this commit? [y/N]`. Without a terminal, pass `--yes`; otherwise nothing is written. The pack id must match `[a-z0-9][a-z0-9-]*` and cannot be a core skill name. Overdeck picks the adapter itself (the known-pack default, else `claude-plugin` when the repo has `.claude-plugin/plugin.json`, otherwise `plain`); pass `--adapter plain|claude-plugin|deft-readonly|gstack-runtime` to choose. See [Authoring a skill pack](/guides/skill-pack-authoring) for what makes a repository a valid pack. A repository cannot register a pack by committing a file; only `pan skills pack add` or the dashboard's **Add…** (after you trust the previewed commit) can.
 
-For a known pack (`mattpocock`, `pstack`, `gstack`, `deft`, `sageox`, `atlassian`) the url is optional. `pstack`, `sageox` and `atlassian` also have a default ref, so `pan skills pack add pstack`, `pan skills pack add sageox` and `pan skills pack add atlassian` are enough; the others need `--ref`.
+For a known pack (`mattpocock`, `pstack`, `gstack`, `deft`, `sageox`, `atlassian`, `remotion`, `hyperframes`, `openmontage`, `video-use`) the url is optional. `pstack`, `sageox`, `atlassian` and the four video packs also have a default ref, so for example `pan skills pack add pstack` is enough; the others need `--ref`.
+
+`pan skills pack list` ends with the known packs that are not added, each with the exact command that adds it, and each group's members that are not added with `run pan skills pack add --group <name>`:
+
+```
+Known packs not added (2)
+gstack    pan skills pack add gstack --ref <ref>
+remotion  pan skills pack add remotion
+
+Groups
+video  remotion, hyperframes, openmontage, video-use  (built-in)
+  not added: remotion; run pan skills pack add --group video
+```
+
+### Adding packs from the dashboard
+
+The Skills page (`/skills`) lists **Available packs** under Skill packs: each pack group with members you have not added (for example `video` with `group · 4 packs not added`), then each known pack you have not added, with its source and disclosure.
+
+The dashboard adds a known pack only when it has a default ref and adding it builds nothing. Those packs, `remotion`, `hyperframes`, `openmontage`, `video-use`, `pstack` and `atlassian`, show an **Add…** button, and so does a group whose missing members are all among them. The other known packs show their CLI command instead: `mattpocock`, `deft` and `gstack` need a ref you choose, and adding `sageox` or `gstack` builds code on this machine. A config group member that is not a known pack makes its group CLI-only.
+
+**Add…** opens a dialog that previews each pack in turn: source and commit, adapter, license, skills and opt-in skills, executables, MCP servers, the Not applied list, and the disclosure. Nothing is registered until you press **Trust and add**. The dashboard then adds each previewed pack at its previewed commit, one at a time. A pack that is already added is skipped. If a pack's ref moved since the preview, nothing is written for it; the dialog says "The pack changed since the preview.", previews it again and waits for another **Trust and add**. Adding turns nothing on: turn packs on with their switches under Skill packs.
+
+The new-conversation skills field (and **Add skills** on a running conversation) shows the same groups as rows such as `video · 4 packs not added`, with **Add…** opening the same dialog over it. After the add, the new packs appear in the field as groups.
+
+An agent adds packs through the Overdeck MCP tools `list_skill_packs`, `preview_skill_pack`, `add_skill_pack` (at the previewed commit; turns nothing on) and `set_skill_pack`. It can add the same packs the dashboard can.
 
 ### What is not applied
 
 Overdeck mounts skill directories only. If a pack also carries hooks, commands, agents, context injection, git hooks, or scripts, the preview and the dashboard list them as **Not applied**, and none of them reach the agent. Scripts inside a skill directory are copied with the skill but never run by Overdeck.
+
+Extraction never downloads Git LFS objects. A skill directory that holds LFS pointer files shows `LFS objects (<n>)` under **Not applied**: the mounted skill gets the small pointer text, not the file content.
 
 MCP servers are the one exception: a `claude-plugin` pack's `https` `type: "http"` servers reach agents once you confirm an add or update preview that lists them (consent, stored as `mcp: true` on the registry entry). A `stdio` or `sse` server is never applied, whatever the adapter. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers).
 
@@ -121,7 +232,7 @@ Runtime packs (gstack) are the exception: their scripts are mounted and run when
 
 - Adding a pack trusts one commit and turns nothing on. Without a terminal, `--yes` is required, else nothing is registered (the fetch and commit extraction still write to the pack cache before you confirm). See [Adding a pack](#adding-a-pack).
 - Every launch mounts exactly the trusted commit; `update` shows the preview again and moves the commit only after you confirm. See [Pinning, updates and forks](#pinning-updates-and-forks).
-- A repository cannot register itself; only `pan skills pack add` can.
+- A repository cannot register itself; only `pan skills pack add` or the dashboard's **Add…** (after you trust the previewed commit) can.
 - Overdeck mounts skill directories only. Hooks, commands, agents, context injection, git hooks and scripts are **Not applied**; scripts inside a skill directory are copied but never run by Overdeck. A `claude-plugin` pack's `https` MCP servers are the one exception, and only once you confirm a preview that lists them. See [What is not applied](#what-is-not-applied).
 - Runtime packs are the exception: gstack runs its pack-mode setup once per trusted commit (at add, update or sync) and its scripts when you invoke a skill; the preview lists every script before you trust it. See [gstack](#gstack).
 - SageOx is the other exception: Overdeck runs `go build` on the trusted commit (at add, update or sync) and runs the built `ox` from hooks it adds itself; the preview lists the build commands, the paths they write, and the downloads. See [SageOx](#sageox).
@@ -147,7 +258,7 @@ pan skills pack update mattpocock            # re-resolve the ref
 pan skills pack update mattpocock --ref v1.3.0
 ```
 
-`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack` and `sageox` default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
+`update` prints the preview again with the skills added, removed, and changed since the trusted commit, plus any capabilities that are new. It moves the trusted commit only after you confirm. `pan skills pack list` shows `update available` only for a pack pinned to a tag or branch; a ref that is a 40-character commit never shows it (`packUpdateAvailable` in `src/lib/skill-packs/sources.ts`). `pstack`, `sageox`, `atlassian` and the four video packs default to commit refs, so to move them, run `pan skills pack update <id> --ref <new commit or branch>`. `--offline` skips that network check.
 
 ### Fork-first policy
 
@@ -180,9 +291,23 @@ Any url works, and pinning already protects you: the trusted commit does not mov
 
 ## Packs
 
+### Video production (remotion, hyperframes, openmontage, video-use)
+
+Four packs, one per upstream repository, make up the built-in `video` [pack group](#pack-groups). Each comes from an `eltmon/` fork pinned to one commit, and each keeps its own license.
+
+```bash
+pan skills pack add --group video                 # preview and trust each of the four packs
+pan skills set --group video on --project <key>   # turn all four on for one project
+```
+
+- **`remotion`**: the official Remotion skills. The repo has no license file, and Remotion itself needs a company license for some uses (the `remotion-license` skill explains when).
+- **`hyperframes`**: HeyGen's HyperFrames skills (HTML rendered to video), Apache-2.0. Overdeck extracts only `skills/` and `plugin.json`, because the repository also holds hundreds of megabytes of Git LFS test fixtures. `media-use` and `figma` call the HeyGen or Figma APIs only with keys you set.
+- **`openmontage`**: the 38 OpenMontage skills that work outside an OpenMontage checkout, AGPL-3.0. The pack excludes 54 skills: duplicates of the HyperFrames, Remotion, GSAP and three.js skills and of generic web skills, OpenMontage's own maintenance skills, and skills that run OpenMontage's code (`python tools/…`, `remotion-composer/…`). To use OpenMontage's full pipeline, open a conversation inside an OpenMontage checkout: the repository's own `.agents/skills` loads there. The provider skills call paid generation APIs (ElevenLabs, HeyGen, Kling, Seedance and others) only with keys you set.
+- **`video-use`**: conversation-driven video editing, MIT. Its main skill is the repository's root `SKILL.md`, mounted with its `helpers/`, `install.md` and `pyproject.toml`; `manim-video` is the second skill. It needs `ffmpeg` and `uv` on `PATH` and `ELEVENLABS_API_KEY` in the environment, and it sends audio to ElevenLabs Scribe for transcription. The mounted `SKILL.md` carries an Overdeck host notice: read the key from the environment (a managed agent asks with `request_secret` when it is missing, and never writes a `.env` file), run helpers with `uv run --no-project --with-requirements <skill dir>/requirements.txt python <skill dir>/helpers/<script>.py`, and never write into the skill directory. Overdeck writes that `requirements.txt` from `pyproject.toml` when it builds the mount, and points the `SKILL.md` references to `skills/manim-video/` at the mounted `manim-video` skill.
+
 ### Matt Pocock's skills from a fork
 
-Overdeck's default source for the `mattpocock` pack is the operator-controlled fork `eltmon/skills`, pinned to the `v1.2.3` commit. A fork lets the operator decide when upstream changes arrive: sync the fork on GitHub, then run `pan skills pack update mattpocock --ref <tag>` to preview and re-pin. Any url works here; `KNOWN_PACKS` applies the `mattpocock` defaults by pack id, not by url.
+Overdeck's default url for the `mattpocock` pack is the operator-controlled fork `eltmon/skills`. The pack has no default ref, so `pan skills pack add mattpocock` needs `--ref` (these docs use `--ref v1.2.3`, commit `6acc160`). A fork lets the operator decide when upstream changes arrive: sync the fork on GitHub, then run `pan skills pack update mattpocock --ref <tag>` to preview and re-pin. Any url works here; `KNOWN_PACKS` applies the `mattpocock` defaults by pack id, not by url.
 
 `setup-matt-pocock-skills` is opt-in: turning the pack on never turns it on. Only `pan skills set mattpocock/setup-matt-pocock-skills on [--project <key>|--issue <id>]` does.
 
@@ -199,7 +324,7 @@ pan skills set --pack mattpocock inherit --issue <id>              # issue: undo
 
 ### pstack
 
-`pstack` is poteto's (Lauren Tan's) skill pack for Cursor — `principle-*`, `unslop`, `tdd`, `architect`, `poteto-mode`, and more — mounted from the operator's fork `https://github.com/eltmon/plugins`, pinned to `ae5650f`. Overdeck mounts Cursor's generated Claude Code build at `harness/pstack/claude-code`, not the Cursor source tree; the `KNOWN_PACKS.pstack` entry carries that subfolder as its `pluginRoot`, so the manifest, skill scan, and capability probes all read from inside it. Re-pin with `pan skills pack update pstack --ref <commit-or-branch>`.
+`pstack` is poteto's (Lauren Tan's) skill pack for Cursor (`principle-*`, `unslop`, `tdd`, `architect`, `poteto-mode`, and more), mounted from the operator's fork `https://github.com/eltmon/plugins`, pinned to `ae5650f`. Overdeck mounts Cursor's generated Claude Code build at `harness/pstack/claude-code`, not the Cursor source tree; the `KNOWN_PACKS.pstack` entry carries that subfolder as its `pluginRoot`, so the manifest, skill scan, and capability probes all read from inside it. Re-pin with `pan skills pack update pstack --ref <commit-or-branch>`.
 
 ```bash
 pan skills pack add pstack
@@ -229,14 +354,14 @@ pan skills set --pack pstack inherit --issue <id>              # issue: undo
 
 Most pstack skills set `disable-model-invocation: true`, so the agent picks them up only when you invoke them directly, e.g. `/pstack:principle-laziness-protocol`.
 
-Seven skills are opt-in — turning the pack on never turns them on:
+Seven skills are opt-in; turning the pack on never turns them on:
 
-- `setup-pstack` — writes `~/.claude/rules/pstack-models.md`, which every Claude Code session on the host loads, including sessions outside Overdeck.
-- `automate-me` — writes a personal mode skill, then commits and opens a PR.
-- `reflect` — copies a skill folder into a skills dir and edits it.
-- `create-verification-skill`, `create-formal-verification-skill` — write a project-local skill under `.cursor/skills/` → `.claude/skills/`, an Overdeck sync target in workspaces.
-- `maintain-verification-skill` — opens at most one PR of proven corrections.
-- `make-bot-ui` — builds a webhook UI for a Grok bot and exposes it on Tailscale.
+- `setup-pstack`: writes `~/.claude/rules/pstack-models.md`, which every Claude Code session on the host loads, including sessions outside Overdeck.
+- `automate-me`: writes a personal mode skill, then commits and opens a PR.
+- `reflect`: copies a skill folder into a skills dir and edits it.
+- `create-verification-skill`, `create-formal-verification-skill`: write a project-local skill under `.cursor/skills/` → `.claude/skills/`, an Overdeck sync target in workspaces.
+- `maintain-verification-skill`: opens at most one PR of proven corrections.
+- `make-bot-ui`: builds a webhook UI for a Grok bot and exposes it on Tailscale.
 
 The mount also copies the plugin's `docs/` and `README.md` next to `skills/` (`KnownPack.mountExtras`), so the skills' link to the Claude Code adapter doc (`docs/harness/claude-code.md`) resolves instead of dangling.
 
@@ -290,7 +415,7 @@ Each gstack skill is in one of five classes, fixed in Overdeck's skill map (revi
 | opt-in | autoplan, benchmark-models, captain, careful, codex, cso, document-generate, document-release, eval-plan, freeze, guard, modernize, ubicloud, unfreeze | Only with a per-skill `on`: they send code to OpenAI (`codex`), call paid or cloud APIs, push, or install hooks that block tool calls |
 | browser | benchmark, browse, devex-review, make-pdf, qa, qa-only, scrape, skillify, spec | On with the pack toggle once the browser runtime is built |
 | browser-opt-in | canary, design-consultation, design-html, design-review, design-shotgun, land-and-deploy, office-hours, plan-design-review, ship | Only with the browser runtime and a per-skill `on`: they push, merge, deploy, or call paid image APIs |
-| excluded | connect-chrome, gstack-upgrade, plan-tune, setup-deploy, setup-gbrain, sync-gbrain, open-gstack-browser, pair-agent, setup-browser-cookies | Never: they upgrade the install in place, need setup's hooks, or edit `CLAUDE.md`; `open-gstack-browser` opens a visible browser that writes `~/.gstack/.auth.json`, `pair-agent` exposes the browser through an ngrok tunnel and writes `~/.codex`, and `setup-browser-cookies` reads your real browser cookies and keychain |
+| excluded | connect-chrome, gstack-upgrade, plan-tune, setup-deploy, setup-gbrain, sync-gbrain, open-gstack-browser, pair-agent, setup-browser-cookies | Never: `connect-chrome` is a symlink alias (symlinked skills are never mounted); the others upgrade the install in place, need setup's hooks, or edit `CLAUDE.md`; `open-gstack-browser` opens a visible browser that writes `~/.gstack/.auth.json`, `pair-agent` exposes the browser through an ngrok tunnel and writes `~/.codex`, and `setup-browser-cookies` reads your real browser cookies and keychain |
 
 ```bash
 pan skills set --pack gstack on                           # every default skill, globally
@@ -353,7 +478,7 @@ The browser skills start a browse daemon per project. It keeps its port, token a
 pan skills pack remove gstack
 ```
 
-`remove` deletes `~/.overdeck/packs/gstack/` (renders, state, extractions and the git cache), every mount that contains gstack, the launch links that leaves dangling, and the gstack copy in every Codex agent's plugin cache. `remove` deletes the mounts a running agent is using, and the next launch has no gstack skills either: run `pan skills pack add gstack --ref main` again to get them back. `remove` does not delete the `.gstack/` or `.gstack-worktrees/` dirs that skills wrote in your projects; it prints each one it finds under a registered project, with the `rm -rf` command. `remove` and `pan skills pack browser gstack off` also print each live browse daemon in a registered project as `Browse daemon still running in <project>: pid <n> — stop with: kill -INT <n>` (a headless daemon ignores a plain `kill`); they never stop one. `pan skills pack gc` also removes renders of commits other than the trusted one once no linked launch uses them and they are older than `--max-age-days` (using a render resets its age), and the `render/`, `state/` and `browser/` dirs of packs that are no longer registered once all are older than `--max-age-days`. If `config.yaml` cannot be read or parsed, gc removes nothing and exits 1, because it cannot tell which packs are registered. If removing a mount or cache fails, `remove` names it and exits 1; run it again to retry.
+`remove` deletes `~/.overdeck/packs/gstack/` (renders, state, extractions and the git cache), every mount that contains gstack, the launch links that leaves dangling, and the gstack copy in every Codex agent's plugin cache. `remove` deletes the mounts a running agent is using, and the next launch has no gstack skills either: run `pan skills pack add gstack --ref main` again to get them back. `remove` does not delete the `.gstack/` or `.gstack-worktrees/` dirs that skills wrote in your projects; it prints each one it finds under a registered project, with the `rm -rf` command. `remove` and `pan skills pack browser gstack off` also print each live browse daemon in a registered project, with its path, its pid and the `kill -INT <n>` command that stops it (a headless daemon ignores a plain `kill`); they never stop one. `pan skills pack gc` also removes renders of commits other than the trusted one once no linked launch uses them and they are older than `--max-age-days` (using a render resets its age), and the `render/`, `state/` and `browser/` dirs of packs that are no longer registered once all are older than `--max-age-days`. If `config.yaml` cannot be read or parsed, gc removes nothing and exits 1, because it cannot tell which packs are registered. If removing a mount or cache fails, `remove` names it and exits 1; run it again to retry.
 
 #### Limits
 
@@ -444,7 +569,7 @@ Each Overdeck-managed Claude Code or Codex launch detects a Directive project at
 
 | Directive project | `deft` toggle | Managed mode | Result |
 |-------------------|---------------|--------------|--------|
-| no | any | — | Nothing exported; Claude gets the CLI deny list when deft skills are mounted |
+| no | any | any | Nothing exported; Claude gets the CLI deny list when deft skills are mounted |
 | yes | explicit off (issue or project) | any | Kill switch: `DEFT_DIRECTIVE_DISABLE=1`, the flag file in issue worktrees, and the deposit's `deft-directive-*` pointer skills hidden |
 | yes | on, or default | managed | `DEFT_ORCHESTRATOR=overdeck` |
 | yes | on, or default | not managed | Nothing exported; Deft runs as the project configured it |
@@ -496,7 +621,7 @@ pan skills deft back <ISSUE> [--json]            # save, remove the install exac
 
 **Switching.** `use` stops the issue's agents, writes `pipeline: deft` into `.pan/skill-overrides/<ISSUE>.yaml`, creates the workspace if it is missing, and installs Directive. When the issue has no plan, it writes a one-item stand-in plan, so `pan start` works. `--start` then starts the work agent. That agent gets a Deft kickoff instead of Overdeck's: build with `deft-directive-build`, run `deft-directive-pre-pr` before pushing, run `deft-directive-review-cycle` when a supported bot reviewer exists, save the state archive, use `pan sync-main` instead of a rebase, and never merge. `back` saves the archive, removes the install, restores every file the install changed, and deletes the stand-in plan. `pan start <ISSUE>` then plans the issue the Overdeck way. A project whose default branch already tracks a Directive deposit gets no install: its tracked deposit is used as it is. Overdeck decides this from the default branch's committed files, never from the worktree, because a temporary install leaves the same files on disk.
 
-**What the install writes, and how it is hidden.** npm and pnpm projects run Deft's installer, `npx --yes @deftai/directive install --yes`. Deft's installer refuses Bun projects, so for a project with `bun.lock` or `bun.lockb` Overdeck adds `@deftai/directive-runtime` with `bun add -d --exact` and then runs the runtime's own `setup` step. The deposit (pointer skills, slash wrappers, hook registrations, `.githooks/`, `AGENTS.md`, `Taskfile.yml`, `xbrief/`, `.deft/`, the `package.json` pin, and the lockfile change) stays out of git:
+**What the install writes, and how it is hidden.** npm and pnpm projects run Deft's installer: `directive install --yes` when `directive` is on `PATH`, else `npx --yes @deftai/directive install --yes`. Deft's installer refuses Bun projects, so for a project with `bun.lock` or `bun.lockb` Overdeck adds `@deftai/directive-runtime` with `bun add -d --exact` and then runs the runtime's own `setup` step. The deposit (pointer skills, slash wrappers, hook registrations, `.githooks/`, `AGENTS.md`, `Taskfile.yml`, `xbrief/`, `.deft/`, the `package.json` pin, and the lockfile change) stays out of git:
 
 - New paths go into a `# overdeck:deft begin` … `# overdeck:deft end` block in a per-worktree exclude file, `<git-dir>/info/overdeck-exclude`, which starts with a copy of your global excludes. SageOx keeps its own block in the same file.
 - Tracked files that the install changed, such as `package.json`, `.gitignore`, and the lockfile, get `--skip-worktree`.
@@ -532,7 +657,7 @@ Without a readable snapshot, `back` cannot undo the install exactly. It then cle
 - **Decisions tab.** A Deft issue's view gains a Decisions tab, in the issue drawer and in the Stage issue tab: Deft's escalations, open first, with SLA, due time, `overdue` and `dangerous` marks and a **Resolve** control; Deft's decision records; and Deft's policy, read-only, with `requireHumanMerge` first.
 - **Needs-you.** An open escalation that needs an answer appears in Needs-you and in the question dialog, with its SLA and a `dangerous` chip. Answering it rewrites the escalation file and tells the work agent. An open `external` escalation does not block: it shows as **Deft: waiting on external**. When a Claude Code Deft agent ends its message with one of Deft's numbered menus, the question dialog offers the menu's labels verbatim and sends the exact label. Codex agents keep the menu in the terminal.
 - **Plan tab.** Plan › Tasks lists Deft's scopes by folder (In progress, Planned, Proposed, Done, Cancelled) with each item's evidence and disposition. A disposition Deft will not accept yet (no provenance, or an agent's) gets **Sign off**, which records a human sign-off in Deft's own terms. Plan › Map draws the scopes' swarm dependencies.
-- **Overview tab.** **Deft gates** lists Deft's own gate runs from its run summary. **Deft review cycle** shows Deft's review cycle for the PR: the verdict in Deft's names (`CLEAN`, `NEW_P0_P1`, `PENDING`), the five exit-predicate fields as met, unmet, or unknown, rounds with P0/P1/P2 counts and the fix commit, the review lease, and the `pr:watch` heartbeats and CLEAN records. Deft records no rounds, so the panel rebuilds them from Greptile's comments and the `fix: address Greptile review findings` commits, and says so. Greptile is the only reviewer that can end Deft's cycle: without it the panel says `No supported bot reviewer — Deft review cycle not running`.
+- **Overview tab.** **Deft gates** lists Deft's own gate runs from its run summary. **Deft review cycle** shows Deft's review cycle for the PR: the verdict in Deft's names (`CLEAN`, `NEW_P0_P1`, `PENDING`), the five exit-predicate fields as met, unmet, or unknown, rounds with P0/P1/P2 counts and the fix commit, the review lease, and the `pr:watch` heartbeats and CLEAN records. Deft records no rounds, so the panel rebuilds them from Greptile's comments and the `fix: address Greptile review findings` commits, and says so. Greptile is the only reviewer that can end Deft's cycle: without it the panel says that there is no supported bot reviewer, so the Deft review cycle is not running.
 - **Other surfaces.** The phase rail shows `Deft: <delivery state>`. The project-tree row shows `spec drift <n>` (Deft's ledger of scope work the spec does not cover) and `install drift <n>` (hidden install files edited since the install). Changes › Files checks the changed files against Deft's approved scopes. Activity shows Deft's finish-loop progress. The agents lane lists Deft's subagents from their heartbeats, and a quiet one gets a `quiet` mark. A board card shows a `Deft` chip and its scope counts.
 
 ### SageOx
@@ -674,13 +799,13 @@ pan skills set --pack atlassian on --issue <id>
 
 **Skills.** Three are on with the pack toggle: `atlassian-mcp-code-search`, `jira-sprint-dashboard` (read-only unless you ask it to write), and `search-company-knowledge`. Four are opt-in, because they create or edit Jira or Confluence content, so the pack toggle never turns them on: `capture-tasks-from-meeting-notes`, `generate-status-report`, `spec-to-backlog`, and `triage-issue`.
 
-**Auth.** When your Jira email and API token are set (Settings → Tracker Keys, or `JIRA_EMAIL`/`JIRA_API_TOKEN` in `~/.overdeck.env`), Overdeck sends them to the server as `Authorization: Basic base64(email:token)`. An org admin must have enabled API token auth for the Rovo MCP server, and the token needs MCP scopes.
+**Auth.** When your Jira email and API token are set (Settings → Tracker Keys, or `JIRA_EMAIL`/`JIRA_API_TOKEN` in `~/.overdeck.env`), Overdeck sends them to the server as `Authorization: Basic base64(email:token)`. With a Data Center Jira base URL no header is sent; with a Jira Cloud base URL (`*.atlassian.net`), or no base URL at all, the header is sent. An org admin must have enabled API token auth for the Rovo MCP server, and the token needs MCP scopes.
 
 Without those keys, a Claude Code agent reuses your own sign-in: run `claude mcp add --transport http atlassian https://mcp.atlassian.com/v2/mcp` and `/mcp` once, from your own Claude Code session, with the same server name and URL the launch file uses. Agents cannot complete that interactive sign-in themselves. Codex agents have no such session to reuse, so without the Jira email and API token a Codex launch gets no `atlassian` server at all.
 
 For OAuth with Jira credentials also set, or for a Bearer service-account key, declare a project `mcp_servers` entry named `atlassian` (see [MCP servers](/configuration/mcp)); a project server with that name overrides the pack's.
 
-**Harnesses.** Claude Code and Codex agents get the server (Codex with `defaultToolsApprovalMode: "approve"`, and only when it has an Authorization header). `acp` and `opencode` get no server: the ACP host drops non-`stdio` entries. `ohmypi`, `kimi-code`, `muse` and `prime-agent` provision no MCP at all.
+**Harnesses.** Claude Code and Codex agents get the server (Codex with `defaultToolsApprovalMode: "approve"`, and only when it has an Authorization header). `acp`, `opencode` and `grok` get no server: the ACP host drops non-`stdio` entries. `pi`, `ohmypi`, `kimi-code`, `muse` and `prime-agent` provision no MCP at all.
 
 **`pan doctor`** adds an **Atlassian MCP** row only once the pack is registered; there is no row at all before that. Registered but off everywhere, it reports `ok` with no network request. Otherwise it probes the endpoint: with Jira credentials set, it reports whether the API token was accepted; without them, it reports that no Jira email and API token are configured (so Claude Code falls back to your own `/mcp` sign-in, which the probe cannot see); and either way, an unreachable endpoint reports as such. See [Pack MCP servers](/configuration/mcp#pack-mcp-servers) for consent, precedence, and the full auth rule.
 
@@ -708,9 +833,9 @@ The cache lives in `~/.overdeck/packs/` and can be rebuilt at any time, except t
 
 ### When pack changes apply
 
-Packs apply to Overdeck-managed **Claude Code** and **Codex** sessions at their next launch, like other skill changes. Claude Code receives the pack as `--plugin-dir`; Codex gets a local `overdeck-packs` plugin marketplace in the agent's own `$CODEX_HOME`. Remote (Fly) launches and other harnesses get no packs. Pi gets no packs: it accepts `pan handoff --pack` and the dialog's Skills choices, but never applies them. A launch never touches the network: if the trusted commit is not cached, the launch skips that pack and prints `run pan skills pack sync <id>`. If Claude Code also has the same upstream plugin installed, the dashboard warns that its skills will appear twice. See [Authoring a skill pack](/guides/skill-pack-authoring) for what a mount contains.
+Packs apply to Overdeck-managed **Claude Code** and **Codex** sessions at their next launch, like other skill changes. A running Claude Code conversation can also load packs in place with `pan skills add` (see [Adding skills to a running conversation](#adding-skills-to-a-running-conversation)). Claude Code receives the pack as `--plugin-dir`; Codex gets a local `overdeck-packs` plugin marketplace in the agent's own `$CODEX_HOME`. Remote (Fly) launches and other harnesses get no packs. Pi gets no packs: it accepts `pan handoff --pack` and the dialog's Skills choices, but never applies them. A launch never touches the network: if the trusted commit is not cached, the launch skips that pack and prints `run pan skills pack sync <id>`. If Claude Code also has the same upstream plugin installed, the dashboard warns that its skills will appear twice. See [Authoring a skill pack](/guides/skill-pack-authoring) for what a mount contains.
 
-In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard can turn packs on and off but not add them; it shows the `pan skills pack add` command instead. At project and issue level a pack and its skills keep the **Inherit / On / Off** control.
+In the dashboard, packs appear below the skill list on the Skills page, in project settings, and in the issue view. The dashboard turns packs on and off. On the Skills page it can also add the known packs listed under **Available packs** (see [Adding packs from the dashboard](#adding-packs-from-the-dashboard)); for any other pack it shows the `pan skills pack add` command. At project and issue level a pack and its skills keep the **Inherit / On / Off** control.
 
 ## Troubleshooting
 
@@ -718,8 +843,9 @@ In the dashboard, packs appear below the skill list on the Skills page, in proje
 |---|---|---|
 | Launch prints `[launcher] WARNING: skill pack <id> not cached; run pan skills pack sync <id>` and the pack is missing | The trusted commit is not in the cache; launches never fetch | `pan skills pack sync <id>`, then relaunch |
 | A pack skill is not visible to the agent | The pack or skill is off at the level that decides, the skill is opt-in, the harness is not Claude Code or Codex, or the launch is remote (Fly) | `pan skills list --project <key> --issue <id>`; turn on the pack (`--pack`) or the opt-in skill (`<pack>/<skill>`); packs apply only to Overdeck-managed Claude Code and Codex launches |
-| A running agent did not pick up a change | Packs resolve at launch | Restart or resume the agent; the next launch applies it |
-| The dashboard shows `also installed as a Claude plugin — skills will appear twice` | Claude Code also has the same upstream plugin installed | Uninstall the Claude Code plugin, or keep the pack off |
+| A running agent did not pick up a change | Packs resolve at launch | `pan skills add <conversation> --pack <id>` loads them into a running Claude Code conversation in place; for Codex, or for packs that need launch-time settings, add `--restart` |
+| Skills appear twice (`video-edit` and `openmontage:video-edit`) | A copy of the skill is also installed in `~/.claude/skills` (for example a symlink into an OpenMontage clone, or an `npx skills` install), and that copy loads in every session | Remove the global copy, or keep the pack off |
+| The dashboard says the pack is also installed as a Claude plugin, so its skills will appear twice | Claude Code also has the same upstream plugin installed | Uninstall the Claude Code plugin, or keep the pack off |
 | Launch prints `[launcher] WARNING: gstack browser runtime not built; run pan skills pack sync gstack` | Browser consent is recorded but the runtime for the trusted commit is missing | `pan skills pack sync gstack` |
 | `pack gstack needs bun on PATH (https://bun.sh)` | `bun` is not installed or not on `PATH` | Install bun, then repeat the command |
 | An old gstack render stays after `pan skills pack gc` | A linked mount still uses it, or it is younger than `--max-age-days` (using a mount resets its age and its render's age) | Wait until no launch uses it, or run `pan skills pack gc --max-age-days <n>` with a smaller value |
@@ -727,7 +853,8 @@ In the dashboard, packs appear below the skill list on the Skills page, in proje
 | Launch prints `[launcher] WARNING: SageOx not applied: ox is not built for the sageox pack (<commit>); run pan skills pack sync sageox` | The build for the trusted commit is missing or incomplete; launches never build | `pan skills pack sync sageox` (needs Go), then relaunch |
 | A PR is not mergeable with `PR changes SageOx link files (.sageox/) but <key> has not opted in to committing them; …` | The PR adds or changes `.sageox/`, and the project has not committed its link | Remove `.sageox/` from the PR, or run `pan skills pack sageox commit --project <key>` and merge that PR first |
 | A PR is not mergeable with `SageOx merge guard could not read the PR's changed files: …` | The guard could not read the PR's diff, so it fails closed | Fetch the PR head in the named directory (`git fetch origin <branch>`), then let the gate re-check |
+Still stuck? Ask in [Discord](https://discord.gg/ZpHE2ZTv5P) or open a [GitHub issue](https://github.com/eltmon/overdeck/issues).
 
 ## Terminology: skill packs and skill bundles
 
-The noun "skill bundle" means skill pack, everywhere in Overdeck's docs and skills. The adjective "bundled" (shipped with Overdeck, in `sync-sources/`) is unrelated — a bundled skill or a bundled rule is one Overdeck ships, not a skill pack. [Template Conversations](/reference/template-conversations) describes a separate, unbuilt proposal (PAN-1357) that calls its curated group a "skill set," not a skill bundle. Per-conversation skill values (PAN-4486), set in the **New conversation with options…** dialog or by `pan handoff --skill/--pack`, already cover part of that proposal: a conversation can turn on pack skills for itself. See [Template Conversations](/reference/template-conversations) and [Conversations](/features/conversations).
+The noun "skill bundle" means skill pack, everywhere in Overdeck's docs and skills. The adjective "bundled" (shipped with Overdeck, in `sync-sources/`) is unrelated: a bundled skill or a bundled rule is one Overdeck ships, not a skill pack. [Template Conversations](/reference/template-conversations) describes a separate, unbuilt proposal (PAN-1357) that calls its curated group a "skill set," not a skill bundle. Per-conversation skill values (PAN-4486), set in the **New conversation with options…** dialog or by `pan handoff --skill/--pack`, already cover part of that proposal: a conversation can turn on pack skills for itself. See [Template Conversations](/reference/template-conversations) and [Conversations](/features/conversations).

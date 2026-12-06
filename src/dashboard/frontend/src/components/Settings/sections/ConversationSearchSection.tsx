@@ -10,6 +10,7 @@ import type {
 import type { ConversationSearchConfig } from '../types';
 import { EMBEDDING_MODELS_BY_PROVIDER } from '../embeddingModels';
 import { requestSettingsSection } from '../../../lib/settingsSection';
+import { Money } from '../../shared/Money';
 
 interface ConversationSearchSectionProps {
   conversationSearch: ConversationSearchConfig;
@@ -74,7 +75,7 @@ export function ConversationSearchSection({
     <>
       <div className="border-t border-border my-2" />
 
-      <div className="px-4 py-3 rounded-lg bg-muted/15 border border-border/50">
+      <div id="conversation-search" className="scroll-mt-4 px-4 py-3 rounded-lg bg-muted/15 border border-border/50">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">Conversation Search</span>
@@ -162,7 +163,7 @@ export function ConversationSearchSection({
             )}
             {conversationSearchEstimate && !conversationSearchEstimate.disabled && (
               <span className="block mt-1">
-                Estimated reindex cost: <span className="text-foreground">${conversationSearchEstimate.estimatedUsd.toFixed(4)}</span>
+                Estimated reindex cost: <span className="text-foreground"><Money usd={conversationSearchEstimate.estimatedUsd} /></span>
                 {' '}({conversationSearchEstimate.tokenCount.toLocaleString()} tokens · {conversationSearchEstimate.chunksEstimated} chunks)
               </span>
             )}

@@ -16,7 +16,7 @@ export function ActionButton({ label, busy = false, disabled = false, onClick, t
   return (
     <button
       type="button"
-      className={`border px-2 py-1 font-['DM_Mono'] text-xs uppercase disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
+      className={`border px-2 py-1 text-xs uppercase disabled:cursor-not-allowed disabled:opacity-50 ${toneClass}`}
       disabled={disabled || busy}
       onClick={(event) => {
         event.stopPropagation();

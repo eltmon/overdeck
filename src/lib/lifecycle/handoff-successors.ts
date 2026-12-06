@@ -1,0 +1,221 @@
+/**
+ * PAN-5853: close-out archives the issue's Flywheel handoff successors.
+ *
+ * A successor is a conversation `pan handoff` created (parent set, handoff
+ * document set, not a lane, not a Session Vault copy). Close-out archives one
+ * only when its ancestry reaches a Flywheel conversation and its transcript
+ * affirmatively shows the last turn ended; the runtime mirror can only keep a
+ * row. Session liveness is never read: a failed probe looks like "not running".
+ * Only Claude Code transcripts prove a turn ended (an end_turn tail with no
+ * pending tool): the Codex and Kimi parsers mark completion on any trailing
+ * agent message, so successors on other harnesses are kept.
+ * Operator-rooted successors, the Flywheel itself and the conversation running
+ * close-out are kept. Every outcome is a `stepOk` or `stepSkipped`, so this
+ * never fails close-out.
+ */
+import { constants } from 'node:fs';
+import { access } from 'node:fs/promises';
+
+import { Effect } from 'effect';
+
+import { getAgentRuntimeState, type AgentRuntimeState } from '../agents/runtime-state.js';
+import { scanPendingInputs } from '../agent-enrichment.js';
+import { currentTmuxSession } from '../conversations/current.js';
+import { isFlywheelConversationName } from '../flywheel/constants.js';
+import { archiveConversationByName, type ConversationArchiveResult } from '../overdeck/conversation-archive.js';
+import { invalidateConversationFavoritesCache, invalidateConversationListEnrichmentCache } from '../overdeck/conversation-list.js';
+import { resolveSessionFile } from '../overdeck/conversation-reads.js';
+import { stopConversationRuntime } from '../overdeck/conversation-runtime.js';
+import { getConversationById, getConversationByName, type LegacyConversation } from '../overdeck/conversations.js';
+import { getOverdeckDatabase } from '../overdeck/infra.js';
+import { cleanupConversationAttachments } from '../../dashboard/server/services/conversation-attachments.js';
+import { summarizeConversationActivity } from '../../dashboard/server/services/conversation/activity-summary.js';
+import { stepOk, stepSkipped, type StepResult } from './types.js';
+
+const LIST_STEP = 'close-out:handoff-successors';
+const ARCHIVE_STEP = 'close-out:archive-handoff-successor';
+const MAX_ANCESTRY_HOPS = 32;
+const ISSUE_ID_IN_TITLE = /\b([A-Za-z]+-\d+)\b/;
+/** Harnesses whose transcript turnEnded is affirmative evidence; a null harness reads as claude-code. */
+const TURN_END_PROVABLE_HARNESSES: ReadonlySet<string> = new Set(['claude-code']);
+
+export interface HandoffSuccessorDeps {
+  /** Names of successor rows for the issue (D2 + D3 SQL prefilter), archived or not. */
+  listCandidateNames?: (issueId: string) => string[];
+  getByName?: (name: string) => LegacyConversation | null;
+  getById?: (id: number) => LegacyConversation | null;
+  /** The runtime mirror's state; null when it does not answer. */
+  runtimeState?: (tmuxSession: string) => Promise<AgentRuntimeState | null>;
+  sessionFile?: (conv: LegacyConversation) => Promise<string | null>;
+  /** The activity summary's `turnEnded`: affirmative turn-completion evidence. */
+  transcriptTurnEnded?: (file: string, harness: string | null) => Promise<boolean>;
+  /** A pending AskUserQuestion or plan approval in the transcript. */
+  transcriptWaiting?: (file: string) => Promise<boolean>;
+  currentSession?: () => Promise<string | null>;
+  archive?: (name: string) => Promise<ConversationArchiveResult>;
+  invalidateList?: () => void;
+}
+
+export interface HandoffSuccessorResult {
+  steps: StepResult[];
+  /** Successors archived now or earlier: the input to worktree removal. */
+  archived: LegacyConversation[];
+}
+
+/** The first issue-ID token in a title, uppercased (D3), or null. */
+export function firstIssueIdInTitle(title: string | null | undefined): string | null {
+  const match = title ? ISSUE_ID_IN_TITLE.exec(title) : null;
+  return match?.[1] ? match[1].toUpperCase() : null;
+}
+
+/** Successor names for the issue: `issue_id` wins; the title decides only when `issue_id` is null. */
+export function listHandoffSuccessorNames(issueId: string): string[] {
+  const issue = issueId.toUpperCase();
+  const rows = getOverdeckDatabase().prepare(`
+    SELECT c.name AS name, c.issue_id AS issueId, c.title AS title FROM conversations c
+    WHERE c.parent_conversation_id IS NOT NULL
+      AND c.handoff_doc_path IS NOT NULL
+      AND c.lane_role IS NULL
+      AND c.origin <> 'vault'
+      AND (UPPER(c.issue_id) = ? OR (c.issue_id IS NULL AND UPPER(c.title) LIKE ?))
+    ORDER BY c.created_at ASC
+  `).all(issue, `%${issue}%`) as Array<{ name: string; issueId: string | null; title: string | null }>;
+  return rows
+    .filter((row) => row.issueId !== null || firstIssueIdInTitle(row.title) === issue)
+    .map((row) => row.name);
+}
+
+async function defaultRuntimeState(tmuxSession: string): Promise<AgentRuntimeState | null> {
+  // A CLI close-out with the dashboard down must not hang on the HTTP fallback.
+  return Effect.runPromise(getAgentRuntimeState(tmuxSession).pipe(Effect.timeout('5 seconds'))).catch(() => null);
+}
+
+async function defaultTranscriptWaiting(file: string): Promise<boolean> {
+  // scanPendingInputs answers "nothing pending" when it cannot read the file;
+  // throw first so an unreadable transcript keeps the row as "activity unknown".
+  await access(file, constants.R_OK);
+  const scan = await scanPendingInputs(file);
+  return scan.askUserQuestions.length > 0 || scan.exitPlanModePending;
+}
+
+async function defaultTranscriptTurnEnded(file: string, harness: string | null): Promise<boolean> {
+  return (await summarizeConversationActivity(file, { harness })).turnEnded;
+}
+
+const defaultDeps: Required<HandoffSuccessorDeps> = {
+  listCandidateNames: listHandoffSuccessorNames,
+  getByName: getConversationByName,
+  getById: getConversationById,
+  runtimeState: defaultRuntimeState,
+  sessionFile: (conv) => resolveSessionFile(conv),
+  transcriptTurnEnded: defaultTranscriptTurnEnded,
+  transcriptWaiting: defaultTranscriptWaiting,
+  currentSession: currentTmuxSession,
+  archive: (name) => archiveConversationByName(name, {
+    stopConversationRuntime,
+    invalidateFavoritesCache: invalidateConversationFavoritesCache,
+    cleanupConversationAttachments,
+  }),
+  invalidateList: invalidateConversationListEnrichmentCache,
+};
+
+/** The name of the root of `conv`'s handoff chain, or null when the walk breaks. */
+function rootName(conv: LegacyConversation, getById: (id: number) => LegacyConversation | null): string | null {
+  const visited = new Set<number>([conv.id]);
+  let current = conv;
+  for (let hop = 0; hop < MAX_ANCESTRY_HOPS; hop++) {
+    if (current.parentConversationId === null) return current.name;
+    if (visited.has(current.parentConversationId)) return null;
+    visited.add(current.parentConversationId);
+    const parent = getById(current.parentConversationId);
+    if (!parent) return null;
+    current = parent;
+  }
+  return null;
+}
+
+/** Why an unarchived Flywheel successor must be kept, or null when its last turn ended. */
+async function keepReason(conv: LegacyConversation, deps: Required<HandoffSuccessorDeps>): Promise<string | null> {
+  const harness = conv.harness ?? 'claude-code';
+  if (!TURN_END_PROVABLE_HARNESSES.has(harness)) return `turn end not provable from ${harness} transcripts; archive it by hand`;
+  const mirror = await deps.runtimeState(conv.tmuxSession).catch(() => null);
+  if (mirror?.state === 'active') return 'mid-turn';
+  if (mirror?.state === 'waiting-on-human') return 'waiting for an operator answer';
+  try {
+    const file = await deps.sessionFile(conv);
+    if (!file) return 'activity unknown';
+    if (await deps.transcriptWaiting(file)) return 'waiting for an operator answer';
+    if (!(await deps.transcriptTurnEnded(file, conv.harness))) return 'turn not finished';
+    return null;
+  } catch {
+    return 'activity unknown';
+  }
+}
+
+function archiveError(result: ConversationArchiveResult): string | null {
+  const status = result.status ?? 200;
+  const error = (result.body as { error?: unknown } | null)?.error;
+  if (status === 200) return null;
+  if (status === 400 && typeof error === 'string' && error.includes('already archived')) return null;
+  return typeof error === 'string' ? error : `status ${status}`;
+}
+
+/** Archive the issue's Flywheel handoff successors whose last turn ended (PAN-5853 FR-5..FR-7). */
+export async function archiveIssueHandoffSuccessors(issueId: string, overrides: HandoffSuccessorDeps = {}): Promise<HandoffSuccessorResult> {
+  const deps: Required<HandoffSuccessorDeps> = { ...defaultDeps, ...overrides };
+  const issue = issueId.toUpperCase();
+  const names = deps.listCandidateNames(issue);
+  if (names.length === 0) {
+    return { steps: [stepSkipped(LIST_STEP, [`No Flywheel handoff successor conversations name ${issue}`])], archived: [] };
+  }
+
+  const steps: StepResult[] = [];
+  const archived: LegacyConversation[] = [];
+  const kept = (name: string, reason: string) => steps.push(stepSkipped(ARCHIVE_STEP, [`Kept ${name}: ${reason}`]));
+  const self = await deps.currentSession().catch(() => null);
+  let archivedNow = 0;
+
+  for (const name of names) {
+    const conv = deps.getByName(name);
+    if (!conv) continue;
+    const root = rootName(conv, deps.getById);
+    if (root === null || !isFlywheelConversationName(root)) {
+      kept(conv.name, `not a Flywheel handoff (root ${root ?? 'unknown'})`);
+      continue;
+    }
+    if (isFlywheelConversationName(conv.name)) {
+      kept(conv.name, 'the Flywheel itself');
+      continue;
+    }
+    if (self !== null && conv.tmuxSession === self) {
+      kept(conv.name, 'this is the conversation running close-out');
+      continue;
+    }
+    if (conv.archivedAt) {
+      steps.push(stepSkipped(ARCHIVE_STEP, [`${conv.name} was already archived`]));
+      archived.push(conv);
+      continue;
+    }
+    const reason = await keepReason(conv, deps);
+    if (reason !== null) {
+      kept(conv.name, reason);
+      continue;
+    }
+    let failure: string | null;
+    try {
+      failure = archiveError(await deps.archive(conv.name));
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+    if (failure !== null) {
+      kept(conv.name, `archive failed: ${failure}`);
+      continue;
+    }
+    steps.push(stepOk(ARCHIVE_STEP, [`Archived ${conv.name} "${conv.title ?? ''}"`]));
+    archived.push(conv);
+    archivedNow += 1;
+  }
+
+  if (archivedNow > 0) deps.invalidateList();
+  return { steps, archived };
+}

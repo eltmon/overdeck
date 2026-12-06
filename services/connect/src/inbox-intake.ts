@@ -7,7 +7,7 @@
  * Durable Object id and a wrong secret all answer the same 404.
  */
 import { INBOX_BODY_MAX_BYTES } from '../../../packages/contracts/src/connect.ts';
-import { HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL } from './env.ts';
+import { HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL } from './env.ts';
 import { json } from './http.ts';
 import { KEPT_HEADERS, NOT_FOUND, sha256Hex } from './inbox.ts';
 import type { Handler } from './routes.ts';
@@ -59,8 +59,10 @@ export const inboxIntake: Handler = async (req, rc) => {
     if (!success) return json({ error: 'rate limited' }, 429, { 'Retry-After': '60' });
   }
 
-  const read = await readCapped(req, INBOX_BODY_MAX_BYTES);
-  if (!read.ok) return json({ error: 'event too large for the directory inbox' }, 413);
+  // PAN-5701: a declared oversize body is refused here; the Directory object reads the body only
+  // after the secret matched, so a wrong secret never costs a 256 KiB read.
+  const declared = Number(req.headers.get('Content-Length') ?? '0');
+  if (Number.isFinite(declared) && declared > INBOX_BODY_MAX_BYTES) return json({ error: 'event too large for the directory inbox' }, 413);
 
   const headers: Record<string, string> = {};
   for (const name of KEPT_HEADERS) {
@@ -69,7 +71,11 @@ export const inboxIntake: Handler = async (req, rc) => {
   }
   return rc.env.DIRECTORY.get(id).fetch('https://directory' + INTERNAL.inbox, {
     method: 'POST',
-    headers: { [HDR_INBOX_SECRET_HASH]: secretHash, [HDR_INBOX_HEADERS]: JSON.stringify(headers) },
-    body: read.body,
+    headers: {
+      [HDR_INBOX_SECRET_HASH]: secretHash,
+      [HDR_INBOX_HEADERS]: JSON.stringify(headers),
+      [HDR_INBOX_CLIENT_IP]: req.headers.get('CF-Connecting-IP') ?? '',
+    },
+    body: req.body,
   });
 };

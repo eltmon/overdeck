@@ -15,7 +15,12 @@ vi.mock('node:child_process', async (importOriginal) => {
   }
 
   (exec as any)[kCustom] = execMock;
-  return { ...actual, exec };
+  // PAN-5702: file names go through execFile as argv; the mock sees the same joined command.
+  function execFile(file: string, args: string[], options: any, callback: any) {
+    exec([file, ...args].join(' '), options, callback);
+  }
+  (execFile as any)[kCustom] = (file: string, args: string[], options?: any) => execMock([file, ...args].join(' '), options);
+  return { ...actual, exec, execFile };
 });
 
 vi.mock('node:fs', async (importOriginal) => {
@@ -23,7 +28,28 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...actual, existsSync: vi.fn(() => true) };
 });
 
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { rebaseAndPushRepos } from '../../../src/lib/rebase-helper.js';
+
+/** PAN-5754: the rebase state the helper reads lives in a real temp dir; it appears when the rebase stops. */
+let stateRoot: string;
+
+function rebaseStateAnswer(command: string): { stdout: string; stderr: string } | null {
+  const match = /^git rev-parse --path-format=absolute --git-path (rebase-merge|rebase-apply)$/.exec(command);
+  if (match) return { stdout: `${join(stateRoot, match[1]!)}\n`, stderr: '' };
+  return null;
+}
+
+/** The state `git rebase origin/main` leaves when it stops on a conflict. */
+function stopOwnRebase(): void {
+  mkdirSync(join(stateRoot, 'rebase-merge'), { recursive: true });
+  writeFileSync(join(stateRoot, 'rebase-merge', 'onto'), 'target-head\n');
+  writeFileSync(join(stateRoot, 'rebase-merge', 'orig-head'), 'feature-sha\n');
+  writeFileSync(join(stateRoot, 'rebase-merge', 'git-rebase-todo'), 'pick abc1234 change\n# comment\n');
+}
 
 const mergeSet: MergeSet = {
   issueId: 'MIN-882',
@@ -51,7 +77,10 @@ const mergeSet: MergeSet = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  stateRoot = mkdtempSync(join(tmpdir(), 'pan-rebase-state-'));
   execMock.mockImplementation(async (command: string) => {
+    const state = rebaseStateAnswer(command);
+    if (state) return state;
     if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
     if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
     if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
@@ -83,6 +112,8 @@ describe('rebaseAndPushRepos', () => {
 
   it('uses a plain push for an unpublished commit on an up-to-date branch', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
@@ -105,6 +136,8 @@ describe('rebaseAndPushRepos', () => {
 
   it('uses force-with-lease when an up-to-date branch rewrote published history', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
@@ -130,6 +163,8 @@ describe('rebaseAndPushRepos', () => {
 
   it('does not force-push when the ancestry check itself fails', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'base-sha\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'base-sha\n', stderr: '' };
@@ -161,6 +196,9 @@ describe('rebaseAndPushRepos', () => {
 
   it('sets the pan git-op sentinel alongside GIT_EDITOR for rebase', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
+      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
@@ -180,10 +218,16 @@ describe('rebaseAndPushRepos', () => {
 
   it('sets the pan git-op sentinel alongside GIT_EDITOR for rebase --continue', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
+      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };
-      if (command === 'git rebase origin/main') throw new Error('conflict');
+      if (command === 'git rebase origin/main') {
+        stopOwnRebase();
+        throw new Error('conflict');
+      }
       if (command === 'git status --porcelain') return { stdout: 'UU .pan/continue.json\n', stderr: '' };
       if (command.startsWith('git checkout --ours') || command.startsWith('git add ')) return { stdout: '', stderr: '' };
       if (command === 'git rebase --continue') return { stdout: '', stderr: '' };
@@ -202,6 +246,9 @@ describe('rebaseAndPushRepos', () => {
 
   it('sets the pan git-op sentinel for rebase abort and merge fallback', async () => {
     execMock.mockImplementation(async (command: string) => {
+      const state = rebaseStateAnswer(command);
+      if (state) return state;
+      if (command === 'git rev-parse HEAD') return { stdout: 'feature-sha\n', stderr: '' };
       if (command.startsWith('git fetch origin')) return { stdout: '', stderr: '' };
       if (command === 'git merge-base HEAD origin/main') return { stdout: 'old-base\n', stderr: '' };
       if (command === 'git rev-parse origin/main') return { stdout: 'target-head\n', stderr: '' };

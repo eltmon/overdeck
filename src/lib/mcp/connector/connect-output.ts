@@ -9,6 +9,10 @@
  * platform's own config shape for a human reading the output: the Grok Bot and Grok Build
  * mcp.json shapes, the Hermes config.yaml shape, the OpenClaw `mcp set` command, and generic
  * JSON for `other`.
+ *
+ * The `machine-*` codes after `verify-failed` belong to the stringless flow (PAN-5799):
+ * `connect` with no pairing string asks the machine for access and waits for its owner to
+ * approve the request in Needs you.
  */
 import { shellQuote } from '../../shell-quote.js';
 
@@ -17,7 +21,7 @@ export const CONNECT_EXIT = { ready: 0, error: 1, authorize: 3, retry: 4 } as co
 export const CONNECT_PLATFORMS = ['grok-bot', 'grok-build', 'hermes', 'openclaw', 'other'] as const;
 export type ConnectPlatform = (typeof CONNECT_PLATFORMS)[number];
 
-/** Every failure code a status line can carry: the pairing codes (except `not-signed-in`) plus sign-in and verify. */
+/** Every failure code a status line can carry: the pairing codes (except `not-signed-in`), sign-in, verify and the stringless request codes. */
 export const CONNECT_CODES = [
   'bad-pairing-string',
   'unsupported-platform',
@@ -34,14 +38,30 @@ export const CONNECT_CODES = [
   'key-mismatch',
   'pairing-failed',
   'verify-failed',
+  'machine-approval-pending',
+  'machine-busy',
+  'machine-denied',
+  'machine-update-needed',
+  'machine-choice-needed',
+  'machine-key-changed',
+  'machine-request-failed',
 ] as const;
 export type ConnectCode = (typeof CONNECT_CODES)[number];
 
 /** The failures a later run of the same command can clear without the user doing anything. */
-const RETRY_CODES: ReadonlySet<ConnectCode> = new Set<ConnectCode>(['network', 'machine-offline', 'machine-unreachable', 'verify-failed']);
+const RETRY_CODES: ReadonlySet<ConnectCode> = new Set<ConnectCode>([
+  'network',
+  'machine-offline',
+  'machine-unreachable',
+  'verify-failed',
+  'machine-approval-pending',
+  'machine-busy',
+]);
 
 const COPY_AGAIN = 'Ask the user to click Copy again in Overdeck (Settings → Anywhere → Bots) and paste the new message.';
 const LOGOUT_THEN_RERUN = 'run the same npx command with "mcp connector logout" in place of "mcp connector connect …", then run the same command again';
+const COPY_FROM_OVERDECK =
+  'click Copy in Overdeck on the machine the bot should use (Settings → Anywhere → Bots → Connect a bot) and paste that message here';
 
 /** What the bot does next, for each failure code. */
 export const CONNECT_NEXT: Readonly<Record<ConnectCode, string>> = {
@@ -49,7 +69,7 @@ export const CONNECT_NEXT: Readonly<Record<ConnectCode, string>> = {
   'unsupported-platform': "This computer's OS or CPU cannot run the connector; tell the user.",
   'home-unreadable': 'Show the user detail; the connector home has a bad file.',
   'signin-denied':
-    'The sign-in was cancelled or this GitHub account is not invited. Tell the user, then run the same command again for a new link.',
+    'overdeck.ai refused the sign-in: the GitHub account is not allowed to sign in or is blocked, new sign-ups are paused, or the sign-in was cancelled. The sign-in page told the user which. Tell the user, then run the same command again for a new link once they have resolved it.',
   network: 'overdeck.ai could not be reached. Run the same command again in a minute.',
   'directory-refused': `Show the user detail. If it says the sign-in is not valid, ${LOGOUT_THEN_RERUN}.`,
   'machine-not-in-account': `You signed in with an account that does not own this machine. To fix it, ${LOGOUT_THEN_RERUN}, and ask the user to authorize with the account their Overdeck uses.`,
@@ -62,6 +82,16 @@ export const CONNECT_NEXT: Readonly<Record<ConnectCode, string>> = {
   'key-mismatch': `The machine's key does not match the message. ${COPY_AGAIN}`,
   'pairing-failed': `${COPY_AGAIN} Show them detail.`,
   'verify-failed': 'Paired, but the test call failed. Run the same command again.',
+  'machine-approval-pending':
+    'Show the user detail. They approve this bot in Needs you on that machine, only if it shows the same code. When they say they approved, run the same command again.',
+  'machine-busy':
+    'The machine has too many waiting bot requests. Ask the user to approve or deny them in Needs you on that machine, then run the same command again.',
+  'machine-denied':
+    'The machine owner denied this bot. Tell the user. If they want to try again, run the same command again to send a new request.',
+  'machine-update-needed': `Overdeck on that machine is too old to accept a bot without a pairing message. Ask the user to update Overdeck there, or to ${COPY_FROM_OVERDECK}.`,
+  'machine-choice-needed': `This overdeck.ai account has more than one machine and the sign-in did not pick one. Ask the user to ${COPY_FROM_OVERDECK}.`,
+  'machine-key-changed': `The machine proved a different key than it did earlier in this request, so the connector stopped. Tell the user. To start over, ${LOGOUT_THEN_RERUN}.`,
+  'machine-request-failed': `The request to the machine failed. Show the user detail. To start over, ${LOGOUT_THEN_RERUN}.`,
 };
 
 export const AUTHORIZE_NEXT = 'Show the user this link and ask them to open it and click Authorize. When they say they did, run the same command again.';

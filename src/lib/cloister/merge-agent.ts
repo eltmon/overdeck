@@ -27,6 +27,8 @@ import {
 } from './sync-main-git.js';
 import { syncMainAcrossWorkspaceRepos, type SyncMainRepoResult, type SyncMainResult } from './sync-main-workspace.js';
 import { isProjectMemoryPath, PROJECT_MEMORY_PATH } from '../state-plane.js';
+import { reviewedRepoDirs } from './pre-sync-bookkeeping.js';
+import { changedGitlinks, parseGitlinks, parseRawDiffZ, pathsNeedingReview } from './bookkeeping-paths.js';
 export type { SyncMainRepoResult, SyncMainResult } from './sync-main-workspace.js';
 
 const execAsync = promisify(exec);
@@ -35,6 +37,7 @@ const SYNC_GIT_FETCH_TIMEOUT_MS = 60_000;
 const SYNC_GIT_MERGE_TIMEOUT_MS = 120_000;
 const SYNC_GIT_COMMIT_TIMEOUT_MS = 60_000;
 const SYNC_GIT_STATUS_TIMEOUT_MS = 30_000;
+const PRE_SYNC_LIST_MAX_BUFFER = 256 * 1024 * 1024;
 
 /**
  * Paths that must never enter a pipeline pre-sync commit, regardless of gitignore
@@ -102,14 +105,22 @@ function parseStatusPath(line: string): string {
  * Auto-commit non-excluded workspace changes before a sync-main merge.
  * Respects .gitignore (no -f), unstages excluded paths, and leaves excluded
  * paths dirty so the sync can proceed. Returns success=false on git errors.
+ * In a `reviewed` repo (PAN-5814) it commits only review-free bookkeeping:
+ * it judges what `git add -A` staged against HEAD, every submodule pointer
+ * compared directly, and when any of it needs a review it unstages
+ * everything and refuses.
  */
 export async function autoCommitWorkspaceChangesBeforeSync(
   projectPath: string,
   issueId?: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<{ success: boolean; committed: boolean; reason?: string }> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: projectPath, timeout, signal });
+  // PAN-5814: listings of every index and tree entry outgrow exec's 1 MiB default in a large repository.
+  const list = (command: string) => runSyncGitCommand(command, { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS, signal, maxBuffer: PRE_SYNC_LIST_MAX_BUFFER });
+  let stagedForReview = false;
   try {
     const operationHeads = await probeGitOperationHeads(projectPath, SYNC_GIT_STATUS_TIMEOUT_MS, signal);
     if (!operationHeads.success) return { success: false, committed: false, reason: operationHeads.reason };
@@ -130,10 +141,25 @@ export async function autoCommitWorkspaceChangesBeforeSync(
     const { stdout: statusOut } = await run('git status --porcelain');
     if (!statusOut.trim()) return { success: true, committed: false, reason: 'no uncommitted changes' };
 
+    stagedForReview = reviewed;
     await run('git add -A');
     const resetPaths = AUTO_COMMIT_EXCLUDED_PATHS.map((p) => p.endsWith('/') ? p.slice(0, -1) : p).join(' ');
     // PAN-3957 D17: un-stage machine-local .overdeck/ files but keep curated facts staged.
     await run(`git reset HEAD -- ${resetPaths} ':(exclude)${PROJECT_MEMORY_PATH}'`);
+
+    if (reviewed) {
+      // Pointers are read from the index and HEAD directly: diff output hides some of them, depending on the git version.
+      // HEAD is read without replacement refs, so the index is judged against the commit the pre-sync commit will extend.
+      const pointers = changedGitlinks(parseGitlinks((await list('git --no-replace-objects ls-tree -r -z HEAD')).stdout), parseGitlinks((await list('git ls-files -s -z')).stdout));
+      const code = [...new Set([...pointers, ...pathsNeedingReview(parseRawDiffZ((await list('git --no-replace-objects diff-index --cached -z --raw --no-renames --ignore-submodules=none HEAD')).stdout))])];
+      if (code.length > 0) {
+        await run('git reset -q');
+        stagedForReview = false;
+        const listed = code.slice(0, 5).join(', ') + (code.length > 5 ? `, and ${code.length - 5} more` : '');
+        return { success: false, committed: false, reason: `Refusing to pre-sync commit in a reviewed workspace: ${listed} ${code.length === 1 ? 'needs' : 'need'} a new review. `
+          + 'Nothing was staged. Commit them yourself (they need a new review) or discard them, then sync again' };
+      }
+    }
 
     const { stdout: diffStat } = await run('git diff --cached --stat');
     if (!diffStat.trim()) return { success: true, committed: false, reason: 'only excluded/ignored changes remain' };
@@ -144,6 +170,10 @@ export async function autoCommitWorkspaceChangesBeforeSync(
   } catch (error: any) {
     if (error instanceof SyncGitCommandAbortError || error instanceof SyncGitCommandTimeoutError) {
       await ensureSyncGitQuiescent(projectPath, false);
+    }
+    // PAN-5814: a reviewed repo's refusal leaves nothing staged, and so does a failure after `git add -A`.
+    if (stagedForReview) {
+      await runSyncGitCommand('git reset -q', { cwd: projectPath, timeout: SYNC_GIT_STATUS_TIMEOUT_MS }).catch(() => undefined);
     }
     const reason = error instanceof SyncGitCommandTimeoutError && error.command.startsWith('git commit ')
       ? `Auto-commit git commit timed out after ${SYNC_GIT_COMMIT_TIMEOUT_MS / 1_000}s`
@@ -160,6 +190,7 @@ import { hasEpicLabel } from '../backlog/pickup.js';
 import { cleanupStaleLocks } from '../git-utils.js';
 import { recordFeatureRegistryLifecycle } from '../registry/feature-registry-population.js';
 import { verifyMergedBeforeLifecycle, type PostMergeLifecycleOptions } from './merge-verification.js';
+import { releaseMergedIssueAgents } from './post-merge-agent-release.js';
 
 /**
  * Context for a merge conflict resolution request
@@ -278,13 +309,19 @@ export async function postMergeLifecycle(
       }
     } catch { /* journalling must never block the lifecycle */ }
 
+    // PAN-5396: free the merged agents before any Docker or tracker step. A
+    // failed tracker transition, or a server restart mid-lifecycle, used to
+    // skip this and leave the merged work agent alive and idle.
+    await releaseMergedIssueAgents(issueId, logActivity);
+
     // PAN-3917: nothing is stamped here. The forge already says the PR merged —
     // that IS the merge state, and every reader derives it.
     // Eager Docker cleanup must run before any fatal post-merge handoff step.
     let dockerRetryReason: string | null = null;
     try {
       const { teardownWorkspaceDockerByName } = await import('../workspace-manager/docker.js');
-      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase());
+      // The PR merged, so the stack's volumes go too (PAN-5959).
+      const teardown = await teardownWorkspaceDockerByName(issueId.toLowerCase(), { wipeVolumes: true });
       if (teardown.networkRemoved) {
         console.log(`[merge-agent] ✓ Removed Docker stack/network: ${teardown.steps.join('; ')}`);
         logActivity('docker_cleanup', `Removed Docker stack/network for ${issueId}: ${teardown.steps.join('; ')}`);
@@ -355,72 +392,6 @@ export async function postMergeLifecycle(
     triggerPostMergeReleaseIfConfigured(issueId, projectPath).catch((err) => {
       console.warn(`[merge-agent] Async post-merge release trigger failed for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
     });
-
-    // 3. Pause work/planning/strike agents and close their terminals to free resources.
-    try {
-      const { setAgentPaused, getAgentState, markAgentStoppedState, saveAgentState } = await import('../agents.js');
-      // A failed backend close must never skip pausing the remaining agents.
-      const closeAgentTerminal = async (agentId: string): Promise<boolean> => {
-        try {
-          const { closeAgentPane } = await import('../terminal-backends/launch.js');
-          return await closeAgentPane(agentId);
-        } catch (err) {
-          console.warn(`[merge-agent] Could not close ${agentId} terminal: ${err}`);
-          return false;
-        }
-      };
-      const issueLower = issueId.toLowerCase();
-      const reason = 'awaiting close-out (verify on main)';
-      for (const agentId of [`agent-${issueLower}`, `planning-${issueLower}`, `strike-${issueLower}`]) {
-        // Pause, then VERIFY the gate actually persisted to state.json. A server
-        // restart mid-lifecycle (the PAN-1723 deploy re-runs this from
-        // pending-post-merge.json) or a concurrent deacon read-modify-write on
-        // state.json can silently drop the pause. An unpaused merged work agent
-        // sits idle at its prompt yet still counts against the PAN-1665 work
-        // ceiling, throttling dispatch for every live issue (PAN-1726). Assert
-        // paused=true after the write; retry once, then fail loudly.
-        const initial = await Effect.runPromise(setAgentPaused(agentId, reason, true));
-        if (initial === null) {
-          // No state.json for this agent — nothing to pause (e.g. planning never ran).
-          continue;
-        }
-        let verify = getAgentState(agentId);
-        if (verify?.paused !== true) {
-          await Effect.runPromise(setAgentPaused(agentId, reason, true));
-          verify = getAgentState(agentId);
-        }
-        if (verify?.paused === true) {
-          console.log(`[merge-agent] ✓ Paused ${agentId}: ${reason}`);
-        } else {
-          console.error(
-            `[merge-agent] ✗ FAILED to persist pause for ${agentId} after merge — state.json paused=${verify?.paused}. ` +
-            `Idle merged work agent may hold a PAN-1665 work slot and throttle dispatch (PAN-1726).`,
-          );
-          logActivity('agent_pause_failed', `Could not persist pause for ${agentId} after merge — may throttle dispatch (PAN-1726)`);
-        }
-        // PAN-3947: close through the terminal backend — `kill-session` on
-        // tmux, `pane.close` on Herdr. A tmux-only kill left every Herdr pane
-        // (and the idle harness in it) alive, so close-out's DoD row 5 still
-        // saw a running work agent.
-        if (await closeAgentTerminal(agentId)) {
-          console.log(`[merge-agent] ✓ Closed ${agentId} terminal to free resources`);
-          logActivity('agent_session_killed', `Freed resources: closed terminal for ${agentId}`);
-          // PAN-5112: this close is the agent's stop. Record it, or the crash
-          // watcher sees a running agent with no pane and pushes a false crash.
-          try {
-            const closed = getAgentState(agentId);
-            if (closed) {
-              markAgentStoppedState(closed, 'system');
-              await Effect.runPromise(saveAgentState(closed));
-            }
-          } catch (err) {
-            console.warn(`[merge-agent] Could not record ${agentId} as stopped: ${err}`);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn(`[merge-agent] Could not pause or kill agent sessions: ${err}`);
-    }
 
     // 5a. Kill canonical reviewer/synthesis sessions (PAN-915).
     // Sessions persist across review rounds to preserve reviewer context, so the
@@ -828,6 +799,7 @@ async function syncMainIntoRepo(
   issueId: string,
   targetBranch: string,
   signal?: AbortSignal,
+  reviewed = false,
 ): Promise<Omit<SyncMainRepoResult, 'repoKey' | 'skipped'>> {
   const run = (command: string, timeout = SYNC_GIT_STATUS_TIMEOUT_MS) =>
     runSyncGitCommand(command, { cwd: repoDir, timeout, signal });
@@ -836,7 +808,7 @@ async function syncMainIntoRepo(
   try {
     console.log(`[sync-main] Checking for uncommitted changes...`);
     logActivity('sync_main_auto_commit', `Auto-committing uncommitted changes before sync`);
-    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal);
+    const autoCommit = await autoCommitWorkspaceChangesBeforeSync(repoDir, issueId, signal, reviewed);
     if (!autoCommit.success) {
       const message = autoCommit.reason || 'Failed to pre-sync commit uncommitted changes';
       console.error(`[sync-main] ${message}`);
@@ -941,5 +913,8 @@ export async function syncMainIntoWorkspace(
   issueId: string,
   signal?: AbortSignal,
 ): Promise<SyncMainResult> {
-  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal, syncMainIntoRepo, logActivity);
+  // PAN-5814: a reviewed polyrepo repo takes only review-free bookkeeping into its pre-sync commit.
+  const reviewed = await reviewedRepoDirs(issueId, projectPath);
+  return syncMainAcrossWorkspaceRepos(projectPath, issueId, signal,
+    (dir, id, target, sig) => syncMainIntoRepo(dir, id, target, sig, reviewed.has(dir)), logActivity);
 }

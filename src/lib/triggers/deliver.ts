@@ -8,6 +8,9 @@
  * 1. URL secret: SHA-256 of the presented secret against the stored hash with
  *    `timingSafeEqual`. An unknown id and a wrong secret give the same 404.
  * 2. Signature (`github` / `stripe`) over the raw bytes; no signing secret → 503.
+ *    A signed body already accepted within the replay window answers 200
+ *    `{ duplicate: true }` and does nothing; one still being handled answers
+ *    503 (signed-delivery-replay.ts, PAN-5701).
  * 3. Rate limit: 6 starts (project) or 60 messages (conversation) per rolling
  *    hour, in memory, reset on restart. Only events that reach step 6 count.
  * 4. CPU hold: `saturated` → 503. Nothing is queued; the sender retries.
@@ -31,6 +34,7 @@
  * never imports dashboard server code.
  */
 import { timingSafeEqual } from 'node:crypto';
+import { signedDeliveryKey, type SignedReplayGuard } from '../signed-delivery-replay.js';
 import { buildTriggerEnvelope, type TriggerEnvelopeSource } from './envelope.js';
 import { verifyGitHubSignature, verifyStripeSignature } from './signatures.js';
 import { hashUrlSecret, type TriggerRecord } from './store.js';
@@ -57,6 +61,8 @@ export interface TriggerDeliveryDeps {
   sendMessage(conversationName: string, message: string): Promise<{ status: number; body: unknown }>;
   startConversation(body: Record<string, unknown>): Promise<{ status: number; body: unknown }>;
   log?(line: string): void;
+  /** PAN-5701: remembers accepted signed bodies, so a replayed delivery does nothing. */
+  replayGuard: SignedReplayGuard;
 }
 
 export interface TriggerDeliveryResult {
@@ -115,6 +121,8 @@ function held(reason: string): TriggerDeliveryResult {
 }
 
 const TARGET_GONE: TriggerDeliveryResult = { status: 410, body: { error: 'target gone' } };
+/** PAN-5701: a signed delivery already accepted within the replay window. A success, so senders and the inbox stop retrying. */
+const DUPLICATE_DELIVERY: TriggerDeliveryResult = { status: 200, body: { duplicate: true } };
 export const TRIGGER_NOT_FOUND: TriggerDeliveryResult = { status: 404, body: { error: 'not found' } };
 const TRIGGER_ID_PATTERN = /^trg_[0-9a-f]{12}$/;
 
@@ -178,6 +186,36 @@ async function runAfterSecret(
     source = record.verify;
   }
 
+  // PAN-5701: a signed body accepted within the replay window is answered as a success and does
+  // nothing (GitHub signatures carry no timestamp, so a captured delivery would verify again).
+  // The key is confirmed only after the delivery succeeded and released when it was refused or
+  // threw, so a genuine retry still runs.
+  if (source === 'unsigned') return deliverVerified(record, input, source, deps);
+  const replayKey = signedDeliveryKey(`trigger:${record.id}`, input.rawBody);
+  const claim = await deps.replayGuard.claim(replayKey, deps.now());
+  if (claim === 'duplicate') return DUPLICATE_DELIVERY;
+  // Another copy is still being handled: the sender retries, and gets `duplicate` once it succeeded.
+  if (claim === 'in-flight') return held('the same delivery is still being handled');
+  let result: TriggerDeliveryResult;
+  try {
+    result = await deliverVerified(record, input, source, deps);
+  } catch (error) {
+    deps.replayGuard.release(replayKey);
+    throw error;
+  }
+  // A failed write keeps the key in memory for this process; the delivery already happened.
+  if (result.status >= 200 && result.status < 300) await deps.replayGuard.confirm(replayKey, deps.now(), record.id).catch(() => undefined);
+  else deps.replayGuard.release(replayKey);
+  return result;
+}
+
+/** Steps 3-6, after the signature (if any) verified. */
+async function deliverVerified(
+  record: TriggerRecord,
+  input: Pick<TriggerEventInput, 'headers' | 'rawBody'>,
+  source: TriggerEnvelopeSource,
+  deps: TriggerDeliveryDeps,
+): Promise<TriggerDeliveryResult> {
   // Step 3: rolling one-hour rate limit. Check and reserve with no await in
   // between, so concurrent events for one trigger cannot all pass the check.
   const now = deps.now();

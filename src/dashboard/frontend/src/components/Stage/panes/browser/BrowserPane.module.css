@@ -1,0 +1,455 @@
+/* Browser pane (PAN-6038, SPEC pane.page). Broadsheet: Geist/Geist Mono, weights 400–600,
+   no pill badges, at most one colored signal per row. Later items append their sections. */
+
+/* PAN-6040: the root takes focus when Design Mode starts, so its tool keys work at once. */
+.pane:focus {
+  outline: none;
+}
+
+.pane {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: var(--background);
+}
+
+.head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.headTitle {
+  font-weight: 600;
+}
+
+.headScope {
+  color: var(--muted-foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headSpacer {
+  flex: 1;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.iconButton:hover:not(:disabled) {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+.iconButton:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* PAN-6039: the new-tab page or PDF view drawn over the stream, which stays connected beneath. */
+.bodyCover {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: auto;
+  background: var(--background);
+}
+
+.stream {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--muted);
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  touch-action: none;
+}
+
+/* The zero-width sentinel that carries keys, IME composition and paste to the page. */
+.keyInput {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  font-size: 16px;
+  pointer-events: none;
+}
+
+.stalled {
+  position: absolute;
+  inset: auto 12px 12px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12.5px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+
+.textButton {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.textButton:hover {
+  background: var(--secondary);
+}
+
+.placeholder {
+  padding: 26px 30px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+
+/* Toolbar (WI-15; PAN-6039 §6.6): back, forward, reload menu, omnibox, profile chip, ⋯ menu. */
+.toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.address {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.address:disabled {
+  color: var(--muted-foreground);
+}
+
+/* The tab's profile; P8b attaches its menu here. Neutral: it states, it does not signal. */
+.profileChip {
+  flex: 0 1 auto;
+  max-width: 140px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font: inherit;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.profileChip:hover {
+  color: var(--foreground);
+}
+
+/* Control strip and agent strip (WI-16). Agent presence is blue; "You have control" is neutral. */
+.controlStrip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.controlLabel {
+  color: var(--foreground);
+}
+
+.latency {
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.agentStrip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  font-size: 12.5px;
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--info) 8%, var(--background));
+}
+
+/* Page prompts (WI-17): drawn by Overdeck over the stream; shadow only on the floating card. */
+.promptLayer {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 48px;
+  background: rgb(0 0 0 / 0.18);
+}
+
+.prompt {
+  width: min(380px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+}
+
+.promptTitle {
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+.promptText {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.promptUrl {
+  margin: 0;
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.promptLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+
+.promptInput {
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+}
+
+.promptActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.promptCaption {
+  color: var(--muted-foreground);
+  font-size: 11.5px;
+}
+
+.primaryButton {
+  border: 1px solid var(--foreground);
+  border-radius: 6px;
+  background: var(--foreground);
+  color: var(--background);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 3px 12px;
+  cursor: pointer;
+}
+
+.waiting {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  font-size: 12.5px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}
+
+.promptError {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  border-left: 3px solid var(--destructive);
+  color: var(--destructive-foreground);
+  font-size: 12.5px;
+}
+
+/* <select> menu (WI-18): floats under the page's select box. */
+.selectMenu {
+  position: absolute;
+  max-height: 60%;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 13px;
+  box-shadow: 0 8px 28px rgb(0 0 0 / 0.18);
+  overflow: hidden;
+}
+
+.selectList {
+  overflow-y: auto;
+  padding: 4px 0;
+  outline: none;
+}
+
+.selectOption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 6px;
+  cursor: default;
+  white-space: nowrap;
+}
+
+.selectOptionActive {
+  background: var(--secondary);
+}
+
+.selectOptionDisabled {
+  color: var(--muted-foreground);
+  opacity: 0.6;
+}
+
+.selectCheck {
+  display: inline-flex;
+  width: 14px;
+}
+
+.selectFooter {
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+
+/* Pane messages (WI-19): one state, one action; a failure marks exactly one line. */
+.message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 26px 30px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+  overflow: auto;
+}
+
+.messageTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.messageText {
+  margin: 0;
+  color: var(--muted-foreground);
+}
+
+.messageFailure {
+  margin: 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--destructive);
+  color: var(--destructive-foreground);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.messageActions {
+  display: flex;
+  gap: 8px;
+}
+
+.fixCommand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted);
+  font-family: 'Geist Mono Variable', ui-monospace, monospace;
+  font-size: 12px;
+}
+
+.reconnecting {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  font-size: 12.5px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
+}

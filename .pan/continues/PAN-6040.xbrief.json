@@ -1,0 +1,603 @@
+{
+  "version": "1",
+  "issueId": "PAN-6040",
+  "created": "2026-12-05T21:01:33.111Z",
+  "updated": "2026-12-06T03:46:34.247Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T02:15:49.061Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T03:38Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T03:38:41.738Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T03:43Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-06T03:43:08.510Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T03:43Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-06T03:43:16.639Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T03:44Z] review-agent → CHANGES-REQUESTED — seq 4",
+      "timestamp": "2026-12-06T03:44:07.684Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T03:45:23.947Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T03:46Z] review-agent → CHANGES-REQUESTED — seq 5",
+      "timestamp": "2026-12-06T03:46:34.246Z"
+    }
+  ],
+  "items": {
+    "design-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:01:33.111Z",
+      "doneAt": "2026-12-05T21:14:22.782Z"
+    },
+    "design-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:14:22.782Z"
+    },
+    "design-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:14:22.782Z"
+    },
+    "design-contract.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:14:22.782Z"
+    },
+    "design-contract.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:14:22.782Z"
+    },
+    "page-script-build": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:14:41.712Z",
+      "doneAt": "2026-12-05T21:21:20.749Z"
+    },
+    "page-script-build.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:21:20.749Z"
+    },
+    "page-script-build.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:21:20.749Z"
+    },
+    "page-script-build.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:21:20.749Z"
+    },
+    "page-script-build.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:21:20.749Z"
+    },
+    "note-format": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-format.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-format.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-format.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-format.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:29:43.194Z"
+    },
+    "note-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:29:52.489Z",
+      "doneAt": "2026-12-05T21:41:20.044Z"
+    },
+    "note-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:41:20.044Z"
+    },
+    "note-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:41:20.044Z"
+    },
+    "note-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:41:20.044Z"
+    },
+    "note-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:41:20.044Z"
+    },
+    "grab-payload": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:41:36.610Z",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "grab-payload.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T21:53:47.123Z"
+    },
+    "overlay-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T21:57:37.775Z",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:47.323Z"
+    },
+    "overlay-tools": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:40:05.318Z",
+      "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-tools.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:47:53.278Z"
+    },
+    "overlay-style": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:48:05.333Z",
+      "doneAt": "2026-12-05T22:54:34.814Z"
+    },
+    "overlay-style.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:54:34.814Z"
+    },
+    "overlay-style.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:54:34.814Z"
+    },
+    "overlay-style.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:54:34.814Z"
+    },
+    "element-context-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:54:44.701Z",
+      "doneAt": "2026-12-05T22:59:11.452Z"
+    },
+    "element-context-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:11.452Z"
+    },
+    "element-context-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:11.452Z"
+    },
+    "element-context-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:59:11.452Z"
+    },
+    "page-world-script": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T22:59:27.073Z",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "design-session": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6040",
+      "claimedAt": "2026-12-05T23:15:33.071Z",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "design-session.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:27:26.890Z"
+    },
+    "design-session.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:27:26.890Z"
+    },
+    "design-session.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:27:26.890Z"
+    },
+    "design-session.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:27:26.890Z"
+    },
+    "markup-port": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:54:19.184Z"
+    },
+    "markup-port.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:54:19.184Z"
+    },
+    "markup-port.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:54:19.184Z"
+    },
+    "markup-port.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T23:54:19.184Z"
+    },
+    "pane-design-entry": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:07:50.661Z"
+    },
+    "pane-design-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:07:50.661Z"
+    },
+    "pane-design-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:07:50.661Z"
+    },
+    "pane-design-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:07:50.661Z"
+    },
+    "pane-design-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:07:50.661Z"
+    },
+    "note-editor": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:37.751Z"
+    },
+    "note-editor.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:37.751Z"
+    },
+    "note-editor.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:37.751Z"
+    },
+    "note-editor.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:37.751Z"
+    },
+    "note-editor.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:15:37.751Z"
+    },
+    "style-panel": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:22.762Z"
+    },
+    "style-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:22.762Z"
+    },
+    "style-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:22.762Z"
+    },
+    "style-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:22.762Z"
+    },
+    "notes-tray": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "notes-tray.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:56.882Z"
+    },
+    "note-dictation": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:30:52.545Z"
+    },
+    "note-dictation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:30:52.545Z"
+    },
+    "note-dictation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:30:52.545Z"
+    },
+    "note-dictation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:30:52.545Z"
+    },
+    "grab-ui": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "draw-mode": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "design-lifecycle": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "design-lifecycle.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:16:11.839Z"
+    },
+    "element-capture": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:26:07.001Z"
+    },
+    "element-capture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:26:07.001Z"
+    },
+    "element-capture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:26:07.001Z"
+    },
+    "element-capture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:26:07.001Z"
+    },
+    "screenshot-crop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
+    },
+    "screenshot-crop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
+    },
+    "screenshot-crop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:33:22.689Z"
+    },
+    "notes-service": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "notes-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "notes-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "notes-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "notes-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "design-routes": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "upstream-ledger": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "upstream-ledger.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "upstream-ledger.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:56:05.581Z"
+    },
+    "docs": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "page-world-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:59:05.833Z"
+    },
+    "page-world-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:59:05.833Z"
+    },
+    "uat-run.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    },
+    "page-world-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "design-session.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "screenshot-crop": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "screenshot-crop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "uat-run": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    },
+    "uat-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    },
+    "uat-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T03:38:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6040\n\nPull request: https://github.com/eltmon/overdeck/pull/6181 (head `79e353c8`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145937062144/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47603540560/job/145937062144  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/Stage/panes/browser/design/MarkupEditor.tsx: 1 skip(s), baseline none (Logical assignment operators (||=, &&=, ??=) are not yet supported)\n  src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\n  src/dashboard/frontend/src/components/Stage/panes/browser/design/StylePanel.tsx: 1 skip(s), baseline none ((BuildHIR::lowerAssignment) Handle computed properties in ObjectPattern)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { added: [ …(3) ], raised: [], …(1) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Stage/panes/browser/design/MarkupEditor.tsx\",\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx\",\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/Stage/panes/browser/design/StylePanel.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ ad\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m775 passed\u001b[39m\u001b[22m\u001b[90m (776)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T03:43:08Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6040\n\nPull request: https://github.com/eltmon/overdeck/pull/6181 (head `07cc506f`)\n\nSource: check_run:desktop (mac)\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145940413202/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47604612484/job/145940413202  \n```\n2026-12-06T03:43:03.4241774Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {afae2ff1-7ef3-4571-9f4e-2f87bfdfab10}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T03:43:16Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6040\n\nPull request: https://github.com/eltmon/overdeck/pull/6181 (head `07cc506f`)\n\nSource: check_suite\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145940412353/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47604612484/job/145940412353  \n```\n2026-12-06T03:43:04.0209824Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {444f0830-6097-4fba-af8a-f0ae0dc6ab1a}\nRegion: westus3\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T03:44:07Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6040\n\n# Review — PAN-6040\n## Verdict: CHANGES REQUESTED — after a page crash or server restart the pane stays in Design Mode with no overlay, so clicks reach the page (FR-14); notes of a closed unloaded tab are never deleted (FR-9); the FR-8 screenshot-failed toast is missing\n\n## Context\n- Run ID: agent-pan-6040-review-79e353c8\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040/.pan/review/agent-pan-6040-review-79e353c8/context.json\n- Branch / workspace: feature/pan-6040 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040\n- PR: https://github.com/eltmon/overdeck/pull/6181\n- HEAD reviewed: 79e353c82f78b12427c46ef5e342446d8df3d5ae\n- Base / prior cycle SHA: merge base 2019c16d851 (origin/main); no prior review cycle\n- Requirements source: `.pan/drafts/PAN-6040.md` (FR-1..FR-15, NFR-1..NFR-6, D-1..D-13, WI-1..WI-26, AC-1..AC-27)\n\nAll three blocking findings come from static traces through the actual callers; none was reproduced at runtime. Each one names its trace.\n\n## Blocking Findings\n\n### [correctness] After a page replacement or a server restart, the pane keeps Design Mode on with no overlay, and clicks reach the page — `src/dashboard/frontend/src/components/Stage/panes/browser/design/useDesignMode.ts:228`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-14: \"It ends, with the selection cleared and style changes restored, … when the tab's page is replaced.\" PRD §5.4: \"`onTabGone` → drop the session (crash replacement and close; reconnecting viewers start fresh)\". NFR-5: \"Design Mode never fails silently.\"\n- Trigger and changed-code connection (trace):\n  1. A crash replacement calls `dropTab(tab, { closeTab: false })` (`recovery.ts:103/136/146`) → `hooks.onTabGone` → `designTabGone` → `dropDesign` (`design-session.ts:347`), which clears `tab.design` and pushes nothing. `notifyViewersPageGone` then pushes `reconnect` (1012). The `page-replaced` message in `DESIGN_END_MESSAGES` is never sent on this path. A server restart loses every in-memory session the same way, with no message at all.\n  2. On disconnect, `BrowserStreamView.tsx:289–297` calls `setControlState(null)` → `onControl(null)`. `useDesignMode.onControl` returns on `null` before `setController`, so `controller` stays `'you'`.\n  3. The new viewer auto-takes control of the replacement page (`autoTakeOnAttach`; `designControlTaken` returns because `tab.design` is null) and the pane receives `control: you`. `onControl` sees `previous === control.controller` (`'you' === 'you'`) and returns, so it never re-sends `designStart`.\n- Expected / observed / impact: Expected: Design Mode ends with the \"page was replaced\" toast, or restarts cleanly on the new page. Traced: `mode.on` stays true, so the palette, hint and stale outlines stay up, but no overlay is in the page. Pointer input is ordinary stream `mouse` input (D-1), so a click meant to select an element now clicks the real page (a link, a \"Delete order\" button). Keys stay swallowed by the pane's capture handler. Tool switches and Style edits go to a server with no session and do nothing. Only Done/Esc recovers. A dashboard server restart (frequent: the PRD notes deploys restart the server often) triggers the same state when the browser page itself is not reloaded.\n- Evidence: static trace of `recovery.ts`, `server-browser.ts:300–320, 564–570`, `design-session.ts:347–353`, `viewer.ts:110–112`, `BrowserStreamView.tsx:266–297`, `useDesignMode.ts:228–240`. `useDesignMode.test.ts` covers only a controller change from someone else back to `you`.\n- Fix: both halves. (a) Frontend: in `onControl`, reset `controller` to `null` when `control` is `null`, so the first `control: you` after any reconnect re-sends `designStart`. The server's resume path is idempotent for a live session; for a lost session it starts a fresh one on the new page. (b) Server: when `onTabGone` runs for a replacement (`closedTab === false`) with an active session, push `designState{active:false, ended:{reason:'page-replaced', …}}` to the viewers before `notifyViewersPageGone`, so the FR-14 toast appears. Add a `useDesignMode` test for `you → null → you` and a lifecycle test for the replacement push.\n\n### [requirements] Notes of a tab closed while it is not loaded are never deleted — `src/lib/browser/server-browser.ts:866`\n- Severity: ! (MUST)\n- Classification / requirement scope: FR-9 is unmet on a reachable path. The deletion mechanism specified in PRD §5.4 / WI-15 is incomplete, and the code follows that mechanism. FR-9: \"Notes persist per tab … survive dashboard reloads and server restarts, and are deleted when the tab closes.\" §5.4 / WI-15 specify only \"`onTabGone(tab, closedTab=true)` calls `deleteTabNotes`\". User docs promise deletion: `configuration/browser.mdx` \"Closing the tab deletes its notes and that folder\"; `features/browser.mdx:96` \"Notes are kept until you delete them or close the tab\". in_pr_scope.\n- Trigger and changed-code connection (trace): `DELETE /api/browser/tabs/:tabId` (`routes/browser.ts:207`) → `ServerBrowser.closeTab` → `closeTabNow` (`server-browser.ts:866–875`). For a tab in the live `tabs` map it calls `dropTab(..., { closeTab: true })` → `hooks.onTabGone` → `designTabGone` → `onNotesTabGone` → `deleteTabNotes`. For a tab outside that map, the else branch closes it (`manager.close`, `store.remove`, `partitions.onTabGone`) and never deletes the notes. Tabs leave the live map without being closed on three ordinary paths: memory-saver frees (`memory-saver.ts:164`), crash recovery (`recovery.ts:103/136/146`), and every server restart, which restores tabs as dormant (`server-browser.ts:800`). `onNotesTabGone(tab, false)` correctly keeps the notes on those paths, so the later close is the only time they can be deleted. A repo-wide grep finds no other caller of `deleteTabNotes` / `onNotesTabGone` and no boot sweep of `browser_notes`.\n- Expected / observed / impact: Expected: closing the tab deletes its `browser_notes` rows and `~/.overdeck/browser/notes/<tabId>/`. Traced: a user adds notes, the dashboard restarts (a deploy) or the tab idles out, then the user closes the tab from the tab list without opening it. The rows and every screenshot PNG (≤ 2 MiB each) and pasted image (≤ 10 MiB each) stay on disk with nothing able to reach them, because every notes route first requires the tab to exist (`withTab` → `BrowserTabNotFoundError`). The documented \"survive restarts\" behavior is the exact path that causes the leak, and page screenshots the user believes discarded are kept.\n- Evidence: static trace (files and lines above). `notes.test.ts` \"closing the tab removes its notes\" covers only the live path.\n- Fix: in `closeTabNow`'s non-live branch, delete the notes too, e.g. export `designTabClosed(tabId, warn)` from `design/host-seam.ts` (calls `deleteTabNotes(tabId)` and drops that tab's `pendingImages`) and call it beside `partitions.onTabGone(snapshot, true)`. That is one line in server-browser.ts, which keeps it under its size ceiling. Add a test: notes on a tab, take the tab out of the live map (free or dormant restore), close it, and assert the rows and the directory are gone. Spec correction for §5.4 / WI-15: \"every close path, live or not, deletes the tab's notes\".\n\n### [requirements] FR-8's \"kept without the screenshot\" toast is not implemented — `src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteEditor.tsx:150`\n- Severity: ! (MUST); small fix\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-8: \"failing all, the note is kept with `screenshotFailed: true` and the toast 'The note was kept without the screenshot.'\" NFR-5: \"Every unsupported case shows a message\".\n- Trigger and changed-code connection: the server sets `screenshotFailed: true` when every capture or scale fails (`notes.ts:248–251`). `NoteEditor.addNote` discards the created note (`await createBrowserNote(...)`), and a grep of `src/dashboard/frontend/src` (non-test) finds no reader of `screenshotFailed` and no \"kept without the screenshot\" string. The tray simply shows no thumbnail.\n- Expected / observed / impact: the failure is silent. The user can't tell a failed crop from a note that never had one, and the note goes out to an agent later without the screenshot.\n- Evidence: grep (above) and static read of `NoteEditor.tsx` `addNote`.\n- Fix: keep the returned note and, when `note.screenshotFailed`, call `toast('The note was kept without the screenshot.')`. Add a NoteEditor test.\n\n## Non-blocking Findings\n\n1. **~ The page-world install changes every later page of the tab, after Design Mode ends (spec concern, NFR-4)** — `src/lib/browser/design/design-session.ts:181–182`. The CP-3 fallback is sanctioned by PRD §8 and recorded in BROWSER-ARCHITECTURE \"CP-3 result\". But the bundle (react-grab `primitives` + bippy) is registered with `Page.addScriptToEvaluateOnNewDocument` and never removed. A read of the generated `PAGE_WORLD_INSTALL` shows that at document start, on every document of that tab for the rest of its life, it (a) installs `__REACT_DEVTOOLS_GLOBAL_HOOK__`, (b) replaces `window.requestAnimationFrame` and `window.cancelAnimationFrame` with react-grab's freeze wrappers (a top-level statement, not lazy), and (c) defines `__overdeckPageWorld`. On the first capture that computes styles it also appends a hidden `<iframe>` to `document.body` (`position:fixed;left:-9999px`), which stays after Design Mode ends. The wrappers pass calls through and nothing visible changes, so no user breakage is shown. Still, this conflicts with NFR-4 (\"never changes the page when Design Mode is off … teardown removes every node … it added\") and is not documented for users. Suggested: state it in `features/browser.mdx` Limits and BROWSER-ARCHITECTURE; remove react-grab's style-probe iframe after a capture; fix the stale header in `page-world/index.ts:11–12` (\"this code exists in the page only while a capture runs\").\n2. **~ Grab right-click \"Add a note\" does not select the clicked element** — `GrabMenu.tsx:84`, `overlay/index.ts:349`. FR-10 / WI-20: \"'Add a note' (switches to Select with that element selected)\". The overlay's `contextmenu` path only emits `menu` (`onPress` ignores button 2), so an element that was right-clicked but never left-clicked is not in the selection. \"Add a note\" just switches the tool, and no editor opens for it (or one opens for an older selection). Fix: add the element to the selection when the menu is emitted, or select `menu.id` before switching to Select.\n3. **~ Uploaded note images that never join a note stay until the tab closes** — `notes.ts:200–208`. `pendingImages` lives in memory: after a restart, or when the user removes an image chip or abandons the editor, the files under `notes/<tabId>/images/` are orphaned, and `imageIds` uploaded before a restart are silently dropped from the note. Bounded by the tab's lifetime, unless the tab is closed while unloaded (blocking finding 2).\n4. **? `Runtime.enable` on the tab's CDP session is never disabled** — `design-session.ts:229`. After the first start, the tab session receives console and context events for its lifetime. Small and bounded; measure before acting.\n5. **? Pasting more than 8 images at once** — `NoteEditor.tsx` `onPaste` checks a stale `images.length` inside the loop, so a single paste of 9+ images uploads all of them, and the server then refuses the note (400, `imageIds` max 8).\n6. **? `BrowserNoteCreate` accepts a note with no element, region or markup** (`notes.ts:264` stores `kind: 'region'` with no regions). The UI never sends one; hardening only.\n7. **Stub-UI scanner flags are false positives:** `DesignLayer.tsx:41` `regionEditor`, `DesignModeButton.tsx:35` `menuOpen`, `NoteEditor.tsx:105` `busy` and `StylePanel.tsx:80` `locked` all have setters wired to real UI events.\n\n## Coverage\n\n### Changed-file ledger\n| Files | Depth | Notes |\n|---|---|---|\n| `src/dashboard/server/routes/browser-design.ts`, `route-scopes.ts`, `server.ts` | Read in full | Admin rows for all 7 routes; mutation guard first on every mutation; multipart limits; crops only by overlay id (NFR-3); a tab must exist before any path is built, and `noteDir` refuses non-segment ids |\n| `src/lib/browser/design/{design-session,element-capture,screenshot,notes,note-store,grab-payload,host-seam}.ts` | Read in full | Blocking findings 1–2; advisories 1, 3, 4, 6 |\n| `src/lib/browser/{host-types,viewer-input,viewer,tab-control,server-browser}.ts` (diff) | Read diff plus `dropTab`/`closeTabNow`/`takeControl` context | design* gate, `<select>` guard skip, `designState` compaction, control hooks, `withTab` |\n| `src/dashboard/frontend/src/browser-page/overlay/{index,host,style-tweaks}.ts` | Read in full | Teardown removes listeners, observers, sheet, attribute and host; untrusted events can't change the selection |\n| `overlay/{selection,region}.ts` | Read caps, label (D-11), marquee rule | 32/20/200 caps; secret-looking ids left out of labels |\n| `overlay/{pick-target,dom-nav,styles}.ts` | Not read line by line; tests run | Covered by overlay-core/tools tests |\n| `browser-page/page-world/index.ts` | Read in full, plus scan of the generated install bundle | Advisory 1 |\n| `browser-page/element-context/index.ts` | Read the redaction and attribute paths | Password and hidden values scrubbed from the HTML snippet; secrets redacted; the server re-clamps everything |\n| `packages/contracts/src/browser-design.ts`, `browser-stream.ts`, `index.ts`, `telemetry.ts` | Read in full | Schemas and limits |\n| `packages/contracts/src/browser-note-format.ts` | Spot-read (function list, headings); tests run | Clipboard and markdown text only |\n| `sync-sources/hooks/record-cost-event.js` | Generated artifact; diff head checked | Rebuilt by `build:scripts` |\n| `src/lib/browser/design/*.generated.ts`, `scripts/build-browser-page-scripts.mjs`, `scripts/check-browser-page-scripts.mjs` | Build/check scripts read; generated files checked with `lint:browser-page-scripts` | Fresh build matches |\n| `BrowserPane.tsx`, `BrowserToolbar.tsx` (diff), `BrowserPane.module.css` | Read diff | Key capture, popup stop, control wiring |\n| `browser/design/{useDesignMode,DesignLayer,DesignModeButton,DesignPalette,NoteEditor,StylePanel,RegionBar,NotesTray,NotePins,GrabMenu,NoteDictation,pageBox}` | Read in full or nearly in full | Blocking findings 1 and 3; advisories 2 and 5 |\n| `browser/design/MarkupEditor.tsx` | Read state, freeze, compose, keys and render | The window-capture key listener runs before the pane's React capture handler, so Esc/undo work in Draw |\n| `browser/design/*.module.css` (8 files) | Not read; styling only | — |\n| `src/dashboard/frontend/src/lib/browserNotes.ts` | Read in full | Decodes with contract schemas; CSRF headers on mutations |\n| `src/dashboard/frontend/src/lib/markup/*` (6 Orca ports) | Spot-read (provenance headers, downscale ladder, PNG-only encode); tests run | — |\n| 24 new test files, `scripts/frontend-test-subset.txt`, `tests/unit/lib/overdeck/no-loss-matrix.ts` | Run, not read line by line; subset list and no-loss rows checked | Every new frontend test is in the subset; root tests match the vitest include globs |\n| `tests/fixtures/browser/*` | Spot-read header | UAT/slow-test fixtures |\n| Docs: `features/browser.mdx`, `configuration/browser.mdx`, `docs/BROWSER-ARCHITECTURE.md`, `docs/TELEMETRY.md`, `docs/design/browser/SPEC.md`, `docs/research/browser/UPSTREAM.md`, `CLAUDE.md`, `changelog.d/pan-6040.md`, `.pan/drafts/pan-6035.md` | Diff read; architecture Design Mode and CP sections read | The deletion promise is what blocking finding 2 breaks |\n| `scripts/upstream-ports.json`, `licenses/*`, `package.json`, `bun.lock` | Checked via `lint:upstream-ports`, pin grep and file presence | react-grab 0.1.32 pinned as a devDependency |\n| `.pan/continues/*`, `.pan/drafts/PAN-6040.md`, xbrief JSON | Not applicable (planning artifacts) | PRD read as the requirements source |\n\n### Four dimensions\n- **Correctness:** lifecycle (grace, take, release, agent claim, navigation re-inject, tab gone, replacement), lane ordering, binding validation, capture retry and downscale, and CP-E coordinates traced. Blocking finding 1; advisory 2.\n- **Security:** routes are admin-scoped behind the mutation guard; tab ids never reach a path unvalidated; crops only by overlay id; page-reported data is re-clamped and redacted on the server (`grab-payload.ts` read in full) and decoded against the contracts on both ends; binding payloads are accepted only from the overlay's context id. The threat model is the documented local operator. No finding.\n- **Performance:** no sync I/O on server paths (`fs/promises`, async CDP); the viewer queue compacts `designState`; one overlay batch per frame; bounded limits throughout. Advisories 1 and 4.\n- **Requirements/UX:** FR-8 toast missing (blocking 3); FR-9 unmet on the unloaded-close path (blocking 2); FR-14 page-replaced path broken (blocking 1); FR-10 partial (advisory 2). D-8's disabled Send actions carry the explanatory title; the FR-15 messages are present.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n|---|---|---|\n| AC-1 | Met | `browser-design.test.ts` passes (run); hook bundle regenerated in the diff |\n| AC-2 | Met | `lint:browser-page-scripts` passes; `check-browser-page-scripts.test.ts` in the diff; `package.json:257` pin |\n| AC-3 | Met | `browser-note-format.test.ts` passes (run) |\n| AC-4 | Met | `note-store.test.ts` passes (run) |\n| AC-5..AC-8 | Met | overlay-core/tools/style and element-context tests pass (run, frontend root) |\n| AC-9 | Met (slow part not re-run) | `page-world.test.ts` passes; slow result recorded in BROWSER-ARCHITECTURE \"CP-3 result\" / \"CP-F result\" |\n| AC-10 | Met | `grab-payload.test.ts` passes |\n| AC-11 | Met (slow part not re-run) | `design-session.test.ts` passes; \"CP-D result\" recorded |\n| AC-12 | Met as written; FR-14 replacement path broken | `design-lifecycle.test.ts` passes; blocking finding 1 |\n| AC-13 | Met | `element-capture.test.ts` passes |\n| AC-14 | Met (slow part not re-run) | `screenshot.test.ts` passes; \"CP-E result\" recorded |\n| AC-15 | Met as written; FR-9 unmet on one path | `notes.test.ts` passes, live-tab close only; blocking finding 2 |\n| AC-16 | Met | `browser-design-routes.test.ts` passes; `grep -c PAN-6040 no-loss-matrix.ts` = 7; telemetry rows and TELEMETRY.md updated |\n| AC-17..AC-23 | Met as written | DesignPalette, useDesignMode, StylePanel, NoteEditor, NotesTray, GrabUi, MarkupEditor and NoteDictation tests pass (run); FR-8 toast not covered (blocking finding 3) |\n| AC-24 | Met | All greps succeed; `lint:docs` passes |\n| AC-25 | Met | `lint:upstream-ports`: 210 records OK |\n| AC-26 | Partly verified | typecheck by the verification gate at this HEAD; the lint sub-checks run here pass; eslint and the other lint scripts are CI-owned, and CI is pending |\n| AC-27 | Unverified | UAT belongs to the test role; not run by review |\n\n## Verification\n- `overdeck/verification`: pipeline journal `verification.passed` at head `79e353c8` (2026-12-06T03:29:41Z; local gates are install + typecheck).\n- CI on the PR head: the `CI` run for 79e353c82f is **pending**; only the desktop builds are running. CI tests are unverified.\n- Ran here at this HEAD (all passed):\n  - `npx vitest run` of 10 root test files (design-session, design-lifecycle, notes, note-store, element-capture, screenshot, grab-payload, browser-design-routes, contracts browser-design and browser-note-format): 116 tests.\n  - `npx vitest run --root src/dashboard/frontend` of the 14 new frontend test files: 109 tests.\n  - `npm run lint:browser-page-scripts`, `lint:upstream-ports`, `lint:file-size`, `lint:effect-diagnostics` (227 known, none new), `lint:docs`, `lint:circular` (no new cycles).\n  - Static scan of the generated `PAGE_WORLD_INSTALL` for page side effects (advisory 1).\n- Not run: the full test suite (CI's job), the three `*.slow.test.ts` files (they need real Chromium; their results are recorded in the docs), and AC-27 UAT (test role). The blocking findings were not reproduced at runtime.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040/.pan/review/agent-pan-6040-review-79e353c8/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6040 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 5,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T03:46:34Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6040\n\n# Review — PAN-6040\n## Verdict: CHANGES REQUESTED — the three blockers from the previous cycle are not fixed in the committed HEAD (FR-14 stale Design Mode after page replacement or restart, FR-9 notes of a closed unloaded tab, FR-8 toast)\n\n## Context\n- Run ID: agent-pan-6040-review-a0c1c363\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040/.pan/review/agent-pan-6040-review-a0c1c363/context.json\n- Branch / workspace: feature/pan-6040 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040\n- PR: https://github.com/eltmon/overdeck/pull/6181\n- HEAD reviewed: a0c1c363840026cf4c532e5033a9d99412932e9c\n- Prior cycle: agent-pan-6040-review-79e353c8 at 79e353c82f78 (CHANGES REQUESTED; full report at `.pan/review/agent-pan-6040-review-79e353c8/review.md`)\n\n## What changed since the prior cycle\n`git diff 79e353c82f78..a0c1c363` touches five files:\n- `07cc506f9df` fixes the React Compiler skip-baseline CI failure (ci-monitor feedback seq 1) in three components. `MarkupEditor.tsx` replaces `??=` with an `if`. `NoteEditor.tsx` moves `setBusy(false)` out of a `finally`; the `catch` handles every error and never rethrows, so it still runs on both paths. `StylePanel.tsx` replaces a computed-key rest destructure with copy + `delete`. All three changes keep the old behavior.\n- `.pan/backlog/sequence.md`, `.pan/continues/PAN-6040.xbrief.json`: planning artifacts.\n- The merge from origin/main changes no other reviewed file.\n\nNone of the three prior blockers was touched in a commit.\n\n**Uncommitted work in the workspace (not reviewed).** `git status` shows uncommitted edits to `server-browser.ts`, `design/design-session.ts`, `design/host-seam.ts`, `design/notes.ts` and two tests. They appear to add `designTabClosed` in `closeTabNow` (blocker 2) and a `replaced` option on `dropDesign` (the server half of blocker 1). Review evaluates committed HEAD only, so this work counts once it is committed and pushed. It does not touch `useDesignMode.ts` (the frontend half of blocker 1) or `NoteEditor.tsx` (blocker 3).\n\n## Blocking Findings\nThese carry over from the prior cycle; the full traces are in that report.\n\n### [correctness] After a page replacement or a server restart, the pane keeps Design Mode on with no overlay, and clicks reach the page — `useDesignMode.ts:228`\n- Severity: ! — FR-14, NFR-5; implementation defect, in_pr_scope.\n- Still present at HEAD. `onControl` returns on `null` without resetting `controller`, so after any reconnect the `control: you` that follows matches the old `'you'`, and `designStart` is never re-sent. `dropDesign` (HEAD `design-session.ts:347`) pushes no `ended` on a crash replacement.\n- Fix: (a) frontend: reset `controller` to `null` on `onControl(null)`, so the next `you` re-sends `designStart`. (b) server: push `designState{active:false, ended:{reason:'page-replaced'}}` before `notifyViewersPageGone` when the page is replaced. Add tests for both halves. The uncommitted work appears to cover (b) only.\n\n### [requirements] Notes of a tab closed while it is not loaded are never deleted — `server-browser.ts:866`\n- Severity: ! — FR-9 unmet; PRD §5.4 / WI-15 mechanism incomplete; in_pr_scope.\n- Still present at HEAD. `closeTabNow`'s non-live branch (freed, crashed, or restored after a restart) never calls note deletion.\n- Fix: call the deletion beside `partitions.onTabGone(snapshot, true)` and add a test. The uncommitted work appears to do this.\n\n### [requirements] FR-8's \"kept without the screenshot\" toast is not implemented — `NoteEditor.tsx` `addNote`\n- Severity: ! — FR-8, NFR-5; implementation defect, in_pr_scope.\n- Still present at HEAD. The non-test frontend tree never reads `screenshotFailed` and never uses the string \"kept without the screenshot\".\n- Fix: keep the created note and toast \"The note was kept without the screenshot.\" when `screenshotFailed`; add a NoteEditor test.\n\n## Non-blocking Findings\nThese are unchanged from the prior cycle; see that report for details.\n1. ~ The page-world install changes every later page of the tab after Design Mode ends (rAF/cAF wrappers, devtools hook, a hidden style-probe iframe). A spec concern against NFR-4; document it, and remove the iframe after capture.\n2. ~ Grab right-click \"Add a note\" does not select the right-clicked element (FR-10 / WI-20).\n3. ~ Uploaded note images that never join a note stay until the tab closes (`pendingImages` lives in memory).\n4. ? `Runtime.enable` is never disabled on the tab session.\n5. ? A single paste of more than 8 images uploads them all; the note is then refused.\n6. ? `BrowserNoteCreate` accepts a note with no target.\n7. The stub-UI scanner flags are false positives (each state has a real setter).\n\n## Coverage\n- **Delta review (this cycle):** all 5 changed files reviewed. The three component edits were checked for behavior parity. The plan and backlog files are not applicable.\n- **Full changed-file ledger, four-dimension review and AC matrix:** carried over from the prior cycle report. No reviewed source changed except the three component edits above.\n- **AC deltas:** AC-17b, AC-18 and AC-22 still pass after the compiler edits (run). The FR-8, FR-9 and FR-14 gaps remain as before.\n\n## Verification\n- Ran at this HEAD: `npx vitest run --root src/dashboard/frontend src/__tests__/reactCompilerCoverage.test.ts …/NoteEditor.test.tsx …/StylePanel.test.tsx …/MarkupEditor.test.tsx`. 4 files, 24 tests passed, including the React Compiler skip baseline that failed CI at the previous head.\n- `overdeck/test` (verification gate) passed at this head. The CI test shards and test-e2e are **pending**, so CI tests are unverified.\n- Prior-cycle checks (lints, the 23 focused test files) are not re-run. The only source change is the three compiler edits.\n- The uncommitted workspace edits were neither reviewed nor run.\n\n## Scope Note\nThe work agent appears to have pushed the CI fix before acting on the prior review's feedback (seq 4), and the blocker fixes are still uncommitted. The next cycle should start after those fixes, including the frontend half of blocker 1 and the FR-8 toast, are committed and pushed.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6040/.pan/review/agent-pan-6040-review-a0c1c363/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6040 -m \"Fixed review issues\"`"
+    }
+  ]
+}

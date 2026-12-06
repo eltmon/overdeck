@@ -261,7 +261,7 @@ api_keys:
             openai: { enabled: true, harness: 'bad' as never },
           },
         },
-      })).toThrow('models.providers.openai.harness must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, or grok');
+      })).toThrow('models.providers.openai.harness must be claude-code, pi, ohmypi, codex, acp, kimi-code, opencode, muse, prime-agent, grok, or antigravity');
     });
 
     it('accepts prime-agent as a provider default harness (PAN-3668)', () => {
@@ -291,6 +291,18 @@ api_keys:
 
     it('accepts grok as a role harness (PAN-5078)', () => {
       expect(() => mergeConfigs({ roles: { work: { model: 'grok/grok-4.6', harness: 'grok' } } })).not.toThrow();
+    });
+
+    it('accepts antigravity as a role harness and a Google provider harness (PAN-5587)', () => {
+      expect(() => mergeConfigs({ roles: { work: { model: 'gemini-4-argon', harness: 'antigravity' } } })).not.toThrow();
+      const { config } = mergeConfigs({
+        models: {
+          providers: {
+            google: { enabled: true, harness: 'antigravity' },
+          },
+        },
+      });
+      expect(config.providerHarnesses.google).toBe('antigravity');
     });
 
     it('normalizes legacy DashScope API keys without re-enabling an explicitly disabled provider', () => {
@@ -326,6 +338,9 @@ api_keys:
         governorCpuPsiRecoveryAvg60: 25,
         governorCpuHoldDispatch: false,
         qualityGateSlots: 2,
+        qualityGatePsiStartAvg10: 25,
+        qualityGateCpuBypassMinutes: 10,
+        qualityGateStarvationMinutes: 15,
       });
     });
 
@@ -340,6 +355,9 @@ api_keys:
           governor_cpu_psi_recovery_avg60: 30,
           governor_cpu_hold_dispatch: true,
           quality_gate_slots: 3,
+          quality_gate_psi_start_avg10: 40,
+          quality_gate_cpu_bypass_minutes: 5,
+          quality_gate_starvation_minutes: 20,
         },
       }).config.resources).toMatchObject({
         dashboardCpuWeight: 400,
@@ -350,6 +368,9 @@ api_keys:
         governorCpuPsiRecoveryAvg60: 30,
         governorCpuHoldDispatch: true,
         qualityGateSlots: 3,
+        qualityGatePsiStartAvg10: 40,
+        qualityGateCpuBypassMinutes: 5,
+        qualityGateStarvationMinutes: 20,
       });
     });
 
@@ -364,6 +385,9 @@ api_keys:
           governor_cpu_psi_recovery_avg60: -1,
           governor_cpu_hold_dispatch: 'yes' as never,
           quality_gate_slots: 0,
+          quality_gate_psi_start_avg10: 0,
+          quality_gate_cpu_bypass_minutes: 30,
+          quality_gate_starvation_minutes: 0,
         },
       }).config.resources).toMatchObject({
         dashboardCpuWeight: 1000,
@@ -374,7 +398,16 @@ api_keys:
         governorCpuPsiRecoveryAvg60: 25,
         governorCpuHoldDispatch: false,
         qualityGateSlots: 2,
+        qualityGatePsiStartAvg10: 25,
+        qualityGateCpuBypassMinutes: 10,
+        qualityGateStarvationMinutes: 15,
       });
+    });
+
+    it.each([0, 30])('ignores quality_gate_starvation_minutes %s and keeps the default of 15 (PAN-5621)', (minutes) => {
+      expect(mergeConfigs({
+        resources: { quality_gate_starvation_minutes: minutes },
+      }).config.resources.qualityGateStarvationMinutes).toBe(15);
     });
 
     it.each([1.5, 17])('ignores quality_gate_slots %s and keeps the default of 2 (PAN-4546)', (slots) => {

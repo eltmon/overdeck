@@ -5,6 +5,7 @@
 import { useEffect, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { Anchor, CheckCircle, Circle, Star } from 'lucide-react';
+import { Money } from '../shared/Money';
 
 interface Session {
   id: number;
@@ -117,7 +118,7 @@ export function SessionTable({ sessions, selectedId, onSelect, hasMore = false, 
               <div className="text-right font-mono text-muted-foreground">{session.messageCount}</div>
               <div className="text-right font-mono">
                 {session.estimatedCost > 0 ? (
-                  <span className="text-signal-cost-foreground">${session.estimatedCost.toFixed(4)}</span>
+                  <span className="text-signal-cost-foreground"><Money usd={session.estimatedCost} /></span>
                 ) : (
                   <span className="text-muted-foreground/50">—</span>
                 )}

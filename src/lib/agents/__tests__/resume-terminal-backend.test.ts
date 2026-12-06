@@ -33,7 +33,13 @@ const mocks = vi.hoisted(() => ({
   tmuxKillSession: vi.fn(() => Effect.succeed(undefined)),
   findRuntimePid: vi.fn(async () => null as number | null | 'indeterminate'),
   queryTmuxSession: vi.fn(async () => 'missing' as 'exists' | 'missing' | 'error'),
+  markConversationRunning: vi.fn(),
 }));
+
+vi.mock('../../overdeck/conversations.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../overdeck/conversations.js')>();
+  return { ...actual, markConversationRunning: mocks.markConversationRunning };
+});
 
 // The legacy tmux check on a Herdr host (liveness.ts) — never a real tmux call.
 vi.mock('../tmux-session-query.js', async (importOriginal) => {
@@ -358,5 +364,30 @@ describe('resumeAgent on a Herdr host (review of #3992)', () => {
     expect(herdr.closes).toHaveLength(0);
     expect(tmux.closes).toHaveLength(0);
     expect(mocks.tmuxKillSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('resumeAgent revives the agent conversation row (PAN-5804)', () => {
+  it('a successful resume marks the agent conversation row running', async () => {
+    mocks.host = 'herdr';
+    const agentId = 'agent-pan-5804-resume-row';
+    writeStoppedAgent(agentId, 'herdr');
+
+    const result = await resumeAgent(agentId);
+
+    expect(result).toEqual({ success: true, messageDelivered: true });
+    expect(mocks.markConversationRunning).toHaveBeenCalledWith(agentId);
+  });
+
+  it('a relaunch that throws leaves the conversation row alone', async () => {
+    mocks.host = 'herdr';
+    const agentId = 'agent-pan-5804-resume-row-fail';
+    writeStoppedAgent(agentId, 'herdr');
+    vi.spyOn(herdr, 'startAgent').mockImplementation(() => { throw new Error('herdr socket closed mid-launch'); });
+
+    const result = await resumeAgent(agentId);
+
+    expect(result.success).toBe(false);
+    expect(mocks.markConversationRunning).not.toHaveBeenCalled();
   });
 });

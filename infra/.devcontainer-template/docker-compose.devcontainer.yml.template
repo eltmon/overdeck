@@ -77,8 +77,9 @@ services:
       - {{PROJECT_PATH}}/.git:{{PROJECT_PATH}}/.git:ro
       # Shared host-side bun package cache (PAN-1764). Services run as `user: node`
       # (HOME=/home/node) — the old `bun-store:/root/...` named volume was never
-      # read, and `docker compose down -v` (workspace rebuild) wiped it anyway.
-      # A host bind mount survives rebuilds and is shared across all stacks.
+      # read, and the old `docker compose down -v` in workspace rebuild wiped it
+      # anyway (rebuilds keep volumes since PAN-5950, unless --wipe-volumes).
+      # A host bind mount survives every rebuild and is shared across all stacks.
       - ${HOME}/.cache/overdeck-devcontainer/bun:/home/node/.bun/install/cache
       # npm cache incl. prebuild-install's _prebuilds — once better-sqlite3's
       # prebuilt binary is cached, init never needs github.com again (PAN-1764:
@@ -118,7 +119,11 @@ services:
       - CI=true
       - CONTAINER_MODE=true
       - VITE_API_URL=https://api-{{FEATURE_FOLDER}}.overdeck.localhost
-      - VITE_PROXY_TARGET=http://server:3013
+      # PAN-5330: never the bare service name. Compose registers `server` on the
+      # shared `overdeck` network for every workspace stack, so `server` resolves
+      # to several stacks' backends. `api-{{FEATURE_FOLDER}}` is a devnet-only
+      # alias of this stack's server (see the server service's networks).
+      - VITE_PROXY_TARGET=http://api-{{FEATURE_FOLDER}}:3013
     networks:
       - devnet
       - overdeck
@@ -186,8 +191,12 @@ services:
       - LINEAR_API_KEY=${LINEAR_API_KEY}
       - GITHUB_TOKEN=${GITHUB_TOKEN}
     networks:
-      - devnet
-      - overdeck
+      devnet:
+        # PAN-5330: the frontend's proxy target. Declared on devnet only, so no
+        # other stack can resolve it and it never joins the shared network.
+        aliases:
+          - api-{{FEATURE_FOLDER}}
+      overdeck: {}
     labels:
       - "traefik.enable=true"
       - "traefik.http.routers.pan-api-{{FEATURE_FOLDER}}.rule=Host(`api-{{FEATURE_FOLDER}}.overdeck.localhost`)"

@@ -4,8 +4,10 @@
 # build no longer regenerates them, so a hook-source change that lands
 # without its rebuilt bundle would silently ship stale hook behavior.
 # This guard requires any pushed range that touches a hook source to also
-# touch its built bundle. Deliberately path-based (no rebuild): cheap,
-# deterministic, and immune to bundler nondeterminism.
+# touch its built bundle. Deliberately path-based (no rebuild): cheap and
+# deterministic. It cannot see changes to the src/lib code a bundle inlines;
+# `npm run lint:hook-bundles` (scripts/check-hook-bundles.mjs, PAN-5879)
+# rebuilds and compares in CI to cover that.
 set -euo pipefail
 
 range="${1:-}"

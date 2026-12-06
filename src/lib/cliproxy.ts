@@ -45,6 +45,7 @@ import { Data } from 'effect';
 import { OVERDECK_HOME, BIN_DIR } from './paths.js';
 import { planCliproxyStart } from './cliproxy-config.js';
 import { readManagementKeyFile, writeCliproxyConfig } from './cliproxy-config-files.js';
+import { CLIPROXY_HOST, CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 
 const execAsync = promisify(exec);
 
@@ -55,10 +56,8 @@ export class CliproxyError extends Data.TaggedError('CliproxyError')<{
   readonly cause?: unknown;
 }> {}
 
-const CLIPROXY_HOST = '127.0.0.1';
-export const CLIPROXY_PORT = 8317;
+export { CLIPROXY_PORT, CLIPROXY_BASE_URL } from './cliproxy-endpoint.js';
 export const CLIPROXY_AUTH_TOKEN = 'overdeck-local-cliproxy-key';
-export const CLIPROXY_BASE_URL = `http://${CLIPROXY_HOST}:${CLIPROXY_PORT}`;
 
 // v7.2.113 (PAN-1862 cache follow-up): derives the Codex prompt_cache_key
 // deterministically from the X-Claude-Code-Session-Id request header instead of
@@ -89,6 +88,9 @@ export const CLIPROXY_BASE_URL = `http://${CLIPROXY_HOST}:${CLIPROXY_PORT}`;
 // auth files): auth-files 200 with both files, "1 Gemini API keys" at startup,
 // Claude list free of the nine Codex aliases (8 of them reappear when
 // oauth.excluded-models.claude is removed), second write skipped (wrote: false).
+// PAN-5522: probed 2026-11-18 on 8.0.71 under ChatGPT sign-in; GET /v1/models
+// lists gpt-6.2-astra and gpt-6.2-sol and POST /v1/messages returned a
+// completion for each.
 const CLIPROXY_RELEASE_VERSION = 'v8.0.71';
 
 function getCliproxyDir(): string {
@@ -103,7 +105,7 @@ export function extractedBinaryName(platform: NodeJS.Platform = process.platform
   return platform === 'win32' ? 'cli-proxy-api.exe' : 'cli-proxy-api';
 }
 
-function getCliproxyConfigPath(): string {
+export function getCliproxyConfigPath(): string {
   return join(getCliproxyDir(), 'config.yaml');
 }
 

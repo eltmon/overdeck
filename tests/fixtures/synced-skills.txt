@@ -30,8 +30,10 @@ pan-admin-hooks
 pan-admin-migrate-plan-home
 pan-admin-tracker
 pan-agent-activity
+pan-browser
 pan-close
 pan-code-review
+pan-computer-use
 pan-consolidate-conversations
 pan-conversations
 pan-dev
@@ -77,9 +79,11 @@ pan-resources
 pan-restart
 pan-review
 pan-rollout
+pan-semgrep
 pan-share
 pan-show
 pan-skill-creator
+pan-skills
 pan-start
 pan-status
 pan-stop-all-agents
@@ -105,6 +109,7 @@ react-best-practices
 refactor
 refactor-radar
 release
+semgrep
 send-feedback-to-agent
 session-health
 spec-readiness

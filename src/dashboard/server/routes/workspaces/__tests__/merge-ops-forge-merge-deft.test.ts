@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   exec: vi.fn<[string, any?], Promise<{ stdout: string; stderr: string }>>(),
   findMergedArtifact: vi.fn(),
   mergeReviewArtifact: vi.fn(),
+  cancelAutoMerge: vi.fn(),
   mergeSet: null as any,
   postMergeLifecycle: vi.fn(),
   setMergeRun: vi.fn(),
@@ -173,6 +174,7 @@ vi.mock('../../../../../lib/forge.js', () => ({
     discoverArtifact: mocks.discoverArtifact,
     findMergedArtifact: mocks.findMergedArtifact,
     mergeReviewArtifact: mocks.mergeReviewArtifact,
+    cancelAutoMerge: mocks.cancelAutoMerge,
   })),
 }));
 
@@ -238,6 +240,7 @@ beforeEach(() => {
   mocks.sageoxGuard.mockResolvedValue({ ok: true });
   mocks.getPrFacts.mockResolvedValue({ headSha: HEAD, headBranch: 'feature/pan-1' });
   mocks.mergeReviewArtifact.mockResolvedValue(undefined);
+  mocks.cancelAutoMerge.mockResolvedValue('not-armed');
 });
 
 describe('POST /api/issues/:issueId/forge-merge for a Deft issue', () => {
@@ -274,6 +277,25 @@ describe('POST /api/issues/:issueId/forge-merge for a Deft issue', () => {
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
   });
 
+  // PAN-5773: the merge lands the head the guards checked, or fails.
+  it('pins the merge to the guarded head when the artifact is the PR the guards read', async () => {
+    mocks.deftGuard.mockResolvedValue({ ok: true, drifted: [] });
+    mocks.getPrFacts.mockResolvedValue({ headSha: HEAD, headBranch: 'feature/pan-1', url: 'https://github.com/eltmon/overdeck/pull/1/' });
+
+    await forgeMerge('PAN-1');
+
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.objectContaining({ matchHeadCommit: HEAD }));
+  });
+
+  it('does not pin another PR to the guarded head', async () => {
+    mocks.deftGuard.mockResolvedValue({ ok: true, drifted: [] });
+    mocks.getPrFacts.mockResolvedValue({ headSha: HEAD, headBranch: 'feature/pan-1', url: 'https://github.com/eltmon/overdeck/pull/2' });
+
+    await forgeMerge('PAN-1');
+
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledWith(expect.not.objectContaining({ matchHeadCommit: expect.anything() }));
+  });
+
   it('does not run the guard for an Overdeck issue', async () => {
     mocks.isDeft.mockResolvedValue(false);
 
@@ -305,5 +327,56 @@ describe('POST /api/issues/:issueId/forge-merge and the SageOx guard', () => {
 
     expect(mocks.sageoxGuard).toHaveBeenCalledTimes(1);
     expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(1);
+  });
+});
+
+// PAN-5826: carrying on after a failed repo is the same partial merge as an
+// armed GitLab auto-merge. The door stops, disarms what did not merge, reports.
+describe('POST /api/issues/:issueId/forge-merge on a polyrepo set (PAN-5826)', () => {
+  const mrUrl = (repoKey: string) => `https://gitlab.com/g/${repoKey}/-/merge_requests/1`;
+  const repoOf = (input: { url?: string }) => input.url?.split('/')[4];
+
+  beforeEach(() => {
+    mocks.isDeft.mockResolvedValue(false);
+    mocks.mergeSet = {
+      ...structuredClone(set),
+      workspaceType: 'polyrepo',
+      repos: ['api', 'infra', 'docs'].map((repoKey) => ({
+        ...set.repos[0], repoKey, repoPath: `/project/${repoKey}`, forge: 'gitlab', artifactUrl: mrUrl(repoKey), artifactId: undefined,
+      })),
+    };
+  });
+
+  it('stops at the first repo that fails, cancels auto-merge on every repo that did not merge, and reports', async () => {
+    mocks.mergeReviewArtifact.mockImplementation(async (input: { url?: string }) => {
+      if (repoOf(input) === 'infra') throw new Error('405 Method Not Allowed');
+    });
+    mocks.cancelAutoMerge.mockImplementation(async (input: { url?: string }) => (repoOf(input) === 'infra' ? 'cancelled' : 'not-armed'));
+
+    const result = await forgeMerge('PAN-1');
+
+    expect(mocks.mergeReviewArtifact.mock.calls.map(([input]) => repoOf(input))).toEqual(['api', 'infra']);
+    expect(mocks.cancelAutoMerge.mock.calls.map(([input]) => repoOf(input))).toEqual(['infra', 'docs']);
+    expect(result).toEqual({
+      status: 500,
+      body: {
+        success: false,
+        error: 'Forge merge stopped at infra (405 Method Not Allowed). merged: api; not merged: infra, docs; auto-merge cancelled on: infra',
+        results: [
+          { repoKey: 'api', merged: true },
+          { repoKey: 'infra', merged: false, error: '405 Method Not Allowed' },
+          { repoKey: 'docs', merged: false, error: 'not attempted: infra did not merge' },
+        ],
+      },
+    });
+  });
+
+  it('merges every repo and disarms nothing when all merge', async () => {
+    const result = await forgeMerge('PAN-1');
+
+    expect(result.status).toBe(200);
+    expect(result.body.success).toBe(true);
+    expect(mocks.mergeReviewArtifact).toHaveBeenCalledTimes(3);
+    expect(mocks.cancelAutoMerge).not.toHaveBeenCalled();
   });
 });

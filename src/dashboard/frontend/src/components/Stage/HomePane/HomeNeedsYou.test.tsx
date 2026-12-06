@@ -7,7 +7,7 @@ import { HomeNeedsYou } from './HomeNeedsYou'
 function items(): NeedsYouItem[] {
   return [
     { key: 'conversation:fixture-1', kind: 'pending-input', title: 'Fixture conversation', ask: 'Which branch should I use?', open: vi.fn() },
-    { key: 'issue:WFX-2', kind: 'issue', title: 'Add the widget', ask: 'Approve the plan', open: vi.fn() },
+    { key: 'issue:WFX-2', kind: 'issue', title: 'Add the widget', ask: 'Approve the plan', open: vi.fn(), issueId: 'WFX-2' },
     { key: 'flywheel:abc', kind: 'flywheel', title: 'Flywheel parked an item', ask: 'Decide the merge order', open: vi.fn() },
     { key: 'decision:d1', kind: 'decision', title: 'Approve a test removal?', ask: 'Two tests were removed', open: vi.fn() },
   ]
@@ -51,5 +51,39 @@ describe('HomeNeedsYou (PAN-5294 G-D12)', () => {
   it('renders nothing for an empty list', () => {
     const { container } = render(<HomeNeedsYou items={[]} />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  it("shows a Flywheel item's issueId, its target as a secondary link, and an 'Open Flywheel' button", () => {
+    const open = vi.fn()
+    const list: NeedsYouItem[] = [
+      { key: 'flywheel:decide-min-1157', kind: 'flywheel', title: 'MIN-1157', ask: 'decide A', open, issueId: 'MIN-1157', target: 'https://linear.app/x/issue/MIN-1157' },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    const [row] = screen.getAllByTestId('needs-you-row')
+    expect(row).toHaveTextContent('MIN-1157')
+    expect(within(row!).getByTestId('needs-you-row-target')).toHaveAttribute('href', 'https://linear.app/x/issue/MIN-1157')
+    fireEvent.click(within(row!).getByRole('button'))
+    expect(within(row!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    expect(open).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows 'Open Flywheel' and no link for a Flywheel item without a target", () => {
+    const list: NeedsYouItem[] = [
+      { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide B', open: vi.fn(), issueId: 'PAN-1' },
+      { key: 'flywheel:approve-the-restart', kind: 'flywheel', title: 'Flywheel', ask: 'approve the restart', open: vi.fn() },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    const rows = screen.getAllByTestId('needs-you-row')
+    expect(within(rows[0]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+    expect(within(rows[0]!).queryByTestId('needs-you-row-target')).toBeNull()
+    expect(within(rows[1]!).getByRole('button')).toHaveTextContent('Open Flywheel')
+  })
+
+  it("renders an issue item's issueId in the id column (PAN-5684)", () => {
+    const list: NeedsYouItem[] = [
+      { key: 'issue:PAN-3', kind: 'issue', title: 'PAN-3', ask: 'Waiting on your input', open: vi.fn(), issueId: 'PAN-3' },
+    ]
+    render(<HomeNeedsYou items={list} />)
+    expect(screen.getAllByTestId('needs-you-row')[0]).toHaveTextContent('PAN-3')
   })
 })

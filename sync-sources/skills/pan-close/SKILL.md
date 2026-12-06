@@ -83,6 +83,13 @@ from the PR, checks, and git, never a stored field. Merge puts the issue in the 
 `merged` state; close-out is the deliberate final step that completes the xBRIEF, archives
 planning artifacts, applies final cleanup, and closes the tracker issue.
 
+Close-out also archives the issue's Claude Code Flywheel handoff successors whose last turn ended
+(other harnesses are kept)
+(`close-out:archive-handoff-successor`) and removes each one's handoff worktree when it is
+clean, pushed and holds no ignored files beyond rebuildable folders
+(`close-out:remove-handoff-worktree`). Those lines report what was kept and
+why; they never fail the close-out.
+
 Close-out is lighter than `pan wipe`: it preserves history and follows the configured
 cleanup policy instead of force-deleting everything.
 

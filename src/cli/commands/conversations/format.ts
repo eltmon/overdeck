@@ -3,6 +3,7 @@
  */
 
 import chalk from 'chalk';
+import { formatDisplayCost } from '../../../lib/currency/display.js';
 import type { DiscoveredSession } from '../../../lib/overdeck/discovered-sessions.js';
 
 /**
@@ -27,7 +28,7 @@ export function formatTable(sessions: DiscoveredSession[]): void {
     const workspace = truncate(s.workspacePath ?? s.jsonlPath, 35);
     const model = truncate(s.primaryModel ?? '—', 22);
     const msgs = String(s.messageCount).padEnd(5);
-    const cost = s.estimatedCost > 0 ? `$${s.estimatedCost.toFixed(4)}` : '—';
+    const cost = s.estimatedCost > 0 ? formatDisplayCost(s.estimatedCost) : '—';
     const lastTs = s.lastTs ? formatDate(s.lastTs) : '—';
     const tags = s.tags.length > 0 ? s.tags.slice(0, 4).join(', ') : '';
 

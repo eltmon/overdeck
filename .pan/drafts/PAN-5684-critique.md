@@ -1,0 +1,17 @@
+plan-digest: 07c0b0137b275d973b12264330b2cfd0b6ac7f46f59599b05987f55342d43d37
+
+## blocks-the-design: Same-origin links can point outside the app
+
+The PRD's same-origin rule (line 21; WI-1 lines 161–168) sends every same-origin target through `history.pushState` and `popstate`. That only changes the SPA route; it never requests the target. The repository already opens a same-origin document endpoint in a new tab at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/src/dashboard/frontend/src/components/CommandDeck/ConversationActionMenu.tsx`, line 305. The server serves that endpoint at `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/src/dashboard/server/routes/conversations.ts`, line 291, while `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/src/dashboard/frontend/src/App/routes.ts`, lines 51–64, maps an unrecognized `/api/...` path to Home. A Flywheel target to that document would appear to open but would show Home instead. Restrict in-app navigation to recognized SPA routes; open other same-origin HTTP(S) targets as real links. Test a same-origin `/api/...` target.
+
+## blocks-the-design: Issue-page subscription can add requests
+
+NFR-1 at PRD line 107 says the issue page adds no network request, but WI-1 line 220 makes `useFlywheelNeedsYouRows()` call the enabled `useFlywheelStatus({ refetchInterval: 30_000 })`, and WI-5 line 357 mounts that hook for each issue view. `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/src/dashboard/frontend/src/lib/flywheelApi.ts`, lines 58–68, documents and implements `enabled: false` for a cache-only observer. The app's default `staleTime` is 30 seconds (`/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/src/dashboard/frontend/src/main.tsx`, lines 55–60). I reproduced one fetch when an enabled QueryObserver mounted over a 31-second-old cached `['flywheel','status']` value. Give the extracted hook a cache-only option and use it from `IssueFlywheelAsks`, while retaining the enabled polling observer in `useNeedsYouItems`. Add a test that opening an issue with stale cached status does not increase the Flywheel fetch count.
+
+## sharpens-framing: Malformed targets need link text fallback
+
+D8 (PRD line 131) requires `Open <hostname>` for an external target. Yet `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/packages/contracts/src/flywheel-derived.ts`, lines 77–89, accepts `Rotate secrets <https://%>` as a target, and `new URL('https://%')` throws `TypeError: Invalid URL` (reproduced with Node). The proposed `isSameOriginTarget` catches that parse error, so this value reaches the external-link branch. Specify a safe hostname helper that returns `Open link` when parsing fails, and cover a malformed target in the issue-page test.
+
+## sharpens-framing: Keep the Simple and Kanban tests in CI
+
+D11 (PRD lines 137–143) says newly exercised frontend tests join CI, but permits leaving `simple-pages.test.tsx` and `NeedsYouStrip.test.tsx` out if their existing suites fail on main. Neither file appears in `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/scripts/frontend-test-subset.txt` (`rg -n -F` for those two paths returned no lines), and `/home/eltmon/Projects/overdeck/workspaces/feature-pan-5684/package.json`, line 159, runs only that subset in the frontend CI gate. Under the stated exception, FR-8's new navigation tests would never run in CI. If an existing whole-file failure prevents inclusion, move the new cases into focused test files that pass and list those files in the subset.

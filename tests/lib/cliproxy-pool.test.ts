@@ -223,7 +223,7 @@ describe('readPool', () => {
 
     expect(account).toMatchObject({
       provider: 'claude',
-      plan: 'Claude subscription',
+      plan: null,
       exhausted: false,
       weeklyResetsAt: '2026-11-18T09:00:00.000Z',
     });
@@ -232,12 +232,90 @@ describe('readPool', () => {
       { label: 'weekly', usedPercent: 70, resetsAt: '2026-11-18T09:00:00.000Z', windowSeconds: 604800 },
     ]);
     const [call] = apiCallBodies(fetchMock);
-    expect(call.url).toBe('https://api.anthropic.com/api/oauth/usage');
+    expect(call.url).toBe('https://api.anthropic.com/api/oauth/usage?cedar_ember=1');
     expect(call.header).toEqual({
       Authorization: 'Bearer $TOKEN$',
       'anthropic-beta': 'oauth-2025-04-20',
       'User-Agent': 'claude-code/2.1.273',
     });
+  });
+
+  it('keeps a scoped claude window in usage while windows still has weekly (PAN-6054)', async () => {
+    const usage = {
+      five_hour: null,
+      limits: [
+        { kind: 'weekly_all', percent: 20, percent_precise: 19.9, severity: 'normal', resets_at: '2026-12-08T18:59:59.786098+00:00' },
+        {
+          kind: 'weekly_scoped', percent: 1, percent_precise: 0.8, severity: 'normal',
+          resets_at: '2026-12-08T18:59:59.786227+00:00', scope: { model: { id: null, display_name: 'Fable' } },
+        },
+      ],
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.windows.map((window) => window.id)).toEqual(['weekly', 'scoped:fable']);
+    expect(account.windows.map((window) => window.label)).toContain('weekly');
+    expect(account.weeklyResetsAt).toBe('2026-12-08T18:59:59.786098+00:00');
+    expect(account.exhausted).toBe(false);
+  });
+
+  it('carries Claude banked reset credits from cedar_ember into usage (PAN-6058)', async () => {
+    const usage = {
+      limits: [{ kind: 'weekly_all', percent: 20, severity: 'normal', resets_at: '2026-12-08T18:59:59+00:00' }],
+      cedar_ember: {
+        eligible: true,
+        grants: [
+          { id: 'g1', resets_left: 1, type: 'full', ends_at: '2099-01-01T00:00:00.000Z', usable_now: true },
+          { id: 'g2', resets_left: 2, gives_back_weekly: true, usable_now: true },
+        ],
+      },
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.resetCredits).toMatchObject({ availableCount: 3, redeemable: false });
+  });
+
+  it('does not mark a claude account exhausted when only a model-scoped window is full (PAN-6054)', async () => {
+    const usage = {
+      limits: [
+        { kind: 'weekly_all', percent: 40, severity: 'normal', resets_at: '2026-12-08T18:59:59+00:00' },
+        {
+          kind: 'weekly_scoped', percent: 100, severity: 'critical',
+          resets_at: '2026-12-08T18:59:59+00:00', scope: { model: { id: null, display_name: 'Fable' } },
+        },
+      ],
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.windows.find((window) => window.id === 'scoped:fable')?.limitReached).toBe(true);
+    expect(account.exhausted).toBe(false);
+  });
+
+  it('skips the usage read for accounts the caller marks as duplicates (PAN-6054)', async () => {
+    const fetchMock = stubFetch(
+      [authFile({ name: 'codex-primary.json', auth_index: 'p1' }), authFile({ name: 'codex-b.json', auth_index: 'b1' })],
+      { b1: { status_code: 200, body: JSON.stringify(CODEX_USAGE) } },
+    );
+
+    const snapshot = await readPool({ skipUsage: (account) => account.name === 'codex-primary.json' });
+
+    expect(apiCallBodies(fetchMock).map((call) => call.auth_index)).toEqual(['b1']);
+    expect(snapshot.accounts.map((account) => [account.name, account.usageRead])).toEqual([['codex-primary.json', false], ['codex-b.json', true]]);
   });
 
   it('skips usage reads for disabled and gemini accounts', async () => {
@@ -370,5 +448,94 @@ describe('setAccountPriority', () => {
     expect(error).toMatchObject({ _tag: 'CliproxyError', operation: 'set-priority' });
     expect(String((error as Error).message)).toContain('HTTP 500');
     expect(JSON.stringify(error)).not.toContain(MANAGEMENT_KEY);
+  });
+});
+
+describe('readPool against an external hub (PAN-6055)', () => {
+  const HUB = 'https://hub.example.ts.net:8318';
+  const HUB_KEY = ['hub', 'fixture', 'key', '2c4e'].join('-');
+
+  it('sends every request to the hub with its key, refusing redirects, and never reads the local key', async () => {
+    const fetchMock = stubFetch(
+      [authFile({ name: 'codex-a.json', auth_index: 'a1' })],
+      { a1: { status_code: 200, body: JSON.stringify(CODEX_USAGE) } },
+    );
+
+    const snapshot = await readPool({ baseUrl: HUB, managementKey: HUB_KEY, readGrok: true });
+
+    expect(snapshot.managementAvailable).toBe(true);
+    expect(readManagementKey).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      `${HUB}/v0/management/auth-files`,
+      `${HUB}/v0/management/api-call`,
+    ]);
+    for (const [, init] of fetchMock.mock.calls) {
+      expect(init?.redirect).toBe('error');
+      expect((init?.headers as Record<string, string>)['Authorization']).toBe(`Bearer ${HUB_KEY}`);
+    }
+  });
+
+  it('reads a Grok account through api-call with the billing URL', async () => {
+    const fetchMock = stubFetch(
+      [authFile({ name: 'xai-a.json', auth_index: 'g1', provider: 'xai' })],
+      { g1: { status_code: 200, body: JSON.stringify({ credits: { used: 300, limit: 1000, period: 'weekly' } }) } },
+    );
+
+    const [account] = (await readPool({ baseUrl: HUB, managementKey: HUB_KEY, readGrok: true })).accounts;
+
+    const [call] = apiCallBodies(fetchMock);
+    expect(call).toMatchObject({ auth_index: 'g1', url: 'https://cli-chat-proxy.grok.com/v1/billing?format=credits' });
+    expect(call.header).toEqual({ Authorization: 'Bearer $TOKEN$' });
+    expect(account.usage?.windows).toEqual([expect.objectContaining({ id: 'weekly', label: 'Weekly credits', usedPercent: 30 })]);
+  });
+
+  it('does not read Grok accounts in the local pool', async () => {
+    const fetchMock = stubFetch([authFile({ name: 'xai-a.json', auth_index: 'g1', provider: 'xai' })], {});
+    await readPool();
+    expect(apiCallBodies(fetchMock)).toEqual([]);
+  });
+
+  it('reports a rejected key and an unreachable hub', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse({ error: 'unauthorized' }, 401)));
+    expect(await readPool({ baseUrl: HUB, managementKey: HUB_KEY })).toMatchObject({ managementAvailable: false, managementError: 'rejected' });
+
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed: redirect mode is set to error'); }));
+    expect(await readPool({ baseUrl: HUB, managementKey: HUB_KEY })).toMatchObject({ managementAvailable: false, managementError: 'unreachable' });
+  });
+
+  it('stops a hub read when its signal aborts', async () => {
+    const fetchMock = stubFetch([authFile({ name: 'codex-a.json', auth_index: 'a1' })], { a1: 'hang' });
+    const controller = new AbortController();
+    const reading = readPool({ baseUrl: HUB, managementKey: HUB_KEY, signal: controller.signal });
+    await vi.waitFor(() => expect(apiCallBodies(fetchMock)).toHaveLength(1));
+    controller.abort();
+    const snapshot = await reading;
+    expect(snapshot.accounts[0]).toMatchObject({ error: 'usage request failed or timed out' });
+    expect(await readPool({ baseUrl: HUB, managementKey: HUB_KEY, signal: controller.signal })).toMatchObject({
+      managementAvailable: false, managementError: 'unreachable',
+    });
+  });
+
+  it('never follows a 302 from a real hub to its target', async () => {
+    vi.unstubAllGlobals();
+    const { createServer } = await import('node:http');
+    let targetHits = 0;
+    const target = createServer((_req, res) => { targetHits += 1; res.end('{"files":[]}'); });
+    await new Promise<void>((resolve) => target.listen(0, '127.0.0.1', resolve));
+    const targetPort = (target.address() as { port: number }).port;
+    const hub = createServer((_req, res) => {
+      res.writeHead(302, { Location: `http://127.0.0.1:${targetPort}/v0/management/auth-files` });
+      res.end();
+    });
+    await new Promise<void>((resolve) => hub.listen(0, '127.0.0.1', resolve));
+    const hubPort = (hub.address() as { port: number }).port;
+    try {
+      const snapshot = await readPool({ baseUrl: `http://127.0.0.1:${hubPort}`, managementKey: HUB_KEY });
+      expect(snapshot).toMatchObject({ managementAvailable: false, managementError: 'unreachable' });
+      expect(targetHits).toBe(0);
+    } finally {
+      await new Promise((resolve) => hub.close(resolve));
+      await new Promise((resolve) => target.close(resolve));
+    }
   });
 });

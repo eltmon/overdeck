@@ -4,20 +4,26 @@
 // so they agree. Sources, in order, each deduplicated by item key:
 //   (a) pending input on agents and conversations (questions, plans, permissions);
 //   (b) issues whose derived state says `attention: 'needs-you'`;
-//   (c) the Flywheel's needs-you rows (a row naming an issue folds into it);
+//   (c) the Flywheel's needs-you rows, one item per row; a row naming an issue
+//       replaces only that issue's placeholder item (PAN-5684). Every row opens
+//       its own card on the Flywheel page, where the context, any action, the
+//       external link and the conversation are;
 //   (d) every other decision (fleet rows, unreachable machines, disk alert,
 //       harness updates, restart recovery, MCP sign-ins, connector notices,
 //       agent requests, and any decision kind added later).
 
 import { useMemo } from 'react'
-import type { DerivedIssueState } from '@overdeck/contracts'
+import { needsYouTick, type DerivedIssueState } from '@overdeck/contracts'
 import { useDashboardStore, selectIssues, type PendingInputSubject } from '../store'
 import { usePendingInputSubjects, useDecisions, type Decision } from '../useDecisions'
 import { useAskUserQuestionUiStore } from '../askUserQuestionUiStore'
-import { navigateToDecisionSubject } from '../navigateToDecision'
+import { navigateToDecisionSubject, openPendingInputSubject } from '../navigateToDecision'
+import { openAgentRequestDialog } from '../agentRequestDialogStore'
+import { useRestartRecoveryDialogStore } from '../restartRecoveryDialogStore'
 import { describePendingInput } from '../pendingInput'
 import { formatIssueRef } from '../issueLabel'
 import { requestRevealNeedsYou } from '../flywheelReveal'
+import { isParsableNeedsYouTarget } from '../needsYouTarget'
 import { useFlywheelStatus } from '../flywheelApi'
 import { navigateToIssue } from '../../components/AgentPillPopoverRow'
 import { needsYouRows, type NeedsYouRow } from '../../components/flywheel/needsYouRows'
@@ -38,6 +44,10 @@ export interface NeedsYouItem {
   subject?: PendingInputSubject
   /** The decision behind the item (S-D12). */
   decision?: Decision
+  /** The upper-case issue this item is about (PAN-5684); read this, never the key prefix. */
+  issueId?: string
+  /** A Flywheel row's `<https://…>` target (PAN-5684). */
+  target?: string
 }
 
 export interface SubjectResolution {
@@ -51,7 +61,7 @@ export interface NeedsYouSources {
   subjects: readonly PendingInputSubject[]
   resolution: SubjectResolution
   derived: Readonly<Record<string, DerivedIssueState>>
-  /** needsYouRows(status.lastTick) when lastTick exists, else []. */
+  /** needsYouRows(needsYouTick(status)): the current run's tick, else the previous run's (PAN-5666); else []. */
   flywheelRows: readonly NeedsYouRow[]
   decisions: readonly Decision[]
   issueTitles: ReadonlyMap<string, string>
@@ -70,7 +80,12 @@ function issueTitleMap(issues: readonly unknown[]): Map<string, string> {
 }
 
 const DEFAULT_ISSUE_ASK = 'Waiting on your input'
-const ISSUE_ID_IN_TEXT = /\b[A-Z][A-Z0-9]+-\d+\b/
+const ISSUE_IDS_IN_TEXT = /\b[A-Z][A-Z0-9]+-\d+\b/g
+
+/** Every distinct issue id in a Flywheel row's label, in order; the URL is never searched (PAN-5684 D3). */
+export function flywheelRowIssueIds(row: Pick<NeedsYouRow, 'label'>): string[] {
+  return [...new Set(row.label.match(ISSUE_IDS_IN_TEXT) ?? [])]
+}
 
 /**
  * The Needs-you resolution rule: a subject with an AskUserQuestion or plan
@@ -107,17 +122,21 @@ function subjectAsk(subject: PendingInputSubject, resolution: SubjectResolution)
   )
 }
 
-function openSubject(subject: PendingInputSubject): void {
-  if (subject.source === 'conversation' && subject.permissionAnswerable === false) {
-    navigateToDecisionSubject({ id: subject.agentId, source: 'conversation', view: 'terminal' })
-    return
+/** D4: a conversation owner files under its own project, falling back to its issue; an agent owner files under its issue. */
+function agentRequestProjectKey(request: NonNullable<Decision['agentRequest']>, projectOf: ProjectResolver): string | undefined {
+  if (request.agentKind === 'conversation') {
+    return projectOf.conversation(request.agentId) ?? (request.issueId ? projectOf.issue(request.issueId) : undefined)
   }
-  navigateToDecisionSubject({ id: subject.agentId, source: subject.source, issueId: subject.issueId })
-  useAskUserQuestionUiStore.getState().requestReopen(subject.agentId)
+  return request.issueId ? projectOf.issue(request.issueId) : undefined
 }
 
-function openFlywheel(): void {
-  requestRevealNeedsYou()
+function agentRequestAsk(request: NonNullable<Decision['agentRequest']>): string {
+  return request.kind === 'secret' ? `Secret requested: ${request.name}` : `Machine link requested: ${request.hint}`
+}
+
+/** Opens the Flywheel page's Status tab at the needs-you card for `rowKey`, or at the block. */
+function openFlywheel(rowKey?: string): void {
+  requestRevealNeedsYou(rowKey)
   window.history.pushState({}, '', '/flywheel')
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
@@ -134,6 +153,7 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       title: issueTitle(id),
       ask,
       open: () => navigateToIssue(id),
+      issueId: id,
       ...(projectKey ? { projectKey } : {}),
     }
   }
@@ -158,8 +178,9 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
       kind: 'pending-input',
       title: (issueId ? formatIssueRef(issueId, issueTitles.get(issueId)) : null) ?? subject.conversationTitle ?? subject.agentId,
       ask: subjectAsk(subject, resolution),
-      open: () => openSubject(subject),
+      open: () => openPendingInputSubject(subject),
       subject,
+      ...(issueId ? { issueId } : {}),
       ...(subject.since ? { since: subject.since } : {}),
       ...(projectKey ? { projectKey } : {}),
     })
@@ -172,19 +193,30 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
     if (!items.has(`issue:${id}`)) items.set(`issue:${id}`, issueItem(id, DEFAULT_ISSUE_ASK))
   }
 
-  // (c) flywheel rows; lastTick.needsYou is never counted on its own.
+  // (c) flywheel rows: one item per row, keyed by its text (PAN-5684 D1). A row naming an issue
+  // replaces that issue's placeholder item (D2); lastTick.needsYou is never counted on its own.
   for (const row of sources.flywheelRows) {
-    const match = ISSUE_ID_IN_TEXT.exec(row.text)
-    if (match) {
-      const key = `issue:${match[0]}`
-      const existing = items.get(key)
-      if (!existing) items.set(key, issueItem(match[0], row.text))
-      else if (existing.ask === DEFAULT_ISSUE_ASK) items.set(key, { ...existing, ask: row.text })
-      continue
-    }
     const key = `flywheel:${row.key}`
     if (items.has(key)) continue
-    items.set(key, { key, kind: 'flywheel', title: 'Flywheel', ask: row.text, open: openFlywheel })
+    const issueId = flywheelRowIssueIds(row)[0]
+    if (issueId) {
+      const placeholder = items.get(`issue:${issueId}`)
+      if (placeholder?.kind === 'issue' && placeholder.ask === DEFAULT_ISSUE_ASK) items.delete(`issue:${issueId}`)
+    }
+    // A malformed target (bad input upstream) is treated as absent (review finding).
+    const target = row.target && isParsableNeedsYouTarget(row.target) ? row.target : undefined
+    const projectKey = issueId ? projectOf.issue(issueId) : undefined
+    items.set(key, {
+      key,
+      kind: 'flywheel',
+      title: issueId ? issueTitle(issueId) : 'Flywheel',
+      ask: row.label,
+      // The row's card is where the user acts on it; the target stays a secondary link on surfaces.
+      open: () => openFlywheel(row.key),
+      ...(issueId ? { issueId } : {}),
+      ...(target ? { target } : {}),
+      ...(projectKey ? { projectKey } : {}),
+    })
   }
 
   // (d) every decision that is not a pending-input subject already covered by (a)
@@ -193,14 +225,28 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
     if (!decision.remote && subjectIds.has(`${decision.source}:${decision.id}`)) continue
     const key = `decision:${decision.id}`
     if (items.has(key)) continue
+    const request = decision.agentRequest
+    const projectKey = request ? agentRequestProjectKey(request, projectOf) : undefined
     items.set(key, {
       key,
       kind: 'decision',
       title: decision.label,
-      ask: decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
-      open: () => navigateToDecisionSubject(decision),
+      ask: request ? agentRequestAsk(request) : decision.permissionSummary ?? decision.pendingQuestionPrompt ?? describePendingInput(decision.kinds),
+      // PAN-5803: the restart-recovery offer has no page; Open shows its dialog.
+      // PAN-5856: the usage-limit hold has no subject page; its card lives in Activity.
+      open: request
+        ? () => openAgentRequestDialog(request.id)
+        : decision.backendRestart
+          ? () => useRestartRecoveryDialogStore.getState().openDialog()
+          : decision.usageLimitHold
+            ? openActivityFeed
+            // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
+            : decision.planUsageAlert
+              ? () => openPlanUsageDetails(decision.planUsageAlert!.provider)
+              : () => navigateToDecisionSubject(decision),
       decision,
       ...(decision.since ? { since: decision.since } : {}),
+      ...(projectKey ? { projectKey } : {}),
     })
   }
 
@@ -209,6 +255,33 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
   // Items with a `since` first, oldest first; then the rest in insertion order.
   const dated = kept.filter((item) => item.since).sort((a, b) => (a.since as string).localeCompare(b.since as string))
   return [...dated, ...kept.filter((item) => !item.since)]
+}
+
+/**
+ * The Flywheel's needs-you rows: the current run's tick, else the previous run's (PAN-5666).
+ * `poll: false` reads the cache only and never fetches (NFR-1); the top bar's observer polls it.
+ */
+export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYouRow[] {
+  const poll = opts.poll ?? true
+  const { data: flywheelStatus } = useFlywheelStatus(poll ? { refetchInterval: 30_000 } : { enabled: false })
+  // Before a fresh run's first tick, the previous run's open items stay listed (PAN-5666).
+  const lastTick = flywheelStatus?.lastTick ?? null
+  const previousRun = flywheelStatus?.previousRun
+  return useMemo(() => {
+    const tick = needsYouTick({ lastTick, previousRun })
+    return tick ? needsYouRows(tick) : []
+  }, [lastTick, previousRun])
+}
+
+/** PAN-6057: the plan-usage widget's drill-in for a provider (the event PlanUsageWidget listens to). */
+function openPlanUsageDetails(provider: string): void {
+  window.dispatchEvent(new CustomEvent('overdeck:open-plan-usage', { detail: { provider } }))
+}
+
+/** PAN-5856: the Activity page, whose Needs you list holds the usage-limit hold card. */
+function openActivityFeed(): void {
+  if (window.location.pathname !== '/activity') window.history.pushState({}, '', '/activity')
+  window.dispatchEvent(new PopStateEvent('popstate'))
 }
 
 /** The needs-you items from the shared pending-input, store, flywheel and decision sources. */
@@ -221,13 +294,11 @@ export function useNeedsYouItems(opts?: { projectKey?: string }): NeedsYouItem[]
   const dismissedPlanSubjectIds = useAskUserQuestionUiStore((s) => s.dismissedPlanSubjectIds)
   const derived = useDashboardStore((s) => s.derivedIssueStateByIssueId)
   const issues = useDashboardStore(selectIssues)
-  const { data: flywheelStatus } = useFlywheelStatus({ refetchInterval: 30_000 })
   const projectOf = useProjectResolver()
   const projectKey = opts?.projectKey
 
   const issueTitles = useMemo(() => issueTitleMap(issues), [issues])
-  const lastTick = flywheelStatus?.lastTick
-  const flywheelRows = useMemo(() => (lastTick ? needsYouRows(lastTick) : []), [lastTick])
+  const flywheelRows = useFlywheelNeedsYouRows()
 
   return useMemo(
     () =>

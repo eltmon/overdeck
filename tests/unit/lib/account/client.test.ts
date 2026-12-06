@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AccountClientError,
+  claimMcpHostname,
   DEFAULT_ACCOUNT_BASE_URL,
   exchangeAuthorizationCode,
+  getMcpRelayTicket,
   getMe,
   platformString,
   pollForToken,
   requestDeviceCode,
+  releaseMcpHostname,
   resolveBaseUrl,
   revokeDevice,
   type DeviceCode,
@@ -65,6 +68,39 @@ describe('pollForToken (D-5)', () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
     await expect(promise).resolves.toEqual({ ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device' });
+  });
+
+  it('every poll carries current_token: the held token, or an empty value when there is none', async () => {
+    for (const [currentToken, expected] of [
+      ['odd_held', 'odd_held'],
+      [null, ''],
+      [undefined, ''],
+    ] as const) {
+      const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+      const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken });
+      await vi.advanceTimersByTimeAsync(5000);
+      await promise;
+      const body = new URLSearchParams((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string);
+      expect(body.get('current_token'), String(currentToken)).toBe(expected);
+      expect(body.get('device_code')).toBe('oddc_code');
+    }
+  });
+
+  it('polls exactly <base>/oauth/token, refuses redirects, and redacts the held token from an unreachable detail', async () => {
+    const held = `odd_${'4'.repeat(64)}`;
+    const fetchMock = vi.fn().mockRejectedValue(new TypeError('fetch failed', { cause: { code: 'ECONNRESET', message: `sent ${held} and oddc_code` } }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock, currentToken: held });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const result = await promise;
+    expect(result).toMatchObject({ ok: false, reason: 'unreachable' });
+    const detail = (result as { detail: string }).detail;
+    expect(detail).toContain('ECONNRESET');
+    expect(detail).not.toContain(held);
+    expect(detail).not.toContain('oddc_code');
+    for (const [url, init] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      expect(url).toBe(`${BASE_URL}/oauth/token`);
+      expect(init.redirect).toBe('error');
+    }
   });
 
   it('sends no poll before 10 seconds elapse after a slow_down with interval 10 (ac1)', async () => {
@@ -172,6 +208,69 @@ describe('requestDeviceCode name fields (PAN-5069 FR-9)', () => {
   });
 });
 
+describe('requestDeviceCode pick_machine (PAN-5799 WI-1)', () => {
+  function deviceCodeResponse(): Response {
+    return new Response(JSON.stringify({
+      device_code: 'oddc_code', user_code: 'ABCDEFGH', verification_uri: `${BASE_URL}/activate`,
+      verification_uri_complete: `${BASE_URL}/activate?user_code=ABCDEFGH`, expires_in: 900, interval: 5,
+    }), { status: 200 });
+  }
+
+  async function postedForm(input: Parameters<typeof requestDeviceCode>[1]): Promise<URLSearchParams> {
+    const fetchMock = vi.fn().mockResolvedValue(deviceCodeResponse());
+    await requestDeviceCode(BASE_URL, input, { fetch: fetchMock });
+    return new URLSearchParams((fetchMock.mock.calls[0]![1] as RequestInit).body as string);
+  }
+
+  it('sends pick_machine=1 when pickMachine is true', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1', pickMachine: true });
+    expect(form.get('pick_machine')).toBe('1');
+  });
+
+  it('sends no pick_machine field when pickMachine is omitted', async () => {
+    const form = await postedForm({ platform: 'node', environmentId: 'env-1' });
+    expect(form.has('pick_machine')).toBe(false);
+  });
+});
+
+describe('pollForToken target (PAN-5799 WI-1)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function pollWith(extra: Record<string, unknown>) {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({
+      access_token: 'odd_tok', token_type: 'Bearer', device_id: 'device-1', label: 'Linux device', ...extra,
+    }), { status: 200 }));
+    const promise = pollForToken(BASE_URL, makeCode({ interval: 5 }), { fetch: fetchMock });
+    await vi.advanceTimersByTimeAsync(5000);
+    return promise;
+  }
+
+  it('returns the target when the token response names one', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1', target_label: 'studio' });
+    expect(outcome).toEqual({
+      ok: true, accessToken: 'odd_tok', deviceId: 'device-1', label: 'Linux device',
+      target: { environmentId: 'env-1', label: 'studio' },
+    });
+  });
+
+  it('labels the target with its environment id when target_label is absent', async () => {
+    const outcome = await pollWith({ target_environment_id: 'env-1' });
+    expect(outcome.ok && outcome.target).toEqual({ environmentId: 'env-1', label: 'env-1' });
+  });
+
+  it('has no target key when the token response names no target', async () => {
+    const outcome = await pollWith({});
+    expect(outcome.ok).toBe(true);
+    expect(outcome).not.toHaveProperty('target');
+  });
+});
+
 describe('resolveBaseUrl (D-2, ac3)', () => {
   it('prefers the flag, then OVERDECK_ACCOUNT_URL, then the default', () => {
     expect(resolveBaseUrl('https://flag.example', { OVERDECK_ACCOUNT_URL: 'https://env.example' } as NodeJS.ProcessEnv)).toBe('https://flag.example');
@@ -249,7 +348,16 @@ describe('exchangeAuthorizationCode (PAN-4960 WI-2)', () => {
       code: 'odc_code',
       code_verifier: input.codeVerifier,
       redirect_uri: input.redirectUri,
+      current_token: '',
     });
+  });
+
+  it('sends the token this client holds as current_token, in the body only', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(tokenResponse());
+    await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: 'odd_held' }, { fetch: fetchMock });
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${BASE_URL}/oauth/token`);
+    expect(new URLSearchParams(init.body as string).get('current_token')).toBe('odd_held');
   });
 
   it('maps 400 access_denied to access_denied', async () => {
@@ -336,6 +444,13 @@ describe('describeError via revokeDevice (PAN-5068)', () => {
     expect((codeResult as { detail: string }).detail).toContain('[redacted]');
     expect((codeResult as { detail: string }).detail).not.toContain(input.code);
     expect((codeResult as { detail: string }).detail).not.toContain(input.codeVerifier);
+
+    const held = `odd_${'5'.repeat(64)}`;
+    const heldFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `sent ${held}` } }));
+    const heldResult = await exchangeAuthorizationCode(BASE_URL, { ...input, currentToken: held }, { fetch: heldFetch });
+    expect((heldResult as { detail: string }).detail).toContain('[redacted]');
+    expect((heldResult as { detail: string }).detail).not.toContain(held);
+    expect((heldFetch.mock.calls[0] as [string, RequestInit])[1].redirect).toBe('error');
 
     const tokenFetch = vi.fn().mockRejectedValueOnce(new TypeError('fetch failed', { cause: { message: `rejected TOKEN ${TOKEN}` } }));
     const tokenResult = await revokeDevice(BASE_URL, TOKEN, 'device-1', { fetch: tokenFetch });
@@ -437,5 +552,110 @@ describe('requestDeviceCode retry (PAN-5068)', () => {
     await settled;
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('MCP relay client (PAN-5490 W-8)', () => {
+  const HOSTNAME = 'abcdefghijk2.mcp.overdeck.ai';
+  const ADDON_MESSAGE = 'Public MCP through overdeck.ai needs the relay add-on.';
+
+  function jsonResponse(status: number, body: unknown): Response {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  }
+
+  function fakeFetch(response: Response) {
+    return vi.fn<typeof fetch>(async () => response);
+  }
+
+  it('claimMcpHostname returns the hostname for 201 and 200', async () => {
+    for (const status of [201, 200]) {
+      const doFetch = fakeFetch(jsonResponse(status, { hostname: HOSTNAME }));
+      expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: true, hostname: HOSTNAME });
+    }
+  });
+
+  it('getMcpRelayTicket returns the ticket, hostname and expiry for 200', async () => {
+    const doFetch = fakeFetch(jsonResponse(200, { ticket: 'payload.sig', hostname: HOSTNAME, expiresAt: 1_800_000_600_000 }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({
+      ok: true,
+      ticket: 'payload.sig',
+      hostname: HOSTNAME,
+      expiresAt: 1_800_000_600_000,
+    });
+  });
+
+  it('releaseMcpHostname returns ok for 204', async () => {
+    const doFetch = fakeFetch(new Response(null, { status: 204 }));
+    expect(await releaseMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: true });
+  });
+
+  it('passes relay_addon_required through with the service message', async () => {
+    const doFetch = fakeFetch(jsonResponse(403, { error: 'relay_addon_required', message: ADDON_MESSAGE }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: false, kind: 'relay_addon_required', message: ADDON_MESSAGE });
+  });
+
+  it('maps other service errors to refused with status, error and message', async () => {
+    const limit = fakeFetch(jsonResponse(409, { error: 'hostname_limit', message: 'limit message' }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: limit })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 409,
+      error: 'hostname_limit',
+      message: 'limit message',
+    });
+    const noHostname = fakeFetch(jsonResponse(404, { error: 'no_hostname' }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: noHostname })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 404,
+      error: 'no_hostname',
+      message: null,
+    });
+    const notConfigured = fakeFetch(jsonResponse(503, { error: 'relay_not_configured' }));
+    expect(await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: notConfigured })).toEqual({
+      ok: false,
+      kind: 'refused',
+      status: 503,
+      error: 'relay_not_configured',
+      message: null,
+    });
+  });
+
+  it('maps 401 to unauthorized and a non-JSON error to unreachable', async () => {
+    const unauthorized = fakeFetch(jsonResponse(401, { error: 'invalid_token' }));
+    expect(await releaseMcpHostname(BASE_URL, TOKEN, { fetch: unauthorized })).toEqual({ ok: false, kind: 'unauthorized', error: 'invalid_token' });
+    const badGateway = fakeFetch(new Response('<html>Bad gateway</html>', { status: 502 }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: badGateway })).toEqual({ ok: false, kind: 'unreachable', detail: 'HTTP 502' });
+  });
+
+  it('answers unreachable for a 2xx body of the wrong shape', async () => {
+    const doFetch = fakeFetch(jsonResponse(200, { hostname: 7 }));
+    expect(await claimMcpHostname(BASE_URL, TOKEN, { fetch: doFetch })).toEqual({ ok: false, kind: 'unreachable', detail: 'invalid response' });
+  });
+
+  it('never puts the token into an unreachable detail', async () => {
+    const doFetch = vi.fn<typeof fetch>(async () => {
+      throw new Error(`connect failed for Bearer ${TOKEN}`);
+    });
+    const result = await getMcpRelayTicket(BASE_URL, TOKEN, { fetch: doFetch });
+    expect(result).toMatchObject({ ok: false, kind: 'unreachable' });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it('sends each request with its method, path, Bearer header and redirect: error', async () => {
+    const cases = [
+      { run: (f: typeof fetch) => claimMcpHostname(BASE_URL, TOKEN, { fetch: f }), method: 'POST', path: '/v1/mcp-hostname' },
+      { run: (f: typeof fetch) => releaseMcpHostname(BASE_URL, TOKEN, { fetch: f }), method: 'DELETE', path: '/v1/mcp-hostname' },
+      { run: (f: typeof fetch) => getMcpRelayTicket(BASE_URL, TOKEN, { fetch: f }), method: 'POST', path: '/v1/mcp-relay/ticket' },
+    ];
+    for (const { run, method, path } of cases) {
+      const doFetch = fakeFetch(new Response(null, { status: 204 }));
+      await run(doFetch);
+      expect(doFetch).toHaveBeenCalledWith(`${BASE_URL}${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${TOKEN}` },
+        redirect: 'error',
+      });
+    }
   });
 });

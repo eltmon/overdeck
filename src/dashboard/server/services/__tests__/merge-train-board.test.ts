@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { getMergeTrainBoard, type BoardDeps, type OpenPr } from '../merge-train-board.js';
 import type { PrFacts } from '../../../../lib/cloister/pr-facts.js';
@@ -63,6 +63,9 @@ interface Fixture {
   threads?: Record<number, number>;
   skips?: Array<{ issueId: string; projectKey: string; reason: string; scope?: 'project' }>;
   verdicts?: string[];
+  env?: NodeJS.ProcessEnv;
+  forgeOf?: () => 'github' | 'gitlab';
+  titles?: Record<string, string>;
 }
 
 function deps(f: Fixture): BoardDeps {
@@ -71,7 +74,8 @@ function deps(f: Fixture): BoardDeps {
     masterEnabled: () => f.master ?? true,
     projectEnabled: () => f.trainOn ?? true,
     requireUat: () => false,
-    forgeOf: () => 'github',
+    forgeOf: f.forgeOf ?? (() => 'github'),
+    env: f.env ?? {},
     listing: async (projectPath) => {
       if (f.listingThrowsFor && projectPath.endsWith(f.listingThrowsFor)) throw new Error('gh: bad credentials');
       return { open: projectPath.endsWith('overdeck') ? (f.open ?? []) : [], merged: [] };
@@ -84,7 +88,7 @@ function deps(f: Fixture): BoardDeps {
     notScheduled: () => f.skips ?? [],
     mergeRuns: () => f.runs ?? [],
     issueLabels: (issueId) => f.labels?.[issueId] ?? [],
-    issueTitle: () => null,
+    issueTitle: (issueId) => f.titles?.[issueId] ?? null,
     projectKeyOfIssue: () => 'overdeck',
     journal: (issueId) => ((f.verdicts ?? []).includes(issueId)
       ? [{ at: '2026-11-14T11:00:00.000Z', type: 'review.verdict', issueId, data: { verdict: 'APPROVED' } }]
@@ -227,6 +231,52 @@ describe('getMergeTrainBoard cars (PAN-4753 WI-7)', () => {
   });
 });
 
+// PAN-5774: the board reads a car as merging only while a merge is really in
+// progress. The route and the executor's sweep end every stopped run, so what
+// the board sees after each stop is a terminal run or none.
+describe('getMergeTrainBoard merging only while a merge is in progress (PAN-5774)', () => {
+  const base = { open: [open('PAN-1')], facts: { 'PAN-1': facts('PAN-1') } };
+
+  it('a deferred automatic merge whose row is then blocked: the sweep failed the run, so it is not merging', async () => {
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'blocked', { headSha: 'head-PAN-1', failureReason: 'PAN-1 PR head moved' }) },
+      runs: [{ issueId: 'PAN-1', phase: 'failed', step: 'verifying', notes: 'PAN-1 PR head moved', updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'failed', notes: 'PAN-1 PR head moved' });
+  });
+
+  it('a deferred automatic merge whose row is then cancelled: the run is cleared, so it is not merging', async () => {
+    const car = await onlyCar({ ...base, rows: { 'PAN-1': row('PAN-1', 'cancelled') } });
+    // Back to waiting for the next batch, as before the merge was scheduled.
+    expect(car.state).toBe('held');
+  });
+
+  it('a transient merge error: the run ends failed with the row, so it is not merging', async () => {
+    const error = 'github merge failed: Timed out waiting for GitHub PR to merge';
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'failed', { headSha: 'head-PAN-1', failureReason: error }) },
+      runs: [{ issueId: 'PAN-1', phase: 'failed', step: 'squash-merging', notes: error, updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'failed', notes: error });
+  });
+
+  it('a manual merge waiting in the merge queue still shows as queued', async () => {
+    const car = await onlyCar({ ...base, runs: [{ issueId: 'PAN-1', phase: 'queued', step: 'queued', updatedAt: '' }] });
+    expect(car).toMatchObject({ state: 'merging', step: 'queued' });
+  });
+
+  it('a merge in progress still shows as merging', async () => {
+    const car = await onlyCar({
+      ...base,
+      rows: { 'PAN-1': row('PAN-1', 'merging', { headSha: 'head-PAN-1' }) },
+      runs: [{ issueId: 'PAN-1', phase: 'verifying', step: 'verifying', updatedAt: '' }],
+    });
+    expect(car).toMatchObject({ state: 'merging', step: 'verifying' });
+  });
+});
+
 describe('getMergeTrainBoard strikes', () => {
   const strike = (id: string) => open(id, { kind: 'strike', branch: `strike/${id.toLowerCase()}` });
 
@@ -256,6 +306,73 @@ describe('getMergeTrainBoard strikes', () => {
   it('an approved strike in an auto project is ready on the auto-merge route', async () => {
     const board = await getMergeTrainBoard({}, deps({ open: [strike('PAN-9')], facts: { 'PAN-9': facts('PAN-9') } }));
     expect(board.projects[0]!.strikes[0]).toMatchObject({ state: 'ready', route: 'auto-merge' });
+  });
+
+  it('a ci: none member strike with no checks is not checks-pending; the same without ciNone is (PAN-5637)', async () => {
+    const board = await getMergeTrainBoard({}, deps({
+      open: [strike('PAN-10'), strike('PAN-11')],
+      facts: {
+        'PAN-10': facts('PAN-10', { checks: 'none', ciNone: true }),
+        'PAN-11': facts('PAN-11', { checks: 'none' }),
+      },
+    }));
+    const byId = Object.fromEntries(board.projects[0]!.strikes.map((s) => [s.issueId, s]));
+    expect(byId['PAN-10']!.state).not.toBe('checks-pending');
+    expect(byId['PAN-11']!.state).toBe('checks-pending');
+  });
+});
+
+describe('car titles (PAN-6130)', () => {
+  it('falls back to the issue title when the PR is titled with the bare issue id', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('falls back to the issue title when the PR title is null', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: null })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('keeps a real PR title as-is', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'Real PR title' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+      titles: { 'PAN-1': 'Fix the board' },
+    });
+    expect(car.title).toBe('Real PR title');
+  });
+
+  it('strips the issue-id prefix off a PR title that carries one', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1: Fix the board' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+    });
+    expect(car.title).toBe('Fix the board');
+  });
+
+  it('falls back to the bare issue id when neither the PR title nor the issue title is known', async () => {
+    const car = await onlyCar({
+      open: [open('PAN-1', { title: 'PAN-1' })],
+      facts: { 'PAN-1': facts('PAN-1') },
+    });
+    expect(car.title).toBe('PAN-1');
+  });
+
+  it('a strike entry also resolves its title through the issue title', async () => {
+    const board = await getMergeTrainBoard({}, deps({
+      open: [open('PAN-9', { kind: 'strike', branch: 'strike/pan-9', title: 'PAN-9' })],
+      facts: { 'PAN-9': facts('PAN-9') },
+      titles: { 'PAN-9': 'Fix the board' },
+    }));
+    expect(board.projects[0]!.strikes[0]!.title).toBe('Fix the board');
   });
 });
 
@@ -299,6 +416,28 @@ describe('getMergeTrainBoard projects', () => {
     expect(project.recent.flatMap((merge) => merge.issueIds)).toEqual(['MIN-2']);
   });
 
+  it('a polyrepo project never calls forgeOf and never lists the project root itself (PAN-5789 WI-4)', async () => {
+    const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
+    const forgeOf = vi.fn(() => { throw new Error('forgeOf must not run for a polyrepo project'); });
+    const listedPaths: string[] = [];
+    const base = deps({ projects: [{ key: 'myn', config: POLY }] });
+
+    const board = await getMergeTrainBoard({}, {
+      ...base,
+      forgeOf,
+      memberRepos: () => [{ repoKey: 'fe', repoPath: '/repos/myn/frontend', forge: 'gitlab' }],
+      listing: async (repoPath) => {
+        if (repoPath === '/repos/myn') return Promise.reject(new Error('listing must never read the project root'));
+        listedPaths.push(repoPath);
+        return { open: [], merged: [] };
+      },
+    });
+
+    expect(forgeOf).not.toHaveBeenCalled();
+    expect(board.projects[0]!.error).toBeUndefined();
+    expect(listedPaths).toEqual(['/repos/myn/frontend']);
+  });
+
   it('a polyrepo issue whose first member PR is approved stays a candidate when a later one is undecided', async () => {
     const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
     const base = deps({ projects: [{ key: 'myn', config: POLY }], facts: { 'MIN-1': facts('MIN-1') } });
@@ -326,5 +465,40 @@ describe('getMergeTrainBoard projects', () => {
     expect(board.projects[0]).toMatchObject({
       projectKey: 'myn', mode: 'hold', override: 'disabled', enabled: false, window: null, repo: 'eltmon/myn', cooldownMinutes: 5,
     });
+  });
+});
+
+describe('manualMerge (PAN-5965)', () => {
+  it('is null for the GitHub monorepo AUTO fixture', async () => {
+    const board = await getMergeTrainBoard({}, deps({}));
+    expect(board.projects[0]!.manualMerge).toBeNull();
+  });
+
+  it('is gitlab when forgeOf returns gitlab', async () => {
+    const board = await getMergeTrainBoard({}, deps({ forgeOf: () => 'gitlab' }));
+    expect(board.projects[0]!.manualMerge).toBe('gitlab');
+  });
+
+  it('is polyrepo for a polyrepo workspace that has not opted in, null once it sets auto_merge_polyrepo (PAN-6070)', async () => {
+    const POLY = { name: 'myn', path: '/repos/myn', workspace: { type: 'polyrepo', repos: [] } } as unknown as ProjectConfig;
+    const off = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: POLY }], forgeOf: () => 'gitlab' }));
+    expect(off.projects[0]!.manualMerge).toBe('polyrepo');
+    const on = await getMergeTrainBoard({}, deps({ projects: [{ key: 'myn', config: { ...POLY, auto_merge_polyrepo: true } }], forgeOf: () => 'gitlab' }));
+    expect(on.projects[0]!.manualMerge).toBeNull();
+  });
+
+  it('is disabled when the kill switch env var is set', async () => {
+    const board = await getMergeTrainBoard({}, deps({ env: { OVERDECK_DISABLE_AUTO_MERGE: '1' } }));
+    expect(board.projects[0]!.manualMerge).toBe('disabled');
+  });
+
+  it('preserves the computed manualMerge on an error card; only projectIdentity throwing falls back to null', async () => {
+    const board = await getMergeTrainBoard({}, deps({
+      projects: [{ key: 'overdeck', config: AUTO }],
+      forgeOf: () => 'gitlab',
+      listingThrowsFor: 'overdeck',
+    }));
+    expect(board.projects[0]!.error).toBeDefined();
+    expect(board.projects[0]!.manualMerge).toBe('gitlab');
   });
 });

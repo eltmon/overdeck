@@ -4,8 +4,9 @@
  * Branch, model, tokens and harness go into the line's tooltip.
  */
 
-import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals } from '@overdeck/contracts';
+import { getRuntimeBehavior, normalizeHarnessName, type ConversationChangeTotals, type DisplayCurrency } from '@overdeck/contracts';
 import { formatRelativeTime } from '../../lib/formatRelativeTime';
+import { formatCost } from '../../lib/displayCurrency';
 import { shortModel } from './modelLabels';
 
 /** Compact token count, e.g. 1234 → "1.2k", 2_500_000 → "2.5M". */
@@ -19,6 +20,16 @@ export function formatTokens(tokens: number): string {
 export function shortHarness(harness: string): string {
   const runtime = normalizeHarnessName(harness);
   return runtime ? getRuntimeBehavior(runtime).displayName : harness;
+}
+
+/**
+ * The harness's display label, or null for the default (Claude Code) — the
+ * one harness-name comparison UI call sites share (PAN-4562), so a second
+ * caller (e.g. the New conversation button's summary line, PAN-5335) reuses
+ * this instead of adding its own branch.
+ */
+export function nonDefaultHarnessLabel(harness: string): string | null {
+  return harness !== 'claude-code' ? shortHarness(harness) : null;
 }
 
 export type ConversationMetaTone = 'additions' | 'deletions' | 'muted';
@@ -42,6 +53,8 @@ export interface ConversationMeta {
  * does not import ConversationList (ConversationRow imports this module).
  */
 export interface MetaConversation {
+  /** PAN-6057: the usage-limit hold holds this conversation's session. */
+  usageLimited?: boolean;
   pendingInputCount?: number;
   isWorking?: boolean;
   sessionAlive: boolean;
@@ -57,13 +70,14 @@ export interface MetaConversation {
 }
 
 function stateWord(conv: MetaConversation, now: Date): string {
+  if (conv.usageLimited) return 'Limited';
   if ((conv.pendingInputCount ?? 0) > 0) return 'Needs you';
   if (conv.isWorking) return 'Working';
   const since = formatRelativeTime(conv.lastActivityAt ?? conv.lastAttachedAt ?? conv.createdAt, now);
   return conv.sessionAlive ? `Idle ${since}` : since;
 }
 
-export function conversationMetaParts(conv: MetaConversation, now: Date): ConversationMeta {
+export function conversationMetaParts(conv: MetaConversation, now: Date, display?: DisplayCurrency): ConversationMeta {
   const parts: ConversationMetaPart[] = [{ key: 'state', text: stateWord(conv, now) }];
 
   const changes = conv.changeTotals;
@@ -81,14 +95,15 @@ export function conversationMetaParts(conv: MetaConversation, now: Date): Conver
 
   const harness = conv.harness ?? 'claude-code';
   const harnessLabel = shortHarness(harness);
-  if (harness !== 'claude-code') {
-    parts.push({ key: 'harness', text: harnessLabel, title: `Harness: ${harnessLabel}` });
+  const nonDefaultLabel = nonDefaultHarnessLabel(harness);
+  if (nonDefaultLabel !== null) {
+    parts.push({ key: 'harness', text: nonDefaultLabel, title: `Harness: ${nonDefaultLabel}` });
   }
 
   if (conv.totalCost !== undefined && conv.totalCost > 0) {
     parts.push({
       key: 'cost',
-      text: conv.totalCost < 0.01 ? '<$0.01' : `$${conv.totalCost.toFixed(2)}`,
+      text: formatCost(conv.totalCost, undefined, display),
       title: 'Total cost (cache-discount aware)',
     });
   }

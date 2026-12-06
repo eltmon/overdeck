@@ -43,4 +43,27 @@ describe('compareSettings (D-4651-20)', () => {
     const old = await buildSettingsCompare('desk', { getLink: async () => link, here: async () => ({}), there: async () => ({ status: 403, json: { error: 'insufficient_scope' } }) });
     expect(old).toMatchObject({ status: 409, body: { code: 'peer-too-old' } });
   });
+
+  it('PAN-5695: never relays a tracker token or read key an older peer sent as a value, and offers no copy line', () => {
+    const token = ['ghp', 'FIXTURE', 'token'].join('_');
+    const differences = compareSettings(
+      { 'tracker_keys.github': { value: token } },
+      { 'tracker_keys.github': { value: `${token}2` }, 'telemetry.posthog_read_key': { value: 'phx_fixture_read' } },
+    );
+    expect(differences).toEqual([
+      { key: 'telemetry.posthog_read_key', here: null, there: { secret: true, set: true }, copyLine: null },
+      { key: 'tracker_keys.github', here: { secret: true, set: true }, there: { secret: true, set: true }, copyLine: null },
+    ]);
+    expect(JSON.stringify(differences)).not.toContain(token);
+  });
+
+  it('PAN-5739: an older peer\'s ~ (or another null spelling) for a secret-named key counts as not set', () => {
+    for (const unset of ['~', 'null', 'NULL', "''", '""', '']) {
+      expect(compareSettings({}, { 'api_keys.openai': { value: unset } }), unset).toEqual([]);
+    }
+    expect(compareSettings({ 'api_keys.openai': { secret: true, set: false } }, { 'api_keys.openai': { value: '~' } })).toEqual([]);
+    expect(compareSettings({}, { 'push.ntfy.topic': { value: 'fixture-topic' } })).toEqual([
+      { key: 'push.ntfy.topic', here: null, there: { secret: true, set: true }, copyLine: null },
+    ]);
+  });
 });

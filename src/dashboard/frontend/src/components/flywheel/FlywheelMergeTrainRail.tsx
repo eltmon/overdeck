@@ -7,7 +7,13 @@ import { MergeTrain } from '../merge-train/train/MergeTrain';
 import { trainTotals, useMergeTrainBoard } from '../merge-train/train/useMergeTrainBoard';
 import { RailCard } from './primitives';
 
-export function FlywheelMergeTrainRail({ onNavigateIssue }: { onNavigateIssue?: (issueId: string) => void }) {
+export function FlywheelMergeTrainRail({
+  onNavigateIssue,
+  onOpenProject,
+}: {
+  onNavigateIssue?: (issueId: string) => void;
+  onOpenProject?: (deckKey: string) => void;
+}) {
   const { data: board } = useMergeTrainBoard({ active: true });
   const totals = board ? trainTotals(board) : null;
   return (
@@ -19,7 +25,7 @@ export function FlywheelMergeTrainRail({ onNavigateIssue }: { onNavigateIssue?: 
         </span>
       )}
     >
-      <MergeTrain placement="all-projects" active onNavigateIssue={onNavigateIssue} />
+      <MergeTrain placement="all-projects" active onNavigateIssue={onNavigateIssue} onOpenProject={onOpenProject} />
     </RailCard>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -39,6 +39,8 @@ import { useAvailableModels, type Harness, type ModelGroup } from '../shared/Mod
 import { StatusDot, type StatusDotStatus } from '../CommandDeck/StatusDot';
 import { toolNameToPhase, isSpinnerPhase, type WorkingPhase } from '../../lib/workingPhase';
 import { useIssueCostsQuery } from '../CommandDeck/ZoneCOverviewTabs/queries';
+import { useMoneyFormat } from '../../lib/displayCurrency';
+import { formatSessionCost } from './useIssueView';
 import type { SessionNode as SessionNodeType, Activity, AgentRuntimeSnapshot, ModelOrigin } from '@overdeck/contracts';
 import {
   ContextMenuRoot,
@@ -56,6 +58,8 @@ import { AGENT_ROW_SECTIONS } from './inventory';
 import { AwaitingInputIndicator } from '../AwaitingInputIndicator';
 import railStyles from '../CommandDeck/styles/command-deck.module.css';
 import cockpitStyles from '../Stage/cockpit/agentsLane.module.css';
+import { useHeldSession } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitMark } from '../plan-usage/UsageLimitMark';
 
 const SECTIONS = {
   caret: AGENT_ROW_SECTIONS[0],
@@ -300,17 +304,14 @@ function ReviewerVerdict({ session, dotStatus, runtime }: { session: SessionNode
 
 function useSessionCost(issueId: string | undefined): (session: SessionNodeType) => string | undefined {
   const costs = useIssueCostsQuery(issueId ?? '');
+  const { display } = useMoneyFormat();
   const sessions = costs.data?.sessions ?? [];
   return useCallback((session: SessionNodeType) => {
     const hit = sessions.find((entry) =>
       entry.sessionId === session.sessionId
       || (entry.agentId && (entry.agentId === session.tmuxSession || entry.agentId === session.sessionId)));
-    if (!hit?.cost || hit.cost <= 0) return undefined;
-    const tokens = hit.tokenCount && hit.tokenCount > 0
-      ? ` · ${hit.tokenCount >= 1_000_000 ? `${(hit.tokenCount / 1_000_000).toFixed(1)}M` : `${Math.round(hit.tokenCount / 1_000)}k`} tok`
-      : '';
-    return `$${hit.cost.toFixed(2)}${tokens}`;
-  }, [sessions]);
+    return formatSessionCost(hit?.cost, hit?.tokenCount, display);
+  }, [sessions, display]);
 }
 
 function describeWaitingReason(runtime: AgentRuntimeSnapshot | undefined): string {
@@ -567,6 +568,7 @@ export function AgentStepRow({
   const costOf = useSessionCost(issueId);
   const runtime = useDashboardStore((s) => s.agentRuntimeById[session.sessionId]);
   const requestAskUserQuestionReopen = useAskUserQuestionUiStore((s) => s.requestReopen);
+  const limitEntry = useHeldSession(session.tmuxSession ?? session.sessionId); // PAN-6057
   const lastActivity = runtime?.lastActivity;
   const [isStopping, setIsStopping] = useState(false);
 
@@ -821,6 +823,7 @@ export function AgentStepRow({
             <span className={railStyles.sessionSubtitle}>{subtitle}</span>
           )}
           <LiveLastHeard lastActivity={lastActivity} />
+          {limitEntry && <UsageLimitMark entry={limitEntry} size={12} />}
           {session.awaitingInput === true && (
             <AwaitingInputIndicator
               kinds={session.pendingInputKinds}

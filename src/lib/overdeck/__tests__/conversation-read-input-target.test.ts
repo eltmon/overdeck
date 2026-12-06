@@ -42,4 +42,20 @@ describe('getConversationRead inputTarget', () => {
     expect(withoutTarget).not.toHaveProperty('inputTarget');
     expect(readInputTarget).toHaveBeenCalledWith(expect.objectContaining({ tmuxSession: 'conv-read-target' }), false, null);
   });
+
+  it('starts the liveness and session-file reads together (PAN-5805)', async () => {
+    createConversation({ name: 'read-parallel', tmuxSession: 'conv-read-parallel', cwd: TEST_HOME, title: 'read-parallel' });
+    let releaseLiveness!: (alive: boolean) => void;
+    const resolveSessionFile = vi.fn(async () => null);
+    const read = getConversationRead('read-parallel', {
+      resolveSessionFile,
+      tmuxSessionExists: () => new Promise<boolean>((resolve) => { releaseLiveness = resolve; }),
+    });
+
+    await Promise.resolve();
+    expect(resolveSessionFile).toHaveBeenCalledOnce();
+
+    releaseLiveness(false);
+    expect((await read).body).toMatchObject({ name: 'read-parallel', sessionAlive: false });
+  });
 });

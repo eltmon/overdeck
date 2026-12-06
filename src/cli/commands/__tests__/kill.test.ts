@@ -239,4 +239,15 @@ describe('killCommand Docker teardown (PAN-3728)', () => {
     );
     expect(skipLines(logSpy)).toHaveLength(0);
   });
+
+  it('keeps the workspace volumes: kill never asks stopWorkspaceDocker to wipe them (PAN-5956)', async () => {
+    liveSessions('agent-pan-3680', 'agent-pan-3680-test');
+
+    const { killCommand } = await import('../kill.js');
+    await killCommand('PAN-3680', {});
+
+    expect(workspaceMocks.stopWorkspaceDocker).toHaveBeenCalledTimes(1);
+    const [, , options] = workspaceMocks.stopWorkspaceDocker.mock.calls[0] as unknown[];
+    expect((options as { wipeVolumes?: boolean } | undefined)?.wipeVolumes).not.toBe(true);
+  });
 });

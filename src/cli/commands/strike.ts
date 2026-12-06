@@ -4,7 +4,7 @@ import ora from 'ora';
 import { existsSync, mkdirSync } from 'fs';
 import { rm } from 'fs/promises';
 import { join } from 'path';
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 
 import { Effect } from 'effect';
@@ -27,10 +27,11 @@ import { EFFORT_LEVELS } from '@overdeck/contracts';
 import { InvalidEffortError, resolveEffort, type EffortConfigSlice, type ResolvedEffort } from '../../lib/agents/resolve-effort.js';
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile); // PAN-5702 (F-15): the base branch goes to git as argv
 
 export interface StrikeOptions {
   model?: string;
-  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok';
+  harness?: 'claude-code' | 'pi' | 'ohmypi' | 'codex' | 'acp' | 'kimi-code' | 'opencode' | 'muse' | 'prime-agent' | 'grok' | 'antigravity';
   effort?: RoleEffort;
   dryRun?: boolean;
 }
@@ -199,7 +200,7 @@ async function ensureStrikeWorktree(plan: StrikePlan): Promise<void> {
 
   // Create the branch from origin/<base> (fetch first to make sure we're current).
   try {
-    await execAsync(`git fetch origin ${JSON.stringify(plan.baseBranch)}`, { cwd: plan.projectRoot });
+    await execFileAsync('git', ['fetch', 'origin', plan.baseBranch], { cwd: plan.projectRoot });
   } catch {
     /* non-fatal — proceed with the last fetched origin/<base> */
   }

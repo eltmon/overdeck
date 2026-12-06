@@ -1,0 +1,783 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T22:01:05Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5853: Flywheel cleanup: close-out archives the issue's pan handoff successor conversations and worktrees; add pan conversations archive",
+    "updated": "2026-12-02T22:18:12.002Z"
+  },
+  "plan": {
+    "id": "pan-5853",
+    "title": "Flywheel cleanup: close-out archives the issue's pan handoff successor conversations and worktrees; add pan conversations archive",
+    "status": "running",
+    "uid": "388d1667-3f5e-42f1-b609-afc506d9544a",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T22:01:05Z",
+    "updated": "2026-12-02T22:18:12.002Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5853",
+        "label": "PAN-5853",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "close-out",
+      "flywheel",
+      "handoff",
+      "mcp",
+      "cli"
+    ],
+    "narratives": {
+      "Problem": "pan handoff successor conversations the Flywheel creates pile up under its sidebar row and are never archived (21 unarchived on 2026-12-02, 15 for closed issues). The archive route has no CLI verb, no MCP tool and no route-scope row, and their ~/Projects/hoff-<slug> worktrees are never removed.",
+      "Proposal": "Add pan conversations archive|unarchive (through the existing routes) and archive_conversation/unarchive_conversation MCP tools (scope operate, new route-scope rows). Inside closeOut(), on full and idempotent close-out, archive the issue's Flywheel-rooted handoff successors whose transcript affirmatively shows the turn ended (new turnEnded field; session liveness is never trusted), then remove each archived successor's linked worktree only when it is clean, pushed and unused (git worktree remove without --force). The cleanup emits one line per conversation or worktree and never fails close-out. Exact spec: .pan/drafts/PAN-5853.md.",
+      "NonGoals": "- No change to the existing pan unarchive-conversation <query> verb\n- No archiving of root conversations, lanes, plain or summary forks, --fresh handoffs, or successors whose ancestry root is not a Flywheel conversation\n- No git worktree remove --force, no rm -rf, no branch deletion, no killing of processes found in a worktree\n- No change to the closed-issue reaper, auto-settle-on-merge or idle settle\n- No retroactive sweep beyond re-running pan close <id> or pan conversations archive; the dashboard's cached closed-out early return in closeOutIssue is unchanged\n- No new HTTP route and no dashboard UI change\n- No handling of linked-machine (@<machine>/...) successors in close-out\n- No edits to src/lib/overdeck/conversations.ts (past its file-size ratchet)"
+    },
+    "metadata": {
+      "sizeJustification": "One operator-scoped issue with five numbered fix parts. The projected-surface count is inflated by the rule's two-segment subsystem key: each top-level doc file (docs/TELEMETRY.md, docs/MERGE-WORKFLOW.md, configuration/mcp.mdx, features/conversations.mdx, changelog.d/pan-5853.md) counts as its own subsystem. The code surface is 27 files in small areas: two new lifecycle modules plus a ~20-line closeOut hook, one added field in the conversation activity summary, one CLI verb file, and one MCP tool pair with its route-scope rows. Splitting the verbs/tools from the close-out cleanup would still exceed 6 subsystems on docs alone and would ship the Flywheel half without its documented manual fallback.",
+      "canonicalFilename": "2026-12-02-PAN-5853-flywheel-cleanup-close-out-archives-the-issue-s-pan-handoff-successor-conversations-and-worktrees-add-pan-conversations-archive.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Close-out archives only successors whose ancestry root is a Flywheel conversation (conv-flywheel, conv-flywheel~<suffix>, flywheel-orchestrator); other handoff successors are kept and reported",
+        "rationale": "The issue is 'Flywheel cleanup' and forbids archiving the operator's own conversations; an operator's own UI handoff successor is their conversation. The live DB shows both Flywheel-rooted and operator-rooted chains."
+      },
+      {
+        "summary": "A successor is a row with parent_conversation_id and handoff_doc_path set, lane_role null and origin not 'vault'",
+        "rationale": "95 of 104 non-lane parented rows carry handoff_doc_path; plain/summary forks and lanes also set parent_conversation_id, so the parent alone is too wide."
+      },
+      {
+        "summary": "Issue match by issue_id; the title is used only when issue_id is null, and only its first issue-ID token counts",
+        "rationale": "Some Flywheel successors have a null issue_id and a title starting with the ID; titles can name a second issue in parentheses."
+      },
+      {
+        "summary": "Archive only on affirmative turn-completion evidence from the transcript (turnEnded); the mirror can only veto; session liveness is never read",
+        "rationale": "Archiving stops the runtime. On a tmux host a failed liveness probe reads as 'not running', and isWorking turns false after 180 s of quiet, so neither proves a turn ended (plan critique round 1)."
+      },
+      {
+        "summary": "Use the getAgentRuntimeState Effect (HTTP fallback, 5 s timeout), never getAgentRuntimeStateSync",
+        "rationale": "pan close runs closeOut in the CLI process where the sync mirror is empty."
+      },
+      {
+        "summary": "Worktree removed only when linked, not an issue workspace, unused by any unarchived conversation or process, clean, and HEAD on a remote ref; git worktree remove without --force",
+        "rationale": "Squash merges make 'ancestor of main' always false; HEAD on a remote-tracking ref is the observable no-loss test. Probed on real hoff worktrees."
+      },
+      {
+        "summary": "Cleanup runs inside closeOut() on full and idempotent close-out and never emits stepFailed",
+        "rationale": "One hook covers pan close, dashboard Close Out and the batch path; re-running pan close cleans already-closed-out issues; pan close exits 1 on any failed step."
+      },
+      {
+        "summary": "Close-out archives in-process through archiveConversationByName; the new CLI verbs go through the dashboard route",
+        "rationale": "lanes/reap.ts and flywheel/actions.ts already archive/stop runtimes from lib and the CLI; resume.ts is the template for route-backed verbs. pan close keeps working with the dashboard down."
+      },
+      {
+        "summary": "Add both archive_conversation and unarchive_conversation MCP tools",
+        "rationale": "The issue asks for 'matching MCP tools'; unarchive is the undo for an agent's archive."
+      },
+      {
+        "summary": "Keep the older top-level pan unarchive-conversation <query> verb unchanged",
+        "rationale": "Removing or aliasing a verb is out of scope and would need a no-loss decision."
+      },
+      {
+        "summary": "Already-archived successors of the issue are included in worktree cleanup",
+        "rationale": "The Flywheel archived successors by hand before this ships; their worktrees should still be cleaned when the issue closes out."
+      }
+    ],
+    "items": [
+      {
+        "id": "flywheel-name-helper",
+        "title": "Export one isFlywheelConversationName from flywheel/constants.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "refactor",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/flywheel/constants.ts",
+            "src/lib/costs/attribution.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/costs/__tests__/attribution.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "attribution.test.ts passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-5853.md WI-1. Move the private isFlywheelConversationName and LEGACY_FLYWHEEL_CONVERSATION ('flywheel-orchestrator') from src/lib/costs/attribution.ts (lines ~19-29) into src/lib/flywheel/constants.ts as an export (exact code in the PRD). attribution.ts imports it and deletes its copy. Behavior is unchanged: conv-flywheel, conv-flywheel~<suffix> and flywheel-orchestrator return true."
+        },
+        "items": [
+          {
+            "id": "flywheel-name-helper.ac1",
+            "title": "Given src/lib/flywheel/constants.ts, when grepped for 'export function isFlywheelConversationName', then exactly one match is found and src/lib/costs/attribution.ts has no local definition of it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-name-helper.ac2",
+            "title": "Given the moved function, when called with 'conv-flywheel', 'conv-flywheel~412cf9a5' and 'flywheel-orchestrator', then it returns true, and returns false for '20261118-427e'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "flywheel-name-helper.ac3",
+            "title": "When npx vitest run src/lib/costs/__tests__/attribution.test.ts runs, then it passes with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "archive-route-scopes",
+        "title": "Map the conversation archive and unarchive routes to the operate scope",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/__tests__/route-scopes.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-schema.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add ROUTE_SCOPES rows { method: 'POST', path: '/api/conversations/:name/archive', scope: 'operate' } and the same for '/unarchive', right after the '/api/conversations/:name/abort' row, with a PAN-5853 comment. Insert both paths into TELEMETRY_CLIENT_ROUTES in packages/contracts/src/telemetry.ts in LC_ALL=C sorted position (regenerate with the command in its comment) and into the client_route row of docs/TELEMETRY.md (line ~190) in the same order. Rebuild packages/contracts (npm run build there). In src/dashboard/server/__tests__/route-scopes.test.ts remove the line expecting requiredScopeFor('POST', '/api/conversations/conv-1/archive') to be 'admin' (line ~63, end of the approval-routes case) and add a case asserting 'operate' for /api/conversations/conv-1/archive and /unarchive."
+        },
+        "items": [
+          {
+            "id": "archive-route-scopes.ac1",
+            "title": "Given the new rows, when requiredScopeFor('POST', '/api/conversations/c/archive') and requiredScopeFor('POST', '/api/conversations/c/unarchive') are called, then each returns 'operate' instead of 'admin'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-route-scopes.ac2",
+            "title": "Given TELEMETRY_CLIENT_ROUTES and docs/TELEMETRY.md, when telemetry-docs.test.ts and telemetry-schema.test.ts run, then both pass with the two new paths present in sorted order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "archive-route-scopes.ac3",
+            "title": "Given route-scopes.test.ts, when it runs, then it contains no 'admin' expectation for the archive route and its new case asserts 'operate' for both archive and unarchive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-archive-verbs",
+        "title": "Add pan conversations archive and unarchive CLI verbs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/conversations/archive.ts",
+            "src/cli/commands/conversations/index.ts",
+            "src/cli/commands/conversations/__tests__/archive.test.ts",
+            "sync-sources/skills/pan-conversations/SKILL.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/conversations/__tests__/archive.test.ts",
+            "npm run typecheck",
+            "npm run build && npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "archive.test.ts passes",
+            "typecheck completes without errors",
+            "lint:skills reports no drift"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. New archive.ts modelled on resume.ts: setConversationArchived(name, archived, opts, overrides) posts {} through callDashboard to /api/conversations/${encodeURIComponent(name)}/archive|unarchive; prints 'Archived <name>.' / 'Unarchived <name>.'; --json prints the body; exit 0 ok, 2 on 404, 1 on any other refusal (prints 'Error: <route error>') or unreachable dashboard (names pan up). Register 'archive <name>' and 'unarchive <name>' in index.ts after the resume block (exact code in PRD). Update pan-conversations SKILL.md (description verb list, triggers conv archive/conv unarchive, command lines, a bullet with route, scope, exit codes, and that pan unarchive-conversation <query> still exists). Do not change src/cli/commands/unarchive-conversation.ts."
+        },
+        "items": [
+          {
+            "id": "cli-archive-verbs.ac1",
+            "title": "Given a stub dashboard answering 200, when setConversationArchived('conv-a', true, {}) runs, then it posts {} to /api/conversations/conv-a/archive, prints 'Archived conv-a.' and returns 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-archive-verbs.ac2",
+            "title": "Given the name '@desk/conv-a', when archive runs, then the request path is /api/conversations/%40desk%2Fconv-a/archive",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-archive-verbs.ac3",
+            "title": "Given the route answers 404, when archive runs, then it returns 2; given 400 {error:'Conversation is already archived'}, then it returns 1 and prints 'Error: Conversation is already archived'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-archive-verbs.ac4",
+            "title": "Given an unreachable dashboard, when unarchive runs, then it returns 1 and the error line names pan up; given 200, then it prints 'Unarchived conv-a.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-archive-verbs.ac5",
+            "title": "Given the built CLI, when npm run lint:skills runs, then it passes with archive and unarchive documented in sync-sources/skills/pan-conversations/SKILL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-archive-tools",
+        "title": "Add archive_conversation and unarchive_conversation MCP tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-write.ts",
+            "tests/unit/lib/mcp/tools-write.test.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "configuration/mcp.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-write.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-schema.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the listed test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Widen conversationControlTool's action union to include 'archive' | 'unarchive'; add archiveConversation ('archive_conversation') and unarchiveConversation ('unarchive_conversation') with the descriptions in the PRD; add both to WRITE_TOOLS after interruptConversation; name them in the file header comment. Add both names to TELEMETRY_MCP_TOOLS (sorted) and the mcp_tool row of docs/TELEMETRY.md (line ~213); add two rows to configuration/mcp.mdx after resume_conversation, scope operate. If tool-annotations.test.ts enumerates every tool, add them there. Rebuild packages/contracts."
+        },
+        "items": [
+          {
+            "id": "mcp-archive-tools.ac1",
+            "title": "Given an MCP client with operate scope, when it calls archive_conversation with conversation '@desk/conv-a', then the fake API records POST /api/conversations/%40desk%2Fconv-a/archive with body {}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-archive-tools.ac2",
+            "title": "Given the same client, when it calls unarchive_conversation with 'conv-a', then the fake API records POST /api/conversations/conv-a/unarchive with body {}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-archive-tools.ac3",
+            "title": "Given WRITE_TOOLS, when the two tools are inspected, then each scope equals requiredScopeFor for its route and equals 'operate', and audience is 'any'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-archive-tools.ac4",
+            "title": "Given TELEMETRY_MCP_TOOLS, docs/TELEMETRY.md and configuration/mcp.mdx, when read, then each lists archive_conversation and unarchive_conversation and the telemetry tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "activity-turn-ended",
+        "title": "Add turnEnded, affirmative turn-completion evidence, to the conversation activity summary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation/activity-summary.ts",
+            "src/dashboard/server/services/conversation/types.ts",
+            "src/dashboard/server/services/conversation/__tests__/activity-summary-sources.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/conversation/__tests__/activity-summary-sources.test.ts src/dashboard/server/services/conversation/__tests__/activity-summary-acp.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both activity-summary test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5a (exact code there). Add required `turnEnded: boolean` to ConversationActivitySummary (src/dashboard/server/services/conversation/types.ts line ~104) and compute it in activity-summary.ts next to isWorking with the same predicates but no recency guard (no WORKING_STALENESS_MS, no 180 s window), OR-ed with the parser's lastTurnCompletedAt; for the projected (ACP) source use projected.lastTurnCompletedAt and its predicates. Set it on both summary objects. isWorking and all other fields stay byte-for-byte the same."
+        },
+        "items": [
+          {
+            "id": "activity-turn-ended.ac1",
+            "title": "Given a Claude transcript ending in an end_turn assistant message, when summarizeConversationActivity runs, then it returns turnEnded true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-turn-ended.ac2",
+            "title": "Given a Claude transcript ending in an unanswered tool_use whose mtime is 10 minutes old, when summarizeConversationActivity runs, then it returns isWorking false and turnEnded false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-turn-ended.ac3",
+            "title": "Given a transcript whose last record is a user prompt, when summarizeConversationActivity runs, then it returns turnEnded false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "activity-turn-ended.ac4",
+            "title": "Given the existing activity-summary-acp and activity-summary-sources cases, when they run after the change, then every prior isWorking assertion still holds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "successor-archive",
+        "title": "Select the issue's Flywheel handoff successors and archive the idle ones",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5853",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/lifecycle/handoff-successors.ts",
+            "tests/unit/lib/lifecycle/handoff-successors.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/handoff-successors.test.ts",
+            "npm run typecheck",
+            "npm run lint:liveness"
+          ],
+          "expected_outputs": [
+            "handoff-successors.test.ts passes",
+            "typecheck completes without errors",
+            "lint:liveness reports no boundary violation"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "closeout-wiring"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 (the spec is exact; follow it). New module exporting archiveIssueHandoffSuccessors(issueId, deps?) -> { steps, archived } and the pure helper firstIssueIdInTitle(title). Candidates: own SQL via getOverdeckDatabase (never edit src/lib/overdeck/conversations.ts, it is past its file-size ratchet): parent set, handoff_doc_path set, lane_role null, origin <> 'vault', and issue_id equal, or issue_id null and the first issue-ID token in the title equal (D3). Eligible only when the ancestry root passes isFlywheelConversationName (from flywheel-name-helper). Never archive a Flywheel-named row or the current session (currentTmuxSession). Activity per the PRD table, first match wins: mirror 'active' -> keep mid-turn; mirror 'waiting-on-human' -> keep; no session file or a read throws -> keep 'activity unknown'; scanPendingInputs askUserQuestions/exitPlanModePending -> keep 'waiting for an operator answer'; summarizeConversationActivity(...).turnEnded false (from activity-turn-ended) -> keep 'turn not finished'; turnEnded true -> archive. Session liveness (listLiveConversationSessions) is NEVER read: on a tmux host a failed probe looks like 'not running'. Never use isWorking (it goes false after 180 s of quiet). Mirror comes from the getAgentRuntimeState Effect with a 5 s timeout, failure -> null (never getAgentRuntimeStateSync: empty mirror in a CLI process). Archive through archiveConversationByName with the route's three default dependencies. Every outcome is one stepOk/stepSkipped line named close-out:archive-handoff-successor; no candidates -> one close-out:handoff-successors skip with no runtime or transcript read. Never stepFailed."
+        },
+        "items": [
+          {
+            "id": "successor-archive.ac1",
+            "title": "Given an injected Flywheel-rooted successor whose transcript turnEnded is true and mirror is null, when archiveIssueHandoffSuccessors runs, then archive is called, a stepOk line 'Archived <name> ...' is returned and the row is in archived",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-archive.ac2",
+            "title": "Given successors whose mirror is 'active' or 'waiting-on-human' with an ended transcript, when it runs, then archive is not called and each gets a stepSkipped 'Kept <name>: <reason>' line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-archive.ac3",
+            "title": "Given a null mirror and a transcript that is not ended, has a pending question, or has no session file, when it runs, then archive is not called and the Kept reasons are 'turn not finished', 'waiting for an operator answer' and 'activity unknown'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-archive.ac4",
+            "title": "Given a successor whose root is '20261118-427e', a Flywheel-named row, and a row whose tmuxSession equals currentSession(), when it runs, then none is archived and each gets a Kept line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "successor-archive.ac5",
+            "title": "Given no candidate names, when it runs, then it returns exactly one close-out:handoff-successors skipped step and no runtime or transcript dependency is called; and firstIssueIdInTitle returns 'PAN-4590' for 'PAN-4590 Semgrep sast gate' and 'PAN-5321' for 'PAN-5321 policy (PAN-4753 slice 4)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "worktree-removal",
+        "title": "Remove a clean pushed handoff worktree and keep a dirty, unpushed or in-use one",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5853",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/lifecycle/handoff-worktree.ts",
+            "tests/unit/lib/lifecycle/handoff-worktree.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/handoff-worktree.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "handoff-worktree.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "closeout-wiring"
+          ],
+          "acJustification": "Six ACs: each guards a distinct data-loss path (removal, dirty, unpushed, in-use/shared/primary, already gone, and the unarchived-cwd query the critique required)."
+        },
+        "narrative": {
+          "Action": "PRD WI-6 (follow the nine ordered checks exactly). New module exporting removeHandoffWorktrees(convs, deps?) -> StepResult[] named close-out:remove-handoff-worktree, deduped by resolved toplevel. Keep (stepSkipped 'Kept worktree <path> of <name>: <reason>') when: not a git worktree; primary checkout (git-dir == common-dir via rev-parse --path-format=absolute); path matches /workspaces/feature-*; an unarchived conversation cwd is at or inside it; pidsWithCwdUnder or process.cwd() is inside it; git status --porcelain non-empty; git rev-list --count HEAD --not --remotes > 0. Otherwise run git worktree remove <path> from the main checkout (first 'worktree ' line of git worktree list --porcelain) with NO --force; never rm -rf, never delete the branch. git runs via promisified execFile with arg arrays (no execSync). Tests use real throwaway repos under mkdtemp (bare origin, clone, git worktree add --detach) with test-local git identity. The default unarchivedCwds is an exported helper listUnarchivedConversationCwds() in the same module: SELECT cwd FROM conversations WHERE archived_at IS NULL AND origin <> 'vault' via getOverdeckDatabase(), so agent-%, planning-% and specialist-% rows that listConversations() hides still guard their cwd."
+        },
+        "items": [
+          {
+            "id": "worktree-removal.ac1",
+            "title": "Given a clean linked worktree whose HEAD is on a remote ref, when removeHandoffWorktrees runs, then the directory no longer exists, the HEAD commit still resolves in the clone, and a stepOk 'Removed worktree <path> (branch kept)' line is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worktree-removal.ac2",
+            "title": "Given a worktree with one untracked file, when it runs, then the directory still exists and the line reads 'Kept worktree <path> of <name>: 1 uncommitted or untracked paths'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worktree-removal.ac3",
+            "title": "Given a clean worktree with one commit on no remote ref, when it runs, then it is kept with reason '1 commits on no remote branch'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worktree-removal.ac4",
+            "title": "Given the primary clone, a path where pidsUnder returns ['4242'], or a path containing an unarchived conversation cwd, when it runs, then each is kept with its reason and no git worktree remove is executed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worktree-removal.ac5",
+            "title": "Given a cwd that does not exist, when it runs, then it returns a skipped line saying the worktree is already gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "worktree-removal.ac6",
+            "title": "Given the isolated test DB seeded with an ended, unarchived 'agent-pan-1' conversation row whose cwd is <dir>, when listUnarchivedConversationCwds() runs, then it returns <dir>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "closeout-wiring",
+        "title": "Run the successor cleanup in closeOut on full and idempotent close-out",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/lifecycle/workflows.ts",
+            "tests/unit/lib/lifecycle/workflows.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/lifecycle/workflows.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular",
+            "npm run lint:file-size"
+          ],
+          "expected_outputs": [
+            "workflows.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle",
+            "lint:file-size passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Add the cleanUpHandoffSuccessors(issueId) helper from the PRD to workflows.ts (archive, then removeHandoffWorktrees(archived) when non-empty; any throw -> one stepSkipped close-out:handoff-successors). Push its steps (1) in the close-out:idempotent branch before its return and (2) right after the close-out:ack-parked-residue block on the full path (after the tracker close, before resetPostMergeStateForIssue). Update the closeOut doc comment. In workflows.test.ts vi.mock both new modules with vi.fn defaults returning { steps: [], archived: [] } and [] so existing cases are unaffected, then add the new cases."
+        },
+        "items": [
+          {
+            "id": "closeout-wiring.ac1",
+            "title": "Given a mocked successor step list, when a full close-out succeeds, then result.steps contains those steps after close-out:mark-pipeline-terminal and removeHandoffWorktrees is called with the mocked archived list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closeout-wiring.ac2",
+            "title": "Given an already-closed-out issue (idempotent path), when closeOut runs, then result.steps contains close-out:idempotent followed by the successor steps",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closeout-wiring.ac3",
+            "title": "Given archiveIssueHandoffSuccessors throws, when closeOut runs, then result.success is true and exactly one close-out:handoff-successors skipped step carries the error text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "closeout-wiring.ac4",
+            "title": "Given the DoD gate blocks close-out, when closeOut runs, then archiveIssueHandoffSuccessors is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the archive verbs, MCP tools and close-out successor cleanup",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T22:01:05Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5853",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "sync-sources/skills/pan-flywheel/SKILL.md",
+            "sync-sources/skills/pan-close/SKILL.md",
+            "docs/MERGE-WORKFLOW.md",
+            "changelog.d/pan-5853.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "npm run build && npm run lint:skills"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "lint:skills passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. features/conversations.mdx: after the conversation-menu item 'Archive conversation and Stop the agent' (line ~92) add the CLI verbs and MCP tools; after the 'isolated handoff worktree stays associated' paragraph (line ~641) add a paragraph on close-out archiving the Flywheel's handoff successors (not mid-turn, not waiting for an answer, never operator-started handoffs) and removing each clean, pushed worktree while keeping and naming the others. pan-flywheel SKILL.md line ~146 'Merged, not closed out' row: append that close-out archives the issue's handoff conversations and clean worktrees, for a GitHub issue already labelled closed-out re-running pan close <id> --force cleans it, and pan conversations archive <name> does one by hand. pan-close SKILL.md 'What It Does': one sentence on the cleanup and that its lines never fail close-out. docs/MERGE-WORKFLOW.md close-out paragraph (line ~937): name the two step ids. changelog.d/pan-5853.md: #### New (CLI verbs, MCP tools) and #### Improved (close-out cleanup), linking #5853."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given features/conversations.mdx, when grepped, then it contains 'pan conversations archive' and a paragraph stating close-out archives the Flywheel's handoff successors and removes only clean, pushed worktrees",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given sync-sources/skills/pan-flywheel/SKILL.md, when the 'Merged, not closed out' row is read, then it states close-out archives the issue's handoff conversations and names pan conversations archive <name>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac3",
+            "title": "Given docs/MERGE-WORKFLOW.md and sync-sources/skills/pan-close/SKILL.md, when grepped, then each names close-out:archive-handoff-successor and states the cleanup never fails the close-out",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac4",
+            "title": "Given changelog.d/pan-5853.md, when npm run lint:docs runs, then it passes with a #### New and a #### Improved section linking #5853",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "flywheel-name-helper",
+        "to": "successor-archive",
+        "type": "blocks"
+      },
+      {
+        "from": "archive-route-scopes",
+        "to": "mcp-archive-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "successor-archive",
+        "to": "closeout-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "worktree-removal",
+        "to": "closeout-wiring",
+        "type": "blocks"
+      },
+      {
+        "from": "activity-turn-ended",
+        "to": "successor-archive",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

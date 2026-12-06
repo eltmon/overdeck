@@ -1,13 +1,12 @@
 ---
-title: Project Memory
-description: Curated facts stored in your repository and injected into every managed agent session
+title: "Agent memory: curated facts and workspace observations"
+sidebarTitle: "Agent Memory"
+description: "Curated memory facts for every agent, plus the workspace observation memory Overdeck extracts from sessions: search, pins, providers and logs."
 ---
-
-# Project Memory
 
 Curated memory facts are short, human-reviewable truths committed in your repository: operator
 corrections, working agreements, non-obvious project facts. They are repo-owned, so every managed
-harness (Claude Code, Codex, Pi, ACP, Kimi Code, Muse, Prime Agent) sees the same list, on every
+harness (Claude Code, Codex, Pi, ACP, OpenCode, Grok, Kimi Code, Muse, Prime Agent) sees the same list, on every
 machine, after a normal `git pull`. This is distinct from Claude Code's own per-machine
 auto-memory, which Overdeck does not read.
 
@@ -29,6 +28,7 @@ status: superseded        # optional: active (the default, never written) | supe
 supersedes: [older-rule]  # optional list of fact ids this fact replaces
 superseded_by: newer-rule # optional id of the fact that replaces this one
 review: [unindexed]       # optional; non-empty means excluded from the index
+always: true              # optional, default false; see Prompt-time retrieval below
 ---
 <body: the fact, then **Why:** and **How to apply:** lines, free markdown>
 ```
@@ -40,7 +40,7 @@ an invalid `updated`.
 
 `type: user` is valid only in the operator and machine stores (below). The `id` must match
 `/^[a-z0-9][a-z0-9-]{0,79}$/`. A project-store or operator-store fact whose title, description, tags,
-or body contains a machine-specific path (an absolute path into a home directory) is refused — see
+or body contains a machine-specific path (an absolute path into a home directory) is refused; see
 **Several machines** below.
 
 ## Where facts live
@@ -79,18 +79,30 @@ Its source line says whether the store is synced: `synced across your machines b
 `not synced; pan memory sync --setup <git-url> shares it across machines`. The machine section comes
 last, with the heading `## Machine memory` and the source line `this machine only, never synced`.
 Nothing is stored: the index is rendered from frontmatter fresh at every launch, and a launch never
-touches git or the network. It is ordered by type (`feedback`, `project`, `reference`, `user`), then by
-`updated` descending, then by id. The project section is bounded at 12,000 characters, the operator
+touches git or the network. `always` facts lead the list; among those and among the rest, order is by
+type (`feedback`, `project`, `reference`, `user`), then by `updated` descending, then by id. The
+project section is bounded at 12,000 characters, the operator
 section at 4,000, and the machine section at 2,000; once the budget is reached, the index stops and
 prints how many more facts to find with `pan memory list` (`--user`, `--machine`). A fact
-carrying a non-empty `review` marker is never injected — only `pan memory list --review` shows it.
+carrying a non-empty `review` marker is never injected; only `pan memory list --review` shows it.
 The index and `pan memory search` also leave out a fact with `status: superseded` or `status: retired`,
 and any fact that names a `superseded_by`, whatever its status says. `pan memory list` hides them too;
 `pan memory list --all` shows every fact, ending each inactive line with `[superseded by <id>]`,
 `[superseded]`, `[retired]` or `[review: <markers>]`.
 Only the index line is injected; open the fact file (`pan memory show <id>`) for its body. A fact
 added inside a workspace reaches every session's index once its branch merges and the primary
-checkout pulls — not the agent's own next session inside that same workspace.
+checkout pulls, not the agent's own next session inside that same workspace.
+
+### Prompt-time retrieval
+
+The launch index above is budget-cut, so a large store can omit a fact's index line entirely. Beyond
+that index, Claude Code's, Codex app-server's and Pi's per-turn prompts, and every agent's first prompt, also rank the
+active, non-`always` facts across all three stores against the prompt and inject up to 6 of them,
+each with its description and body, under a shared 1,500-token budget, so a fact the launch index
+cut can still reach the turn that names its topic. An `always` fact is never a retrieval candidate; it
+only ever reaches an agent through the launch index, where it always sorts first (see **Adding and
+curating facts** below). Launch budgets and the overflow line are unchanged. Every retrieval decision
+is logged to `rag-runs` alongside the other prompt-time candidate groups.
 
 ## Adding and curating facts
 
@@ -102,15 +114,43 @@ pan memory list --type feedback
 pan memory retire be-decisive
 ```
 
+See [pan memory](/cli/memory-commands#pan-memory) for the full option reference.
+
 Writes land in your checkout; the PR is the review. `add`, `edit`, and `retire` write into the
 checkout that owns your current directory (or `--project <key>`'s primary checkout, `--user` for
 the operator store, or `--machine` for the machine store) and print the `git add`/`git rm` plus commit
-command to run for a project fact — Overdeck never commits a project fact for you. A `--user` write to a
+command to run for a project fact. Overdeck never commits a project fact for you. A `--user` write to a
 synced operator store runs one sync and prints its outcome; the fact is written even when that sync is
 offline. `add --type user` without `--user` or `--machine` is refused: user facts belong in the
 operator store. A fact whose text trips the secret scanner (an API key, a `token: value` pair) is
 refused with no file written; rephrase it. If `.overdeck/` is gitignored in your project, `add`
 refuses with the exact line to add to `.gitignore`.
+
+`add --always` and `edit <id> --always`/`--no-always` set or clear the `always` flag described in
+**Prompt-time retrieval** above:
+
+```bash
+pan memory add release-process --type project --description "Releases always ship from main." --always
+pan memory edit release-process --no-always
+```
+
+After a successful write, `add` and `edit` also refresh that store's entry in the fact vector cache
+(`~/.overdeck/cache/memory-fact-vectors.json`, one file shared by every store) best-effort: a failure or
+timeout prints `vector index not refreshed: <reason>; run pan memory reindex` to stderr without
+changing the exit code or the written fact. Run it by hand, or after a bulk edit outside `pan memory`,
+with:
+
+```bash
+pan memory reindex
+pan memory reindex --project overdeck --json
+```
+
+`reindex` refreshes the project store (the same one `add`/`list` use, or `--project <key>`'s), the
+operator store, and the machine store, printing one `<scope>: <embedded> embedded, <reused> reused`
+line per store (or `--json`'s `{ stores: [...] }`). Unlike the best-effort refresh after a write, it
+exits 1 when embedding fails; it is the way you confirm the cache is healthy. Outside a registered
+project with no `--project`, it skips the project store with a note rather than failing. `pan memory
+sync` also refreshes the operator store's vectors, best-effort, after a `synced` outcome.
 
 Pass `--source <text>` to `add` or `edit` to record who or what made the rule, and when, for example
 `--source "twitch:alice 2026-11-10 14:20"`. `pan memory show` prints it as `Attribution:`, followed by
@@ -159,7 +199,7 @@ pan memory lint --threshold 0.7 --json
 
 The report has three sections:
 
-- **Links:** supersession problems — an id that names no fact, a link recorded on only one side, a
+- **Links:** supersession problems: an id that names no fact, a link recorded on only one side, a
   `status: superseded` without `superseded_by` (or the reverse), a supersession cycle, and an active
   fact whose description says it is superseded, with the `pan memory edit <new> --supersedes <id>` to
   run.
@@ -178,12 +218,12 @@ fact and its replacement are similar by design. `--json` prints the whole report
 
 `pan memory search <query>` prints matching curated facts first, under `Project memory:`,
 `Operator memory:` and `Machine memory:` headings, before the usual observation hits below them. `--json` output is
-unchanged — it is still the observation array only.
+unchanged: it is still the observation array only.
 
 Pass `--facts` with `--json` to get both at once, as a single line of JSON: `pan memory search
-"release" --facts --json` prints `{ facts, observations }`. `facts` holds up to 5 matches per store
-(this checkout's project store — the one `add` writes; the operator store; the machine store), each
-as `{ scope, type, id, title, description, tags, file }` with no body. `observations` holds the same
+"release" --facts --json` prints `{ facts, observations }`. `facts` holds up to 5 matches from each store:
+this checkout's project store (the one `add` writes), the operator store and the machine store. Each match
+is `{ scope, type, id, title, description, tags, file }` with no body. `observations` holds the same
 matches as plain `--json`, trimmed to a short form without the full narrative. Without a scope flag
 (`--project`, `--workspace`, `--issue`, `--global`), observations are scoped to the project that owns
 your current directory, falling back to `--global` when it owns none. `--facts` without `--json`
@@ -196,38 +236,150 @@ exits 1.
 | What | Short, durable, human-reviewable truths | Automatically extracted session logs | Long-form concepts and architecture |
 | Who writes | You, or an agent via `pan memory add` | The memory pipeline, automatically | A human (or agent) through `/okf author`, PR-gated |
 | Where | `<planHome>/.overdeck/memory/` (repo), `~/.overdeck/context/memory/` (operator, synced when set up), `~/.overdeck/context/machine-memory/` (this machine) | `~/.overdeck/memory/{projectId}/{workspaceId}/` | A separate knowledge-bundle repository |
-| How injected | A rendered index, every managed harness, every launch | Prompt-time retrieval and rollups | Prompt-time concept index, when configured |
+| How injected | A rendered index every launch, plus up to 6 ranked facts per prompt-time turn (not `always` facts) | Prompt-time retrieval and rollups | Prompt-time concept index, when configured |
 
-Facts use the same frontmatter keys (`type`, `title`, `description`, `tags`) OKF's indexer reads, so
-`/okf author` can promote a fact into the knowledge bundle by moving the file and re-casing its type.
+Facts use the same frontmatter keys (`type`, `title`, `description`, `tags`) OKF's indexer reads.
 
 ## Per-turn retrieval
 
-Every prompt — not just session start — can pull relevant memory, briefing updates and docs context in
+Every prompt, not just session start, can pull relevant memory, briefing updates and docs context in
 front of it. Which harnesses get this, and how:
 
 - **Claude Code** calls it from the global `user-prompt-submit-hook`, registered once in your
   user-global `~/.claude/settings.json`. It fires for every Claude Code session on the machine, in any
-  cwd — a workspace or a project root.
+  cwd, a workspace or a project root.
 - **Codex** calls it from the app-server host, before each turn the host mediates: dashboard messages,
   `pan tell`, and pane-typed lines. The result is wrapped in `<overdeck-turn-context>` and prepended to
   the prompt; the chat timeline, titles, search and enrichment all strip that block back out, so you see
   only your own text. The native Codex terminal companion and `codex.transport: tui` do not call it.
 - **Pi** calls it for issue-linked conversations and work agents.
 
-A conversation's identity comes from the workspace row that owns it — its own `workspace_id`, else the
+A conversation's identity comes from the workspace row that owns it: its own `workspace_id`, else the
 project's main workspace for a project-root conversation. Dashboard boot creates any missing main
 workspace row for a registered project, so older projects (imported before workspaces existed) get
 identity too.
 
-Every call — hit, miss or error — is logged to
-`~/.overdeck/memory/<project>/<workspace>/rag-runs/<date>.jsonl`.
+Every call (hit, miss or error) is logged to
+`~/.overdeck/memory/<project>/<workspace>/rag-runs/<date>.jsonl`; see [Reading RAG decision logs](#reading-rag-decision-logs).
+
+## Workspace observation memory
+
+Besides curated facts, Overdeck extracts observations from every session automatically. They are stored per workspace, not per issue, under `~/.overdeck/memory/<project>/<workspaceId>/` (observations, status, summaries and logs). A scratch or main workspace with no issue agent still collects memory from the conversations that run in it. Relocating a workspace never moves its memory.
+
+### Searching and pinning
+
+```bash
+# Search one workspace (id or name), one project, or every registered project
+pan memory search "auth refactor" --workspace <id>
+pan memory search "auth refactor" --project myproject
+pan memory search "auth refactor" --global
+
+# Search every workspace that points at a directory (bare flag = current directory)
+pan memory search "auth refactor" --target
+pan memory search "auth refactor" --target ~/code/some-repo
+
+# Pin a doc into prompt-time memory for one workspace (by id) or a whole project
+pan memory pin docs/ARCHITECTURE.md --workspace <id>
+pan memory pin docs/ARCHITECTURE.md --project myproject
+pan memory pins --workspace <id>
+pan memory unpin docs/ARCHITECTURE.md --workspace <id>
+
+# Backfill observations from older Claude Code sessions, matched by working directory
+pan memory backfill --dry-run
+pan memory backfill --workspace <id>
+```
+
+`--target` cannot be combined with `--workspace`, `--issue` or `--global`. A pinned path must resolve to a file inside the project, and it is stored relative to the project root. Always pass `--workspace` or `--project` to `pin`, `pins` and `unpin`; without either, `pin` uses the project `overdeck`. A project pin lasts as long as the project; a workspace pin is deleted with its workspace.
+
+### Reading a workspace's memory back
+
+`status` and `summary` take an issue, `--workspace`, or neither. With neither, they use the workspace that owns your current directory.
+
+```bash
+# Current status by issue, by workspace, or from inside the workspace
+pan memory status PAN-123 --project myproject
+pan memory status --workspace my-scratch-notes
+pan memory status
+
+# The current status plus earlier archived statuses, newest first
+pan memory status --workspace my-scratch-notes --history 3
+
+# Observations, oldest first; the last 7 days (today counts as day 1) and 50 rows by default
+pan memory timeline --workspace my-scratch-notes
+pan memory timeline --days 2 --limit 20 --json
+
+# Print a file from the workspace's memory home, or a slice of it (--from is 1-based)
+pan memory read summaries/2026-07-30.md
+pan memory read summaries/2026-07-30.md --from 10 --lines 20
+```
+
+An issue id from a project other than `overdeck` needs `--project <key>`. `--history` is capped at 50, but Overdeck keeps only the three most recent archived statuses, so a larger number returns what is kept. `pan memory read` reaches only inside the workspace's own memory home: it refuses absolute paths, `../` and symlinks that point outside, so your session transcripts stay out of reach.
+
+### Extraction providers
+
+An LLM call turns each raw session into searchable observations. `memory.extraction.provider` and `memory.extraction.model` in `~/.overdeck/config.yaml` choose it, or **Settings → Memory → Extraction provider**. The default is `anthropic` with `claude-haiku-5-5`. The environment variables `OVERDECK_MEMORY_PROVIDER` and `OVERDECK_MEMORY_MODEL` override the config, but setting only one does not merge with it: the unset variable does not fall back to the YAML provider or model, so (for example) setting only `OVERDECK_MEMORY_MODEL` resets the provider to `anthropic` and drops the configured fallback chain. Set both variables together when overriding. Query expansion, which turns a prompt into a few search terms, uses the same provider and fallback but skips any provider that is too slow for prompt time.
+
+- **`anthropic`** needs `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` in the environment of both the dashboard service and agent sessions, because hooks that call memory run inside the agent's own process. A Claude subscription login does not authenticate it: the Anthropic SDK reads only API keys and auth tokens from the environment.
+- **`claude-cli`** (**Claude Code (subscription)** in Settings) is for a host with only a Claude subscription login. It runs `claude -p` with the Claude Code login of the user that runs the dashboard, so run `claude` as that user and complete `/login` once. It starts a process per call, so it is a background provider: query expansion never calls it, and `memory.worker_concurrency` (default 4) limits how many calls run at once.
+- **`cliproxy`** routes through the CLIProxy sidecar and is fast enough for query expansion.
+
+`memory.extraction.fallback_chain` names fallback providers, but only its first entry is tried. Settings shows it as one **Fallback provider**. Each call, including the notional cost of a `claude-cli` call, counts toward `memory.extraction.per_day_cost_cap_usd` (default 5, in US dollars per day, tracked separately for each issue or scratch/main workspace rather than summed across a project; 0 disables the cap). Applying the Anthropic model preset sets the provider back to `anthropic` and the model to `claude-haiku-5-5`.
+
+### Extraction health
+
+`pan memory doctor --project <key>` prints memory health for that project's issue workspaces, one line per issue. A line with failures ends with `failures=<reason>:<count>`, followed by an indented `cause:` line once a failure has a detail. `pan doctor` shows one **Memory extraction** row for the newest success or failure across all memory. Both read the `health.json` evidence that extraction writes; they never test your own shell's environment, so they catch a missing key even when your shell has one set.
+
+Provider and parse failures use these reasons:
+
+| Reason | Meaning | What to do |
+| --- | --- | --- |
+| `provider-auth-failed` | The provider has no working credentials. | For `anthropic`, export `ANTHROPIC_API_KEY` or `ANTHROPIC_AUTH_TOKEN` for the dashboard service and agent sessions. For `claude-cli`, run `claude` as the dashboard's user and complete `/login`. Or switch to a provider that can authenticate on this host. |
+| `extraction-failed` | The provider call failed for another reason (network, rate limit, unexpected reply). | Read the `cause:` line in `pan memory doctor`, then retry when the problem clears. |
+| `malformed-response` | The provider replied, but not with the expected JSON. | Usually transient. If it keeps happening with one model, that model may not follow the extraction format. |
+| `cost-cap` | Today's extraction spend reached `memory.extraction.per_day_cost_cap_usd`. | Raise the cap, or wait for the next local day. |
+| `timeout` (query expansion only) | Query expansion did not answer within 750 ms. | None needed. Prompt-time memory still runs with a keyword query built from the prompt. |
+| `provider-non-interactive` (query expansion only) | The provider and its fallback are background providers such as `claude-cli`, so query expansion did not call them. | None needed. Make `anthropic` or `cliproxy` the first fallback if you want expanded queries. |
+
+`timeout` and `provider-non-interactive` appear in the logs below, not in `health.json`. `health.json` also records failures in later pipeline stages, such as `write-failed` or `rollup-failed`.
+
+### Reading RAG decision logs
+
+Every prompt-time memory attempt, hit or miss, is logged to `~/.overdeck/memory/<project>/<workspaceId>/rag-runs/<date>.jsonl`, one JSON object per line. Two line types appear:
+
+- **`query-expansion`**: one per expansion attempt, with `outcome` (`expanded`, `cache-hit` or `expansion-failed`), the expanded `query` and `expandedTerms`, and `reason` (one of the reasons above, or `null` on success). No line is written while query expansion is turned off.
+- **`rag-decision`**: one per injection attempt: whether anything was injected, and why not.
+
+An annotated `rag-decision` line, trimmed to the fields that explain a decision:
+
+```json
+{
+  "id": "8f2c1e4a-...",
+  "type": "rag-decision",
+  "outcome": "injected",           // injected | skipped | no-hits | expansion-failed | context-too-large | budget-truncated
+  "reason": "provider-auth-failed", // see the rules below
+  "query": "verification gate block review findings", // the keyword query actually searched, not the raw prompt
+  "hitCounts": { "status": 1, "observations": 2, "summaries": 0, "sibling": 1, "knowledgeIndex": 0, "facts": 0 },
+  "expansion": { "status": "fallback", "reason": "provider-auth-failed", "cacheKey": "..." }
+}
+```
+
+This example is a failed expansion (`expansion.status: "fallback"`) that still injected memory (`hitCounts.observations: 2`). When expansion fails, prompt-time retrieval searches a keyword query built from the prompt (stopwords and short words removed) and matches any of its words, so it still finds observations that share words with the prompt.
+
+`reason` depends on `outcome`:
+
+| `outcome` | `reason` |
+| --- | --- |
+| `injected` | The expansion's reason, or `null` when expansion succeeded. |
+| `skipped` | `prompt-time-injection-disabled` |
+| `no-hits`, `expansion-failed` | The expansion's reason, else `no-memory-hits`. |
+| `context-too-large` | `memory-context-exceeds-token-budget` |
+| `budget-truncated` | `memory-context-truncated-to-budget` |
 
 ## Previewing
 
 The dashboard's **Context** page preview shows the same Project / Operator / Machine memory sections the
 launch composition injects, for the project the previewed layer belongs to. The preview places memory
-after the layers rather than before the workspace section — it is a source-labelled audit view, not a
+after the layers rather than before the workspace section; it is a source-labelled audit view, not a
 byte-identical copy of what a launch sends.
 
 ## Several machines
@@ -243,7 +395,7 @@ Because the project and operator stores reach other machines, a fact in either c
 into a home directory: it would be true only on the machine that wrote it. `pan memory add`/`edit`
 refuse such text with the exact match and a fix: rewrite it with `~` or a relative path, or keep it on
 this machine only with `--machine`. `pan done` refuses to finish an issue with an uncommitted fact still
-sitting in the working tree — commit it like any other change before signaling completion.
+sitting in the working tree; commit it like any other change before signaling completion.
 
 ## Syncing operator memory
 
@@ -278,6 +430,9 @@ pan memory list --user --review
 pan memory edit --user <id> --body "<the merged text>"
 pan memory retire --user <id>-conflict-<machine>
 ```
+
+To keep a conflict copy as its own fact instead of retiring it, clear its review flag with
+`pan memory edit <id> --clear-review` (add `--user` for the operator store), where `<id>` is the copy's id.
 
 An edit always beats a deletion. A changed fact whose text trips the secret scanner or contains a
 home-directory path is held back: it stays on this machine, uncommitted, and every sync reports it.

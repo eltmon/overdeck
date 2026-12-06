@@ -22,10 +22,13 @@ Overdeck token spend report published at
 ## Non-Negotiables
 
 - Use `~/.overdeck/costs/events.jsonl` as the single report data source.
-- Sort events by `ts` before aggregating. Backfill can append older reconstructed
-  events after newer rows.
+- Aggregate in file order. The sums and per-key totals do not depend on event
+  order; only the sorted outputs (`monthly`, `dailyCosts`) need chronological
+  order, applied after aggregation.
 - Run `pan cost backfill` first. Use dry-run first, then `pan cost backfill --write`
-  when the dry-run summary is sane.
+  when the dry-run summary is sane. `--write` is safe while the dashboard runs: it
+  writes in paced batches, prints its expected duration before it writes, and can
+  be rerun after an interruption without duplicating events.
 - Keep the per-harness coverage boundary from
   `docs/token-spend-report/coverage.json` visible in the report.
 - Keep the archival note that the pre-rebrand era, Feb 2025 through Jun 2026
@@ -73,24 +76,28 @@ Aggregate from `~/.overdeck/costs/events.jsonl` only:
 ```bash
 node <<'NODE'
 const fs = require('fs');
+const readline = require('readline');
 const path = `${process.env.HOME}/.overdeck/costs/events.jsonl`;
-const events = fs.readFileSync(path, 'utf8')
-  .split('\n')
-  .filter(Boolean)
-  .map((line) => JSON.parse(line))
-  .sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
-
-const total = events.reduce((acc, e) => {
-  acc.cost += Number(e.cost || 0);
-  acc.calls += 1;
-  acc.tokens += Number(e.input || 0) + Number(e.output || 0)
-    + Number(e.cacheRead || 0) + Number(e.cacheWrite || 0);
-  return acc;
-}, { cost: 0, calls: 0, tokens: 0 });
-
-console.log(total);
+(async () => {
+  // Stream line by line: the log is past V8's 512 MiB string cap (PAN-6090).
+  const total = { cost: 0, calls: 0, tokens: 0 };
+  const rl = readline.createInterface({ input: fs.createReadStream(path), crlfDelay: Infinity });
+  for await (const line of rl) {
+    if (!line) continue;
+    const e = JSON.parse(line);
+    total.cost += Number(e.cost || 0);
+    total.calls += 1;
+    total.tokens += Number(e.input || 0) + Number(e.output || 0)
+      + Number(e.cacheRead || 0) + Number(e.cacheWrite || 0);
+  }
+  console.log(total);
+})();
 NODE
 ```
+
+Aggregate `models`, `providers`, `stages`, and `monthly` inside this same
+streaming loop; never collect all events into an array or read the file with
+`readFileSync`, because the log is larger than Node's 512 MiB string limit.
 
 For the report data object, compute:
 

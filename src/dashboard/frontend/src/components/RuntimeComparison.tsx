@@ -13,6 +13,8 @@ import {
   CheckCircle,
   Cpu
 } from 'lucide-react';
+import { useMoneyFormat } from '../lib/displayCurrency';
+import { Money } from './shared/Money';
 
 interface CapabilityStats {
   tasks: number;
@@ -73,10 +75,6 @@ async function fetchRuntimeMetrics(): Promise<MetricsResponse> {
   return response.json();
 }
 
-function formatCost(cost: number): string {
-  return `$${cost.toFixed(2)}`;
-}
-
 function formatDuration(minutes: number): string {
   if (minutes < 1) {
     return `${Math.round(minutes * 60)}s`;
@@ -123,6 +121,7 @@ function getRuntimeIcon(runtime: string): string {
 }
 
 export function RuntimeComparison() {
+  const { formatCost } = useMoneyFormat();
   const { data, isLoading, error } = useQuery({
     queryKey: ['runtimeMetrics'],
     queryFn: fetchRuntimeMetrics,
@@ -182,7 +181,7 @@ export function RuntimeComparison() {
         </h2>
         {aggregated && (
           <div className="text-sm text-muted-foreground">
-            {aggregated.totalTasks} total tasks • {formatCost(aggregated.totalCost)} total cost
+            {aggregated.totalTasks} total tasks • <Money usd={aggregated.totalCost} /> total cost
           </div>
         )}
       </div>
@@ -218,7 +217,7 @@ export function RuntimeComparison() {
               <DollarSign className="w-4 h-4" />
               Total Cost
             </div>
-            <div className="text-2xl font-bold text-success">{formatCost(aggregated.totalCost)}</div>
+            <div className="text-2xl font-bold text-success"><Money usd={aggregated.totalCost} /></div>
           </div>
         </div>
       )}
@@ -272,10 +271,10 @@ export function RuntimeComparison() {
                   {formatDuration(runtime.avgDurationMinutes)}
                 </td>
                 <td className="text-right p-4 text-foreground">
-                  {formatCost(runtime.avgCost)}
+                  <Money usd={runtime.avgCost} />
                 </td>
                 <td className="text-right p-4 font-medium text-success">
-                  {formatCost(runtime.totalCost)}
+                  <Money usd={runtime.totalCost} />
                 </td>
                 <td className="text-right p-4 text-foreground">
                   {formatTokens(runtime.totalTokens)}
@@ -312,7 +311,7 @@ export function RuntimeComparison() {
                         {formatPercent(stats.successRate)}
                       </span>
                       <span className="text-success w-16 text-right">
-                        {formatCost(stats.totalCost)}
+                        <Money usd={stats.totalCost} />
                       </span>
                     </div>
                   </div>
@@ -350,7 +349,7 @@ export function RuntimeComparison() {
                       <span className={getSuccessColor(stats.successRate)}>
                         {formatPercent(stats.successRate)}
                       </span>
-                      <span className="text-success">{formatCost(stats.totalCost)}</span>
+                      <span className="text-success"><Money usd={stats.totalCost} /></span>
                     </div>
                   </div>
                 ))

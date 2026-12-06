@@ -10,11 +10,14 @@ analysis (SAST) scanner. It is **off by default**.
 
 ## What it is
 
-Phase 1 (this page) covers config, the managed install, and `pan doctor` rows only: turning
-the feature on makes Overdeck install a pinned Semgrep binary and report its health, nothing
-more. Later phases — a verification-gate scan with review-lane findings (#4590), in-session
-MCP/hooks and a Semgrep skill (#4591), CI (#4592), a Platform/Guardian tier (#4593), and dashboard
-controls (#4594) — are planned but not part of this release.
+Turning the feature on makes Overdeck install a pinned Semgrep binary and report its health in
+`pan doctor`. It also adds in-session tools (#4591): a `semgrep` MCP server, a post-edit scan
+hook, and a `semgrep` skill. The verification gate runs a `sast` scan of each branch, and its
+findings go to the security review lane (#4590). `pan semgrep ci-setup` opens a pull request
+that adds a Semgrep GitHub Actions workflow (see [CI workflow](#ci-workflow) below). A Codex edit
+hook (#5434) and findings in the dashboard (#5449) are planned. The optional
+[Semgrep Platform tier](#choose-local-or-platform-policy) uses an operator-provided token after
+explicit consent. Semgrep Guardian is deliberately outside this integration.
 
 ## Turn it on
 
@@ -24,27 +27,124 @@ Add a `security:` block to `~/.overdeck/config.yaml`:
 security:
   semgrep:
     enabled: true
+    tier: local           # local | platform
+    mcp: true
+    edit_hook: true
+    gate: advisory          # off | advisory | blocking
+    severity: ERROR         # INFO | WARNING | ERROR
+    configs: [p/default]    # registry ids or repo-relative rule paths
+    timeout_seconds: 300
 ```
 
-Then run `pan sync` (or `pan install`) to trigger the managed install.
+`mcp` and `edit_hook` each default to `false` and do nothing unless `enabled` is also `true`.
+The four gate keys show their defaults; see [Verification gate](#verification-gate).
+Then run `pan sync` (or `pan install`) to trigger the managed install. A config change reaches
+new agent sessions only; it does not affect an agent already running.
 
-A repo-committed `.pan.yaml` project layer **cannot** set `security` — any `security:` block
+You can also set every key in the dashboard: **Settings → Security**. Each control saves only
+its own key, so comments and other settings in `config.yaml` are kept.
+
+A repo-committed `.pan.yaml` project layer **cannot** set `security`; any `security:` block
 there is silently ignored. A work agent can commit a `.pan.yaml` to its own feature branch, so
 a security setting that controls whether a scanner runs must come only from a file the operator
 owns, never from a file in the tree being scanned.
+
+## Choose Local or Platform policy
+
+`security.semgrep.tier` defaults to `local`. Local mode uses the rule packs in `configs`, runs
+`semgrep scan` on the changed files, and does not send source or findings to Semgrep Platform:
+
+```yaml
+security:
+  semgrep:
+    enabled: true
+    tier: local
+```
+
+Platform mode fetches the policies owned by your Semgrep deployment and reports the scan through
+real `semgrep ci`. Put the token in the operator-owned config file as a literal or an environment
+reference:
+
+```yaml
+api_keys:
+  semgrep: $MY_SEMGREP_TOKEN
+security:
+  semgrep:
+    enabled: true
+    tier: platform
+```
+
+Alternatively, omit `api_keys.semgrep` and set `SEMGREP_APP_TOKEN` in the environment that starts
+Overdeck:
+
+```yaml
+security:
+  semgrep:
+    enabled: true
+    tier: platform
+```
+
+An `api_keys.semgrep` literal or `$VAR`/`${VAR}` reference takes precedence over
+`SEMGREP_APP_TOKEN`. An unresolved config reference does not fall through to the fallback token;
+fix that reference or remove the key. The scanner app URL resolves in this order:
+`SEMGREP_APP_URL`, legacy `SEMGREP_URL`, then `https://semgrep.dev`.
+
+The Platform token belongs only in global `config.yaml` or the dashboard process environment.
+`workspace.env.secrets_file` treats `SEMGREP_APP_TOKEN` as reserved, drops it, and reports only
+the key name. Every agent and conversation environment strips or blanks the token. Overdeck adds
+it back only for the isolated Platform scanner child, so an agent pane, the unauthenticated MCP
+server, and the post-edit hook never receive it.
+
+### Platform scan boundary
+
+For each repository, Overdeck creates an independent clone under
+`~/.overdeck/tmp/semgrep-platform/`, checks out the captured commit detached, copies the current
+changed-file contents into it, restores the original remote URL, and removes the clone after the
+scan. `semgrep ci` can reset its working tree or create baseline worktrees, so it never runs in
+the live issue workspace or against the shared repository metadata.
+
+The exact Platform command is:
+
+```text
+semgrep ci --oss-only --json --no-suppress-errors --baseline-commit <merge-base> --include=/<changed-path> ...
+```
+
+Each include is anchored at the clone root and escapes Semgrep glob characters in the path.
+The merge base makes this a Semgrep diff scan. Overdeck identifies it with the origin repository
+name and URL, the live feature branch, the captured head commit, and the open pull or merge request
+number and URL when one exists. Inherited Semgrep metadata and CI-detector variables are removed,
+so the disposable clone name and the dashboard process environment cannot replace that identity.
+Overdeck still filters the JSON findings to lines the branch added and to the configured minimum
+severity. Platform owns the policy selection; `security.semgrep.configs` remains the Local-mode
+rule-pack list. `--oss-only` disables Semgrep Secrets and proprietary-engine downloads. Supply
+Chain remains deployment-controlled, so it can send dependency inventory when enabled there.
+
+### Consent and token storage
+
+In **Settings → Security**, changing Local to Semgrep Platform opens a disclosure before anything
+is saved. It names the data sent, the isolated clone, and the disabled features below. Confirming
+waits for one atomic save of the tier and, when needed, a new token; a server error stays in the
+dialog. Cancel keeps Local mode. Returning to Local needs no second confirmation.
+
+The dashboard treats the token as write-only. Settings responses and the frontend cache contain
+only whether a token is configured and whether its source is `config`, `environment`, or `none`.
+You can replace either source, remove only a config-held token, and keep using an environment-held
+token until you remove it from the dashboard process environment. A dashboard-written token must
+be exactly 64 lowercase hexadecimal characters; the atomic config writer preserves unrelated YAML
+and comments and keeps `config.yaml` private with mode `0600`.
 
 ## What gets installed
 
 Semgrep Community Edition **1.180.0** (pinned), installed via [`uv`](https://docs.astral.sh/uv/)
 (falling back to `pipx` when `uv` is not available) into `~/.overdeck/tools/semgrep/`, with a
-launcher symlinked at `~/.overdeck/bin/semgrep` — the only path Overdeck ever runs Semgrep from.
+launcher symlinked at `~/.overdeck/bin/semgrep`, the only path Overdeck ever runs Semgrep from.
 The install is about 350&nbsp;MB and happens once per machine; a version check on every `pan sync`
 reinstalls only when the pinned version drifts.
 
 Your own Semgrep install, wherever it lives (`~/.local/bin/semgrep`, a different `uv tool`,
 `pipx`, Homebrew, or anywhere else on `PATH`), is never touched, overwritten, or removed.
 Overdeck's installer refuses to replace anything at `~/.overdeck/bin/semgrep` that it did not
-create itself — a regular file or a symlink pointing somewhere else there is left alone, and the
+create itself. A regular file or a symlink pointing somewhere else there is left alone, and the
 install reports `failed` with a fix telling you to move it out of the way first.
 
 If neither `uv` nor `pipx` is on the host, the install reports `failed` with the message
@@ -61,26 +161,229 @@ With the feature off, `pan doctor` prints no Semgrep rows at all. With it on:
 | Installed, version mismatch | `Installed <v>, expected 1.180.0` | warn, fix `pan sync` |
 | Installed, pinned version | `1.180.0 (pinned)` | ok |
 | `semgrep.dev` reachable | `semgrep.dev reachable` | ok |
-| `semgrep.dev` unreachable, non-2xx/3xx, or a 5s timeout | `semgrep.dev unreachable — registry rule packs such as p/default cannot be downloaded` | warn |
+| `semgrep.dev` unreachable, non-2xx/3xx, or a 5s timeout | `semgrep.dev unreachable`, followed by a note that registry rule packs such as `p/default` cannot be downloaded | warn |
+| Platform token accepted by the configured app URL | `Platform token is valid` | ok |
+| Platform token missing | `Semgrep Platform token is not configured` | error, set `api_keys.semgrep` or `SEMGREP_APP_TOKEN` |
+| Platform token rejected with 401/403 | `Semgrep Platform token is invalid` | error, replace the token and run `pan doctor` again |
+| Platform validation times out, is unreachable, or returns another status | `Semgrep Platform token validation is unavailable` | warn, check network access and run `pan doctor` again |
 | Platform is Windows | `Enabled, but Semgrep support is Linux and macOS only` | warn |
+
+Platform validation sends the bearer token, but no repository data, to
+`<resolved-app-url>/api/agent/deployments/current` with a 5-second timeout. During a verification
+scan, `semgrep ci` exit 13 is also diagnosed as an invalid Platform token. Replace
+`api_keys.semgrep` or `SEMGREP_APP_TOKEN`, run `pan doctor`, and request verification again. The
+gate remains skipped and non-required on this and every other scanner or authentication failure.
+
+## In-session tools
+
+No MCP server or edit hook runs in Docker workspaces or on Windows.
+
+### semgrep MCP server
+
+With `security.semgrep.mcp: true`, work agents and the review security lane get a `semgrep`
+MCP server. The scan, findings and supply-chain tools are turned off because they fail without a
+Semgrep login or with metrics off. Scan with the CLI through the `semgrep` skill. The MCP server
+is skipped with a warning when the `semgrep` launcher is missing or not Overdeck's. The server
+adds about 100&nbsp;MB per agent.
+
+### Post-edit scan hook
+
+With `security.semgrep.edit_hook: true`, every Claude Code agent (not a conversation) gets
+Semgrep's findings for each file it edits. The hook scans only the edited file with `p/default`
+plus the repo's own `.semgrep.yml`/`.semgrep/` rules, and takes about 2&nbsp;seconds per edit. It skips files over
+1&nbsp;MiB, files under `node_modules/`, `.git/` or `dist/`, and non-code extensions such as
+`.md`, `.svg` or `.lock`. It stays silent when the scan is clean or on any error (it never
+blocks the edit), and a finding arrives as context for the agent to triage, not as a block.
+
+### semgrep skill
+
+The `semgrep` skill covers triage, a justified `nosemgrep`, and custom rules. It is hidden at
+launch while Semgrep is off (`security.semgrep.enabled: false`).
+
+## Verification gate
+
+With `enabled: true`, every verification run ends with a built-in `sast` check. It scans the
+files the branch added, modified or renamed, and counts only findings on lines the branch added
+at or above `severity`. Local scans use explicit targets without baseline mode. Platform scans use
+`--baseline-commit <merge-base>` inside the disposable clone so Semgrep reports a diff scan.
+
+| `gate` | A counted finding | Semgrep missing or failing |
+| --- | --- | --- |
+| `off` | No scan runs | No scan runs |
+| `advisory` (default) | Recorded in the verification artifact and the review context; the run still passes | The check is marked skipped with the reason; the run still passes |
+| `blocking` | Verification fails with `failedCheck: sast`, and the work agent gets the file, line, rule id, message and fix hint | The check is marked skipped with the reason; the run still passes |
+
+A missing binary, a scanner error (an unreachable registry exits `2`), a timeout after
+`timeout_seconds`, or unreadable output never blocks a merge, in any mode. The skip is visible
+in the verification artifact and the Test/Lint transcript. In a polyrepo workspace each repo is
+scanned on its own: a finding in a repo that was scanned still counts, and a repo that could not
+be scanned is named in the result and in the review context.
+
+To set the mode for one project, add `verification.sast` to that project in
+`~/.overdeck/projects.yaml`, or use the **Semgrep gate** control in the project's Project
+settings:
+
+```yaml
+projects:
+  myapp:
+    verification:
+      sast: blocking        # off | advisory | blocking
+```
+
+It overrides `security.semgrep.gate` for that project only. It cannot turn Semgrep on: with
+`enabled: false` no scan runs. A repo's own `.pan.yaml` cannot set it.
+
+The gate also lists every new suppression in the diff: an added `nosemgrep` comment, an edit
+to a `.semgrepignore`, and a change to a repo-local rule file (a `configs` path, `.semgrep.yml`,
+or `.semgrep/`). Suppressions never fail the gate. The security review lane receives the
+findings and the suppressions, and confirms or dismisses each one.
+
+If you would rather run your own Semgrep command, a plain quality gate in `projects.yaml` also
+works, for example `quality_gates.semgrep: { command: "semgrep scan --config p/default --error .", required: true }`.
+Do not name it `sast`, which is the built-in check's name.
+That gate blocks on any finding in the whole tree, and it is not diff-scoped.
+
+## CI workflow
+
+`pan semgrep ci-setup <project>` opens a pull request that adds `.github/workflows/semgrep.yml`
+to the project's GitHub repository. Overdeck never rewrites the file; delete it to stop CI scans.
+See [CI integrations](/integrations/ci) for the other CI systems Overdeck reads.
+
+```bash
+pan semgrep ci-setup myapp --dry-run       # print the target and the workflow; change nothing
+pan semgrep ci-setup myapp                 # open the pull request
+pan semgrep ci-setup myapp --sarif-upload  # also upload results to GitHub code scanning
+```
+
+The command commits in a throwaway worktree under `~/.overdeck/tmp/semgrep-ci-setup/`, pushes
+the branch `overdeck/semgrep-ci`, and opens the pull request into the base branch
+(`workspace.pr_target`, then `workspace.default_branch`, then `origin/HEAD`, then `main`). It
+never pushes to the base branch and never touches the project's checkout. If a pull request from
+`overdeck/semgrep-ci` is already open, it prints that URL and changes nothing.
+
+It refuses, with exit code 1 and a one-line reason, when:
+
+- `security.semgrep.enabled` is false;
+- the project is unknown, has no `github_repo`, or is polyrepo (`workspace.repos` is set);
+- `origin` is not the project's `github_repo` (a fork, for example);
+- a `configs` entry is `auto`, an absolute path, contains a `..` segment, or has a character
+  outside `A-Z a-z 0-9 . _ / @ : + -`;
+- the base branch name has a character outside `A-Z a-z 0-9 . _ / -`;
+- the base branch already has `.github/workflows/semgrep.yml`;
+- the branch `overdeck/semgrep-ci` exists on `origin` with no open pull request.
+
+### What the workflow runs
+
+One job, named `semgrep`, so GitHub names its check `semgrep`. It runs `semgrep scan` in the
+pinned `semgrep/semgrep:1.180.0` image with one `--config` per `configs` entry, `--metrics off`
+and `--sarif-output=semgrep.sarif`, with `contents: read` permission and no Semgrep account or
+token. A pull request is scanned diff-aware (`--baseline-commit` at the merge base), so only
+findings on code the pull request adds are reported. CI uses the same `severity` threshold as the
+local gate (`ERROR` scans with `--severity ERROR`, `WARNING` adds `--severity WARNING`, `INFO`
+passes no flag). Dependabot pull requests are scanned too.
+
+The job's `OVERDECK_SEMGREP_GATE` line holds the gate mode, read once from the project's
+`verification.sast` or from `security.semgrep.gate`:
+
+```yaml
+    env:
+      OVERDECK_SEMGREP_GATE: advisory
+```
+
+| Gate mode | The `semgrep` check |
+| --- | --- |
+| `blocking` | A pull request that adds a finding fails the `semgrep` check; the work agent gets the findings with fix and suppression instructions |
+| `advisory` or `off` | The check never fails; findings appear as warnings in the job log |
+
+The workflow does not follow later config changes. To change the gate, edit the
+`OVERDECK_SEMGREP_GATE` line to `blocking` or `advisory`. In blocking mode a scanner error (for
+example an unreachable registry) also fails the pull request check, unlike the local `sast` gate,
+which skips on a scanner error.
+
+`--sarif-upload` adds a trigger on pushes to the base branch, an `upload-sarif` step, and the
+`security-events: write` and `actions: read` permissions. A push run scans the whole tree and
+never fails the job, and a failed upload never fails it either. GitHub code scanning may then add
+its own check, governed by the repository's code-scanning settings, not by
+`OVERDECK_SEMGREP_GATE`.
+
+The generated commit and push skip repository hooks (`--no-verify`): the throwaway worktree has
+no installed dependencies, and the pull request's CI and review gate the one generated file.
+Pushing a file under `.github/workflows/` needs a credential with the `workflow` scope. When
+GitHub refuses the push for that reason, run `gh auth refresh -s workflow` (HTTPS remotes) or
+push over SSH, then run the command again.
+
+## Dashboard
+
+Settings → **Security** edits every `security.semgrep` key without hand-editing
+`~/.overdeck/config.yaml`:
+
+| Row | Does |
+| --- | --- |
+| Semgrep | Turns the feature on or off (`enabled`) |
+| Managed install | Shows whether the pinned CLI is installed and, while off, is disabled; otherwise an **Install Semgrep &lt;version&gt;** button runs the same managed install as `pan sync` (can take several minutes) |
+| Policy source | Selects Local or Semgrep Platform (`tier`); enabling Platform opens the consent disclosure, while returning to Local saves directly |
+| Platform token | Shows only whether the write-only token comes from config or environment; replaces either source and removes only a config-held token |
+| Gate mode | `off` / `advisory` / `blocking` (`gate`) |
+| Minimum severity | `INFO` / `WARNING` / `ERROR` (`severity`) |
+| Rule configs | Registry ids or repo-relative rule paths, one per line (`configs`) |
+| Scan timeout (seconds) | Wall-clock limit for one repo's scan (`timeout_seconds`) |
+| MCP server for agents | Turns the `semgrep` MCP server on or off (`mcp`) |
+| Post-edit scan hook | Turns the post-edit scan hook on or off (`edit_hook`) |
+
+Each control writes only its own key, so comments and every other setting in `config.yaml`
+survive the save, and an invalid value is rejected without writing anything.
+
+A gate mode, severity, rule configs or timeout change applies to the next verification run; the
+MCP server and edit hook apply to agent sessions started after the change; neither one affects
+an agent already running.
+
+Project settings has a **Semgrep gate** control (Off / Advisory / Blocking / Global default)
+that writes `verification.sast` for that project only. It shows the effective mode and its
+reason, and says plainly when Semgrep is off for every project. Like the YAML key, it cannot
+turn Semgrep on.
+
+## Harness support
+
+| Harness | MCP server | Edit hook |
+| --- | --- | --- |
+| Claude Code | Yes | Yes |
+| Codex | Yes | No (#5434) |
+| ACP host (Kimi over ACP, OpenCode, Grok Build) | Yes | No |
+| pi, oh-my-pi, Kimi Code native, Muse, Prime Agent | No (one launch warning) | No |
 
 ## Data egress
 
-| Action | Talks to | Sends code? |
+| Action | Talks to | Data sent |
 | --- | --- | --- |
-| Install (`uv`/`pipx`) | PyPI (`pypi.org`, `files.pythonhosted.org`) | No |
-| `pan doctor` registry check | `semgrep.dev` (bare `HEAD` request) | No |
+| Install (`uv`/`pipx`) | PyPI (`pypi.org`, `files.pythonhosted.org`) | Package request; no project code |
+| `pan doctor` registry check | `semgrep.dev` (bare `HEAD` request) | No project data |
+| `pan doctor` Platform validation | Resolved Semgrep app URL | Bearer token only; no repository data |
+| MCP `semgrep_rule_schema` | `semgrep.dev` | Rule-schema request; no token or project code |
+| Local post-edit scan | `semgrep.dev` | Registry download of `p/default`; no project code |
+| Local verification `sast` scan | `semgrep.dev` | Registry download of each registry id in `configs`; no project code or findings |
+| Platform verification `sast` scan | Resolved Semgrep app URL | Policy lookup; finding data and surrounding code context; author name and email; origin repository name and URL; feature branch; head and merge-base commits; open pull or merge request number and URL; diff-scan type; dependency inventory when the Semgrep deployment enables Supply Chain |
+| Generated CI workflow | `semgrep.dev` from GitHub's runner; optionally GitHub code scanning | Registry download; code stays on GitHub's runner; `--sarif-upload` sends findings to GitHub code scanning. Platform tier does not change or regenerate this workflow |
 | Version check / metrics | Disabled (`SEMGREP_ENABLE_VERSION_CHECK=0`, `SEMGREP_SEND_METRICS=off`) | n/a |
-| Semgrep Platform / Guardian | Not available in this release | — |
+
+Platform mode does **not** enable Semgrep Secrets, proprietary-engine downloads, Managed Scanning
+or a separate source-bundle upload, authenticated MCP tools, Platform-backed post-edit scans, or
+generated-CI changes. It does not install or run Semgrep Guardian.
+
+MCP tracing is disabled (`SEMGREP_MCP_DISABLE_TRACING=true`), and every in-session and gate
+Semgrep process writes its state to `~/.overdeck/tools/semgrep/` instead of the default
+`~/.semgrep/`. Local scans remove `SEMGREP_APP_TOKEN` and `SEMGREP_RULES`; an isolated Platform
+gate adds its resolved token, app URL, and explicit repository/branch/commit/review metadata to
+the scanner process, removes other inherited `SEMGREP_*` and CI-detector variables, and still removes
+`SEMGREP_RULES`.
 
 ## Licensing
 
 The Semgrep engine is licensed under LGPL-2.1. Registry rule packs (such as `p/default`) are
 licensed under the [Semgrep Rules License v1.0](https://semgrep.dev/legal/rules-license/) and
-are downloaded only by your own CLI, on your own machine, when a future scan runs — Overdeck
-never bundles or serves rule packs itself.
+are downloaded only by your own CLI, on your own machine, when a scan runs. Overdeck never
+bundles or serves rule packs itself.
 
 ## Platforms
 
-Linux and macOS. **Windows is unsupported** — `ensureSemgrepInstalled` returns `unsupported`
+Linux and macOS. **Windows is unsupported**: `ensureSemgrepInstalled` returns `unsupported`
 immediately on `win32`, before any install attempt.

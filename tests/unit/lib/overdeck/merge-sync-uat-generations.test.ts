@@ -258,6 +258,34 @@ describe('updateUatGeneration patch', () => {
     expect(Date.parse(getUatGeneration(gen.name)!.updatedAt)).toBeGreaterThan(failedAtMs);
   });
 
+  it('round-trips the cleanup backoff and never moves updated_at for it (PAN-5995)', () => {
+    const db = odb.raw();
+    seedIssue(db, 'PAN-1');
+    seedIssue(db, 'PAN-2');
+
+    const gen = makeGeneration();
+    insertUatGeneration(gen);
+    updateUatGeneration(gen.name, { status: 'superseded' });
+    const supersededAtMs = Date.parse('2026-09-20T18:20:00.000Z');
+    db.prepare('UPDATE uat_generations SET updated_at = ? WHERE name = ?').run(supersededAtMs, gen.name);
+    expect(getUatGeneration(gen.name)).toMatchObject({ cleanupAttempts: null, cleanupNextAttemptAt: null });
+
+    // A failed cleanup must not restart the superseded grace period.
+    updateUatGeneration(gen.name, { cleanupAttempts: 2, cleanupNextAttemptAt: '2026-09-20T19:16:00.000Z' });
+    expect(getUatGeneration(gen.name)).toMatchObject({
+      cleanupAttempts: 2,
+      cleanupNextAttemptAt: '2026-09-20T19:16:00.000Z',
+      updatedAt: '2026-09-20T18:20:00.000Z',
+    });
+
+    updateUatGeneration(gen.name, { cleanedAt: '2026-09-20T19:20:00.000Z', cleanupAttempts: null, cleanupNextAttemptAt: null });
+    expect(getUatGeneration(gen.name)).toMatchObject({
+      cleanupAttempts: null,
+      cleanupNextAttemptAt: null,
+      updatedAt: '2026-09-20T18:20:00.000Z',
+    });
+  });
+
   it('writes and reads back voidedBy; a fresh row reads null (PAN-5364)', () => {
     const db = odb.raw();
     seedIssue(db, 'PAN-1');

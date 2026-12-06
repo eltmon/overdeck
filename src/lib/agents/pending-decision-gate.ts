@@ -35,11 +35,16 @@ export async function detectPendingOperatorDecision(
   agentId: string,
   deps: PendingOperatorDecisionDeps = {},
 ): Promise<PendingOperatorDecision | null> {
+  // Not an agent check (PAN-5652): it gates the tmux pane read below (capture-pane).
+  // The transcript AskUserQuestion check after it is backend-independent; other
+  // pane prompts on a Herdr agent are not seen here yet.
   const sessionExists = deps.sessionExists
     ?? ((id: string) => Effect.runPromise(sessionExistsEffect(id)))
   const detectAwaitingInputForAgent = deps.detectAwaitingInputForAgent
     // A failed pane read surfaces as TmuxError, which the check below fails open on.
-    ?? ((id: string) => detectAwaitingInputForAgentDefault(id).catch((cause: unknown) => {
+    // `cache: false`: this guard just confirmed the session live, so it always
+    // reads the pane fresh, never through the 2 s session snapshot (PAN-5812).
+    ?? ((id: string) => detectAwaitingInputForAgentDefault(id, { cache: false }).catch((cause: unknown) => {
       throw new TmuxError({ command: 'capture-pane', message: `failed to detect awaiting input for ${id}`, cause })
     }))
   const countPendingAskUserQuestionsForCurrentAgentSession = deps.countPendingAskUserQuestionsForCurrentAgentSession

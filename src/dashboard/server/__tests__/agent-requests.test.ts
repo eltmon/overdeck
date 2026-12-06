@@ -9,6 +9,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { AgentRequestPersistence, StoredAgentRequest } from '../../../lib/overdeck/agent-request-records.js';
 import type { SelfCaller } from '../self-caller.js';
 import {
   AGENT_REQUEST_PENDING_LIMIT,
@@ -327,6 +328,242 @@ describe('machine-link requests', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(store.getForCaller(result.request.id, agent)?.status).toBe('expired');
     expect(store.listPending()).toEqual([]);
+  });
+});
+
+describe('persistence (PAN-5986)', () => {
+  const previousHome = process.env.OVERDECK_HOME;
+  const HOME = '/home/test/.overdeck';
+
+  beforeEach(() => {
+    process.env.OVERDECK_HOME = HOME;
+    vi.useFakeTimers();
+    vi.setSystemTime(START_MS);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    if (previousHome === undefined) delete process.env.OVERDECK_HOME;
+    else process.env.OVERDECK_HOME = previousHome;
+  });
+
+  /** A Map-backed port that records every call. */
+  function fakePersistence(seed: StoredAgentRequest[] = []) {
+    const rows = new Map(seed.map((row) => [row.id, { ...row }]));
+    const calls = {
+      loadAll: 0,
+      insert: [] as StoredAgentRequest[],
+      settle: [] as Array<[string, string, number, unknown]>,
+      remove: [] as string[][],
+    };
+    const port: AgentRequestPersistence = {
+      loadAll() {
+        calls.loadAll += 1;
+        return [...rows.values()].map((row) => ({ ...row }));
+      },
+      insert(record) {
+        calls.insert.push({ ...record });
+        rows.set(record.id, { ...record });
+      },
+      settle(id, status, endedAtMs, result) {
+        calls.settle.push([id, status, endedAtMs, result]);
+        const row = rows.get(id);
+        if (row) rows.set(id, { ...row, status, endedAtMs });
+      },
+      remove(ids) {
+        calls.remove.push([...ids]);
+        for (const id of ids) rows.delete(id);
+      },
+    };
+    return { port, calls, rows };
+  }
+
+  function stored(overrides: Partial<StoredAgentRequest>): StoredAgentRequest {
+    return {
+      id: 'row',
+      kind: 'secret',
+      agentId: agent.agentId,
+      agentKind: 'agent',
+      issueId: 'PAN-1',
+      label: 'agent-pan-1 · PAN-1',
+      name: 'OPENAI_API_KEY',
+      prompt: 'Need OPENAI_API_KEY',
+      hint: null,
+      ownerDir: agentRequestOwnerDir(agent),
+      createdAtMs: START_MS - 60_000,
+      expiresAtMs: START_MS + 9 * 60_000,
+      status: 'pending',
+      endedAtMs: null,
+      resultFile: null,
+      resultMachine: null,
+      ...overrides,
+    };
+  }
+
+  it('inserts a created request with its owner directory and no value', () => {
+    const { port, calls } = fakePersistence();
+    const store = createAgentRequests({ newId: hexIds(), persistence: port });
+    const result = store.createSecret(agent, ask('OPENAI_API_KEY'));
+    expect(result.ok && result.created).toBe(true);
+    expect(calls.insert).toHaveLength(1);
+    expect(calls.insert[0]).toMatchObject({
+      id: result.ok ? result.request.id : '',
+      ownerDir: agentRequestOwnerDir(agent),
+      status: 'pending',
+      name: 'OPENAI_API_KEY',
+      hint: null,
+      createdAtMs: START_MS,
+      expiresAtMs: START_MS + SECRET_REQUEST_DEFAULT_TIMEOUT_MS,
+    });
+    expect(Object.keys(calls.insert[0])).not.toContain('value');
+  });
+
+  it('writes a settle, a lazy expiry and a prune through', () => {
+    const { port, calls } = fakePersistence();
+    const store = createAgentRequests({ newId: hexIds(), persistence: port });
+    const delivered = store.createSecret(agent, ask('A_KEY'));
+    const expiring = store.createSecret(agent, ask('B_KEY', 60_000));
+    if (!delivered.ok || !expiring.ok) throw new Error('create failed');
+    const file = `${agentRequestOwnerDir(agent)}/secrets/A_KEY`;
+
+    store.settle(delivered.request.id, 'delivered', { file });
+    expect(calls.settle).toEqual([[delivered.request.id, 'delivered', START_MS, { file }]]);
+
+    vi.setSystemTime(START_MS + 61_000);
+    store.listPending();
+    expect(calls.settle[1]).toEqual([expiring.request.id, 'expired', START_MS + 61_000, null]);
+
+    vi.setSystemTime(START_MS + 61_000 + ENDED_REQUEST_TTL_MS + 1);
+    store.listPending();
+    expect(calls.remove).toEqual([[delivered.request.id, expiring.request.id]]);
+  });
+
+  it('hydrates pending and recently ended rows and deletes the rest', () => {
+    const a = stored({ id: 'a-pending' });
+    const b = stored({ id: 'b-pending-expired', name: 'B_KEY', expiresAtMs: START_MS - 1 });
+    const c = stored({ id: 'c-expired', name: 'C_KEY', status: 'expired', endedAtMs: START_MS - 5 * 60_000 });
+    const d = stored({
+      id: 'd-delivered-recent',
+      name: 'D_KEY',
+      status: 'delivered',
+      endedAtMs: START_MS - 10 * 60_000,
+      resultFile: `${agentRequestOwnerDir(agent)}/secrets/D_KEY`,
+    });
+    const e = stored({ id: 'e-delivered-old', name: 'E_KEY', status: 'delivered', endedAtMs: START_MS - 2 * 60 * 60_000 });
+    const f = stored({ id: 'f-foreign-dir', name: 'F_KEY', ownerDir: '/etc' });
+    const g = stored({
+      id: 'g-deep-conversation',
+      kind: 'machine-link',
+      agentId: conversation.agentId,
+      agentKind: 'conversation',
+      issueId: null,
+      name: null,
+      prompt: null,
+      hint: 'My Desk Mac',
+      ownerDir: `${HOME}/conversations/conv-abc/nested`,
+    });
+    const { port, calls } = fakePersistence([a, b, c, d, e, f, g]);
+    const store = createAgentRequests({ persistence: port });
+
+    expect(store.listPending().map((view) => view.id)).toEqual([a.id]);
+    expect(store.listPending()[0]).toEqual({
+      id: a.id,
+      kind: 'secret',
+      agentId: agent.agentId,
+      agentKind: 'agent',
+      issueId: 'PAN-1',
+      label: 'agent-pan-1 · PAN-1',
+      name: 'OPENAI_API_KEY',
+      prompt: 'Need OPENAI_API_KEY',
+      createdAt: new Date(a.createdAtMs).toISOString(),
+      expiresAt: new Date(a.expiresAtMs).toISOString(),
+      status: 'pending',
+      endedAt: null,
+    });
+    expect(store.getForCaller(d.id, agent)).toMatchObject({ status: 'delivered', result: { file: d.resultFile } });
+    expect(store.getForAnswer(a.id)?.ownerDir).toBe(agentRequestOwnerDir(agent));
+    expect(calls.remove).toHaveLength(1);
+    expect([...calls.remove[0]].sort()).toEqual([b.id, c.id, e.id, f.id, g.id].sort());
+  });
+
+  it('hydrates a machine-link row with its hint and linked machine', () => {
+    const linked = stored({
+      id: 'linked',
+      kind: 'machine-link',
+      agentId: conversation.agentId,
+      agentKind: 'conversation',
+      issueId: null,
+      name: null,
+      prompt: null,
+      hint: 'My Desk Mac',
+      ownerDir: agentRequestOwnerDir(conversation),
+      status: 'linked',
+      endedAtMs: START_MS - 60_000,
+      resultMachine: { environmentId: 'env-1', label: 'Desk Mac' },
+    });
+    const store = createAgentRequests({ persistence: fakePersistence([linked]).port });
+
+    const view = store.getForCaller(linked.id, conversation);
+    expect(view).toMatchObject({ status: 'linked', hint: 'My Desk Mac', result: { machine: { environmentId: 'env-1', label: 'Desk Mac' } } });
+    expect(view).not.toHaveProperty('name');
+    expect(view?.result).not.toHaveProperty('file');
+  });
+
+  it('answers a wait on a reloaded pending request when it is settled', async () => {
+    const a = stored({ id: 'a-pending' });
+    const store = createAgentRequests({ persistence: fakePersistence([a]).port });
+    const waiting = store.wait(a.id, agent, 50_000);
+    store.settle(a.id, 'declined');
+    await expect(waiting).resolves.toMatchObject({ id: a.id, status: 'declined' });
+  });
+
+  it('loads the stored rows once across many calls', () => {
+    const { port, calls } = fakePersistence([stored({ id: 'a-pending' })]);
+    const store = createAgentRequests({ newId: hexIds(), persistence: port });
+    store.listPending();
+    store.getForCaller('a-pending', agent);
+    store.createSecret(agent, ask('OTHER_KEY'));
+    store.getForAnswer('a-pending');
+    store.settle('a-pending', 'declined');
+    expect(calls.loadAll).toBe(1);
+  });
+
+  it('dedupes a new ask against a reloaded pending request', () => {
+    const a = stored({ id: 'a-pending' });
+    const { port, calls } = fakePersistence([a]);
+    const store = createAgentRequests({ persistence: port });
+    const result = store.createSecret(agent, ask('OPENAI_API_KEY'));
+    expect(result).toMatchObject({ ok: true, created: false, request: { id: a.id } });
+    expect(calls.insert).toHaveLength(0);
+  });
+
+  it('keeps working in memory when the load fails, logging only the error name', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { port } = fakePersistence();
+    port.loadAll = () => {
+      throw new TypeError('SELECT failed near SENTINEL_PROMPT');
+    };
+    const store = createAgentRequests({ newId: hexIds(), persistence: port });
+    const result = store.createSecret(agent, ask('OPENAI_API_KEY'));
+    expect(result).toMatchObject({ ok: true, created: true });
+    expect(store.listPending()).toHaveLength(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('TypeError');
+    expect(String(warn.mock.calls[0][0])).not.toContain('SENTINEL_PROMPT');
+  });
+
+  it('keeps working in memory when a write fails, logging only the error name', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { port } = fakePersistence();
+    port.insert = () => {
+      throw new RangeError('INSERT failed with SENTINEL_PROMPT');
+    };
+    const store = createAgentRequests({ newId: hexIds(), persistence: port });
+    const result = store.createSecret(agent, ask('OPENAI_API_KEY'));
+    expect(result).toMatchObject({ ok: true, created: true });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('RangeError');
+    expect(String(warn.mock.calls[0][0])).not.toContain('SENTINEL_PROMPT');
   });
 });
 

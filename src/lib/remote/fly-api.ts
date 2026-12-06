@@ -17,6 +17,7 @@ import {
   staticFlyTokenSource,
   type FlyTokenSource,
 } from './fly-token.js';
+import { recordFlyLifecycleAction, type ComputeGuest, type FlyLifecycleAction } from '../costs/compute-events.js';
 
 export interface FlyMachineConfig {
   image: string;
@@ -109,11 +110,41 @@ export function flyTokenRejectedMessage(error: FlyApiError): string {
 
 const BASE_URL = 'https://api.machines.dev/v1';
 
+function toComputeGuest(guest: { cpu_kind: string; cpus: number; memory_mb: number }): ComputeGuest {
+  return { cpuKind: guest.cpu_kind, cpus: guest.cpus, memoryMb: guest.memory_mb };
+}
+
+export interface FlyApiClientOptions {
+  /** Called after each successful create/start/stop/destroy (PAN-5841). Absent ⇒ nothing is recorded. */
+  recordLifecycle?: (action: FlyLifecycleAction) => Promise<void> | void;
+  now?: () => number;
+}
+
 export class FlyApiClient {
   private readonly tokens: FlyTokenSource;
+  private readonly recordLifecycle: FlyApiClientOptions['recordLifecycle'] | null;
+  private readonly now: () => number;
 
-  constructor(token: string | FlyTokenSource) {
+  constructor(token: string | FlyTokenSource, options: FlyApiClientOptions = {}) {
     this.tokens = typeof token === 'string' ? staticFlyTokenSource(token) : token;
+    this.recordLifecycle = options.recordLifecycle ?? null;
+    this.now = options.now ?? Date.now;
+  }
+
+  /** NFR-1: a recorder failure is logged, never thrown into the lifecycle call. */
+  private async record(action: FlyLifecycleAction): Promise<void> {
+    if (!this.recordLifecycle) return;
+    try {
+      await this.recordLifecycle(action);
+    } catch (error) {
+      console.warn(
+        `[compute-events] could not record ${action.kind} of Fly machine ${action.machineId}: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private recordBare(kind: 'started' | 'stopped' | 'destroyed', appName: string, machineId: string): Promise<void> {
+    return this.record({ kind, appName, machineId, machineName: null, region: null, guest: null, at: this.now() });
   }
 
   /** Where this client's token comes from (`pan doctor` reports it). */
@@ -174,15 +205,16 @@ export class FlyApiClient {
     const cpus = config.size
       ? parseInt(config.size.match(/-(\d+)x$/)?.[1] ?? '2', 10)
       : 2;
-    return this.request<FlyMachine>('POST', `/apps/${appName}/machines`, {
+    const requestedGuest = config.size
+      ? { cpu_kind: 'shared', cpus, memory_mb: config.memory ?? 1024 }
+      : undefined;
+    const machine = await this.request<FlyMachine>('POST', `/apps/${appName}/machines`, {
       name,
       config: {
         image: config.image,
         env: config.env,
         services: config.services,
-        guest: config.size
-          ? { cpu_kind: 'shared', cpus, memory_mb: config.memory ?? 1024 }
-          : undefined,
+        guest: requestedGuest,
         restart: {
           policy: config.restart?.policy ?? 'no',
           ...(config.restart?.max_retries !== undefined
@@ -195,6 +227,17 @@ export class FlyApiClient {
       },
       region: config.region,
     });
+    const guest = machine.config?.guest ?? requestedGuest;
+    await this.record({
+      kind: 'created',
+      appName,
+      machineId: machine.id,
+      machineName: machine.name || name,
+      region: machine.region || config.region || null,
+      guest: guest ? toComputeGuest(guest) : null,
+      at: this.now(),
+    });
+    return machine;
   }
 
   /** Destroy a machine (force=true for immediate) */
@@ -203,6 +246,7 @@ export class FlyApiClient {
       'DELETE',
       `/apps/${appName}/machines/${machineId}?force=true`
     );
+    await this.recordBare('destroyed', appName, machineId);
   }
 
   /** Start a stopped machine */
@@ -211,6 +255,7 @@ export class FlyApiClient {
       'POST',
       `/apps/${appName}/machines/${machineId}/start`
     );
+    await this.recordBare('started', appName, machineId);
   }
 
   /** Stop a running machine */
@@ -225,6 +270,7 @@ export class FlyApiClient {
       `/apps/${appName}/machines/${machineId}/stop`,
       signal || timeout ? { signal, timeout } : undefined
     );
+    await this.recordBare('stopped', appName, machineId);
   }
 
   /** Get a machine by ID */
@@ -356,14 +402,17 @@ export class FlyApiClient {
 }
 
 /** Create a FlyApiClient from an explicit token, env, or flyctl's stored auth */
-export function createFlyApiClient(token?: string): FlyApiClient {
+export function createFlyApiClient(
+  token?: string,
+  options: FlyApiClientOptions = { recordLifecycle: recordFlyLifecycleAction },
+): FlyApiClient {
   const explicit = token ?? process.env.FLY_API_TOKEN;
   if (explicit) {
-    return new FlyApiClient(staticFlyTokenSource(explicit));
+    return new FlyApiClient(staticFlyTokenSource(explicit), options);
   }
   const stored = readStoredFlyTokenSync();
   if (stored) {
-    return new FlyApiClient(flyctlTokenSource(stored));
+    return new FlyApiClient(flyctlTokenSource(stored), options);
   }
   throw new Error(
     'Fly API token not found. Run `fly auth login`, or set FLY_API_TOKEN.'

@@ -45,6 +45,18 @@ describe('isConversationWorking', () => {
     expect(isConversationWorking(true, [m], [], NOW)).toBe(false);
   });
 
+  // PAN-5690 review: a rendered built-in command (e.g. `/effort high`) starts no
+  // model turn, so a trailing one must not spin the "working" indicator.
+  it('does not spin on a recent built-in command (PAN-5690 review: D4 amendment)', () => {
+    const m = msg({ role: 'user', createdAt: new Date(NOW - 5_000).toISOString(), localCommand: true });
+    expect(isConversationWorking(true, [m], [], NOW)).toBe(false);
+  });
+
+  it('still spins on a recent skill/plugin slash command — it runs a real model turn', () => {
+    const m = msg({ role: 'user', createdAt: new Date(NOW - 5_000).toISOString(), text: '/pan-consolidate-conversations args' });
+    expect(isConversationWorking(true, [m], [], NOW)).toBe(true);
+  });
+
   it('keeps spinning for codex-style narration followed by newer tool activity (PAN-3770)', () => {
     // user prompt → completed-looking agent message → tool call after it
     const messages = [
@@ -75,6 +87,43 @@ describe('isConversationWorking', () => {
   it('treats fresh tool activity as working when there is no comparable message timestamp', () => {
     const log = [work({ createdAt: new Date(NOW - 10_000).toISOString() })];
     expect(isConversationWorking(true, [], log, NOW)).toBe(true);
+  });
+
+  // PAN-5633: a failed Codex turn writes the user prompt, then a "Turn failed" error row, and no reply.
+  it('a trailing error row after a user message is not working', () => {
+    const messages = [msg({ role: 'user', createdAt: new Date(NOW - 10_000).toISOString(), sequence: 1 })];
+    const log = [work({ tone: 'error', label: 'Turn failed', createdAt: new Date(NOW - 9_000).toISOString(), sequence: 2 })];
+    expect(isConversationWorking(true, messages, log, NOW)).toBe(false);
+  });
+
+  it('a user message after an error row is working', () => {
+    // A new prompt started the next turn.
+    const messages = [msg({ role: 'user', createdAt: new Date(NOW - 5_000).toISOString(), sequence: 3 })];
+    const log = [work({ tone: 'error', label: 'Turn failed', createdAt: new Date(NOW - 9_000).toISOString(), sequence: 2 })];
+    expect(isConversationWorking(true, messages, log, NOW)).toBe(true);
+  });
+
+  it('a failed tool row with toolInput mid-turn stays working', () => {
+    const messages = [
+      msg({ role: 'assistant', createdAt: new Date(NOW - 10_000).toISOString(), completedAt: new Date(NOW - 10_000).toISOString(), sequence: 1 }),
+    ];
+    const log = [work({ tone: 'error', toolInput: { command: 'x' }, createdAt: new Date(NOW - 5_000).toISOString(), sequence: 2 })];
+    expect(isConversationWorking(true, messages, log, NOW)).toBe(true);
+  });
+
+  it('an ACP failed tool row without toolInput mid-turn stays working', () => {
+    // acp-conversation-parser marks a failed tool call tone 'error' with command/result but no toolInput.
+    const messages = [
+      msg({ role: 'assistant', createdAt: new Date(NOW - 10_000).toISOString(), completedAt: new Date(NOW - 10_000).toISOString(), sequence: 1 }),
+    ];
+    const log = [work({ tone: 'error', label: 'Shell', command: 'npm test', result: 'exit 1', createdAt: new Date(NOW - 5_000).toISOString(), sequence: 2 })];
+    expect(isConversationWorking(true, messages, log, NOW)).toBe(true);
+  });
+
+  it('an ACP Prompt failed row after a user message is not working', () => {
+    const messages = [msg({ role: 'user', createdAt: new Date(NOW - 10_000).toISOString(), sequence: 1 })];
+    const log = [work({ tone: 'error', label: 'Prompt failed', createdAt: new Date(NOW - 9_000).toISOString(), sequence: 2 })];
+    expect(isConversationWorking(true, messages, log, NOW)).toBe(false);
   });
 });
 

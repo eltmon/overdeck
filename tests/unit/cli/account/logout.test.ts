@@ -63,6 +63,7 @@ describe('logoutCommand (PAN-4330 W-6)', () => {
     const exitCode = await runCli(() => logoutCommand({}, io, { fetch: fetchMock }));
     expect(exitCode).toBe(1);
     expect(io.stderr.some((line) => line.includes('Signed out locally, but could not revoke') && line.includes('offline'))).toBe(true);
+    expect(io.stderr.some((line) => line.includes(`Revoke it on your account page at ${sampleRecord().baseUrl}/account.`))).toBe(true);
     await expect(readAccount()).resolves.toBeNull();
   });
 

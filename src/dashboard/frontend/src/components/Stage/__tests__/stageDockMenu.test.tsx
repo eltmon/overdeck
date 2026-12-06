@@ -13,8 +13,11 @@ vi.mock('../../explorer/search/QuickOpen', () => ({
   QuickOpen: ({ open, rootId }: { open: boolean; rootId: string }) => (open ? <div data-testid="quick-open">{rootId}</div> : null),
 }))
 
+// The opened browser pane would open a server tab (PAN-6038); only its pane record matters here.
+vi.mock('../panes/BrowserPane', () => ({ BrowserPane: () => null }))
+
 import { Stage } from '../index'
-import { usePanesStore, selectActivePaneId } from '../../../lib/panesStore'
+import { usePanesStore, selectActivePaneId, selectPanesForWorkspace } from '../../../lib/panesStore'
 import { useTerminalStateStore } from '../../terminal/terminalStateStore'
 import { useWorkDockStore } from '../../dock/workDockStore'
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock'
@@ -33,6 +36,7 @@ beforeEach(() => {
     if (url === '/api/workspace-registry') return Response.json({ workspaces: [] })
     if (url === '/api/conversations/pending-input') return Response.json([])
     if (url.startsWith('/api/projects/workflow-fixture/changes')) return Response.json({ projectKey: 'workflow-fixture', branch: 'main', commits: [] })
+    if (url === '/api/agent-requests') return Response.json({ requests: [] })
     return undefined
   })
 })
@@ -86,5 +90,46 @@ describe('Stage + menu dock entries (PAN-5289)', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Go to file…/ }))
     expect(useWorkDockStore.getState().byDeck[DECK]?.quickOpen).toBe(true)
     expect(await screen.findByTestId('quick-open')).toHaveTextContent('project:workflow-fixture')
+  })
+})
+
+describe('Stage + menu Browser (PAN-6038 D-13)', () => {
+  it('opens a floating browser pane labeled Browser', async () => {
+    renderStage()
+    await openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Browser' }))
+    const browser = selectPanesForWorkspace(DECK)(usePanesStore.getState()).find((pane) => pane.paneType === 'browser')
+    expect(browser).toMatchObject({ label: 'Browser', browserOwner: { kind: 'floating' } })
+  })
+})
+
+describe('Stage + menu order and keycaps (PAN-5295)', () => {
+  it('lists New conversation, Files, Changes in <project>, Go to file…, Terminal, Browser in order', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={qc}>
+        <Stage
+          deckKey={DECK}
+          renderHome={() => <div data-testid="home" />}
+          renderIssue={(id: string) => <div>{id}</div>}
+          onCreateConversation={vi.fn(async () => ({ error: 'unused' }))}
+        />
+      </QueryClientProvider>,
+    )
+    await openMenu()
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent?.replace(/\s*(Ctrl|⌘).*$/, ''))).toEqual([
+      'New conversation', 'Files', 'Changes in Workflow fixture', 'Go to file…', 'Terminal', 'Browser',
+    ])
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+  })
+
+  it('shows the registered keycap for this platform and none for an unbound shortcut', async () => {
+    vi.stubGlobal('navigator', { ...navigator, platform: 'Linux x86_64' })
+    renderStage()
+    await openMenu()
+    const files = screen.getByRole('menuitem', { name: /^Files$/ })
+    await waitFor(() => expect(files).toHaveTextContent('Ctrl Shift E'))
+    expect(files).toHaveAttribute('aria-keyshortcuts', 'Control+Shift+E')
+    expect(screen.getByRole('menuitem', { name: /^Terminal$/ }).querySelector('kbd')).toBeNull()
   })
 })

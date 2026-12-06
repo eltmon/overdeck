@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_MACHINE_LIMIT_MESSAGE, RELAY_CAP_MESSAGE, RELAY_MONTHLY_CAP_BYTES } from '../../../../packages/contracts/src/connect.ts';
 import type { MachineToDirectoryFrame } from '../../../../packages/contracts/src/connect.ts';
-import { EMPTY_DIRECTORY, reduce } from '../../../../services/connect/src/directory-state.ts';
+import { EMPTY_DIRECTORY, FORGET_SELF_ONLY_MESSAGE, reduce } from '../../../../services/connect/src/directory-state.ts';
 import type { DirectoryEffect, DirectoryState, SocketIdentity } from '../../../../services/connect/src/directory-state.ts';
 import { keyFingerprint } from '../../../../services/connect/src/fingerprint.ts';
 import { decodeMachineFrame } from '../../../../services/connect/src/protocol.ts';
@@ -10,6 +10,8 @@ import { machineKeyFingerprint } from '../../../../src/lib/anywhere/machine-key.
 const NOW = Date.UTC(2026, 10, 1, 12, 0, 0);
 const FREE: SocketIdentity = { deviceId: 'd-1', plan: 'free', maxDevices: 3 };
 const TESTER: SocketIdentity = { deviceId: 'd-1', plan: 'tester', maxDevices: null };
+const ANYWHERE: SocketIdentity = { deviceId: 'd-1', plan: 'anywhere', maxDevices: null };
+const ANYWHERE_RELAY: SocketIdentity = { deviceId: 'd-1', plan: 'anywhere_relay', maxDevices: null };
 const env = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const key = (n: number) => n.toString(16).padStart(2, '0').repeat(32);
 
@@ -63,17 +65,54 @@ describe('directory reducer: presence and the machine limit (PAN-2356 WI-5)', ()
     expect(sends(effects)[0]).toMatchObject({ to: 'self', frame: { type: 'welcome', plan: 'free', maxMachines: 3, relayAllowed: false } });
   });
 
-  it('frees a slot when a machine is forgotten', () => {
+  it('frees a slot when a machine forgets itself', () => {
     const state = register(3);
     const forgotten = reduce(
       state,
-      { kind: 'frame', registeredAs: env(1), frame: { type: 'forget', environmentId: env(3) } },
-      { now: NOW, online: new Set([env(3)]), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false },
+      { kind: 'frame', registeredAs: env(3), frame: { type: 'forget', environmentId: env(3) } },
+      { now: NOW, online: new Set([env(1), env(3)]), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false },
     );
     expect(forgotten.state.machines.map((m) => m.environmentId)).toEqual([env(1), env(2)]);
     expect(forgotten.effects).toContainEqual({ kind: 'delete-machine', environmentId: env(3) });
-    expect(forgotten.effects).toContainEqual({ kind: 'close', to: { environmentId: env(3) }, code: 4012, reason: 'forgotten' });
+    expect(forgotten.effects).toContainEqual({ kind: 'inbox-forget', environmentId: env(3) });
+    expect(closes(forgotten.effects)).toEqual([
+      { kind: 'close', to: { environmentId: env(3) }, code: 4012, reason: 'forgotten' },
+      { kind: 'close', to: 'self', code: 4012, reason: 'forgotten' },
+    ]);
+    const directory = sends(forgotten.effects).find((e) => e.kind === 'send' && e.to === 'others') as { frame: { machines: Array<{ environmentId: string; online: boolean }> } };
+    expect(directory.frame.machines.map((m) => [m.environmentId, m.online])).toEqual([[env(1), true], [env(2), false]]);
     expect(hello(forgotten.state, 4).state.machines).toHaveLength(3);
+  });
+
+  it('refuses a forget that names another machine and changes nothing (PAN-5888)', () => {
+    const approval = { requestId: 'r-1', fromEnv: env(2), toEnv: env(3), createdAt: NOW, expiresAt: NOW + 60_000 };
+    const state: DirectoryState = { ...register(3), approvals: [approval] };
+    for (const target of [env(3), env(9)]) {
+      const { state: next, effects } = reduce(
+        state,
+        { kind: 'frame', registeredAs: env(1), frame: { type: 'forget', environmentId: target } },
+        { now: NOW, online: new Set([env(1), env(2), env(3)]), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false },
+      );
+      expect(next).toBe(state);
+      expect(effects).toEqual([
+        { kind: 'send', to: 'self', frame: { type: 'error', code: 'bad_frame', message: FORGET_SELF_ONLY_MESSAGE } },
+        { kind: 'log', type: 'forget', environmentId: env(1), outcome: 'not_self' },
+      ]);
+    }
+  });
+
+  it('keeps a machine registered when another machine’s forget lands before or after its hello (PAN-5888)', () => {
+    const ctx = { now: NOW, online: new Set([env(1), env(2)]), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false };
+    const forgetOther = { kind: 'frame', registeredAs: env(1), frame: { type: 'forget', environmentId: env(2) } } as const;
+    const helloTwo = { kind: 'hello', registeredAs: null, identity: FREE, frame: helloFrame(2), fingerprint: 'fp-2' } as const;
+    const base = register(2);
+
+    const forgetFirst = reduce(reduce(base, forgetOther, ctx).state, helloTwo, ctx);
+    const helloFirst = reduce(reduce(base, helloTwo, ctx).state, forgetOther, ctx);
+    for (const result of [forgetFirst, helloFirst]) {
+      expect(result.state.machines.map((m) => m.environmentId)).toEqual([env(1), env(2)]);
+    }
+    expect(helloFirst.effects.some((e) => e.kind === 'close' || e.kind === 'delete-machine')).toBe(false);
   });
 
   it('has no machine limit on the tester plan', () => {
@@ -121,7 +160,11 @@ describe('directory reducer: presence and the machine limit (PAN-2356 WI-5)', ()
       { now: NOW, online: new Set(), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: false },
     );
     const logs = effects.filter((e) => e.kind === 'log');
-    expect(logs).toEqual([{ kind: 'log', type: 'hello', environmentId: env(1), outcome: 'registered' }]);
+    // PAN-5700: FREE carries no environmentId (an account Worker that predates it), which is logged too.
+    expect(logs).toEqual([
+      { kind: 'log', type: 'hello', environmentId: env(1), outcome: 'legacy_unbound' },
+      { kind: 'log', type: 'hello', environmentId: env(1), outcome: 'registered' },
+    ]);
   });
 });
 
@@ -396,5 +439,35 @@ describe('directory reducer: the account page removes a machine (PAN-4959 WI-2)'
     const { state: next, effects } = reduce(state, { kind: 'remove-machine', environmentId: env(9) }, CTX);
     expect(next).toBe(state);
     expect(effects).toEqual([{ kind: 'log', type: 'remove-machine', environmentId: env(9), outcome: 'unknown_machine' }]);
+  });
+});
+
+describe('directory reducer: the paid plans (PAN-4294 connect-paid-plans)', () => {
+  const ctx = { now: NOW, online: new Set<string>(), stunUrls: [], relayCapBytes: RELAY_MONTHLY_CAP_BYTES, turnConfigured: true };
+
+  it('welcomes anywhere as wire plan tester with tier anywhere, inbox but no relay', () => {
+    const { effects } = hello(EMPTY_DIRECTORY, 1, ANYWHERE);
+    expect(sends(effects)[0]).toMatchObject({ frame: { type: 'welcome', plan: 'tester', tier: 'anywhere', maxMachines: null, relayAllowed: false, inboxAllowed: true } });
+  });
+
+  it('welcomes anywhere_relay with relay and inbox, and mints relay credentials for it', () => {
+    const { state, effects } = hello(EMPTY_DIRECTORY, 1, ANYWHERE_RELAY);
+    expect(sends(effects)[0]).toMatchObject({ frame: { type: 'welcome', plan: 'tester', tier: 'anywhere_relay', relayAllowed: true, inboxAllowed: true } });
+    const asked = reduce(state, { kind: 'frame', registeredAs: env(1), frame: { type: 'ice-servers', requestId: 'r', relay: true } }, ctx);
+    expect(asked.effects).toContainEqual({ kind: 'fetch-turn', requestId: 'r' });
+  });
+
+  it('refuses the relay to anywhere without the add-on but accepts its inbox-create', () => {
+    const { state } = hello(EMPTY_DIRECTORY, 1, ANYWHERE);
+    const asked = reduce(state, { kind: 'frame', registeredAs: env(1), frame: { type: 'ice-servers', requestId: 'r', relay: true } }, ctx);
+    expect(sends(asked.effects)[0]).toMatchObject({ frame: { type: 'error', code: 'relay_not_allowed', requestId: 'r' } });
+    const inbox = reduce(state, { kind: 'frame', registeredAs: env(1), frame: { type: 'inbox-create', requestId: 'r2' } }, ctx);
+    expect(inbox.effects.some((e) => e.kind === 'send' && (e.frame as { type: string }).type === 'error')).toBe(false);
+    expect(inbox.effects.some((e) => e.kind === 'log' && e.outcome === 'plan_required')).toBe(false);
+  });
+
+  it('keeps free on the wire as free, tier free', () => {
+    const { effects } = hello(EMPTY_DIRECTORY, 1, FREE);
+    expect(sends(effects)[0]).toMatchObject({ frame: { type: 'welcome', plan: 'free', tier: 'free', relayAllowed: false, inboxAllowed: false } });
   });
 });

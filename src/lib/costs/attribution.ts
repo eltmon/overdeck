@@ -1,3 +1,4 @@
+import { isFlywheelConversationName } from '../flywheel/constants.js';
 import { findConversationForCostSession } from '../overdeck/conversations.js';
 import { getOverdeckDatabase } from '../overdeck/infra.js';
 
@@ -20,7 +21,7 @@ export function classifySessionBucket(
 ): NoIssueBucket {
   const conversation = lookup(input);
   if (!conversation) return NO_ISSUE_BUCKETS.unattributed;
-  if (conversation.name === 'flywheel-orchestrator') return NO_ISSUE_BUCKETS.flywheel;
+  if (isFlywheelConversationName(conversation.name)) return NO_ISSUE_BUCKETS.flywheel;
   return NO_ISSUE_BUCKETS.conversations;
 }
 

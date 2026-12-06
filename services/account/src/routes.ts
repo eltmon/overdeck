@@ -3,10 +3,11 @@
  *
  * Order per request: OPTIONS → 405; match path → 404; match method → 405 with Allow;
  * config gate → 503 for everything but /healthz (D-23); /admin* → 503 without OWNER_GITHUB_ID;
- * rate-limit bucket → 429 (D-12); 16 KiB body guard → 413 (D-28); handler.
+ * rate-limit bucket → 429 (D-12); body guard → 413 (D-28: 16 KiB, or the route's own limit); handler.
  *
  * Each work item adds its rows here and its handlers in its own module.
  */
+import { decodeRelayTicketKey } from '../../../packages/contracts/src/mcp-relay.ts';
 import type { Deps, Env, Handler, RequestContext } from './env.ts';
 import { parseConfig } from './env.ts';
 import { guardBody, json } from './http.ts';
@@ -18,23 +19,33 @@ import * as tokenEndpoint from './token-endpoint.ts';
 import * as deviceFlow from './device-flow.ts';
 import * as api from './api.ts';
 import * as deletion from './deletion.ts';
+import * as mcpRelayApi from './mcp-relay-api.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
+import * as adminBlocks from './admin/blocks.ts';
 import * as adminPending from './admin/pending.ts';
 import * as accountActions from './account-page/actions.ts';
 import * as accountPage from './account-page/page.ts';
 import * as accountSession from './account-page/session.ts';
+import * as billingActions from './billing/actions.ts';
+import * as creemWebhook from './billing/webhook.ts';
+import { WEBHOOK_MAX_BODY_BYTES } from './billing/webhook.ts';
 
 interface Route {
   method: string;
   pattern: string;
   handler: Handler;
   bucket?: Bucket;
+  /** Body limit for this route; every other route keeps MAX_BODY_BYTES (16 KiB). */
+  maxBodyBytes?: number;
 }
 
-/** GET /healthz: liveness plus whether the required configuration is present; reveals no value (FR-14). */
+/**
+ * GET /healthz: liveness plus whether the required configuration is present, and whether MCP relay
+ * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11); reveals no value (FR-14).
+ */
 function healthz(env: Env): Response {
-  return json({ ok: true, configured: parseConfig(env).ok });
+  return json({ ok: true, configured: parseConfig(env).ok, mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null });
 }
 
 const ROUTES: Route[] = [
@@ -46,23 +57,37 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/activate', handler: deviceFlow.activatePage },
   { method: 'POST', pattern: '/activate', handler: deviceFlow.activateSubmit, bucket: 'activate' },
   { method: 'POST', pattern: '/activate/confirm', handler: deviceFlow.activateConfirm, bucket: 'activate' },
+  { method: 'POST', pattern: '/activate/machine', handler: deviceFlow.activateMachine, bucket: 'activate' },
+  { method: 'POST', pattern: '/activate/continue', handler: deviceFlow.activateContinue, bucket: 'activate' },
   { method: 'GET', pattern: '/v1/me', handler: api.me },
   { method: 'GET', pattern: '/v1/devices', handler: api.listDevices },
   { method: 'PATCH', pattern: '/v1/devices/:id', handler: api.renameDevice },
   { method: 'DELETE', pattern: '/v1/devices/:id', handler: api.revokeDevice },
   { method: 'DELETE', pattern: '/v1/account', handler: deletion.requestDeletionHandler },
+  // No bucket: the MCP relay routes count per device inside the handler, after authentication (PAN-5490 D-3).
+  { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
+  { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler },
+  { method: 'POST', pattern: '/v1/mcp-relay/ticket', handler: mcpRelayApi.issueTicketHandler },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },
   { method: 'POST', pattern: '/admin/grants', handler: adminScreen.addGrant },
   { method: 'POST', pattern: '/admin/grants/:githubId/revoke', handler: adminScreen.revokeGrant },
   { method: 'POST', pattern: '/admin/pending/:githubId/allow', handler: adminPending.allow },
+  { method: 'POST', pattern: '/admin/blocks', handler: adminBlocks.block },
+  { method: 'POST', pattern: '/admin/blocks/:githubId/unblock', handler: adminBlocks.unblock },
   { method: 'GET', pattern: '/account', handler: accountPage.page },
   { method: 'POST', pattern: '/account/login', handler: accountSession.login, bucket: 'account-login' },
   { method: 'POST', pattern: '/account/logout', handler: accountSession.logout, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/machines/:environmentId/remove', handler: accountActions.removeMachine, bucket: 'account-action' },
+  { method: 'POST', pattern: '/account/devices/:deviceId/revoke', handler: accountActions.revokeAccountDevice, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete', handler: accountActions.deleteAccount, bucket: 'account-action' },
   { method: 'POST', pattern: '/account/delete/confirm', handler: accountActions.confirmDeleteAccount, bucket: 'account-action' },
+  { method: 'POST', pattern: '/account/billing/checkout', handler: billingActions.checkout, bucket: 'billing-action' },
+  { method: 'POST', pattern: '/account/billing/relay', handler: billingActions.relay, bucket: 'billing-action' },
+  { method: 'POST', pattern: '/account/billing/portal', handler: billingActions.portal, bucket: 'billing-action' },
+  // No bucket: Creem retries on its own schedule, and the signature check is the gate (PAN-4294 NFR-2).
+  { method: 'POST', pattern: '/webhooks/creem', handler: creemWebhook.handle, maxBodyBytes: WEBHOOK_MAX_BODY_BYTES },
 ];
 
 function matchPattern(pattern: string, pathname: string): Record<string, string> | null {
@@ -136,7 +161,7 @@ export async function handle(req: Request, env: Env, ctx: ExecutionContext, deps
     }
   }
 
-  const guarded = await guardBody(req);
+  const guarded = await guardBody(req, matched.route.maxBodyBytes);
   if (!guarded.ok) return guarded.response;
 
   try {

@@ -4,7 +4,7 @@
  * pending input surfaces as an answerable question, simple issue page shows
  * the status card + conversation composer.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest';
 import type { AgentSnapshot } from '@overdeck/contracts';
@@ -19,6 +19,12 @@ import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } fro
 // The narrative feed (stream/poll chain) is too heavy for jsdom; the contract
 // these tests prove is that the simple page MOUNTS it once an agent exists and
 // hides it before then. The feed itself is covered in SimpleActivityFeed.test.
+// Mutations attach the dashboard CSRF header (PAN-4670); skip the session fetch.
+vi.mock('../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test-csrf' })),
+}));
+
 vi.mock('./SimpleActivityFeed', () => ({
   SimpleActivityFeed: (props: { agent: { id: string } | null }) => (
     <div data-testid="simple-activity-feed" data-agent-id={props.agent?.id ?? ''} />
@@ -92,6 +98,8 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
       if (url === '/api/issues/resource-allocated') return Response.json([]);
       if (url === '/api/registered-projects') return Response.json([{ key: 'panopticon-cli', name: 'panopticon-cli', path: '/tmp' }]);
       if (url === '/api/prerequisites') return Response.json({ platform: 'linux', allRequiredFound: true, checks: [] });
+      if (url === '/api/conversations/pending-input') return Response.json([]);
+      if (url === '/api/conversations') return Response.json([]);
       return Response.json({});
     }));
   });
@@ -126,6 +134,7 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
     renderWithProviders(<SimpleHomePage />);
     expect(screen.getByText('Needs you')).toBeInTheDocument();
     expect(screen.getByText(/Which PostHog project/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Your answer')).toBeInTheDocument();
   });
 
   it('shows ready-to-merge with exactly one primary Merge action', () => {
@@ -142,15 +151,179 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
   it('simple home renders the composer with the talk row', async () => {
     seed({ issues: [] });
     renderWithProviders(<SimpleHomePage />);
-    const input = screen.getByTestId('home-composer-input');
-    fireEvent.change(input, { target: { value: 'hello' } });
-    expect(await screen.findByText('Talk it through first:')).toBeInTheDocument();
+    // PAN-6032: the composer is the prompt editor's content-editable, inside the composer card.
+    const input = await screen.findByTestId('home-composer-input');
+    expect(input).toHaveAttribute('contenteditable', 'true');
+    expect(within(screen.getByTestId('home-composer-card')).getByRole('button', { name: 'Other ways to send' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Not sure yet? Talk it through first' })).toBeInTheDocument();
   });
 
   it('backlog issues do not clutter the home (not-started stays out)', () => {
     seed({ issues: [makeIssue({ state: 'backlog', title: 'Far-future idea' })] });
     renderWithProviders(<SimpleHomePage />);
     expect(screen.queryByText('Far-future idea')).not.toBeInTheDocument();
+  });
+
+  // PAN-5371: the shared selector does not count a plan-ready issue, so it
+  // renders under Ready to start and must not also be a Needs-you card.
+  it('a planned issue shows under Ready to start and is not a Needs-you card', () => {
+    seed({
+      issues: [makeIssue({ state: 'planned' })],
+      derivedState: derived('planned'),
+    });
+    renderWithProviders(<SimpleHomePage />);
+    const readyToStart = screen.getByTestId('simple-ready-to-start');
+    expect(within(readyToStart).getByText('Set up PostHog product analytics')).toBeInTheDocument();
+    expect(within(readyToStart).getByRole('button', { name: 'Start work' })).toBeInTheDocument();
+    // The default fetch stub's /api/disk-alert response can add a stray "Disk low"
+    // card, so assert on keys rather than on the absence of any needs-you card.
+    const keys = screen.queryAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));
+    expect(keys).not.toContain('issue:PAN-1');
+  });
+
+  it('a pending question is one Needs-you card', () => {
+    seed({
+      issues: [makeIssue()],
+      agents: {
+        'agent-pan-1': makeAgent({
+          pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: {
+            toolUseId: 'tu-1',
+            askedAt: new Date().toISOString(),
+            questions: [{ question: 'Which PostHog project should events go to?', options: [] }],
+          },
+        }),
+      },
+    });
+    renderWithProviders(<SimpleHomePage />);
+    const cards = screen.queryAllByTestId('simple-needs-you-card').filter((el) => el.getAttribute('data-needs-you-key') === 'issue:PAN-1');
+    expect(cards).toHaveLength(1);
+  });
+
+  // ── PAN-6033: the one-sheet layout ─────────────────────────────────────
+  function seedMany(issues: Issue[], agents: Record<string, AgentSnapshot>, derivedState: Record<string, DerivedIssueState>, panes: BackendPane[] = []) {
+    useDashboardStore.setState({
+      ...INITIAL_READ_MODEL_STATE,
+      issuesRaw: issues,
+      agentsById: agents,
+      derivedIssueStateByIssueId: derivedState,
+      backendPanesById: Object.fromEntries(panes.map((pane) => [pane.id, pane])),
+    } as never);
+  }
+
+  function overrideFetch(routes: Record<string, unknown>) {
+    const base = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      return url in routes ? Response.json(routes[url]) : base(input, init);
+    }));
+  }
+
+  it('renders How can I help you? and the four sections in order', async () => {
+    const now = new Date().toISOString();
+    seedMany(
+      [
+        makeIssue({ identifier: 'PAN-1', title: 'Question issue' }),
+        makeIssue({ identifier: 'PAN-2', title: 'Ready issue', state: 'in_review' }),
+        makeIssue({ identifier: 'PAN-3', title: 'Working issue' }),
+        makeIssue({ identifier: 'PAN-4', title: 'Finished issue', state: 'done' }),
+      ],
+      {
+        'agent-pan-1': makeAgent({
+          pendingInputCount: 1,
+          pendingInputKinds: ['askUserQuestion'],
+          pendingAskUserQuestion: { toolUseId: 'tu-1', askedAt: now, questions: [{ question: 'Which one?', options: [] }] },
+        }),
+        'agent-pan-3': makeAgent({ id: 'agent-pan-3', issueId: 'PAN-3' }),
+        'agent-pan-4': makeAgent({ id: 'agent-pan-4', issueId: 'PAN-4', status: 'stopped', lastActivity: now }),
+      },
+      {
+        'PAN-2': derived('ready', { issueId: 'PAN-2', pr: OPEN_PR }),
+        'PAN-3': derived('working', { issueId: 'PAN-3' }),
+        'PAN-4': derived('merged', { issueId: 'PAN-4', pr: OPEN_PR }),
+      },
+      [{ ...workPane(), id: 'pane-3', issue: 'PAN-3' }],
+    );
+    renderWithProviders(<SimpleHomePage />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('How can I help you?');
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      'Needs you',
+      'Ready when you are',
+      'Working now',
+      'Finished this week',
+    ]);
+    expect(screen.queryByText(/things? needs? you\./)).not.toBeInTheDocument();
+    expect(await screen.findByTestId('home-setup-strip')).toBeInTheDocument();
+    expect(document.querySelector('[data-component="get-set-up-card"]')).toBeNull();
+  });
+
+  it('a stuck issue outside the Needs-you selector is a Working now trouble row', () => {
+    seedMany(
+      [makeIssue({ title: 'Flaky test investigation' })],
+      { 'agent-pan-1': makeAgent({ status: 'stuck', pendingInputKinds: [] }) },
+      {},
+    );
+    renderWithProviders(<SimpleHomePage />);
+    const row = screen.getByTestId('simple-trouble-row');
+    expect(within(row).getByText('Flaky test investigation')).toBeInTheDocument();
+    expect(within(row).getByText('Hit a problem')).toBeInTheDocument();
+    const keys = screen.queryAllByTestId('simple-needs-you-card').map((el) => el.getAttribute('data-needs-you-key'));
+    expect(keys).not.toContain('issue:PAN-1');
+  });
+
+  it('an active pause renders one paused row with Resume and no working row', () => {
+    seedMany(
+      [makeIssue({ title: 'Held issue' })],
+      { 'agent-pan-1': makeAgent({ status: 'stopped', paused: true, pausedReason: 'operator hold' }) },
+      { 'PAN-1': derived('working') },
+      [workPane()],
+    );
+    renderWithProviders(<SimpleHomePage />);
+    const rows = screen.getAllByTestId('simple-paused-row');
+    expect(rows).toHaveLength(1);
+    expect(within(rows[0]).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
+    expect(screen.getAllByText('Held issue')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Watch' })).not.toBeInTheDocument();
+  });
+
+  it('a paused issue that is also stuck renders only its paused row', () => {
+    seedMany(
+      [makeIssue({ title: 'Held and stuck' })],
+      { 'agent-pan-1': makeAgent({ status: 'stuck', paused: true, pausedReason: 'operator hold', pendingInputKinds: [] }) },
+      { 'PAN-1': derived('working') },
+    );
+    renderWithProviders(<SimpleHomePage />);
+    expect(screen.getAllByTestId('simple-paused-row')).toHaveLength(1);
+    expect(screen.queryByTestId('simple-trouble-row')).not.toBeInTheDocument();
+  });
+
+  it('shows Get set up above the sections while Claude is not signed in', async () => {
+    overrideFetch({
+      '/api/prerequisites': {
+        platform: 'linux',
+        allRequiredFound: true,
+        checks: [],
+        auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } },
+      },
+    });
+    seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });
+    renderWithProviders(<SimpleHomePage />);
+    await waitFor(() => expect(document.querySelector('[data-component="get-set-up-card"]')).not.toBeNull());
+    const card = document.querySelector('[data-component="get-set-up-card"]')!;
+    const working = document.getElementById('home-working')!;
+    expect(card.compareDocumentPosition(working) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
+  });
+
+  it('a fresh install with no projects welcomes the operator and offers the first project', async () => {
+    overrideFetch({ '/api/registered-projects': [], '/api/disk-alert': { level: 'ok' } });
+    seed({ issues: [] });
+    renderWithProviders(<SimpleHomePage />);
+    expect(await screen.findByText('Welcome to Overdeck.')).toBeInTheDocument();
+    expect(screen.getByText('Add your first project')).toBeInTheDocument();
+    expect(screen.getByText('Things to try')).toBeInTheDocument();
+    expect(screen.queryByText('Needs you')).not.toBeInTheDocument();
   });
 });
 
@@ -350,6 +523,21 @@ describe('SimpleIssuePage (C-SIMPLE)', () => {
       expect(fetchMock).toHaveBeenCalledWith('/api/agents/agent-pan-1/recover', expect.objectContaining({ method: 'POST' }));
     });
     expect(fetchMock).not.toHaveBeenCalledWith('/api/workspaces/PAN-1/unstick', expect.anything());
+  });
+
+  // PAN-6014: an agent parked on a Claude Code permission prompt is answered in its terminal.
+  it("permission prompt: sends the operator to the agent's session terminal", () => {
+    window.history.replaceState(null, '', '/issues/PAN-1');
+    seed({
+      issues: [makeIssue()],
+      agents: { 'agent-pan-1': makeAgent({ hasPendingQuestion: true, pendingQuestionReason: 'tool_permission' }) },
+      derivedState: derived('working'),
+      panes: [workPane()],
+    });
+    renderWithProviders(<SimpleIssuePage issueId="PAN-1" />);
+    expect(screen.getByTestId('simple-permission-card')).toHaveTextContent('It needs your permission to continue');
+    fireEvent.click(screen.getByRole('button', { name: 'Answer in the terminal' }));
+    expect(window.location.pathname + window.location.search).toBe('/issues/PAN-1?tab=terminal&agent=agent-pan-1');
   });
 
   /**

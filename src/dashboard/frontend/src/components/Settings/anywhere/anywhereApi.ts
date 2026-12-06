@@ -399,3 +399,31 @@ export async function savePublicMcp(enabled: boolean): Promise<ApiResult<PublicM
     body: JSON.stringify({ enabled }),
   }));
 }
+
+export const ANYWHERE_MCP_RELAY_QUERY_KEY = ['anywhere-mcp-relay'] as const;
+
+/** `GET /api/mcp/relay` (PAN-5494): mirrors McpRelayRouteStatus in routes/mcp-relay.ts. */
+export interface McpRelayStatus {
+  enabled: boolean;
+  hostname: string | null;
+  url: string | null;
+  state: 'off' | 'connecting' | 'certificate' | 'online' | 'error';
+  error: string | null;
+  certificateExpiresAt: string | null;
+  certificateRetryAt: string | null;
+  ctAlert: boolean | null;
+}
+
+export async function loadMcpRelay(): Promise<McpRelayStatus> {
+  const result = await readResult<McpRelayStatus>(await fetch('/api/mcp/relay'));
+  if (!isOk(result)) throw new Error(apiError(result));
+  return result.body;
+}
+
+export async function saveMcpRelay(enabled: boolean): Promise<ApiResult<McpRelayStatus>> {
+  return readResult(await fetch('/api/mcp/relay', {
+    method: 'PUT',
+    headers: await dashboardMutationJsonHeaders(),
+    body: JSON.stringify({ enabled }),
+  }));
+}

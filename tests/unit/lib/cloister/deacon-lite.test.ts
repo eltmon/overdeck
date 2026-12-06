@@ -24,6 +24,10 @@ const mocks = vi.hoisted(() => ({
   recoverAdvisoryFollowups: vi.fn(async () => [] as string[]),
   readRecordedAgentStopAt: vi.fn((): number | null => null),
   resumeCrashedWorkAgents: vi.fn(async () => [] as string[]),
+  settleDeadAgentStates: vi.fn(async (_now?: number, _overrides?: Record<string, unknown>) => [] as string[]),
+  watchFlywheelLoop: vi.fn(async () => [] as string[]),
+  surfaceVerificationDeferrals: vi.fn(async () => [] as string[]),
+  surfaceVerificationFailures: vi.fn(async () => [] as string[]),
   logDeaconEvent: vi.fn(),
 }));
 
@@ -110,6 +114,20 @@ vi.mock('../../../../src/lib/cloister/advisory-followup-patrol.js', () => ({
 vi.mock('../../../../src/lib/cloister/crashed-work-resume.js', () => ({
   resumeCrashedWorkAgents: mocks.resumeCrashedWorkAgents,
 }));
+// PAN-6068: the settle routine writes agent state; never run its real doors here.
+vi.mock('../../../../src/lib/cloister/dead-agent-settle.js', () => ({
+  settleDeadAgentStates: mocks.settleDeadAgentStates,
+}));
+vi.mock('../../../../src/lib/cloister/verification-failure-patrol.js', () => ({
+  surfaceVerificationFailures: mocks.surfaceVerificationFailures,
+}));
+vi.mock('../../../../src/lib/cloister/deferred-verification-patrol.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/cloister/deferred-verification-patrol.js')>()),
+  surfaceVerificationDeferrals: mocks.surfaceVerificationDeferrals,
+}));
+vi.mock('../../../../src/lib/cloister/flywheel-watchdog.js', () => ({
+  watchFlywheelLoop: mocks.watchFlywheelLoop,
+}));
 
 vi.mock('../../../../src/lib/persistent-logger.js', () => ({
   logDeaconEvent: mocks.logDeaconEvent,
@@ -120,6 +138,7 @@ const {
   checkStuckWorkAgents,
   reconcileAgentLiveness,
   reapClosedIssueAgents,
+  runClosedIssueReapPass,
   runDeaconLite,
   runDeaconLitePatrol,
   setPatrolRunObserver,
@@ -128,8 +147,10 @@ const {
   stopDeaconLite,
   DEACON_LITE_INTERVAL_MS,
   setAgentStoppedNotifier,
+  setAgentStatusChangedNotifier,
   __resetStuckWorkAgentCooldownForTests,
   __resetReportedDeadAgentsForTests,
+  __resetClosedIssueReapForTests,
 } = await import('../../../../src/lib/cloister/deacon-lite.js');
 const { checkApiErrorAgents, __resetApiErrorRecoveryStateForTests } = await import('../../../../src/lib/cloister/deacon-api-recovery.js');
 
@@ -157,15 +178,18 @@ describe('deacon-lite', () => {
     mocks.reconcileClosedIssueAgents.mockResolvedValue([]);
     mocks.readRecordedAgentStopAt.mockReturnValue(null);
     mocks.resumeCrashedWorkAgents.mockResolvedValue([]);
+    mocks.settleDeadAgentStates.mockResolvedValue([]);
     __resetStuckWorkAgentCooldownForTests();
     __resetReportedDeadAgentsForTests();
     __resetApiErrorRecoveryStateForTests();
+    __resetClosedIssueReapForTests();
     mocks.isDeaconGloballyPaused.mockReturnValue(false);
   });
 
   afterEach(() => {
     setPatrolRunObserver(null);
     stopDeaconLite();
+    __resetClosedIssueReapForTests();
     vi.useRealTimers();
   });
 
@@ -623,12 +647,46 @@ describe('deacon-lite', () => {
   });
 
   describe('runDeaconLite', () => {
-    it('awaits all four routines in order', async () => {
+    it('starts the closed-issue reaper pass each tick', async () => {
       mocks.listAgentStates.mockReturnValue([]);
       mocks.liveAgentInventory.mockResolvedValue(inventory([]));
 
       await expect(runDeaconLite()).resolves.toBeUndefined();
       expect(mocks.reconcileClosedIssueAgents).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not wait for a reaper pass that has not finished (PAN-6066)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.reconcileClosedIssueAgents.mockReturnValue(new Promise(() => {}));
+
+      await expect(runDeaconLite()).resolves.toBeUndefined();
+
+      expect(mocks.retryDeferredHandoffs).toHaveBeenCalledTimes(1);
+    });
+
+    it('joins a running reaper pass instead of starting a second (PAN-6066)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      let resolveReap: (value: string[]) => void = () => {};
+      mocks.reconcileClosedIssueAgents.mockReturnValue(new Promise<string[]>((resolve) => { resolveReap = resolve; }));
+
+      await runDeaconLite();
+      await runDeaconLite();
+
+      expect(mocks.reconcileClosedIssueAgents).toHaveBeenCalledTimes(1);
+      resolveReap([]);
+    });
+
+    it('logs a reaper failure to deacon.log without rejecting (PAN-6066)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.reconcileClosedIssueAgents.mockRejectedValue(new Error('tracker unavailable'));
+
+      await runDeaconLite();
+      await runClosedIssueReapPass();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] reapClosedIssueAgents failed: tracker unavailable');
     });
 
     it('runs recoverSilentReviewers right after recoverUndispatchedReviews (PAN-4433)', async () => {
@@ -655,6 +713,22 @@ describe('deacon-lite', () => {
       expect(mocks.reapFinishedRemoteAgents).not.toHaveBeenCalled();
       expect(mocks.recoverAdvisoryFollowups).not.toHaveBeenCalled();
       expect(mocks.resumeCrashedWorkAgents).not.toHaveBeenCalled();
+      expect(mocks.watchFlywheelLoop).not.toHaveBeenCalled();
+      expect(mocks.surfaceVerificationDeferrals).not.toHaveBeenCalled();
+      expect(mocks.surfaceVerificationFailures).not.toHaveBeenCalled();
+    });
+
+    it('runs the Flywheel watchdog first and logs its lines (PAN-5667)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.watchFlywheelLoop.mockResolvedValueOnce(['watchFlywheelLoop: sent /pan-flywheel to conv-flywheel']);
+
+      await runDeaconLite();
+
+      expect(mocks.watchFlywheelLoop).toHaveBeenCalledTimes(1);
+      expect(mocks.watchFlywheelLoop.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.listAgentStates.mock.invocationCallOrder[0]!);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] watchFlywheelLoop: sent /pan-flywheel to conv-flywheel');
     });
 
     it('runs the remote reap once, last, after retryDeferredHandoffs (PAN-4295)', async () => {
@@ -684,20 +758,77 @@ describe('deacon-lite', () => {
         .toBeLessThan(mocks.reconcileClosedIssueAgents.mock.invocationCallOrder[0]!);
     });
 
+    it('runDeaconLite runs settleDeadAgentStates after resumeCrashedWorkAgents with the status notifier (PAN-6068)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.settleDeadAgentStates.mockResolvedValue(['settleDeadAgentStates: settled planning-pan-1 running → stopped (dead)']);
+      const notifier = vi.fn();
+      setAgentStatusChangedNotifier(notifier);
+
+      try {
+        await runDeaconLite();
+
+        expect(mocks.settleDeadAgentStates).toHaveBeenCalledTimes(1);
+        expect(mocks.resumeCrashedWorkAgents.mock.invocationCallOrder[0])
+          .toBeLessThan(mocks.settleDeadAgentStates.mock.invocationCallOrder[0]!);
+        expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] settleDeadAgentStates: settled planning-pan-1 running → stopped (dead)');
+        // The settle routine's status changes go through the registered notifier, with no live pane.
+        const overrides = mocks.settleDeadAgentStates.mock.calls[0]![1] as { notifyStatusChanged: (state: unknown, previous: string) => void };
+        const settled = { id: 'agent-pan-1', status: 'stopped' };
+        overrides.notifyStatusChanged(settled, 'starting');
+        expect(notifier).toHaveBeenCalledWith(settled, 'starting', false);
+      } finally {
+        setAgentStatusChangedNotifier(null);
+      }
+    });
+
     it('runDeaconLite logs each routine action line', async () => {
       mocks.listAgentStates.mockReturnValue([]);
       mocks.liveAgentInventory.mockResolvedValue(inventory([]));
       mocks.resumeCrashedWorkAgents.mockResolvedValue(['resumeCrashedWorkAgents: resumed agent-pan-5337']);
-      mocks.reconcileClosedIssueAgents.mockResolvedValue(['Reaped agent-pan-9 — parent issue PAN-9 is closed']);
+      // PAN-6066: the detached reaper pass may still be in flight when
+      // runDeaconLite() resolves. Hold its resolution open so the pass is
+      // still the one `runClosedIssueReapPass()` joins below, not a second one.
+      let resolveReap: (value: string[]) => void = () => {};
+      mocks.reconcileClosedIssueAgents.mockReturnValue(new Promise<string[]>((resolve) => { resolveReap = resolve; }));
       mocks.recoverAdvisoryFollowups.mockResolvedValue(['PAN-7: 1 follow-up outcome(s)']);
 
       await runDeaconLite();
+      resolveReap(['Reaped agent-pan-9 — parent issue PAN-9 is closed']);
+      await runClosedIssueReapPass();
 
-      expect(mocks.logDeaconEvent.mock.calls.map((call) => call[0])).toEqual([
+      const lines = mocks.logDeaconEvent.mock.calls.map((call) => call[0]);
+      expect(lines).toHaveLength(3);
+      expect(lines).toEqual(expect.arrayContaining([
         '[deacon-lite] resumeCrashedWorkAgents: resumed agent-pan-5337',
         '[deacon-lite] Reaped agent-pan-9 — parent issue PAN-9 is closed',
         '[deacon-lite] PAN-7: 1 follow-up outcome(s)',
-      ]);
+      ]));
+    });
+
+    it('surfaces deferred verifications once per tick, after the review retries, and logs its lines (PAN-5762)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.surfaceVerificationDeferrals.mockResolvedValueOnce(['surfaceVerificationDeferrals: told the operator that MIN-1163 needs them (cap)']);
+
+      await runDeaconLite();
+
+      expect(mocks.surfaceVerificationDeferrals).toHaveBeenCalledTimes(1);
+      // recoverStalledReviews (real here) runs before it, recoverUndispatchedReviews after it.
+      expect(mocks.surfaceVerificationDeferrals.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.recoverUndispatchedReviews.mock.invocationCallOrder[0]!);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] surfaceVerificationDeferrals: told the operator that MIN-1163 needs them (cap)');
+    });
+
+    it('surfaces failed verifications once per tick and logs its lines (PAN-5766)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.surfaceVerificationFailures.mockResolvedValueOnce(["surfaceVerificationFailures: announced PAN-9's failure at lint"]);
+
+      await runDeaconLite();
+
+      expect(mocks.surfaceVerificationFailures).toHaveBeenCalledTimes(1);
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith("[deacon-lite] surfaceVerificationFailures: announced PAN-9's failure at lint");
     });
 
     it('runs the advisory follow-up patrol once, after the remote reap (PAN-5218)', async () => {
@@ -709,6 +840,32 @@ describe('deacon-lite', () => {
       expect(mocks.recoverAdvisoryFollowups).toHaveBeenCalledTimes(1);
       expect(mocks.reapFinishedRemoteAgents.mock.invocationCallOrder[0])
         .toBeLessThan(mocks.recoverAdvisoryFollowups.mock.invocationCallOrder[0]!);
+    });
+
+    it("logs a routine's duration when it outlasts the patrol interval (PAN-6066)", async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      mocks.retryDeferredHandoffs.mockReturnValue(
+        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 90_000)),
+      );
+
+      const run = runDeaconLite();
+      await vi.advanceTimersByTimeAsync(90_000);
+      await run;
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] retryDeferredHandoffs took 90s, longer than the 60s patrol interval',
+      );
+    });
+
+    it('logs no duration line for a routine under the interval', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+
+      await runDeaconLite();
+
+      const lines = mocks.logDeaconEvent.mock.calls.map((call) => call[0] as string);
+      expect(lines.some((line) => line.includes('longer than the 60s patrol interval'))).toBe(false);
     });
   });
 
@@ -727,7 +884,7 @@ describe('deacon-lite', () => {
       expect(getDeaconLiteStatus().lastRunAt).toBe(expectedAt);
     });
 
-    it('reports the error text when reconcileClosedIssueAgents rejects', async () => {
+    it('does not fail the patrol when reconcileClosedIssueAgents rejects (PAN-6066: the reaper is detached)', async () => {
       mocks.listAgentStates.mockReturnValue([]);
       mocks.liveAgentInventory.mockResolvedValue(inventory([]));
       mocks.reconcileClosedIssueAgents.mockRejectedValue(new Error('tracker down'));
@@ -735,10 +892,12 @@ describe('deacon-lite', () => {
       setPatrolRunObserver(observer);
 
       await expect(runDeaconLitePatrol()).resolves.toBeUndefined();
+      await runClosedIssueReapPass().catch(() => {});
 
       expect(observer).toHaveBeenCalledTimes(1);
-      expect(observer).toHaveBeenCalledWith(expect.objectContaining({ error: 'tracker down' }));
-      expect(getDeaconLiteStatus().lastRunError).toBe('tracker down');
+      expect(observer).toHaveBeenCalledWith(expect.objectContaining({ error: null }));
+      expect(getDeaconLiteStatus().lastRunError).toBeNull();
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith('[deacon-lite] reapClosedIssueAgents failed: tracker down');
     });
 
     it('still reports while globally paused, without running any routine', async () => {
@@ -790,6 +949,35 @@ describe('deacon-lite', () => {
       await expect(runDeaconLitePatrol()).resolves.toBeUndefined();
 
       expect(getDeaconLiteStatus().lastRunAt).not.toBeNull();
+    });
+
+    it('logs a still-running line when a tick joins a patrol stuck in one routine (PAN-6066)', async () => {
+      mocks.listAgentStates.mockReturnValue([]);
+      mocks.liveAgentInventory.mockResolvedValue(inventory([]));
+      let resolveRetry: (value: string[]) => void = () => {};
+      mocks.retryDeferredHandoffs.mockReturnValue(new Promise<string[]>((resolve) => { resolveRetry = resolve; }));
+
+      const first = runDeaconLitePatrol();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      runDeaconLitePatrol();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] patrol still running: retryDeferredHandoffs has run 120s',
+      );
+      resolveRetry([]);
+      await first;
+    });
+
+    it('logs the reaper pass duration and a still-running line on join (PAN-6066)', async () => {
+      mocks.reconcileClosedIssueAgents.mockReturnValue(new Promise<string[]>(() => {}));
+
+      runClosedIssueReapPass();
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      runClosedIssueReapPass();
+
+      expect(mocks.logDeaconEvent).toHaveBeenCalledWith(
+        '[deacon-lite] reapClosedIssueAgents still running: 120s',
+      );
     });
   });
 

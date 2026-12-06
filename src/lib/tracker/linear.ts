@@ -277,13 +277,23 @@ export class LinearTracker implements IssueTracker {
       const issue = await self.client.issue(issueId);
       const comments = await issue.comments();
 
-      return comments.nodes.map((c) => ({
-        id: c.id,
-        issueId,
-        body: c.body,
-        author: c.user?.then((u) => u?.name ?? 'Unknown') as unknown as string, // Simplified
-        createdAt: c.createdAt.toISOString(),
-        updatedAt: c.updatedAt.toISOString(),
+      // One fetch per distinct author, not per comment.
+      const users = new Map<string, Promise<{ name: string; app: boolean } | undefined>>();
+      return Promise.all(comments.nodes.map(async (c) => {
+        // A comment from a workspace user is trusted; one synced from outside
+        // Linear (external user, bot actor, app user) is not (PAN-5696).
+        if (c.userId && !users.has(c.userId)) users.set(c.userId, Promise.resolve(c.user));
+        const user = c.userId ? await users.get(c.userId) : undefined;
+        const trusted = Boolean(user) && !user?.app && !c.externalUserId && !c.botActor;
+        return {
+          id: c.id,
+          issueId,
+          body: c.body,
+          author: user?.name ?? 'Unknown',
+          authorAssociation: trusted ? 'MEMBER' : 'NONE',
+          createdAt: c.createdAt.toISOString(),
+          updatedAt: c.updatedAt.toISOString(),
+        };
       }));
     });
   }

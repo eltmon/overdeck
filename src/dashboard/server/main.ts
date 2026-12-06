@@ -14,6 +14,7 @@ import { runServer } from './server.js';
 import { startSharedIssueService, getSharedIssueService } from './services/issue-service-singleton.js';
 import { startAgentEnrichmentService, stopAgentEnrichmentService } from './services/agent-enrichment-service.js';
 import { startDiskAlertService, stopDiskAlertService } from './services/disk-alert-service.js';
+import { startGateStarvationService, stopGateStarvationService } from './services/gate-starvation-service.js';
 import { startHarnessAutoUpdateService, stopHarnessAutoUpdateService } from './services/harness-auto-update-service.js';
 import { startNeedsYouPushService, stopNeedsYouPushService } from './services/needs-you-push-service.js';
 import { startLiveActivityService, stopLiveActivityService } from './services/live-activity-service.js';
@@ -36,7 +37,7 @@ import { startRestartAnnouncer, stopRestartAnnouncer } from './services/restart-
 import { startUatTrainReconciler, stopUatTrainReconciler } from './services/uat-train.js';
 import { runAutoMergeSchedulerTick } from './services/auto-merge-scheduler.js';
 import { runBatchAutoPromoteTick } from './services/batch-auto-promote.js';
-import { invalidatePullRequestListingOnApproval } from './services/issue-pr-refresh.js';
+import { refreshOnPipelineJournalEntry } from './services/issue-pr-refresh.js';
 import { runApprovalAtHeadRefreshTick } from './services/approval-at-head-refresh.js';
 import { startTtsSummarizer, stopTtsSummarizer } from './services/tts-summarizer.js';
 import { startTtsPlayback, stopTtsPlayback } from './services/tts-playback.js';
@@ -78,14 +79,13 @@ import { startScheduledMessagePatrol, stopScheduledMessagePatrol } from './servi
 import { warnIfAutonomousMergeBackendUnavailable } from './services/merge-backend-health.js';
 import { warnIfAppCannotMerge } from './services/merge-app-scopes-health.js';
 import { startConversationSearchWatcher, stopConversationSearchWatcher } from './services/conversation-search-watcher.js';
+import { republishConversationSearchActivity } from './services/conversation-search-activity.js';
 import { startConversationRescanScheduler, stopConversationRescanScheduler } from './services/conversation-rescan-scheduler.js';
 import { startConversationSweeps, stopConversationSweeps } from './services/conversation-sweeps.js';
 import { startVaultService, stopVaultService } from './services/vault-service.js';
 import { startVaultBrowseService } from './services/vault-browse-service.js';
-import { startGitHubQuotaSampler } from '../../lib/github-quota/sampler.js';
-import { startPrWebhookFreshness } from './services/pr-webhook-freshness.js';
-import { startGitHubQuotaPublisher } from './services/github-quota.js';
-import { registerGitHubRateLimitedTelemetry, startGitHubQuotaTelemetry } from '../../lib/telemetry/github-quota-telemetry.js';
+import { startGitHubQuotaServices } from './services/github-quota-services.js';
+import { stopServerBrowser } from '../../lib/browser/server-browser.js';
 import { ensureOperatorHash } from '../../lib/telemetry/operator-hash.js';
 import { closeConversationSearchService } from './services/conversation-search-service.js';
 import { startCostReconcileService, stopCostReconcileService } from './services/cost-reconcile-service.js';
@@ -93,7 +93,6 @@ import { startSyncAutoService, stopSyncAutoService } from './services/sync-auto-
 import { startOperatorMemorySyncService, stopOperatorMemorySyncService } from './services/operator-memory-sync-service.js';
 import { startEventLoopMonitor, stopEventLoopMonitor } from './services/event-loop-monitor.js';
 import { formatBootGateState, resolveBootGates } from '../../lib/boot-gates.js';
-import { setLastCleanShutdownAt } from '../../lib/overdeck/control-settings.js';
 import { startDeaconChild, stopDeaconChild } from './services/deacon-supervisor.js';
 import { stopAllKnowledgeViewers } from './services/knowledge-viewer.js';
 import { existsSync } from 'node:fs';
@@ -110,6 +109,7 @@ import { getShareManager } from './services/share-host.js';
 import { fleetUpdateService } from './services/fleet-update-service.js';
 import { startServerBootTelemetry } from './telemetry.js';
 import { hostsMachineLinks, isPeerDashboardProcess } from '../../lib/boot-gates.js';
+import { stampDashboardRunCleanExit } from './services/restart-recovery/run-marker.js';
 import { isSmeeConfigured, startSmeeProcess } from '../../lib/smee.js';
 import { listProjectsSync } from '../../lib/projects.js';
 import { backfillIssueWorkspaces, backfillMainWorkspaces, migrateMemoryHomesToWorkspacesOnce, seedProjectsFromYaml } from '../../lib/workspaces/rebuild.js';
@@ -146,7 +146,7 @@ void (async () => {
 })();
 
 // Ensure OVERDECK_HOME exists before any service that needs it (e.g. CacheService opening cache.db)
-await mkdir(getOverdeckHome(), { recursive: true });
+await mkdir(getOverdeckHome(), { recursive: true, mode: 0o700 }).then(() => import('../../lib/home-permissions.js')).then((m) => m.tightenOverdeckHomeDirectory(getOverdeckHome())); // PAN-5743: owner-only
 
 await import('../../lib/claude-permission-mode-pin.js').then(async (m) => { const r = await m.pinClaudePermissionModeOnce(); if (r.notice) console.log(`[overdeck] ${r.notice}`); }).catch(() => undefined); // PAN-5151
 if (process.env.OVERDECK_MODE === 'desktop') void import('../../lib/claude-hooks-provision.js').then((m) => m.provisionClaudeHooksForDesktopBoot()); // PAN-2595
@@ -219,7 +219,11 @@ try {
 // PAN-4645 D-4645-19: this machine's environment id on local conversation rows (non-fatal).
 await bootConversationEnvironmentOrWarn();
 
-if (!isPeerDashboardProcess()) (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory
+if (!isPeerDashboardProcess() || process.env.OVERDECK_RESTART_RECOVERY_IN_PEER === '1') (await import('./services/backend-restart-recovery.js')).startBackendRestartRecovery(); // PAN-5091: before the read model starts the inventory; PAN-5803: an isolated test server opts in
+if (!isPeerDashboardProcess()) (await import('./services/usage-limit-hold.js')).startUsageLimitHold(); // PAN-5856
+if (!isPeerDashboardProcess()) await (await import('./services/plan-usage-alerts.js')).startPlanUsageAlerts(); // PAN-6057
+if (!isPeerDashboardProcess()) (await import('./services/idle-compaction.js')).startIdleCompaction(); // PAN-6057
+if (!isPeerDashboardProcess()) await (await import('./services/shutdown/boot.js')).startShutdownServices(); // PAN-5342
 // Bind the HTTP socket before starting any background service or the Deacon.
 // A bind failure is retried by server.ts and then terminates this process through
 // Effect's Node runtime; no headless orchestrator is allowed to survive it.
@@ -288,9 +292,11 @@ console.log(`[overdeck] AgentEnrichmentService started${isPeerDashboard ? ' (pee
 if (!isPeerDashboard) {
   startNeedsYouPushService({ readConversationFeed: () => getConversationsPendingInputFeed(conversationReadDependencies) });
   startDiskAlertService(); // PAN-5093
+  startGateStarvationService(); // PAN-5621
   startHarnessAutoUpdateService(); // PAN-5108
   startLiveActivityService();
 }
+if (!isPeerDashboard) (await import('./services/stack-reclaim-service.js')).startStackReclaimService(); // PAN-5623
 
 // Enable demand-driven agent output capture. The poller starts only while an
 // RPC or public SSE subscriber has expressed output interest.
@@ -336,7 +342,7 @@ setPipelineHandler((event) => {
       } catch (err) {
         console.error('[pipeline] Failed to append pipeline.journal event:', err);
       }
-      invalidatePullRequestListingOnApproval(event.entry);
+      refreshOnPipelineJournalEntry(event.entry);
       return;
     }
 
@@ -586,7 +592,7 @@ if (!isPeerDashboard) {
   console.log('[overdeck] Operator memory sync service started (60 s after boot, then every 15 min, when synced)');
 }
 
-const conversationSearchWatcher = startConversationSearchWatcher();
+const conversationSearchWatcher = startConversationSearchWatcher({ startUpgrade: true });
 console.log(conversationSearchWatcher
   ? '[overdeck] Conversation search watcher started'
   : '[overdeck] Conversation search watcher skipped (conversationSearch.enabled=false)');
@@ -606,12 +612,8 @@ if (!isPeerDashboard || process.env.OVERDECK_VAULT_IN_PEER === '1') {
 
 // PAN-4264: sample GitHub /rate_limit into the quota ledger (boot +2 min, then every 5 min)
 // and publish the quota snapshot to the read model every 30 s when it changes.
-const stopGitHubQuotaSampler = isPeerDashboard ? () => undefined : startGitHubQuotaSampler();
-const stopPrWebhookFreshness = startPrWebhookFreshness({ isPeerDashboard });
-const stopGitHubQuotaPublisher = isPeerDashboard ? () => undefined : startGitHubQuotaPublisher();
 // PAN-4264: hourly bucketed github_quota_sample, and a throttled github_rate_limited per refusal.
-const stopGitHubQuotaTelemetry = isPeerDashboard ? () => undefined : startGitHubQuotaTelemetry();
-const stopGitHubRateLimitedTelemetry = registerGitHubRateLimitedTelemetry();
+const stopGitHubQuotaServices = startGitHubQuotaServices({ isPeerDashboard });
 // PAN-4264: derive the opt-in operatorHash once, when operator grouping is on.
 void ensureOperatorHash();
 
@@ -651,6 +653,10 @@ if (!isPeerDashboard) {
 
 void (async () => {
   const store = await initEventStore();
+  // PAN-5609: the startup sweep can begin (and emit) before this resolves;
+  // republish whatever the tracker currently holds so a client that connects
+  // in that window still sees it instead of a stuck idle indicator.
+  republishConversationSearchActivity();
   // Request serving comes first. Resource convergence starts only after the
   // Node 22 server has bound its socket, then all boot/event/periodic work flows
   // through the same non-overlapping project queue.
@@ -658,7 +664,7 @@ void (async () => {
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const stopTriggers = startResourceRefreshTriggers();
     const stopConvergence = startProjectResourceConvergence();
-    const stopResourcesSnapshot = startResourcesSnapshotService();
+    const stopResourcesSnapshot = startResourcesSnapshotService({ measureDisk: !isPeerDashboard }); // PAN-5846 D14
     // PAN-4311 D1: the runaway patrol lives here, beside the snapshot it feeds.
     startRunawayPatrol();
     stopResourceRefreshServices = () => {
@@ -747,11 +753,7 @@ let shuttingDown = false;
 const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   if (shuttingDown) return;
   shuttingDown = true;
-  try {
-    setLastCleanShutdownAt(new Date().toISOString());
-  } catch (err) {
-    console.warn('[overdeck] failed to record clean shutdown marker:', err);
-  }
+  stampDashboardRunCleanExit(); // PAN-5803: synchronous, before Effect runMain's teardown exits
   console.log(`[overdeck] received ${signal} (pid=${process.pid} ppid=${process.ppid}) — shutting down`);
   try {
     const notifiedClients = broadcastServerRestarting();
@@ -773,6 +775,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopAgentEnrichmentService();
   stopNeedsYouPushService();
   stopDiskAlertService(); // PAN-5093
+  stopGateStarvationService(); // PAN-5621
   stopHarnessAutoUpdateService(); // PAN-5108
   stopLiveActivityService();
   stopAgentOutputService();
@@ -792,6 +795,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   stopOperatorMemorySyncService();
   stopRestartAnnouncer();
   await stopAllKnowledgeViewers().catch((err) => console.warn('[knowledge-viewer] shutdown failed:', err?.message ?? err));
+  await stopServerBrowser().catch((err) => console.warn('[browser] shutdown failed:', err?.message ?? err));
   await stopDeaconChild().catch((err) => console.warn('[deacon-supervisor] child shutdown failed:', err?.message ?? err));
   try {
     // Reap only quality-gate trees owned by this dashboard process. Normal
@@ -807,11 +811,7 @@ const handleShutdownSignal = async (signal: NodeJS.Signals) => {
   await stopConversationRescanScheduler();
   await stopVaultService().catch((err) => console.warn('[vault] shutdown failed:', err));
   stopConversationSweeps();
-  stopGitHubQuotaSampler();
-  stopPrWebhookFreshness();
-  stopGitHubQuotaPublisher();
-  stopGitHubQuotaTelemetry();
-  stopGitHubRateLimitedTelemetry();
+  stopGitHubQuotaServices();
   closeConversationSearchService();
   closeMemoryFtsDatabases();
   process.exit(0);
@@ -891,6 +891,8 @@ if (isPeerDashboard) {
 
   // Pending post-merge lifecycle hook (PAN-444) — see pending-lifecycle.ts for details
   await processPendingLifecycle();
+  // PAN-5396: finish post-merge lifecycles the last restart cut short (delayed, not awaited).
+  (await import('../../lib/cloister/merged-agent-recovery.js')).scheduleMergedAgentRecovery();
   await processPendingFeedbackDeliveries();
 }
 

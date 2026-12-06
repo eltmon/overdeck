@@ -5,14 +5,15 @@
  *
  *  1. Preamble, sent by the initiator: `00 4F 56 44 4C <linkProtocol> <mode>`
  *     (`\0OVDL`), mode `01` = link (Noise IK), `02` = pairing (Noise XXpsk0),
- *     `03` = approval (Noise XX, PAN-2356 D-2356-9). Pairing mode appends the
- *     16-byte pairing id; approval mode appends the 16-byte approval request id.
+ *     `03` = approval (Noise XX, PAN-2356 D-2356-9), `04` = connector-request
+ *     (Noise XX, PAN-5686). Pairing mode appends the 16-byte pairing id; approval
+ *     and connector-request modes append the 16-byte request id.
  *  2. Handshake messages, each `uint24le length` + message, at most
  *     {@link MAX_HANDSHAKE_FRAME} bytes.
  *  3. A frame whose length is `0` followed by one code byte is a refusal
  *     ({@link REFUSAL_CODES}). Code `02` is followed by the responder's link
  *     protocol (`uint8`) and a `uint8`-length-prefixed UTF-8 server version.
- *  4. Approval mode only, after message 3 and in the same frame format: the
+ *  4. Approval and connector-request modes only, after message 3 and in the same frame format: the
  *     initiator's 32-byte nonce commitment, the responder's 32-byte nonce, then
  *     the initiator's 32-byte nonce (commit-then-reveal, D-2356-10 amended).
  *
@@ -21,7 +22,8 @@
  */
 import b4a from 'b4a';
 
-export type ChannelMode = 'link' | 'pairing' | 'approval';
+/** `connector-request` (PAN-5686): Noise XX + commit-then-reveal SAS, a connector asking a machine for access. */
+export type ChannelMode = 'link' | 'pairing' | 'approval' | 'connector-request';
 
 export const PREAMBLE_MAGIC = b4a.from([0x00, 0x4f, 0x56, 0x44, 0x4c]);
 /** Magic (5) + link protocol (1) + mode (1). */
@@ -32,7 +34,7 @@ export const MAX_HANDSHAKE_FRAME = 1024;
 /** Hard cap on bytes buffered while waiting for one handshake frame. */
 const MAX_BUFFERED = 4096;
 
-export const MODE_BYTES: Record<ChannelMode, number> = { link: 0x01, pairing: 0x02, approval: 0x03 };
+export const MODE_BYTES: Record<ChannelMode, number> = { link: 0x01, pairing: 0x02, approval: 0x03, 'connector-request': 0x04 };
 
 export const REFUSAL_CODES = {
   /** IK initiator's static key is not pinned here. */
@@ -57,7 +59,7 @@ export interface Refusal {
 export interface Preamble {
   linkProtocol: number;
   mode: ChannelMode;
-  /** 32 lowercase hex characters: the pairing id (pairing mode) or the approval request id (approval mode). */
+  /** 32 lowercase hex characters: the pairing id (pairing mode) or the request id (approval and connector-request modes). */
   pairingId: string | null;
 }
 
@@ -94,14 +96,14 @@ export function encodePreamble(preamble: Preamble): Uint8Array {
   head[6] = MODE_BYTES[preamble.mode];
   if (preamble.mode === 'link') return head;
   if (preamble.pairingId === null || !/^[0-9a-f]{32}$/.test(preamble.pairingId)) {
-    throw new WireError('bad-preamble', `${preamble.mode === 'pairing' ? 'Pairing' : 'Approval'} preamble needs a 16-byte id`);
+    throw new WireError('bad-preamble', `${preamble.mode} preamble needs a 16-byte id`);
   }
   return b4a.concat([head, b4a.from(preamble.pairingId, 'hex')]);
 }
 
 /**
  * Parse the fixed 7-byte head of a preamble. The caller reads the 16-byte
- * pairing id (or approval request id) afterwards when `mode !== 'link'`.
+ * pairing id (or request id) afterwards when `mode !== 'link'`.
  */
 export function parsePreambleHead(head: Uint8Array): Omit<Preamble, 'pairingId'> {
   if (head.length !== PREAMBLE_LENGTH || !b4a.equals(head.subarray(0, 5), PREAMBLE_MAGIC)) {
@@ -109,9 +111,8 @@ export function parsePreambleHead(head: Uint8Array): Omit<Preamble, 'pairingId'>
   }
   const linkProtocol = head[5]!;
   const modeByte = head[6]!;
-  const mode: ChannelMode | null =
-    modeByte === MODE_BYTES.link ? 'link' : modeByte === MODE_BYTES.pairing ? 'pairing' : modeByte === MODE_BYTES.approval ? 'approval' : null;
-  if (mode === null) throw new WireError('bad-preamble', `Unknown channel mode byte ${modeByte}`);
+  const mode = (Object.keys(MODE_BYTES) as ChannelMode[]).find((candidate) => MODE_BYTES[candidate] === modeByte);
+  if (mode === undefined) throw new WireError('bad-preamble', `Unknown channel mode byte ${modeByte}`);
   return { linkProtocol, mode };
 }
 

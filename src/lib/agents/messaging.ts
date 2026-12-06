@@ -5,7 +5,7 @@ import { Effect } from 'effect';
 import { emitActivityEntry } from '../activity-logger.js';
 import { BLANKED_PROVIDER_ENV } from '../child-env.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { appendOperatorInterventionEvent } from '../operator-interventions.js';
 import { logAgentLifecycle } from '../persistent-logger.js';
@@ -63,6 +63,7 @@ import {
   getProviderEnvForModel,
   getProviderExportsForModel,
 } from './provider-env.js';
+import { writeLauncherScriptAtomic } from './launcher-write.js';
 
 export interface MessageDeliveryOutcome {
   delivered: boolean;
@@ -272,7 +273,10 @@ export async function messageAgent(
     try {
       const { getConversationByName } = await import('../overdeck/conversations.js');
       // Rows are keyed by the bare name; the target carries the conv- prefix (PAN-4223 FR-17).
-      conversationHarness = getConversationByName(normalizedId.slice('conv-'.length))?.harness ?? undefined;
+      // The Flywheel's row keeps the full session name, conv-flywheel (PAN-5615).
+      const row =
+        getConversationByName(normalizedId.slice('conv-'.length)) ?? getConversationByName(normalizedId);
+      conversationHarness = row?.harness ?? undefined;
     } catch {
       // The conversations store may be unavailable in minimal installs or
       // tests — fall through to the agent-state default below.
@@ -506,9 +510,9 @@ export async function messageAgent(
       supervisorScriptPath: fallbackSupervisorLaunch.supervisorScriptPath,
       ...fallbackPiFields,
       ...fallbackCodexFields,
-      ...(await prepareClaudeOverdeckMcp({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })),
+      ...(await prepareAgentLaunchAccess({ agentId: normalizedId, agentKind: 'agent', role: resumeRole, harness: fallbackHarness, cwd: agentState.workspace, issueId: agentState.issueId })), // PAN-5754
     });
-    writeFileSync(fallbackLauncher, fallbackContent, { mode: 0o755 });
+    await writeLauncherScriptAtomic(fallbackLauncher, fallbackContent); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
     // PAN-3960: relaunch on the backend the host selects now, stamped like a spawn.
     const fallbackIssueId = agentState.issueId || normalizedId.replace(/^(agent|planning)-/, '').toUpperCase();
     const fallbackPane = await launchAgentPane({

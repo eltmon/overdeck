@@ -23,6 +23,7 @@ import { IssuePeek } from '../../issue-detail/IssuePeek';
 import { useConvoDock } from '../../../lib/convoDock';
 import { conversationRouteKey, isLinkedConversation } from '../../../lib/linkedConversation';
 import { useDerivedIssueState } from '../../../lib/store';
+import { Money } from '../../shared/Money';
 import { resolveFeatureStateBadge } from './featureStateBadge';
 import { StatusDot } from '../StatusDot';
 import { PIPE_ORDER, PIPE_CLASS, PIPE_STEP_LABELS, derivePipeline, describePipeline, describePipeSegment } from './pipelineStrip';
@@ -94,11 +95,6 @@ function StatusIcon({ status, agentStatus, stateLabel, isRally, isReady }: { sta
   }
   // Default: empty circle
   return <Circle size={14} style={{ color: 'var(--muted-foreground)' }} />;
-}
-
-function formatCost(cost: number): string {
-  if (cost < 0.01) return '<$0.01';
-  return `$${cost.toFixed(2)}`;
 }
 
 type AggregateActivityState = 'running' | 'error' | 'queued' | 'stopped';
@@ -749,7 +745,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               {displayTitle}
             </span>
             {cost !== undefined && cost > 0 && (
-              <span className={styles.featureCost}>{formatCost(cost)}</span>
+              <span className={styles.featureCost}><Money usd={cost} mode="compact" /></span>
             )}
           </span>
           <span className={styles.featureMetaLine} data-testid="feature-meta-words">
@@ -840,7 +836,7 @@ export function FeatureItem({ feature, isSelected, onSelect, selectedSessionId, 
               🚆 {trainInfo.name} · {trainInfo.order}/{trainInfo.total}
             </span>
           )}
-          <FeatureAppLink frontendUrl={workspace?.frontendUrl} summary={uatStackSummary} />
+          <FeatureAppLink issueId={feature.issueId} frontendUrl={workspace?.frontendUrl} summary={uatStackSummary} stackHealth={workspace?.stackHealth} />
           {/* Merge-ready only — earlier phases have no stack, and a cached workspace query rendered a bogus chip for planning-phase issues (PAN-2996). */}
           {isReady && <FeatureUatChip summary={uatStackSummary} />}
           {prBadgeLink && <span data-section="PullRequestBadge" data-testid="feature-pr"><PullRequestBadge link={prBadgeLink} /></span>}

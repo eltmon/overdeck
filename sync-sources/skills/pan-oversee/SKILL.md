@@ -365,7 +365,7 @@ Be thorough. All of these are findings worth logging:
 | `/api/agents` | GET | List all agents |
 | `/api/agents/:id/output` | GET | Agent terminal output (`?lines=N`; the Herdr or tmux pane, then `output.log`) |
 | `/api/agents/:id/activity` | GET | Agent activity log |
-| `/api/issues/:id/approve` | POST | Approve & merge |
+| `/api/issues/:id/approve` | POST | Approve & merge (needs a credential; from a shell, merge with `pan merge <id>`) |
 | `/api/specialists` | GET | List specialists |
 | `/api/specialists/:name/wake` | POST | Wake specialist |
 | `/api/cloister/status` | GET | Cloister status |

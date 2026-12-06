@@ -11,6 +11,7 @@
  */
 
 import chalk from 'chalk';
+import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { Command } from 'commander';
 import type { FlywheelDerivedStatus, FlywheelStats } from '@overdeck/contracts';
 
@@ -20,6 +21,7 @@ import {
   pauseFlywheel,
   requestFlywheelReport,
   resumeFlywheel,
+  sendOrderBookToFlywheel,
   startFlywheel,
   stopFlywheel,
   type FlywheelStartOptions,
@@ -61,22 +63,53 @@ export async function flywheelStartCommand(options: FlywheelStartOptions = {}): 
     const result = await startFlywheel(options);
     console.log(chalk.green(`✓ Flywheel started in ${result.session} (${result.harness}, ${result.model})`));
     console.log(chalk.dim(`  Running ${result.prompt} in ${result.cwd}`));
+    // PAN-6057: warn-only pre-flight, after the start so it never delays or blocks it.
+    for (const line of await cliHeadroomWarnings('flywheel')) console.log(chalk.yellow(line));
   });
+}
+
+export interface FlywheelRunResult {
+  runId: string;
+  /**
+   * `started`: a new flywheel conversation opened with the book.
+   * `running-conversation`: the flywheel was already running, so the book was
+   * sent to its conversation. Absent when the flywheel was already running and
+   * there was no book to send.
+   */
+  delivered?: 'started' | 'running-conversation';
 }
 
 /**
  * `pan orders start <book>` — the order book is an input to the flywheel, so
- * starting one starts the flywheel conversation and names the book. A flywheel
- * that is already running keeps running; the dashboard's orders route calls
- * this too, so it never prints or sets an exit code.
+ * starting one starts the flywheel conversation and names the book. When the
+ * flywheel is already running, the book is sent to its conversation
+ * (`/pan-flywheel <book> --project <key>`); a failed delivery throws, so the
+ * book is never dropped silently (PAN-5601). The dashboard's orders route
+ * calls this too, so it never prints or sets an exit code.
+ *
+ * `projectPath` is the selected project's registered root. The key is resolved
+ * from it, not from `cwd`: `cwd` may be an `issue_routing` path outside that
+ * root, which no project contains.
  */
-export async function startFlywheelRun(options: FlywheelStartOptions = {}): Promise<{ runId: string }> {
+export async function startFlywheelRun(
+  options: FlywheelStartOptions & { projectPath?: string } = {},
+): Promise<FlywheelRunResult> {
+  const { projectPath, ...startOptions } = options;
   try {
-    await startFlywheel(options);
+    await startFlywheel(startOptions);
+    return { runId: FLYWHEEL_CONVERSATION_SESSION, delivered: 'started' };
   } catch (error) {
     if (!(error instanceof FlywheelAlreadyRunning)) throw error;
   }
-  return { runId: FLYWHEEL_CONVERSATION_SESSION };
+  if (!options.orders) return { runId: FLYWHEEL_CONVERSATION_SESSION };
+  const keyPath = projectPath ?? options.cwd ?? process.cwd();
+  const { resolveProjectKeyForCwdAsync } = await import('../../lib/projects.js');
+  const projectKey = await resolveProjectKeyForCwdAsync(keyPath);
+  if (!projectKey) {
+    throw new Error(`Flywheel already running, but order book ${options.orders} was not sent: no registered project contains ${keyPath}`);
+  }
+  await sendOrderBookToFlywheel(options.orders, projectKey);
+  return { runId: FLYWHEEL_CONVERSATION_SESSION, delivered: 'running-conversation' };
 }
 
 export async function flywheelStopCommand(options: FlywheelStopOptions = {}): Promise<void> {
@@ -162,6 +195,13 @@ export function formatFlywheelStatus(status: FlywheelDerivedStatus, nowMs = Date
     if (t.needsYou) lines.push(chalk.yellow(`  needs you  ${t.needsYou}`));
   } else if (status.run === 'running') {
     lines.push(chalk.dim('  waiting for the first tick'));
+  }
+  // PAN-5666: the run before this one, and its needs-you until this run ticks.
+  const previous = status.previousRun;
+  if (previous) {
+    const p = previous.lastTick;
+    lines.push(chalk.dim(`  previous   ${previous.conversation.name} · tick ${p.tick} · ${p.phase} · ${relativeAge(p.at, nowMs)} · ${previous.stoppedCleanly ? 'stopped cleanly' : 'no clean stop'} · in-flight ${p.inFlight.length ? p.inFlight.join(',') : 'none'}`));
+    if (!status.lastTick && p.needsYou) lines.push(chalk.yellow(`  needs you  ${p.needsYou} (from the previous run)`));
   }
   const p = status.policies;
   lines.push(`  policies   auto-pickup ${p.auto_pickup_backlog ? 'on' : 'off'} · require UAT ${p.require_uat_before_merge ? 'on' : 'off'} · merge train ${p.merge_train_enabled ? 'on' : 'off'}`);

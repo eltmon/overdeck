@@ -14,12 +14,13 @@
  * Everything that shows the operator a decision reads this hook, so a question
  * cannot be visible in one surface and missing from another.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   useDashboardStore,
   selectIssues,
   selectPendingInputSubjects,
+  selectPlanUsage,
   type PendingInputSubject,
   type PendingInputSource,
 } from './store';
@@ -27,10 +28,20 @@ import { fetchWithTimeout } from './apiFetch';
 import { DISK_ALERT_QUERY_KEY, fetchDiskAlert } from './diskAlert';
 import { fetchHarnessAutoUpdate, HARNESS_AUTO_UPDATE_QUERY_KEY } from './harnessAutoUpdate';
 import { BACKEND_RESTART_RECOVERY_QUERY_KEY, fetchBackendRestartRecovery } from './backendRestartRecovery';
-import type { BackendRestartRecoverySnapshot, DiskAlertSnapshot, HarnessAutoUpdateFailure, HarnessAutoUpdateSnapshot } from '@overdeck/contracts';
+import { fetchUsageLimitHold, heldSubjectKinds, USAGE_LIMIT_HOLD_QUERY_KEY, usageLimitHoldLabel } from './usageLimitHold';
+import { publishUsageLimitHold } from './useUsageLimitHoldEntry';
+import { planUsageAlertDecisions, useDismissedPlanUsageAlerts, type PlanUsageAlert } from './planUsageAlerts';
+import type { SettingsConfig } from '../components/Settings/types';
+import type {
+  BackendRestartRecoverySnapshot,
+  DiskAlertSnapshot,
+  HarnessAutoUpdateFailure,
+  HarnessAutoUpdateSnapshot,
+  UsageLimitHoldSnapshot,
+} from '@overdeck/contracts';
 import { formatIssueRef } from './issueLabel';
 import type { PendingPaneChoice } from './paneChoice';
-import type { TerminalPendingPermission } from '../components/TerminalPermissionDialog';
+import { permissionPromptView, type PermissionPromptView, type TerminalPendingPermission } from './permissionPromptView';
 import {
   ANYWHERE_STATUS_QUERY_KEY,
   MCP_OAUTH_APPROVALS_QUERY_KEY,
@@ -39,8 +50,11 @@ import {
   type McpSignInApproval,
 } from '../components/Settings/anywhere/anywhereApi';
 import {
+  BOTS_ACCESS_REQUESTS_QUERY_KEY,
   BOTS_CONNECTOR_NOTICES_QUERY_KEY,
+  fetchConnectorAccessRequests,
   fetchConnectorNotices,
+  type ConnectorAccessRequestRow,
   type ConnectorNoticeRow,
 } from '../components/Settings/anywhere/botsApi';
 
@@ -62,13 +76,18 @@ export interface ConversationPendingInputRow {
   heldKickoff?: { since: string; focus?: string };
 }
 
+/** PAN-5681 — the usage-limit menu is a pane choice the operator should recognize as a limit. */
+export function paneChoiceKind(choice: PendingPaneChoice): 'paneChoice' | 'usageLimit' {
+  return choice.usageLimit ? 'usageLimit' : 'paneChoice';
+}
+
 /** Kinds a conversation row reports, derived when the REST door does not spell them out. */
 function conversationKinds(c: ConversationPendingInputRow): string[] {
   if (c.pendingInputKinds?.length) return [...c.pendingInputKinds];
   return [
     ...(c.pendingAskUserQuestion ? ['askUserQuestion'] : []),
     ...(c.pendingProposedPlan ? ['exitPlanMode'] : []),
-    ...(c.pendingPaneChoice ? ['paneChoice'] : []),
+    ...(c.pendingPaneChoice ? [paneChoiceKind(c.pendingPaneChoice)] : []),
     ...(c.pendingPermission ? ['permissionRequest'] : []),
     ...(c.heldKickoff ? ['heldKickoff'] : []),
   ];
@@ -78,7 +97,8 @@ function conversationKinds(c: ConversationPendingInputRow): string[] {
 function permissionSummary(c: ConversationPendingInputRow): string | undefined {
   const p = c.pendingPermission;
   if (!p) return undefined;
-  const nextStep = p.answerable ? 'click to answer' : 'answer in the terminal';
+  // PAN-6014: a prompt the inline card can't show is answered in the terminal.
+  const nextStep = permissionPromptView(p) === 'inline' ? 'click to answer' : 'answer in the terminal';
   return p.toolName ? `${p.agentLabel} · ${p.toolName} · ${nextStep}` : `${p.agentLabel} · ${nextStep}`;
 }
 
@@ -89,6 +109,11 @@ function permissionCommand(c: ConversationPendingInputRow): string | undefined {
   const previewLine = p.inputPreview?.split('\n').find((line) => line.trim() !== '')?.trim();
   if (previewLine) return previewLine;
   return p.detailLines[0]?.trim() || undefined;
+}
+
+/** PAN-6014 — inline card or terminal, for a conversation's pending permission. */
+function conversationPermissionView(c: ConversationPendingInputRow): PermissionPromptView | undefined {
+  return c.pendingPermission ? permissionPromptView(c.pendingPermission) : undefined;
 }
 
 function conversationSince(c: ConversationPendingInputRow): string {
@@ -117,6 +142,8 @@ export interface Decision {
   permissionSummary?: string;
   /** PAN-4466 (D9) — the command line to show under the summary. */
   permissionCommand?: string;
+  /** PAN-6014 — where the pending permission prompt is answered (see lib/permissionPromptView.ts). */
+  permissionView?: PermissionPromptView;
   /** Oldest blocking timestamp — drives ordering and the age column. */
   since: string;
   /**
@@ -140,8 +167,8 @@ export interface Decision {
   remote?: boolean;
   /** PAN-4941, PAN-4942 — set on an agent request row; DecisionsPanel renders AgentRequestCard for it. */
   agentRequest?:
-    | { id: string; kind: 'secret'; name: string; prompt: string; agentId: string; expiresAt: string }
-    | { id: string; kind: 'machine-link'; hint: string; agentId: string; expiresAt: string };
+    | { id: string; kind: 'secret'; name: string; prompt: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string }
+    | { id: string; kind: 'machine-link'; hint: string; agentId: string; agentKind: 'agent' | 'conversation'; issueId: string | null; expiresAt: string };
   /** PAN-4946 — set on an MCP OAuth sign-in waiting for a decision. */
   mcpSignIn?: McpSignInApproval;
   /** PAN-5093 — set on the disk alert decision; the card ignores `source`. */
@@ -152,8 +179,14 @@ export interface Decision {
   harnessUpdate?: HarnessAutoUpdateFailure;
   /** PAN-5091: set on the terminal-backend restart recovery offer; the card ignores `source`. */
   backendRestart?: BackendRestartRecoverySnapshot;
+  /** PAN-5856: set on the one usage-limit hold decision; UsageLimitHoldCard renders it. */
+  usageLimitHold?: UsageLimitHoldSnapshot;
+  /** PAN-6057: a plan window at or above usage.warn_percent; PlanUsageAlertCard renders it. */
+  planUsageAlert?: PlanUsageAlert;
   /** PAN-5070 — set on a connector-paired notice; the card ignores `source`. */
   connectorNotice?: ConnectorNoticeRow;
+  /** PAN-5686 — set on a bot's access request waiting for root's decision. */
+  connectorRequest?: ConnectorAccessRequestRow;
 }
 
 /**
@@ -174,6 +207,8 @@ const BLOCKING_KINDS = new Set([
   // A pane choice menu (session-resume gate et al.) owns the session's input
   // loop — nothing advances until a human picks an option.
   'paneChoice',
+  // PAN-5681 — the usage-limit menu holds the session until a choice is made.
+  'usageLimit',
   'agentTurnEnded',
   'permissionRequest',
   // PAN-3233 review fix — a paneQuestion (terminal prompt with no structured
@@ -186,6 +221,8 @@ const BLOCKING_KINDS = new Set([
   'machineLink',
   // PAN-4946 — an MCP client cannot proceed until its sign-in is approved or denied.
   'mcpSignIn',
+  // PAN-5686 — a bot's connector waits on this machine until root approves or denies its request.
+  'connectorRequest',
   // PAN-5093 — free disk is critical; writes can fail mid-write soon.
   'diskCritical',
 ]);
@@ -206,6 +243,8 @@ export interface AgentRequestRow {
   kind: 'secret' | 'machine-link';
   agentId: string;
   agentKind: 'agent' | 'conversation';
+  /** The caller's issue id, or null. */
+  issueId?: string | null;
   label: string;
   /** Secret requests only. */
   name?: string;
@@ -217,11 +256,14 @@ export interface AgentRequestRow {
   expiresAt: string;
 }
 
+/** PAN-5541 D12: a non-OK response, a timeout, a network error, or a 200 body whose `requests` is not an array all throw, so react-query keeps the last good rows instead of answering []. */
 export function fetchAgentRequests(signal?: AbortSignal): Promise<AgentRequestRow[]> {
-  return fetchWithTimeout('/api/agent-requests', { signal })
-    .then((res) => (res.ok ? res.json() : { requests: [] }))
-    .then((body: { requests?: unknown }) => (Array.isArray(body?.requests) ? body.requests as AgentRequestRow[] : []))
-    .catch(() => []);
+  return fetchWithTimeout('/api/agent-requests', { signal }).then(async (res) => {
+    if (!res.ok) throw new Error(`agent-requests fetch failed: ${res.status}`);
+    const body: { requests?: unknown } = await res.json();
+    if (!Array.isArray(body?.requests)) throw new Error('agent-requests fetch: malformed body');
+    return body.requests as AgentRequestRow[];
+  });
 }
 
 /** Pending secret and machine-link requests as blocking decisions, one row per request (D-9). Other kinds are skipped. */
@@ -239,18 +281,107 @@ export function agentRequestDecisions(rows: ReadonlyArray<AgentRequestRow>): Dec
       out.push({
         ...common,
         kinds: ['secretRequest'],
-        agentRequest: { id: row.id, kind: 'secret', name: row.name ?? '', prompt: row.prompt ?? '', agentId: row.agentId, expiresAt: row.expiresAt },
+        agentRequest: {
+          id: row.id,
+          kind: 'secret',
+          name: row.name ?? '',
+          prompt: row.prompt ?? '',
+          agentId: row.agentId,
+          agentKind: row.agentKind,
+          issueId: row.issueId ?? null,
+          expiresAt: row.expiresAt,
+        },
       });
     } else if (row.kind === 'machine-link') {
       out.push({
         ...common,
         kinds: ['machineLink'],
-        agentRequest: { id: row.id, kind: 'machine-link', hint: row.hint ?? '', agentId: row.agentId, expiresAt: row.expiresAt },
+        agentRequest: {
+          id: row.id,
+          kind: 'machine-link',
+          hint: row.hint ?? '',
+          agentId: row.agentId,
+          agentKind: row.agentKind,
+          issueId: row.issueId ?? null,
+          expiresAt: row.expiresAt,
+        },
       });
     }
   }
   return out;
 }
+
+/** PAN-5541: pending agent requests as decisions, from the shared ['agent-requests'] query. */
+export function usePendingAgentRequestDecisions(): { decisions: Decision[]; isFetched: boolean } {
+  const { data: rows = [], isFetched } = useQuery({
+    queryKey: ['agent-requests'],
+    queryFn: ({ signal }) => fetchAgentRequests(signal),
+    refetchInterval: 5000,
+    retry: false,
+  });
+  const decisions = agentRequestDecisions(Array.isArray(rows) ? rows : []);
+  return { decisions, isFetched };
+}
+
+/** PAN-5541 D9: the conversation rows with each pending agent request's kind folded in, for local list sectioning only. */
+export function withPendingAgentRequests<C extends { name: string; pendingInputCount?: number; pendingInputKinds?: ReadonlyArray<string> }>(
+  conversations: readonly C[],
+  requests: readonly Decision[],
+): C[] {
+  const kindsByOwner = new Map<string, Set<string>>();
+  for (const decision of requests) {
+    const request = decision.agentRequest;
+    if (!request || request.agentKind !== 'conversation') continue;
+    const kind = request.kind === 'secret' ? 'secretRequest' : 'machineLink';
+    const set = kindsByOwner.get(request.agentId) ?? new Set<string>();
+    set.add(kind);
+    kindsByOwner.set(request.agentId, set);
+  }
+  return conversations.map((conversation) => {
+    const added = kindsByOwner.get(conversation.name);
+    if (!added) return conversation;
+    const existing = conversation.pendingInputKinds ?? [];
+    const kinds = [...new Set([...existing, ...added])];
+    if (kinds.length === existing.length) return conversation;
+    return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length };
+  });
+}
+
+/**
+ * PAN-5681: the conversation rows with each pane choice menu from the
+ * pending-input feed folded in as `paneChoice` or `usageLimit`, for local list
+ * sectioning and the row indicator. The list read carries no pane read, so
+ * without this a conversation held by the usage-limit menu looked idle.
+ */
+export function withPendingPaneChoices<C extends { name: string; pendingInputCount?: number; pendingInputKinds?: ReadonlyArray<string> }>(
+  conversations: readonly C[],
+  feedRows: readonly ConversationPendingInputRow[],
+): C[] {
+  const kindByName = new Map<string, string>();
+  for (const row of feedRows) {
+    if (row.pendingPaneChoice) kindByName.set(row.name, paneChoiceKind(row.pendingPaneChoice));
+  }
+  if (kindByName.size === 0) return [...conversations];
+  return conversations.map((conversation) => {
+    const kind = kindByName.get(conversation.name);
+    const existing = conversation.pendingInputKinds ?? [];
+    if (!kind || existing.includes(kind)) return conversation;
+    const kinds = [...existing, kind];
+    return { ...conversation, pendingInputKinds: kinds, pendingInputCount: kinds.length };
+  });
+}
+
+/** The shared pending-input feed rows (same query key as the decision surfaces, so no extra poll). */
+export function useConversationPendingInputRows(): ConversationPendingInputRow[] {
+  const { data } = useQuery({
+    queryKey: ['conv-ask-user-question'],
+    queryFn: ({ signal }) => fetchConversationPendingInput(signal),
+    refetchInterval: 5000,
+  });
+  return Array.isArray(data) ? data : EMPTY_PENDING_INPUT_ROWS;
+}
+
+const EMPTY_PENDING_INPUT_ROWS: ConversationPendingInputRow[] = [];
 
 /** PAN-4946 — pending MCP OAuth sign-ins as blocking decisions, one row per approval. */
 export function mcpSignInDecisions(rows: ReadonlyArray<McpSignInApproval>): Decision[] {
@@ -262,6 +393,19 @@ export function mcpSignInDecisions(rows: ReadonlyArray<McpSignInApproval>): Deci
     since: row.createdAt,
     blocking: true,
     mcpSignIn: row,
+  }));
+}
+
+/** PAN-5686 — one blocking decision per bot access request waiting for root. */
+export function connectorRequestDecisions(rows: ReadonlyArray<ConnectorAccessRequestRow>): Decision[] {
+  return rows.map((row) => ({
+    id: `connector-request:${row.id}`,
+    source: 'agent',
+    label: `${row.name} asks to connect`,
+    kinds: ['connectorRequest'],
+    since: row.createdAt,
+    blocking: true,
+    connectorRequest: row,
   }));
 }
 
@@ -308,22 +452,61 @@ export function harnessUpdateDecisions(snapshot: HarnessAutoUpdateSnapshot | nul
   }));
 }
 
-/** PAN-5091: the restart recovery offer as one Needs-you item, shown while there is something to resume or a run is in progress. */
+/**
+ * PAN-5091: the restart recovery offer as one Needs-you item, shown while there is something to resume or a run is in progress.
+ * PAN-5342: after `pan shutdown` it also counts the agents the drain stopped.
+ * PAN-5803: an unclean restart of Overdeck (`reboot`) has its own label, and a
+ * terminal-backend restart now offers work agents too, so it counts sessions.
+ */
 export function backendRestartDecisions(snapshot: BackendRestartRecoverySnapshot | null): Decision[] {
   if (!snapshot || !Array.isArray(snapshot.conversations)) return [];
   const running = snapshot.run?.state === 'running';
-  const count = snapshot.conversations.length;
+  // An older server sends no `agents` or `cause`.
+  const count = snapshot.conversations.length + (Array.isArray(snapshot.agents) ? snapshot.agents.length : 0);
   if (count === 0 && !running) return [];
+  const sessions = `${count} ${count === 1 ? 'session' : 'sessions'}`;
+  let label: string;
+  if (running && count === 0) {
+    label = snapshot.cause === 'shutdown'
+      ? 'Resuming the sessions shutdown stopped'
+      : snapshot.cause === 'reboot'
+        ? 'Resuming the sessions an unclean restart stopped'
+        : 'Resuming sessions after a terminal-backend restart';
+  } else {
+    label = snapshot.cause === 'shutdown'
+      ? `Resume the ${sessions} shutdown stopped`
+      : snapshot.cause === 'reboot'
+        ? `${sessions} stopped by an unclean restart`
+        : `${sessions} stopped when the terminal backend restarted`;
+  }
   return [{
     id: 'backend-restart',
     source: 'agent',
-    label: running && count === 0
-      ? 'Resuming conversations after a terminal-backend restart'
-      : `${count} ${count === 1 ? 'conversation' : 'conversations'} stopped when the terminal backend restarted`,
+    label,
     kinds: ['backendRestart'],
     since: snapshot.lostAt ?? snapshot.run?.startedAt ?? '',
     blocking: false,
     backendRestart: snapshot,
+  }];
+}
+
+/**
+ * PAN-5856: every session stopped at the usage-limit menu as one blocking
+ * Needs-you item, shown while something is held or a resume run is in progress.
+ */
+export function usageLimitHoldDecisions(snapshot: UsageLimitHoldSnapshot | null): Decision[] {
+  if (!snapshot || !Array.isArray(snapshot.entries)) return [];
+  const running = snapshot.run?.state === 'running';
+  if (snapshot.entries.length === 0 && !running) return [];
+  const since = snapshot.entries.map((entry) => entry.since).sort()[0] ?? snapshot.run?.startedAt ?? '';
+  return [{
+    id: 'usage-limit-hold',
+    source: 'agent',
+    label: usageLimitHoldLabel(snapshot),
+    kinds: ['usageLimit'],
+    since,
+    blocking: true,
+    usageLimitHold: snapshot,
   }];
 }
 
@@ -393,6 +576,7 @@ export function fleetDecisions(machines: ReadonlyArray<FleetNeedsYouMachine>): D
         pendingPaneChoice: c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,
@@ -450,7 +634,7 @@ export function usePendingInputSubjects(): PendingInputSubject[] {
         permissionRequestIds: [],
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
-        permissionAnswerable: c.pendingPermission?.answerable,
+        permissionView: conversationPermissionView(c),
         conversationTitle: c.title ?? undefined,
         since: conversationSince(c),
       });
@@ -486,10 +670,13 @@ export function useDecisions(): Decision[] {
   });
 
   // PAN-4941 — pending agent requests (secret requests), never a value.
+  // PAN-5541 D12: retry false, so a failed refetch keeps the last good rows
+  // rather than retrying into a visible gap.
   const { data: agentRequestRows = [] } = useQuery({
     queryKey: ['agent-requests'],
     queryFn: ({ signal }) => fetchAgentRequests(signal),
     refetchInterval: 5000,
+    retry: false,
   });
 
   // PAN-5093 — fetchDiskAlert throws on failure, so a rejected refetch keeps
@@ -517,6 +704,20 @@ export function useDecisions(): Decision[] {
     retry: false,
   });
 
+  // PAN-5856: like the restart offer, a rejected refetch keeps the last snapshot.
+  const { data: usageLimitHold } = useQuery({
+    queryKey: USAGE_LIMIT_HOLD_QUERY_KEY,
+    queryFn: ({ signal }) => fetchUsageLimitHold(signal),
+    refetchInterval: 5000,
+    retry: false,
+  });
+  useEffect(() => publishUsageLimitHold(usageLimitHold), [usageLimitHold]); // PAN-6057: rows' Limited marks
+  // PAN-6057 D-9: near-limit rows from the snapshot; warn_percent from the cached settings (no fetch here).
+  const planUsage = useDashboardStore(selectPlanUsage);
+  const { data: settingsData } = useQuery<SettingsConfig>({ queryKey: ['settings'], enabled: false });
+  const warnPercent = settingsData?.usage?.warn_percent ?? 80;
+  const dismissedAlerts = useDismissedPlanUsageAlerts();
+
   // PAN-4946 — only a root viewer (this machine's own session or the internal
   // token) can decide an MCP sign-in; a paired device never polls for one.
   const { data: anywhereStatus } = useQuery({
@@ -532,6 +733,13 @@ export function useDecisions(): Decision[] {
     refetchInterval: 5000,
     enabled: canSeeMcpSignIns,
   });
+  // PAN-5686 — bot access requests, root only like MCP sign-ins.
+  const { data: connectorAccessRequests = [] } = useQuery({
+    queryKey: BOTS_ACCESS_REQUESTS_QUERY_KEY,
+    queryFn: ({ signal }) => fetchConnectorAccessRequests(signal),
+    refetchInterval: 5000,
+    enabled: canSeeMcpSignIns,
+  });
   // PAN-5070 — same stale-cache reason as the MCP sign-in block above.
   const { data: connectorNotices = [] } = useQuery({
     queryKey: BOTS_CONNECTOR_NOTICES_QUERY_KEY,
@@ -542,8 +750,15 @@ export function useDecisions(): Decision[] {
 
   return useMemo(() => {
     const out: Decision[] = [...fleetDecisions(fleet.machines), ...unreachableMachineDecisions(fleet.unreachable)];
+    // PAN-5856 D9: a held session keeps only the kinds with their own payload;
+    // the usage-limit hold row stands for the menu.
+    const heldIds = new Set((Array.isArray(usageLimitHold?.entries) ? usageLimitHold.entries : []).map((entry) => entry.id));
+    const ownKinds = (id: string, kinds: ReadonlyArray<string>): ReadonlyArray<string> =>
+      (heldIds.has(id) ? heldSubjectKinds(kinds) : kinds);
 
     for (const s of agentSubjects) {
+      const kinds = ownKinds(s.agentId, s.kinds);
+      if (kinds.length === 0) continue;
       const issueTitle = s.issueId ? titleByIssueId.get(s.issueId) : undefined;
       out.push({
         id: s.agentId,
@@ -551,21 +766,22 @@ export function useDecisions(): Decision[] {
         label: formatIssueRef(s.issueId, issueTitle) ?? s.agentId,
         issueId: s.issueId,
         issueTitle,
-        kinds: s.kinds,
+        kinds,
         pendingAskUserQuestion: s.pendingAskUserQuestion,
         pendingProposedPlan: s.pendingProposedPlan,
         since: s.since,
-        blocking: isBlockingDecision(s.kinds),
+        blocking: isBlockingDecision(kinds),
         pendingQuestionPrompt: s.pendingQuestionPrompt,
         pendingQuestionReason: s.pendingQuestionReason,
         turnEndAssessment: s.turnEndAssessment,
+        permissionView: s.permissionView,
       });
     }
 
     for (const c of convRows) {
       // The REST door may report a payload without spelling out its kind; derive
       // the kind so a conversation is never dropped for lacking one.
-      const kinds = conversationKinds(c);
+      const kinds = ownKinds(c.name, conversationKinds(c));
       if (kinds.length === 0) continue;
       const issueTitle = c.issueId ? titleByIssueId.get(c.issueId) : undefined;
       out.push({
@@ -578,9 +794,10 @@ export function useDecisions(): Decision[] {
         harness: c.harness ?? null,
         pendingAskUserQuestion: c.pendingAskUserQuestion,
         pendingProposedPlan: c.pendingProposedPlan,
-        pendingPaneChoice: c.pendingPaneChoice,
+        pendingPaneChoice: heldIds.has(c.name) ? undefined : c.pendingPaneChoice,
         permissionSummary: permissionSummary(c),
         permissionCommand: permissionCommand(c),
+        permissionView: conversationPermissionView(c),
         since: conversationSince(c),
         blocking: isBlockingDecision(kinds),
         heldKickoffFocus: c.heldKickoff?.focus,
@@ -591,11 +808,14 @@ export function useDecisions(): Decision[] {
     out.push(...diskAlertDecisions(diskAlert ?? null));
     out.push(...harnessUpdateDecisions(harnessAutoUpdate ?? null));
     out.push(...backendRestartDecisions(backendRestart ?? null));
+    out.push(...usageLimitHoldDecisions(usageLimitHold ?? null));
+    out.push(...planUsageAlertDecisions(planUsage, warnPercent, dismissedAlerts));
     // PAN-4946 review — a disabled query still returns its last cached rows
     // (`enabled: false` only stops refetching), so a viewer that just dropped
     // from root to device could otherwise still see a stale approval's detail.
     if (canSeeMcpSignIns) {
       out.push(...mcpSignInDecisions(Array.isArray(mcpSignInApprovals) ? mcpSignInApprovals : []));
+      out.push(...connectorRequestDecisions(Array.isArray(connectorAccessRequests) ? connectorAccessRequests : []));
       out.push(...connectorNoticeDecisions(Array.isArray(connectorNotices) ? connectorNotices : []));
     }
 
@@ -607,5 +827,5 @@ export function useDecisions(): Decision[] {
       return a.since.localeCompare(b.since);
     });
     return out;
-  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart]);
+  }, [agentSubjects, convRows, fleet, agentRequestRows, mcpSignInApprovals, connectorAccessRequests, connectorNotices, canSeeMcpSignIns, titleByIssueId, diskAlert, harnessAutoUpdate, backendRestart, usageLimitHold, planUsage, warnPercent, dismissedAlerts]);
 }

@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { publishUsageLimitHold } from '../../../lib/useUsageLimitHoldEntry';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,6 +102,20 @@ describe('ConversationRow model metadata', () => {
     expect(title).toContain('Model k3');
     expect(title).toContain('1.2k tokens');
     expect(screen.queryByTitle('Model: k3')).not.toBeInTheDocument();
+  });
+
+  // PAN-5335 WI-2: the cost part never clips mid-number; other parts still ellipsize.
+  it('keeps the cost part unclipped while other meta parts can ellipsize', () => {
+    renderRow({ totalCost: 26.73 });
+
+    const costPart = screen.getByText('$26.73');
+    expect(costPart).toHaveAttribute('data-meta-part', 'cost');
+    expect(costPart).toHaveClass(styles.conversationMetaPart, styles.conversationMetaCost);
+
+    const statePart = screen.getByTestId('conversation-meta-line').querySelector('[data-meta-part="state"]');
+    expect(statePart).not.toBeNull();
+    expect(statePart).toHaveClass(styles.conversationMetaPart);
+    expect(statePart).not.toHaveClass(styles.conversationMetaCost);
   });
 });
 
@@ -650,5 +665,193 @@ describe('ConversationRow schedule menu item (PAN-4657 menu-wiring)', () => {
     fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
     expect(screen.queryByText('Schedule…')).not.toBeInTheDocument();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('ConversationRow pane badge (PAN-5343 H-D18)', () => {
+  it('shows the split leaf number with its title', () => {
+    renderRow({}, { paneSlot: 2 });
+    const badge = screen.getByTestId('conversation-pane-slot');
+    expect(badge).toHaveTextContent('2');
+    expect(badge).toHaveAttribute('title', 'Shown in pane 2');
+  });
+
+  it('shows no badge without a pane slot', () => {
+    renderRow({});
+    expect(screen.queryByTestId('conversation-pane-slot')).not.toBeInTheDocument();
+  });
+});
+
+describe('ConversationRow open-beside controls (PAN-5343 H-D5)', () => {
+  it('the Beside control calls onOpenBeside and not onSelect', () => {
+    const onOpenBeside = vi.fn();
+    const onSelect = vi.fn();
+    renderRow({}, { onOpenBeside, onSelect });
+    fireEvent.click(screen.getByRole('button', { name: 'Open beside' }));
+    expect(onOpenBeside).toHaveBeenCalledWith(conversation.name);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('has no Beside control or menu items without the openers', () => {
+    renderRow({});
+    expect(screen.queryByRole('button', { name: 'Open beside' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(screen.queryByText('Open beside')).not.toBeInTheDocument();
+    expect(screen.queryByText('Open in its project')).not.toBeInTheDocument();
+  });
+
+  it('the row menu shows Open beside and Open in its project', () => {
+    const onOpenBeside = vi.fn();
+    const onOpenInProject = vi.fn();
+    renderRow({}, { onOpenBeside, onOpenInProject });
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    const menu = screen.getByRole('menu', { name: 'Actions for Test conversation' });
+    fireEvent.click(within(menu).getByText('Open in its project'));
+    expect(onOpenInProject).toHaveBeenCalledWith(conversation.name);
+
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'Actions for Test conversation' })).getByText('Open beside'));
+    expect(onOpenBeside).toHaveBeenCalledWith(conversation.name);
+  });
+});
+
+describe('ConversationRow hover action group (PAN-5414)', () => {
+  it('groups the Beside and kebab buttons under one conversationActions parent', () => {
+    renderRow({}, { onOpenBeside: vi.fn() });
+    const group = screen.getByTestId('conversation-actions');
+    expect(group).toHaveClass(styles.conversationActions);
+    expect(within(group).getByRole('button', { name: 'Open beside' })).toBeInTheDocument();
+    expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
+  });
+
+  it('groups only the kebab under conversationActions when there is no Beside opener', () => {
+    renderRow({});
+    const group = screen.getByTestId('conversation-actions');
+    expect(group).toHaveClass(styles.conversationActions);
+    expect(within(group).queryByRole('button', { name: 'Open beside' })).not.toBeInTheDocument();
+    expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
+  });
+
+  it('groups the kebab under conversationActions on a nested row too', () => {
+    renderRow({}, { variant: 'nested' });
+    const group = screen.getByTestId('conversation-actions');
+    expect(group).toHaveClass(styles.conversationActions);
+    expect(within(group).getByLabelText('More actions for Test conversation')).toBeInTheDocument();
+  });
+
+  it('holds the group open with conversationActionsOpen while the menu is open', () => {
+    renderRow({});
+    const group = screen.getByTestId('conversation-actions');
+    expect(group).not.toHaveClass(styles.conversationActionsOpen);
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(group).toHaveClass(styles.conversationActionsOpen);
+  });
+});
+
+describe('ConversationRow right-padding reservation (PAN-5414)', () => {
+  it('adds conversationItemFavorited on a flat favorited row, not on an unfavorited one', () => {
+    renderRow({ isFavorited: true });
+    expect(screen.getByTitle(conversation.name)).toHaveClass(styles.conversationItemFavorited);
+  });
+
+  it('omits conversationItemFavorited on a flat unfavorited row', () => {
+    renderRow({ isFavorited: false });
+    expect(screen.getByTitle(conversation.name)).not.toHaveClass(styles.conversationItemFavorited);
+  });
+
+  it('never adds conversationItemFavorited on a nested favorited row', () => {
+    renderRow({ isFavorited: true }, { variant: 'nested' });
+    expect(screen.getByTitle(conversation.name)).not.toHaveClass(styles.conversationItemFavorited);
+  });
+
+  it('adds conversationItemMenuOpen to a flat row once its kebab menu is opened', () => {
+    renderRow({});
+    const row = screen.getByTitle(conversation.name);
+    expect(row).not.toHaveClass(styles.conversationItemMenuOpen);
+    fireEvent.click(screen.getByLabelText('More actions for Test conversation'));
+    expect(row).toHaveClass(styles.conversationItemMenuOpen);
+  });
+});
+
+describe('ConversationRow drag onto a pane (PAN-5343 H-D8)', () => {
+  it('is draggable with a deck key and records the drag', async () => {
+    const { useConversationDragStore, CONVERSATION_DRAG_TYPE } = await import('../../Stage/conversationDragStore');
+    renderRow({}, { dragDeckKey: 'dfai' });
+    const row = screen.getByTitle(conversation.name);
+    expect(row).toHaveAttribute('draggable', 'true');
+    const setData = vi.fn();
+    fireEvent.dragStart(row, { dataTransfer: { setData, effectAllowed: '' } });
+    expect(setData).toHaveBeenCalledWith(CONVERSATION_DRAG_TYPE, conversation.name);
+    expect(useConversationDragStore.getState().dragging).toEqual({ name: conversation.name, deckKey: 'dfai' });
+    fireEvent.dragEnd(row);
+    expect(useConversationDragStore.getState().dragging).toBeNull();
+  });
+
+  it('is not draggable without a deck key', () => {
+    renderRow({});
+    expect(screen.getByTitle(conversation.name)).not.toHaveAttribute('draggable');
+  });
+});
+
+describe('ConversationRow awaiting-input indicator (PAN-5541 D13)', () => {
+  it('opens the conversation for an agent-request kind, never requestReopen', async () => {
+    const { useAskUserQuestionUiStore } = await import('../../../lib/askUserQuestionUiStore');
+    useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
+    const onSelect = vi.fn();
+    renderRow({ pendingInputCount: 1, pendingInputKinds: ['secretRequest'] }, { onSelect });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Secret requested — click to answer' }));
+
+    expect(onSelect).toHaveBeenCalledWith(conversation.name);
+    expect(useAskUserQuestionUiStore.getState().reopenId).toBeNull();
+  });
+
+  it('still reopens the dialog for an askUserQuestion kind', async () => {
+    const { useAskUserQuestionUiStore } = await import('../../../lib/askUserQuestionUiStore');
+    useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
+    const onSelect = vi.fn();
+    renderRow({ pendingInputCount: 1, pendingInputKinds: ['askUserQuestion'] }, { onSelect });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Question waiting — click to answer' }));
+
+    expect(useAskUserQuestionUiStore.getState().reopenId).toBe(conversation.name);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('prefers requestReopen when askUserQuestion is mixed with an agent-request kind', async () => {
+    const { useAskUserQuestionUiStore } = await import('../../../lib/askUserQuestionUiStore');
+    useAskUserQuestionUiStore.setState({ reopenId: null, reopenNonce: 0 });
+    const onSelect = vi.fn();
+    renderRow({ pendingInputCount: 2, pendingInputKinds: ['askUserQuestion', 'secretRequest'] }, { onSelect });
+
+    fireEvent.click(screen.getByTitle(/— click to answer$/));
+
+    expect(useAskUserQuestionUiStore.getState().reopenId).toBe(conversation.name);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-6057 limited-marks.ac2
+describe('ConversationRow usage-limit mark', () => {
+  afterEach(() => publishUsageLimitHold({ entries: [], run: null, autoResumeEnabled: true }));
+
+  it('marks a held conversation and says when it continues', () => {
+    publishUsageLimitHold({
+      entries: [{
+        id: conversation.name, kind: 'conversation', session: conversation.tmuxSession, label: 'x', issueId: null, role: null,
+        resumeMode: 'auto', window: 'session', headline: 'Codex usage limit reached', resetsAt: '2099-01-01T15:00:00.000Z',
+        resetsAtText: null, resetSource: 'rollout-rate-limits', since: '2026-12-05T11:00:00.000Z', state: 'blocked', detection: 'transcript',
+      }],
+      run: null,
+      autoResumeEnabled: true,
+    });
+    renderRow({});
+    expect(screen.getByTestId('usage-limit-mark').getAttribute('title')).toMatch(/^Continues automatically at /);
+    expect(screen.getByText('Limited')).toBeInTheDocument();
+  });
+
+  it('shows no mark for an unheld conversation', () => {
+    renderRow({});
+    expect(screen.queryByTestId('usage-limit-mark')).toBeNull();
   });
 });

@@ -15,7 +15,8 @@ export const BackendPane = Schema.Struct({
   agentId: Schema.optional(Schema.String),
   /** Issue the pane belongs to; absent for operator conversations. */
   issue: Schema.optional(Schema.String),
-  role: Schema.Literals(["work", "worker", "review", "test", "uat", "strike", "plan", "conversation"]),
+  /** Pane role token; absent on a pane Overdeck never stamped (a restored shell, a workspace root shell). */
+  role: Schema.optional(Schema.Literals(["work", "worker", "review", "test", "uat", "strike", "plan", "conversation"])),
   harness: Schema.String,
   model: Schema.String,
   state: Schema.Literals(["idle", "working", "blocked", "done", "exited", "unknown"]),
@@ -27,6 +28,15 @@ export const BackendPane = Schema.Struct({
   workspace: Schema.optional(Schema.String),
 })
 export type BackendPane = typeof BackendPane.Type
+
+/**
+ * An Overdeck agent pane: one that answers for an agent id (PAN-4320). A
+ * Herdr shell Overdeck never stamped — a restored pane, a workspace's root
+ * shell — has none and is not an agent (PAN-5842).
+ */
+export function isAgentPane(pane: Pick<BackendPane, "agentId">): boolean {
+  return Boolean(pane.agentId)
+}
 
 /**
  * The agent id a pane answers for (PAN-4320). On Herdr `id` (`w1:p1`) and
@@ -66,4 +76,30 @@ export function presenceForPaneState(state: BackendPane["state"]): "active" | "i
     default:
       return "idle"
   }
+}
+
+/**
+ * PAN-5013: the one rule for reading a pane state as a live agent. Only
+ * `exited` is dead. Herdr's `done` is a finished turn with the harness still
+ * at its prompt, so it is live and idle, never stopped; `unknown` is not
+ * evidence of death either. It reads the presence table above, so liveness and
+ * session presence cannot disagree. A caller that must CONFIRM the harness is
+ * still running, rather than read the backend's state, asks `isAlive` in
+ * `src/lib/agents/liveness.ts`.
+ */
+export function isPaneStateLive(state: BackendPane["state"]): boolean {
+  return presenceForPaneState(state) !== "ended"
+}
+
+/** Pane roles that run the review pipeline for an issue (PAN-5934). */
+export const REVIEWER_PANE_ROLES: readonly NonNullable<BackendPane["role"]>[] = ["review", "test", "uat"]
+
+/**
+ * PAN-5934: a review, test or UAT pane that is actually running (`working` or
+ * `blocked`). A finished reviewer stays `done` until the pipeline reaps it, so
+ * plain liveness (`isPaneStateLive`) is not "review running". `deriveState`
+ * keeps its own live-pane rule for lane membership.
+ */
+export function isActiveReviewerPane(pane: Pick<BackendPane, "role" | "state">): boolean {
+  return pane.role !== undefined && REVIEWER_PANE_ROLES.includes(pane.role) && presenceForPaneState(pane.state) === "active"
 }

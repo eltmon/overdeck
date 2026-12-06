@@ -8,7 +8,7 @@
  * `spawnIssueAgentForRoute`.
  */
 import { existsSync } from 'node:fs';
-import { dirname, join, sep } from 'node:path';
+import { join, sep } from 'node:path';
 
 import { KNOWN_HARNESSES, type EffortLevel } from '@overdeck/contracts';
 import type { RuntimeName } from '../../../../lib/runtimes/types.js';
@@ -22,18 +22,19 @@ import {
   clearAgentPaused,
   clearAgentTroubled,
 } from '../../../../lib/agents.js';
-import { readAutoSpawnConsentWorkModel, readAutoSpawnConsentWorkspaceLocation } from '../../../../lib/planning/auto-spawn-consent.js';
+import { readAutoSpawnConsentHostOverride, readAutoSpawnConsentWorkModel, readAutoSpawnConsentWorkspaceLocation } from '../../../../lib/planning/auto-spawn-consent.js';
 import { loadConfigSync } from '../../../../lib/config.js';
 import type { AgentState } from '../../../../lib/agents/agent-state.js';
 import { operatorInterventionEvent } from '../../../../lib/operator-interventions.js';
 import { assessCpuPressure, type CpuPressureVerdict } from '../../../../lib/cloister/cpu-pressure.js';
-import { buildChildEnvWithoutTmux } from '../../../../lib/child-env.js';
-import { CodexAuthCheckError, checkCodexAuthStatus } from '../../../../lib/codex-auth.js';
+import { CodexAuthCheckError } from '../../../../lib/codex-auth.js';
+import { codexSubscriptionSpawnBlock } from '../../../../lib/codex/subscription-spawn-gate.js';
 import { canUseHarness } from '../../../../lib/harness-policy.js';
 import { emitActivityEntry } from '../../../../lib/activity-logger.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { workspaceNeedsSetup } from '../../../../lib/workspace-manager/setup-marker.js';
 import { healPolyrepoWorkspaceGitignoreAsync } from '../../../../lib/workspace-manager/polyrepo-gitignore.js';
+import { ensureWorkspaceSyncExclude } from '../../../../lib/workspace-manager/sync-exclude.js';
 import { PAN_CONTINUE_FILENAME, PAN_DIRNAME } from '../../../../lib/pan-dir/types.js';
 import { loadWorkspaceMetadata as loadWorkspaceMetadataFn } from '../../../../lib/remote/workspace-metadata.js';
 import { getWorkAgentLifecycleState } from '../../../../lib/work-agent-lifecycle.js';
@@ -44,6 +45,7 @@ import { isOverdeckWorkspaceSyncPath } from '../../../../lib/workspace-sync-path
 import { assertWorkspaceStackHealthyForSpawn } from '../../../../lib/agents/spawn-prep.js';
 import { resolveIssueStackDiskHold } from '../../../../lib/workspace/disk-cost.js';
 import { getWorkspaceStackHealth } from '../../../../lib/workspace/stack-health.js';
+import { restoreReclaimedStackForSpawn } from '../../../../lib/workspace/stack-restore.js';
 import { writeAutoStartXBrief } from '../../../../lib/xbrief/auto-synthesize.js';
 import { findPlan, readPlan } from '../../../../lib/xbrief/io.js';
 import { resolveIssueWorkspacePlanHome, transitionIssueXBrief, updatePlanStatus } from '../../../../lib/xbrief/lifecycle-io.js';
@@ -76,6 +78,7 @@ import {
   type AgentStartGateDecision,
 } from './shared.js';
 import { claimAgentStart, handleContainerOrchestration, handleRemoteAgentSpawn, releaseAgentStart } from './spawn-helpers.js';
+import { runSpawnWorkspaceCreate } from './spawn-workspace-create.js';
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 /**
@@ -105,7 +108,9 @@ export function emitDirtyWorkspaceRefusalActivity(issueId: string, porcelain: st
  * workspace read as dirty and 409 the planning auto-handoff (PAN-3266). In a
  * polyrepo wrapper, also tolerates untracked Overdeck sync output written
  * before its .gitignore carried it (PAN-5199); monorepos and tracked edits
- * to sync paths stay refused.
+ * to sync paths stay refused. Single-repo workspaces hide their `.claude/`
+ * sync output through the worktree exclude file instead (PAN-5395,
+ * `ensureWorkspaceSyncExclude`), so this predicate never sees it.
  */
 export function isOnlyOverdeckRuntimeWorkspaceChanges(
   porcelain: string,
@@ -118,7 +123,7 @@ export function isOnlyOverdeckRuntimeWorkspaceChanges(
 }
 
 export function spawnGuardrailResourcesHint(hint?: string): string {
-  const resourcesHint = 'Open /resources to inspect Machine Room pressure before retrying.';
+  const resourcesHint = 'Open /resources to inspect resource pressure before retrying.';
   return hint ? `${hint} ${resourcesHint}` : resourcesHint;
 }
 
@@ -278,8 +283,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     }
 
     const hostOverrideConfirmation = buildHostOverrideConfirmation(String(issueId));
-    const allowHost = requestedHostOverride && (body as any).hostOverrideConfirmation === hostOverrideConfirmation;
-    if (requestedHostOverride && !allowHost) {
+    const confirmedHostOverride = requestedHostOverride && (body as any).hostOverrideConfirmation === hostOverrideConfirmation;
+    if (requestedHostOverride && !confirmedHostOverride) {
       return jsonResponse({
         success: false,
         error: 'host_override_confirmation_required',
@@ -288,6 +293,12 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
         hint: `Host override bypasses workspace isolation. Retry only after explicitly confirming: ${hostOverrideConfirmation}`,
       }, { status: 409 });
     }
+    // PAN-5498: a consent-bearing spawn (the post-planning start and its
+    // deferred retries) carries the --host override the operator confirmed on
+    // `pan start --plan auto --host`, the same way it carries the location.
+    const consentHostOverride = !confirmedHostOverride && autoSpawnConsentRequired
+      && (yield* Effect.promise(() => readAutoSpawnConsentHostOverride(String(issueId)).catch(() => false)));
+    const allowHost = confirmedHostOverride || consentHostOverride;
 
     // Guard: reject starting agents for already-closed issues
     const issueDataService = getIssueDataService();
@@ -342,15 +353,10 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     const workspacePath = join(projectPath, 'workspaces', `feature-${issueLower}`);
     // PAN-4171: `pan workspace create` also resumes an unfinished setup.
     if (!remoteRequested && workspaceNeedsSetup(workspacePath)) {
-      try {
-        const nodeDir = dirname(process.execPath);
-        yield* Effect.promise(() => execAsync(
-          `pan workspace create ${issueId} --local`,
-          { cwd: projectPath, encoding: 'utf-8', timeout: 60000, env: buildChildEnvWithoutTmux(process.env, { PATH: `${nodeDir}:${process.env.PATH ?? ''}` }) }
-        ));
-      } catch (wsErr) {
+      const createError = yield* Effect.promise(() => runSpawnWorkspaceCreate(issueId, projectPath, execAsync));
+      if (createError !== null) {
         return jsonResponse({
-          error: `Failed to create workspace for ${issueId}: ${(wsErr as Error).message}`,
+          error: `Failed to create workspace for ${issueId}: ${createError}`,
           hint: 'Try creating the workspace manually: pan workspace create ' + issueId + ' --local',
         }, { status: 500 });
       }
@@ -446,23 +452,23 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
     // forwarding a resolved default would skip tier resolution and stamp record.workModel.
     const explicitModel: string | null = requestedModel ? spawnModel : null;
     const providerAuthMode = yield* Effect.promise(() => getProviderAuthMode(spawnModel));
-    if (providerAuthMode === 'subscription') {
-      const codexAuth = yield* Effect.tryPromise({
-        try: () => checkCodexAuthStatus(),
-        catch: (cause) => new CodexAuthCheckError({
-          message: cause instanceof Error ? cause.message : String(cause),
-          cause,
-        }),
-      });
-      if (codexAuth.status === 'expired' || codexAuth.status === 'burned') {
-        return jsonResponse({
-          success: false,
-          blocked: true,
-          skipped: true,
-          error: `Codex authentication ${codexAuth.status}. GPT subscription agents cannot spawn with expired/burned tokens.`,
-          hint: 'Click "Re-authenticate" in the Codex auth banner or Settings page to refresh your OpenAI subscription tokens.',
-        }, { status: 429 });
-      }
+    // PAN-5633: only GPT subscription spawns use the shared Codex sign-in, so only they
+    // are refused while it is expired or burned (a live Codex session failed a turn on it).
+    const codexAuth = yield* Effect.tryPromise({
+      try: () => codexSubscriptionSpawnBlock(spawnModel, providerAuthMode),
+      catch: (cause) => new CodexAuthCheckError({
+        message: cause instanceof Error ? cause.message : String(cause),
+        cause,
+      }),
+    });
+    if (codexAuth) {
+      return jsonResponse({
+        success: false,
+        blocked: true,
+        skipped: true,
+        error: `Codex authentication ${codexAuth.status}. GPT subscription agents cannot spawn with expired/burned tokens.`,
+        hint: 'Click "Re-authenticate" in the Codex auth banner or Settings page to refresh your OpenAI subscription tokens.',
+      }, { status: 429 });
     }
 
     // Pre-flight provider health check — detect quota/auth/network errors
@@ -501,7 +507,9 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
 
     if (!isRemote && !remoteRequested) {
       emitStartAgentPhase(issueId, 'stackHealthGate', 'start', 'checking workspace docker stack health', { workspacePath });
-      let stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath });
+      // PAN-5623: start a reclaimed stack before the disk-floor hold can refuse the spawn.
+      const restoredContainers = yield* Effect.promise(() => restoreReclaimedStackForSpawn(issueId, workspacePath));
+      let stackHealth = yield* getWorkspaceStackHealth(issueId, { projectConfig, workspacePath, ...(restoredContainers ? { containers: restoredContainers } : {}) });
       if (!stackHealth.healthy && !allowHost) {
         // PAN-4961: a rebuild that would breach the disk floor is held, not attempted.
         const diskHold = yield* Effect.promise(() => resolveIssueStackDiskHold(issueId));
@@ -559,7 +567,7 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
 
     if (allowHost) {
       // PAN-1556: host-override is a spawn detail, not user-facing activity.
-      console.warn(`[agents] agent-spawn-host-override: ${issueId.toUpperCase()} (dashboard-confirmed)`);
+      console.warn(`[agents] agent-spawn-host-override: ${issueId.toUpperCase()} (${consentHostOverride ? 'recorded on auto-start consent' : 'dashboard-confirmed'})`);
     }
 
     // PAN-3917: planning artifacts live in the repo's `.pan/` and are committed
@@ -675,6 +683,8 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       }, { status: 409 });
     }
 
+    // Not an agent check (PAN-5652): sweeps a legacy tmux session of this name; the kill is
+    // tmux-only too. Herdr panes are guarded by the spawn path's agentPaneExists.
     yield* Effect.gen(function* () {
       const exists = yield* sessionExists(agentSessionName);
       if (exists) yield* killSession(agentSessionName);
@@ -688,6 +698,12 @@ export const spawnIssueAgentForRoute = (input: { body: unknown; internalRequest:
       const heal = yield* Effect.promise(() => healPolyrepoWorkspaceGitignoreAsync(workspacePath, polyrepoWorkspace));
       if (heal.added.length > 0 || heal.warning) {
         yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.polyrepo_gitignore_heal', { issueId, workspacePath, ...heal }));
+      }
+    } else if (!polyrepoWorkspace && existsSync(workspacePath)) {
+      // PAN-5395: hide single-repo .claude/ sync output (worktree exclude) so workspaces made before the fix start.
+      const syncExclude = yield* Effect.promise(() => ensureWorkspaceSyncExclude(workspacePath));
+      if (syncExclude.status === 'written' || syncExclude.warning) {
+        yield* Effect.promise(() => appendAgentLifecycleLog(agentSessionName, 'agent.workspace_sync_exclude', { issueId, workspacePath, ...syncExclude }));
       }
     }
 

@@ -8,7 +8,7 @@
  *   - Actions / Orchestration / Navigation  — built-in dashboard actions
  *   - Commands                              — curated `pan <verb>` catalog (click to copy)
  *   - Active Workspaces / Issues / Running Agents
- *   - Conversations                         — semantic search with a newest-first toggle persisted at `overdeck.ui.paletteConversationsNewestFirst`
+ *   - Conversations                         — semantic search with a server-side newest-first sort (`sort=recent`), toggle persisted at `overdeck.ui.paletteConversationsNewestFirst` (PAN-5677); a Mine / Agents / All filter (`origin=`), persisted at `overdeck.ui.paletteConversationsOrigin` (PAN-5849)
  *   - Memory / Observations                 — FTS over ~/.overdeck/memory
  */
 
@@ -36,11 +36,19 @@ import {
   MessagesSquare,
   MessageSquarePlus,
   Clock,
+  Power,
+  Repeat,
 } from 'lucide-react';
+import { triggerEmergencyStop } from './EmergencyStopOverlay';
+import { triggerShutdownDialog } from './ShutdownDialog';
 import { openNewConversationDialog } from './newConversation/newConversationDialogStore';
 import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
+import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { usagePaletteActions } from './palette-usage-actions';
+import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
+import { useBrowserPaletteActions } from './palette-browser-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
 import { useDashboardStore, selectAgents, selectIssues } from '../lib/store';
@@ -51,8 +59,11 @@ import {
 } from './frame/workspaceRows';
 import type { Issue, Agent } from '../types';
 import {
+  CONVERSATION_ORIGIN_FILTER_LABELS,
+  CONVERSATION_ORIGIN_FILTERS,
   describeConversationHit,
   type ConversationHitChip,
+  type ConversationOriginFilter,
   type ConversationPaletteOpenRequest,
   type PaletteConversationHit,
 } from './palette-conversation-hits';
@@ -137,12 +148,24 @@ interface PaletteSearchResponse {
   observations: PaletteSearchHit[];
   summaries: PaletteSearchHit[];
   conversations: PaletteConversationHit[];
+  /** PAN-5850: whether meaning-based conversation search ran for this query. */
+  conversationSemantic?: { state: 'ok' } | { state: 'dropped'; reason: 'timed-out' | 'embed-failed' } | { state: 'building'; progressPercent: number } | { state: 'off' };
 }
 
 const EMPTY_AGENTS: Agent[] = [];
 const EMPTY_ISSUES: Issue[] = [];
 const EMPTY_SEARCH: PaletteSearchResponse = { memory: [], observations: [], summaries: [], conversations: [] };
 export const PALETTE_CONVERSATIONS_NEWEST_FIRST_KEY = 'overdeck.ui.paletteConversationsNewestFirst';
+export const PALETTE_CONVERSATIONS_ORIGIN_KEY = 'overdeck.ui.paletteConversationsOrigin';
+
+/** Footer toggle styling shared by the origin filter and Newest first. */
+function footerToggleClass(active: boolean): string {
+  return `text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
+    active
+      ? 'bg-primary/15 border-primary/40 text-primary font-medium'
+      : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
+  }`;
+}
 
 // ─── Display helpers ────────────────────────────────────────────────────────────
 
@@ -247,9 +270,28 @@ async function fetchWorkspaceRegistry(): Promise<WorkspaceRegistryRow[]> {
   }
 }
 
-async function fetchPaletteSearch(query: string, signal: AbortSignal): Promise<PaletteSearchResponse> {
+const PALETTE_SEARCH_TIMEOUT_MS = 10_000;
+const SEARCH_TIMED_OUT = 'timed out';
+
+/** PAN-5850: the one-line notice shown when the semantic leg did not contribute. */
+function semanticNoticeText(status: PaletteSearchResponse['conversationSemantic']): string | null {
+  if (status?.state === 'building') return `Keyword and title matches only. Meaning-based search is being prepared (${status.progressPercent}% done).`;
+  if (status?.state !== 'dropped') return null;
+  return status.reason === 'timed-out'
+    ? 'Keyword and title matches only. Meaning-based search took too long and was skipped.'
+    : 'Keyword and title matches only. Meaning-based search failed for this query.';
+}
+
+async function fetchPaletteSearch(query: string, signal: AbortSignal, newestFirst: boolean, origin: ConversationOriginFilter): Promise<PaletteSearchResponse> {
+  // Own controller: a supersede abort (signal) and our timeout must stay distinguishable (PAN-5447).
+  const request = new AbortController();
+  const onSupersede = () => request.abort();
+  signal.addEventListener('abort', onSupersede, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; request.abort(); }, PALETTE_SEARCH_TIMEOUT_MS);
   try {
-    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=15`, { signal });
+    const sort = newestFirst ? 'recent' : 'relevance';
+    const res = await fetch(`/api/palette/search?q=${encodeURIComponent(query)}&limit=15&sort=${sort}&origin=${origin}`, { signal: request.signal });
     // PAN-3975: non-OK statuses (401 expired session, 500, …) must surface as
     // an error, not collapse into "zero results".
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -259,10 +301,15 @@ async function fetchPaletteSearch(query: string, signal: AbortSignal): Promise<P
       observations: data.observations ?? [],
       summaries: data.summaries ?? [],
       conversations: data.conversations ?? [],
+      conversationSemantic: data.conversationSemantic,
     };
   } catch (err) {
-    if ((err as { name?: string }).name === 'AbortError') return EMPTY_SEARCH;
+    if (signal.aborted) return EMPTY_SEARCH;
+    if (timedOut) throw new Error(SEARCH_TIMED_OUT);
     throw err;
+  } finally {
+    clearTimeout(timer);
+    signal.removeEventListener('abort', onSupersede);
   }
 }
 
@@ -365,6 +412,14 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       return next;
     });
   }, []);
+  const [conversationsOrigin, setConversationsOrigin] = useState<ConversationOriginFilter>(() => {
+    const stored = localStorage.getItem(PALETTE_CONVERSATIONS_ORIGIN_KEY);
+    return stored === 'mine' || stored === 'agents' ? stored : 'all';
+  });
+  const chooseConversationsOrigin = (next: ConversationOriginFilter) => {
+    setConversationsOrigin(next);
+    try { localStorage.setItem(PALETTE_CONVERSATIONS_ORIGIN_KEY, next); } catch { /* ignore */ }
+  };
 
   // Reset query when opened, and lazy-load the pan command catalog the first
   // time the palette is shown. Workspaces are re-fetched every open — most-
@@ -396,7 +451,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     // A superseded request settles after the next effect has started its own
     // request; letting it write state cleared the loading flag and showed
     // "No results" while the live request was still in flight.
-    void fetchPaletteSearch(trimmed, controller.signal)
+    void fetchPaletteSearch(trimmed, controller.signal, conversationsNewestFirst, conversationsOrigin)
       .then((data) => {
         if (controller.signal.aborted) return;
         setSearchResults(data);
@@ -413,7 +468,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
         if (!controller.signal.aborted) setIsSearchLoading(false);
       });
     return () => controller.abort();
-  }, [isOpen, debouncedQuery]);
+  }, [isOpen, debouncedQuery, conversationsNewestFirst, conversationsOrigin]);
 
   // Keyboard: Escape to close
   useEffect(() => {
@@ -462,6 +517,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
+    { // PAN-6143: the Loop page
+      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      description: 'Issues, the Needs-you queue and pull requests across all projects',
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      onSelect: () => onNavigate('loop'),
+    },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',
       description: 'The /pan-flywheel loop: status, controls, and its conversation',
@@ -494,7 +555,18 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       group: 'Orchestration',
       keywords: ['kill', 'abort', 'stop all', 'halt'],
       destructive: true,
-      onSelect: () => void callApi('/api/agents/emergency-stop'),
+      // Opens the existing confirm (PAN-5342 D-16); there is no /api/agents/emergency-stop route.
+      onSelect: () => triggerEmergencyStop(),
+    },
+    {
+      id: 'shutdown',
+      label: 'Shut down Overdeck',
+      description: 'Let agents finish their current step, then stop everything',
+      icon: Power,
+      group: 'Orchestration',
+      keywords: ['shutdown', 'shut down', 'reboot', 'power off', 'quit'],
+      destructive: true,
+      onSelect: () => triggerShutdownDialog(),
     },
     {
       id: 'restart-conversations',
@@ -559,7 +631,10 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['agents', 'workers'],
       onSelect: () => onNavigate('agents'),
     },
+    ...usagePaletteActions(onNavigate),
     ...anywherePaletteActions(onNavigate),
+    ...computerUsePaletteActions(onNavigate),
+    ...restartRecoveryPaletteActions(),
   ], [onNavigate, onNewWorkspace]);
 
   // ─── Dynamic: issues + agents ─────────────────────────────────────────────
@@ -746,7 +821,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
         icon: described.subagentId ? MessagesSquare : MessageCircle,
         group: 'Conversations',
         rank: hit.rank,
-        sortTs: hit.ts,
+        sortTs: hit.lastMatchAt ?? hit.ts,
         tier: described.tier,
         excerptSegments: hit.excerptSegments.map((seg) => ({
           kind: seg.match ? 'match' : 'text',
@@ -769,9 +844,11 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
 
   // ─── Filter + group ───────────────────────────────────────────────────────
 
-  const fleetActions = useFleetSearchActions(isOpen, debouncedQuery); // PAN-4651: hits from linked machines, "On <label>"
+  const fleetActions = useFleetSearchActions(isOpen, debouncedQuery, conversationsOrigin); // PAN-4651: hits from linked machines, "On <label>"
   const fileActions = useFileProviderActions(isOpen, debouncedQuery); // PAN-5289: files of the mounted work dock's root
+  const browserActions = useBrowserPaletteActions(onNavigate);
   const allActions = useMemo<PaletteAction[]>(() => [
+    ...browserActions,
     ...staticActions,
     ...commandActions,
     ...workspaceActions,
@@ -780,7 +857,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
     ...memoryActions,
     ...fleetActions,
     ...fileActions,
-  ], [staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
+  ], [browserActions, staticActions, commandActions, workspaceActions, issueActions, agentActions, memoryActions, fleetActions, fileActions]);
 
   const filtered = useMemo(() => {
     const trimmed = query.trim();
@@ -852,6 +929,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       : groupOrder.filter((g) => filtered.some((a) => a.group === g && inScope(a)))),
     [groupOrder, filtered, scope, inScope],
   );
+  const searchTimedOut = searchError === SEARCH_TIMED_OUT && query.trim().length >= 2;
 
   if (!isOpen) return null;
 
@@ -920,8 +998,19 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
                 {scope === 'conversations' ? 'Searching conversations…' : 'Searching conversations & memory…'}
               </div>
             )}
+            {!isSearchLoading && searchTimedOut && (
+              <div className="flex items-center gap-2 px-4 py-2 text-xs text-muted-foreground">
+                Search timed out after 10 s. Try again.
+              </div>
+            )}
+            {!isSearchLoading && query.trim().length >= 2 && (scope === 'all' || scope === 'conversations')
+              && semanticNoticeText(searchResults.conversationSemantic) && (
+              <div role="status" data-testid="palette-semantic-notice" className="text-xs text-muted-foreground px-4 py-2">
+                {semanticNoticeText(searchResults.conversationSemantic)}
+              </div>
+            )}
             {visibleGroups.length === 0 ? (
-              isSearchLoading && query.trim().length >= 2 ? null : (
+              (isSearchLoading && query.trim().length >= 2) || searchTimedOut ? null : (
                 <Command.Empty className="py-6 text-center text-sm text-muted-foreground">
                   {query.trim().length === 0
                     ? (scope === 'conversations' ? 'Type to search conversations…' : 'Start typing…')
@@ -1017,16 +1106,14 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
               <kbd className="px-1.5 py-0.5 bg-card border border-border rounded text-[9px]">Esc</kbd>
               close
             </span>
-            <button
-              type="button"
-              aria-pressed={conversationsNewestFirst}
-              onClick={toggleConversationsNewestFirst}
-              className={`ml-auto text-[11px] px-2.5 py-1 rounded-full border whitespace-nowrap transition-colors ${
-                conversationsNewestFirst
-                  ? 'bg-primary/15 border-primary/40 text-primary font-medium'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground hover:border-muted-foreground/40'
-              }`}
-            >
+            <div role="group" aria-label="Who started the conversation" className="ml-auto flex items-center gap-1">
+              {CONVERSATION_ORIGIN_FILTERS.map((filter) => (
+                <button key={filter} type="button" aria-label={`Show ${CONVERSATION_ORIGIN_FILTER_LABELS[filter].toLowerCase()}`} aria-pressed={conversationsOrigin === filter} onClick={() => chooseConversationsOrigin(filter)} className={footerToggleClass(conversationsOrigin === filter)}>
+                  {CONVERSATION_ORIGIN_FILTER_LABELS[filter]}
+                </button>
+              ))}
+            </div>
+            <button type="button" aria-pressed={conversationsNewestFirst} onClick={toggleConversationsNewestFirst} className={footerToggleClass(conversationsNewestFirst)}>
               Newest first
             </button>
           </div>

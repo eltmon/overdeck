@@ -9,6 +9,8 @@
  *
  *   - the `conv-flywheel` conversation row and whether its session is alive,
  *   - the newest tick marker in that conversation's transcript,
+ *   - the previous run's last tick, from the newest retired
+ *     `conv-flywheel~…` conversation (`previous-run.ts`, PAN-5666),
  *   - the project's `workspaces/feature-*` directories, their derived issue
  *     state, and the last entry of each pipeline journal,
  *   - the control-settings policies,
@@ -39,13 +41,15 @@ import type { LegacyConversation } from '../overdeck/conversations.js';
 import type { PendingAutoMerge, UatGeneration } from '../overdeck/merge-types.js';
 import type { QualityGateMemorySample, QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 import type { LoadedPr, TrackerIssueFacts } from '../overdeck/derived-issue-state.js';
-import type { PipelineJournalEntry } from '../cloister/pipeline-journal.js';
+import type { ProjectPrListingDeps } from '../overdeck/project-pr-listing.js';
+import { isHousekeepingEntry, type PipelineJournalEntry } from '../cloister/pipeline-journal.js';
 import {
   FLYWHEEL_CONVERSATION_SESSION,
   FLYWHEEL_FRESHNESS_BREATHING_MS,
   FLYWHEEL_FRESHNESS_LIVE_MS,
 } from './constants.js';
 import { findLastTick, resolveNeedsYouItems, type TickMarkerMessage } from './tick-marker.js';
+import { derivePreviousRun, type PreviousRunDeps } from './previous-run.js';
 import {
   activityFrom,
   deriveBlocker,
@@ -70,6 +74,8 @@ export interface DeriveFlywheelStatusDeps {
   getConversation?: (name: string) => LegacyConversation | null | Promise<LegacyConversation | null>;
   sessionAlive?: (tmuxSession: string) => Promise<boolean>;
   readTranscript?: (conv: LegacyConversation) => Promise<readonly TickMarkerMessage[]>;
+  /** The retired `conv-flywheel~…` rows, newest first (PAN-5666). */
+  listRetiredConversations?: PreviousRunDeps['listRetiredConversations'];
   /** Resolve a directory to its registered project root (null = unregistered). */
   resolveProjectPath?: (dir: string) => string | null | Promise<string | null>;
   resolvePlanHome?: (projectRoot: string) => string | Promise<string>;
@@ -100,6 +106,8 @@ export interface DeriveFlywheelStatusDeps {
   listIssueConversations?: (issueId: string) => readonly LegacyConversation[] | Promise<readonly LegacyConversation[]>;
   /** The issue's work agent `startedBy` provenance. */
   readStartedBy?: (issueId: string) => string | null | Promise<string | null>;
+  /** PAN-5762: whether the workspace journal holds an open `pan ask` decision. */
+  readOperatorDecisionOpen?: (workspacePath: string) => boolean | Promise<boolean>;
   /** The issue's cost-event aggregate in USD (D21). */
   issueCost?: (issueId: string) => number | null | Promise<number | null>;
   readGateQueue?: () => Promise<QualityGateQueueSnapshot>;
@@ -247,9 +255,20 @@ async function livePanes(
   return panes.filter((_pane, index) => verdicts[index] === true);
 }
 
-async function defaultJournalTail(workspacePath: string): Promise<readonly PipelineJournalEntry[]> {
+/**
+ * PAN-5648 r4672667750: a `limit`-at-read-time tail could be entirely
+ * `stack.*` housekeeping when 50+ of those trail the journal, losing a real
+ * pipeline entry (e.g. `blocked.declared`) the Flywheel still needs. Read
+ * the whole journal, drop housekeeping, then keep the last 50 of what's left.
+ */
+export async function readFlywheelJournalTail(workspacePath: string): Promise<readonly PipelineJournalEntry[]> {
   const { readPipelineJournal } = await import('../cloister/pipeline-journal.js');
-  return readPipelineJournal(workspacePath, { limit: JOURNAL_TAIL_LIMIT });
+  const entries = readPipelineJournal(workspacePath).filter((entry) => !isHousekeepingEntry(entry));
+  return entries.slice(-JOURNAL_TAIL_LIMIT);
+}
+
+async function defaultJournalTail(workspacePath: string): Promise<readonly PipelineJournalEntry[]> {
+  return readFlywheelJournalTail(workspacePath);
 }
 
 const JOURNAL_TAIL_LIMIT = 50;
@@ -262,6 +281,11 @@ async function defaultListIssueConversations(issueId: string): Promise<readonly 
 async function defaultReadStartedBy(issueId: string): Promise<string | null> {
   const { getAgentState } = await import('../agents/agent-state-read.js');
   return getAgentState(`agent-${issueId.toLowerCase()}`)?.startedBy ?? null;
+}
+
+async function defaultReadOperatorDecisionOpen(workspacePath: string): Promise<boolean> {
+  const { readOpenOperatorDecision } = await import('../cloister/operator-decision.js');
+  return readOpenOperatorDecision(workspacePath) !== null;
 }
 
 async function defaultIssueCost(issueId: string): Promise<number | null> {
@@ -338,13 +362,20 @@ export function selectOpenStrikePr(prs: readonly (LoadedPr | null)[]): DerivedPr
   return open ? { url: open.url, number: open.number, reviewState: open.reviewState, checks: open.checks, mergeable: open.mergeable } : null;
 }
 
-async function defaultReadStrikePr(projectPath: string, issueId: string): Promise<DerivedPrState | null> {
-  const m = await import('../overdeck/derived-issue-state.js');
+/**
+ * The issue's open strike PR/MR, read across the project's listing repos
+ * (PAN-5789 WI-3) — a polyrepo project's strike branch lives in a member
+ * repo, never at the (non-git) wrapper root.
+ */
+export async function readStrikePrFromListings(
+  projectPath: string,
+  issueId: string,
+  deps: ProjectPrListingDeps = {},
+): Promise<DerivedPrState | null> {
+  const { listProjectPullRequests } = await import('../overdeck/project-pr-listing.js');
   const branch = `strike/${issueId.toLowerCase()}`;
-  const prs = m.forgeForProject(projectPath) === 'gitlab'
-    ? (await m.listRepoMergeRequests(projectPath)).filter((row) => row.source_branch === branch).map(m.mrFromGlabRow)
-    : (await m.listRepoPullRequests(projectPath)).filter((row) => row.headRefName === branch).map(m.prFromGhRow);
-  return selectOpenStrikePr(prs);
+  const rows = await listProjectPullRequests(projectPath, 'all', deps);
+  return selectOpenStrikePr(rows.filter((row) => row.branch === branch).map((row) => row.pr));
 }
 
 async function defaultPolicies(): Promise<FlywheelPolicies> {
@@ -357,14 +388,17 @@ async function defaultPolicies(): Promise<FlywheelPolicies> {
 }
 
 async function defaultRunningBook(panDir: string): Promise<FlywheelOrderBookSummary | null> {
-  const { listBooks, computeBookProgress } = await import('../orders/resolver.js');
+  const { listBooks, computeBookProgress, backfillUnknownOrderIssues } = await import('../orders/resolver.js');
+  const { currentOrderBook, isBookFinished } = await import('../orders/phase.js');
   let books;
   try {
     books = listBooks(panDir);
   } catch {
     return null;
   }
-  const book = books.find((b) => b.status === 'running');
+  await backfillUnknownOrderIssues(books);
+  // The active book, by the rule dispatch and the orders API use (PAN-5599): running, else the first unfinished ready book.
+  const book = currentOrderBook(books, (candidate) => isBookFinished(computeBookProgress(candidate)));
   if (!book) return null;
   const progress = computeBookProgress(book);
   return { id: book.id, name: book.name, status: book.status, landed: progress.landed, total: progress.total };
@@ -522,9 +556,16 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
       }
     : null;
 
-  const messages = conv ? await (deps.readTranscript ?? readFlywheelTranscript)(conv) : [];
+  const readTranscript = deps.readTranscript ?? readFlywheelTranscript;
+  const messages = conv ? await readTranscript(conv) : [];
   const newestTick = findLastTick(messages);
   const lastTick = newestTick ? { ...newestTick, needsYouItems: resolveNeedsYouItems(messages) } : null;
+  // The run before this one (PAN-5666). Its in-flight ids stay out of the
+  // board: only the running loop's own tick names what it drives.
+  const previousRun = await derivePreviousRun(conv, {
+    readTranscript,
+    ...(deps.listRetiredConversations ? { listRetiredConversations: deps.listRetiredConversations } : {}),
+  });
 
   const { projectRoot, planHome } = await resolveRoots(conv?.cwd ?? options.projectRoot ?? process.cwd(), deps);
   const panDir = join(planHome, '.pan');
@@ -620,13 +661,15 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     const derived = states.get(id);
     const issue = issues[id] ?? null;
     // A tick-only id has no workspace, so it has no journal of its own.
-    const journal = candidate.workspacePath ? await attempt(() => journalTail(candidate.workspacePath!), []) : [];
+    // PAN-5623: stack.* housekeeping entries are never the row's journal tail.
+    const journal = (candidate.workspacePath ? await attempt(() => journalTail(candidate.workspacePath!), []) : [])
+      .filter((entry) => !isHousekeepingEntry(entry));
     const entry = journal[journal.length - 1] ?? null;
     // A strike row with no feature-branch PR carries its open strike PR as
     // `row.pr`; tracker state wins, so a closed issue stays closed even with
     // an open strike PR (D7, PAN-4752).
     const strikePr = candidate.strike && !derived?.pr
-      ? await (deps.readStrikePr ?? defaultReadStrikePr)(projectRoot, id)
+      ? await (deps.readStrikePr ?? readStrikePrFromListings)(projectRoot, id)
       : null;
     const state = strikePr && derived?.state !== 'closed'
       ? strikePr.reviewState === 'changes-requested' ? 'changes-requested' : 'in-review'
@@ -634,15 +677,20 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     const attention = strikePr && derived?.attention === 'work-not-started' ? undefined : derived?.attention;
     const pr = derived?.pr ?? strikePr ?? undefined;
     const conversations = conversationsById.get(id) ?? [];
-    const [startedBy, aggregateCost, autoMergeRow] = await Promise.all([
+    const [startedBy, aggregateCost, autoMergeRow, operatorDecisionOpen] = await Promise.all([
       attempt(() => (deps.readStartedBy ?? defaultReadStartedBy)(id), null),
       attempt(() => (deps.issueCost ?? defaultIssueCost)(id), null),
       attempt(() => (deps.readAutoMerge ?? defaultReadAutoMerge)(id), null),
+      // Only a needs-you row needs it (PAN-5762): the board tells a `pan ask` from a stuck stack.
+      attention === 'needs-you' && candidate.workspacePath
+        ? attempt(() => (deps.readOperatorDecisionOpen ?? defaultReadOperatorDecisionOpen)(candidate.workspacePath!), false)
+        : Promise.resolve(false),
     ]);
     const facts: BoardFacts = {
       issueId: id,
       state,
       ...(attention ? { attention } : {}),
+      ...(operatorDecisionOpen ? { operatorDecisionOpen: true } : {}),
       ...(pr ? { pr } : {}),
       ...(derived?.workStart ? { workStart: derived.workStart } : {}),
       ...(derived?.prOutsidePipeline ? { prOutsidePipeline: derived.prOutsidePipeline } : {}),
@@ -683,7 +731,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     .filter((pane) => inFlightIds.has((pane.issue ?? '').toUpperCase()))
     .map((pane) => ({
       issueId: (pane.issue ?? '').toUpperCase(),
-      role: pane.role,
+      role: pane.role ?? 'terminal',
       harness: pane.harness,
       model: pane.model,
       state: pane.state,
@@ -700,6 +748,7 @@ export async function deriveFlywheelStatus(options: DeriveFlywheelStatusOptions 
     run,
     conversation,
     lastTick,
+    previousRun,
     freshness: lastTick ? freshnessFor(lastTick.at, now) : null,
     policies,
     inFlight,

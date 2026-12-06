@@ -76,7 +76,9 @@ jobs:
   # PAN-5176: build, test and pack @overdeck/core once. The tarball this job
   # uploads is exactly what bare-host-macos smokes and what npm publishes.
   pack:
-    needs: classify
+    # PAN-5463: the tarball ships the macOS computer-use helper zip that the
+    # computer-use-macos job builds, so pack waits for it.
+    needs: [classify, computer-use-macos]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -142,16 +144,119 @@ jobs:
           node dist/cli/index.js --version
           node dist/cli/index.js --help
 
+      # PAN-5463: put the macOS helper zip where package.json `files` ("native")
+      # picks it up, so `npx @overdeck/core` on macOS can install it.
+      - name: Download the macOS computer-use helper
+        uses: actions/download-artifact@v4
+        with:
+          name: computer-use-macos-helper
+          path: native/computer-use-macos/dist
+
+      - name: Check the macOS computer-use helper is present
+        run: |
+          for f in overdeck-computer-use-macos.zip overdeck-computer-use-macos.zip.sha256; do
+            if [ ! -s "native/computer-use-macos/dist/$f" ]; then
+              echo "::error::native/computer-use-macos/dist/$f is missing; the computer-use-macos job must build it."
+              exit 1
+            fi
+          done
+
       # PAN-5176: pack AFTER the sourcemaps step (it injects chunk ids into dist and
       # removes .map files) and after the test gate; this tarball is what npm gets.
       - name: Pack @overdeck/core
         run: |
           mkdir -p "$RUNNER_TEMP/release"
           npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/release"
+
+      # PAN-5463: a nested .gitignore or a `files` change could silently drop the
+      # helper from the tarball; fail the release instead.
+      - name: Check the tarball contains the macOS computer-use helper
+        run: |
+          tarball="$(ls "$RUNNER_TEMP"/release/*.tgz)"
+          entries="$(tar -tzf "$tarball")"
+          for f in overdeck-computer-use-macos.zip overdeck-computer-use-macos.zip.sha256; do
+            if ! grep -qx "package/native/computer-use-macos/dist/$f" <<<"$entries"; then
+              echo "::error::$tarball lacks package/native/computer-use-macos/dist/$f"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: release-core-tarball
           path: ${{ runner.temp }}/release/*.tgz
+          if-no-files-found: error
+
+  # PAN-5463: build the macOS computer-use helper (`Overdeck Computer Use.app`,
+  # zipped) that pack ships in the npm tarball. Ad-hoc signed unless the
+  # Developer ID certificate secret exists; notarized only when the App Store
+  # Connect API key secrets exist (see scripts/build-computer-macos.mjs).
+  computer-use-macos:
+    needs: classify
+    runs-on: macos-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      # The `secrets` context is not allowed in step-level `if:` expressions,
+      # so surface presence flags here (same pattern as the desktop job).
+      HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
+      HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Import the Developer ID certificate (certificate configured)
+        if: env.HAS_MAC_CERT == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PWD: ${{ secrets.MACOS_CERTIFICATE_PWD }}
+        run: |
+          cert_path="$RUNNER_TEMP/developer-id.p12"
+          keychain="$RUNNER_TEMP/computer-use-signing.keychain-db"
+          keychain_pwd="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$cert_path"
+          security create-keychain -p "$keychain_pwd" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_pwd" "$keychain"
+          security import "$cert_path" -P "$MACOS_CERTIFICATE_PWD" -A -t cert -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_pwd" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm -f "$cert_path"
+          identity="$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: [^"]*"' | head -1 | tr -d '"')"
+          if [ -z "$identity" ]; then
+            echo "::error::MACOS_CERTIFICATE holds no Developer ID Application identity."
+            exit 1
+          fi
+          echo "OVERDECK_COMPUTER_MACOS_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+
+      - name: Prepare Apple API key (API key configured)
+        if: env.HAS_APPLE_API_KEY == 'true'
+        env:
+          APPLE_API_KEY_B64: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+        run: |
+          key_path="$RUNNER_TEMP/AuthKey.p8"
+          echo "$APPLE_API_KEY_B64" | base64 --decode > "$key_path"
+          {
+            echo "APPLE_API_KEY=$key_path"
+            echo "APPLE_API_KEY_ID=$APPLE_API_KEY_ID"
+            echo "APPLE_API_ISSUER_ID=$APPLE_API_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Build the helper app
+        run: npm run build:computer-macos
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: computer-use-macos-helper
+          path: |
+            native/computer-use-macos/dist/overdeck-computer-use-macos.zip
+            native/computer-use-macos/dist/overdeck-computer-use-macos.zip.sha256
           if-no-files-found: error
 
   # PAN-5176: the release gate. Install the exact tarball npm will get on a
@@ -202,7 +307,9 @@ jobs:
           if-no-files-found: warn
 
   npm:
-    needs: [classify, pack, bare-host-macos]
+    # PAN-5702: wait for the installers too, so a tag whose desktop build fails
+    # publishes nothing to npm instead of shipping the packages with no release.
+    needs: [classify, pack, bare-host-macos, desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -252,58 +359,37 @@ jobs:
       - name: Build contracts
         run: cd packages/contracts && npm run build
 
+      # PAN-5424: build and size-check the desktop package before ANY publish,
+      # so an oversized or broken desktop package stops the job before
+      # @overdeck/core and @overdeck/contracts reach npm (no half-release).
+      - name: Build desktop package
+        run: cd apps/desktop && node scripts/build-for-publish.mjs
+
       # Trusted Publishing: no NODE_AUTH_TOKEN. npm authenticates to npmjs.org
       # using the GitHub OIDC token granted by `id-token: write` above. The
       # trusted-publisher config on each @overdeck/* package on npmjs.com pins
       # this repo + workflow filename as the only allowed publisher.
       # PAN-5176: publish the tarball the pack job built, tested and smoked, not a
       # fresh pack of this checkout.
+      # PAN-5595: scripts/npm-publish-retry-safe.sh handles the retry-safe
+      # visibility check, staged-version (E409) detection, and the post-publish
+      # visibility poll — see docs/RELEASING.md for the staged-version recovery.
       - name: Publish CLI to npm
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
         run: |
           TGZ=$(ls "$RUNNER_TEMP"/release/*.tgz)
-          read -r PKG_NAME PKG_VERSION <<EOF
-          $(tar -xOzf "$TGZ" package/package.json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));console.log(p.name+" "+p.version)')
-          EOF
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
-            echo "${PKG_NAME}@${PKG_VERSION} already on npm — skipping (retry-safe)."
-            exit 0
-          fi
-          if [ "${{ needs.classify.outputs.npm_tag }}" = "latest" ]; then
-            npm publish "$TGZ" --ignore-scripts --provenance --access public
-          else
-            npm publish "$TGZ" --ignore-scripts --provenance --access public --tag "${{ needs.classify.outputs.npm_tag }}"
-          fi
+          bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" "$TGZ"
 
       - name: Publish contracts to npm
-        run: |
-          cd packages/contracts
-          PKG_NAME=$(node -p "require('./package.json').name")
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
-            echo "${PKG_NAME}@${PKG_VERSION} already on npm — skipping (retry-safe)."
-            exit 0
-          fi
-          if [ "${{ needs.classify.outputs.npm_tag }}" = "latest" ]; then
-            npm publish --ignore-scripts --provenance --access public
-          else
-            npm publish --ignore-scripts --provenance --access public --tag "${{ needs.classify.outputs.npm_tag }}"
-          fi
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" packages/contracts
 
       - name: Publish desktop to npm
-        run: |
-          cd apps/desktop
-          node scripts/build-for-publish.mjs
-          PKG_NAME=$(node -p "require('./package.json').name")
-          PKG_VERSION=$(node -p "require('./package.json').version")
-          if npm view "${PKG_NAME}@${PKG_VERSION}" version >/dev/null 2>&1; then
-            echo "${PKG_NAME}@${PKG_VERSION} already on npm — skipping (retry-safe)."
-            exit 0
-          fi
-          if [ "${{ needs.classify.outputs.npm_tag }}" = "latest" ]; then
-            npm publish --ignore-scripts --provenance --access public
-          else
-            npm publish --ignore-scripts --provenance --access public --tag "${{ needs.classify.outputs.npm_tag }}"
-          fi
+        env:
+          NPM_TAG: ${{ needs.classify.outputs.npm_tag }}
+        run: bash scripts/npm-publish-retry-safe.sh --tag "$NPM_TAG" apps/desktop
 
       # The deprecate step is dropped intentionally: it required a long-lived
       # NPM_TOKEN and OIDC trusted publishing only covers publish, not metadata
@@ -311,105 +397,15 @@ jobs:
       # npm (from prior releases) — deprecation is idempotent metadata, not
       # something to re-assert every release.
 
+  # PAN-5702: the installer build lives in desktop-build.yml, which pull
+  # requests touching the desktop app also run unsigned. The artifacts keep
+  # their desktop-<target> names for the release job below.
   desktop:
     needs: classify
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            target: linux
-            script: build:desktop:linux
-            artifact: |
-              apps/desktop/dist/*.AppImage
-              apps/desktop/dist/*.yml
-              apps/desktop/dist/*.blockmap
-          - os: macos-latest
-            target: mac
-            script: build:desktop:mac
-            artifact: |
-              apps/desktop/dist/*.dmg
-              apps/desktop/dist/*.zip
-              apps/desktop/dist/*.yml
-              apps/desktop/dist/*.blockmap
-          - os: windows-latest
-            target: win
-            script: build:desktop:win
-            artifact: |
-              apps/desktop/dist/*.exe
-              apps/desktop/dist/*.yml
-              apps/desktop/dist/*.blockmap
-    runs-on: ${{ matrix.os }}
-    env:
-      # The `secrets` context is not allowed in step-level `if:` expressions
-      # (the workflow fails validation with zero jobs), so surface presence
-      # flags here and let the signing steps test these instead.
-      HAS_MAC_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
-      HAS_APPLE_API_KEY: ${{ secrets.APPLE_API_KEY != '' }}
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Use Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build
-        run: bun run build
-
-      # macOS only: decode the App Store Connect API key (.p8) from a base64
-      # secret to a file on the runner. @electron/notarize (invoked by the
-      # afterSign hook in apps/desktop/scripts/notarize.cjs) needs a file path,
-      # not the key material inline. Skipped when the secret isn't configured —
-      # the notarize hook no-ops without APPLE_API_KEY.
-      - name: Prepare Apple API key (macOS)
-        if: matrix.target == 'mac' && env.HAS_APPLE_API_KEY == 'true'
-        shell: bash
-        run: |
-          KEY_PATH="$RUNNER_TEMP/AuthKey.p8"
-          echo "${{ secrets.APPLE_API_KEY }}" | base64 --decode > "$KEY_PATH"
-          echo "APPLE_API_KEY=$KEY_PATH" >> "$GITHUB_ENV"
-
-      # macOS only: export code-signing env ONLY when the certificate secret is
-      # configured. An empty CSC_LINK is NOT ignored by electron-builder — it is
-      # treated as a certificate file path, resolves to the cwd, and fails the
-      # build with "not a file" (broke the v0.45.8 mac build). With these vars
-      # absent, electron-builder falls back to keychain auto-discovery, finds no
-      # identity on the runner, and ships the app unsigned — the pre-signing
-      # behavior.
-      - name: Enable macOS code signing (macOS, certificate configured)
-        if: matrix.target == 'mac' && env.HAS_MAC_CERT == 'true'
-        shell: bash
-        run: |
-          {
-            echo "CSC_LINK=${{ secrets.MACOS_CERTIFICATE }}"
-            echo "CSC_KEY_PASSWORD=${{ secrets.MACOS_CERTIFICATE_PWD }}"
-          } >> "$GITHUB_ENV"
-
-      - name: Build desktop app (${{ matrix.target }})
-        run: bun run ${{ matrix.script }}
-        env:
-          # Code signing (CSC_LINK / CSC_KEY_PASSWORD) is exported by the
-          # "Enable macOS code signing" step above only when the certificate
-          # secret exists. Notarization (App Store Connect API key): APPLE_API_KEY
-          # (the .p8 file path) is exported by the "Prepare Apple API key" step;
-          # the notarize hook no-ops when any of these are empty.
-          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER_ID }}
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-${{ matrix.target }}
-          path: ${{ matrix.artifact }}
+    uses: ./.github/workflows/desktop-build.yml
+    with:
+      sign: true
+    secrets: inherit
 
   release:
     needs: [classify, npm, desktop]

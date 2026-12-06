@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useId, useState } from 'react';
+import { Modal } from '../../shared/Modal';
 import { AddProjectStartStep } from './AddProjectStartStep.js';
 import { AddProjectFormStep } from './AddProjectFormStep.js';
 import { AddProjectFolderStep } from './AddProjectFolderStep.js';
@@ -26,11 +27,13 @@ interface AddProjectDialogProps {
   initialMode?: AddProjectMode;
   /** Prefills the clone step's Repository URL. */
   initialUrl?: string;
+  /** Opens the folder step on this folder (PAN-5349). */
+  initialPath?: string;
   onCreated: (project: CreatedProject) => void;
   onCancel: () => void;
 }
 
-export function AddProjectDialog({ variant, initialMode, initialUrl, onCreated, onCancel }: AddProjectDialogProps) {
+export function AddProjectDialog({ variant, initialMode, initialUrl, initialPath, onCreated, onCancel }: AddProjectDialogProps) {
   const [step, setStep] = useState<Step>(initialMode ? STEP_FOR_MODE[initialMode] : 'start');
   // A running clone or batch keeps the modal open: closing it would stop
   // watching an operation the server is still carrying out.
@@ -51,6 +54,7 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, onCreated, 
       <AddProjectFolderStep
         titleId={titleId}
         showGuide={variant === 'page'}
+        initialPath={initialPath}
         onCreated={onCreated}
         onChange={backToStart}
         onCancel={onCancel}
@@ -73,24 +77,11 @@ export function AddProjectDialog({ variant, initialMode, initialUrl, onCreated, 
     return <div className="h-full w-full overflow-y-auto bg-background">{body}</div>;
   }
 
+  // Esc and the scrim close the modal only while no clone or batch runs.
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto pt-[8vh]">
-      <div className="absolute inset-0 bg-black/70" aria-hidden="true" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && !busy) {
-            event.preventDefault();
-            onCancel();
-          }
-        }}
-        className="relative mx-4 mb-8 w-full max-w-[42rem] rounded border border-border bg-background shadow-2xl"
-      >
-        {body}
-      </div>
-    </div>
+    <Modal title="Add a project" headless labelledBy={titleId} dismissible={!busy} onClose={onCancel}>
+      {body}
+    </Modal>
   );
 }
 
@@ -99,6 +90,7 @@ export function AddProjectDialogHost({ onCreated }: { onCreated: (project: Creat
   const open = useAddProjectDialog((state) => state.open);
   const mode = useAddProjectDialog((state) => state.mode);
   const initialUrl = useAddProjectDialog((state) => state.initialUrl);
+  const initialPath = useAddProjectDialog((state) => state.initialPath);
   const onCreatedExtra = useAddProjectDialog((state) => state.onCreatedExtra);
   const hide = useAddProjectDialog((state) => state.hide);
   if (!open) return null;
@@ -107,6 +99,7 @@ export function AddProjectDialogHost({ onCreated }: { onCreated: (project: Creat
       variant="modal"
       initialMode={mode}
       initialUrl={initialUrl}
+      initialPath={initialPath}
       onCancel={hide}
       onCreated={(project) => {
         // Before hide(): the created handler reads the pending returnTo, and

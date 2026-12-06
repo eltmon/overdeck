@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { buildNeedsYouItems, type NeedsYouItem } from '../../../lib/selectors/needsYou';
 import type { PendingInputSubject } from '../../../lib/store';
-import { renderWithQuery, stubFetch } from './fixtures';
+import { flywheelStatus, renderWithQuery, stubFetch } from './fixtures';
 
 const mocks = vi.hoisted(() => ({ items: null as NeedsYouItem[] | null }));
 
@@ -49,6 +49,13 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     const trigger = screen.getByTestId('flywheel-needs-you-indicator');
     expect(trigger).toHaveTextContent(`Needs you · ${n}`);
     expect(trigger).toHaveAttribute('aria-label', `${n} thing${n === 1 ? '' : 's'} need you`);
+  });
+
+  it('hides the "Needs you · " words below sm while keeping the full text content (PAN-5585)', () => {
+    renderIndicator(Array.from({ length: 3 }, (_, i) => item(`issue:PAN-${i + 1}`)));
+    const trigger = screen.getByTestId('flywheel-needs-you-indicator');
+    expect(trigger).toHaveTextContent('Needs you · 3');
+    expect(within(trigger).getByText('Needs you ·')).toHaveClass('max-sm:hidden');
   });
 
   it('turns amber only when something needs you', () => {
@@ -128,14 +135,61 @@ describe('NeedsYouIndicator (PAN-5292 WI-E2)', () => {
     expect(undated.textContent).not.toContain('waiting');
   });
 
-  it('opens a non-answerable conversation permission in its terminal (PAN-5293 F-D23)', () => {
+  it('shows no external-link icon on a row with a target, since it opens the Flywheel card, not the link', () => {
+    renderIndicator([
+      item('flywheel:decide-x', { kind: 'flywheel', title: 'MIN-1157', target: 'https://linear.app/x' }),
+      item('issue:PAN-1'),
+    ]);
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    const rows = screen.getAllByTestId('needs-you-row');
+    expect(within(rows[0]!).queryByTestId('needs-you-row-external')).toBeNull();
+    expect(within(rows[1]!).queryByTestId('needs-you-row-external')).toBeNull();
+  });
+
+  it('lists both MIN-1157 asks with the real selector, strips the target from the subline, and opens the first on the Flywheel page, not its target', async () => {
+    mocks.items = null;
+    const base = flywheelStatus();
+    const lastTick = {
+      ...base.lastTick!,
+      needsYou: 'MIN-1157 decide A <https://linear.app/x/issue/MIN-1157>; MIN-1157 decide B',
+      needsYouItems: [
+        { text: 'MIN-1157 decide A <https://linear.app/x/issue/MIN-1157>' },
+        { text: 'MIN-1157 decide B' },
+      ],
+    };
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    stubFetch((url) => {
+      if (url === '/api/flywheel/status') return Response.json({ ...base, lastTick });
+      if (url === '/api/conversations/pending-input') return Response.json([]);
+      if (url === '/api/agent-requests') return Response.json({ requests: [] });
+      if (url === '/api/fleet/needs-you') return Response.json({ machines: [], unreachable: [] });
+      if (url === '/api/disk-alert') return Response.json({ level: 'ok' });
+      return undefined;
+    });
+    renderWithQuery(<NeedsYouIndicator />);
+
+    await waitFor(() => expect(screen.getByTestId('flywheel-needs-you-indicator')).toHaveTextContent('Needs you · 2'));
+    fireEvent.click(screen.getByTestId('flywheel-needs-you-indicator'));
+    const rows = screen.getAllByTestId('needs-you-row');
+    expect(rows).toHaveLength(2);
+    for (const subline of screen.getAllByTestId('needs-you-row-subline')) {
+      expect(subline.textContent).not.toContain('<https');
+    }
+
+    fireEvent.click(rows[0]!);
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/flywheel');
+    openSpy.mockRestore();
+  });
+
+  it('opens a conversation permission the card cannot show in its terminal (PAN-5293 F-D23, PAN-6014)', () => {
     window.history.replaceState(null, '', '/');
     const subject = {
       agentId: 'conv-alpha',
       source: 'conversation',
       kinds: ['permission'],
       permissionRequestIds: ['perm-1'],
-      permissionAnswerable: false,
+      permissionView: 'terminal',
       conversationTitle: 'Alpha',
       since: new Date(Date.now() - 60_000).toISOString(),
     } as unknown as PendingInputSubject;

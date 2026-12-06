@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { estimateFullReindexConversationSearchCost, fullReindexConversationSearch, indexConversationFile, indexConversationSearch } from '../indexer.js';
+import {
+  estimateFullReindexConversationSearchCost,
+  fullReindexConversationSearch,
+  indexConversationFile,
+  indexConversationSearch,
+  scanConversationFileForUpgrade,
+} from '../indexer.js';
 import type { ChunkInsert, EmbeddingsDbHandle } from '../../database/conversation-embeddings-db.js';
 import type { ConversationEmbeddingProvider } from '../embedding-provider.js';
 import type { NormalizedConversationSearchConfig } from '../../config-yaml.js';
@@ -131,6 +137,24 @@ describe('conversation search indexer', () => {
     expect(db.chunks.map((chunk) => chunk.sessionId)).toEqual(['session-kept']);
     expect(db.cursors.has(gonePath)).toBe(false);
     expect(db.cursors.has(keptPath)).toBe(true);
+  });
+
+  it('reports currentPath as the absolute file path on each per-file progress call, and neither field on completion (PAN-5930)', async () => {
+    const dir = makeTmpDir();
+    const filePath = join(dir, 'session-c.jsonl');
+    writeFileSync(filePath, line(message('user', 'hello')));
+    const db = fakeDb();
+    const provider = fakeProvider();
+    const onProgress = vi.fn();
+
+    await indexConversationSearch({ config: config(), roots: [dir], db, provider, onProgress });
+
+    expect(onProgress).toHaveBeenCalledWith(
+      expect.objectContaining({ currentFile: 'session-c.jsonl', currentPath: filePath }),
+    );
+    const completionCall = onProgress.mock.calls.at(-1)![0];
+    expect(completionCall.currentFile).toBeUndefined();
+    expect(completionCall.currentPath).toBeUndefined();
   });
 
   it('records the parent session id on subagent chunks (PAN-3982)', async () => {
@@ -316,5 +340,62 @@ describe('parentSessionIdFromPath', () => {
     expect(parentSessionIdFromPath(`/h/.claude/projects/enc/${parent}.jsonl`)).toBeNull();
     expect(parentSessionIdFromPath('/h/.claude/projects/enc/not-a-uuid/subagents/agent-abc.jsonl')).toBeNull();
     expect(parentSessionIdFromPath(`C:\\h\\.claude\\projects\\enc\\${parent}\\subagents\\agent-abc.jsonl`)).toBe(parent);
+  });
+});
+
+describe('scanConversationFileForUpgrade (PAN-5850)', () => {
+  const queuedLine = line({
+    type: 'attachment',
+    timestamp: '2026-12-02T00:25:28.953Z',
+    attachment: { type: 'queued_command', commandMode: 'prompt', origin: { kind: 'human' }, prompt: 'Starting new sessions takes a SUPER long time' },
+  });
+  const blobLine = line({ type: 'api-request-blob', message: { role: 'user', content: [{ type: 'text', text: 'The user sent a new message while you were working' }] } });
+  const promptLine = line(message('user', 'typed prompt'));
+
+  it('returns the blob line range, indexes the queued message, and leaves the cursor alone', async () => {
+    const dir = makeTmpDir();
+    const filePath = join(dir, 'session-upgrade.jsonl');
+    writeFileSync(filePath, queuedLine + promptLine + blobLine);
+    const size = Buffer.byteLength(queuedLine + promptLine + blobLine);
+    const db = fakeDb();
+    db.setCursor(filePath, size);
+    const provider = fakeProvider();
+
+    const result = await scanConversationFileForUpgrade({ filePath, config: config(), db, provider, now: () => '2026-12-02T01:00:00.000Z' });
+
+    const blobStart = Buffer.byteLength(queuedLine + promptLine);
+    expect(result).toEqual({ blobRanges: [[blobStart, size]], queuedChunksIndexed: 1 });
+    expect(db.chunks).toEqual([expect.objectContaining({
+      role: 'user',
+      ts: '2026-12-02T00:25:28.953Z',
+      origin: 'prompt',
+      text: 'Starting new sessions takes a SUPER long time',
+    })]);
+    expect(db.upsertEmbedding).toHaveBeenCalledWith(1, expect.any(Float32Array), 'prompt');
+    expect(provider.embed).toHaveBeenCalledWith(['Starting new sessions takes a SUPER long time']);
+    expect(db.getCursor(filePath)).toBe(size);
+  });
+
+  it('reads nothing past the cursor', async () => {
+    const dir = makeTmpDir();
+    const filePath = join(dir, 'session-partial-upgrade.jsonl');
+    writeFileSync(filePath, promptLine + blobLine + queuedLine);
+    const db = fakeDb();
+    db.setCursor(filePath, Buffer.byteLength(promptLine));
+
+    const result = await scanConversationFileForUpgrade({ filePath, config: config(), db, provider: fakeProvider() });
+
+    expect(result).toEqual({ blobRanges: [], queuedChunksIndexed: 0 });
+    expect(db.chunks).toEqual([]);
+  });
+
+  it('returns empty results for a missing file', async () => {
+    const dir = makeTmpDir();
+    const filePath = join(dir, 'gone.jsonl');
+    const db = fakeDb();
+    db.setCursor(filePath, 500);
+
+    await expect(scanConversationFileForUpgrade({ filePath, config: config(), db, provider: fakeProvider() }))
+      .resolves.toEqual({ blobRanges: [], queuedChunksIndexed: 0 });
   });
 });

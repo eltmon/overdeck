@@ -11,6 +11,7 @@ import {
   type UatPromoteDeps,
 } from '../../../../src/lib/cloister/uat-promote.js';
 import type { UatGeneration, UatGenerationStatus } from '../../../../src/lib/database/uat-generations-db.js';
+import { isUatGenerationPromoting } from '../../../../src/lib/cloister/uat-promote-inflight.js';
 
 const MAIN = 'main-sha-1';
 const PROJ = '/proj';
@@ -79,18 +80,18 @@ function makeDeps(rows: UatGeneration[], options: { mainSha?: string; failMerge?
 // promote-fast-refusal.ac1
 describe('promoteStatusRefusal', () => {
   it('refuses with wrong-status for every non-promotable status', () => {
-    for (const status of ['invalidated', 'failed', 'assembling', 'promoted'] as const) {
+    // PAN-5966: superseded is not promotable — only the current batch merges.
+    for (const status of ['superseded', 'invalidated', 'failed', 'assembling', 'promoted'] as const) {
       expect(promoteStatusRefusal('uat/pan-x-0610', gen('uat/pan-x-0610', status))).toMatchObject({
         success: false,
         reason: 'wrong-status',
-        message: `uat/pan-x-0610 is ${status} — only a ready or superseded batch can be merged to main`,
+        message: `uat/pan-x-0610 is ${status} — only the current ready batch can be merged to main`,
       });
     }
   });
 
-  it('returns null for a ready or superseded generation', () => {
+  it('returns null only for a ready generation', () => {
     expect(promoteStatusRefusal('uat/pan-x-0610', gen('uat/pan-x-0610', 'ready'))).toBeNull();
-    expect(promoteStatusRefusal('uat/pan-x-0610', gen('uat/pan-x-0610', 'superseded'))).toBeNull();
   });
 
   it('refuses with not-found for an undefined generation', () => {
@@ -132,6 +133,54 @@ describe('promoteUatGeneration — success', () => {
     ]);
   });
 
+  it('PAN-5995: never voids a partially promoted sibling', async () => {
+    const landedFe = [{
+      repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-older-0610', baseSha: 'a', targetBranch: 'main',
+      worktreePath: '/proj/workspaces/uat-pan-older-0610/fe', mergeOrder: 0, promotedAt: '2026-06-10T02:45:00.000Z', mergeSha: 'm1',
+    }];
+    const deps = makeDeps([
+      gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),
+      gen('uat/pan-older-0610', 'superseded', { createdAt: '2026-06-10T02:00:00.000Z', repos: landedFe }),
+    ]);
+
+    const result = await promoteUatGeneration('uat/pan-newest-0610', PROJ, deps);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.invalidated).toEqual([]);
+    expect(deps.map.get('uat/pan-older-0610')!.status).toBe('superseded');
+    expect(deps.teardowns).not.toContain('uat/pan-older-0610');
+  });
+
+  it('PAN-5995: re-reads each sibling, so one stamped during an earlier teardown is not voided', async () => {
+    const deps = makeDeps([
+      gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),
+      gen('uat/pan-older-0610', 'superseded', { createdAt: '2026-06-10T02:00:00.000Z' }),
+      gen('uat/pan-oldest-0610', 'superseded', { createdAt: '2026-06-10T01:00:00.000Z' }),
+    ]);
+    // While pan-older's stack comes down, a promote of pan-oldest lands its fe repo.
+    deps.teardownStack = async (g) => {
+      deps.teardowns.push(g.name);
+      if (g.name === 'uat/pan-older-0610') {
+        deps.map.set('uat/pan-oldest-0610', gen('uat/pan-oldest-0610', 'superseded', {
+          createdAt: '2026-06-10T01:00:00.000Z',
+          repos: [{
+            repoKey: 'fe', repoPath: '/proj/fe', branch: 'uat/pan-oldest-0610', baseSha: 'a', targetBranch: 'main',
+            worktreePath: '/proj/workspaces/uat-pan-oldest-0610/fe', mergeOrder: 0, promotedAt: '2026-06-10T03:30:00.000Z', mergeSha: 'm1',
+          }],
+        }));
+      }
+    };
+
+    const result = await promoteUatGeneration('uat/pan-newest-0610', PROJ, deps);
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.invalidated).toEqual(['uat/pan-older-0610']);
+    expect(deps.map.get('uat/pan-oldest-0610')!.status).toBe('superseded');
+    expect(deps.teardowns).not.toContain('uat/pan-oldest-0610');
+  });
+
   it('invalidates every other live generation (main moved) and tears their stacks down', async () => {
     const deps = makeDeps([
       gen('uat/pan-newest-0610', 'ready', { createdAt: '2026-06-10T03:00:00.000Z' }),
@@ -139,27 +188,51 @@ describe('promoteUatGeneration — success', () => {
       gen('uat/pan-dead-0610', 'invalidated', { createdAt: '2026-06-10T01:00:00.000Z' }),
     ]);
 
-    const result = await promoteUatGeneration('uat/pan-older-0610', PROJ, deps);
+    // PAN-5966: only the ready batch merges; the superseded sibling is voided by it.
+    const result = await promoteUatGeneration('uat/pan-newest-0610', PROJ, deps);
 
     expect(result.success).toBe(true);
     if (!result.success) return;
-    expect(result.invalidated).toEqual(['uat/pan-newest-0610']);
-    expect(deps.map.get('uat/pan-newest-0610')!.status).toBe('invalidated');
+    expect(result.invalidated).toEqual(['uat/pan-older-0610']);
+    expect(deps.map.get('uat/pan-older-0610')!.status).toBe('invalidated');
     // PAN-4753 WI-3: the sibling says why.
-    expect(deps.map.get('uat/pan-newest-0610')!.statusReason).toBe('uat/pan-older-0610 was merged to main');
+    expect(deps.map.get('uat/pan-older-0610')!.statusReason).toBe('uat/pan-newest-0610 was merged to main');
     // PAN-5364: and names the merged batch in a structured field.
-    expect(deps.map.get('uat/pan-newest-0610')!.voidedBy).toBe('uat/pan-older-0610');
-    expect(deps.map.get('uat/pan-older-0610')!.status).toBe('promoted');
+    expect(deps.map.get('uat/pan-older-0610')!.voidedBy).toBe('uat/pan-newest-0610');
+    expect(deps.map.get('uat/pan-newest-0610')!.status).toBe('promoted');
     // already-invalidated rows untouched
     expect(deps.map.get('uat/pan-dead-0610')!.status).toBe('invalidated');
     expect(deps.map.get('uat/pan-dead-0610')!.voidedBy ?? null).toBeNull();
     expect(deps.teardowns).toEqual(expect.arrayContaining(['uat/pan-older-0610', 'uat/pan-newest-0610']));
   });
 
-  it('promoting an older superseded generation works while its base still matches', async () => {
+  it('PAN-5966: refuses an older superseded generation before any git work, even while its base still matches', async () => {
     const deps = makeDeps([gen('uat/pan-sea-monkey-0610', 'superseded')]);
     const result = await promoteUatGeneration('uat/pan-sea-monkey-0610', PROJ, deps);
+    expect(result).toMatchObject({ success: false, reason: 'wrong-status' });
+    expect(deps.merges).toHaveLength(0);
+    expect(deps.fired).toEqual([]);
+  });
+
+  it('PAN-5966: marks the generation as promoting for the whole run, and clears the mark after', async () => {
+    const deps = makeDeps([gen('uat/pan-otter-0610')]);
+    const seen: boolean[] = [];
+    const fire = deps.firePostMerge;
+    deps.firePostMerge = (issueId, options) => { seen.push(isUatGenerationPromoting('uat/pan-otter-0610')); return fire(issueId, options); };
+
+    const result = await promoteUatGeneration('uat/pan-otter-0610', PROJ, deps);
+
     expect(result.success).toBe(true);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+    expect(isUatGenerationPromoting('uat/pan-otter-0610')).toBe(false);
+  });
+
+  it('PAN-5966: refuses an invalidated generation before any git work', async () => {
+    const deps = makeDeps([gen('uat/min-dune-1128-3', 'invalidated')]);
+    const result = await promoteUatGeneration('uat/min-dune-1128-3', PROJ, deps);
+    expect(result).toMatchObject({ success: false, reason: 'wrong-status' });
+    expect(deps.merges).toHaveLength(0);
   });
 
   it('reports members whose post-merge was already in flight', async () => {

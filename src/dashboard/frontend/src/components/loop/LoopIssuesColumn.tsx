@@ -1,0 +1,151 @@
+/**
+ * PAN-6143 (WI-5, FR-6..FR-10, FR-18) — the Loop page's Issues column: every
+ * open issue in Needs you, In progress, Todo and Backlog (D-3), with Start on
+ * Todo and Backlog rows. Todo and Backlog are truncated with "Show <n> more";
+ * Backlog has a text filter. Limits and the filter are component state only.
+ */
+import { useState } from 'react';
+import type { LoopIssueGroup, LoopIssueRow } from '../../lib/loop/groups';
+import { RowButton } from '../home/sheet/RowButton';
+import type { RowTone } from '../home/sheet/HomeRow';
+import { useAddProjectDialog } from '../project/new/addProjectDialogStore';
+import { Kc, LoopColumn, LoopEmpty, LoopGroupBar, LoopRow, LoopShowMore } from './LoopColumn';
+
+export const TODO_LIMIT = 10;
+export const TODO_STEP = 25;
+export const BACKLOG_LIMIT = 50;
+export const BACKLOG_STEP = 50;
+
+const GROUPS: readonly { group: LoopIssueGroup; label: string; sub: string }[] = [
+  { group: 'needs', label: 'Needs you', sub: 'answer in the queue' },
+  { group: 'progress', label: 'In progress', sub: 'an agent is on it' },
+  { group: 'todo', label: 'Todo', sub: 'planned or marked ready' },
+  { group: 'backlog', label: 'Backlog', sub: 'most important first' },
+];
+
+export interface LoopIssuesColumnProps {
+  groups: Record<LoopIssueGroup, LoopIssueRow[]>;
+  focused: boolean;
+  selectedKey: string | null;
+  onSelect(key: string): void;
+  onOpen(issueId: string): void;
+  onStart(row: LoopIssueRow): void;
+  onAnswer(queueKey: string): void;
+  onGotoPr(issueId: string): void;
+  starting: string | null;
+}
+
+/** The row's dot (WI-5) and its state word's color. */
+function toneOf(row: LoopIssueRow): { dot: RowTone; word?: string } {
+  if (row.group === 'needs') return { dot: 'needs-you', word: 'font-medium text-state-needs-you' };
+  if (row.group === 'progress') {
+    const stuck = row.derivation.agentStuck || row.derivation.reviewStuck;
+    return stuck ? { dot: 'stuck', word: 'font-medium text-state-stuck' } : { dot: 'live', word: 'text-state-live' };
+  }
+  return { dot: 'waiting' };
+}
+
+function matchesFilter(row: LoopIssueRow, needle: string): boolean {
+  const { issue } = row.derivation;
+  return issue.identifier.toLowerCase().includes(needle)
+    || issue.title.toLowerCase().includes(needle)
+    || (issue.labels ?? []).some((label) => label.toLowerCase().includes(needle));
+}
+
+export function LoopIssuesColumn({ groups, focused, selectedKey, onSelect, onOpen, onStart, onAnswer, onGotoPr, starting }: LoopIssuesColumnProps) {
+  const [todoLimit, setTodoLimit] = useState(TODO_LIMIT);
+  const [backlogLimit, setBacklogLimit] = useState(BACKLOG_LIMIT);
+  const [filter, setFilter] = useState('');
+
+  const total = groups.needs.length + groups.progress.length + groups.todo.length + groups.backlog.length;
+  const needle = filter.trim().toLowerCase();
+  const backlog = needle ? groups.backlog.filter((row) => matchesFilter(row, needle)) : groups.backlog;
+
+  const renderRow = (row: LoopIssueRow) => {
+    const { issue, display, prUrl } = row.derivation;
+    const id = issue.identifier;
+    const tone = toneOf(row);
+    let actions = null;
+    if (row.group === 'needs') {
+      const queueKey = row.queueKey;
+      if (queueKey) actions = <RowButton onClick={() => onAnswer(queueKey)}>Answer<Kc>→</Kc></RowButton>;
+    } else if (row.group === 'progress') {
+      if (prUrl) actions = <RowButton variant="quiet" onClick={() => onGotoPr(id)}>PR</RowButton>;
+    } else {
+      actions = (
+        <RowButton testId="loop-start" onClick={() => onStart(row)} disabled={starting !== null}>
+          {starting === id ? 'Starting…' : <>Start<Kc>S</Kc></>}
+        </RowButton>
+      );
+    }
+    return (
+      <LoopRow
+        key={id}
+        testId="loop-issue-row"
+        rowKey={id}
+        data={{ 'data-issue': id, 'data-group': row.group }}
+        selected={selectedKey === id}
+        onSelect={onSelect}
+        tone={tone.dot}
+        kind={(
+          <>
+            <span className="font-mono-ui text-[11px] text-body-foreground">{id}</span>
+            {row.projectKey ? <span>{row.projectKey}</span> : null}
+            <span aria-hidden>·</span>
+            <span className={tone.word}>{row.group === 'needs' && row.ask ? row.ask : display.title}</span>
+          </>
+        )}
+        title={issue.title}
+        onOpen={() => onOpen(id)}
+        actions={actions}
+      />
+    );
+  };
+
+  return (
+    <LoopColumn
+      index={0}
+      title="Issues"
+      count={total}
+      focused={focused}
+      sub={<>From GitHub and Linear. Pick one and press <Kc>S</Kc> to start it.</>}
+    >
+      {total === 0 ? (
+        <LoopEmpty title="No issues yet" detail="Add a project with GitHub or Linear issues, or file one from a conversation.">
+          <RowButton variant="primary" onClick={() => useAddProjectDialog.getState().show('new')}>Add a project</RowButton>
+          <RowButton onClick={() => useAddProjectDialog.getState().show('clone')}>Clone from GitHub</RowButton>
+        </LoopEmpty>
+      ) : (
+        GROUPS.map(({ group, label, sub }) => {
+          const rows = group === 'backlog' ? backlog : groups[group];
+          const limit = group === 'todo' ? todoLimit : group === 'backlog' ? backlogLimit : rows.length;
+          return (
+            <div key={group} data-testid={`loop-issue-group-${group}`}>
+              <LoopGroupBar label={label} count={groups[group].length} sub={sub} />
+              {group === 'backlog' && groups.backlog.length > 0 ? (
+                <label className="mx-3.5 my-2 flex h-7 items-center gap-1.5 rounded-md border border-input bg-background px-2 text-muted-foreground">
+                  <span aria-hidden>⌕</span>
+                  <input
+                    aria-label="Filter the backlog"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur(); }}
+                    placeholder="Filter the backlog by title, ID or label"
+                    className="min-w-0 flex-1 border-0 bg-transparent text-[12.5px] text-foreground outline-none placeholder:text-muted-foreground"
+                  />
+                </label>
+              ) : null}
+              {rows.slice(0, limit).map(renderRow)}
+              {group === 'todo' ? (
+                <LoopShowMore remaining={rows.length - limit} step={TODO_STEP} onMore={() => setTodoLimit(limit + TODO_STEP)} />
+              ) : null}
+              {group === 'backlog' ? (
+                <LoopShowMore remaining={rows.length - limit} step={BACKLOG_STEP} onMore={() => setBacklogLimit(limit + BACKLOG_STEP)} />
+              ) : null}
+            </div>
+          );
+        })
+      )}
+    </LoopColumn>
+  );
+}

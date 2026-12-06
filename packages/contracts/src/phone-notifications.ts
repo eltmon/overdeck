@@ -76,6 +76,7 @@ export type PhoneIssueEvent =
   | "merge.failed"
   | "review.stall-escalated"
   | "conflict.repair-escalated"
+  | "verification.deferral-escalated"
 
 export const PHONE_ISSUE_EVENT_LABELS: Readonly<Record<PhoneIssueEvent, string>> = {
   stopped: "Agent stopped responding",
@@ -84,6 +85,7 @@ export const PHONE_ISSUE_EVENT_LABELS: Readonly<Record<PhoneIssueEvent, string>>
   "merge.failed": "Merge failed",
   "review.stall-escalated": "Review stalled and needs you",
   "conflict.repair-escalated": "Conflict repair needs you",
+  "verification.deferral-escalated": "Checks could not run and need you",
 }
 
 /** The kind when `value` is a known event, else null; never throws. */

@@ -105,6 +105,11 @@ export interface ConversationActivitySummary {
   messages: ChatMessage[];
   streaming: boolean;
   isWorking: boolean;
+  /**
+   * PAN-5853: the transcript affirmatively shows the last turn ended — never inferred
+   * from staleness. False while a turn is open, however old the file is.
+   */
+  turnEnded: boolean;
   /** Tool name of the most recently pending tool call, if any (e.g. "Bash", "Read"). */
   currentTool: string | null;
   /** Transcript mtime when an ACP turn has remained open without activity past the stall threshold. */
@@ -140,6 +145,8 @@ export interface JsonlEntry {
   requestId?: string;
   /** True on the user entry carrying a compaction summary written after a compact_boundary. */
   isCompactSummary?: boolean;
+  /** Set on a record Claude Code wrote for a scheduled /loop or cron fire (PAN-5690). */
+  scheduledTaskId?: string;
 }
 
 export interface ContentBlock {

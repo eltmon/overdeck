@@ -78,7 +78,7 @@ export async function detectLinuxPackageManager(
 }
 
 export function getLinuxInstallCommand(
-  tool: LinuxPackageTool,
+  tool: LinuxPackageTool | "bubblewrap",
   packageManager: LinuxPackageManager,
 ): string {
   switch (packageManager) {

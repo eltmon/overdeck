@@ -10,7 +10,7 @@
  * trusted here; the public `Authorization` header is never read.
  * This module uses Web APIs only; src/index.ts owns the `cloudflare:workers` import.
  */
-import { CONNECT_CLOSE_CODES } from '../../../packages/contracts/src/connect.ts';
+import { CONNECT_CLOSE_CODES, INBOX_BODY_MAX_BYTES, isConnectPlan } from '../../../packages/contracts/src/connect.ts';
 import type { DirectoryToClientFrame, DirectoryToMachineFrame } from '../../../packages/contracts/src/connect.ts';
 import { ACCOUNT_PATHS, ACCOUNT_TABLES, accountView } from './account-view.ts';
 import { reduceClient } from './client-state.ts';
@@ -30,7 +30,22 @@ import {
   writeActivityEffect,
 } from './directory-store.ts';
 import type { ConnectIdentity, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
+import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
+import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
+import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
+import {
+  deliverIntegrationEvents,
+  forgetIntegrationMachine,
+  handleIntegrationInternal,
+  handleIntegrationRequest,
+  INTEGRATION_INTERNAL_PATHS,
+  IntegrationAccountStore,
+  integrationAlarm,
+  uninstallAllIntegrations,
+} from './integrations/account-store.ts';
+import type { IntegrationHost } from './integrations/account-store.ts';
+import { readCapped } from './inbox-intake.ts';
+import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
 import { isWebSocketUpgrade, json } from './http.ts';
 import { bytesToBase64, InboxStore, NOT_FOUND } from './inbox.ts';
@@ -59,6 +74,10 @@ export const MACHINE_TAG = 'machine';
 interface Attachment {
   identity: ConnectIdentity;
   environmentId: string | null;
+  /** PAN-5701: last successful device check (ms). */
+  verifiedAt?: number;
+  /** PAN-5701: when the next device check is due (ms). */
+  nextCheckAt?: number;
   clientId?: string | null;
 }
 
@@ -78,12 +97,13 @@ function parseIdentity(raw: string | null): ConnectIdentity | null {
     return null;
   }
   if (typeof value !== 'object' || value === null) return null;
-  const { userId, githubId, deviceId, plan, maxDevices } = value as Record<string, unknown>;
+  const { userId, githubId, deviceId, environmentId, plan, maxDevices } = value as Record<string, unknown>;
   if (typeof userId !== 'string' || typeof deviceId !== 'string') return null;
+  if (environmentId !== undefined && environmentId !== null && typeof environmentId !== 'string') return null;
   if (typeof githubId !== 'number' || !Number.isSafeInteger(githubId)) return null;
-  if (plan !== 'free' && plan !== 'tester') return null;
+  if (!isConnectPlan(plan)) return null;
   if (maxDevices !== null && (typeof maxDevices !== 'number' || !Number.isSafeInteger(maxDevices) || maxDevices < 0)) return null;
-  return { userId, githubId, deviceId, plan, maxDevices };
+  return { userId, githubId, deviceId, environmentId: typeof environmentId === 'string' ? environmentId : null, plan, maxDevices };
 }
 
 function safeSend(ws: WebSocket, frame: DirectoryToMachineFrame | DirectoryToClientFrame): void {
@@ -137,8 +157,12 @@ async function parseEnvironmentId(req: Request): Promise<string | null> {
 }
 
 export class DirectoryHost {
+  /** PAN-5701: wrong-secret inbox requests per client IP. */
+  private readonly inboxFailures = new InboxFailureWindow();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
+  /** PAN-6140: install states, the install index and held integration events. */
+  private integrations!: IntegrationAccountStore;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -150,6 +174,7 @@ export class DirectoryHost {
     void ctx.blockConcurrencyWhile(async () => {
       for (const statement of SCHEMA) ctx.storage.sql.exec(statement);
       this.inbox = new InboxStore(ctx.storage.sql, { ...deps, randomUUID: () => crypto.randomUUID() });
+      this.integrations = new IntegrationAccountStore(ctx.storage.sql, deps);
       this.state = loadDirectory(ctx.storage.sql);
     });
   }
@@ -157,28 +182,80 @@ export class DirectoryHost {
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === INTERNAL.inbox && req.method === 'POST') return this.intake(req);
+    if (INTEGRATION_INTERNAL_PATHS.includes(pathname) && req.method === 'POST') return handleIntegrationInternal(pathname, req, this.integrationHost());
     if (pathname === ACCOUNT_PATHS.view && req.method === 'GET') {
       const online = new Set(this.registered().map((r) => r.environmentId));
       return json(accountView(this.state, online, this.deps.now(), relayCapBytes(this.env.RELAY_CAP_BYTES)));
     }
     if (pathname === ACCOUNT_PATHS.removeMachine && req.method === 'POST') return this.removeMachine(req);
     if (pathname === ACCOUNT_PATHS.deleteAccount && req.method === 'POST') return this.deleteAccount();
+    if (pathname === ACCOUNT_PATHS.revokeDevice && req.method === 'POST') return this.revokeDevice(req);
     if (pathname !== INTERNAL.socket || !isWebSocketUpgrade(req)) return new Response(null, { status: 404 });
     const identity = parseIdentity(req.headers.get(HDR_IDENTITY));
     if (!identity) return new Response(null, { status: 400 });
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, [MACHINE_TAG]);
-    server.serializeAttachment({ identity, environmentId: null } satisfies Attachment);
+    server.serializeAttachment({ identity, environmentId: null, verifiedAt: this.deps.now() } satisfies Attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
+
+  /**
+   * PAN-5701: the account Worker pushes a device revocation here; every open socket of that device
+   * (or of the whole account, for `deviceId: null`) closes with 4001.
+   */
+  private async revokeDevice(req: Request): Promise<Response> {
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return json({ error: 'bad_request' }, 400);
+    }
+    const deviceId = (body as { deviceId?: unknown } | null)?.deviceId;
+    if (deviceId !== null && typeof deviceId !== 'string') return json({ error: 'bad_request' }, 400);
+    let closed = 0;
+    for (const ws of this.ctx.getWebSockets()) {
+      const attachment = attachmentOf(ws);
+      if (!attachment || (deviceId !== null && attachment.identity.deviceId !== deviceId)) continue;
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      closed += 1;
+    }
+    return json({ closed });
+  }
+
+  /**
+   * PAN-5701: the backstop for a missed revocation push (device-recheck.ts). Runs beside frame
+   * handling, never in front of it, and writes back a freshly read attachment. A revoked socket is
+   * closed; its webSocketClose does the bookkeeping.
+   */
+  private async recheckSocket(ws: WebSocket): Promise<void> {
+    const before = attachmentOf(ws);
+    if (!before) return;
+    const result = await recheckDevice({
+      deviceId: before.identity.deviceId,
+      state: before,
+      now: this.deps.now(),
+      deviceStatus: (deviceId) => this.env.ACCOUNT.deviceStatus!(deviceId),
+      intervalMs: recheckIntervalMs(this.env.DEVICE_RECHECK_MS),
+    });
+    if (result.outcome === 'revoked') {
+      safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'device revoked');
+      return;
+    }
+    if (result.outcome === 'skip') return;
+    const current = attachmentOf(ws);
+    if (current) ws.serializeAttachment({ ...current, ...result.next } satisfies Attachment);
+  }
+
+
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const attachment = attachmentOf(ws);
     if (!attachment) return;
+    this.ctx.waitUntil(this.recheckSocket(ws).catch(() => undefined));
     const registeredAs = attachment.environmentId;
     const clientId = attachment.clientId ?? null;
     const decoded = decodeFrame(message, roleOf(attachment));
-    const { deviceId, plan, maxDevices } = attachment.identity;
+    const { deviceId, environmentId, plan, maxDevices } = attachment.identity;
     if (!decoded.ok) {
       if (clientId !== null) await this.applyClient(ws, { kind: 'client-bad-frame', clientId, reason: decoded.reason });
       else await this.apply(ws, { kind: 'bad-frame', registeredAs, reason: decoded.reason });
@@ -187,7 +264,7 @@ export class DirectoryHost {
     if (decoded.role === 'client') {
       const frame = decoded.frame;
       if (frame.type === 'hello-client') {
-        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, plan, maxDevices }, frame });
+        await this.applyClient(ws, { kind: 'hello-client', registeredAs: clientId, identity: { deviceId, environmentId, plan, maxDevices }, frame });
       } else if (clientId !== null) {
         // Only a client socket decodes later client frames (D-4), so clientId is set here.
         await this.applyClient(ws, { kind: 'client-frame', clientId, frame });
@@ -197,7 +274,7 @@ export class DirectoryHost {
     const frame = decoded.frame;
     if (frame.type === 'hello') {
       const fingerprint = await keyFingerprint(frame.publicKeyHex);
-      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, plan, maxDevices }, frame, fingerprint });
+      await this.apply(ws, { kind: 'hello', registeredAs, identity: { deviceId, environmentId, plan, maxDevices }, frame, fingerprint });
       return;
     }
     await this.apply(ws, { kind: 'frame', registeredAs, frame });
@@ -220,6 +297,7 @@ export class DirectoryHost {
     const due = this.inbox.dueRetries(now);
     this.sendEvents(due);
     this.inbox.markSent(due.map((e) => e.eventId));
+    await integrationAlarm(this.integrationHost(), now);
     await this.rearm();
   }
 
@@ -237,6 +315,8 @@ export class DirectoryHost {
    * every table and keeps the schema, which only the constructor creates. Idempotent.
    */
   private async deleteAccount(): Promise<Response> {
+    // PAN-6140 FR-12: revoke and wipe every integration install before the tables go.
+    await uninstallAllIntegrations(this.integrationHost());
     for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'account deleted');
     for (const table of ACCOUNT_TABLES) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
     await this.ctx.storage.deleteAlarm();
@@ -247,10 +327,24 @@ export class DirectoryHost {
 
   /** A webhook event for one of this account's inboxes (the Worker already capped the body). */
   private async intake(req: Request): Promise<Response> {
+    // PAN-5701: refuse a wrong secret before reading the body. The secret is checked first, so a
+    // valid delivery is never throttled by its address (GitHub and Stripe share IP ranges); only
+    // wrong secrets count toward an address's limit.
+    const secretHash = req.headers.get(HDR_INBOX_SECRET_HASH) ?? '';
+    if (!this.inbox.knows(secretHash)) {
+      const client = inboxClientKey(req.headers.get(HDR_INBOX_CLIENT_IP) ?? '');
+      const now = this.deps.now();
+      if (this.inboxFailures.blocked(client, now)) return json({ error: 'rate limited' }, 429, { 'Retry-After': '60' });
+      this.inboxFailures.record(client, now);
+      logFrame('inbox-event', null, '404');
+      return json(NOT_FOUND, 404);
+    }
+    const read = await readCapped(req, INBOX_BODY_MAX_BYTES);
+    if (!read.ok) return json({ error: 'event too large for the directory inbox' }, 413);
     const result = this.inbox.intake({
-      secretHash: req.headers.get(HDR_INBOX_SECRET_HASH) ?? '',
+      secretHash,
       headers: parseHeaders(req.headers.get(HDR_INBOX_HEADERS)),
-      body: new Uint8Array(await req.arrayBuffer()),
+      body: read.body,
       plan: this.state.plan,
       publicKeyHexOf: (env) => this.state.machines.find((m) => m.environmentId === env)?.publicKeyHex ?? null,
     });
@@ -280,7 +374,8 @@ export class DirectoryHost {
   }
 
   private async rearm(): Promise<void> {
-    const at = this.inbox.nextAlarm();
+    const times = [this.inbox.nextAlarm(), this.integrations.nextAlarm()].filter((t): t is number => t !== null);
+    const at = times.length === 0 ? null : Math.min(...times);
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }
@@ -326,6 +421,28 @@ export class DirectoryHost {
     if (role !== 'machine' || !environmentId) return;
     if (this.registered(ws).some((r) => r.environmentId === environmentId)) return;
     await this.apply(ws, { kind: 'socket-gone', registeredAs: environmentId });
+  }
+
+  /** PAN-6140: what integrations/account-store.ts may use of this DO. */
+  private integrationHost(): IntegrationHost {
+    return {
+      env: this.env,
+      store: this.integrations,
+      accountDoId: this.ctx.id.toString(),
+      broadcastChanged: () => {
+        for (const { ws } of this.registered()) safeSend(ws, { type: 'integration-changed' });
+      },
+      machine: (environmentId) => {
+        const row = this.state.machines.find((m) => m.environmentId === environmentId);
+        return row ? { label: row.label, publicKeyHex: row.publicKeyHex } : null;
+      },
+      sendToMachine: (environmentId, frame) => {
+        const targets = this.registered().filter((r) => r.environmentId === environmentId);
+        for (const { ws } of targets) safeSend(ws, frame);
+        return targets.length > 0;
+      },
+      rearm: () => this.rearm(),
+    };
   }
 
   /** The reducer context for an event on `ws`: who else is online, excluding `ws` itself (null ⇒ every socket). */
@@ -397,6 +514,8 @@ export class DirectoryHost {
       'inbox-ack': 0,
       'inbox-nack': 0,
       'inbox-forget': 0,
+      'integration-ack': 0,
+      'integration-nack': 0,
       'put-client': 0,
       'put-client-push': 0,
       'put-push-window': 0,
@@ -412,6 +531,9 @@ export class DirectoryHost {
       'deliver-activity': 2,
       'inbox-create': 2,
       'inbox-deliver': 2,
+      'integration-request': 2,
+      'integration-deliver': 2,
+      'integration-forget': 2,
       close: 3,
       log: 4,
     };
@@ -501,9 +623,57 @@ export class DirectoryHost {
           this.inbox.markSent(pending.map((p) => p.eventId));
           break;
         }
+        case 'integration-ack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.ack(e.eventId, self$);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-nack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.nack(e.eventId, self$, e.retryAfterSeconds);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-deliver': {
+          const self$ = selfEnv();
+          if (self$) deliverIntegrationEvents(this.integrationHost(), self$);
+          break;
+        }
+        case 'integration-forget':
+          await forgetIntegrationMachine(this.integrationHost(), e.environmentId);
+          inboxChanged = true;
+          break;
+        case 'integration-request': {
+          const self$ = selfEnv();
+          if (!self || !self$) break;
+          const machine = this.state.machines.find((m) => m.environmentId === self$);
+          await handleIntegrationRequest(e.frame, {
+            ...this.integrationHost(),
+            environmentId: self$,
+            publicKeyHex: machine?.publicKeyHex ?? null,
+            send: (frame) => safeSend(self, frame),
+          });
+          break;
+        }
         case 'fetch-turn': {
           if (!self) break;
-          const result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
+          // PAN-5701: at most TURN_MINTS_PER_WINDOW successful mints per device per window, in storage.
+          // Reserve before the await (other messages run during it); release on failure.
+          const deviceId = attachmentOf(self)?.identity.deviceId ?? '';
+          const now = this.deps.now();
+          if (!reserveTurnMint(this.ctx.storage.sql, deviceId, now)) {
+            safeSend(self, { type: 'error', code: 'turn_unavailable', message: 'too many relay credential requests; try again in a few minutes', requestId: e.requestId });
+            break;
+          }
+          let result: Awaited<ReturnType<typeof fetchIceServers>>;
+          try {
+            result = await fetchIceServers(parseTurnConfig(this.env), this.deps);
+          } catch (error) {
+            releaseTurnMint(this.ctx.storage.sql, deviceId, now);
+            throw error;
+          }
+          if (!result.ok) releaseTurnMint(this.ctx.storage.sql, deviceId, now);
           safeSend(
             self,
             result.ok

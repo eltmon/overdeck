@@ -23,8 +23,10 @@ import { appCoversRepo } from '../github-app-installations.js';
 import { listOpenGitLabMergeRequests, type GitLabMergeRequestRow } from '../gitlab-merge-requests.js';
 import { bumpIssuePrTabCacheGeneration } from '../../dashboard/server/services/pr-tab-cache.js';
 import { fetchIssuePullRequest, type IssuePullRequestData } from '../overdeck/pull-requests.js';
-import { resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { checksPass, withMemberCi } from './member-ci.js';
 import { approvalProvenAtHead, recordReadApprovalAtHead } from './approval-at-head.js';
+import { gitLabMergeable, undecidedMergeabilityReason } from './gitlab-merge-status.js';
 import {
   NO_TRUSTED_AUTHORS,
   defaultAppBotLogin,
@@ -86,6 +88,10 @@ export interface PrFacts {
   mergeable: boolean | null;
   mergeableState: string | null;
   checks: ChecksVerdict;
+  /** PAN-5637: read from a member repo that declares `ci: none`; `none` checks pass (`checksPass`). */
+  ciNone?: boolean;
+  /** PAN-6070: a GitLab MR's head pipeline as `glab mr view` reports it; the automatic merge-set gate reads it. */
+  headPipeline?: { status?: string; sha?: string; ref?: string } | null;
   /**
    * PAN-3965: the verdict over just the CI test job's checks (`test`, `test (22)`).
    * With `verification.tests: ci` this is the verification gate's test gate.
@@ -495,13 +501,7 @@ function gitLabFacts(
   const state = (view?.state ?? row.state ?? '').toLowerCase();
   const merged = state === 'merged';
   const detailed = view?.detailed_merge_status;
-  const mergeable = view?.has_conflicts === true
-    ? false
-    : detailed
-      ? detailed === 'mergeable' || detailed === 'not_approved'
-      : view?.merge_status === 'can_be_merged'
-        ? true
-        : null;
+  const mergeable = gitLabMergeable(view ?? {});
   // GitLab has no "request changes" primitive; approval is the only verdict the
   // forge models. #4066 review: approval is positive evidence only, a named
   // approver in `approved_by` (what `glab mr approve` records). A `mergeable`
@@ -526,6 +526,7 @@ function gitLabFacts(
     mergeable,
     mergeableState: detailed ?? view?.merge_status ?? null,
     checks: view ? gitLabChecks(view) : 'none',
+    ...(view ? { headPipeline: view.head_pipeline ?? view.pipeline ?? null } : {}),
     testChecks: 'none',
     testJobSucceeded: false,
     // GitLab MR notes are not read here, so no UAT verdict is observed there.
@@ -533,11 +534,6 @@ function gitLabFacts(
   };
 }
 
-function primaryGitLabRepo(repos: readonly ResolvedProjectRepo[]): ResolvedProjectRepo | null {
-  return repos.find((repo) => repo.forge === 'gitlab' && repo.required)
-    ?? repos.find((repo) => repo.forge === 'gitlab')
-    ?? null;
-}
 
 /**
  * Read the forge's own account of an issue's pull/merge request.
@@ -649,40 +645,42 @@ async function trustedAuthorsFor(pr: IssuePullRequestData, deps: PrFactsDeps): P
     return NO_TRUSTED_AUTHORS;
   }
 }
-
+/** PAN-5638: one GitHub PR's facts from its `gh pr view` payload, under the marker trust rules. */
+export async function gitHubPrFacts(issueId: string, view: IssuePullRequestData, deps: PrFactsDeps = {}): Promise<PrFacts> {
+  const pr = await withCommentAuthorKinds(view, deps);
+  return gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps), await markerApproversFor(pr, deps));
+}
 async function readPrFacts(issueId: string, deps: PrFactsDeps, options: PrFactsOptions = {}): Promise<PrFacts> {
   const fetchGitHubPr = deps.fetchGitHubPr ?? fetchIssuePullRequest;
   if (options.fresh) bumpIssuePrTabCacheGeneration(issueId);
   try {
     const gh = await fetchGitHubPr(issueId, options.preferBranch ? { preferBranch: options.preferBranch } : {});
-    if (gh.pr) {
-      const pr = await withCommentAuthorKinds(gh.pr, deps);
-      return gitHubFacts(issueId, pr, await trustedAuthorsFor(pr, deps), await markerApproversFor(pr, deps));
-    }
+    if (gh.pr) return gitHubPrFacts(issueId, gh.pr, deps);
     if (gh.error) return emptyPrFacts(issueId, gh.error);
   } catch (cause) {
     return emptyPrFacts(issueId, `GitHub PR lookup failed: ${cause instanceof Error ? cause.message : String(cause)}`);
   }
 
   const resolveRepos = deps.resolveRepos ?? resolveProjectReposForIssue;
-  let repo: ResolvedProjectRepo | null = null;
+  let repos: ResolvedProjectRepo[] = [];
   try {
-    repo = primaryGitLabRepo(resolveRepos(issueId) ?? []);
+    repos = gitLabReposInOrder(resolveRepos(issueId) ?? []);
   } catch {
-    repo = null;
+    repos = [];
   }
-  if (!repo) return emptyPrFacts(issueId);
 
   const listGitLabMrs = deps.listGitLabMrs ?? listOpenGitLabMergeRequests;
-  try {
-    const rows = await listGitLabMrs(repo.repoPath);
-    const branch = repo.sourceBranch;
-    const row = rows.find((candidate) => candidate.source_branch === branch);
-    if (!row?.iid) return emptyPrFacts(issueId);
-    return await readGitLabMrFacts(issueId, row, deps);
-  } catch (cause) {
-    return emptyPrFacts(issueId, `GitLab MR lookup failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+  for (const repo of repos) {
+    try {
+      const rows = await listGitLabMrs(repo.repoPath);
+      const branch = repo.sourceBranch;
+      const row = rows.find((candidate) => candidate.source_branch === branch);
+      if (row?.iid) return withMemberCi(await readGitLabMrFacts(issueId, row, deps), repo);
+    } catch (cause) {
+      return emptyPrFacts(issueId, `GitLab MR lookup failed: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
   }
+  return emptyPrFacts(issueId);
 }
 
 /** One GitLab MR's facts from its listing row: its view, then its approvals (PAN-4753 WI-4). */
@@ -884,6 +882,9 @@ export async function withForgeApprovalAtHead(
   return proven === true ? { ...facts, approvedAtHead: true } : facts;
 }
 
+/** PAN-5876: the readiness reason for CI still running on the head; the merge queue waits on it. */
+export const CI_PENDING_REASON = 'CI checks still pending on PR HEAD';
+
 export interface MergeReadiness {
   ready: boolean;
   /** Present when `ready` is false: the single reason that blocks the merge. */
@@ -952,10 +953,10 @@ export function evaluateMergeReadiness(facts: PrFacts, policy: MergeReadinessPol
   // FR-9 is a positive test on both: `none` (no checks reported for the head
   // commit) and `null` (the forge has not computed mergeability yet) are the
   // absence of evidence, not evidence of readiness. Merging on either is how a
-  // red or conflicting branch reaches main.
+  // red or conflicting branch reaches main. PAN-5637: `none` passes only for a `ci: none` member (`checksPass`).
   if (facts.checks === 'red') return { ready: false, reason: `CI checks failing on PR HEAD ${head}` };
-  if (facts.checks === 'pending') return { ready: false, reason: `CI checks still pending on PR HEAD ${head}` };
-  if (facts.checks !== 'green') return { ready: false, reason: `no CI checks reported on PR HEAD ${head}` };
+  if (facts.checks === 'pending') return { ready: false, reason: `${CI_PENDING_REASON} ${head}` };
+  if (!checksPass(facts)) return { ready: false, reason: `no CI checks reported on PR HEAD ${head}` };
   // #4021: with tests on CI, "every present check is green" is not enough. A
   // workflow change that renames or drops the test job, or a path filter or
   // job-level `if:` that skips it, would otherwise merge code no test ran on.
@@ -976,7 +977,7 @@ export function evaluateMergeReadiness(facts: PrFacts, policy: MergeReadinessPol
       ready: false,
       reason: facts.mergeable === false
         ? `PR is not mergeable${facts.mergeableState ? ` (state=${facts.mergeableState})` : ''}`
-        : `the forge has not computed mergeability yet${facts.mergeableState ? ` (state=${facts.mergeableState})` : ''}`,
+        : undecidedMergeabilityReason(facts.forge ?? '', facts.mergeableState),
     };
   }
   return { ready: true };

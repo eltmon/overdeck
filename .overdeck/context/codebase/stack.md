@@ -14,15 +14,16 @@
   + `@lydell/node-pty` for tmux terminal streaming (`/ws/terminal`); Herdr
   terminals stream through `herdr terminal session observe|control` NDJSON
   (`src/lib/terminal-backends/herdr-stream.ts`, base64 bytes decoded as UTF-8). SQLite for event store / deacon state.
-- **Frontend:** React 18, Zustand (shared reducers from `@overdeck/contracts`),
+- **Frontend:** React 19 compiled by the oxc React Compiler (`reactCompiler.ts`), Zustand (shared reducers from `@overdeck/contracts`),
   TanStack Query for settings mutations, CSS modules (`command-deck.module.css`,
   `stage.module.css`) + Tailwind-style utility classes in Settings, lucide-react
   icons (being replaced by brand SVGs for providers/harnesses).
-- **Desktop app:** `apps/desktop` — Electron 40 (exact pin; ABI 143), main and
+- **Desktop app:** `apps/desktop` — Electron 43.8.13 (exact pin; embeds Node 24, ABI 148), main and
   preload bundled to CJS by tsdown, packaged by electron-builder
   (`dist:linux|mac|win`; Linux AppImage x64, mac arm64 dmg, win NSIS).
-  `prepare-server-resources.mjs` stages the embedded server and rebuilds
-  node-pty for Electron's ABI; macOS notarization runs in the `afterSign`
+  `prepare-server-resources.mjs` stages the embedded server, installs the
+  externals it finds by scanning the chunk graph, and load-checks node-pty's
+  Node-API prebuild under Electron (no ABI rebuild); macOS notarization runs in the `afterSign`
   hook `scripts/notarize.cjs` with `mac.notarize: false`. See `docs/BUILD.md`.
 - **Phone app:** `apps/mobile` — Capacitor 8 (iOS SPM project, Android
   Gradle 8.14 / JDK 21), a Vite build of the frontend's `/m` screens. See
@@ -47,6 +48,8 @@
   dashboard halves, where server and frontend are shrink-only ratchets
   (`scripts/lint-dashboard-types.sh`, `scripts/lint-frontend-types.sh`) — note
   those two ratchets live in the **typecheck** chain, not the lint chain.
+  It takes one gate admission for the whole chain (`scripts/gate-admitted.mjs` →
+  `typecheck:lanes`, PAN-5617); each lane run alone admits itself.
   `packages/effect-acp` is checked by the root `typecheck:acp` lane and `packages/contracts`
   by `typecheck:contracts` (package source). The dashboard server's typecheck resolves
   `@overdeck/contracts` to `packages/contracts/dist/`, so run `npm run build:contracts`
@@ -55,7 +58,7 @@
   tmux fallback); tmux on a dedicated `overdeck` socket (`tmux -L overdeck`)
   only with `terminal.backend: tmux`; per-agent state under `~/.overdeck/agents/`;
   harnesses: claude-code, ohmypi, codex, acp, kimi-code, opencode (via ACP),
-  muse, prime-agent, and grok (Grok Build via ACP), with persistent transports.
+  muse, prime-agent, grok (Grok Build via ACP) and antigravity (Antigravity CLI via ACP), with persistent transports.
 - **Issue tracking:** GitHub Issues (`PAN-<n>` = `#<n>` on eltmon/overdeck);
   xBRIEF v0.8 specs and task state live under `.pan/` in the project repo and are exposed through `pan task`.
 - **Optional judgment model:** TypeSafe Jev via `@typesafe-ai/sdk`, wrapped by

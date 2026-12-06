@@ -1,0 +1,9 @@
+plan-digest: 86f914e2899a61020339a3a7913e9eb1e8a24d4dc2e270b5b7d4bda3a329d6ad
+
+## blocks-the-design: fixed wait can miss the covering sample
+
+The PRD's WI-1 waits 65 seconds before reading the event-loop sample and says to read again next minute if that sample does not cover the click ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5688/.pan/drafts/PAN-5688.md), line 81). The monitor replaces its sole `lastSample` every 60 seconds and resets the histogram ([event-loop-monitor.ts](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5688/src/dashboard/server/services/event-loop-monitor.ts), lines 142–160). If the next sample lands, for example, 2 seconds after the click, the sample after that lands 62 seconds after it. A read at 65 seconds has permanently missed the covering sample, so WI-1 cannot meet its acceptance criterion. Read `/api/metrics/summary` at short intervals immediately after the click and save the first sample with `sampledAt > clickTime` and `sampledAt - clickTime <= 60 s`; stop with an explicit measurement failure if no such sample is captured.
+
+## sharpens-framing: histogram does not exclude event-loop delay
+
+The PRD says the POST has about 15 sequential awaits and that event-loop delay can accumulate across them ([PRD](/home/eltmon/Projects/overdeck/workspaces/feature-pan-5688/.pan/drafts/PAN-5688.md), lines 29–34). Yet WI-1 declares a POST over 300 ms unexplained by the event loop whenever the covering histogram has `max < 100 ms` and `p50 < 10 ms`, and uses that conclusion in a follow-up issue title (line 83). Fifteen callbacks delayed 25 ms each could account for 375 ms while satisfying both thresholds; a global p50 also cannot identify this request's callbacks. Keep the follow-up when latency exceeds the chosen threshold, but title it as unexplained latency and require per-step timing before attributing or excluding event-loop delay.

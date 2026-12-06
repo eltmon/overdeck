@@ -28,6 +28,20 @@ export interface Env {
    * Absent in tests and local dev: the page shows machines as unavailable.
    */
   DIRECTORY?: DurableObjectNamespace;
+  /** Billing (PAN-4294 D-3): all optional; billing is off unless `parseBillingConfig` accepts every value. Secret. */
+  CREEM_API_KEY?: string;
+  /** Secret: the Creem webhook signing secret. */
+  CREEM_WEBHOOK_SECRET?: string;
+  /** Var: `https://api.creem.io` (live) or `https://test-api.creem.io` (test mode). */
+  CREEM_API_BASE?: string;
+  /** Var: JSON object mapping each of the six product keys to a Creem product id. */
+  CREEM_PRODUCTS?: string;
+  /** Var, optional: ISO 8601 date-time when the founding price ends; unset means no date limit yet. */
+  FOUNDING_ENDS_AT?: string;
+  /** Var, optional (PAN-5455): "open" lets any GitHub account sign up for a Free account; unset or "invite" keeps the allowlist. */
+  SIGNUP_MODE?: string;
+  /** Secret, optional (PAN-5490): 32 random bytes, standard base64; signs MCP relay tickets. The relay holds the same value. */
+  MCP_RELAY_TICKET_KEY?: string;
 }
 
 /** Time and outbound HTTP are injected so tests control both without waiting (D-24). */
@@ -50,6 +64,20 @@ export interface Config {
   ownerGithubId: number | null;
   /** No trailing slash; null when unset: the share redirect is refused. */
   shareBaseUrl: string | null;
+  /** PAN-5455 D-3: 'invite' unless SIGNUP_MODE is exactly "open" (trimmed, any case). */
+  signupMode: SignupMode;
+  /** The raw SIGNUP_MODE when it was set to something other than invite/open; the admin screen warns. */
+  signupModeUnknown: string | null;
+}
+
+export type SignupMode = 'invite' | 'open';
+
+/** D-3: fails closed; an unknown value never makes the service unconfigured. */
+export function parseSignupMode(raw: string | undefined): { mode: SignupMode; unknown: string | null } {
+  const value = (raw ?? '').trim().toLowerCase();
+  if (value === 'open') return { mode: 'open', unknown: null };
+  if (value === '' || value === 'invite') return { mode: 'invite', unknown: null };
+  return { mode: 'invite', unknown: (raw ?? '').trim() };
 }
 
 export type ConfigResult = { ok: true; config: Config } | { ok: false; missing: string[] };
@@ -66,6 +94,7 @@ export function parseConfig(env: Env): ConfigResult {
   const owner = env.OWNER_GITHUB_ID?.trim() ?? '';
   const ownerGithubId = /^[0-9]+$/.test(owner) ? Number(owner) : null;
   const shareBaseUrl = present(env.SHARE_BASE_URL) ? env.SHARE_BASE_URL.trim().replace(/\/+$/, '') : null;
+  const signup = parseSignupMode(env.SIGNUP_MODE);
   return {
     ok: true,
     config: {
@@ -74,6 +103,8 @@ export function parseConfig(env: Env): ConfigResult {
       githubClientSecret: env.GITHUB_CLIENT_SECRET as string,
       ownerGithubId,
       shareBaseUrl,
+      signupMode: signup.mode,
+      signupModeUnknown: signup.unknown,
     },
   };
 }

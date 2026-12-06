@@ -1,8 +1,10 @@
 /**
  * One project's merge-train card (PAN-4753 WI-10, FR-19).
  *
- * Header: project name, mode chip (Auto-merge / Holds for UAT), `repo · forge`
- * and the project's Train switch. Then, in order: the intro line and any
+ * Header: project name (a button opening the project when `onOpenProject` is
+ * given, else plain text), mode chip (Auto-merge / Holds for UAT, or Merges
+ * by hand for an auto project a manual-merge reason applies to, PAN-5965),
+ * `repo · forge` and the project's Train switch. Then, in order: the intro line and any
  * train-off banner, the hero batch and older batch rows, the strike lane, the
  * queue, and the recent merges strip.
  *
@@ -17,6 +19,7 @@
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { projectDeckKey } from '@overdeck/contracts';
 import { useConfirm } from '../../DialogProvider';
 import { canRetryAssembly, retryAssemblyConfirmCopy } from '../mergeTrainCopy';
 import { ToggleSwitch } from '../../flywheel/primitives';
@@ -31,24 +34,33 @@ import { RecentMergesStrip } from './RecentMergesStrip';
 import { StrikeLane } from './StrikeLane';
 import { TrainCarRow } from './TrainCarRow';
 import {
-  MODE_CHIP,
   HIDE_LABEL,
+  MANUAL_MERGE_REASON,
   RETRY_ASSEMBLY_LABEL,
   SHOW_FEWER_OLDER_LABEL,
   SHOW_LABEL,
   TRAIN_SWITCH_LABEL,
   TRAIN_SWITCH_TITLE_OFF,
   TRAIN_SWITCH_TITLE_ON,
+  TRAIN_SWITCH_TITLE_ON_MANUAL,
   coveredVoidedLine,
   introLine,
   masterOffBanner,
+  modeChip,
   nextBatchLine,
   queueHeading,
   shortName,
   showMoreOlderLabel,
   trainOffBanner,
 } from './trainCopy';
-import { inLiveHeroBatch, useInvalidateBoard, useNow, type LiveMergeRun } from './useMergeTrainBoard';
+import {
+  inLiveHeroBatch,
+  useApplyProjectTrainWrite,
+  useInvalidateBoard,
+  useNow,
+  type LiveMergeRun,
+  type ProjectTrainWrite,
+} from './useMergeTrainBoard';
 import { OLDER_ROWS_VISIBLE, buildBatchSections, capOlderRows, type OlderRow } from './batchSections';
 
 export { pickHeroBatch } from './batchSections';
@@ -58,19 +70,23 @@ export interface ProjectTrainCardProps {
   masterEnabled: boolean;
   runs?: ReadonlyMap<string, LiveMergeRun>;
   onNavigateIssue?: (issueId: string) => void;
+  /** Opens the card's project when the project name is clicked. */
+  onOpenProject?: (deckKey: string) => void;
 }
 
-export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue }: ProjectTrainCardProps) {
+export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue, onOpenProject }: ProjectTrainCardProps) {
   const invalidate = useInvalidateBoard();
+  const applyTrainWrite = useApplyProjectTrainWrite();
   const waiting = project.window?.waiting ?? 0;
   const now = useNow(30_000, waiting > 0);
 
   const trainSwitch = useMutation({
-    mutationFn: (on: boolean) => postJson<{ value: string | null; effective: boolean }>(
+    mutationFn: (on: boolean) => postJson<ProjectTrainWrite>(
       `/api/projects/${encodeURIComponent(project.projectKey)}/merge-train`,
       { value: on ? null : 'disabled' },
     ),
-    onSuccess: () => invalidate(),
+    // Returned, so the switch shows `variables` until the confirmed value is in the cache (PAN-5363).
+    onSuccess: (write) => applyTrainWrite(project.projectKey, write),
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not change the merge train'),
   });
 
@@ -81,7 +97,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
   const hero = sections.hero;
   const cars = project.cars.filter((car) => !inLiveHeroBatch(car, project.batches));
   const nextLine = nextBatchLine(project.window, now);
-  const banner = !masterEnabled ? masterOffBanner(project.mode) : !project.enabled ? trainOffBanner(project.mode) : null;
+  const banner = !masterEnabled ? masterOffBanner(project) : !project.enabled ? trainOffBanner(project) : null;
   // merge-next refuses while the train is off, so Merge buttons hide then.
   const trainOn = masterEnabled && project.enabled;
   const [olderExpanded, setOlderExpanded] = useState(false);
@@ -139,14 +155,30 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
     >
       <header className="space-y-1 border-b border-border pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-[16px] font-medium text-foreground">{project.projectName}</h3>
-          <Pill tone={project.mode === 'hold' ? 'warning' : 'muted'} testId={`mode-chip-${project.projectKey}`}>{MODE_CHIP[project.mode]}</Pill>
+          <h3 className="text-[16px] font-medium text-foreground">
+            {onOpenProject ? (
+              <button
+                type="button"
+                onClick={() => onOpenProject(projectDeckKey({ key: project.projectKey, name: project.projectName }))}
+                title={`Open ${project.projectName}`}
+                data-testid={`merge-train-project-name-${project.projectKey}`}
+                className="cursor-pointer text-left underline-offset-2 hover:underline"
+              >
+                {project.projectName}
+              </button>
+            ) : project.projectName}
+          </h3>
+          <Pill
+            tone={project.mode === 'hold' || project.manualMerge ? 'warning' : 'muted'}
+            title={project.manualMerge ? MANUAL_MERGE_REASON[project.manualMerge] : undefined}
+            testId={`mode-chip-${project.projectKey}`}
+          >{modeChip(project)}</Pill>
           <span className="ml-auto">
             <ToggleSwitch
               label={TRAIN_SWITCH_LABEL}
               checked={switchOn}
               disabled={trainSwitch.isPending}
-              title={switchOn ? TRAIN_SWITCH_TITLE_ON : TRAIN_SWITCH_TITLE_OFF}
+              title={switchOn ? (project.manualMerge ? TRAIN_SWITCH_TITLE_ON_MANUAL : TRAIN_SWITCH_TITLE_ON) : TRAIN_SWITCH_TITLE_OFF}
               testId={`merge-train-switch-${project.projectKey}`}
               onChange={(next) => trainSwitch.mutate(next)}
             />
@@ -245,6 +277,7 @@ export function ProjectTrainCard({ project, masterEnabled, runs, onNavigateIssue
                   run={runs?.get(car.issueId.toUpperCase())}
                   mergeEnabled={trainOn}
                   onNavigateIssue={onNavigateIssue}
+                  manualMerge={project.manualMerge}
                 />
               ))}
             </section>

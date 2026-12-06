@@ -28,6 +28,14 @@ vi.mock('../../../../src/lib/projects/launch-env.js', async (importOriginal) => 
   return { ...actual, projectLaunchEnv: vi.fn(actual.projectLaunchEnv) };
 });
 
+// PAN-5809: container gates ask the readiness door; tests decide its answer.
+const readinessMocks = vi.hoisted(() => ({
+  ensure: vi.fn(async (_name: string, _workspacePath: string): Promise<{ ready: true } | { ready: false; reason: string }> => ({ ready: true })),
+}));
+vi.mock('../../../../src/lib/cloister/container-gate-readiness.js', () => ({
+  ensureGateContainerRunning: readinessMocks.ensure,
+}));
+
 import { autoRevertMerge, runQualityGates } from '../../../../src/lib/cloister/validation.js';
 import { projectLaunchEnv } from '../../../../src/lib/projects/launch-env.js';
 import { exec } from 'child_process';
@@ -104,6 +112,23 @@ echo "pass stderr diagnostic" >&2
       expect(result.output).toContain('pass stderr diagnostic');
       expect(result.output).not.toContain('warning: noisy tooling chatter');
       expect(result.output).toContain('chars elided');
+    });
+  });
+
+  describe('runQualityGates container gates (PAN-5809)', () => {
+    it('reports a workspace container that could not be started as infra-unavailable, with the reason', async () => {
+      const reason = 'workspace container myn-ws-api-1 is not running: docker compose start for myn-ws failed: boom';
+      readinessMocks.ensure.mockResolvedValueOnce({ ready: false, reason });
+
+      const results = await runQualityGates({
+        'api-build': { command: './mvnw compile', container: true, container_name: '{{COMPOSE_PROJECT}}-api-1' },
+        later: { command: 'true' },
+      }, testDir, 'pre_push', { placeholders: { COMPOSE_PROJECT: 'myn-ws' } as never });
+
+      expect(readinessMocks.ensure).toHaveBeenCalledExactlyOnceWith('myn-ws-api-1', testDir);
+      expect(results).toEqual([expect.objectContaining({
+        name: 'api-build', passed: false, infraUnavailable: true, error: reason, output: reason,
+      })]);
     });
   });
 

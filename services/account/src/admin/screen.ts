@@ -1,18 +1,24 @@
 /**
  * Admin screen: header, owner line, allowlisted accounts table, add form, revoke (PRD PAN-4293 §7.12 parts 1–4; D-9, D-14, D-15, D-26).
+ * PAN-5455: the header and a sign-up line follow SIGNUP_MODE; open mode shows the 24-hour sign-up window.
  * Server-rendered, no JavaScript; every value passes through escapeHtml().
  */
-import { DEFAULT_STORAGE_CAP_BYTES } from '../entitlement.ts';
+import { adminBillingSections, billingCellText, foundingSoldText, loadAdminBilling, type AdminBilling } from '../billing/admin-view.ts';
+import { runPendingCancels } from '../billing/cancel.ts';
+import { parseBillingConfig } from '../billing/catalog.ts';
+import { DEFAULT_STORAGE_CAP_BYTES, FREE_STORAGE_CAP_BYTES } from '../entitlement.ts';
 import type { Handler, RequestContext } from '../env.ts';
 import { lookupUserByLogin } from '../github.ts';
-import { addGrant as addGrantRow, listGrantsWithDeviceStats, revokeGrant as revokeGrantRow, type GrantWithStats } from '../grants.ts';
+import { addGrant as addGrantRow, countGrants, listGrantIds, listGrantsWithDeviceStats, revokeGrant as revokeGrantRow, type GrantWithStats } from '../grants.ts';
 import { html, redirect } from '../http.ts';
 import { errorPage, escapeHtml, layout } from '../pages.ts';
+import { signupWindowUsage } from '../signup.ts';
+import { renderBlockSections } from './blocks.ts';
 import { renderPendingSections } from './pending.ts';
 import { requireOwnerSession, type AdminSession } from './session.ts';
 
 const GIB = 1024 ** 3;
-const USERNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+export const USERNAME_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NOTE_MAX = 200;
 export const CAP_GB_MIN = 1;
 export const CAP_GB_MAX = 1000;
@@ -20,6 +26,8 @@ export const USER_NOT_FOUND_MESSAGE = 'GitHub user not found.';
 export const GITHUB_RATE_LIMIT_MESSAGE = 'GitHub rate limit reached; try again in a few minutes.';
 export const GITHUB_LOOKUP_FAILED_MESSAGE = 'GitHub lookup failed; try again.';
 export const ALLOW_SEMANTICS_MESSAGE = 'Allowing an account lets it sign in. Ask the person to sign in again.';
+/** PAN-5455 D-11: the accounts table shows only the newest grants; Block works on any account by username. */
+export const ACCOUNTS_TABLE_LIMIT = 200;
 
 export function formatDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -29,8 +37,9 @@ export function formatDateTime(ms: number): string {
   return new Date(ms).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
 }
 
-export function formatCap(bytes: number | null): string {
-  const value = bytes ?? DEFAULT_STORAGE_CAP_BYTES;
+/** D-14 (PAN-5455): a NULL cap means 1 GB for a free grant and 5 GB for any other. */
+export function formatCap(bytes: number | null, entitlement = 'tester'): string {
+  const value = bytes ?? (entitlement === 'free' ? FREE_STORAGE_CAP_BYTES : DEFAULT_STORAGE_CAP_BYTES);
   const gb = value / GIB;
   return Number.isInteger(gb) ? `${gb} GB` : `${gb.toFixed(2)} GB`;
 }
@@ -41,17 +50,18 @@ function expiresCell(expiresAt: number | null, now: number): string {
   return escapeHtml(formatDate(expiresAt));
 }
 
-function grantRow(g: GrantWithStats, csrf: string, now: number): string {
+function grantRow(g: GrantWithStats, csrf: string, now: number, billing: AdminBilling | null): string {
+  const billingCell = billing === null ? '' : `\n<td>${escapeHtml(billingCellText(billing.byGithubId.get(g.github_id)))}</td>`;
   return `<tr>
 <td><a href="https://github.com/${escapeHtml(g.github_login)}">${escapeHtml(g.github_login)}</a></td>
 <td>${escapeHtml(g.github_id)}</td>
 <td>${escapeHtml(formatDate(g.granted_at))}</td>
 <td>${escapeHtml(g.entitlement)}</td>
-<td>${escapeHtml(formatCap(g.storage_cap_bytes))}</td>
+<td>${escapeHtml(formatCap(g.storage_cap_bytes, g.entitlement))}</td>
 <td>${escapeHtml(g.note ?? '')}</td>
 <td>${expiresCell(g.expires_at, now)}</td>
 <td>${escapeHtml(g.active_devices)}</td>
-<td>${g.last_seen_at === null ? '—' : escapeHtml(formatDateTime(g.last_seen_at))}</td>
+<td>${g.last_seen_at === null ? '—' : escapeHtml(formatDateTime(g.last_seen_at))}</td>${billingCell}
 <td><form class="inline" method="post" action="/admin/grants/${escapeHtml(g.github_id)}/revoke"><input type="hidden" name="csrf" value="${escapeHtml(csrf)}"><button type="submit">Revoke</button></form></td>
 </tr>`;
 }
@@ -76,24 +86,54 @@ ${error}
 </form>`;
 }
 
+/** PAN-5455 FR-11: the sign-up mode line, the open-mode 24-hour usage and a warning for an unknown SIGNUP_MODE. */
+async function signupModeLines(rc: RequestContext): Promise<string> {
+  let line: string;
+  if (rc.config.signupMode === 'open') {
+    const usage = await signupWindowUsage(rc);
+    const reset = usage.resetsAt === null ? '' : ` The window resets at ${formatDateTime(usage.resetsAt)}.`;
+    line = `Sign-up: open. New accounts in the last 24 hours: ${usage.used} of ${usage.limit}.${reset}`;
+  } else {
+    line = 'Sign-up: invite-only. Set SIGNUP_MODE to "open" to let any GitHub account create a free account.';
+  }
+  const unknown =
+    rc.config.signupModeUnknown === null
+      ? ''
+      : `\n<p class="warn">${escapeHtml(`SIGNUP_MODE is "${rc.config.signupModeUnknown}", which is not invite or open, so sign-up stays invite-only.`)}</p>`;
+  return `<p>${escapeHtml(line)}</p>${unknown}`;
+}
+
 /** The whole admin page. `state` carries an add-form error to re-render above the form. */
 export async function renderAdminPage(rc: RequestContext, session: AdminSession, state: AddFormState = {}, status = 200): Promise<Response> {
   const now = rc.deps.now();
-  const grants = await listGrantsWithDeviceStats(rc);
-  const rows = grants.map((g) => grantRow(g, session.csrfToken, now)).join('\n');
-  const body = `<h1>Overdeck accounts (invite-only)</h1>
+  const grants = await listGrantsWithDeviceStats(rc, ACCOUNTS_TABLE_LIMIT);
+  const total = await countGrants(rc);
+  // PAN-4294 WI-8: the billing view exists only when billing is configured.
+  const billing = parseBillingConfig(rc.env) === null ? null : await loadAdminBilling(rc);
+  const rows = grants.map((g) => grantRow(g, session.csrfToken, now, billing)).join('\n');
+  const columns = billing === null ? 10 : 11;
+  const foundingLine = billing === null ? '' : `\n<p>${escapeHtml(foundingSoldText(billing.foundingSold))}</p>`;
+  const billingSections = billing === null ? '' : `\n${adminBillingSections(billing, new Set(await listGrantIds(rc)))}`;
+  const header = rc.config.signupMode === 'open' ? 'Overdeck accounts (open sign-up)' : 'Overdeck accounts (invite-only)';
+  const capLine =
+    total > ACCOUNTS_TABLE_LIMIT
+      ? `\n<p class="muted">${escapeHtml(`Showing the newest ${ACCOUNTS_TABLE_LIMIT} of ${total} accounts. Block any account by username below.`)}</p>`
+      : '';
+  const body = `<h1>${escapeHtml(header)}</h1>
 <p class="muted">Signed in as GitHub id ${escapeHtml(session.githubId)}.
 <form class="inline" method="post" action="/admin/logout"><input type="hidden" name="csrf" value="${escapeHtml(session.csrfToken)}"><button type="submit">Sign out</button></form></p>
 <p>Owner (always allowed): GitHub id ${escapeHtml(rc.config.ownerGithubId)}</p>
+${await signupModeLines(rc)}${foundingLine}
 <h2>Allowlisted accounts</h2>
 <table>
-<thead><tr><th>Login</th><th>GitHub id</th><th>Granted</th><th>Entitlement</th><th>Storage cap</th><th>Note</th><th>Expires</th><th>Active devices</th><th>Last seen</th><th></th></tr></thead>
+<thead><tr><th>Login</th><th>GitHub id</th><th>Granted</th><th>Entitlement</th><th>Storage cap</th><th>Note</th><th>Expires</th><th>Active devices</th><th>Last seen</th>${billing === null ? '' : '<th>Billing</th>'}<th></th></tr></thead>
 <tbody>
-${rows || '<tr><td colspan="10" class="muted">No accounts allowlisted yet.</td></tr>'}
+${rows || `<tr><td colspan="${columns}" class="muted">No accounts allowlisted yet.</td></tr>`}
 </tbody>
-</table>
+</table>${capLine}${billingSections}
 ${addForm(session.csrfToken, state)}
-${await renderPendingSections(rc, session)}`;
+${await renderPendingSections(rc, session)}
+${await renderBlockSections(rc, session)}`;
   return html(layout('Overdeck accounts', body), status);
 }
 
@@ -158,5 +198,7 @@ export const revokeGrant: Handler = async (req, rc) => {
   const githubId = /^\d+$/.test(rc.params.githubId ?? '') ? Number(rc.params.githubId) : null;
   if (githubId === null) return errorPage(404, 'No such account.', 'Not found');
   await revokeGrantRow(rc, githubId);
+  const billing = parseBillingConfig(rc.env);
+  if (billing !== null) rc.ctx.waitUntil(runPendingCancels(rc, billing));
   return redirect('/admin', 303);
 };

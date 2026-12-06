@@ -17,6 +17,25 @@ export type HarnessLaunchPreflight = "claude-code-model-minimum"
 export type HarnessAskAnswerDelivery = "message" | "pi-ask-modal" | "codex-approval"
 /** claude-project-hash = resolve via HashResolver; agent-dir = first-message cwd, else the agent dir; first-message-only = first-message cwd, else null. */
 export type HarnessWorkspaceResolution = "claude-project-hash" | "agent-dir" | "first-message-only"
+/**
+ * Which plan sign-in a conversation's model traffic spends (PAN-6058): `codex-native` = the
+ * native Codex login; `by-model` = OpenAI models go through CLIProxy's Codex pool, Anthropic
+ * models (or none) use the native Claude Code sign-in.
+ */
+export type HarnessPlanAccountRoute = "codex-native" | "by-model"
+/** hot-reload = pack skills load into the running session with /reload-plugins; restart = they load only on a resume (PAN-5465). */
+export type HarnessConversationSkillApply = "hot-reload" | "restart"
+/** How a typed skill mention is written: slash = /<name> (the harness runs a typed /<skill>), dollar = $<name> (Codex skill mention). */
+export type HarnessSkillMention = "slash" | "dollar"
+
+/**
+ * How Edit from here / Fork from here truncate a harness's history (PAN-5852):
+ * transcript-copy = copy the transcript up to the cut into a new file and resume it;
+ * native-revert = the harness's own revert/fork call (Codex thread/revert, thread/fork);
+ * fresh-replay = resume a fresh session and deliver the kept history as a seed message;
+ * none = neither action is offered.
+ */
+export type ConversationRewindTier = "transcript-copy" | "native-revert" | "fresh-replay" | "none"
 
 export interface HarnessCapabilities {
   /** Channel the launcher delivers the context layer through. */
@@ -33,6 +52,8 @@ export interface HarnessCapabilities {
   readonly attachmentDelivery: HarnessAttachmentDelivery
   /** The harness has a native manual /compact command. */
   readonly nativeManualCompact: boolean
+  /** PAN-5852: how Edit from here / Fork from here truncate this harness's history. */
+  readonly conversationRewind: ConversationRewindTier
   /** Message sends check the pane for a pending input prompt before pasting. */
   readonly paneInputGuard: boolean
   /** Message delivery is confirmed by reading the transcript for the sent turn. */
@@ -70,7 +91,31 @@ export interface HarnessCapabilities {
   readonly overdeckMcp: boolean
   /** The composer / menu lists skills as /<name> because the harness runs a typed /<skill> (PAN-5347). */
   readonly skillSlashCommands: boolean
+  /** The composer $ menu inserts a skill as /<name> (slash) or $<name> (dollar); null = no $ menu (PAN-5662). */
+  readonly skillMention: HarnessSkillMention | null
+  /** How pack skills added to a running conversation load (PAN-5465), or null when this harness gets no conversation packs. */
+  readonly conversationSkillApply: HarnessConversationSkillApply | null
+  /**
+   * A launch that shows a blocking menu and writes no transcript for 180 s is reported as a
+   * startup stall (PAN-4242): Claude Code's folder-trust dialog blocks before the first
+   * transcript line.
+   */
+  readonly startupMenuStallSignal: boolean
+  /**
+   * Which plan sign-in this harness's traffic uses, so an account switch can list the
+   * conversations still on the old account (PAN-6058); null = neither plan's login.
+   */
+  readonly planAccountRoute: HarnessPlanAccountRoute | null
+  /**
+   * PAN-5754 D-14: how an isolated agent on this harness is kept from the operator credential.
+   * os-sandbox = Overdeck runs every command in the harness's OS sandbox under its isolation policy;
+   * write-sandbox = writes are confined but operator secrets stay readable; harness-default = the
+   * harness's own sandbox, not configured by Overdeck; none = only the agent token is used.
+   */
+  readonly agentIsolation: HarnessAgentIsolation
 }
+
+export type HarnessAgentIsolation = "os-sandbox" | "write-sandbox" | "harness-default" | "none"
 
 export const HARNESS_CAPABILITY_KEYS = [
   "contextChannel",
@@ -80,6 +125,7 @@ export const HARNESS_CAPABILITY_KEYS = [
   "reapsPrivateDaemonOnStop",
   "attachmentDelivery",
   "nativeManualCompact",
+  "conversationRewind",
   "paneInputGuard",
   "transcriptDeliveryReceipt",
   "hostEffortFlag",
@@ -96,6 +142,11 @@ export const HARNESS_CAPABILITY_KEYS = [
   "runsOnFlyMachine",
   "overdeckMcp",
   "skillSlashCommands",
+  "skillMention",
+  "conversationSkillApply",
+  "startupMenuStallSignal",
+  "planAccountRoute",
+  "agentIsolation",
 ] as const satisfies readonly (keyof HarnessCapabilities)[]
 
 export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -106,6 +157,7 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "native",
   nativeManualCompact: true,
+  conversationRewind: "transcript-copy",
   paneInputGuard: true,
   transcriptDeliveryReceipt: true,
   hostEffortFlag: false,
@@ -122,6 +174,11 @@ export const CLAUDE_CODE_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: true,
   overdeckMcp: true,
   skillSlashCommands: true,
+  skillMention: "slash",
+  conversationSkillApply: "hot-reload",
+  startupMenuStallSignal: true,
+  planAccountRoute: "by-model",
+  agentIsolation: "os-sandbox",
 }
 
 export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
@@ -132,6 +189,7 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -148,6 +206,11 @@ export const OHMYPI_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: false,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "none",
 }
 
 /**
@@ -161,6 +224,7 @@ export const PI_CAPABILITIES: HarnessCapabilities = {
   installHint: "npm install -g @earendil-works/pi-coding-agent",
   npmPackage: "@earendil-works/pi-coding-agent",
   askAnswerDelivery: "message",
+  conversationRewind: "transcript-copy",
 }
 
 export const CODEX_CAPABILITIES: HarnessCapabilities = {
@@ -171,6 +235,10 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  // PAN-5852 C-1/C-2: thread/revert writes a new rollout segment and a forked thread renders no
+  // inherited rows, so the timeline would show the wrong history; a fresh locator does not move a
+  // Codex resume either (it follows codex-thread-id). Both actions stay off until that is solved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -187,6 +255,11 @@ export const CODEX_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: true,
   overdeckMcp: true,
   skillSlashCommands: false,
+  skillMention: "dollar",
+  conversationSkillApply: "restart",
+  startupMenuStallSignal: false,
+  planAccountRoute: "codex-native",
+  agentIsolation: "write-sandbox",
 }
 
 export const ACP_CAPABILITIES: HarnessCapabilities = {
@@ -197,6 +270,7 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "fresh-replay",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -213,6 +287,11 @@ export const ACP_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: true,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "none",
 }
 
 export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
@@ -223,6 +302,9 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  // PAN-5852 F-1: a resume follows the kimi-session-id pointer, not the conversation locator, so a
+  // fresh-replay rewind would silently resume the discarded turns. Off until the pointer is moved.
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -239,6 +321,11 @@ export const KIMI_CODE_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: false,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "none",
 }
 
 export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
@@ -249,6 +336,7 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "fresh-replay",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: true,
@@ -265,6 +353,11 @@ export const OPENCODE_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: true,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "none",
 }
 
 export const GROK_CAPABILITIES: HarnessCapabilities = {
@@ -275,6 +368,14 @@ export const GROK_CAPABILITIES: HarnessCapabilities = {
   npmPackage: "@xai-official/grok",
 }
 
+export const ANTIGRAVITY_CAPABILITIES: HarnessCapabilities = {
+  ...OPENCODE_CAPABILITIES,
+  binaryLabel: "Antigravity CLI",
+  installHint: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+  updateArgs: ["update"],
+  npmPackage: null,
+}
+
 export const MUSE_CAPABILITIES: HarnessCapabilities = {
   contextChannel: "append-system-prompt-file",
   initialPromptMustLand: false,
@@ -283,6 +384,7 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: false,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -299,6 +401,11 @@ export const MUSE_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: false,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "harness-default",
 }
 
 export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
@@ -309,6 +416,7 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   reapsPrivateDaemonOnStop: true,
   attachmentDelivery: "inline-paths",
   nativeManualCompact: false,
+  conversationRewind: "none",
   paneInputGuard: false,
   transcriptDeliveryReceipt: false,
   hostEffortFlag: false,
@@ -325,4 +433,9 @@ export const PRIME_AGENT_CAPABILITIES: HarnessCapabilities = {
   runsOnFlyMachine: false,
   overdeckMcp: false,
   skillSlashCommands: false,
+  skillMention: null,
+  conversationSkillApply: null,
+  startupMenuStallSignal: false,
+  planAccountRoute: null,
+  agentIsolation: "none",
 }

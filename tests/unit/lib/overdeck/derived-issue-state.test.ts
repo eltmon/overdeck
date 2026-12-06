@@ -37,6 +37,7 @@ import {
   type IssueStateFacts,
 } from '../../../../src/lib/overdeck/derived-issue-state.js';
 import { requestOperatorDecision } from '../../../../src/lib/cloister/operator-decision.js';
+import { appendPipelineEntry } from '../../../../src/lib/cloister/pipeline-journal.js';
 
 const NOW = 1_800_000_000_000;
 
@@ -126,6 +127,32 @@ describe('the tracker owns closed', () => {
       }),
     });
     expect(derived.pr).not.toHaveProperty('merged');
+  });
+
+  it('a draft PR carries pr.isDraft true (PAN-5934)', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({
+        url: 'https://example.test/pr/1', number: 1, reviewState: 'review-requested' as const,
+        checks: 'pending' as const, mergeable: null, merged: false, isDraft: true,
+      }),
+    });
+    expect(derived.pr?.isDraft).toBe(true);
+    expect(derived.state).toBe('in-review');
+    expect(derived.attention).toBeUndefined();
+  });
+
+  it('a non-draft PR carries no isDraft key (PAN-5934)', async () => {
+    const derived = await getDerivedIssueState('PAN-3917', {
+      ...offline,
+      readIssue: async () => ({ open: true, labels: [] }),
+      readPr: async () => ({
+        url: 'https://example.test/pr/1', number: 1, reviewState: 'review-requested' as const,
+        checks: 'pending' as const, mergeable: null, merged: false,
+      }),
+    });
+    expect(derived.pr).not.toHaveProperty('isDraft');
   });
 });
 
@@ -265,6 +292,12 @@ describe('the pipeline journal owns an open operator decision', () => {
     expect(deriveIssueState(facts({ ...idleWithUnpushedWork, operatorDecisionOpen: true })).attention).toBe('needs-you');
   });
 
+  it('needs you for a deferred verification that needs the operator, until the PR merges or the issue closes (PAN-5762)', () => {
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true })).attention).toBe('needs-you');
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true, prMerged: true })).attention).toBeUndefined();
+    expect(deriveIssueState(facts({ verificationDeferralNeedsYou: true, issueOpen: false })).attention).toBeUndefined();
+  });
+
   it('keeps the old result when no decision is open', () => {
     expect(deriveIssueState(facts({ ...idleWithUnpushedWork, operatorDecisionOpen: false })).attention).toBe('stuck');
     expect(deriveIssueState(facts({ operatorDecisionOpen: false })).attention).toBeUndefined();
@@ -301,6 +334,28 @@ describe('the loader reads an open operator decision from the workspace journal 
     const loaded = await loadIssueStateFacts('PAN-3917', { ...offline, readIssue: async () => ({ open: true, labels: [] }) });
 
     expect(loaded.operatorDecisionOpen).toBe(false);
+  });
+
+  it('derives needs-you from a deferred verification at the cap, and drops it when a new run starts (PAN-5762)', async () => {
+    const workspace = join(projectPath, 'workspaces', 'feature-pan-3917');
+    mkdirSync(workspace, { recursive: true });
+    const deferral = () => appendPipelineEntry(workspace, {
+      type: 'verification.deferred', issueId: 'PAN-3917', source: 'request-review',
+      data: { failedCheck: 'api-build', reason: 'container is not running', head: 'abcd1234' },
+    });
+    const load = () => loadIssueStateFacts('PAN-3917', { ...offline, readIssue: async () => ({ open: true, labels: [] }) });
+
+    deferral();
+    deferral();
+    expect((await load()).verificationDeferralNeedsYou).toBeUndefined();
+    deferral();
+    const capped = await load();
+    expect(capped.verificationDeferralNeedsYou).toBe(true);
+    expect(deriveIssueState(capped).attention).toBe('needs-you');
+
+    // The operator fixed the stack and requested review: a new run is under way.
+    appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3917', source: 'request-review', data: { head: 'abcd1234' } });
+    expect(deriveIssueState(await load()).attention).toBeUndefined();
   });
 });
 

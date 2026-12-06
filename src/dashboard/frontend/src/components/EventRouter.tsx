@@ -12,9 +12,12 @@
  * Degraded mode (PAN-4279): EventRouter never shows a blocking overlay. It
  * feeds the connection store (`streamLive`, `serverReachable` via
  * `/api/health` probes, `lastLiveAt`) and the one `DegradedModeBanner` reports
- * the outage. Bootstrap is bounded by `BOOTSTRAP_TIMEOUT_MS` and retries with
- * backoff forever; the banner's Retry (`requestReconnect`) always starts a
- * fresh attempt, abandoning any attempt still in flight.
+ * the outage. Bootstrap is bounded by `bootstrapTimeoutMs()` — `BOOTSTRAP_TIMEOUT_MS`
+ * in the browser, `NATIVE_BOOTSTRAP_TIMEOUT_MS` in the phone app (PAN-6156
+ * D-7: a 5+ MB snapshot over a relay can be slower than the browser's
+ * budget) — and retries with backoff forever; the banner's Retry
+ * (`requestReconnect`) always starts a fresh attempt, abandoning any attempt
+ * still in flight.
  */
 
 import { useEffect, useRef } from 'react'
@@ -24,13 +27,20 @@ import { getTransport, resetTransport, type PanRpcProtocolClient } from '../lib/
 import type { DomainEvent, DashboardSnapshot, ReplayEventsResult } from '@overdeck/contracts'
 import { WS_METHODS } from '@overdeck/contracts'
 import { Stream } from 'effect'
+import { isNativeShell } from '../lib/nativeShell'
 import { loadSnapshotCacheEntry } from '../lib/snapshotCache'
 import { dispatchBackendReconnected, dispatchBackendReconnecting } from '../lib/backendConnectionEvents'
 import { probeServerHealth, useConnectionState } from '../lib/connectionState'
+import { holdAgentPendingInput, settleAgentPendingInput } from '../lib/agentPendingInputGate'
 
 const SNAPSHOT_FALLBACK_INTERVAL_MS = 2_000
 const STREAM_STALENESS_TIMEOUT_MS = 35_000
 export const BOOTSTRAP_TIMEOUT_MS = 20_000
+/** PAN-6156 D-7: the native phone app's bootstrap budget — a slower relay path over a large snapshot. */
+export const NATIVE_BOOTSTRAP_TIMEOUT_MS = 60_000
+export function bootstrapTimeoutMs(): number {
+  return isNativeShell() ? NATIVE_BOOTSTRAP_TIMEOUT_MS : BOOTSTRAP_TIMEOUT_MS
+}
 export const EVENT_ROUTER_RECONNECT_BASE_DELAY_MS = 2_000
 export const EVENT_ROUTER_RECONNECT_MAX_DELAY_MS = 30_000
 export const EVENT_ROUTER_RECONNECT_JITTER_RATIO = 0.2
@@ -195,7 +205,7 @@ export function EventRouter() {
     const cached = loadSnapshotCacheEntry()
     if (cached) {
       syncSnapshot(cached.data)
-      connection.markSnapshotCached(Date.parse(cached.timestamp))
+      connection.markSnapshotCached(Date.parse(cached.timestamp), cached.issuesStripped)
     }
 
     // ── Activity backfill: HTTP fetch of persisted activity entries ──────────
@@ -223,18 +233,22 @@ export function EventRouter() {
         // bootstrapInFlight forever (PAN-4279).
         let timeout: ReturnType<typeof setTimeout> | undefined
         try {
+          const timeoutMs = bootstrapTimeoutMs()
           const snapshot = await Promise.race([
             getTransport().request((client) =>
               (client as PanRpcProtocolClient)[WS_METHODS.getSnapshot]({}),
             ) as Promise<DashboardSnapshot>,
             new Promise<never>((_, reject) => {
               timeout = setTimeout(
-                () => reject(new Error(`getSnapshot timed out after ${BOOTSTRAP_TIMEOUT_MS}ms`)),
-                BOOTSTRAP_TIMEOUT_MS,
+                () => reject(new Error(`getSnapshot timed out after ${timeoutMs}ms`)),
+                timeoutMs,
               )
             }),
           ])
           if (gen !== generation) return null
+          // PAN-5604: agent pending input must not show a snapshot whose
+          // post-snapshot replay has not applied yet; settled below.
+          holdAgentPendingInput()
           syncSnapshot(snapshot)
           // Snapshot carries recent activity now; keep the HTTP backfill as a
           // non-fatal compatibility path for older cached/server payloads.
@@ -246,9 +260,13 @@ export function EventRouter() {
           const needsReplay = coordinator.completeSnapshotRecovery(snapshot.sequence)
           // A fresh snapshot already past the replay cap: fail this attempt so
           // the reconnect backoff paces the next one (PAN-4559).
-          if (needsReplay && (await replay(snapshot.sequence)) === 'too-far-behind') {
+          const replayOutcome = needsReplay ? await replay(snapshot.sequence) : 'caught-up'
+          if (replayOutcome === 'too-far-behind') {
             throw new Error('replay after snapshot is too far behind')
           }
+          // PAN-5604: a failed replay leaves the store frozen (coordinator not
+          // bootstrapped); the gate stays held until the next bootstrap.
+          if (replayOutcome === 'caught-up' && gen === generation) settleAgentPendingInput()
           if (reconnecting) {
             reconnecting = false
             reconnectAttempt = 0
@@ -317,7 +335,16 @@ export function EventRouter() {
     }
 
     function drainDeferredEvents() {
-      const deferred = pendingBatch.current.splice(0).sort((a, b) => a.sequence - b.sequence)
+      // -1 (emitOnly events, e.g. agent.live_figures_changed) must apply
+      // after every sequenced event in this batch: sorting numerically
+      // would put -1 first, which can land it before the agent.created it
+      // depends on and have the reducer silently drop it (PAN-832). Stable
+      // sort keeps multiple -1 events in their original arrival order.
+      const deferred = pendingBatch.current.splice(0).sort((a, b) => {
+        const rankA = a.sequence === -1 ? Infinity : a.sequence
+        const rankB = b.sequence === -1 ? Infinity : b.sequence
+        return rankA - rankB
+      })
       const applyBatch: DomainEvent[] = []
       for (const event of deferred) {
         const classification = coordinator.classifyDomainEvent(event.sequence)
@@ -396,6 +423,9 @@ export function EventRouter() {
           (client as PanRpcProtocolClient)[WS_METHODS.subscribeDomainEvents]({}) as unknown as Stream.Stream<DomainEvent, Error>,
         (event) => handleEvent(event as DomainEvent),
         {
+          // PAN-5767: never re-issued by the transport after a silent reconnect —
+          // the staleness watchdog below owns domain-stream recovery and bootstraps once.
+          restartOnSilentReconnect: false,
           // When the WebSocket reconnects after a dashboard restart, re-fetch
           // the snapshot from the new server instance. Without this, the
           // frontend operates on a stale snapshot and conversations/sessions

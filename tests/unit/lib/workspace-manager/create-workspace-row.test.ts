@@ -299,7 +299,9 @@ describe('createWorkspace: aborted setup steps report failure (PAN-3905)', () =>
           // now skips the install entirely when it's missing).
           writeFileSync(join(workspacePath, 'package.json'), JSON.stringify({ name: 'test', private: true }), 'utf8');
         }
-        if (failsOn(String(command), installed)) throw new Error(`${step} exploded`);
+        // execFile argv calls (`git rev-parse --git-path hooks`, #6110) match as one command line.
+        const commandLine = Array.isArray(args) ? [command, ...args].join(' ') : String(command);
+        if (failsOn(commandLine, installed)) throw new Error(`${step} exploded`);
         if (command === 'npm install') installed = true;
         return { stdout: '', stderr: '' };
       });

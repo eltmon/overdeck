@@ -20,6 +20,7 @@ import {
 import { getDefaultConfig, saveConfig, loadConfigSync } from '../../lib/config.js';
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
+import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
 import { Effect } from 'effect';
 import { detectPlatform } from '../../lib/platform.js';
 import { detectDnsSyncMethod, ensureBaseDomain, syncDnsToWindows } from '../../lib/dns.js';
@@ -34,6 +35,7 @@ import { hostTerminalBackendName, probeHerdrAvailability } from '../../lib/termi
 import type { TerminalBackendName } from '../../lib/terminal-backends/types.js';
 import { renderHerdrReport } from '../herdr-report.js';
 import { setupOllamaForInstall } from './install-ollama.js';
+import { setupFileManagerIntegrationForInstall } from './install-file-manager.js';
 import { evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
 import { findExecutableOnPath, writePanCliShims } from '../../lib/pan-cli-shim.js';
 
@@ -68,6 +70,8 @@ export function registerInstallCommand(program: Command): void {
     .option('--skip-tts-daemon', 'Skip Qwen TTS daemon venv install (CUDA torch download is large)')
     .option('--skip-herdr', 'Skip Herdr terminal backend install/verify (tmux-only hosts)')
     .option('--skip-ollama', 'Skip Ollama local-model detection and optional gemma4:12b pull')
+    .option('--file-manager-integration', 'Add "Open in Overdeck" to the file manager\'s right-click menu without asking')
+    .option('--skip-file-manager-integration', 'Neither ask about nor add the file-manager integration')
     .action(installCommand);
 }
 
@@ -80,6 +84,8 @@ interface InstallOptions {
   skipTtsDaemon?: boolean;
   skipHerdr?: boolean;
   skipOllama?: boolean;
+  fileManagerIntegration?: boolean;
+  skipFileManagerIntegration?: boolean;
 }
 
 // Effect.runSync(detectPlatform()) is now in src/lib/platform.ts
@@ -492,6 +498,14 @@ async function installCommand(options: InstallOptions): Promise<void> {
     isTty: Boolean(process.stdin.isTTY),
   });
 
+  // Step 5g: right-click "Open in Overdeck" (PAN-5349). Opt-in; never fails the install.
+  await setupFileManagerIntegrationForInstall({
+    skip: options.skipFileManagerIntegration,
+    force: options.fileManagerIntegration,
+    isTty: Boolean(process.stdin.isTTY),
+    spinner,
+  });
+
   // Step 5d: Build Moonshine voice sidecar (AutoPreso + Voice STT)
   // Linux x64 only — the build script enforces this. Skip silently on other platforms.
   if (options.skipMoonshine) {
@@ -677,6 +691,10 @@ async function installCommand(options: InstallOptions): Promise<void> {
       spinner.warn(`Could not add DNS entry for ${domain}. You may need to add it manually.`);
     }
   }
+
+  // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
+  // after everything else; a declined or interrupted sudo leaves the rest of the install done.
+  await installIsolationPrerequisites('install', spinner);
 
   // Done!
   console.log('');

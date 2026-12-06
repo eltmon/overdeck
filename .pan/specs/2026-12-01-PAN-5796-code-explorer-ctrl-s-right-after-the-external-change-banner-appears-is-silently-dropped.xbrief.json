@@ -1,0 +1,273 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-01T16:28:04Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5796: Code explorer: Ctrl+S right after the external-change banner appears is silently dropped",
+    "updated": "2026-12-01T16:35:16.639Z"
+  },
+  "plan": {
+    "id": "pan-5796",
+    "title": "Code explorer: Ctrl+S right after the external-change banner appears is silently dropped",
+    "status": "running",
+    "uid": "1f8826b9-e955-43c5-82e1-072e7531a215",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-01T16:28:04Z",
+    "updated": "2026-12-01T16:35:16.639Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5796",
+        "label": "PAN-5796",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/pull/5795",
+        "label": "PR #5795 (PAN-5790)",
+        "type": "pr"
+      }
+    ],
+    "tags": [
+      "frontend",
+      "explorer",
+      "code-pane",
+      "autosave",
+      "race"
+    ],
+    "narratives": {
+      "Problem": "useCodePaneSave installs the autosave controller in a passive useEffect, which runs after the commit that makes the code pane writable and shows the external-change banner. A Ctrl/Cmd+S, blur or edit handled in that window finds autosave.current null: saveNow and onBlur write nothing and show nothing, and onChange never arms the autosave timer. The user believes the file was saved.",
+      "Proposal": "Change the controller effect in useCodePaneSave.ts from useEffect to useLayoutEffect so the controller exists in the same commit that makes the pane writable. Prove it with three deterministic probe tests in CodePane.save.test.tsx that trigger saveNow, onBlur and onChange from a layout effect (after the commit, before passive effects) and fail when the install is reverted to useEffect. Keep the ExternalChangeBanner integration test at a single Ctrl+S press, and document the install in docs/DASHBOARD-ARCHITECTURE.md plus a changelog.d entry.",
+      "NonGoals": "- No queue or replay of a save that arrives before the controller exists\n- No toast for Ctrl+S on a read-only or still-loading pane (including a dirty draft from an earlier visit to a file that has since become read-only)\n- No change to the banner Overwrite early return at useCodePaneSave.ts:167\n- No change to CodePane.tsx, autosave.ts, save-queue.ts, MonacoCodeEditor.tsx or ChangesView.tsx\n- No change to eslint-react-compiler-allowlist.json, scripts/react-compiler-skip-baseline.txt or scripts/manual-memo-baseline.txt\n- No press-until or retry loops in tests"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Install the controller with useLayoutEffect instead of queueing an early Ctrl+S",
+        "rationale": "It is the first fix the issue lists; it closes the window for saveNow, onBlur and onChange together with a one-word change, while a replay queue covers only saveNow and adds state. A ref set during render was rejected because the install has side effects and the file is under the React Compiler."
+      },
+      {
+        "summary": "Test the window with a probe component that triggers the save from its own layout effect",
+        "rationale": "Layout effects run after the commit and before any passive effect, which is exactly the window, so the test fails deterministically on the old useEffect install without timers or module mocks; the issue's 'deferred one tick' wording describes the same window."
+      },
+      {
+        "summary": "Ctrl+S on a non-writable pane stays a silent no-op",
+        "rationale": "After the fix the controller is null only while loading (no editor, no keydown handler) or on a read-only file (Monaco readOnly, so this pane cannot dirty the draft); no user save is dropped, so a toast would be scope creep."
+      },
+      {
+        "summary": "Put the new tests in CodePane.save.test.tsx, not a new file",
+        "rationale": "That file already mocks explorer-rpc, sonner and ensureEditRoot, uses fake timers, and is listed in scripts/frontend-test-subset.txt, so CI runs it with no list edit; it also avoids PR #5795's open edit of ExternalChangeBanner.test.tsx."
+      }
+    ],
+    "items": [
+      {
+        "id": "layout-install",
+        "title": "Install the code pane save controller in a layout effect, with deterministic probe tests",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T16:28:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5796",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/useCodePaneSave.ts",
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/CodePane.save.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/explorer/code/__tests__/CodePane.save.test.tsx",
+            "bash scripts/lint-manual-memo.sh",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "CodePane.save.test.tsx passes, including the three new 'useCodePaneSave controller install (PAN-5796)' tests and every pre-existing test",
+            "lint-manual-memo.sh exits 0 with scripts/manual-memo-baseline.txt unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-5796.md WI-1 exactly. In useCodePaneSave.ts change the controller effect (grep anchor '// Declared before the mount bookkeeping below', line ~103) from useEffect to useLayoutEffect, add useLayoutEffect to the react import on line 19, rewrite the two ordering comments and add the header sentence as the PRD shows. Body, cleanup and deps [key, writable, rootId] stay unchanged; no new useCallback/useMemo; CodePane.tsx is not touched. In __tests__/CodePane.save.test.tsx add the SaveProbe component and the three tests (saveNow writes with allowMissing true, onBlur writes with allowMissing false, onChange arms the 1,000 ms autosave) inside a describe 'useCodePaneSave controller install (PAN-5796)'. Run the implementation checkpoint: revert to useEffect, confirm all three new tests fail, restore, note it in the commit body. If a new test passes on the reverted code, stop and pan tell conv-flywheel (PRD fallback)."
+        },
+        "items": [
+          {
+            "id": "layout-install.ac1",
+            "title": "Given useCodePaneSave.ts, when grepped for 'useLayoutEffect(() => {', then exactly one line matches and that effect's dependency array is still [key, writable, rootId]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-install.ac2",
+            "title": "Given a dirty draft (base 'one\\n' sig-one, text 'two\\n'), when SaveProbe calls saveNow from its layout effect, then writeFile is called exactly once with { rootId: ROOT, path, text: 'two\\n', expectedSignature: 'sig-one', allowMissing: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-install.ac3",
+            "title": "Given SaveProbe with action onBlur on a dirty draft, then writeFile is called once with allowMissing false; given action onChange on a clean draft, then writeFile is not called after 999 ms and is called once with text 'two\\n' and allowMissing false after 1,000 ms (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-install.ac4",
+            "title": "Given the controller effect temporarily reverted to useEffect, when CodePane.save.test.tsx runs, then all three new tests fail; the commit message body records this result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "layout-install.ac5",
+            "title": "Given the change, when CodePane.save.test.tsx and scripts/lint-manual-memo.sh run, then every pre-existing test passes (including 'sends the pending autosave when the pane unmounts with the timer armed' and 'drops a clean draft on unmount and keeps a dirty one') and the memo lint exits 0 with the baseline file unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "banner-single-press",
+        "title": "Keep the ExternalChangeBanner refused-save test at one Ctrl+S press",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T16:28:04Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5796",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/explorer/code/__tests__/ExternalChangeBanner.test.tsx",
+            "scripts/flaky-quarantine.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && for i in 1 2 3 4 5; do npx vitest run src/components/explorer/code/__tests__/ExternalChangeBanner.test.tsx || exit 1; done"
+          ],
+          "expected_outputs": [
+            "ExternalChangeBanner.test.tsx passes in all five consecutive runs"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Runs after layout-install and docs-changelog are committed; with a clean tree, run pan sync-main PAN-5796 (it auto-commits any dirty tree). In the test 'a refused save whose re-read lands after Reload from disk raises no banner', ensure Ctrl+S is pressed exactly once inside await act(async () => { fireEvent.keyDown(...) }) followed by expect(mocks.writeFile).toHaveBeenCalledTimes(1). If PR #5795's waitFor press-until loop arrived with the sync, replace it with that single press and delete its 'press until the write is attempted' comment; keep its waitFor on resolveRead. If scripts/flaky-quarantine.txt lists this test, remove that line. Run the file five times. If a run fails because the re-read has not started (resolveRead is not a function) while writeFile was called once, add await waitFor(() => expect(resolveRead).toBeTypeOf('function')) before the Reload from disk click; if writeFile was not called after the single press, stop and pan tell conv-flywheel. Never press Ctrl+S more than once."
+        },
+        "items": [
+          {
+            "id": "banner-single-press.ac1",
+            "title": "Given the refused-save test, when read, then it presses Ctrl+S exactly once, asserts writeFile was called once right after the press, and contains no waitFor callback that fires keyDown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-single-press.ac2",
+            "title": "Given the fix from layout-install, when ExternalChangeBanner.test.tsx runs five consecutive times, then all five runs pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "banner-single-press.ac3",
+            "title": "Given scripts/flaky-quarantine.txt after the sync, when grepped for ExternalChangeBanner, then it returns no line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-changelog",
+        "title": "Document the layout-effect controller install and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T16:28:04Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5796",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5796.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "git grep -n 'PAN-5796' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "git grep prints the new sentence in the Saving. paragraph"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In docs/DASHBOARD-ARCHITECTURE.md, in the 'Saving.' paragraph (grep anchor 'Each pane saves 1,000 ms after the last keystroke'), after the sentence ending 'and on close when the autosave timer is armed.' insert the PRD's sentence about the layout-effect install (PAN-5796). Create changelog.d/pan-5796.md with exactly the '#### Fixed' bullet from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-changelog.ac1",
+            "title": "Given docs/DASHBOARD-ARCHITECTURE.md, when the Saving. paragraph is read, then it states the controller is installed in a layout effect in the commit that makes the pane writable, so a Ctrl/Cmd+S, blur or edit right after the pane or banner appears is never dropped, and it names PAN-5796",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-changelog.ac2",
+            "title": "Given changelog.d/pan-5796.md, when read, then it contains one '#### Fixed' heading with one bullet that links https://github.com/eltmon/overdeck/issues/5796, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "layout-install",
+        "to": "banner-single-press",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-changelog",
+        "to": "banner-single-press",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-01-PAN-5796-code-explorer-ctrl-s-right-after-the-external-change-banner-appears-is-silently-dropped.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

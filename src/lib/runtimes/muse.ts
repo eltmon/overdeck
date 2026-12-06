@@ -1,12 +1,14 @@
 import { materializeMuseContext } from './muse-context.js';
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js';
 /** Native Muse Code runtime. Lifecycle operations use the shared delivery and tmux doors. */
 import { statSync } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { listAgentStates } from '../agents/queries.js';
 import { getAgentState, saveAgentStateSync } from '../agents/agent-state.js';
 import { deliverAgentMessage } from '../agents/delivery.js';
 import { waitForPromptReady } from '../agents/runtime-command.js';
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js';
 import { isRuntimeAgentAlive } from './runtime-liveness.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
 import { generateLauncherScript } from '../launcher-generator.js';
@@ -93,13 +95,14 @@ export class MuseRuntimeSync implements AgentRuntimeSync {
     if (useSupervisor) await writePtyToken(config.agentId);
     const launcher = join(dir, 'launcher.sh');
     const script = generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, 'muse')), // PAN-5754 WI-29
       role: 'work', workingDir: config.workspace, harness: 'muse', museModel: config.model, museEffort: resolveEffort({ explicit: config.effort, model: config.model, harness: 'muse' }).effort,
       museContextFile: await materializeMuseContext(config.agentId, config.workspace),
       museResumeSessionId: config.sessionId, overdeckEnv: { agentId: config.agentId },
       extraEnvExports: [launch.pathExport], useSupervisor,
       ...(useSupervisor ? { supervisorScriptPath: resolvePtySupervisorScriptPath() } : {}),
     });
-    await writeFile(launcher, script, { mode: 0o700 });
+    await writeLauncherScriptAtomic(launcher, script); // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
     let pane: AgentPaneRef | null = null;
     try {
       pane = await launchRuntimePane({

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as realSetImmediate } from 'node:timers/promises'
@@ -34,6 +34,7 @@ import {
   type QualityGateAdmissionDeps,
   type QualityGatePressureSample,
 } from '../../../../src/lib/cloister/quality-gate-admission.js'
+import { QUEUE_CPU_MARKER_FILE, resolveQualityGateCpuSettings } from '../../../../src/lib/cloister/quality-gate-cpu.js'
 import { recordGateFootprintPeak } from '../../../../src/lib/cloister/quality-gate-memory.js'
 
 const homes: string[] = []
@@ -59,27 +60,46 @@ function deps(rootDir: string, samples: QualityGatePressureSample[] = [low]): Qu
     samplePressure: vi.fn(async () => samples[Math.min(sampleIndex++, samples.length - 1)]!),
     // PAN-5248: memory-agnostic unless a case opts in.
     sampleMemory: async () => null,
+    // PAN-5520: explicit, so only the config cases reach the mocked loader (concurrent imports of it stall).
+    psiStartAvg10: 25,
+    cpuBypassMs: 10 * 60_000,
   }
 }
 
-// Captured before vi.useFakeTimers() so it always schedules real wall-clock time.
+// Captured before vi.useFakeTimers() so they always schedule and read real wall-clock time.
 const nativeSetTimeout = globalThis.setTimeout
+const nativeNow = Date.now
 
-async function drive(attempts: number, done: () => boolean = () => false): Promise<void> {
-  for (let attempt = 0; attempt < attempts && !done(); attempt++) {
-    // The admission loop awaits real fs promises that resolve on the libuv
-    // threadpool; on a loaded host a bare setImmediate spin exhausts every
-    // attempt before a single fs op completes. A 1ms real yield per attempt
-    // gives the threadpool wall-clock time without unfaking tested delays.
-    await new Promise((resolve) => nativeSetTimeout(resolve, 1))
-    await realSetImmediate()
-    await vi.runOnlyPendingTimersAsync()
-  }
+/**
+ * PAN-5459: real time one condition wait may take. A turn count is not safe: on a
+ * loaded runner each fs op in the admission loop eats more turns. Fake time does
+ * not count against it, and a wait that passes returns on its first true turn.
+ */
+const DRIVE_BUDGET_MS = 4_000
+
+// Several condition waits per test can each use most of DRIVE_BUDGET_MS on a loaded runner.
+vi.setConfig({ testTimeout: 30_000 })
+
+/** One turn of the admission loop. */
+async function turn(): Promise<void> {
+  // The admission loop awaits real fs promises that resolve on the libuv
+  // threadpool; on a loaded host a bare setImmediate spin exhausts every
+  // attempt before a single fs op completes. A 1ms real yield per turn
+  // gives the threadpool wall-clock time without unfaking tested delays.
+  await new Promise((resolve) => nativeSetTimeout(resolve, 1))
+  await realSetImmediate()
+  await vi.runOnlyPendingTimersAsync()
+}
+
+/** Drive the admission loop until done() holds or DRIVE_BUDGET_MS of real time passes. Never asserts. */
+async function drive(done: () => boolean): Promise<void> {
+  const deadline = nativeNow() + DRIVE_BUDGET_MS
+  while (!done() && nativeNow() < deadline) await turn()
 }
 
 async function driveUntil(done: () => boolean): Promise<void> {
-  await drive(100, done)
-  expect(done()).toBe(true)
+  await drive(done)
+  expect(done(), `condition not met within ${DRIVE_BUDGET_MS} ms of real time`).toBe(true)
 }
 
 /** A slot owner file body for `pid`, acquired at `acquiredAt`. */
@@ -243,13 +263,16 @@ describe('quality gate admission', () => {
       let secondResolved = false
       void secondPromise.then(() => { secondResolved = true })
 
-      await drive(20)
+      // B has reached the CPU check and seen high pressure.
+      await driveUntil(() => samplePressure.mock.calls.length > 0)
       expect(secondResolved).toBe(false)
       expect(existsSync(join(rootDir, 'slot-1.json'))).toBe(false)
 
       await first.release()
-      // Let B finish any pass that listed slot 0 as held before it sees low pressure.
-      await drive(5)
+      // A pass that listed slot 0 as held may still be in flight. Two more samples mean
+      // the later pass started after the release, so B sees slot 0 free once pressure clears.
+      const samplesAtRelease = samplePressure.mock.calls.length
+      await driveUntil(() => samplePressure.mock.calls.length >= samplesAtRelease + 2)
       samplePressure.mockResolvedValue(low)
       const second = await driveUntilResolved(secondPromise)
       expect(second.slot).toBe(0)
@@ -269,6 +292,38 @@ describe('quality gate admission', () => {
 
       expect(handle.slot).toBe(1)
       expect(readFileSync(join(rootDir, 'owner.json'), 'utf8')).toBe(liveOwner)
+      await handle.release()
+    })
+
+    it('PAN-5754 D-17: keeps a slot whose owner is from another PID namespace and younger than staleMs', async () => {
+      const rootDir = home()
+      const foreignOwner = JSON.stringify({ ...JSON.parse(ownerJson(999_999, 9_500)), pidNs: 'pid:[4026531836]' })
+      writeFileSync(join(rootDir, 'owner.json'), foreignOwner)
+
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(
+        request,
+        { ...deps(rootDir), slots: 2, now: () => 10_000, pidNs: 'pid:[4026532999]' },
+      ))
+
+      expect(handle.slot).toBe(1)
+      expect(readFileSync(join(rootDir, 'owner.json'), 'utf8')).toBe(foreignOwner)
+      await handle.release()
+    })
+
+    it('PAN-5754 D-17: clears a foreign-namespace owner older than staleMs, and a dead same-namespace owner as before', async () => {
+      const rootDir = home()
+      writeFileSync(join(rootDir, 'owner.json'), JSON.stringify({ ...JSON.parse(ownerJson(999_999, 0)), pidNs: 'pid:[4026531836]' }))
+      writeFileSync(join(rootDir, 'slot-1.json'), JSON.stringify({ ...JSON.parse(ownerJson(999_998, 9_900)), pidNs: 'pid:[4026532999]' }))
+
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(
+        request,
+        { ...deps(rootDir), slots: 2, now: () => 10_000, pidNs: 'pid:[4026532999]' },
+      ))
+
+      expect([0, 1]).toContain(handle.slot)
+      const remaining = readdirSync(rootDir).filter((entry) => entry === 'owner.json' || entry === 'slot-1.json')
+      expect(remaining).toEqual([handle.slot === 0 ? 'owner.json' : 'slot-1.json'])
+      expect(JSON.parse(readFileSync(join(rootDir, handle.slot === 0 ? 'owner.json' : 'slot-1.json'), 'utf8')).pidNs).toBe('pid:[4026532999]')
       await handle.release()
     })
 
@@ -301,11 +356,12 @@ describe('quality gate admission', () => {
     it('counts a held slot above a lowered slot count against capacity', async () => {
       const rootDir = home()
       writeFileSync(join(rootDir, 'slot-1.json'), ownerJson(process.pid, 10_000))
-      const admission = acquireQualityGateAdmission(request, { ...deps(rootDir), now: () => 10_000 })
+      const onWaiting = vi.fn()
+      const admission = acquireQualityGateAdmission(request, { ...deps(rootDir), now: () => 10_000, onWaiting })
       let resolved = false
       void admission.then(() => { resolved = true })
 
-      await drive(20)
+      await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'slots'))
       expect(resolved).toBe(false)
 
       unlinkSync(join(rootDir, 'slot-1.json'))
@@ -386,11 +442,12 @@ describe('quality gate admission', () => {
       configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('broken config.yaml'))
       const first = await driveUntilResolved(acquireQualityGateAdmission(request, configDeps(rootDir, 1)))
       const second = await driveUntilResolved(acquireQualityGateAdmission(request, configDeps(rootDir, 2)))
-      const thirdPromise = acquireQualityGateAdmission(request, configDeps(rootDir, 3))
+      const onThirdWaiting = vi.fn()
+      const thirdPromise = acquireQualityGateAdmission(request, { ...configDeps(rootDir, 3), onWaiting: onThirdWaiting })
       let thirdSettled = false
       thirdPromise.finally(() => { thirdSettled = true }).catch(() => undefined)
 
-      await drive(20)
+      await driveUntil(() => onThirdWaiting.mock.calls.some(([reason]) => reason.kind === 'slots'))
       expect([first.slots, second.slots]).toEqual([2, 2])
       expect(thirdSettled).toBe(false)
 
@@ -405,11 +462,12 @@ describe('quality gate admission', () => {
       const rootDir = home()
       configuredSlots(3)
       const first = await driveUntilResolved(acquireQualityGateAdmission(request, { ...deps(rootDir), now: () => 1 }))
-      const secondPromise = acquireQualityGateAdmission(request, { ...deps(rootDir), now: () => 2 })
+      const onWaiting = vi.fn()
+      const secondPromise = acquireQualityGateAdmission(request, { ...deps(rootDir), now: () => 2, onWaiting })
       let secondResolved = false
       void secondPromise.then(() => { secondResolved = true })
 
-      await drive(20)
+      await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'slots'))
       expect(secondResolved).toBe(false)
       expect(configMocks.loadGlobalConfigNoMigration).not.toHaveBeenCalled()
 
@@ -546,11 +604,19 @@ describe('memory admission (PAN-5248)', () => {
   it('waits on memory until MemAvailable recovers', async () => {
     const rootDir = home()
     let available = 13 * GiB
+    let reads = 0
     const onWaiting = vi.fn()
-    const promise = acquireQualityGateAdmission(keyed, memDeps(rootDir, 1, () => available, { onWaiting }))
+    const promise = acquireQualityGateAdmission(keyed, memDeps(rootDir, 1, () => {
+      reads++
+      return available
+    }, { onWaiting }))
     const settled = settledFlag(promise)
 
-    await drive(10)
+    await drive(() => onWaiting.mock.calls.length > 0)
+    // Two more polls read memory after the first report, so toHaveBeenCalledTimes(1) proves no repeat report.
+    const readsAtReport = reads
+    await drive(() => reads >= readsAtReport + 2)
+    expect(reads).toBeGreaterThanOrEqual(readsAtReport + 2)
     expect(settled()).toBe(false)
     expect(onWaiting).toHaveBeenCalledTimes(1)
     expect(onWaiting).toHaveBeenCalledWith({
@@ -579,7 +645,8 @@ describe('memory admission (PAN-5248)', () => {
     const secondSettled = settledFlag(secondPromise)
     const thirdSettled = settledFlag(thirdPromise)
 
-    await drive(20)
+    await drive(() => onWaiting.mock.calls.length > 0
+      && readdirSync(rootDir).filter((entry) => entry.startsWith('waiter-')).length === 2)
     expect(secondSettled()).toBe(false)
     expect(thirdSettled()).toBe(false)
     expect(ownerFiles(rootDir)).toEqual(['owner.json'])
@@ -606,7 +673,7 @@ describe('memory admission (PAN-5248)', () => {
     const onWaiting = vi.fn()
     const promise = acquireQualityGateAdmission(keyed, memDeps(emptyRoot, 1, () => available, { onWaiting }))
     const settled = settledFlag(promise)
-    await drive(10)
+    await drive(() => onWaiting.mock.calls.length > 0)
     expect(settled()).toBe(false)
     expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'memory', footprintBytes: 2.5 * GiB }))
     available = 20 * GiB
@@ -650,7 +717,7 @@ describe('memory admission (PAN-5248)', () => {
         onWaiting,
       }))
       const settled = settledFlag(promise)
-      await drive(10)
+      await drive(() => onWaiting.mock.calls.length > 0)
       expect(settled()).toBe(false)
       const reason = onWaiting.mock.calls[0]![0]
       expect(reason.kind).toBe('memory')
@@ -680,7 +747,7 @@ describe('memory admission (PAN-5248)', () => {
     }, { onWaiting }))
     const settled = settledFlag(promise)
 
-    await drive(40, () => reads > 2)
+    await drive(() => reads > 2)
     expect(reads).toBeGreaterThan(2)
     expect(settled()).toBe(false)
     expect(ownerFiles(rootDir)).toEqual([])
@@ -804,6 +871,12 @@ describe('head-of-line fairness (PAN-5285)', () => {
     return typeof since === 'number' ? since : undefined
   }
 
+  /** The wait-reason kind a waiter ticket for `gateName` recorded, or undefined. */
+  function waitKind(rootDir: string, gateName: string): string | undefined {
+    const wait = waiterTicket(rootDir, gateName)?.wait as { reason?: { kind?: unknown } } | undefined
+    return typeof wait?.reason?.kind === 'string' ? wait.reason.kind : undefined
+  }
+
   /**
    * Attach a rejection handler now. CI retries a failed test once, and a failed
    * attempt that never reached its own handler would leave this acquire polling a
@@ -853,7 +926,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
     await driveUntil(() => onFirstWaiting.mock.calls.some(([reason]) => reason.kind === 'cpu'))
     const secondPromise = acquireQualityGateAdmission(small, fairDeps(rootDir, () => 2, () => 16 * GiB, { ...cpu, onWaiting }))
     const secondSettled = settledFlag(secondPromise)
-    await drive(10)
+    await drive(() => onWaiting.mock.calls.length > 0)
 
     // The first waiter fits memory and waits on CPU, so the second may not pass it.
     expect(secondSettled()).toBe(false)
@@ -878,7 +951,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
     clock = 2_000
     const secondPromise = acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => 16 * GiB, { ...both, onWaiting: onSecondWaiting }))
     const secondSettled = settledFlag(secondPromise)
-    await drive(10)
+    await drive(() => onSecondWaiting.mock.calls.length > 0)
 
     // Past the bound, nobody passes the head while the held slot drains.
     expect(headSettled()).toBe(false)
@@ -904,8 +977,9 @@ describe('head-of-line fairness (PAN-5285)', () => {
     const available = () => 12.5 * GiB
     // Two slots, so the head only ever waits on memory, never on the slot the second gate holds.
     const headPromise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, available, { maxWaitMs: 10_000, slots: 2 })))
+    // The head records its memory block at t=1, so at t=5000 it is past the 1 s bound.
+    await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
     clock = 5_000
-    await drive(10)
 
     const second = await driveUntilResolved(acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, available, { slots: 2 })))
     expect(second.admittedAlone).toBe(false)
@@ -923,7 +997,8 @@ describe('head-of-line fairness (PAN-5285)', () => {
     const held = { isProcessAlive: otherAlive, staleMs: 600_000 }
     const headPromise = acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => 16 * GiB, held))
     const headSettled = settledFlag(headPromise)
-    await drive(5)
+    // Queued at t=1 and waiting on the held slot, not on memory.
+    await driveUntil(() => waitKind(rootDir, 'vitest') === 'slots')
     // Long past the bound in queue age, but it has waited on the slot, not on memory.
     clock = 10_000
     unlinkSync(join(rootDir, 'owner.json'))
@@ -949,9 +1024,11 @@ describe('head-of-line fairness (PAN-5285)', () => {
       ...big, ticketId: '0000000000000000-0000525285-000000', pid: OTHER_PID, createdAt: 0, footprintBytes: 3 * GiB,
     }))
     let clock = 1
-    const promise = acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => 16 * GiB, { isProcessAlive: otherAlive }))
+    const onWaiting = vi.fn()
+    const promise = acquireQualityGateAdmission(small, fairDeps(rootDir, () => clock, () => 16 * GiB, { isProcessAlive: otherAlive, onWaiting }))
     const settled = settledFlag(promise)
-    await drive(10)
+    // The grace starts at t=1, at the first queue check, which reports `queue`.
+    await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'queue'))
     expect(settled()).toBe(false)
 
     clock = 40_000
@@ -963,13 +1040,19 @@ describe('head-of-line fairness (PAN-5285)', () => {
     await seedPeaks(rootDir)
     let clock = 1
     // 16 GiB host: a soft-reserve clamp would cut the 9 GiB estimate to 4 GiB and pass 10 - 4 >= 4.
+    let reads = 0
     const promise = pending(acquireQualityGateAdmission(big, fairDeps(rootDir, () => clock, () => 10 * GiB, {
       maxWaitMs: 10_000,
-      sampleMemory: async () => ({ memAvailableBytes: 10 * GiB, memTotalBytes: 16 * GiB }),
+      sampleMemory: async () => {
+        reads++
+        return { memAvailableBytes: 10 * GiB, memTotalBytes: 16 * GiB }
+      },
     })))
     await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
     clock = 5_000
-    await drive(10)
+    // Two more reads: a whole poll pass ran past the bound and still did not start alone.
+    const readsAtBound = reads
+    await driveUntil(() => reads >= readsAtBound + 2)
     expect(readdirSync(rootDir).filter((entry) => entry === 'owner.json')).toEqual([])
 
     clock = 20_000
@@ -992,8 +1075,8 @@ describe('head-of-line fairness (PAN-5285)', () => {
     const settled = settledFlag(promise)
     await driveUntil(() => blockedSince(rootDir, 'vitest') === 1)
     clock = 5_000
-    await driveUntil(() => droppedOnce)
-    await drive(5)
+    // The settle re-check saw the drop and gave the slot back.
+    await driveUntil(() => droppedOnce && !existsSync(join(rootDir, 'owner.json')))
     expect(settled()).toBe(false)
 
     dropWhileHeld = false
@@ -1018,11 +1101,14 @@ describe('head-of-line fairness (PAN-5285)', () => {
   it('re-reads the estimate every poll, so a corrected footprint unblocks a queued waiter', async () => {
     const rootDir = home()
     let estimate = 9 * GiB
+    const onWaiting = vi.fn()
     const promise = acquireQualityGateAdmission(big, fairDeps(rootDir, () => 1, () => 16 * GiB, {
       readFootprintEstimate: async () => estimate,
+      onWaiting,
     }))
     const settled = settledFlag(promise)
-    await drive(10)
+    // The 9 GiB estimate blocked it on memory.
+    await driveUntil(() => onWaiting.mock.calls.some(([reason]) => reason.kind === 'memory'))
     expect(settled()).toBe(false)
 
     estimate = 1 * GiB
@@ -1047,7 +1133,7 @@ describe('head-of-line fairness (PAN-5285)', () => {
       const onWaiting = vi.fn()
       const promise = acquireQualityGateAdmission(mid, { ...configured, onWaiting })
       const settled = settledFlag(promise)
-      await drive(10)
+      await drive(() => onWaiting.mock.calls.length > 0)
       // 16 - 5 = 11 GiB is under the 12 GiB reserve.
       expect(settled()).toBe(false)
       expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'memory', softReserveBytes: 12 * GiB }))
@@ -1082,6 +1168,352 @@ describe('head-of-line fairness (PAN-5285)', () => {
   })
 })
 
+describe('CPU bypass (PAN-5520)', () => {
+  const OTHER_PID = 515_151
+  const request = { issueId: 'PAN-1', workspacePath: '/tmp/one', gateName: 'vitest', attempt: 1 }
+
+  /** deps() under sustained CPU pressure with a 1 s bound and an injected clock. */
+  function cpuDeps(rootDir: string, clock: () => number, extra: Partial<QualityGateAdmissionDeps> = {}): QualityGateAdmissionDeps {
+    return { ...deps(rootDir), now: clock, cpuBypassMs: 1_000, samplePressure: vi.fn(async () => high), ...extra }
+  }
+
+  function settledFlag(promise: Promise<unknown>): () => boolean {
+    let settled = false
+    promise.then(() => { settled = true }, () => { settled = true })
+    return () => settled
+  }
+
+  /** The cpuBlockedSince the waiter ticket recorded, or undefined. */
+  function cpuBlockedSince(rootDir: string): number | undefined {
+    for (const entry of readdirSync(rootDir).filter((name) => name.startsWith('waiter-') && name.endsWith('.json'))) {
+      try {
+        const since = JSON.parse(readFileSync(join(rootDir, entry), 'utf8')).cpuBlockedSince
+        if (typeof since === 'number') return since
+      } catch {
+        // Mid-replace; the next drive step reads it again.
+      }
+    }
+    return undefined
+  }
+
+  /** PAN-5588: the queue's CPU marker, `cpu-blocked-since.json`'s `since`, or undefined when absent. */
+  function markerSince(rootDir: string): number | undefined {
+    try {
+      const since = JSON.parse(readFileSync(join(rootDir, QUEUE_CPU_MARKER_FILE), 'utf8')).since
+      return typeof since === 'number' ? since : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  /** A field of the waiter ticket for `gateName`, or undefined. */
+  function ticketField(rootDir: string, gateName: string, field: string): unknown {
+    for (const entry of readdirSync(rootDir).filter((name) => name.startsWith('waiter-') && name.endsWith('.json'))) {
+      try {
+        const ticket = JSON.parse(readFileSync(join(rootDir, entry), 'utf8'))
+        if (ticket.gateName === gateName) return ticket[field]
+      } catch {
+        // Mid-replace; the next drive step reads it again.
+      }
+    }
+    return undefined
+  }
+
+  it('admits a head alone once its CPU block outlasts the bound, though pressure never clears', async () => {
+    const rootDir = home()
+    let clock = 1
+    const samplePressure = vi.fn(async () => high)
+    const headPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, { samplePressure }))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    clock = 900
+    await drive(() => samplePressure.mock.calls.length >= 5)
+    expect(headSettled()).toBe(false)
+
+    clock = 2_000
+    const head = await driveUntilResolved(headPromise)
+    expect(head.cpuBypassed).toBe(true)
+    expect(head.admittedAlone).toBe(false)
+    expect(JSON.parse(readFileSync(join(rootDir, 'owner.json'), 'utf8'))).toMatchObject({ cpuBypassed: true })
+    expect(samplePressure.mock.results.every((result) => result.type === 'return')).toBe(true)
+    await head.release()
+  })
+
+  it('keeps the CPU clock when a later sample is low, so a flapping sample cannot hold the head', async () => {
+    const rootDir = home()
+    let clock = 1
+    // Low before the settle, high after it: without the bound this head would loop forever.
+    let call = 0
+    const samplePressure = vi.fn(async () => (call++ === 0 ? high : call % 2 === 0 ? low : high))
+    const headPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, { samplePressure }))
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    await driveUntil(() => markerSince(rootDir) === 1)
+    await drive(() => samplePressure.mock.calls.length >= 6)
+    expect(cpuBlockedSince(rootDir)).toBe(1)
+
+    clock = 2_000
+    expect((await driveUntilResolved(headPromise)).cpuBypassed).toBe(true)
+    await (await headPromise).release()
+  })
+
+  it('does not admit a CPU-blocked head past the bound while another gate holds a slot', async () => {
+    const rootDir = home()
+    writeFileSync(join(rootDir, 'owner.json'), ownerJson(OTHER_PID, 1))
+    let clock = 1
+    const samplePressure = vi.fn(async () => high)
+    const headPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, {
+      slots: 2,
+      staleMs: 60_000,
+      isProcessAlive: (pid) => pid === process.pid || pid === OTHER_PID,
+      samplePressure,
+    }))
+    const headSettled = settledFlag(headPromise)
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    clock = 5_000
+    // Past the bound with a slot held, the head keeps sampling and waiting on CPU.
+    const calls = samplePressure.mock.calls.length
+    await driveUntil(() => samplePressure.mock.calls.length >= calls + 3)
+    expect(headSettled()).toBe(false)
+
+    unlinkSync(join(rootDir, 'owner.json'))
+    const head = await driveUntilResolved(headPromise)
+    expect(head.cpuBypassed).toBe(true)
+    expect(head.slot).toBe(0)
+    await head.release()
+  })
+
+  it('keeps FIFO behind a CPU-blocked head, and the next head inherits the queue\'s CPU block (PAN-5588)', async () => {
+    const rootDir = home()
+    let clock = 1
+    const headPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, { slots: 2 }))
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    const onWaiting = vi.fn()
+    const secondPromise = acquireQualityGateAdmission({ ...request, gateName: 'tsc' }, cpuDeps(rootDir, () => clock, { slots: 2, onWaiting }))
+    const secondSettled = settledFlag(secondPromise)
+    await driveUntil(() => onWaiting.mock.calls.length > 0)
+    expect(onWaiting).toHaveBeenCalledWith(expect.objectContaining({ kind: 'queue', position: 1 }))
+
+    clock = 2_000
+    const head = await driveUntilResolved(headPromise)
+    expect(head.cpuBypassed).toBe(true)
+    expect(markerSince(rootDir)).toBe(1)
+    // The second gate is now head with a slot held: it samples CPU itself but cannot bypass alone yet.
+    await drive(() => cpuBlockedSince(rootDir) === 2_000)
+    expect(cpuBlockedSince(rootDir)).toBe(2_000)
+    expect(secondSettled()).toBe(false)
+
+    await head.release()
+    // The queue's marker still dates to clock 1, so the second head does not wait a second bound.
+    expect((await driveUntilResolved(secondPromise)).cpuBypassed).toBe(true)
+    await (await secondPromise).release()
+  })
+
+  it('the next head starts alone without a second wait when slots: 1 (PAN-5588)', async () => {
+    const rootDir = home()
+    let clock = 1
+    const headPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, { slots: 1 }))
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    const samplePressure = vi.fn(async () => high)
+    const secondPromise = acquireQualityGateAdmission({ ...request, gateName: 'tsc' }, cpuDeps(rootDir, () => clock, { slots: 1, samplePressure }))
+    const secondSettled = settledFlag(secondPromise)
+    // Queued behind the head without its own footprintKey, the second waiter never reaches the CPU section.
+    await drive(() => readdirSync(rootDir).filter((entry) => entry.startsWith('waiter-')).length === 2)
+    expect(secondSettled()).toBe(false)
+    expect(samplePressure).not.toHaveBeenCalled()
+
+    clock = 2_000
+    const head = await driveUntilResolved(headPromise)
+    expect(head.cpuBypassed).toBe(true)
+    await head.release()
+
+    const second = await driveUntilResolved(secondPromise)
+    expect(second.cpuBypassed).toBe(true)
+    expect(samplePressure).toHaveBeenCalled()
+    await second.release()
+  })
+
+  it('never runs two gates at once under sustained pressure (PAN-5588)', async () => {
+    const rootDir = home()
+    let clock = 1
+    const firstPromise = acquireQualityGateAdmission({ ...request, gateName: 'first' }, cpuDeps(rootDir, () => clock, { slots: 2 }))
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    const secondSamplePressure = vi.fn(async () => high)
+    const secondPromise = acquireQualityGateAdmission(
+      { ...request, gateName: 'second' },
+      cpuDeps(rootDir, () => clock, { slots: 2, samplePressure: secondSamplePressure }),
+    )
+    const thirdPromise = acquireQualityGateAdmission({ ...request, gateName: 'third' }, cpuDeps(rootDir, () => clock, { slots: 2 }))
+    const secondSettled = settledFlag(secondPromise)
+    const thirdSettled = settledFlag(thirdPromise)
+
+    clock = 2_000
+    const first = await driveUntilResolved(firstPromise)
+    expect(first.cpuBypassed).toBe(true)
+
+    const callsAtAdmission = secondSamplePressure.mock.calls.length
+    await drive(() => secondSamplePressure.mock.calls.length >= callsAtAdmission + 3)
+    expect(secondSettled()).toBe(false)
+    expect(thirdSettled()).toBe(false)
+    expect(existsSync(join(rootDir, 'slot-1.json'))).toBe(false)
+
+    await first.release()
+    const second = await driveUntilResolved(secondPromise)
+    expect(second.cpuBypassed).toBe(true)
+    expect(thirdSettled()).toBe(false)
+    expect(readdirSync(rootDir).filter((entry) => entry === 'owner.json' || /^slot-\d+\.json$/.test(entry))).toEqual(['owner.json'])
+
+    await second.release()
+    const third = await driveUntilResolved(thirdPromise)
+    expect(third.cpuBypassed).toBe(true)
+    await third.release()
+  })
+
+  it('an unpressured admission clears the marker, so a later episode waits the full bound (PAN-5588)', async () => {
+    const rootDir = home()
+    writeFileSync(join(rootDir, QUEUE_CPU_MARKER_FILE), JSON.stringify({ since: 1 }))
+    const samplePressure = vi.fn(async () => low)
+    const handle = await driveUntilResolved(acquireQualityGateAdmission(request, cpuDeps(rootDir, () => 5_000, { samplePressure })))
+    expect(handle.cpuBypassed).toBe(false)
+    expect(existsSync(join(rootDir, QUEUE_CPU_MARKER_FILE))).toBe(false)
+    await handle.release()
+
+    let clock = 10_000
+    const highPressure = vi.fn(async () => high)
+    const secondPromise = acquireQualityGateAdmission({ ...request, gateName: 'tsc' }, cpuDeps(rootDir, () => clock, { samplePressure: highPressure }))
+    const secondSettled = settledFlag(secondPromise)
+    await driveUntil(() => cpuBlockedSince(rootDir) === 10_000)
+
+    clock = 10_900
+    await drive(() => highPressure.mock.calls.length >= 5)
+    expect(secondSettled()).toBe(false)
+
+    clock = 11_100
+    expect((await driveUntilResolved(secondPromise)).cpuBypassed).toBe(true)
+    await (await secondPromise).release()
+  })
+
+  it('a stale marker plus an unpressured sample admits normally (PAN-5588)', async () => {
+    const rootDir = home()
+    writeFileSync(join(rootDir, QUEUE_CPU_MARKER_FILE), JSON.stringify({ since: 1 }))
+    const samplePressure = vi.fn(async () => low)
+    const handle = await driveUntilResolved(acquireQualityGateAdmission(request, cpuDeps(rootDir, () => 1_000_000, { samplePressure })))
+    expect(handle.cpuBypassed).toBe(false)
+    expect(samplePressure.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(existsSync(join(rootDir, QUEUE_CPU_MARKER_FILE))).toBe(false)
+    await handle.release()
+  })
+
+  it('a gate that passes a memory-blocked head keeps the queue\'s CPU block (PAN-5588)', async () => {
+    const GiB = 1024 ** 3
+    const MiB = 1024 ** 2
+    const rootDir = home()
+    let clock = 1
+    let pressured = true
+    let available = 20 * GiB
+    const samplePressure = vi.fn(async () => (pressured ? high : low))
+    const readFootprintEstimate = async (key: string) => (key === 'big' ? 10 * GiB : 1 * GiB)
+    const sharedDeps = (extra: Partial<QualityGateAdmissionDeps> = {}): QualityGateAdmissionDeps => ({
+      ...deps(rootDir),
+      now: () => clock,
+      slots: 2,
+      cpuBypassMs: 1_000,
+      headBypassMs: 60_000,
+      softReserveBytes: 4 * GiB,
+      hardReserveBytes: 4 * GiB,
+      samplePressure,
+      readFootprintEstimate,
+      sampleMemory: async () => ({ memAvailableBytes: available, memTotalBytes: 64 * GiB }),
+      readTreeRssBytes: async () => 100 * MiB,
+      ...extra,
+    })
+
+    const headPromise = acquireQualityGateAdmission(
+      { workspacePath: '/tmp/big', gateName: 'big-head', attempt: 1, footprintKey: 'big' },
+      sharedDeps(),
+    )
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+    await driveUntil(() => markerSince(rootDir) === 1)
+
+    // The head still fit at 20 GiB; dropping to 8 GiB now fails its 10 GiB estimate against the soft reserve.
+    available = 8 * GiB
+    await driveUntil(() => typeof ticketField(rootDir, 'big-head', 'memoryBlockedSince') === 'number')
+
+    const smallPromise = acquireQualityGateAdmission(
+      { workspacePath: '/tmp/small', gateName: 'small-pass', attempt: 1, footprintKey: 'small' },
+      sharedDeps(),
+    )
+    pressured = false
+    const small = await driveUntilResolved(smallPromise)
+    expect(small.cpuBypassed).toBe(false)
+    expect(markerSince(rootDir)).toBe(1)
+    await small.release()
+
+    pressured = true
+    available = 20 * GiB
+    clock = 2_000
+    const head = await driveUntilResolved(headPromise)
+    expect(head.cpuBypassed).toBe(true)
+    await head.release()
+
+    const thirdPromise = acquireQualityGateAdmission(
+      { workspacePath: '/tmp/third', gateName: 'third', attempt: 1 },
+      sharedDeps(),
+    )
+    const third = await driveUntilResolved(thirdPromise)
+    expect(third.cpuBypassed).toBe(true)
+    await third.release()
+  })
+
+  it('a gate that enqueues after the previous one released inherits the episode (PAN-5588)', async () => {
+    const rootDir = home()
+    let clock = 1
+    const firstPromise = acquireQualityGateAdmission(request, cpuDeps(rootDir, () => clock, { slots: 1 }))
+    await driveUntil(() => cpuBlockedSince(rootDir) === 1)
+
+    clock = 2_000
+    const first = await driveUntilResolved(firstPromise)
+    expect(first.cpuBypassed).toBe(true)
+    await first.release()
+    expect(markerSince(rootDir)).toBe(1)
+
+    const secondPromise = acquireQualityGateAdmission({ ...request, gateName: 'tsc' }, cpuDeps(rootDir, () => clock, { slots: 1 }))
+    expect((await driveUntilResolved(secondPromise)).cpuBypassed).toBe(true)
+    await (await secondPromise).release()
+  })
+
+  describe('settings from config', () => {
+    beforeEach(() => {
+      configMocks.loadGlobalConfigNoMigration.mockReset()
+      configMocks.loadConfigNoMigration.mockReset()
+    })
+
+    it('reads the PSI start threshold and the bypass bound from the global config only', async () => {
+      configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
+        config: { resources: { qualityGatePsiStartAvg10: 40, qualityGateCpuBypassMinutes: 3 } },
+      })
+      expect(await resolveQualityGateCpuSettings()).toEqual({ psiStartAvg10: 40, bypassMs: 180_000 })
+      expect(configMocks.loadConfigNoMigration).not.toHaveBeenCalled()
+    })
+
+    it('falls back to 25 and 10 minutes when the config cannot be read', async () => {
+      configMocks.loadGlobalConfigNoMigration.mockRejectedValue(new Error('unreadable'))
+      expect(await resolveQualityGateCpuSettings()).toEqual({ psiStartAvg10: 25, bypassMs: 600_000 })
+    })
+
+    it('samples pressure against the configured threshold', async () => {
+      configMocks.loadGlobalConfigNoMigration.mockResolvedValue({
+        config: { resources: { qualityGatePsiStartAvg10: 40, qualityGateCpuBypassMinutes: 3 } },
+      })
+      const rootDir = home()
+      const { psiStartAvg10: _psi, cpuBypassMs: _bypass, ...rest } = deps(rootDir)
+      const samplePressure = vi.fn(async () => low)
+      const handle = await driveUntilResolved(acquireQualityGateAdmission(request, { ...rest, samplePressure }))
+      expect(samplePressure).toHaveBeenCalledWith(40)
+      await handle.release()
+    })
+  })
+})
+
 describe('readQualityGateQueue (PAN-5283)', () => {
   function waiterJson(ticketId: string, pid: number, createdAt: number, extra: Record<string, unknown> = {}): string {
     return JSON.stringify({ ticketId, pid, createdAt, workspacePath: `/ws/${ticketId}`, gateName: 'vitest', attempt: 1, ...extra })
@@ -1095,7 +1527,9 @@ describe('readQualityGateQueue (PAN-5283)', () => {
     writeFileSync(join(rootDir, 'owner.json'), ownerJson(process.pid, 50))
     const snapshot = await readQualityGateQueue({ rootDir, slots: 2, isProcessAlive: (pid) => pid === process.pid, now: () => 60, staleMs: 1_000 })
     expect(snapshot.slots).toBe(2)
-    expect(snapshot.owners).toEqual([{ workspacePath: '/tmp/owner', gateName: 'test', createdAt: 50, acquiredAt: 50 }])
+    expect(snapshot.owners).toEqual([{
+      workspacePath: '/tmp/owner', gateName: 'test', createdAt: 50, acquiredAt: 50, ticketId: `owner-${process.pid}`,
+    }])
     expect(snapshot.waiters.map((waiter) => waiter.workspacePath)).toEqual(['/ws/a', '/ws/c', '/ws/b'])
     expect(snapshot.waiters[2]).toMatchObject({ issueId: 'PAN-2', footprintBytes: 1024, createdAt: 200 })
   })
@@ -1115,6 +1549,56 @@ describe('readQualityGateQueue (PAN-5283)', () => {
     expect(await readQualityGateQueue({ rootDir, slots: 3 })).toEqual({ slots: 3, owners: [], waiters: [] })
     expect(existsSync(rootDir)).toBe(false)
   })
+
+  it('carries ticketId, footprintKey and memoryBlockedSince for a waiter (PAN-5621)', async () => {
+    const rootDir = home()
+    writeFileSync(join(rootDir, 'waiter-m.json'), waiterJson('m', process.pid, 100, {
+      footprintKey: 'gate:typecheck:npm run typecheck', memoryBlockedSince: 1234,
+    }))
+    const snapshot = await readQualityGateQueue({ rootDir, slots: 1, isProcessAlive: (pid) => pid === process.pid })
+    expect(snapshot.waiters).toEqual([{
+      workspacePath: '/ws/m', gateName: 'vitest', createdAt: 100,
+      ticketId: 'm', footprintKey: 'gate:typecheck:npm run typecheck', memoryBlockedSince: 1234,
+    }])
+  })
+
+  it('reports readError for a root that is a regular file, with no readError on a missing root', async () => {
+    const filePath = join(home(), 'not-a-dir')
+    writeFileSync(filePath, 'x')
+    const broken = await readQualityGateQueue({ rootDir: filePath, slots: 2 })
+    expect(broken.owners).toEqual([])
+    expect(broken.waiters).toEqual([])
+    expect(typeof broken.readError).toBe('string')
+
+    const missing = join(home(), 'missing')
+    expect(await readQualityGateQueue({ rootDir: missing, slots: 2 })).toEqual({ slots: 2, owners: [], waiters: [] })
+  })
+})
+
+describe('quality-gate last-admitted marker (PAN-5621)', () => {
+  it('writes last-admitted.json on admission and readQualityGateQueue reports it', async () => {
+    const rootDir = home()
+    const handle = await driveUntilResolved(acquireQualityGateAdmission(
+      { workspacePath: '/tmp/one', gateName: 'test', attempt: 1 },
+      { ...deps(rootDir), now: () => 1 },
+    ))
+    const marker = JSON.parse(readFileSync(join(rootDir, 'last-admitted.json'), 'utf8')) as { at: number }
+    expect(marker.at).toBe(Date.parse(handle.admittedAt))
+    const snapshot = await readQualityGateQueue({ rootDir, slots: 1, isProcessAlive: (pid) => pid === process.pid })
+    expect(snapshot.lastAdmittedAt).toBe(marker.at)
+    await handle.release()
+  })
+
+  it('still admits when last-admitted.json is pre-created as a directory', async () => {
+    const rootDir = home()
+    mkdirSync(join(rootDir, 'last-admitted.json'))
+    const handle = await driveUntilResolved(acquireQualityGateAdmission(
+      { workspacePath: '/tmp/one', gateName: 'test', attempt: 1 },
+      { ...deps(rootDir), now: () => 1 },
+    ))
+    expect(handle.slot).toBe(0)
+    await handle.release()
+  })
 })
 
 describe('sampleQualityGatePressure (PAN-4311)', () => {
@@ -1123,6 +1607,14 @@ describe('sampleQualityGatePressure (PAN-4311)', () => {
     model: 'cpu', speed: 1, times: { user: 100, nice: 0, sys: 100, idle: 800, irq: 0 },
   }))
   const noWait = async () => undefined
+
+  // PAN-5589: the before and after counters give `busy` utilization over the sample window.
+  function cpusAt(busy: number) {
+    const at = (user: number, idle: number) => Array.from({ length: 4 }, () => ({
+      model: 'cpu', speed: 1, times: { user, nice: 0, sys: 0, idle, irq: 0 },
+    }))
+    osMocks.cpus.mockReturnValueOnce(at(0, 0)).mockReturnValueOnce(at(busy * 100, 100 - busy * 100))
+  }
 
   beforeEach(() => {
     osMocks.cpus.mockReturnValue(idleCpus)
@@ -1134,11 +1626,23 @@ describe('sampleQualityGatePressure (PAN-4311)', () => {
     osMocks.loadavg.mockImplementation(actual.loadavg)
   })
 
-  it('is pressured when PSI some avg10 reaches 25, even at low utilization and load', async () => {
+  it('is pressured when PSI some avg10 reaches 25 at 60 % utilization', async () => {
+    cpusAt(0.6)
     osMocks.loadavg.mockReturnValue([0.4, 0, 0])
     const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: 30, someAvg60: 10 }))
 
-    expect(sample).toEqual({ cpuUtilization: 0, loadPerCore: 0.1, psiSomeAvg10: 30, pressured: true })
+    expect(sample).toMatchObject({ loadPerCore: 0.1, psiSomeAvg10: 30, pressured: true })
+    expect(sample.cpuUtilization).toBeCloseTo(0.6)
+  })
+
+  it('honors a configured PSI start threshold (PAN-5520)', async () => {
+    osMocks.loadavg.mockReturnValue([0.4, 0, 0])
+    const psi = async () => ({ someAvg10: 30, someAvg60: 10 })
+
+    cpusAt(0.6)
+    expect(await sampleQualityGatePressure(noWait, psi, 35)).toMatchObject({ psiSomeAvg10: 30, pressured: false })
+    cpusAt(0.6)
+    expect(await sampleQualityGatePressure(noWait, psi, 30)).toMatchObject({ psiSomeAvg10: 30, pressured: true })
   })
 
   it('lets PSI win over a high load per core', async () => {
@@ -1148,10 +1652,43 @@ describe('sampleQualityGatePressure (PAN-4311)', () => {
     expect(sample).toMatchObject({ loadPerCore: 3, psiSomeAvg10: 10, pressured: false })
   })
 
-  it('falls back to load per core when PSI is unavailable', async () => {
+  it('falls back to load per core when PSI is unavailable, at 60 % utilization', async () => {
+    cpusAt(0.6)
     osMocks.loadavg.mockReturnValue([4.8, 0, 0])
     const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: null, someAvg60: null }))
 
     expect(sample).toMatchObject({ loadPerCore: 1.2, psiSomeAvg10: null, pressured: true })
+  })
+
+  it('ignores PSI from pinned workloads while utilization is below 50 % (PAN-5589)', async () => {
+    cpusAt(0.44)
+    osMocks.loadavg.mockReturnValue([0.4, 0, 0])
+    const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: 35, someAvg60: 30 }))
+
+    expect(sample).toMatchObject({ pressured: false })
+  })
+
+  it('counts PSI as contention from 50 % utilization (PAN-5589)', async () => {
+    cpusAt(0.6)
+    osMocks.loadavg.mockReturnValue([0.4, 0, 0])
+    const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: 35, someAvg60: 30 }))
+
+    expect(sample).toMatchObject({ pressured: true })
+  })
+
+  it('is pressured at 80 % utilization whatever PSI says (PAN-5589)', async () => {
+    cpusAt(0.8)
+    osMocks.loadavg.mockReturnValue([0.4, 0, 0])
+    const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: 5, someAvg60: 5 }))
+
+    expect(sample).toMatchObject({ pressured: true })
+  })
+
+  it('ignores high load per core below 50 % utilization without PSI (PAN-5589)', async () => {
+    cpusAt(0.44)
+    osMocks.loadavg.mockReturnValue([4.8, 0, 0])
+    const sample = await sampleQualityGatePressure(noWait, async () => ({ someAvg10: null, someAvg60: null }))
+
+    expect(sample).toMatchObject({ pressured: false })
   })
 })

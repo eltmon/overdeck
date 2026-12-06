@@ -5,3 +5,4 @@ export * from './config-yaml/defaults.js';
 export * from './config-yaml/domain-mergers.js';
 export * from './config-yaml/merge.js';
 export * from './config-yaml/load.js';
+export * from './config-yaml/secret-references.js';

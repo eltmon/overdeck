@@ -1,0 +1,275 @@
+{
+  "version": "1",
+  "issueId": "PAN-5846",
+  "created": "2026-12-03T11:58:44.746Z",
+  "updated": "2026-12-03T12:50:02.806Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "door-non-pane-targets": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T11:58:44.746Z",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "door-non-pane-targets.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "door-non-pane-targets.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "door-non-pane-targets.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "door-non-pane-targets.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "door-non-pane-targets.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:04:56.171Z"
+    },
+    "reclaim-catalog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:05:05.881Z",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "reclaim-catalog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:08:08.621Z"
+    },
+    "breakdown-contract-builder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:08:13.535Z",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "breakdown-contract-builder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "breakdown-contract-builder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "breakdown-contract-builder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "breakdown-contract-builder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "breakdown-contract-builder.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:10:58.898Z"
+    },
+    "docker-parser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:11:04.538Z",
+      "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "docker-parser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "docker-parser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "docker-parser.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "docker-parser.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:12:48.581Z"
+    },
+    "sources-measure": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:12:54.450Z",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "sources-measure.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "sources-measure.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "sources-measure.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "sources-measure.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "sources-measure.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:17:29.144Z"
+    },
+    "collector-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:17:36.749Z",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "collector-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "collector-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "collector-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "collector-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "collector-service.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:27:03.903Z"
+    },
+    "disk-section-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:27:10.579Z",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "disk-section-ui.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:33:33.290Z"
+    },
+    "reclaim-docker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:33:39.273Z",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-docker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-docker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-docker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-docker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-docker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:40:33.372Z"
+    },
+    "reclaim-venv": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:40:51.996Z",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-venv.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:45:19.636Z"
+    },
+    "reclaim-caches": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:45:38.636Z",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "reclaim-caches.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:49:04.147Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5846",
+      "claimedAt": "2026-12-03T12:49:10.520Z",
+      "doneAt": "2026-12-03T12:50:02.806Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:50:02.806Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:50:02.806Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T12:50:02.806Z"
+    }
+  }
+}

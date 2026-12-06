@@ -5,6 +5,8 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 
 import { getOverdeckHome } from '../../../lib/paths.js';
+import { ALLOWED_ATTACHMENT_EXTENSIONS } from '../../../lib/overdeck/attachment-extensions.js';
+import { DRAFT_ATTACHMENT_MAX_AGE_MS, isValidDraftId } from '../../../lib/overdeck/conversation-drafts.js';
 
 const CONVERSATION_ATTACHMENTS_DIR = 'conversation-attachments';
 
@@ -78,19 +80,54 @@ export async function cleanupConversationAttachments(name: string): Promise<void
 
 /** Safety-net cleanup: remove attachment directories for conversations that no
  *  longer exist in the database. Catches orphaned files from abandoned/crashed
- *  sessions that the lifecycle poller missed. */
-export async function cleanupOrphanedConversationAttachments(): Promise<void> {
+ *  sessions that the lifecycle poller missed.
+ *
+ *  PAN-6034: a draft folder (`draft-<draftId>`, Home's unsent attachments) is
+ *  kept until its newest file is older than DRAFT_ATTACHMENT_MAX_AGE_MS. Every
+ *  other folder is re-checked against the database right before removal, since
+ *  a create can move a draft folder into a new conversation's folder after the
+ *  name snapshot was taken. */
+export async function cleanupOrphanedConversationAttachments(
+  deps: { now: () => number } = { now: Date.now },
+): Promise<void> {
   try {
-    const { listConversations } = await import('../../../lib/overdeck/conversations.js');
+    const { getConversationByName, listConversations } = await import('../../../lib/overdeck/conversations.js');
     const convNames = new Set(listConversations().map((c) => c.name));
     const root = getConversationAttachmentsRoot();
     const dirs = await readdir(root, { withFileTypes: true });
-    const orphaned = dirs
+    const candidates = dirs
       .filter((entry) => entry.isDirectory() && !convNames.has(entry.name))
-      .map((entry) => join(root, entry.name));
-    await runInBatches(orphaned, 10, (path) => rm(path, { recursive: true, force: true }).catch(() => {}));
+      .map((entry) => entry.name);
+    await runInBatches(candidates, 10, async (name) => {
+      const path = join(root, name);
+      if (isDraftAttachmentDirName(name)) {
+        if (await isYoungDraftFolder(path, deps.now())) return;
+      } else if (getConversationByName(name)) {
+        return;
+      }
+      await rm(path, { recursive: true, force: true }).catch(() => {});
+    });
   } catch {
     // ignore — directory may not exist yet
+  }
+}
+
+function isDraftAttachmentDirName(name: string): boolean {
+  return name.startsWith('draft-') && isValidDraftId(name.slice('draft-'.length));
+}
+
+/** The newest file's mtime (the folder's own when empty) is within the draft age limit.
+ *  An unreadable folder counts as young: the sweep never removes what it cannot inspect. */
+async function isYoungDraftFolder(path: string, now: number): Promise<boolean> {
+  try {
+    const entries = await readdir(path, { withFileTypes: true });
+    const files = entries.filter((entry) => entry.isFile()).map((entry) => join(path, entry.name));
+    const mtimes = files.length > 0
+      ? await Promise.all(files.map(async (file) => (await stat(file)).mtimeMs))
+      : [(await stat(path)).mtimeMs];
+    return now - Math.max(...mtimes) <= DRAFT_ATTACHMENT_MAX_AGE_MS;
+  } catch {
+    return true;
   }
 }
 
@@ -363,19 +400,32 @@ const IMAGE_CONTENT_TYPES: Readonly<Record<string, string>> = {
   '.webp': 'image/webp',
 };
 
-/** PAN-4493: resolve a GET of one attachment to a servable image, or null (→ 404). */
-export async function resolveConversationImageAttachment(
+/** Non-image attachment types are served as downloads (Content-Disposition: attachment). */
+const DOWNLOAD_CONTENT_TYPES: Readonly<Record<string, string>> = { '.pdf': 'application/pdf' };
+const DOWNLOAD_EXTENSIONS: ReadonlySet<string> = new Set(ALLOWED_ATTACHMENT_EXTENSIONS);
+
+/**
+ * PAN-4493, PAN-5852: resolve a GET of one attachment to a servable file, or null (→ 404).
+ * Any regular file directly in the conversation's attachment folder with an allowed
+ * attachment or image extension is servable; path traversal and symlinks that leave
+ * the folder resolve to null. `isImage` tells the route whether to serve it inline.
+ */
+export async function resolveConversationAttachment(
   name: string,
   file: string,
-): Promise<{ path: string; contentType: string } | null> {
+): Promise<{ path: string; contentType: string; isImage: boolean } | null> {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(name)) return null;
   if (!/^[A-Za-z0-9._-]+$/.test(file) || file.startsWith('.')) return null;
-  const contentType = IMAGE_CONTENT_TYPES[extname(file).toLowerCase()];
-  if (!contentType) return null;
+  const ext = extname(file).toLowerCase();
+  const imageType = IMAGE_CONTENT_TYPES[ext];
+  if (!imageType && !DOWNLOAD_EXTENSIONS.has(ext)) return null;
   const candidate = join(getConversationAttachmentDir(name), file);
   if (!(await hasConversationAttachment(name, candidate))) return null;
   const resolved = await realpath(candidate).catch(() => null);
   if (!resolved) return null;
   const info = await stat(resolved).catch(() => null);
-  return info?.isFile() ? { path: resolved, contentType } : null;
+  if (!info?.isFile()) return null;
+  return imageType
+    ? { path: resolved, contentType: imageType, isImage: true }
+    : { path: resolved, contentType: DOWNLOAD_CONTENT_TYPES[ext] ?? 'application/octet-stream', isImage: false };
 }

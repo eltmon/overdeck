@@ -3,7 +3,7 @@
  *
  * The transport-agnostic handshake sequence the server's `openChannel` and the
  * phone's `openSecureChannel` share: write the preamble, run Noise IK (link),
- * XXpsk0 (pairing) or XX (approval, with commit-then-reveal), map refusals to
+ * XXpsk0 (pairing) or XX (approval and connector-request, with commit-then-reveal), map refusals to
  * {@link ChannelOpenError}, and hand the result to a synchronous finisher that
  * builds the secure stream in the same tick as the last handshake frame.
  *
@@ -40,6 +40,9 @@ import {
 
 export const DEFAULT_OPEN_TIMEOUT_MS = 10_000;
 
+/** PAN-6156: `detail.cause` of a link-mode `identity-refused` that was a bare close, not a decrypt failure. */
+export const RESPONDER_CLOSED_CAUSE = 'responder-closed';
+
 export type ChannelOpenErrorCode =
   | 'unreachable'
   | 'timeout'
@@ -75,9 +78,9 @@ export interface ChannelMarker {
   remoteKeyHex: string;
   /** Pairing mode only. */
   pairingId: string | null;
-  /** Approval mode only (PAN-2356): the approval request id, 32 hex. */
+  /** Approval or connector-request mode only (PAN-2356, PAN-5686): the request id, 32 hex. */
   requestId?: string;
-  /** Approval mode only: the six-digit SAS both operators compare, as `123 456`. */
+  /** Approval or connector-request mode only: the six-digit SAS both ends compare, as `123 456`. */
   approvalSas?: string;
 }
 
@@ -92,7 +95,9 @@ export type InitiatorOptions =
   | (CommonInitiatorOptions & { mode: 'link'; remoteKeyHex: string })
   | (CommonInitiatorOptions & { mode: 'pairing'; pairingCode: string })
   /** PAN-2356 D-2356-9: Noise XX for one approval request (32 hex); authenticated only by the SAS. */
-  | (CommonInitiatorOptions & { mode: 'approval'; requestId: string });
+  | (CommonInitiatorOptions & { mode: 'approval'; requestId: string })
+  /** PAN-5686: Noise XX for one connector access request (32 hex); authenticated only by the SAS. */
+  | (CommonInitiatorOptions & { mode: 'connector-request'; requestId: string });
 
 export interface InitiatorDone<R extends RawDuplex = RawDuplex> {
   raw: R;
@@ -194,15 +199,18 @@ export async function runInitiatorHandshake<T, R extends RawDuplex>(
     return complete(handshake, null, { mode: 'link', remoteKeyHex: opts.remoteKeyHex, pairingId: null });
   }
 
-  if (opts.mode === 'approval') {
-    raw.write(encodePreamble({ linkProtocol: NOISE_LINK_PROTOCOL, mode: 'approval', pairingId: opts.requestId }));
-    const handshake = xxInitiator(opts.localKey, prologueFor('approval', opts.requestId));
+  if (opts.mode === 'approval' || opts.mode === 'connector-request') {
+    const { mode, requestId } = opts;
+    const article = mode === 'approval' ? 'an' : 'a';
+    raw.write(encodePreamble({ linkProtocol: NOISE_LINK_PROTOCOL, mode, pairingId: requestId }));
+    const handshake = xxInitiator(opts.localKey, prologueFor(mode, requestId));
     raw.write(encodeFrame(handshake.send()));
-    const message2 = await readMessage(reader, 'approval');
+    // An older machine closes a connector request without a refusal (unknown mode byte).
+    const message2 = await readMessage(reader, mode, { first: true });
     try {
       handshake.recv(message2);
     } catch {
-      throw new ChannelOpenError('protocol', `${label} sent an approval handshake message that did not verify`);
+      throw new ChannelOpenError('protocol', `${label} sent ${article} ${mode} handshake message that did not verify`);
     }
     raw.write(encodeFrame(handshake.send()));
     const remoteKeyHex = b4a.toString(handshake.remoteKey(), 'hex');
@@ -210,12 +218,12 @@ export async function runInitiatorHandshake<T, R extends RawDuplex>(
     const hash = handshake.result().hash;
     const nonce = approvalNonce(crypto);
     raw.write(encodeFrame(approvalCommitment(crypto, hash, nonce)));
-    const responderNonce = await readMessage(reader, 'approval');
+    const responderNonce = await readMessage(reader, mode);
     if (responderNonce.length !== APPROVAL_NONCE_BYTES) {
-      throw new ChannelOpenError('protocol', `${label} sent an approval nonce of ${responderNonce.length} bytes`);
+      throw new ChannelOpenError('protocol', `${label} sent ${article} ${mode} nonce of ${responderNonce.length} bytes`);
     }
     const sas = approvalSas(crypto, hash, nonce, responderNonce);
-    return complete(handshake, nonce, { mode: 'approval', remoteKeyHex, pairingId: null, requestId: opts.requestId, approvalSas: sas });
+    return complete(handshake, nonce, { mode, remoteKeyHex, pairingId: null, requestId, approvalSas: sas });
   }
 
   const { psk, pairingId } = pairingSecrets(crypto, opts.pairingCode);
@@ -233,7 +241,12 @@ export async function runInitiatorHandshake<T, R extends RawDuplex>(
   return complete(handshake, message3, { mode: 'pairing', remoteKeyHex, pairingId });
 }
 
-async function readMessage(reader: FrameReader, mode: ChannelMode): Promise<Uint8Array> {
+/**
+ * Read one handshake frame. `first` marks the read of handshake message 2,
+ * where a connector request closed without a refusal means the machine does
+ * not know mode `04` (PAN-5686 FR-3).
+ */
+async function readMessage(reader: FrameReader, mode: ChannelMode, { first = false }: { first?: boolean } = {}): Promise<Uint8Array> {
   let frame;
   try {
     frame = await reader.readFrame();
@@ -242,15 +255,29 @@ async function readMessage(reader: FrameReader, mode: ChannelMode): Promise<Uint
       // The responder dropped us without a refusal: in link mode it could not
       // decrypt message 1 (it does not hold the key we pinned).
       if (mode === 'link') {
-        throw new ChannelOpenError('identity-refused', 'Responder closed the connection before proving the pinned machine key');
+        // A machine that holds another key closes without a refusal, and so does a closed or replaced
+        // connection: the cause lets the phone retry before it blames the key (PAN-6156 D-2, D-3).
+        throw new ChannelOpenError('identity-refused', 'Responder closed the connection before proving the pinned machine key', { cause: RESPONDER_CLOSED_CAUSE });
       }
-      throw new ChannelOpenError('pairing-refused', `Responder closed the connection during ${mode === 'approval' ? 'approval' : 'pairing'}`);
+      if (mode === 'connector-request' && first) {
+        throw new ChannelOpenError(
+          'unsupported',
+          'The machine closed the connector request at once: Overdeck there is probably too old to accept connector requests',
+        );
+      }
+      throw new ChannelOpenError('pairing-refused', `Responder closed the connection during ${mode}`);
     }
     throw error;
   }
   if (frame.kind === 'refusal') {
     if (mode === 'approval' && frame.refusal.code === REFUSAL_CODES.pairingRefused) {
       throw new ChannelOpenError('pairing-refused', 'Responder has no live approval request with this id');
+    }
+    if (mode === 'connector-request' && frame.refusal.code === REFUSAL_CODES.pairingRefused) {
+      throw new ChannelOpenError(
+        'pairing-refused',
+        'The machine refused the connector request (it has too many pending requests, or the request expired)',
+      );
     }
     throw refusalToError(frame.refusal);
   }

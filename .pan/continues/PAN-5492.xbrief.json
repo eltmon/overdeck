@@ -1,0 +1,342 @@
+{
+  "version": "1",
+  "issueId": "PAN-5492",
+  "created": "2026-12-03T10:29:59.556Z",
+  "updated": "2026-12-03T12:12:10.965Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T12:12Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-03T12:12:10.965Z"
+    }
+  ],
+  "items": {
+    "relay-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:29:59.556Z",
+      "doneAt": "2026-12-03T10:37:28.112Z"
+    },
+    "relay-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:37:28.112Z"
+    },
+    "relay-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:37:28.112Z"
+    },
+    "relay-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:37:28.112Z"
+    },
+    "relay-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:37:28.112Z"
+    },
+    "ingress-seam": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:37:33.235Z",
+      "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "ingress-seam.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "ingress-seam.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "ingress-seam.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "ingress-seam.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:41:46.088Z"
+    },
+    "relay-ingress-guard": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "relay-ingress-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:47:19.438Z"
+    },
+    "gate-relay-branch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:47:20.488Z",
+      "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "gate-relay-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "gate-relay-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "gate-relay-branch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "gate-relay-branch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:50:39.703Z"
+    },
+    "funnel-middleware-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:50:40.990Z",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "funnel-middleware-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:53:58.958Z"
+    },
+    "relay-issuer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:54:04.084Z",
+      "doneAt": "2026-12-03T10:58:52.043Z"
+    },
+    "relay-issuer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:58:52.043Z"
+    },
+    "relay-issuer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:58:52.043Z"
+    },
+    "relay-issuer.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:58:52.043Z"
+    },
+    "mcp-route-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T10:58:53.255Z",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "mcp-route-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:02:06.323Z"
+    },
+    "raw-request-call-sites": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:02:10.852Z",
+      "doneAt": "2026-12-03T11:06:04.463Z"
+    },
+    "raw-request-call-sites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:06:04.463Z"
+    },
+    "raw-request-call-sites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:06:04.463Z"
+    },
+    "deliver-http-socket": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:09:29.048Z",
+      "doneAt": "2026-12-03T11:12:09.921Z"
+    },
+    "deliver-http-socket.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:12:09.921Z"
+    },
+    "deliver-http-socket.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:12:09.921Z"
+    },
+    "deliver-http-socket.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:12:09.921Z"
+    },
+    "client-hello": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:12:31.551Z",
+      "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "client-hello.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "client-hello.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "client-hello.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "client-hello.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:15:29.687Z"
+    },
+    "tls-ingress": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:15:32.924Z",
+      "doneAt": "2026-12-03T11:21:21.636Z"
+    },
+    "tls-ingress.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:21:21.636Z"
+    },
+    "tls-ingress.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:21:21.636Z"
+    },
+    "tls-ingress.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:21:21.636Z"
+    },
+    "tls-ingress.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:21:21.636Z"
+    },
+    "tunnel-client": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:21:26.431Z",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "tunnel-client.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:26:14.132Z"
+    },
+    "relay-loopback-wire": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:26:15.099Z",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "relay-loopback-wire.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:27:21.815Z"
+    },
+    "remove-funnel-predicate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:27:26.715Z",
+      "doneAt": "2026-12-03T11:30:10.639Z"
+    },
+    "remove-funnel-predicate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:30:10.639Z"
+    },
+    "remove-funnel-predicate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:30:10.639Z"
+    },
+    "relay-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:30:11.640Z",
+      "doneAt": "2026-12-03T11:34:52.052Z"
+    },
+    "relay-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:34:52.052Z"
+    },
+    "relay-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:34:52.052Z"
+    },
+    "relay-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:34:52.052Z"
+    },
+    "relay-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:34:52.052Z"
+    },
+    "relay-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5492",
+      "claimedAt": "2026-12-03T11:34:57.508Z",
+      "doneAt": "2026-12-03T11:36:08.279Z"
+    },
+    "relay-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:36:08.279Z"
+    },
+    "relay-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:36:08.279Z"
+    },
+    "relay-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T11:36:08.279Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-03T12:12:10Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5492 (PR #5923)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4784467990 · src/lib/mcp/relay/tls-ingress.ts:113 [Major]: Handle TLS-layer errors on the directly constructed socket.\n  https://github.com/eltmon/overdeck/pull/5923#discussion_r4784467990\n- Thread 4784468003 · src/lib/mcp/relay/tunnel-client.ts:133 [Major]: Bound the control WebSocket opening handshake.\n  https://github.com/eltmon/overdeck/pull/5923#discussion_r4784468003\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/5923/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5492 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #5923 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { evaluateConflictRepairGate, readApprovalStandsAtHead } from '../merge-gate.js';
-import { emptyPrFacts, type GitHubReviewsAtHead, type PrFacts } from '../pr-facts.js';
+import { emptyPrFacts, readGitLabMrFacts, type GitHubReviewsAtHead, type PrFacts } from '../pr-facts.js';
 
 const HEAD = 'dddd444400000000000000000000000000000000';
 const OLD = 'aaaa111100000000000000000000000000000000';
@@ -198,6 +198,40 @@ describe('evaluateConflictRepairGate', () => {
     const { deps } = gateDeps({ ...emptyPrFacts('PAN-1', 'gh failed'), mergeable: false });
     const result = await evaluateConflictRepairGate('PAN-1', deps);
     expect(result).toEqual(expect.objectContaining({ conflicting: false, reason: 'gh failed' }));
+  });
+});
+
+describe('PAN-5825: GitLab merge status', () => {
+  const MR_URL = 'https://gitlab.com/g/infra/-/merge_requests/30';
+  const row = { iid: 30, web_url: MR_URL, state: 'opened', source_branch: 'feature/min-1', sha: HEAD };
+
+  async function gateResultFor(status: string) {
+    const view = {
+      iid: 30, state: 'opened', web_url: MR_URL, sha: HEAD, source_branch: 'feature/min-1',
+      head_pipeline: { status: 'success' }, detailed_merge_status: status,
+    };
+    const facts = await readGitLabMrFacts('MIN-1', row as never, {
+      viewGitLabMr: async () => view as never,
+      readGitLabApprovals: async () => ({
+        approved: true, approvals_required: 0, approvals_left: 0,
+        approved_by: [{ user: { username: 'eltmon' } }],
+      }),
+    });
+    return evaluateConflictRepairGate('MIN-1', { getFacts: async () => facts, uatRequired: async () => false });
+  }
+
+  it.each(['unchecked', 'checking', 'preparing', 'approvals_syncing', 'ci_must_pass', 'ci_still_running', 'discussions_not_resolved'])(
+    '%s is not conflicting',
+    async (status) => {
+      const result = await gateResultFor(status);
+      expect(result.conflicting).toBe(false);
+      expect(result.reason).toBe('PR is not conflicting');
+    },
+  );
+
+  it('conflict is conflicting', async () => {
+    const result = await gateResultFor('conflict');
+    expect(result.conflicting).toBe(true);
   });
 });
 

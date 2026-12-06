@@ -425,6 +425,7 @@ describe('App REST shared helpers', () => {
           merged_at: '2026-07-03T12:00:00Z',
           merge_commit_sha: 'abc123',
           updated_at: '2026-07-03T12:00:05Z',
+          head: { sha: 'def456' },
         },
       ]), { status: 200 }));
 
@@ -438,6 +439,7 @@ describe('App REST shared helpers', () => {
       mergeCommit: 'abc123',
       updatedAt: '2026-07-03T12:00:05Z',
       url: 'https://github.com/eltmon/overdeck/pull/123',
+      headSha: 'def456',
     }]);
     const url = new URL(String(fetchMock.mock.calls[1][0]));
     expect(url.pathname).toBe('/repos/eltmon/overdeck/pulls');

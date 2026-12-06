@@ -115,6 +115,8 @@ export interface IssueCostData {
   sessions: SessionCost[];
   byModel: Record<string, { cost: number; tokens: number }>;
   byStage?: Record<string, { cost: number; tokens: number }>;
+  /** PAN-6057: today's spend against cost_limits.per_issue_usd; null when that limit is unset. */
+  dailyLimit?: { limitUsd: number; spentTodayUsd: number; alertThreshold: number } | null;
   lastUpdated?: string;
 }
 
@@ -393,6 +395,8 @@ export interface WorkspaceStackHealth {
   lastObserved: string;
   /** False when the workspace stack was never provisioned (no .devcontainer). */
   stackExpected?: boolean;
+  /** PAN-5623/PAN-5250: containers stopped on purpose (memory reclaim or idle stop). */
+  reclaimed?: string[];
 }
 
 export interface WorkspacePendingOperation {

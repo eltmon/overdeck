@@ -33,6 +33,7 @@ import {
   applyEvent as applyReducerEvent,
   INITIAL_READ_MODEL_STATE,
   indexPanesByAgentKey,
+  isPaneStateLive,
 } from '@overdeck/contracts';
 import type {
   Activity,
@@ -188,7 +189,7 @@ export function seedRuntimeFromPanes(panes: readonly BackendPane[]): {
   const seeded: Record<string, AgentRuntimeSnapshot> = {};
   const liveById: Record<string, boolean> = {};
   for (const [id, pane] of indexPanesByAgentKey(panes)) {
-    liveById[id] = pane.state !== 'exited';
+    liveById[id] = isPaneStateLive(pane.state);
     seeded[id] = {
       id,
       activity: activityForPaneState(pane.state),
@@ -207,7 +208,7 @@ export function activityForPaneState(state: AgentState): Activity {
   switch (state) {
     case 'working': return 'working';
     case 'blocked': return 'waiting';
-    case 'done':
+    // PAN-5013: `done` is a finished turn at the prompt, live and idle.
     case 'exited': return 'stopped';
     default: return 'idle';
   }

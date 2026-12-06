@@ -128,7 +128,7 @@ never hand-roll a backdrop or read `--popover` for a dialog panel), a
 `--type-size-*`/`--type-leading-*`/`--type-tracking-*` vocabulary (defined,
 not yet adopted by components), and `--ease-*`/`--duration-*` motion tokens
 (same — defined, not yet wired into existing animations). `--font-mono-ui`
-splits UI-chrome monospace (labels, IDs, timestamps) from `--font-mono`
+splits UI-chrome monospace (IDs, timestamps, measurements) from `--font-mono`
 (code + the eyebrow exception) — Ledger resolves both to the same SF Mono
 stack, Broadsheet gives UI-mono a tighter system stack instead of Geist
 Mono's code-tuned metrics.
@@ -180,6 +180,13 @@ property cascades by DOM proximity and doesn't. Full mechanics: guide §4a.
   of the mono rule. All four families (Geist, Geist Mono, DM Sans, Space
   Grotesk) are self-hosted `woff2` — never a Google Fonts `<link>`, never a
   hardcoded font-family string in component code.
+- **Plain labels are prose, not mono.** Section headings, table headers,
+  captions, button and chip text, and keyboard hints that are not the
+  `.eyebrow` pattern inherit the body face: no font class. `font-mono-ui`
+  is for data values only, such as IDs, paths, models, sizes,
+  percentages, costs and times. ESLint rejects hardcoded font families
+  (`font-['…']`, a literal `fontFamily`) in `components/resources/` and
+  `components/Stage/cockpit/` (PAN-5929).
 - **Weight tiers, not a flat cap:** body/UI 400–500, headings 500–600,
   **display tiers only 600–800** (`.display-xl` weight 750, `.display-lg`
   weight 680). Nothing outside `.display-xl`/`.display-lg` may exceed 600 —
@@ -338,3 +345,9 @@ Eye, the old stacked diamonds, or tan/copper colors. Canonical SVGs:
   `bg-foreground/` on list groups, list rows, metadata strips, or switch
   tracks — each hit is a finding; it should be `.list-group-bar`/`.list-row`/
   `.list-meta`/`.switch-track-on`/`.switch-track-locked` instead.
+- Reviewing frontend diffs: the React Compiler memoizes components, so a new
+  `useMemo(`, `useCallback(` or `memo(` is a finding. So is any new or raised
+  row in `scripts/react-compiler-skip-baseline.txt` or
+  `scripts/manual-memo-baseline.txt`, and any new path in
+  `eslint-react-compiler-allowlist.json`. See `docs/DASHBOARD-ARCHITECTURE.md`
+  "React Compiler".

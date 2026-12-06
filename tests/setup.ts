@@ -34,6 +34,17 @@ process.env.OVERDECK_TERMINAL_BACKEND ??= 'tmux';
 // `setHostToolFinderForTests(() => null)` instead.
 process.env.OVERDECK_TEST_ASSUME_HOST_TOOLS = '1';
 
+// PAN-5754 / PAN-6073: an isolated Claude Code launch finds its sandbox binaries (and may download
+// socat). Tests that launch an agent see both present and nothing prepended to PATH; tests of the
+// lookup itself clear this with `setSandboxFinderForTests(null)`. A global, so no child inherits it.
+(globalThis as Record<symbol, unknown>)[Symbol.for('overdeck.agentIsolation.sandboxFinderForTests')] =
+  async () => ({ managedSocatDir: null, linked: {}, missing: [], notes: [] });
+
+// PAN-5697: the dashboard's managed-Traefik identity reads the Docker daemon.
+// Test workers never do; suites that need an identity pin one with
+// `_setManagedTraefikIdentityForTests`.
+process.env.OVERDECK_TEST_NO_DOCKER_IDENTITY = '1';
+
 // Clean up temp directory before each test
 beforeEach(() => {
   try {

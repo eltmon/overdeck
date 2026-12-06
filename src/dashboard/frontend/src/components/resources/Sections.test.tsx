@@ -1,19 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { AgentsSection } from './AgentsSection';
 import { CoreServicesSection } from './CoreServicesSection';
+import { HeldByIssueSection } from './HeldByIssueSection';
 import { HostProcessesSection } from './HostProcessesSection';
-import type { Agent, CoreServiceResource, HostProcessResource } from '../../types';
+import type { CoreServiceResource, HeldResources, HostProcessResource } from '../../types';
 
 describe('Machine Room sections', () => {
-  it('renders agent resource stats including subscription-covered hypothetical burn', () => {
-    render(<AgentsSection agents={[agentFixture()]} filter="" onFocusRow={() => undefined} />);
-
-    expect(screen.getByText('working')).toBeTruthy();
-    expect(screen.getByText('12.5% CPU')).toBeTruthy();
-    expect(screen.getByText('$0.00/h · $3.50')).toHaveAttribute('title', 'Hypothetical $1.80/h');
-  });
-
   it('renders core services and expands support fleet members', () => {
     render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
 
@@ -30,36 +22,21 @@ describe('Machine Room sections', () => {
     expect(screen.getByText('0% now · 160% peak')).toBeTruthy();
     expect(screen.getByText('caused spike: Load 45')).toBeTruthy();
   });
-});
 
-function agentFixture(): Agent {
-  return {
-    id: 'agent-pan-2464',
-    issueId: 'PAN-2464',
-    runtime: 'codex',
-    model: 'codex-test',
-    status: 'running',
-    startedAt: '2026-07-07T11:00:00.000Z',
-    consecutiveFailures: 0,
-    killCount: 0,
-    role: 'work',
-    resourceStats: {
-      id: 'agent-pan-2464',
-      issueId: 'PAN-2464',
-      role: 'work',
-      model: 'codex-test',
-      status: 'running',
-      statusChip: { state: 'working', idleMinutes: 1, fanOut: false },
-      rootPid: 100,
-      processCount: 4,
-      cpuPercent: 12.5,
-      memoryBytes: 1024 ** 3,
-      burnUsdPerHour: 0,
-      hypotheticalUsdPerHour: 1.8,
-      totalUsd: 3.5,
-    },
-  };
-}
+  it('renders section labels in the body sans face, not a mono face (PAN-5929)', () => {
+    render(<HeldByIssueSection held={heldFixture()} filter="" />);
+    render(<CoreServicesSection services={coreServicesFixture()} filter="" onFocusRow={() => undefined} />);
+
+    const heldHeaderRow = screen.getByRole('columnheader', { name: 'Issue' }).parentElement;
+    const coreServicesHeading = screen.getByText('Core services · 3');
+
+    expect(heldHeaderRow).not.toHaveClass('font-mono-ui');
+    expect(heldHeaderRow?.className).not.toContain('DM_Mono');
+    expect(coreServicesHeading).not.toHaveClass('font-mono-ui');
+    expect(coreServicesHeading.className).not.toContain('DM_Mono');
+    expect(screen.getByRole('button', { name: 'PAN-2464' })).toHaveClass('font-mono-ui');
+  });
+});
 
 function coreServicesFixture(): CoreServiceResource[] {
   return [
@@ -82,5 +59,28 @@ function processFixture(): HostProcessResource {
     peakMemoryBytes: 2 * 1024 ** 3,
     retainedUntil: '2026-07-07T13:00:00.000Z',
     note: 'caused spike: Load 45',
+  };
+}
+
+function heldFixture(): HeldResources {
+  return {
+    issues: [{
+      issueId: 'PAN-2464',
+      title: null,
+      liveAgents: [],
+      finishedCount: 0,
+      finishedMemoryBytes: 0,
+      paneCount: 0,
+      stack: null,
+      flyMachine: null,
+      workspacePath: null,
+      remoteAgents: [],
+      memoryBytes: 0,
+      usdPerHour: null,
+    }],
+    conversations: [],
+    finished: [],
+    unmanagedPanes: [],
+    liveAgentCount: 0,
   };
 }

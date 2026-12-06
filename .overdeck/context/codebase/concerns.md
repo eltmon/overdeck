@@ -32,6 +32,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **`postMergeLifecycle` idempotency** — guarded by
   `src/lib/cloister/in-flight-guard.ts` + its test. Weakening it reopens the
   PAN-328 infinite-loop (24k tracker calls). Keep the test green.
+- **A polyrepo project's root is a wrapper directory, not a git repo** (PAN-5789) —
+  any code that reads PRs/MRs "for the project" (`glab`, `gh`, or a cached listing
+  keyed by the project path) must read each writable member repo instead, never
+  `config.path` itself: `src/lib/overdeck/project-pr-listing.ts`
+  (`projectListingRepos`, `listProjectPullRequests`) is the shared reader. A
+  listing call with the project root as `cwd` always failed silently (empty
+  listing), which is how the merge-train board, approval refresher and Flywheel
+  strike lookup each independently lost polyrepo PRs/MRs before this.
 - **Polyrepo workspace roots have no `package.json`** (PAN-4929) — `createWorkspace`
   (`src/lib/workspace-manager/create.ts`) must never run a package manager in a directory
   without `package.json`: npm walks up to the nearest ancestor with `node_modules`, fails there,
@@ -196,12 +204,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   timer was one-shot, unlike `net.Socket`, which also defeats pool expiry after one mid-request
   timeout. Any new pooled agent over channels needs both an explicit `timeout` and re-arming
   socket timeouts.
-- **A workspace's `feature/<id>` branch tracks `origin/main`** (`branch.<b>.merge =
-  refs/heads/main`), so a bare `git push` from a workspace fails ("upstream branch
-  does not match") and `pushPlanArtifacts` (`overdeck/plan-artifact-commit.ts`)
-  would push to `main`. Push a feature branch with an explicit refspec
-  (`git push origin HEAD:refs/heads/feature/<id>`) and never `-u`: `@{u}` readers
-  (`workspaces/git-state.ts`, `xbrief/continue-state.ts`, `lanes/*`) assume it.
+- **Issue feature branches track their same-named branch on `origin`** — standard
+  creation uses `--no-track`, then writes `branch.<b>.remote = origin` and
+  `branch.<b>.merge = refs/heads/<b>` for the monorepo or each writable polyrepo
+  member. Agent launch repairs legacy base-branch upstreams only when the checkout
+  is on its exact expected feature branch; detached, different and degraded roots
+  are untouched. A plain first push can create the remote branch, while maintained
+  explicit-refspec push paths remain deterministic and do not change `@{u}`.
   A planned issue's spec lives on that branch, not on the primary checkout, so
   "is it planned?" must check the workspace or the branch ref (PAN-4683).
 - **Primary checkouts have a stale local `main`** — nobody pulls `main` in a project's
@@ -222,7 +231,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   merge detection (`isBranchMerged`, squash-aware via the merged PR). `closeOut()` reads
   only `close_out.remove_workspace` and `delete_feature_branch`; `close_out.auto` and
   `auto_delay_minutes` have had no consumer since PAN-3917 W4 (`94255f055fe`). The
-  closed-issue reaper (`cloister/reap-issue-residue.ts`, every 60 s) removes the
+  closed-issue reaper (`cloister/reap-issue-residue.ts`, a single-flight pass beside the 60 s deacon-lite patrol (PAN-6066)) removes the
   workspace and deletes local+remote branches of any closed, merged issue regardless of
   `[close_out]` (PAN-4283). Agent-directory cleanup at close-out must go through `pruneAgentStateDir`
   (keeps `state.json`/`sessions.json`); `removeAgentStateDir` is the destructive door
@@ -276,10 +285,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Prime Agent RPC mode spawns a detached per-user daemon** (verified 0.8.0) that
   outlives its client and is restarted by resident workers; managed launches must use
   a private `--daemon-socket` and reap its process group (PAN-3668 D2/D3).
-- **The memory governor gates almost nothing** (PAN-4267) — the governor band
-  (`assessMemoryPressure`, `cloister/memory-governor.ts`) is read only by the
-  memory-pressure patrol (activity feed) and `preemption.ts resumeYieldedAgents`;
-  `shed()` has no callers. Conversations and `POST /api/agents` never read it —
+- **The memory governor gates only automatic resumes** (PAN-4267) — the governor band
+  (`assessMemoryPressure`, `cloister/memory-governor.ts`) is read by the
+  memory-pressure patrol (activity feed), `crashed-work-resume.ts`, restart
+  recovery's Resume all (`backend-restart-recovery.ts` `waitForPressure`) and
+  `preemption.ts resumeYieldedAgents` (no production caller); `shed()` has no
+  callers. Conversations and `POST /api/agents` never read it —
   agent starts are gated by `evaluateSpawnGuardrails` (`routes/agents/shared.ts`)
   against `memoryWarnGb`/`memoryBlockGb`, a separate threshold pair. On macOS the
   governor reader (`readProcMemoryDarwin`, `system-health-service.ts`) and the
@@ -432,6 +443,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   unseen id `unknown` (with a tombstone that refuses a late POST). The client
   must never abort a POST it cancelled: the cancelled handler may still be
   sending ensure-main keys, and the next queued POST would overlap them.
+- **A route calling `validateOrigin(request)` directly does not exempt the internal
+  token** — only `odk_` bearers skip it. CLI writes to such routes must send
+  `Origin: getDashboardApiUrl()` (PAN-5610); `rejectUnsafeDashboardMutationRequest`,
+  `crossSiteWriteRefusal` and `requireTrustedOrigin` do accept the internal token.
 - **Origin checks never authenticate** — `validateOriginHeaders` passes a GET
   (so every WebSocket upgrade) that carries no `Origin`/`Referer`. Credentials
   are `hasDashboardAuthHeaders` (session cookie or internal token); peer trust
@@ -456,6 +471,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   in landed and queued records (closer carries the id). Any filter that drops
   user text starting with `<` (`isSystemInjection`, `summary-fork.ts`) hides
   the operator's own message; unwrap through `src/lib/pasted-content.ts` first.
+- **Claude Code records a slash command as tags, not the typed text** (PAN-5690) —
+  `<command-message>X</command-message>\n<command-name>/X</command-name>\n<command-args>ARGS</command-args>`
+  (built-ins put `<command-name>` first, indented, with an always-present args tag;
+  args are unescaped). The `<` filter hides it, so any text matcher (composer echo
+  matching, `probeTranscriptSince()`) misses it and redelivery paths run it twice.
+  Normalise through `src/lib/transcript-slash-commands.ts`; scheduled `/loop` fires
+  carry `scheduledTaskId` and stay hidden.
 - **The spec is immutable after planning** (PAN-1728) — the required
   `plan-integrity` verification check (`cloister/plan-integrity-run.ts`) fails
   any change to `.pan/specs/<…>-<ISSUE>-*.xbrief.json` beyond five lifecycle
@@ -516,8 +538,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Cost and session-index writers copy fields by explicit list** — a new
   field on a cost event or a `sessions.json` line is silently dropped unless it
   is added to every copy: `normalizeSessionEntry` (`session-history.ts`),
-  `toCostArchiveEvent` (`overdeck/infra.ts`), the `CostWriter.record` insert and
-  `recent()` mapper (`overdeck/cost.ts`), `insertCostEvent`'s column list
+  `toCostArchiveEvent` (`overdeck/infra.ts`), `toCostEventRow` and
+  `COST_EVENT_COLUMNS` (`overdeck/cost-batch.ts`, shared by `record()` and
+  `recordAll()`), the `recent()` mapper (`overdeck/cost.ts`), `insertCostEvent`'s column list
   (`overdeck/cost-sync.ts`), and both `toOverdeckCostEvent` copies
   (`costs/reconciler.ts`, `costs/sync-wal.ts`). `cavemanVariant` was lost this
   way. A new `cost_events` column also needs the init SQL plus a
@@ -527,6 +550,28 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
+  passed 500 MB in December 2026 and V8 cannot build a string over
+  536,870,888 characters. Read it with `scanJsonlLinesSync`
+  (`costs/jsonl-line-scan.ts`); the archive seen set comes from
+  `loadCostArchiveKeys` (`overdeck/cost-archive-keys.ts`). Month rotation was
+  considered and rejected in PAN-6090: dedup must span every month, and
+  byte-offset readers would all change.
+- **`sessions.json` grows one line per tool call** — `heartbeat-hook` calls
+  `pan_append_session_index` on every PostToolUse, so a long-lived conversation's index
+  reaches 5–9 MB (32k lines, one session id). Readers must not re-parse it whole per call
+  (PAN-5812 adds incremental readers); restart recovery reads the index's mtime as an
+  activity signal, so any writer-side dedup must keep that signal.
+- **`src/lib/cost.ts` still holds dead readers** (#5562) — `getDailySummary`,
+  `getWeeklySummary`, `getMonthlySummary`, `generateReport` and `readIssueCosts` read
+  `~/.overdeck/costs/costs-<date>.jsonl`, which nothing writes, so `pan cost
+  today|week|month|report` print `$0`. Budgets in `costs/budgets.json` never get spend
+  added, and `getCostsByIssue` always returns `budgetWarning: false`. Live cost reads go
+  through `cost_events` (`overdeck/cost.ts` `CostResolver`, `overdeck/cost-sync.ts`) or the
+  `events.jsonl` archive (`GET /api/costs/summary`); while #5879 is open the table holds about a tenth of the
+  archive's recent events (2026-12-05: 3,269 vs 28,452 lines for one week), so treat the archive as complete.
+  Every dollar figure is tokens times the API price table; nothing writes the
+  `subscription-covered` marker its readers check.
 - Reasoning effort resolves only through `resolveEffort` (`src/lib/agents/resolve-effort.ts`),
   which also clamps to model∩harness levels; `npm run lint:effort` ratchets new
   `?? 'high'` fallbacks and level-list copies. Clamping runs before Kimi K3
@@ -543,6 +588,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   only if it contains `PAN-1520` or `surfaced to the operator`. Any hook deny that
   must NOT surface (the PAN-4514 junk guard) must omit both strings; any that must
   surface must keep one.
+- A hook-denied AUQ resolves only on an operator turn: `isUserTextEntry`
+  (`src/lib/agent-enrichment.ts`) counts `origin.kind: 'human'` records, and for
+  origin-less records drops `isMeta`, `isCompactSummary` and
+  `<task-notification>`/`<system-reminder>`/`<local-command` text (PAN-5802). A
+  new injected-turn kind must not be `human`.
 - Text that reaches Herdr must be well-formed UTF-16 (PAN-4506) — a lone
   surrogate (e.g. from a naive `.slice(0, N)` cut through an emoji) makes
   `JSON.stringify` emit an unpaired `\udXXX` escape, and Herdr's `serde_json`
@@ -649,6 +699,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (`getOverdeckHome()` reads env). A test that authenticates with an env token
   must `rmSync(join(getOverdeckHome(), 'internal-token'), { force: true })`
   before resetting the token cache, or a sibling file's token 401s it.
+- **The idle-stack reaper's full-stack tier never matches** (found planning PAN-5621) —
+  `listComposeContainers` (`cloister/idle-stack-reaper.ts`) JSON-parses `{{json .Labels}}`, which
+  Docker prints as one comma-joined string, so `composeProject` is always undefined and the 2 h
+  full-stack reap never runs (reported on #3050). Read labels with
+  `{{.Label "com.docker.compose.project"}}` / `{{.Label "com.docker.compose.service"}}`. Also: the
+  UI tier matches agents by substring (`pan-12` matches `pan-1234`); use `hasIssueToken`.
 - **Docker's bridge pool caps live workspace stacks** (PAN-4663) — the host fits
   ~31 bridge networks (`DEFAULT_DOCKER_BRIDGE_POOL_LIMIT`, `docker-bridge-pool.ts`);
   past that, every stack create/rebuild fails "all predefined address pools have been
@@ -657,6 +713,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `infra/.devcontainer-template/` sets `network_mode: none`. The renderer reads the
   template from the primary checkout (`devcontainer-renderer.ts`), so a branch's
   template edit reaches workspace stacks only after merge.
+- **Bare service names collide on the shared overdeck network** (PAN-5330) —
+  Compose registers a service's name on every network it joins, including the
+  shared `overdeck` network, so the bare name `server` resolves to every
+  running stack's server, not just this one's. The template gives `server` a
+  `devnet`-scoped alias (`api-{{FEATURE_FOLDER}}`) for the frontend to proxy
+  to instead.
 - **The dashboard snapshot is the `current` cycle, not every issue** (PAN-4717) —
   the read model feeds `issuesRaw` from `IssueDataService.getIssues()` with
   default options, and `computeIssues` drops canonical `backlog` and `canceled`
@@ -668,12 +730,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   filter drops, and `resolveMissingIssue` memoizes failures for the process
   lifetime. A drawer for such an issue shows `Issue details` with no title.
   Never widen the snapshot to fix one view: about 14 frontend views read `issuesRaw`.
-- **`npx mint broken-links` is red on `main`** (PAN-4779) — two MDX parse errors
-  (a bare `<machine>` in `configuration/linked-machines.mdx`, a bare `<label>` in
-  `cli/agent-commands.mdx`) and 15 links in `vision.mdx` to repo files that
-  `.mintignore` excludes. `npm run lint:docs` catches `$` in prose and `<` before a
-  digit, not `<word>` in prose. Until PAN-4779 lands, scope a docs change's link check
-  to its own pages and compare the rest against this baseline.
+- **`npx mint validate` and `npx mint broken-links` pass on `main`** (PAN-4779 and PAN-5483
+  fixed both). What broke them: bare `<word>` tags in prose (MDX reads an unescaped `<word>` as
+  a JSX open tag unless it is in backticks), unquoted frontmatter `description` values
+  containing `: ` (invalid YAML), an `import ... from "react"` line in a snippet (Mintlify
+  pre-injects React hooks, so the import itself is the parse error), and relative links to
+  repo files that `.mintignore` excludes from the docs site. `mint validate` never checks
+  `docs.json` keys: an unknown key passes silently. `npm run lint:docs` catches only `$` in
+  prose and `<` before a digit, not `<word>` in prose or any of the others above.
 - **Merge-train AC lookup roots** (PAN-1696, PAN-3165, PAN-4799) — batch members
   are unmerged, so their specs are never on `main`; `memberSpecRoots`
   (`services/uat-member-spec-roots.ts`) orders batch worktree → feature
@@ -755,6 +819,14 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   must ask the same function, or batches churn (30 generations invalidated in a day was
   the original symptom, caused by the per-PR scheduler and the batch reconciler both
   claiming the same unheld, gate-approved PR).
+- **Single-repo GitLab projects never auto-merge** (PAN-5965 planning; split to PAN-6075) — the
+  per-PR scheduler skips them (`auto-merge-scheduler.ts`) because a GitLab approval is not bound
+  to a head. Polyrepo projects auto-merge through `merge-set-gate.ts` (PAN-6070) only when their
+  config sets `auto_merge_polyrepo: true`, keyed by the merge-set head `sha1(reviewed anchor)`; `batchWindowAppliesToProject` still excludes GitLab and
+  polyrepo from auto-promote, so their batches wait for the operator; `OVERDECK_DISABLE_AUTO_MERGE=1`
+  stops all of it server-wide.
+  `perPrTrainActiveForProject` (`merge-path-owner.ts`) is the project-level answer; any
+  UI copy that promises automatic merges must ask it, not the project's `mode`.
 - **Claude Code variadic flags swallow a positional prompt** (PAN-4932 planning, Claude Code 2.1.293) —
   `--allowedTools <x> "prompt"` reads the prompt as another tool name (`claude -p` then fails with
   "Input must be provided"); `--mcp-config <configs...>` is declared variadic the same way in `claude --help`. Launchers that end with `"$prompt"` must
@@ -842,6 +914,13 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   ledger sums every matching row, so a raw INSERT double-counts cost, and the write door is what the open
   Conversation tab follows. The live process keeps its launched id after fork adoption, so process matching must
   include the launcher pin (`conversationRuntimeRootPids` extra ids).
+- Check transcript ownership with `isConversationLocatorOwned`/`listConversationLocators`
+  (`conversation-batch-lookup.ts`, PAN-5369), never `getConversationByClaudeSessionId` per
+  transcript: that query has no index-backed point lookup for the orphan scan's and fork
+  adoption's per-tick, per-file ownership checks, each a full `conversation_files` scan
+  before `conv_files_locator_idx` existed. The orphan scan loads one `Set` of every owned
+  locator per tick and re-checks a single session with the point query only right before
+  adopting it.
 - **Repo `.mcp.json` servers do not load in spawned Claude sessions** (PAN-5061 planning probe, Claude Code 2.1.293) —
   `claude mcp list` reports them `⏸ Pending approval`; `preTrustDirectory` writes `enabledMcpjsonServers: []` and nothing
   approves them. `--strict-mcp-config` keeps every `--mcp-config=` file (two equals-form files both load) and drops
@@ -880,7 +959,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   command on macOS creates ~10 processes per call, because libuv retries `posix_spawn` once per `PATH`
   entry (PAN-5168).
 - **A tab open fires ~45 REST requests at once** (PAN-5178, measured 2026-11-13) — on an
-  HTTP/1.1 origin (`http://localhost:3011`, the desktop shell) Chromium sends at most 6 at a
+  HTTP/1.1 origin (`http://localhost:3011`, or the desktop app's `http://127.0.0.1:7825`) Chromium sends at most 6 at a
   time per origin, and a few slow status reads (`/api/prerequisites` 0.8–2.1 s, uncached;
   `/api/claude-code/status` 0.5–1.4 s; `/api/flywheel/status` 0.2–1.7 s; `/api/workspace-registry`
   333 KB, 1.2 s+) hold the slots. A request issued late in the burst waits 1–2 s in the browser
@@ -892,4 +971,144 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   encode, `JSON.stringify` and `TextEncoder` warm (about 90–95 ms on the first connect after a
   server start) for 1,450 issues and 1,662 agents (5.5 MB, 61% of it issue `description`). Server
   congestion during the burst is PAN-5180.
+- **Semgrep's built-in agent integration needs a login** (PAN-4591 planning probe, Semgrep 1.180.0) —
+  `semgrep mcp -k post-tool-cli-scan` exits 2 with "No SEMGREP_APP_TOKEN found" and starts Datadog
+  tracing unless `SEMGREP_MCP_DISABLE_TRACING=true`. With `SEMGREP_SEND_METRICS=off` the MCP
+  `semgrep_scan` tool always fails ("Cannot run scan with auto config when metrics are off");
+  `semgrep_scan_with_custom_rule` works. The server sends `roots/list` requests, so a client that ignores
+  them hangs every tool call. Semgrep writes `~/.semgrep/` unless `SEMGREP_SETTINGS_FILE`/`SEMGREP_LOG_FILE`
+  point elsewhere, and reads a login token from that settings file.
+- **The desktop app's embedded dashboard is not the `pan up` dashboard** (verified 2026-11-18) —
+  `apps/desktop/src/server.ts` serves on `127.0.0.1:7825` (`BASE_PORT + restartAttempt % 10`, so up
+  to 7834 after crash restarts), never 3011, so `pan open` and other 3011 clients do not reach it.
+  When `pan up` finds an installed app (`src/cli/index.ts`, search `Check for installed Electron app`)
+  it launches the app, starts sidecars and returns without starting its own server; `--no-open` skips
+  the app. Its Linux candidates include `~/.local/bin/overdeck`, where `scripts/install.sh` puts the
+  CLI itself (#5557). Several desktop controls do nothing (#5556): tray colours and badge
+  (`/api/health` has no `agentCount`), the six notification switches (no caller of
+  `overdeckBridge.notify`; real notifications are the frontend's web `Notification` calls), the
+  Open Workspace submenu, and Launch at login on Linux (`setLoginItemSettings` is darwin/win32 only).
+- **Claude Code Auto permission mode filters nothing** (verified 2026-11-18) —
+  `sync-sources/hooks/auto-approve-hook` returns `allow` for every tool but `AskUserQuestion` when
+  `OVERDECK_AGENT_ID` starts with `agent-`, `planning-`, `flywheel-`, `strike-`, `inspect-`,
+  `sequencer-` or `conv-`; sessions without an agent id keep normal prompts. The Settings Auto
+  description, the `pan --help` `--yolo` text and `docs/CONFIGURATION.md` still say it blocks
+  destructive commands (#5566). The real guardrails are the agent `git`/`gh` PATH shims
+  (`launcher-git-guard.ts`), the workspace deny rules (`claude-settings-overlay.ts`), the
+  tmux-send-keys guard and the primary-checkout `--cwd` refusals; none is a sandbox. Since PAN-5754 an
+  isolated Claude Code agent (any token role but `conversation`/`flywheel`) runs Bash in Claude Code's
+  sandbox with `allowUnsandboxedCommands: false`, and its `--settings` deny rules hold even when this hook
+  answers allow (`agent-isolation/claude-settings.ts`); operator conversations and the Flywheel keep the
+  old behaviour. A project's
+  `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
+  keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
+  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use` and `mcp.public`,
+  so a committed `.pan.yaml` can set any `agents.*` key (PAN-5754 adds `agents.isolation` to it).
+- **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
+  an uncredentialed loopback peer passes gate rule 4 and always mints the root session
+  (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST
+  127.0.0.1:3011/api/dashboard/session` is enough. Claude Code's Bash sandbox does not close
+  this: its proxy forwards to host loopback when `NO_PROXY` is cleared, `deniedDomains` ignores
+  CIDR (`127.0.0.0/8` blocks nothing), and Traefik is reachable through a Docker bridge gateway
+  the dashboard trusts as a local client. PAN-5754 (#5993) narrows this while
+  `agents.isolation.enabled` is on: the peer rule (`isolated-peer.ts`) marks a loopback
+  connection held by a live isolation root's process tree as not local, and Traefik trust is
+  withheld; a `none`-class harness can still reach it as a local caller by detaching from its
+  tree with `setsid` (R-2).
+  Name entries (`127.0.0.1`, `localhost`, `*.localhost`)
+  are checked after DNS resolution. Other sandbox facts from the same probes: permission rules
+  need `Read(//abs/path)` (a single `/` is relative to the settings file and silently matches
+  nothing); `denyWrite` on a directory does not stop `connect()` to a Unix socket inside it, but
+  `denyRead` masks it; `allowUnixSockets` path lists do nothing on Linux; hooks and stdio MCP
+  servers run outside the sandbox; sandboxed commands get their own PID namespace.
+- **The peer rule scans /proc per connection** (PAN-6136) — cost grows with the live isolated
+  trees' fd count; it is coalesced and bounded (`isolated-peer.ts`, `roots.ts`), but each new
+  uncredentialed loopback connection still waits for one scan that starts after it while roots
+  are live.
+- **Gate admission misreads pids from a PID namespace** (found planning PAN-5754) —
+  `quality-gate-admission.ts` `processIsAlive` uses `process.kill(pid, 0)`. A gate run inside a
+  sandbox (own PID namespace) sees every outside holder as dead and clears live slots; its own
+  pids are namespace-local. Records need the PID namespace before liveness can be trusted.
+- **Codex app-server threads ignore `codex.permissionMode`** (verified 2026-11-18, #5567) —
+  `codex/app-server-host.ts` `threadOptions` always passes `runtimeMode: 'default'`, which
+  `app-server-manager.ts` `mapRuntimeMode` turns into on-request approval and `workspace-write`;
+  the setting only reaches `config.toml` (`initCodexHome`), so Read-only and Full access apply
+  only on `codex.transport: tui`. `PAN_YOLO` never reaches Codex launches.
+- **Claude Code 2.1.330 asks about project tool grants even in a trusted worktree** (PAN-4242 planning probe) —
+  when `.claude/settings.json` in the cwd has `permissions.allow` rules, Claude Code shows its folder-trust
+  dialog ("This folder pre-approves N tool permissions … ❯ No, continue without these permissions / Yes, I trust
+  this folder") unless the git repository root (the main checkout, parent of `--git-common-dir`) is trusted in
+  `~/.claude.json`; trusting only the worktree (`preTrustDirectory`) is not enough. Hooks alone do not trigger it.
+  `copyOverdeckSettingsToWorkspace` (`workspace-manager/migration.ts`) copies the operator's whole
+  `~/.claude/settings.json`, `permissions.allow` included, into every workspace. The dialog's options are
+  unnumbered, so `parsePaneChoiceMenu` never matches it (PAN-4242 later added an exact-label match). Pane-choice
+  capture now reads either backend (PAN-5681).
+- **Codex failed turns live in the rollout** (PAN-5633) — a failed Codex turn is recorded as
+  `task_complete.error` with `codex_error_info` (`unauthorized`, `context_window_exceeded`); a successful
+  `task_complete` has no `error` key. A running app-server re-reads the shared `~/.codex/auth.json` after
+  `codex login` with no restart, so a sign-in fix needs only a new message per conversation.
+- **A timed-out Vitest test keeps running** (PAN-5783) — Vitest 4 rejects the test promise at its
+  timeout but never stops the body, and with `retry: 1` (CI, verification) the retry re-runs
+  `beforeEach`. A body that reads describe-scoped `let` fixture paths or sets `process.env` then
+  writes into the retry's fixture: the cleanup `rmSync` fails `ENOTEMPTY` and the retry fails
+  `EEXIST`. `context.signal` cannot guard this, because the context is built once per test and
+  stays aborted across retries. Capture fixture paths per attempt and check a per-attempt flag.
+  The flag only stops the next guarded call: a command already running when the timeout fires can
+  still finish and read the retry's `process.env`. Real isolation needs the in-flight work to
+  finish before shared env state is reused, or a separate process per attempt.
+- **Herdr restore residue escaped the residue reaper** (PAN-5842 planning) — a Herdr restore recreates
+  every saved pane as a bare shell and drops every workspace and pane token. `herdr-residue-reaper.ts`
+  only considered workspaces with an `issue` token and always kept a workspace's last pane, so a
+  token-less single-pane restored workspace was never cleaned (49 panes after the 2026-12-01 reboot).
+  The inventory also gave every token-less pane `role: 'work'`. Closing a workspace's last pane closes
+  the workspace (verified on herdr 0.9.1). PAN-5842 detects restored shells by `/proc` start time.
+- **A seeded runtime-mirror entry is not activity** (PAN-5843 planning) — at boot `agent-state-service.ts`
+  seeds one mirror entry per backend pane with `lastActivity = pane.stateSince` (when the inventory first
+  saw the pane) and `updatedAtSequence: 0`. `idleAgeMs`/`isIdle` take the max of the mirror and the
+  transcript heartbeat, so an agent idle since before a dashboard restart reads as active at restart time.
+  Display surfaces must skip `updatedAtSequence === 0` entries (PAN-5843 adds `displayIdleAgeMs`). The
+  Resources agent stats also matched Herdr pane ids (`w2F7:p8`) against tmux census session names and
+  cost `agent_id`s, so every row read 0; key by `paneAgentKey`, and get a Herdr root pid from
+  `pane.process_info` `shell_pid` (not in `pane.list` or `session.snapshot`).
+- **Claude Code spend was missing from `cost_events` between 2026-09-19 and the #5879/#5104 fix**
+  (landed on main as #6078) — the committed `sync-sources/hooks/record-cost-event.js` bundle had gone
+  stale: it still treated a missing `agents` table as a fresh database (the source moved that sentinel
+  to `events` in PAN-3917), so every Claude Code cost insert read a migration file that did not exist
+  under `~/.overdeck/` and threw; the same stale bundle had no `claude-opus-5*` price row, skipping
+  Opus 5.x pricing too (#5104). The current bundle is rebuilt, uses `openOverdeckDatabaseForInsert`,
+  checks the `events` table, and prices Opus 5.x correctly; CI's `lint:hook-bundles` now fails a PR
+  whose source change leaves the committed bundle stale. A `$0` row for Claude Code work at or before
+  2026-12-05 may still reflect this historical gap — compare with `~/.overdeck/costs/events.jsonl`.
+- **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
+  `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
+  breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
+- **Asset recovery reloads on any failing script whose URL passes its guard** (`installRecovery`,
+  `src/dashboard/frontend/src/recovery.tsx`; the `index.html` boot watchdog has a copy). A `blob:` URL
+  inherits the page's origin, so a guard that compares only origin makes a CSP-blocked or revoked `blob:`
+  script reload the dashboard (the PAN-5759 negative control's "Execution context was destroyed" flake).
+  Both guards must check scheme as well as origin; PAN-6182 tracks that fix.
+- **The snapshot cache drops issues on a large install** (PAN-6156 planning) — `saveSnapshotToCache`
+  (`src/dashboard/frontend/src/lib/snapshotCache.ts`) retries a `QuotaExceededError` with `issues: []`.
+  An issue list of ~5.4 MB (measured 2026-12-05) passes WebKit's ~5 MB `localStorage` quota, so the
+  phone app's cache loads with no issues and `hasSnapshot` is still true. Never treat a cached empty
+  issue list as "no issues" before a live bootstrap.
+- **A link-mode bare close reads as a key mismatch** (PAN-6156 planning) — `initiator.ts` maps any
+  responder close before message 2 to `identity-refused`, and `accept.ts` closes without a refusal when
+  IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
+  A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
+- **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
+  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
+  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
+  request routes. Never call the single-issue door in a loop; use the batch door
+  (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
+  "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
+  git or forge reads.
+- **Polled per-workspace readers multiply by viewers** (found planning PAN-6174): the workspace
+  detail route (`routes/workspaces/workspace-data.ts`) is polled every 30 s per expanded row and
+  open view, and each request spawned ~10 children (git status readers through `exec` shells,
+  `docker ps`, `gh pr view`, `git stash list`, tmux). Any reader on a polled route must be a
+  settled-TTL, single-flight read (`createSettledTtlPromiseCache`, `src/lib/concurrency.ts`) keyed
+  by repo or issue, through `execFile`; stash lists are per common git dir, not per worktree.
+  Background jobs that stamp due times from one tick (the disk collector) re-burst every cycle.
 <!-- last-verified: 2026-11-04 -->

@@ -9,7 +9,10 @@
  *   - the tracker row comes from the shared `IssueDataService` cache, so a
  *     closed issue keeps the top of the precedence without a network read;
  *   - pane liveness comes from `backend-inventory`, the process-wide inventory
- *     the read model already folds events into.
+ *     the read model already folds events into;
+ *   - branch facts come from the 5 s per-project branch map
+ *     (`feature-branch-cache.ts`, PAN-6151), so a route never spawns `git`
+ *     per issue.
  *
  * An issue no tracker has answered for is reported `trackerUnknown`, never as
  * an open issue.
@@ -31,6 +34,7 @@ import {
   type IssueStateLoaderDeps,
   type TrackerIssueFacts,
 } from '../../../lib/overdeck/derived-issue-state.js';
+import { readFeatureBranchCached } from '../../../lib/overdeck/feature-branch-cache.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { getBackendPanes } from './backend-inventory.js';
 import { getSharedIssueService } from './issue-service-singleton.js';
@@ -41,7 +45,6 @@ export {
   deriveIssueState,
   forgeForProject,
   issueIdFromBranch,
-  listOpenPullRequestsForProject,
   listRepoPullRequests,
   listRepoPullRequestsStaleOk,
   loadIssueStateFacts,
@@ -67,6 +70,7 @@ export {
   ReadySetUnavailableError,
   type ReadyIssue,
 } from '../../../lib/overdeck/ready-set.js';
+export { listOpenPullRequestsForProject } from '../../../lib/overdeck/project-pr-listing.js';
 
 /** The cached tracker row for one issue, or null when no tracker has it. */
 function cachedTrackerIssue(issueId: string): TrackerIssueFacts | null {
@@ -77,16 +81,17 @@ function cachedTrackerIssue(issueId: string): TrackerIssueFacts | null {
   }
 }
 
-/** Deps every server call shares: cached panes, and the cached tracker row. */
+/** Deps every server call shares: cached panes, cached branch facts, and the cached tracker row. */
 async function withServerFacts(
   issueId: string,
   deps: IssueStateLoaderDeps,
 ): Promise<IssueStateLoaderDeps> {
   const panes = deps.panes
     ?? (await getBackendPanes()).filter((pane) => pane.issue === issueId.toUpperCase());
-  if (deps.issue || deps.readIssue) return { ...deps, panes };
+  const base = { ...deps, panes, readBranch: deps.readBranch ?? readFeatureBranchCached };
+  if (deps.issue || deps.readIssue) return base;
   const issue = cachedTrackerIssue(issueId);
-  return issue ? { ...deps, panes, issue } : { ...deps, panes, readIssue: async () => null };
+  return issue ? { ...base, issue } : { ...base, readIssue: async () => null };
 }
 
 /** Load and derive one issue. The read door every route uses. */

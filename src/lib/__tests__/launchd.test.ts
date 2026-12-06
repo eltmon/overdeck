@@ -4,6 +4,7 @@ import {
   installSupervisorAgent,
   isSupervisorAgentLoaded,
   renderSupervisorPlist,
+  retargetSupervisorAgent,
   supervisorAgentPath,
   type LaunchdDeps,
   type RenderSupervisorPlistOptions,
@@ -19,6 +20,7 @@ const OPTIONS: RenderSupervisorPlistOptions = {
   supervisorPort: 3012,
   path: '/opt/homebrew/bin:/usr/bin:/bin',
   logPath: '/Users/alice/.overdeck/logs/supervisor.log',
+  env: {},
 };
 
 const PLIST = '/Users/alice/Library/LaunchAgents/ai.overdeck.supervisor.plist';
@@ -52,6 +54,7 @@ function fakeDeps(state: { loaded: string | null; refuse?: string[]; files?: Map
       state.loaded = String(target);
       return { stdout: '', stderr: '' };
     }
+    if (verb === 'kickstart') return { stdout: '', stderr: '' };
     throw new Error(`unexpected launchctl ${verb}`);
   });
   const deps: LaunchdDeps = {
@@ -192,6 +195,47 @@ describe('installSupervisorAgent', () => {
 
     await expect(installSupervisorAgent(OPTIONS, deps)).resolves.toEqual({ path: PLIST, written: false, domain: 'user/501' });
     expect(deps.writeFile).not.toHaveBeenCalled();
+    expect(writes()).toEqual([]);
+  });
+});
+
+describe('retargetSupervisorAgent (PAN-5729)', () => {
+  const STABLE = '/Users/alice/.overdeck/deployments/dashboard/current/dist/supervisor/server.js';
+  const CONNECTED: RenderSupervisorPlistOptions = {
+    ...OPTIONS,
+    supervisorBundle: '/Users/alice/.overdeck/deployments/dashboard/.pan-reload-generation-a/dist/supervisor/server.js',
+    env: { OVERDECK_TRUSTED_ORIGINS: 'https://deck.example.com' },
+  };
+
+  it('moves only the bundle string, then boots the agent out and back in', async () => {
+    const before = renderSupervisorPlist(CONNECTED);
+    const { deps, files, writes } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, before]]) });
+
+    await expect(retargetSupervisorAgent(STABLE, deps)).resolves.toEqual({ result: 'retargeted', domain: 'gui/501' });
+
+    const after = files.get(PLIST)!;
+    expect(after).toBe(before.replace(CONNECTED.supervisorBundle, STABLE));
+    expect(after).toContain('<string>/opt/homebrew/bin:/usr/bin:/bin</string>');
+    expect(after).toContain('<string>https://deck.example.com</string>');
+    expect(writes()).toEqual([
+      ['bootout', 'gui/501/ai.overdeck.supervisor'],
+      ['bootstrap', 'gui/501', PLIST],
+    ]);
+  });
+
+  it('kickstarts an agent that already names the stable bundle', async () => {
+    const { deps, writes } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, renderSupervisorPlist({ ...CONNECTED, supervisorBundle: STABLE })]]) });
+
+    await expect(retargetSupervisorAgent(STABLE, deps)).resolves.toEqual({ result: 'unchanged', domain: 'gui/501' });
+    expect(deps.writeFile).not.toHaveBeenCalled();
+    expect(writes()).toEqual([['kickstart', '-k', 'gui/501/ai.overdeck.supervisor']]);
+  });
+
+  it('leaves a hand-edited plist alone and restarts nothing', async () => {
+    const edited = '<plist><dict><key>Program</key><string>/srv/run.sh</string></dict></plist>';
+    const { deps, writes } = fakeDeps({ loaded: 'gui/501', files: new Map([[PLIST, edited]]) });
+
+    await expect(retargetSupervisorAgent(STABLE, deps)).resolves.toEqual({ result: 'unexpected', domain: null });
     expect(writes()).toEqual([]);
   });
 });

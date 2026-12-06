@@ -40,6 +40,7 @@ import styles from '../../CommandDeck/styles/command-deck.module.css';
 import type { MessagesTimelineProps, RoundMarker } from './types';
 import { RoundDivider } from './dividers';
 import { TimelineRowRenderer } from './TimelineRowRenderer';
+import { forkAnchorsFor } from './forkAnchors';
 import { CiteSelectionLayer } from '../citations/CiteSelectionToolbar';
 import { CitationTargetContext } from '../../../lib/composerCitations';
 import { useConnectionPhase } from '../../../lib/connectionState';
@@ -75,6 +76,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onConfirmCommand,
   proposedPlan,
   paneChoice,
+  usageLimitEntry,
   answeredPaneChoices,
   onPaneChoiceAnswered,
   onOpenTerminal,
@@ -87,9 +89,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   agentId,
   subagentByToolUseId,
   onOpenSubagent,
-  turnDiffSummaryByAssistantMessageId,
-  onOpenTurnDiff,
-  resolvedTheme,
+  turnChangesByAssistantMessageId,
   hideToolCalls = false,
   workingPhase,
   targetMessageId,
@@ -98,11 +98,15 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onTargetMessageHandled,
   bookmarksEnabled = false,
   citationsEnabled = false,
+  editFromHereEnabled = false,
+  forkFromHereEnabled = false,
   history,
   onLoadOlder,
   onLoadOlderUntil,
 }: MessagesTimelineProps) {
   const connectionPhase = useConnectionPhase();
+  // PAN-5852 D-23: finished turns' last assistant rows offer Fork from this response.
+  const { anchorIds: forkAnchorIds, lastRowId: forkLastRowId } = forkAnchorsFor(messages, streaming, forkFromHereEnabled && !!conversationName);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   // Width of the rows themselves (`.messagesTimelineInner` caps it at 760px),
@@ -203,6 +207,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         choice: paneChoice,
       }];
     }
+    // PAN-6057 — a usage-limit hold found in the transcript or pane text pins to the end too.
+    if (usageLimitEntry && usageLimitEntry.detection && usageLimitEntry.detection !== 'pane-menu') {
+      result = [...result, { kind: 'usage-limit' as const, id: `usage-limit-${usageLimitEntry.session}`, createdAt: usageLimitEntry.since, entry: usageLimitEntry }];
+    }
     for (const answered of answeredPaneChoices ?? []) {
       result = [...result, {
         kind: 'answered-choice' as const,
@@ -213,7 +221,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     return result;
-  }, [baseRows, proposedPlan, compacting, paneChoice, answeredPaneChoices]);
+  }, [baseRows, proposedPlan, compacting, paneChoice, usageLimitEntry, answeredPaneChoices]);
 
   // Index round markers by the row they should follow. A single row can have
   // multiple markers (e.g. two consecutive rounds without any new messages
@@ -615,9 +623,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       agentId={agentId}
                       subagentByToolUseId={subagentByToolUseId}
                       onOpenSubagent={onOpenSubagent}
-                      turnDiffSummary={row.kind === 'message' && row.message.role === 'assistant' ? turnDiffSummaryByAssistantMessageId?.get(row.message.id) : undefined}
-                      onOpenTurnDiff={onOpenTurnDiff}
-                      resolvedTheme={resolvedTheme}
+                      turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                       hideToolCalls={hideToolCalls}
                       workingPhase={workingPhase}
                       onConfirmCommand={onConfirmCommand}
@@ -625,6 +631,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                       onPaneChoiceAnswered={onPaneChoiceAnswered}
                       bookmarkable={bookmarksEnabled}
                       citeConversationName={citationsEnabled ? conversationName : undefined}
+                      editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                      forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                      forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
                     />
                     {markersForRow?.map((marker) => (
                       <RoundDivider
@@ -663,9 +672,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 agentId={agentId}
                 subagentByToolUseId={subagentByToolUseId}
                 onOpenSubagent={onOpenSubagent}
-                turnDiffSummary={row.kind === 'message' && row.message.role === 'assistant' ? turnDiffSummaryByAssistantMessageId?.get(row.message.id) : undefined}
-                onOpenTurnDiff={onOpenTurnDiff}
-                resolvedTheme={resolvedTheme}
+                turnChanges={row.kind === 'message' && row.message.role === 'assistant' ? turnChangesByAssistantMessageId?.get(row.message.id) : undefined}
                 hideToolCalls={hideToolCalls}
                 workingPhase={workingPhase}
                 onConfirmCommand={onConfirmCommand}
@@ -673,6 +680,9 @@ export const MessagesTimeline = memo(function MessagesTimeline({
                 onPaneChoiceAnswered={onPaneChoiceAnswered}
                 bookmarkable={bookmarksEnabled}
                 citeConversationName={citationsEnabled ? conversationName : undefined}
+                editFromHereConversationName={editFromHereEnabled ? conversationName : undefined}
+                forkFromHereConversationName={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? conversationName : undefined}
+                forkFromHereLastRowId={row.kind === 'message' && forkAnchorIds.has(row.message.id) ? forkLastRowId : undefined}
               />
               {markersForRow?.map((marker) => (
                 <RoundDivider

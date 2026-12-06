@@ -71,6 +71,39 @@ describe('verification artifact', () => {
     expect(readVerificationArtifact(workspace)?.outcome).toBe('passed');
   });
 
+  it('keeps a skipped gate visible: output, reason and the skipped flag (PAN-4590)', () => {
+    writeVerificationArtifact(workspace, 'PAN-4590', [
+      gate({ name: 'lint', output: 'noise' }),
+      gate({ name: 'sast', passed: true, required: false, skipped: true, output: 'SKIPPED: no scan', error: 'Semgrep did not run: binary missing' }),
+    ]);
+
+    const read = readVerificationArtifact(workspace);
+    expect(read?.outcome).toBe('passed');
+    expect(read?.gates.find((g) => g.name === 'lint')).not.toHaveProperty('skipped');
+    expect(read?.gates.find((g) => g.name === 'sast')).toMatchObject({
+      passed: true, required: false, skipped: true, output: 'SKIPPED: no scan', error: 'Semgrep did not run: binary missing',
+    });
+  });
+
+  it('keeps the output of a passing gate that asks for it (PAN-4590)', () => {
+    writeVerificationArtifact(workspace, 'PAN-4590', [
+      gate({ name: 'sast', passed: true, required: false, keepOutput: true, output: 'nosemgrep src/app.py:7' }),
+    ]);
+    expect(readVerificationArtifact(workspace)?.gates[0]).toMatchObject({ passed: true, output: 'nosemgrep src/app.py:7' });
+  });
+
+  it('an advisory sast failure keeps its findings but does not fail the run (PAN-4590)', () => {
+    writeVerificationArtifact(workspace, 'PAN-4590', [
+      gate({ name: 'lint' }),
+      gate({ name: 'sast', passed: false, required: false, output: 'src/app.py:3 [ERROR] rule.shell' }),
+    ]);
+
+    const read = readVerificationArtifact(workspace);
+    expect(read?.outcome).toBe('passed');
+    expect(read?.failedCheck).toBeUndefined();
+    expect(read?.gates.find((g) => g.name === 'sast')?.output).toContain('rule.shell');
+  });
+
   it('marks an in-progress run as running with the current gate (PAN-2665 live view)', () => {
     writeVerificationArtifact(workspace, 'PAN-5', [gate({ name: 'typecheck' })], { currentGate: 'lint' });
 
@@ -78,6 +111,18 @@ describe('verification artifact', () => {
     expect(read).toMatchObject({ outcome: 'running', currentGate: 'lint' });
     expect(read?.failedCheck).toBeUndefined();
     expect(read?.gates.map((g) => g.name)).toEqual(['typecheck']);
+  });
+
+  it('records a deferred run as skipped, with its reason and no failed check or per-run file (PAN-5760)', () => {
+    writeVerificationArtifact(workspace, 'PAN-5', [
+      gate({ name: 'api-build', passed: false, infraUnavailable: true, error: 'container myn-api-1 is not running' }),
+    ], { skipReason: 'Verification deferred: container myn-api-1 is not running' });
+
+    const read = readVerificationArtifact(workspace);
+    expect(read).toMatchObject({ outcome: 'skipped', skipReason: 'Verification deferred: container myn-api-1 is not running' });
+    expect(read?.failedCheck).toBeUndefined();
+    expect(read?.gates[0]).toMatchObject({ name: 'api-build', passed: false, error: 'container myn-api-1 is not running' });
+    expect(existsSync(join(workspace, '.overdeck', 'verification'))).toBe(false);
   });
 
   it('returns null for a missing or corrupt artifact', () => {

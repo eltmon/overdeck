@@ -21,3 +21,29 @@ describe('fleet palette hits (PAN-4651 WI-21)', () => {
     expect(open).toHaveBeenCalledWith('/conv/@env-desk/conv-a');
   });
 });
+
+describe('fleet palette hits origin filter (PAN-5849)', () => {
+  const machines = [{
+    environmentId: 'env-desk',
+    label: 'desk',
+    conversations: [
+      { ...HIT, conversationId: '@env-desk/agent-made', startedBy: 'agent' as const, startedFrom: 'Flywheel' },
+      { ...HIT, conversationId: '@env-desk/mine', startedBy: 'operator' as const },
+      { ...HIT, conversationId: '@env-desk/older-peer' },
+    ],
+  }];
+  const ids = (actions: ReturnType<typeof fleetHitActions>) => actions.map((action) => action.id);
+
+  it('mine drops agent hits and keeps operator and unlabelled hits', () => {
+    expect(ids(fleetHitActions(machines, vi.fn(), 'mine'))).toEqual(['fleet-@env-desk/mine-title', 'fleet-@env-desk/older-peer-title']);
+  });
+
+  it('agents keeps only the agent hit', () => {
+    expect(ids(fleetHitActions(machines, vi.fn(), 'agents'))).toEqual(['fleet-@env-desk/agent-made-title']);
+  });
+
+  it('describes an operator hit with You', () => {
+    const operator = fleetHitActions(machines, vi.fn(), 'all').find((action) => action.id === 'fleet-@env-desk/mine-title');
+    expect(operator?.description).toContain('You');
+  });
+});

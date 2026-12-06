@@ -61,6 +61,10 @@ const FALLBACK_BACKGROUND = 'radial-gradient(ellipse at 50% 30%, #101a33 0%, #0a
 function styleCanvas(canvas: HTMLCanvasElement): void {
   canvas.style.position = 'fixed';
   canvas.style.inset = '0';
+  // Fill the containing block (.god-view, via contain: paint); a canvas does
+  // not stretch to its insets, and resize() reads this size back.
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
   canvas.style.zIndex = '0';
   canvas.style.display = 'block';
 }
@@ -110,8 +114,8 @@ export function createAurora(canvas: HTMLCanvasElement): AuroraController {
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
-      canvas.width = Math.floor(window.innerWidth * dpr);
-      canvas.height = Math.floor(window.innerHeight * dpr);
+      canvas.width = Math.floor((canvas.clientWidth || window.innerWidth) * dpr);
+      canvas.height = Math.floor((canvas.clientHeight || window.innerHeight) * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
     };
 

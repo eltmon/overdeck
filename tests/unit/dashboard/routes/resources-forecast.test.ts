@@ -98,6 +98,6 @@ function hostVitals(overrides: { availableBytes?: number; cpuPercent?: number } 
     mem: { usedBytes: 1, availableBytes: overrides.availableBytes ?? 1, swapUsedBytes: 0, swapTotalBytes: 0 },
     disk: { usedBytes: 0, freeBytes: 0, reclaimableBytes: 0 },
     docker: { containers: 0, running: 0, stacks: 0, networks: 0, networkPool: { used: 0, total: 31 }, stale: false },
-    agents: { sessions: 0, active: 0, idleOver15m: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
+    agents: { live: 0, working: 0, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 0, hypotheticalUsdPerHour: 0, totalUsd: 0 },
   };
 }

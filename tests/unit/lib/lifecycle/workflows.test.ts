@@ -28,6 +28,8 @@ const {
   mockResolveProjectReposForIssueSync,
   mockAcknowledgeAllOpenRecoveryTrips,
   mockClearAgentOperatorGatesForIssueSync,
+  mockArchiveIssueHandoffSuccessors,
+  mockRemoveHandoffWorktrees,
 } = vi.hoisted(() => ({
   mockExecAsync: vi.fn().mockResolvedValue({ stdout: '', stderr: '' }),
   mockClearReviewStatus: vi.fn(),
@@ -53,6 +55,16 @@ const {
   mockResolveProjectReposForIssueSync: vi.fn(() => null),
   mockAcknowledgeAllOpenRecoveryTrips: vi.fn().mockResolvedValue(0),
   mockClearAgentOperatorGatesForIssueSync: vi.fn().mockReturnValue([]),
+  mockArchiveIssueHandoffSuccessors: vi.fn(async () => ({ steps: [] as unknown[], archived: [] as unknown[] })),
+  mockRemoveHandoffWorktrees: vi.fn(async () => [] as unknown[]),
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-successors.js', () => ({
+  archiveIssueHandoffSuccessors: mockArchiveIssueHandoffSuccessors,
+}));
+
+vi.mock('../../../../src/lib/lifecycle/handoff-worktree.js', () => ({
+  removeHandoffWorktrees: mockRemoveHandoffWorktrees,
 }));
 
 vi.mock('../../../../src/lib/lifecycle/dod-gate.js', async (importOriginal) => {
@@ -490,12 +502,12 @@ describe('workflows', () => {
         if (command.startsWith('git diff origin/main...strike/pan-100')) {
           return { stdout: 'diff --git a/src/strike.ts b/src/strike.ts\n', stderr: '' };
         }
-        if (command.includes('--head "feature/pan-100"')) {
+        if (command.includes('--head feature/pan-100 ')) {
           return { stdout: '[]', stderr: '' };
         }
-        if (command.includes('--head "strike/pan-100"')) {
+        if (command.includes('--head strike/pan-100 ')) {
           return {
-            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
+            stdout: '[{"number":3152,"mergedAt":"2026-07-26T12:00:00Z","headRefOid":"strike-head","baseRefName":"main","headRefName":"strike/pan-100","url":"https://github.com/eltmon/overdeck/pull/3152"}]',
             stderr: '',
           };
         }
@@ -634,6 +646,51 @@ describe('workflows', () => {
 
       expect(verifyStep.success).toBe(false);
       expect(verifyStep.error).toBe('api: 1 unmerged commit(s) on feature/pan-100. Merge before closing out.');
+    });
+
+    // PAN-5964 (MIN-1142): a Linear-tracked issue has no ctx.github, so the
+    // merged PR must come from the member repo's own forge.
+    it('accepts a GitHub squash-merged member of a polyrepo whose issue is not GitHub-tracked', async () => {
+      const pluginPath = join(testDir, 'openclaw-plugin');
+      const apiPath = join(testDir, 'api');
+      mockResolveProjectReposForIssueSync.mockReturnValue([
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'openclaw-plugin', repoPath: pluginPath, forge: 'github', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 0, required: true },
+        { projectKey: 'myn', projectPath: testDir, repoKey: 'api', repoPath: apiPath, forge: 'gitlab', sourceBranch: 'feature/pan-100', targetBranch: 'main', mergeOrder: 1, required: true },
+      ]);
+      mockExecAsync.mockImplementation(async (command: string, options?: { cwd?: string }) => {
+        if (options?.cwd !== pluginPath) return { stdout: '', stderr: '' };
+        if (command === 'git branch --list "feature/pan-100" 2>/dev/null || true') {
+          return { stdout: '  feature/pan-100\n', stderr: '' };
+        }
+        if (command === 'git merge-base --is-ancestor feature/pan-100 origin/main') {
+          throw new Error('not an ancestor after squash merge');
+        }
+        if (command.startsWith('git diff origin/main...feature/pan-100')) {
+          return { stdout: 'diff --git a/src/plugin.ts b/src/plugin.ts\n', stderr: '' };
+        }
+        if (command.startsWith('gh pr list --state merged --head feature/pan-100 ')) {
+          return {
+            stdout: '[{"number":12,"mergedAt":"2026-12-02T12:00:00Z","headRefOid":"plugin-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/acme/openclaw-plugin/pull/12"}]',
+            stderr: '',
+          };
+        }
+        if (command === 'git rev-parse feature/pan-100 2>/dev/null') {
+          return { stdout: 'plugin-head\n', stderr: '' };
+        }
+        if (command.startsWith('git log origin/main..feature/pan-100')) {
+          return { stdout: 'squashed-commit\n', stderr: '' };
+        }
+        return { stdout: '', stderr: '' };
+      });
+
+      const verifyStep = await verifyBranchMergedImpl({ issueId: 'PAN-100', projectPath: testDir });
+
+      expect(verifyStep.success).toBe(true);
+      expect(verifyStep.details).toEqual([
+        'openclaw-plugin: PR #12 is squash-merged and feature/pan-100 matches the merged PR head',
+      ]);
+      const prLookups = mockExecAsync.mock.calls.filter(([command]) => String(command).startsWith('gh pr list'));
+      expect(prLookups).toEqual([[expect.not.stringContaining('--repo'), expect.objectContaining({ cwd: pluginPath })]]);
     });
 
     it('preserves the branch-absence sentinel when all required polyrepo roots are absent', async () => {
@@ -1119,7 +1176,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"abc123","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1157,7 +1214,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1206,7 +1263,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1248,7 +1305,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1288,7 +1345,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"master","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1338,7 +1395,7 @@ describe('workflows', () => {
         }
         if (command.startsWith('gh pr list')) {
           return {
-            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
+            stdout: '[{"number":2182,"mergedAt":"2026-07-02T12:00:00Z","headRefOid":"merged-head","baseRefName":"main","headRefName":"feature/pan-100","url":"https://github.com/eltmon/overdeck/pull/2182"}]',
             stderr: '',
           };
         }
@@ -1455,8 +1512,11 @@ describe('workflows', () => {
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.status).toBe('active');
       expect((await findSpecByIssue(testDir, 'PAN-100'))?.document.plan.status).toBe('active');
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('gh issue close 100'))).toBe(true);
+      // PAN-5702: the close comment carries teardown details (remote branch names); it goes to gh as argv.
+      const close = mockExecAsync.mock.calls.find(([file, args]) => file === 'gh' && Array.isArray(args) && args[0] === 'issue' && args[1] === 'close');
+      expect(close?.[1]).toEqual(expect.arrayContaining(['issue', 'close', '100', '--repo', 'eltmon/overdeck']));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
@@ -1729,7 +1789,7 @@ describe('workflows', () => {
 
       await closeOut(ctx);
 
-      const commands = mockExecAsync.mock.calls.map(([command]) => String(command));
+      const commands = mockExecAsync.mock.calls.map(([command, args]) => (Array.isArray(args) ? [command, ...args].join(' ') : String(command)));
       expect(commands.some(command => command.includes('--add-label "closed-out"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "verifying-on-main"'))).toBe(true);
       expect(commands.some(command => command.includes('--remove-label "needs-close-out"'))).toBe(true);
@@ -1756,6 +1816,77 @@ describe('workflows', () => {
       // Verify ceremony was skipped (gate not called, status mutations not run)
       expect(mockEvaluateDodGate).not.toHaveBeenCalled();
       expect(mockMarkRecordPipelineClosedOutSync).not.toHaveBeenCalled();
+    });
+
+    describe('handoff successor cleanup (PAN-5853)', () => {
+      const archivedStep = { step: 'close-out:archive-handoff-successor', success: true, skipped: false, details: ['Archived hoff-a "PAN-5853 slice"'] };
+      const worktreeStep = { step: 'close-out:remove-handoff-worktree', success: true, skipped: false, details: ['Removed worktree /w/hoff-a (branch kept)'] };
+      const archived = [{ name: 'hoff-a', cwd: '/w/hoff-a' }];
+
+      it('runs after the tracker close on a full close-out and removes the archived successors\' worktrees', async () => {
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(mockArchiveIssueHandoffSuccessors).toHaveBeenCalledWith('PAN-5853');
+        expect(mockRemoveHandoffWorktrees).toHaveBeenCalledWith(archived);
+        const names = result.steps.map(step => step.step);
+        const terminal = names.indexOf('close-out:mark-pipeline-terminal');
+        expect(terminal).toBeGreaterThanOrEqual(0);
+        expect(names.indexOf('close-out:archive-handoff-successor')).toBeGreaterThan(terminal);
+        expect(names.indexOf('close-out:remove-handoff-worktree')).toBeGreaterThan(names.indexOf('close-out:archive-handoff-successor'));
+      });
+
+      it('runs on the idempotent close-out path too', async () => {
+        mockReadCompletedCloseOut.mockResolvedValueOnce('2026-12-01T08:00:00Z');
+        mockArchiveIssueHandoffSuccessors.mockResolvedValueOnce({ steps: [archivedStep], archived });
+        mockRemoveHandoffWorktrees.mockResolvedValueOnce([worktreeStep]);
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        expect(result.steps.map(step => step.step)).toEqual([
+          'close-out:idempotent',
+          'close-out:archive-handoff-successor',
+          'close-out:remove-handoff-worktree',
+        ]);
+        expect(mockEvaluateDodGate).not.toHaveBeenCalled();
+      });
+
+      it('turns a throwing cleanup into one skipped step and keeps the close-out successful', async () => {
+        mockArchiveIssueHandoffSuccessors.mockRejectedValueOnce(new Error('database is locked'));
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(true);
+        const cleanup = result.steps.filter(step => step.step === 'close-out:handoff-successors');
+        expect(cleanup).toEqual([{
+          step: 'close-out:handoff-successors',
+          success: true,
+          skipped: true,
+          details: ['Handoff successor cleanup did not run: database is locked'],
+        }]);
+        expect(mockRemoveHandoffWorktrees).not.toHaveBeenCalled();
+      });
+
+      it('never runs when the Definition-of-Done gate blocks close-out', async () => {
+        mockEvaluateDodGate.mockResolvedValueOnce({
+          passed: false,
+          misses: ['deploy'],
+          accepted: [],
+          rows: [{
+            id: 'deploy', num: 7, title: 'Deployed', expected: 'live build includes merge',
+            observed: 'live build is stale', status: 'miss',
+          }],
+        });
+
+        const result = await closeOut({ issueId: 'PAN-5853', projectPath: testDir }, { tracker: successfulTracker() });
+
+        expect(result.success).toBe(false);
+        expect(mockArchiveIssueHandoffSuccessors).not.toHaveBeenCalled();
+      });
     });
 
     it('workflow proceeds to gate when guard returns null (normal path)', async () => {

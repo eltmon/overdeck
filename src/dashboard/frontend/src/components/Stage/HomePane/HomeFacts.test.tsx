@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import type { ProjectCommit } from '@overdeck/contracts'
 import type { AgentsWorking } from '../../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
-import { HomeFacts, formatCost, landedSummary, type HomeFactsProps } from './HomeFacts'
+import { HomeFacts, landedSummary, type HomeFactsProps } from './HomeFacts'
 
 function agents(byRole: Partial<AgentsWorking['byRole']> = {}): AgentsWorking {
   const full = { planning: 0, building: 0, review: 0, test: 0, conversation: 0, other: 0, ...byRole }
@@ -34,6 +34,7 @@ function renderFacts(props: Partial<HomeFactsProps> = {}) {
       changes={{ data: { projectKey: 'wfx', branch: 'main', commits: [] }, isLoading: false, isError: false }}
       spend={{ week: 0, today: 0 }}
       spendUnavailable={false}
+      spendError={false}
       {...handlers}
       {...props}
     />,
@@ -133,15 +134,42 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
 
   it('shows spend in the cyan money color with today below', () => {
     renderFacts({ spend: { week: 412, today: 43 } })
-    expect(fact('Spend this week').value).toHaveTextContent('$412')
+    expect(fact('Spend this week').value).toHaveTextContent('$412.00')
     expect(fact('Spend this week').value).toHaveClass('text-signal-cost-foreground')
-    expect(fact('Spend this week').sub).toHaveTextContent('$43 today')
+    expect(fact('Spend this week').sub).toHaveTextContent('$43.00 today')
     cleanup()
 
     renderFacts({ spend: null, spendUnavailable: true })
     expect(fact('Spend this week').value).toHaveTextContent('—')
     expect(fact('Spend this week').value).not.toHaveClass('text-signal-cost-foreground')
     expect(fact('Spend this week').sub).toHaveTextContent('needs an issue prefix')
+  })
+
+  it('shows — and unavailable when spend fails, even over stale data (PAN-5370)', () => {
+    renderFacts({ spend: null, spendError: true })
+    expect(fact('Spend this week').value).toHaveTextContent('—')
+    expect(fact('Spend this week').value).not.toHaveClass('text-signal-cost-foreground')
+    expect(fact('Spend this week').sub).toHaveTextContent('unavailable')
+    cleanup()
+
+    renderFacts({ spend: { week: 412, today: 43 }, spendError: true })
+    expect(fact('Spend this week').value).toHaveTextContent('—')
+    expect(fact('Spend this week').sub).toHaveTextContent('unavailable')
+    cleanup()
+
+    renderFacts({ spend: null, spendUnavailable: true, spendError: true })
+    expect(fact('Spend this week').sub).toHaveTextContent('needs an issue prefix')
+    cleanup()
+
+    renderFacts({ spend: null })
+    expect(fact('Spend this week').value).toHaveTextContent('…')
+  })
+
+  it('renders a large week spend compactly with the full value on hover (ac2)', () => {
+    renderFacts({ spend: { week: 1265287.43, today: 43 } })
+    const value = fact('Spend this week').value
+    expect(value).toHaveTextContent('$1.27M')
+    expect(value.querySelector('[title]')).toHaveAttribute('title', '$1,265,287')
   })
 
   it('calls each fact handler exactly once', () => {
@@ -159,19 +187,12 @@ describe('HomeFacts (PAN-5294 G-D10)', () => {
   })
 })
 
-describe('landedSummary and formatCost', () => {
+describe('landedSummary', () => {
   it('counts subjects that end in a PR number', () => {
     expect(landedSummary([commit('fix (#12)', 1), commit('fix #12', 2), commit('(#3) first', 3)])).toEqual({
       count: 3,
       viaPrs: 1,
       capped: false,
     })
-  })
-
-  it('formats costs with precision that follows the size', () => {
-    expect(formatCost(412)).toBe('$412')
-    expect(formatCost(43)).toBe('$43.0')
-    expect(formatCost(1.25)).toBe('$1.25')
-    expect(formatCost(0)).toBe('$0')
   })
 })

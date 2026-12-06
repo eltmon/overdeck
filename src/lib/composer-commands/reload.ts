@@ -27,6 +27,12 @@ export async function runComposerReload(
   delete env.OVERDECK_AGENT_ID;
   delete env.OVERDECK_ISSUE_ID;
   delete env.DASHBOARD_URL;
+  // PAN-5729: restart-invocation markers never describe an operator command.
+  // A dashboard started by the supervisor watchdog once carried them, and the
+  // skip flag made every composer reload leave the supervisor on its old build.
+  delete env.OVERDECK_SKIP_SUPERVISOR_CYCLE;
+  delete env.OVERDECK_RESTART_LOCK_HELD;
+  delete env.OVERDECK_RESTART_GATE_CLAIMED;
   env.OVERDECK_DASHBOARD_URL = getDashboardLoopbackApiUrl();
   env.OVERDECK_RESTART_INITIATOR = 'operator:composer';
   env.OVERDECK_COMPOSER_RELOAD_ACTIVITY = activityId;

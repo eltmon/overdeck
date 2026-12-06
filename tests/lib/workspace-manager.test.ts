@@ -237,6 +237,64 @@ describe('copyOverdeckSettingsToWorkspace', () => {
     const workspaceSettings = JSON.parse(readFileSync(join(workspaceDir, '.claude', 'settings.json'), 'utf8'));
     expect(workspaceSettings.hooks).toBeUndefined();
   });
+
+  // PAN-4242: copied into project settings, user-level allow rules become
+  // grants Claude Code asks about at startup unless the repository is trusted.
+  it('does not copy user-level permissions into a new workspace', async () => {
+    const { copyOverdeckSettingsToWorkspace } = await import('../../src/lib/workspace-manager.js');
+
+    writeFileSync(join(homeDir, '.claude', 'settings.json'), JSON.stringify({
+      model: 'opus',
+      permissions: { allow: ['Bash(gh issue create:*)'], additionalDirectories: ['/srv/shared'] },
+    }), 'utf8');
+
+    copyOverdeckSettingsToWorkspace(workspaceDir);
+
+    const workspaceSettings = JSON.parse(readFileSync(join(workspaceDir, '.claude', 'settings.json'), 'utf8'));
+    expect(workspaceSettings.model).toBe('opus');
+    expect(workspaceSettings).not.toHaveProperty('permissions');
+  });
+
+  it('removes user-level grants an earlier sync copied, keeping the workspace\'s own', async () => {
+    const { copyOverdeckSettingsToWorkspace } = await import('../../src/lib/workspace-manager.js');
+
+    writeFileSync(join(homeDir, '.claude', 'settings.json'), JSON.stringify({
+      permissions: { allow: ['Bash(gh issue create:*)'], additionalDirectories: ['/srv/shared'] },
+    }), 'utf8');
+    mkdirSync(join(workspaceDir, '.claude'), { recursive: true });
+    writeFileSync(join(workspaceDir, '.claude', 'settings.json'), JSON.stringify({
+      permissions: {
+        allow: ['Bash(gh issue create:*)', 'Bash(make:*)'],
+        additionalDirectories: ['/srv/shared'],
+      },
+    }), 'utf8');
+
+    copyOverdeckSettingsToWorkspace(workspaceDir);
+
+    const workspaceSettings = JSON.parse(readFileSync(join(workspaceDir, '.claude', 'settings.json'), 'utf8'));
+    expect(workspaceSettings.permissions).toEqual({ allow: ['Bash(make:*)'] });
+  });
+
+  it('keeps a workspace deny rule and both hook sets', async () => {
+    const { copyOverdeckSettingsToWorkspace } = await import('../../src/lib/workspace-manager.js');
+
+    writeFileSync(join(homeDir, '.claude', 'settings.json'), JSON.stringify({
+      permissions: { allow: ['Bash(gh issue create:*)'] },
+      hooks: { PostToolUse: [{ command: 'echo user' }] },
+    }), 'utf8');
+    mkdirSync(join(workspaceDir, '.claude'), { recursive: true });
+    writeFileSync(join(workspaceDir, '.claude', 'settings.json'), JSON.stringify({
+      permissions: { deny: ['Bash(rm -rf:*)'] },
+      hooks: { PostToolUse: [{ command: 'echo workspace' }] },
+    }), 'utf8');
+
+    copyOverdeckSettingsToWorkspace(workspaceDir);
+
+    const workspaceSettings = JSON.parse(readFileSync(join(workspaceDir, '.claude', 'settings.json'), 'utf8'));
+    expect(workspaceSettings.permissions).toEqual({ deny: ['Bash(rm -rf:*)'] });
+    expect(workspaceSettings.hooks.PostToolUse.map((hook: { command: string }) => hook.command))
+      .toEqual(['echo user', 'echo workspace']);
+  });
 });
 
 describe('createWorkspace', () => {
@@ -296,8 +354,18 @@ describe('createWorkspace', () => {
       // cut from origin/main after a fetch, never interpolated into a shell.
       expect(mockExecAsync).toHaveBeenCalledWith(
         'git',
-        ['worktree', 'add', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
+        ['worktree', 'add', '--no-track', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
         expect.objectContaining({ cwd: tempDir }),
+      );
+      expect(mockExecAsync).toHaveBeenCalledWith(
+        'git',
+        ['config', '--replace-all', 'branch.feature/pan-2050.remote', 'origin'],
+        expect.objectContaining({ cwd: workspacePath }),
+      );
+      expect(mockExecAsync).toHaveBeenCalledWith(
+        'git',
+        ['config', '--replace-all', 'branch.feature/pan-2050.merge', 'refs/heads/feature/pan-2050'],
+        expect.objectContaining({ cwd: workspacePath }),
       );
       expect(readFileSync(recordPath, 'utf8')).toBe('{"issueId":"PAN-2050"}\n');
     } finally {
@@ -321,6 +389,7 @@ describe('createWorkspace', () => {
       repos: [
         { name: 'fe', path: 'frontend' },
         { name: 'api', path: 'api' },
+        { name: 'docs', path: 'docs', link_type: 'symlink' as const, readonly: true },
       ],
     };
 
@@ -342,6 +411,32 @@ describe('createWorkspace', () => {
           expect(cmd.trim().endsWith(' install')).toBe(false);
         }
       }
+
+      for (const repoName of ['fe', 'api']) {
+        const repoWorkspacePath = join(workspacePath, repoName);
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['worktree', 'add', '--no-track', '-b', 'feature/min-1135', repoWorkspacePath, 'origin/main'],
+          expect.anything(),
+        );
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['config', '--replace-all', 'branch.feature/min-1135.remote', 'origin'],
+          expect.objectContaining({ cwd: repoWorkspacePath }),
+        );
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['config', '--replace-all', 'branch.feature/min-1135.merge', 'refs/heads/feature/min-1135'],
+          expect.objectContaining({ cwd: repoWorkspacePath }),
+        );
+      }
+      const docsWorkspacePath = join(workspacePath, 'docs');
+      expect(mockExecAsync.mock.calls.some(
+        ([command, args, options]) => command === 'git'
+          && Array.isArray(args)
+          && args[0] === 'config'
+          && (options as { cwd?: string } | undefined)?.cwd === docsWorkspacePath,
+      )).toBe(false);
     } finally {
       unregisterProject('wm-test-polyrepo-skip');
     }
@@ -533,7 +628,9 @@ describe('stopWorkspaceDocker', () => {
     );
     expect(composeCall).toBeDefined();
     const [, args] = composeCall!;
-    expect(args).toEqual(expect.arrayContaining(['-p', 'overdeck-feature-pan-1140', 'down', '-v', '--remove-orphans']));
+    expect(args).toEqual(expect.arrayContaining(['-p', 'overdeck-feature-pan-1140', 'down', '--remove-orphans']));
+    // PAN-5956: the default stop keeps the stack's named volumes.
+    expect(args).not.toContain('-v');
   });
 
   it('rejects workspace-controlled compose project name mismatches before teardown', async () => {

@@ -51,7 +51,8 @@ defend, and what they do not. User-facing guide:
 - **Connector credential** (PAN-4927) — an Overdeck connector's `odk_<64 hex>`
   token: a `kind: 'connector'` record bound to the connector's link key
   (`connectorKey`) and its directory client id (`clientId`), minted by
-  `POST /api/connectors/exchange`. It authenticates only from `Authorization:
+  `POST /api/connectors/exchange` or, after root approves an access request,
+  `POST /api/connectors/access-request` (PAN-5686). It authenticates only from `Authorization:
   Bearer odk_…` inside a link-mode channel whose handshake proved
   `connectorKey`; the resolved shape is
   `{ kind: 'connector', tokenId, clientId, connectorKey, scopes }`. Carries
@@ -108,10 +109,10 @@ fresh (`readActiveAccessTokenRecord`, `revokeAccessTokensMatching`), never the
 in-memory snapshot, so it works in CLI processes too.
 
 - **Token file.** `ensureAgentMcpToken(owner)` writes the plaintext to
-  `<owner dir>/mcp-token`, mode `0600`, by temp file plus rename. The owner
-  directory is `~/.overdeck/agents/<agentId>/` for agents and
-  `~/.overdeck/conversations/conv-<name>/` (`conversationStateDir`) for
-  conversations. It reuses the file's token while that token is active, names
+  `~/.overdeck/agent-tokens/<kind>/<id>/mcp-token` (directory `0700`, file
+  `0600`), by temp file plus rename (PAN-5754 D-4: outside the owner's state
+  dir, so an isolated agent's sandbox hides every other owner's token). Revoke
+  also unlinks the pre-PAN-5754 `<owner dir>/mcp-token`. It reuses the file's token while that token is active, names
   the same owner and role, and has exactly the role's scopes; otherwise it
   revokes the owner's tokens and mints one. A mint the registry lost to another
   process's write is minted once more, then the call throws.
@@ -226,12 +227,12 @@ does not list needs `admin` (D-6):
 | Scope | `METHOD path` |
 | --- | --- |
 | `read:events` | `GET /events/stream`, `GET /events/version`, RPC `pan.replayEvents` (PAN-4835) |
-| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938) |
-| `read:conversations` | `GET /api/conversations`, `GET /api/conversations/:id`, `GET /api/conversations/:name/messages`, `GET /api/conversations/:name/about`, `GET /api/palette/search`, `GET /api/conversations/pending-input` (explicit row, PAN-4835), `GET /api/needs-you` (PAN-4944), `GET /api/conversations/:name/pull-requests` (PAN-4943 W-PR1), `GET /api/backend-restart-recovery` (PAN-5091) |
+| `read:state` | `GET /api/issues`, `GET /api/issues/:id` (PAN-5171; `GET /api/issues/resource-allocated` keeps its own explicit `admin` row above it so the `:id` pattern never widens it), `GET /api/agents`, `GET /api/agent-directory`, `GET /api/flywheel/status`, `GET /api/pipeline/membership`, `GET /api/registered-projects` (PAN-5045), `GET /api/versions/self`, `GET /api/activity` (PAN-4835), `GET /api/pull-requests`, `GET /api/pull-requests/conversations` (PAN-4943 W-PR1), RPC `pan.getSnapshot` (PAN-4835), `GET /api/lanes`, `GET /api/lanes/:name`, `GET /api/self/workers`, `GET /api/self/workers/:id`, `GET /api/self/workers/:id/wait`, `POST /api/self/lanes/wait` (PAN-4938), `GET /api/shutdown`, `GET /api/shutdown/preview` (PAN-5342), `GET /api/plan-usage` (PAN-6054; account emails redacted) |
+| `read:conversations` | `GET /api/conversations`, `GET /api/conversations/:id`, `GET /api/conversations/:name/messages`, `GET /api/conversations/:name/about`, `GET /api/palette/search`, `GET /api/conversations/pending-input` (explicit row, PAN-4835), `GET /api/conversations/archived`, `GET /api/conversations/auto-settle-on-merge`, `GET /api/conversations/:name/diffs/full`, `GET /api/conversations/:name/diffs/vs-main` (explicit rows, PAN-5747), `GET /api/needs-you` (PAN-4944), `GET /api/conversations/:name/pull-requests` (PAN-4943 W-PR1), `GET /api/backend-restart-recovery` (PAN-5091), `GET /api/conversations/:name/rewind/options` (PAN-5852) |
 | `tell` | `POST /api/agents/:id/message`, `POST /api/agents/:id/tell`, `POST /api/conversations/:name/message`, `POST /api/conversations/:name/delete-image` (the undo of `upload-image`, PAN-4835), `PUT /api/phones/self/push-key`, `PUT /api/phones/self/notification-preferences` (PAN-5019), `DELETE /api/phones/self` (PAN-4835), `POST /api/conversations/:name/pull-requests`, `DELETE /api/conversations/:name/pull-requests`, `POST /api/conversations/:name/pull-requests/sync` (PAN-4943 W-PR1), `POST /api/self/lanes/report` (PAN-4938) |
-| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091) |
+| `operate` | WebSocket `/ws/terminal` (`WS_TERMINAL_SCOPE`), `POST /api/conversations`, `POST /api/workers`, `POST /api/versions/self/update`, `DELETE /api/versions/self/update`, `POST /api/self/workers`, `POST /api/self/lanes` (PAN-4938), `POST /api/backend-restart-recovery/resume-all`, `POST /api/backend-restart-recovery/dismiss` (PAN-5091), `POST /api/backend-restart-recovery/stop` (PAN-5803), `POST /api/conversations/:name/rewind` (PAN-5852, Edit from here), `POST /api/plan-usage/refresh` (PAN-6054) |
 | `approve` | `POST /api/conversations/:id/permission`, `POST /api/conversations/:id/pane-choice`, `POST /api/conversations/:id/pi-ask-answer`, `POST /api/conversations/:id/codex-approval`, `POST /api/conversations/:name/plan-action`, `POST /api/agents/:id/answer-question`, `POST /api/agents/:id/plan-action`, `POST /api/agents/:id/permissions/:requestId/respond` |
-| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso` |
+| `admin` | everything else, including `/ws/rpc`, `/ws/voice`, `/ws/autopreso`, `/ws/browser` (PAN-6038); explicit rows for `POST /api/shutdown`, `POST /api/shutdown/cancel`, `POST /api/shutdown/force-stop`, `POST /api/shutdown/force-all` (PAN-5342) |
 
 The rows PAN-4835 added are not phone-exclusive (D-8): they widen the same
 scope for a linked machine's operator token and any API token holding that
@@ -280,6 +281,30 @@ an unknown one. `pan mcp serve` takes the token from `OVERDECK_MCP_TOKEN` or a
 server per `POST`, no session); `GET /mcp` and `DELETE /mcp` answer 405 with
 `Allow: POST`. Over Tailscale Funnel, `/mcp` accepts only OAuth tokens (403 `public MCP accepts only OAuth sign-ins` otherwise) and is rate limited; see "Public MCP (PAN-4947)". See [configuration/mcp.mdx](../configuration/mcp.mdx).
 
+### The agent socket (PAN-5754)
+
+The primary dashboard also serves its HTTP app on
+`~/.overdeck/agent-api/dashboard.sock` (directory `0700`, socket `0600`,
+`src/dashboard/server/agent-api-socket.ts`). A Unix-socket request has no
+peer address, so it is never a trusted local caller and passes the gate only
+with a credential. An isolated agent's CLI uses it with its agent token
+(`dashboardFetch`), falling back to TCP only when the socket is missing,
+refused or blocked.
+
+### Hook and self-report routes (PAN-5754 D-16)
+
+The routes hooks and in-pane helpers call (`POST /api/agents/:id/heartbeat`,
+`work-complete`, `stuck`, `plan-checklist`, the internal permission request,
+`/api/hooks/*`, the memory hook routes, conversation `control-ack`) accept the
+internal token or an agent token that speaks for itself: the path `:id`, or the
+owner of the body's `session_id` (`routes/self-or-internal.ts`). A token for
+another agent gets **403** `{ "code": "not-self" }`; a session with no owner is
+refused for agent tokens. `complete-planning` admits an agent token only as the
+issue's own planner, and any other credential needs `admin`. Specialists
+`auto-complete` admits an agent token only as a review or test agent of the
+body's issue. `classify-completion` has no handler auth, so its `tell` row
+admits any `tell`-scoped token (it only classifies text).
+
 ### `/api/self/*` (PAN-4927)
 
 A self route acts for the agent that calls it. The route-scope table admits it
@@ -294,6 +319,13 @@ no `state.json` (or an empty workspace), or whose conversation has no row,
 gets **404** `{ "code": "agent-gone" }`. The agent always comes from the
 token; a self route never reads an agent, issue or conversation from the body,
 query or headers.
+
+`POST /api/self/cli` (`read:state`, PAN-5754 D-7) runs a forwarded `pan` verb
+for an isolated agent: `{ argv, stdin? }` is matched against the closed table in
+`services/self-cli-verbs/`; a role the row does not list gets **403**
+`role-not-allowed`, an argv no row matches **404** `verb-not-forwarded`, and a
+disallowed flag, another issue or a path outside the caller's workspace **400**.
+The job keeps whole stdout and stderr up to 4 MiB; `longRunning` rows get 24 h.
 
 Self routes that run a CLI-only operation start a **job**
 (`src/dashboard/server/services/self-jobs.ts`). A job runs one verb from a
@@ -375,10 +407,13 @@ agent's pending request for the same name. An agent may hold 20 pending
 requests (**429** `too-many-requests`). `GET /api/self/secret-requests/:id/wait`
 (`read:state`) blocks at most 50 s and answers `pending` with `next`,
 `delivered` with `file` (a path, never the value), `declined` or `expired`.
-Only the requesting agent can wait on its request. Requests live in dashboard
-memory (`src/dashboard/server/services/agent-requests.ts`), so after a restart
-a wait answers **404** `unknown-request`, as it does for another agent's id,
-and the agent calls `request_secret` again. The MCP tools over these routes
+Only the requesting agent can wait on its request. Requests survive a dashboard
+restart: the store (`src/dashboard/server/services/agent-requests.ts`) writes
+them through to `overdeck.db` (`agent_requests`, metadata only, never a value)
+and reloads pending and recently ended ones on first use (PAN-5986). A wait on
+a request that expired while the dashboard was down, ended over an hour ago,
+or belongs to another agent answers **404** `unknown-request`, and the agent
+calls `request_secret` again. The MCP tools over these routes
 are `request_secret` and `secret_wait`.
 
 Pull request watches and links (PAN-4943, W-PR1) are self routes too.
@@ -443,7 +478,8 @@ The operator answers agent requests here
 
 - `GET /api/agent-requests` needs `read:conversations` and answers the pending
   requests for the Decisions panel: a secret request's `name` and `prompt`, or
-  a machine-link request's `hint`. It never answers a value, a result or the
+  a machine-link request's `hint`. Each row also carries the requesting
+  caller's `issueId`, or `null`. It never answers a value, a result or the
   agent's directory.
 - `POST /api/agent-requests/:id/secret` (`{ value }`, at most 65,536 bytes),
   `POST /api/agent-requests/:id/linked` and
@@ -484,6 +520,15 @@ validation (FR-9). A browser cannot attach an `Authorization` header to a
 cross-site request without a CORS preflight the server does not grant. Device
 and root-session requests keep both checks.
 
+A route that calls `validateOrigin(request)` directly (for example the
+`/api/conversations/:name/move`, `clear-fork-state`, `pull-requests`,
+`triage` and `schedules` routes) does not exempt the internal token. A CLI
+verb that writes to such a route sends `Origin: getDashboardApiUrl()`, as
+`plan-finalize.ts` and `lane.ts` do. Without it the route answers 403
+`Missing origin` (PAN-5610). Routes behind
+`rejectUnsafeDashboardMutationRequest` or `crossSiteWriteRefusal` accept the
+internal token instead, which `callDashboard` sends.
+
 ## Session mint
 
 `POST /api/dashboard/session` (`routes/dashboard-session.ts`,
@@ -500,24 +545,61 @@ Otherwise the mint passes when any of these is true:
 
 - the internal token is present (header, Bearer, or the one-time
   `#overdeck_token` URL-hash bootstrap `pan up`/`pan dev` inject), or
-- the request's real TCP peer is a **loopback peer** — `127.0.0.1`/`::1`, an
-  IP inside a host-local Docker bridge subnet (`peerIsHostLocalDockerBridge`,
-  the case host-local Traefik fronting `overdeck.localhost` hits from), or, in
-  a container, inside one of the container's own attached-network subnets
+- the request's real TCP peer is a **loopback peer** — `127.0.0.1`/`::1`, or
+  the managed Traefik container (`overdeck-traefik`) forwarding a browser on
+  this machine (`peerIsManagedTraefikForLocalClient`, the case
+  `overdeck.localhost` hits), or, for a dashboard that runs in a container,
+  a peer inside one of its attached-network subnets
   (`peerIsLocalContainerNetwork`) — or
 - the request already carries a valid session cookie or internal token
   (`rejectUnauthorizedDashboardRequest`), so a mint from an already-trusted
   caller just refreshes the cookie's rolling `Max-Age`.
 
-Peer trust reads the real TCP peer (`request.remoteAddress`). A
-Docker-bridge peer is the one exception (PAN-4299): Traefik connects from a
-bridge IP for every client it forwards, LAN clients included, so a bridge peer
-is trusted only when its rightmost `X-Forwarded-For` entry is loopback or a
-host Docker-bridge IP, or the header is absent (`forwardedClientIsLocal`).
-Traefik appends that rightmost entry itself, so a caller can prepend fake
-entries but cannot replace it. A local browser shows up there as the bridge
-gateway (for example `172.23.0.1`), because it reaches Traefik through
-docker-proxy. Literal-loopback and in-container peers do not read the header.
+Peer trust reads the real TCP peer (`request.remoteAddress`). A Docker peer
+is trusted only when it **is** the managed Traefik (PAN-5697): its address must
+be one of the addresses Docker reports for the `overdeck-traefik` container.
+Any other container — a workspace dev stack running a project's own code — is
+treated like a LAN peer and needs a credential, whatever headers it sends.
+Traefik's address is not fixed: it joins every workspace network, and its
+default route (the source IP the dashboard sees) moves as networks attach. So
+`src/dashboard/server/managed-traefik-identity.ts` reads it from the Docker
+Engine API over the Docker unix socket (`DOCKER_HOST=unix://…`, else
+`/var/run/docker.sock`) and caches it for 15 seconds; an unknown Docker peer
+re-reads it at most every 2 seconds, and a cache older than 60 seconds is not
+trusted. The remote request gate middleware and the workspace wake handler
+refresh it before they judge a request. A forward DNS lookup of
+`overdeck-traefik` is not used: any compose service can claim that network
+alias. When the host dashboard cannot read Docker, no Docker peer is trusted, so
+a browser on `overdeck.localhost` cannot mint; `http://localhost:3011` (a
+loopback peer) still works.
+
+A dashboard that itself runs inside a container (an Overdeck dev or UAT stack)
+keeps the older, wider rule: it trusts any peer inside one of its own
+attached-network subnets (`peerIsLocalContainerNetwork`). That peer check does
+not read `X-Forwarded-For`, but `isTrustedLocalCaller` still applies
+`dashboard.require_token_mint`: with the toggle on, a container peer whose
+request carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` is
+refused, and that includes every request Traefik forwards. With the toggle off
+(the default), two peers mint there — Traefik, and the stack's own Vite
+frontend, whose `/api` proxy carries the page-host session mint ("Two-host
+mint" below) and adds no forwarding header. Any container that can reach that Vite server can use
+the proxy, so narrowing to Traefik would not protect that dashboard. Other
+containers on the stack's networks are therefore still trusted by that stack's
+dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
+host dashboard.
+
+The Traefik peer must also forward a local client (PAN-4299): Traefik connects
+from its own address for every client it forwards, LAN clients and other
+containers included, so the rightmost `X-Forwarded-For` entry must be loopback
+or exactly the gateway of one of Traefik's networks. Traefik appends that
+rightmost entry itself, so a caller can prepend fake entries but cannot replace
+it. A local browser shows up there as the bridge gateway (for example
+`172.23.0.1`, the host's own address on that bridge), because it reaches
+Traefik through docker-proxy. A container that calls Traefik directly shows up
+as its own bridge IP, which is no gateway, so it is refused. A Traefik request
+without the header is refused. Literal-loopback and in-container peers are not
+judged by the forwarded client; with `require_token_mint` on, they are refused
+whenever they carry a forwarding header.
 With
 `dashboard.require_token_mint: true` (see "Remote request gate"), a
 literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
@@ -525,7 +607,7 @@ literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
 Serve and cloudflared target `http://127.0.0.1:<port>`) forwarding a remote
 visitor. A local caller still mints whatever the toggle says (PAN-5344): a
 loopback peer with no forwarding header (a browser on `localhost:3011`) and a
-Docker-bridge peer whose forwarded client is local (a browser on
+managed-Traefik peer whose forwarded client is local (a browser on
 `overdeck.localhost`). `isTrustedLocalCaller` (`dashboard-auth.ts`) is the one
 rule; the mint, the remote request gate and the account routes all call it.
 
@@ -539,13 +621,17 @@ each host needs its own mint.
 `authorizeDashboardUpgrade(headers, method, requiredScope = 'admin')`
 (`src/dashboard/server/ws-auth.ts`) is the single chokepoint all four raw
 upgrades route through — `/ws/terminal`, `/ws/rpc`, `/ws/voice`,
-`/ws/autopreso`. The one upgrade that happens **before** any credential is
+`/ws/autopreso`, `/ws/browser`. The one upgrade that happens **before** any credential is
 `/ws/link` (PAN-4645): it only carries the secure channel's own handshake, which
 is the authentication, and the raw-TCP channel on the dashboard port is the
 same thing without HTTP (`channel-listener.ts` reads the first byte; `0x00` is
 a channel). Everything that then travels inside the channel, including these
 four upgrades, passes this gate like any other connection, with the channel
-marker as its credential context. It runs four checks in order:
+marker as its credential context. An upgrade on an overdeck.ai relay socket
+never gets this far: `setupRelayIngressGuard`
+(`src/dashboard/server/relay-ingress-guard.ts`, the first raw handler) answers
+it with **403** before any other upgrade listener runs (PAN-5492). It runs four
+checks in order:
 
 1. **Origin** (`validateOriginHeaders`) — a *present* `Origin` (or `Referer`)
    must be in `getTrustedOrigins()`, or the upgrade is rejected with **403**.
@@ -563,7 +649,8 @@ marker as its credential context. It runs four checks in order:
 4. **Scope** — the credential's scopes must satisfy `requiredScope`, or the
    upgrade is rejected with **403** (`Forbidden: missing scope <scope>`).
    `/ws/terminal` passes `operate`; `/ws/rpc` (it carries `terminalWrite` and
-   `writeFileAtPath`), `/ws/voice` and `/ws/autopreso` keep `admin`.
+   `writeFileAtPath`), `/ws/voice`, `/ws/autopreso` and `/ws/browser` (it drives a
+   browser tab, PAN-6038) keep `admin`.
 
 On success `authorizeDashboardUpgrade` returns the credential, so the handler
 can close a device's or token's socket when it is revoked.
@@ -641,6 +728,9 @@ revoking:
 - `/ws/rpc` runs inside Effect's RPC server, which owns the socket: revocation
   interrupts the handler, and Effect's release closes the socket without a
   close code. The client's reconnect then gets 401.
+- `/ws/browser` is an Effect route wrapped in `withRpcRevocation`: revocation
+  closes the socket with code `4401`, and the client stops after three refused
+  reconnects.
 - `/events/stream` ends through `Stream.interruptWhen`
   (`endStreamOnDeviceRevocation`).
 
@@ -899,6 +989,20 @@ secure channel.
   routes read `connector-pairing.ts`'s in-memory request store directly; a
   request (pending or paired) is pruned 24 hours after its code expired or it
   paired, whichever applies.
+- **Access requests (PAN-5686).** A connector without a pairing string asks
+  for access inside a connector-request channel (mode `04`, admitted only from
+  the directory's WebRTC transport). **`POST /api/connectors/access-request`**
+  is reachable only in such a channel (`CONNECTOR_REQUEST_CHANNEL_ALLOWLIST`;
+  401 everywhere else). It takes `{ v: 1, clientId, name, platform, scopes }`
+  and answers 201 or 202 while the request is pending. Once root approves, the
+  connector's next POST mints the `connector` record bound to the channel's
+  proved key, exactly as the exchange does, and answers 200 with
+  `{ v: 1, status: 'approved', token, tokenId, scopes, descriptor }`.
+  **`GET /api/connectors/access-requests`**,
+  **`POST /api/connectors/access-requests/:id/approve`** and **`…/deny`** are
+  root only. All answers carry `Cache-Control: no-store`. The full answer table
+  and the store's limits are in `docs/ANYWHERE-ARCHITECTURE.md` under
+  "Connector credentials".
 - **Cross-refusal.** A code issued for a connector must never pair anything
   else, because the browser exchange would make it an `admin` device.
   `POST /api/pairing/exchange` refuses it with 403 `connector-code` before
@@ -924,10 +1028,18 @@ The server binds `0.0.0.0`, and many routes check only `Origin`.
 middleware, merged into `makeRoutesLayer`, that decides whether a request may
 reach any route at all:
 
-0. A Tailscale Funnel request may reach only `POST /hooks/*` and, while
-   `mcp.public.enabled` is on, the nine public MCP surfaces in
-   `PUBLIC_MCP_SURFACES`; anything else is **404** (see "Webhook triggers and
-   Tailscale Funnel").
+0. A public request reaches only what its ingress allows; anything else is
+   **404**. `publicIngressOf` (`src/dashboard/server/public-ingress.ts`) reads
+   the relay socket tag first, then the Funnel header.
+   - A Tailscale Funnel request may reach only `POST /hooks/*` and, while
+     `mcp.public.enabled` is on, the nine public MCP surfaces in
+     `PUBLIC_MCP_SURFACES` (see "Webhook triggers and Tailscale Funnel").
+   - An overdeck.ai relay request (a socket tagged by the MCP relay ingress,
+     PAN-5492) reaches only the nine public MCP surfaces, and only while
+     `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid
+     `mcp.public.relay.hostname` all hold (`isPublicIngressOpen('relay')`).
+     `POST /hooks/*` is **404** over the relay. Its upgrades never reach the
+     gate: `setupRelayIngressGuard` refuses them with **403** first.
 1. The path is not under `/api/` or `/events/` (the static SPA): pass.
 2. `METHOD path` is on `REMOTE_GATE_ALLOWLIST`: pass. The list is
    `GET /api/health`, `GET /api/environment`, `OPTIONS` and
@@ -941,7 +1053,21 @@ reach any route at all:
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
    as the mint): pass. With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
-   remote; a bridge peer whose forwarded client is local stays local.
+   remote; a managed-Traefik peer whose forwarded client is local stays local.
+   Agent isolation (PAN-5754) narrows this rule twice:
+   - **Peer rule (D-10).** On Linux, for a literal-loopback request with no
+     credential, `ensurePeerIdentityFresh` resolves once per connection whether
+     a process in a live isolated launcher's tree owns the connection
+     (`src/dashboard/server/isolated-peer.ts`: `/proc/net/tcp{,6}` inode, the
+     roots in `~/.overdeck/isolation/roots/`, `/proc/<pid>/fd`). Such a
+     connection is not a trusted local caller and never mints a session.
+     `POST /api/agents/:id/lifecycle` with `x-overdeck-pty-token` is exempt
+     (its handler checks the PTY token). With no live roots nothing in `/proc`
+     is read; without `/proc/net/tcp` (macOS) the rule is off.
+   - **Traefik (D-11).** While `agents.isolation.enabled` is true, a
+     Traefik-forwarded request is never a trusted local caller; the mint
+     answers **401** `{ "code": "isolation-sign-in" }`. A browser with the
+     session cookie authenticates by credential and is unaffected.
 5. Otherwise: **401** `{ "error": "unauthorized" }`.
 
 The gate normalizes the path before deciding (query, absolute-form target,
@@ -976,8 +1102,11 @@ public traffic to `127.0.0.1`, so with the default `require_token_mint: false` a
 funneled request would look like the local operator. Every funneled request
 carries `Tailscale-Funnel-Request: ?1`: tailscaled deletes any client-sent copy
 and sets it (`ipn/ipnlocal/serve.go` `addTailscaleIdentityHeaders`), so the
-header cannot be forged through Funnel. `isTailscaleFunnelRequest` in
-`routes/dashboard-auth.ts` detects it, and:
+header cannot be forged through Funnel. `publicIngressOf` (and
+`publicIngressOfIncoming` for raw Node requests) in
+`src/dashboard/server/public-ingress.ts` classifies it as `funnel` from that
+header, after checking the relay socket tag; `ws-auth.ts`, which has no socket,
+uses `hasFunnelHeader`. Then:
 
 - the remote request gate answers **404** `{ "error": "not found" }` to a Funnel
   request for any method or (normalized) path other than `POST /hooks/*` and,
@@ -1015,6 +1144,31 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - `GET`/`PUT /api/mcp/public` (`routes/mcp-public.ts`, internal token or root
   session only) report and set the switch, with the Funnel commands and the
   public `/mcp` URL.
+- `GET`/`PUT /api/mcp/relay` (`routes/mcp-relay.ts`, internal token or root
+  session only, primary dashboard only) report and set the overdeck.ai relay
+  switch; enabling claims the relay hostname from the account service. Over the
+  relay itself these routes are 404 like every non-public path.
+
+**Public MCP over the overdeck.ai relay (PAN-5492).** The relay forwards a whole
+TLS connection and this dashboard terminates it, so a relay visitor controls
+every header, the Funnel header and `X-Forwarded-For` included. The MCP relay
+ingress tags each decrypted socket with `markRelaySocket` before HTTP sees it,
+and `publicIngressOf` reads that tag before any header: a tagged request is
+`relay` whatever it sends. Over the relay, the same rules as Funnel apply, with
+these differences. Rule 0 admits it only while `isPublicIngressOpen('relay')`
+holds (`mcp.public.enabled`, `mcp.public.relay.enabled` and a valid hostname),
+and never to `POST /hooks/*`. `isTrustedLocalCaller`, `isTrustedLocalNodeRequest`
+and `isLoopbackPeer` are false for it, and its socket never reports a loopback
+address. `public-mcp-funnel.ts` rate-limits it on the tag's client IP (from the
+relay's `open` frame), never on `X-Forwarded-For`, and every audit entry's
+`details` carry `"ingress":"funnel"` or `"ingress":"relay"`. `/mcp` accepts only
+OAuth tokens (**403** `PUBLIC_OAUTH_ONLY`), and the OAuth issuer is
+`https://<mcp.public.relay.hostname>`, never derived from `Host`. Because the
+relay exposes every path, the raw Node handlers refuse it too:
+`setupRelayIngressGuard` answers every upgrade with **403** before any other
+upgrade listener runs, the knowledge viewer proxy never proxies it, the wake
+host answers **404**, and the account sign-in callback answers **404**. The
+machine side is described in [MCP-RELAY.md](MCP-RELAY.md) ("Machine side").
 
 ## Threat model
 
@@ -1033,12 +1187,19 @@ stay 404. The switch is read from the operator's global `config.yaml` only
 - A leaked access token: it reaches only the routes its scopes name, can never
   mint a session, a pairing credential or another token, and revoking it ends
   its access and open connections at once.
+- Other Docker containers on this machine reaching the host dashboard
+  (PAN-5697). A workspace dev stack container that calls the dashboard port
+  directly gets **401** without a credential, whatever `X-Forwarded-For` it
+  forges. With the default `traefik.bind`, one that calls Traefik's own address
+  shows up as its own bridge IP, which is no gateway, so it gets **401** too.
+  Before PAN-5697 any peer inside a host Docker bridge subnet was trusted.
+  A dashboard that runs inside a container is not covered (see "Peer trust").
 - LAN clients reaching the dashboard through Traefik with a forged `Host`
   header (PAN-4299). Traefik publishes 80/443/8080 on `127.0.0.1` by default
   (`traefik.bind` in `~/.overdeck/config.toml`), so other machines cannot
-  connect. Even with `bind = "all"`, a Docker-bridge peer whose rightmost
-  `X-Forwarded-For` entry is not loopback or a host Docker-bridge IP gets
-  **401** from the session mint and from the remote request gate. With
+  connect. Even with `bind = "all"`, a Traefik request whose rightmost
+  `X-Forwarded-For` entry is not loopback or a gateway of Traefik's networks
+  gets **401** from the session mint and from the remote request gate. With
   `bind = "all"`, Overdeck writes the 80, 443 and 8080 port lines with the
   explicit IPv4 host address `0.0.0.0`, which requests no IPv6 `[::]` listener
   for those ports. A port line you add without a host address
@@ -1088,8 +1249,12 @@ distinct causes produce different symptoms:
   from Settings → Anywhere (`~/.overdeck/trusted-origins.json`).
 - **Non-loopback peer with no credential** — the mint's origin check passes
   but neither the internal token nor an existing session is present and the
-  peer is not loopback/Docker-bridge/in-container, so the mint itself 401s →
-  `unauthorized`. Fix: open the dashboard through `pan up` (its `#overdeck_token`
+  peer is not loopback or the managed Traefik forwarding a local browser, so
+  the mint itself 401s → `unauthorized`. Through `overdeck.localhost` this
+  also happens when the dashboard cannot read the `overdeck-traefik` container
+  from Docker (the server logs `cannot read the overdeck-traefik container`
+  once). Open `http://localhost:3011` instead, or make the Docker socket
+  readable by the dashboard's user. Fix: open the dashboard through `pan up` (its `#overdeck_token`
   hash bootstrap mints once with the internal token) or from a browser
   actually running on this machine.
 

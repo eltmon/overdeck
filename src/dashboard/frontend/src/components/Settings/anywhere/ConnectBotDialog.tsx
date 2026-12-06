@@ -5,11 +5,12 @@
  */
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
-
+import { Modal } from '../../shared/Modal';
+import formStyles from '../../shared/ModalForm.module.css';
 import {
   ANYWHERE_ACCESS_TOKENS_QUERY_KEY,
   ANYWHERE_ENVIRONMENT_QUERY_KEY,
+  ANYWHERE_MCP_RELAY_QUERY_KEY,
   ANYWHERE_PUBLIC_MCP_QUERY_KEY,
   ANYWHERE_STATUS_QUERY_KEY,
   apiError,
@@ -17,14 +18,17 @@ import {
   isOk,
   loadAnywhereStatus,
   loadEnvironment,
+  loadMcpRelay,
   loadPublicMcp,
 } from './anywhereApi';
 import {
   BOT_PLATFORMS,
+  HOSTED_APPS,
   PUBLIC_MCP_PLACEHOLDER_URL,
   REACH_LABELS,
   TAILSCALE_PLACEHOLDER_ORIGIN,
   defaultBotName,
+  isHostedApp,
   type BotPlatform,
   type BotReach,
 } from './botSnippets';
@@ -32,6 +36,7 @@ import {
   BOTS_CONNECTORS_QUERY_KEY,
   BOT_DEFAULT_SCOPES,
   BOT_SCOPE_CHOICES,
+  BOT_SCOPE_INFO as SCOPE_INFO,
   type BotScope,
   botScopes,
   createConnectorPairing,
@@ -42,37 +47,34 @@ import { requestSettingsSection } from '../../../lib/settingsSection';
 
 const TICKABLE_SCOPES = BOT_SCOPE_CHOICES.filter((scope) => scope !== 'read:state');
 
-const SCOPE_INFO: Record<BotScope, { label: string; hint?: string }> = {
-  'read:state': { label: 'Read state' },
-  'read:conversations': { label: 'Read conversations' },
-  tell: { label: 'Send messages' },
-  operate: { label: 'Operate', hint: 'can start and stop work' },
-  approve: { label: 'Approve', hint: 'can answer questions and permission prompts' },
-};
 
 interface ConnectBotDialogProps {
   open: boolean;
   onClose: () => void;
+  /** PAN-5801: the bot to select when the dialog opens (default Hermes). */
+  initialPlatform?: BotPlatform;
 }
 
 function defaultTicked(): Set<BotScope> {
   return new Set(BOT_DEFAULT_SCOPES.filter((scope) => scope !== 'read:state'));
 }
 
-export function ConnectBotDialog({ open, onClose }: ConnectBotDialogProps) {
+export function ConnectBotDialog({ open, onClose, initialPlatform }: ConnectBotDialogProps) {
   if (!open) return null;
-  return <ConnectBotDialogBody onClose={onClose} />;
+  return <ConnectBotDialogBody onClose={onClose} initialPlatform={initialPlatform ?? 'hermes'} />;
 }
 
-function ConnectBotDialogBody({ onClose }: { onClose: () => void }) {
+function ConnectBotDialogBody({ onClose, initialPlatform }: { onClose: () => void; initialPlatform: BotPlatform }) {
   const queryClient = useQueryClient();
   const { data: status } = useQuery({ queryKey: ANYWHERE_STATUS_QUERY_KEY, queryFn: loadAnywhereStatus });
   const { data: environment } = useQuery({ queryKey: ANYWHERE_ENVIRONMENT_QUERY_KEY, queryFn: loadEnvironment });
 
-  const [platform, setPlatform] = useState<BotPlatform>('hermes');
-  const [reach, setReach] = useState<BotReach>(BOT_PLATFORMS[0]!.reaches[0]!);
+  const [platform, setPlatform] = useState<BotPlatform>(initialPlatform);
+  const [reach, setReach] = useState<BotReach>(
+    () => (BOT_PLATFORMS.find((entry) => entry.id === initialPlatform) ?? BOT_PLATFORMS[0]!).reaches[0]!,
+  );
   const [ticked, setTicked] = useState<Set<BotScope>>(defaultTicked());
-  const [name, setName] = useState(defaultBotName('hermes'));
+  const [name, setName] = useState(() => defaultBotName(initialPlatform));
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forbidden, setForbidden] = useState(false);
@@ -81,6 +83,9 @@ function ConnectBotDialogBody({ onClose }: { onClose: () => void }) {
   // PAN-4947: the same key and loader as the Public MCP panel. A failed load (an older server
   // answers 404) leaves `publicMcp` undefined, which reads as off (D-6).
   const { data: publicMcp } = useQuery({ queryKey: ANYWHERE_PUBLIC_MCP_QUERY_KEY, queryFn: loadPublicMcp, enabled: reach === 'public' });
+  // PAN-5494 D-10: the overdeck.ai relay URL wins while the relay is online. A failed load (an
+  // older server answers 404) leaves `relay` undefined, which reads as no relay URL.
+  const { data: relay } = useQuery({ queryKey: ANYWHERE_MCP_RELAY_QUERY_KEY, queryFn: loadMcpRelay, enabled: reach === 'public' });
 
   const platformEntry = BOT_PLATFORMS.find((entry) => entry.id === platform) ?? BOT_PLATFORMS[0]!;
   // D-10: Tailscale Serve's URL, or the placeholder plus a "not set up" note.
@@ -161,149 +166,144 @@ function ConnectBotDialogBody({ onClose }: { onClose: () => void }) {
 
   const handleShowSetup = () => {
     if (!publicMcp) return;
+    const relayUrl = relay?.state === 'online' ? relay.url : null;
     setOutput({
       kind: 'public',
-      url: publicMcp.mcpUrl ?? PUBLIC_MCP_PLACEHOLDER_URL,
-      urlUnknown: publicMcp.enabled && publicMcp.mcpUrl === null, // D-6
+      url: relayUrl ?? publicMcp.mcpUrl ?? PUBLIC_MCP_PLACEHOLDER_URL,
+      urlUnknown: relayUrl === null && publicMcp.enabled && publicMcp.mcpUrl === null, // D-6
+      viaRelay: relayUrl !== null,
       name: name.trim(),
       scopes: botScopes(ticked),
     });
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50" onClick={onClose}>
-      <div
-        className="bg-card border border-border rounded-lg shadow-2xl w-full max-w-lg mx-4"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="connect-bot-title"
-        data-component="connect-bot-dialog"
-      >
-        <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-          <h3 id="connect-bot-title" className="text-base font-medium text-foreground">Connect a bot</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground transition-colors">
-            <X className="w-5 h-5" />
-          </button>
+    <Modal title="Connect a bot" onClose={onClose}>
+      {output ? (
+        <div className={`${formStyles.content} text-sm`} data-component="connect-bot-dialog">
+          <ConnectBotOutput platform={platform} result={output} onDone={onClose} />
         </div>
+      ) : (
+        <div className={formStyles.form} data-component="connect-bot-dialog">
+          <div className={formStyles.field}>
+            <span className={formStyles.label}>1. Platform</span>
+            <div className="flex flex-wrap gap-3">
+              {BOT_PLATFORMS.map((entry) => (
+                <label key={entry.id} className={formStyles.choice}>
+                  <input
+                    type="radio"
+                    name="connect-bot-platform"
+                    checked={platform === entry.id}
+                    onChange={() => handlePlatformChange(entry.id)}
+                  />
+                  <span className={formStyles.choiceTitle}>{entry.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
 
-        <div className="p-4 space-y-4 text-sm">
-          {output ? (
-            <ConnectBotOutput platform={platform} result={output} onDone={onClose} />
-          ) : (
-            <>
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">1. Platform</span>
-                <div className="flex flex-wrap gap-3">
-                  {BOT_PLATFORMS.map((entry) => (
-                    <label key={entry.id} className="flex items-center gap-1.5 text-xs text-foreground">
-                      <input
-                        type="radio"
-                        name="connect-bot-platform"
-                        checked={platform === entry.id}
-                        onChange={() => handlePlatformChange(entry.id)}
-                      />
-                      {entry.label}
-                    </label>
-                  ))}
-                </div>
+          <div className={formStyles.field}>
+            <span className={formStyles.label}>2. Reach</span>
+            <div className="flex flex-wrap gap-3">
+              {platformEntry.reaches.map((candidate) => (
+                <label key={candidate} className={formStyles.choice}>
+                  <input
+                    type="radio"
+                    name="connect-bot-reach"
+                    checked={reach === candidate}
+                    onChange={() => setReach(candidate)}
+                  />
+                  <span className={formStyles.choiceTitle}>{REACH_LABELS[candidate]}</span>
+                </label>
+              ))}
+            </div>
+            {platform === 'grok-bot' && reach === 'connector' && (
+              <p className={formStyles.hint}>Grok Bot's sandbox cannot run the connector (no WebRTC egress). Use Public MCP.</p>
+            )}
+            {platform === 'grok-bot' && reach === 'public' && (
+              <p className={formStyles.hint}>Public MCP with Grok Bot has not been verified live yet.</p>
+            )}
+            {isHostedApp(platform) && <p className={formStyles.hint}>{HOSTED_APPS[platform].liveStatus}</p>}
+          </div>
+
+          <div className={formStyles.field}>
+            <span className={formStyles.label}>3. Access</span>
+            {reach === 'public' && (platform === 'grok-bot' || isHostedApp(platform)) ? (
+              <p className={formStyles.text}>
+                You choose the access level when you approve the sign-in in this dashboard.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                <label className={formStyles.choice}>
+                  <input type="checkbox" checked disabled />
+                  <span className={formStyles.choiceTitle}>{SCOPE_INFO['read:state'].label} (always on)</span>
+                </label>
+                {TICKABLE_SCOPES.map((scope) => (
+                  <label key={scope} className={formStyles.choice}>
+                    <input
+                      type="checkbox"
+                      checked={ticked.has(scope)}
+                      onChange={(e) => toggleScope(scope, e.target.checked)}
+                    />
+                    <span className={formStyles.choiceTitle}>
+                      {SCOPE_INFO[scope].label}
+                      {SCOPE_INFO[scope].hint && <span className="text-muted-foreground">({SCOPE_INFO[scope].hint})</span>}
+                    </span>
+                  </label>
+                ))}
               </div>
+            )}
+          </div>
 
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">2. Reach</span>
-                <div className="flex flex-wrap gap-3">
-                  {platformEntry.reaches.map((candidate) => (
-                    <label key={candidate} className="flex items-center gap-1.5 text-xs text-foreground">
-                      <input
-                        type="radio"
-                        name="connect-bot-reach"
-                        checked={reach === candidate}
-                        onChange={() => setReach(candidate)}
-                      />
-                      {REACH_LABELS[candidate]}
-                    </label>
-                  ))}
-                </div>
-              </div>
+          <div className={formStyles.field}>
+            <label htmlFor="connect-bot-name" className={formStyles.label}>Name</label>
+            <input
+              id="connect-bot-name"
+              value={name}
+              maxLength={64}
+              onChange={(e) => setName(e.target.value)}
+              className={formStyles.input}
+            />
+          </div>
 
-              <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">3. Access</span>
-                {platform === 'grok-bot' && reach === 'public' ? (
-                  <p className="text-xs text-foreground">
-                    You choose the access level when you approve the sign-in in this dashboard.
-                  </p>
-                ) : (
-                  <div className="space-y-1">
-                    <label className="flex items-center gap-2 text-xs text-foreground">
-                      <input type="checkbox" checked disabled />
-                      {SCOPE_INFO['read:state'].label} (always on)
-                    </label>
-                    {TICKABLE_SCOPES.map((scope) => (
-                      <label key={scope} className="flex items-center gap-2 text-xs text-foreground">
-                        <input
-                          type="checkbox"
-                          checked={ticked.has(scope)}
-                          onChange={(e) => toggleScope(scope, e.target.checked)}
-                        />
-                        {SCOPE_INFO[scope].label}
-                        {SCOPE_INFO[scope].hint && <span className="text-muted-foreground">({SCOPE_INFO[scope].hint})</span>}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="connect-bot-name" className="text-xs text-muted-foreground">Name</label>
-                <input
-                  id="connect-bot-name"
-                  value={name}
-                  maxLength={64}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full bg-background border border-border rounded-md px-2 py-1.5 text-xs text-foreground focus:ring-1 focus:ring-primary"
-                />
-              </div>
-
-              {reach === 'public' ? (
-                publicMcp?.enabled ? (
-                  <button
-                    type="button"
-                    onClick={handleShowSetup}
-                    className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors"
-                  >
-                    Show setup
-                  </button>
-                ) : (
-                  <>
-                    <p className="text-xs text-muted-foreground">
-                      Public MCP is off. Hosted bots need it: turn it on under Public MCP in Settings → Anywhere.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={showPublicMcpSettings}
-                      className="rounded-md border border-border px-3 py-1.5 text-xs text-foreground hover:bg-muted/50 transition-colors"
-                    >
-                      Show Public MCP settings
-                    </button>
-                  </>
-                )
-              ) : forbidden ? (
-                <p className="text-xs text-muted-foreground">Only a browser on this machine can connect bots.</p>
-              ) : (
+          {reach === 'public' ? (
+            publicMcp?.enabled ? (
+              <button
+                type="button"
+                onClick={handleShowSetup}
+                className={`${formStyles.primaryButton} self-start`}
+              >
+                Show setup
+              </button>
+            ) : (
+              <>
+                <p className={formStyles.hint}>
+                  Public MCP is off. Hosted bots need it: turn it on under Public MCP in Settings → Anywhere.
+                </p>
                 <button
                   type="button"
-                  onClick={() => void handleCreate()}
-                  disabled={!canSubmit}
-                  className="rounded-md bg-primary px-3 py-1.5 text-xs text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+                  onClick={showPublicMcpSettings}
+                  className={`${formStyles.button} self-start`}
                 >
-                  {reach === 'connector' ? `Copy for ${platformEntry.label}` : 'Create token'}
+                  Show Public MCP settings
                 </button>
-              )}
-              {error && <p className="text-xs text-destructive">{error}</p>}
-            </>
+              </>
+            )
+          ) : forbidden ? (
+            <p className={formStyles.hint}>Only a browser on this machine can connect bots.</p>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleCreate()}
+              disabled={!canSubmit}
+              className={`${formStyles.primaryButton} self-start`}
+            >
+              {reach === 'connector' ? `Copy for ${platformEntry.label}` : 'Create token'}
+            </button>
           )}
+          {error && <p className={formStyles.error}>{error}</p>}
         </div>
-      </div>
-    </div>
+      )}
+    </Modal>
   );
 }

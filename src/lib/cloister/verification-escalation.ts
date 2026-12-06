@@ -46,14 +46,17 @@ export async function skipMergedVerification(
     try { markRunningVerificationArtifactSkipped(workspacePath, MERGED_VERIFICATION_REASON); }
     catch (err) { console.warn(`[${logPrefix}] Could not finalize the running verification artifact for ${issueId}: ${err instanceof Error ? err.message : String(err)}`); }
   }
-  return { outcome: 'skipped', reason: MERGED_VERIFICATION_REASON };
+  return { outcome: 'skipped', reason: MERGED_VERIFICATION_REASON, merged: true };
 }
 
 /**
- * Announce a verification failure the gates themselves could not record (an
- * incomplete checklist, an empty changeset). The artifact holds the gate runs;
- * this puts the state-derived failure on the activity stream, where it used to
- * go as a `stuck` flag on the review row.
+ * Put a verification failure on the activity stream. Call it only from a
+ * process with an activity store (the dashboard, or the deacon child): the
+ * detached verification worker has none, so its emits are dropped (PAN-5766).
+ * The worker journals `verification.failed` instead, and deacon-lite announces
+ * it (verification-failure-patrol.ts). Callers here: a red CI test job
+ * (ci-failure-feedback.ts) and a supervised run that ends in an infrastructure
+ * error (verification-worker-supervisor.ts).
  */
 export function announceVerificationFailure(issueId: string, failedCheck: string, summary: string): void {
   try {
@@ -96,19 +99,22 @@ export async function liftVerificationStuckPause(issueId: string, logPrefix: str
   }
 }
 
+/**
+ * Pause and stop the work agent: verification is stuck. Resolves the pause
+ * reason, or null when the PR merged and nothing was paused. It announces
+ * nothing (PAN-5766): the caller puts the reason on the failure's one
+ * announcement, so a stuck failure is one activity entry, not two.
+ */
 export async function escalateVerificationStuck(
   issueId: string,
   failedCheck: string,
   cycleCount: number,
-  summary: string,
   logPrefix: string,
-): Promise<void> {
-  if (await skipMergedVerification(issueId, logPrefix)) return;
+): Promise<string | null> {
+  if (await skipMergedVerification(issueId, logPrefix)) return null;
 
   const agentId = `agent-${issueId.toLowerCase()}`;
   const reason = `${VERIFICATION_STUCK_PAUSE_PREFIX} after ${cycleCount}/${VERIFICATION_MAX_CYCLES} attempts (${failedCheck})`;
-
-  announceVerificationFailure(issueId, failedCheck, `${reason}\n\n${summary}`);
 
   try {
     await Effect.runPromise(setAgentPaused(agentId, reason, true));
@@ -117,19 +123,28 @@ export async function escalateVerificationStuck(
   } catch (err) {
     console.error(`[${logPrefix}] Failed to pause ${agentId} after verification stuck:`, err);
   }
+  return reason;
 }
+
+/** How `deliverVerificationFeedback` tells the operator delivery failed. */
+export type SurfaceFeedbackNeedsYou = (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
 
 /**
  * Deliver verification feedback. Resolves true only when the agent accepted
  * the message; false when the PR merged, or delivery failed and the failure
  * was surfaced as needs-you (review of #3993: callers report real delivery).
  * Exported for focused delivery-outcome tests (PR #3874 review).
+ *
+ * `surfaceNeedsYou` defaults to the activity-stream announcement. The
+ * verification worker has no activity store, so it passes its own and
+ * journals the reason with the failure (PAN-5766).
  */
 export async function deliverVerificationFeedback(
   issueId: string,
   message: string,
   details: Record<string, unknown>,
   logPrefix: string,
+  surfaceNeedsYou: SurfaceFeedbackNeedsYou = surfaceIssueFeedbackNeedsYou,
 ): Promise<boolean> {
   if (await skipMergedVerification(issueId, logPrefix)) return false;
 
@@ -172,7 +187,7 @@ export async function deliverVerificationFeedback(
     const reason = outcome.reason ?? 'delivery was not accepted';
     if (heldForOperator && outcome.queuedToMail) {
       console.log(`[${logPrefix}] ${target.agentId} is paused for verification stuck; the notice for ${issueId} is queued to its mail`);
-      await surfaceIssueFeedbackNeedsYou(
+      await surfaceNeedsYou(
         issueId,
         `Verification stuck: ${target.agentId} is paused for the operator; the stuck notice is queued to its mail (${reason})`,
         { specialist: 'verification-gate', ...details },
@@ -180,14 +195,14 @@ export async function deliverVerificationFeedback(
       return false;
     }
     console.warn(`[${logPrefix}] Could not message ${target.agentId}; verification feedback for ${issueId} not delivered: ${reason}`);
-    await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
+    await surfaceNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
       specialist: 'verification-gate',
       ...details,
     });
     return false;
   }
 
-  await surfaceIssueFeedbackNeedsYou(
+  await surfaceNeedsYou(
     issueId,
     heldForOperator
       ? `Verification stuck: agent-${issueId.toLowerCase()} is paused for the operator and was not resumed to receive the notice. ${target.reason}`

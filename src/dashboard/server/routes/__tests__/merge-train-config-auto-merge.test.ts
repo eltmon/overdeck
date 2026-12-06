@@ -22,6 +22,11 @@ vi.mock('../../../../lib/cloister/auto-merge-eligibility.js', async (importOrigi
   isAutoMergeEligible: vi.fn(async () => ({ eligible: true })),
 }));
 vi.mock('../../../../lib/cloister/merge-blockers.js', () => ({ getMergeBlockersPayload: vi.fn(() => []) }));
+const queueMocks = vi.hoisted(() => ({ removeQueuedMerge: vi.fn((_issueId: string) => 0) }));
+vi.mock('../../../../lib/overdeck/merge.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../lib/overdeck/merge.js')>()),
+  removeQueuedMerge: (issueId: string) => queueMocks.removeQueuedMerge(issueId),
+}));
 vi.mock('../../../../lib/overdeck/merge-sync.js', () => ({
   cancelPending: vi.fn(() => true),
   countActionableAutoMerges: vi.fn(() => 0),
@@ -54,6 +59,13 @@ vi.mock('../../../../lib/overdeck/control-settings.js', async (importOriginal) =
   };
 });
 
+// PAN-6070: the schedule door's defaults are the automatic-merge dispatchers;
+// spies over the real ones, so a test can answer for them once.
+vi.mock('../../services/merge-set-gate.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../services/merge-set-gate.js')>();
+  return { ...actual, automaticMergeGate: vi.fn(actual.automaticMergeGate), automaticMergeEligibility: vi.fn(actual.automaticMergeEligibility) };
+});
+
 const {
   deleteAutoMergePayload,
   getPendingAutoMergePayload,
@@ -62,6 +74,7 @@ const {
   postMergeTrainConfigPayload,
 } = await import('../merge-train.js');
 const controlSettings = await import('../../../../lib/overdeck/control-settings.js');
+const mergeRuns = await import('../../services/merge-queue-service.js');
 const skipReasons = await import('../../services/auto-merge-skip-reasons.js');
 
 const READY_FACTS: PrFacts = {
@@ -125,6 +138,19 @@ describe('POST /api/merge-train/auto-merge/schedule', () => {
       forge: 'github',
       projectKey: 'overdeck',
     }));
+  });
+
+  it('defaults to the automatic-merge dispatchers (PAN-6070)', async () => {
+    const { automaticMergeEligibility, automaticMergeGate } = await import('../../services/merge-set-gate.js');
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce(gate());
+    vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
+    const schedule = vi.fn(() => ({ created: true, entry: { id: 1, issueId: 'PAN-3917', status: 'pending' } }));
+    const { isEligible: _injected, ...withoutEligibility } = baseDeps;
+    const result = await postAutoMergeSchedulePayload({ issueId: 'PAN-3917' }, { ...withoutEligibility, schedule: schedule as never });
+    expect(result.status).toBe(200);
+    expect(automaticMergeGate).toHaveBeenCalledWith('PAN-3917', {});
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('PAN-3917', {});
+    expect(schedule).toHaveBeenCalledTimes(1);
   });
 
   it('refuses an issue the merge gate says is not ready', async () => {
@@ -347,6 +373,24 @@ describe('DELETE /api/merge-train/auto-merge/:id', () => {
     expect(result.body).toMatchObject({ status: 'cancelled', cancelledBy: 'operator', remainingActionable: 0 });
     // #4066 review: the cancel also drops the issue's waiting queue entry.
     expect(removeQueued).toHaveBeenCalledWith('PAN-3917');
+  });
+
+  // PAN-5774: the dropped queue entry's waiting run goes with it.
+  it('ends the merge run that waited on the queue entry the cancel removed', () => {
+    mergeRuns._resetMergeRunsForTests();
+    mergeRuns.setMergeRun('PAN-3917', { phase: 'queued', step: 'queued' });
+    queueMocks.removeQueuedMerge.mockReturnValueOnce(1);
+
+    const result = deleteAutoMergePayload('PAN-3917', {
+      getPending: () => entry as never,
+      cancel: () => true,
+      countRemaining: () => 0,
+      announce: vi.fn(),
+    });
+
+    expect(result.status).toBe(200);
+    expect(queueMocks.removeQueuedMerge).toHaveBeenCalledWith('PAN-3917');
+    expect(mergeRuns.getMergeRun('PAN-3917')).toBeNull();
   });
 
   it('returns 409 once the entry is merging', () => {

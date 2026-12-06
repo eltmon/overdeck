@@ -1,16 +1,20 @@
 /**
  * Account deletion with data-holder fan-out (PRD PAN-4293 §7.10; D-15, D-16; FR-7).
  *
- * DELETE /v1/account revokes every device, removes the grant and pending row and opens a deletion job in one
- * batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (the optional VAULT binding, and
- * the connect Directory DO through DIRECTORY, PAN-4959 D-4) to delete the user's data; once every holder acked, the
- * user's device and user rows are deleted.
+ * Deletion (the account page's Delete, PAN-4959) revokes every device, removes the grant and pending row and opens a
+ * deletion job in one batch, then runs the job via ctx.waitUntil. The job asks each bound data holder (billing when Creem is configured,
+ * PAN-4294 D-11; the optional VAULT binding; the connect Directory DO through DIRECTORY, PAN-4959 D-4) to delete the
+ * user's data; once every holder acked, the user's device and user rows are deleted. The billing holder cancels every
+ * live subscription first, so a deleted account is never charged again.
  * The hourly cron (maintenance.ts) retries jobs that are still open.
  */
+import { cancelForUser } from './billing/cancel.ts';
+import { parseBillingConfig } from './billing/catalog.ts';
 import { authenticateRequest } from './devices.ts';
 import { deleteDirectoryAccount } from './directory-view.ts';
 import type { AccountDataHolder, Env, Handler, RequestContext } from './env.ts';
 import { json } from './http.ts';
+import { releaseHostnamesForUser } from './mcp-hostnames.ts';
 
 export type DeletionContext = Pick<RequestContext, 'env' | 'deps'>;
 
@@ -23,15 +27,34 @@ export interface DeletionJobRow {
   completed_at: number | null;
 }
 
-export const HOLDER_NAMES = ['vault', 'directory'] as const;
+export const HOLDER_NAMES = ['billing', 'vault', 'directory'] as const;
 export type HolderName = (typeof HOLDER_NAMES)[number];
 
 /** Names of the data holders bound in this deployment. */
 export function boundHolders(env: Env): HolderName[] {
-  return [...(env.VAULT ? (['vault'] as const) : []), ...(env.DIRECTORY ? (['directory'] as const) : [])];
+  return [
+    ...(parseBillingConfig(env) !== null ? (['billing'] as const) : []),
+    ...(env.VAULT ? (['vault'] as const) : []),
+    ...(env.DIRECTORY ? (['directory'] as const) : []),
+  ];
 }
 
-function holderFor(env: Env, name: string): AccountDataHolder | undefined {
+function holderFor(rc: DeletionContext, name: string): AccountDataHolder | undefined {
+  const env = rc.env;
+  if (name === 'billing') {
+    const cfg = parseBillingConfig(env);
+    if (cfg === null) return undefined;
+    return {
+      deleteAccountData: async (userId) => {
+        if (!(await cancelForUser(rc, cfg, userId))) throw new Error('billing cancel pending');
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM subscriptions WHERE user_id = ?').bind(userId),
+          env.DB.prepare('DELETE FROM checkouts WHERE user_id = ?').bind(userId),
+        ]);
+        return { deleted: true };
+      },
+    };
+  }
   if (name === 'vault') return env.VAULT;
   if (name === 'directory' && env.DIRECTORY) {
     return {
@@ -62,6 +85,7 @@ export async function requestDeletion(rc: DeletionContext, userId: string): Prom
   await db.batch([
     db.prepare('UPDATE users SET deleted_at = ? WHERE user_id = ? AND deleted_at IS NULL').bind(now, userId),
     db.prepare("UPDATE devices SET revoked_at = ?, revoked_by = 'account-deletion' WHERE user_id = ? AND revoked_at IS NULL").bind(now, userId),
+    releaseHostnamesForUser(rc, userId),
     db.prepare('DELETE FROM grants WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM pending_attempts WHERE github_id = ?').bind(user.github_id),
     db.prepare('DELETE FROM user_sessions WHERE user_id = ?').bind(userId),
@@ -82,7 +106,7 @@ export async function runDeletionJob(rc: DeletionContext, userId: string): Promi
   let attempts = job.attempts;
   let lastError = job.last_error;
   for (const name of parseHolders(job.holders_pending)) {
-    const holder = holderFor(rc.env, name);
+    const holder = holderFor(rc, name);
     if (!holder) {
       remaining.push(name);
       lastError = `holder ${name} not bound`;
@@ -111,11 +135,12 @@ export async function runDeletionJob(rc: DeletionContext, userId: string): Promi
   return db.prepare('SELECT * FROM deletion_jobs WHERE user_id = ?').bind(userId).first<DeletionJobRow>();
 }
 
-/** DELETE /v1/account (expired grants allowed: a lapsed tester can still delete their account). */
+/**
+ * DELETE /v1/account: a device token may not delete the account (PAN-5888). Deletion is the account page's
+ * Delete, behind the web session, CSRF field and Origin check. A valid token gets 403 and nothing changes.
+ */
 export const requestDeletionHandler: Handler = async (req, rc) => {
   const result = await authenticateRequest(req, rc, { allowExpiredGrant: true });
   if (!result.ok) return result.response;
-  const requestedAt = await requestDeletion(rc, result.auth.userId);
-  rc.ctx.waitUntil(runDeletionJob(rc, result.auth.userId));
-  return json({ deletionRequestedAt: requestedAt }, 202);
+  return json({ error: 'forbidden' }, 403);
 };

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 
 const execMock = vi.hoisted(() => vi.fn());
-vi.mock('node:child_process', () => ({ exec: execMock }));
+// PAN-5812: repoRootForDir runs git through execFile; route it to the same
+// command-string mock so each test's implementation answers both forms.
+const execFileMock = vi.hoisted(() => vi.fn(
+  (file: string, args: string[], options: unknown, callback: unknown) =>
+    execMock(`${file} ${args.join(' ')}`, options, callback),
+));
+vi.mock('node:child_process', () => ({ exec: execMock, execFile: execFileMock }));
 
 const statMock = vi.hoisted(() => vi.fn());
 vi.mock('node:fs/promises', () => ({ stat: statMock }));
@@ -18,6 +24,8 @@ vi.mock('../../checkpoint/checkpoint-manager.js', () => ({
 }));
 
 vi.mock('../../checkpoint/vs-default-branch.js', () => ({ diffVsDefaultBranch: vi.fn() }));
+// PAN-5418: getConversationDiffFull's own-patch module; mocked like the other sibling modules.
+vi.mock('../conversation-diff-own.js', () => ({ buildOwnPatches: vi.fn(), ownFileChanges: vi.fn() }));
 
 const conversationMocks = vi.hoisted(() => ({
   getConversationByName: vi.fn(),
@@ -30,13 +38,14 @@ vi.mock('../conversations.js', () => ({
 
 vi.mock('node:fs', () => ({ existsSync: vi.fn(() => true) }));
 
-import { getConversationDiffs } from '../conversation-diffs.js';
+import { __resetRepoRootCacheForTests, getConversationDiffs } from '../conversation-diffs.js';
 import type { LegacyConversation } from '../conversations.js';
 
 type ExecCallback = (error: Error | null, result: { stdout: string; stderr: string }) => void;
 
 describe('getConversationDiffs', () => {
   beforeEach(() => {
+    __resetRepoRootCacheForTests();
     execMock.mockReset();
     statMock.mockReset();
     checkpointMocks.findCommitAtTime.mockReset();
@@ -145,6 +154,7 @@ describe('getConversationDiffs', () => {
 describe('getConversationDiffs result cache (PAN-4312)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    __resetRepoRootCacheForTests();
     execMock.mockReset();
     statMock.mockReset();
     checkpointMocks.findCommitAtTime.mockReset();

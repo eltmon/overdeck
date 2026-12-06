@@ -11,7 +11,7 @@
  */
 import { execFile } from 'child_process';
 import { rm } from 'fs/promises';
-import { isAbsolute, relative, resolve } from 'path';
+import { isAbsolute, relative, resolve, sep } from 'path';
 import { promisify } from 'util';
 import {
   insertUatGeneration,
@@ -26,8 +26,56 @@ import type { ResolvedProjectRepo } from '../project-repos.js';
 
 const execFileAsync = promisify(execFile);
 
+/**
+ * PAN-5966: every git call here is bounded. The reconciler's single-flight
+ * holds a project until its tick settles, and the tick now also runs while
+ * the train is off, so one hung fetch must not stall the project forever.
+ * Generous, because assembly merges and pushes whole batches.
+ */
+export const GIT_CALL_TIMEOUT_MS = 10 * 60_000;
 const runGit = (args: string[], cwd: string) =>
-  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024 });
+  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: GIT_CALL_TIMEOUT_MS });
+
+/** PAN-5966: cleanup git calls get a tighter bound; a branch delete is quick or stuck. */
+export const CLEANUP_GIT_TIMEOUT_MS = 60_000;
+// LC_ALL=C: removeOrAlreadyGone matches git's English messages.
+const runCleanupGit = (args: string[], cwd: string) =>
+  execFileAsync('git', args, { cwd, maxBuffer: 16 * 1024 * 1024, timeout: CLEANUP_GIT_TIMEOUT_MS, env: { ...process.env, LC_ALL: 'C' } });
+
+/**
+ * What git prints when the thing a cleanup step removes is already gone.
+ * PAN-5995: `worktree` is git's exact LC_ALL=C line for a path that is not a
+ * registered worktree (`fatal: '<path>' is not a working tree`), so any other
+ * failure that merely mentions a missing file still rejects.
+ */
+export const ALREADY_GONE = {
+  worktree: /^fatal: '.*' is not a working tree$/m,
+  localBranch: /branch '.*' not found/i,
+  remoteBranch: /remote ref does not exist/i,
+} as const;
+
+/**
+ * PAN-5966: one cleanup step. Succeeds when git succeeds or reports the
+ * target already gone; anything else — a refused push, an auth failure, a
+ * timeout kill — rejects, so cleanup leaves `cleanedAt` unset and the next
+ * tick retries. Leaked origin `uat/*` branches are what #5966 is about.
+ */
+export async function removeOrAlreadyGone(
+  args: string[],
+  cwd: string,
+  gone: RegExp,
+  run: (args: string[], cwd: string) => Promise<unknown> = runCleanupGit,
+): Promise<void> {
+  try {
+    await run(args, cwd);
+  } catch (err) {
+    const e = err as { stderr?: unknown; killed?: unknown; message?: unknown };
+    const stderr = typeof e.stderr === 'string' ? e.stderr : '';
+    if (e.killed !== true && gone.test(stderr)) return;
+    const detail = (stderr.trim().split('\n').pop() || (typeof e.message === 'string' ? e.message : String(err))).trim();
+    throw new Error(`git ${args.join(' ')} failed${e.killed === true ? ' (timed out)' : ''}: ${detail}`);
+  }
+}
 
 /** A full or abbreviated commit SHA — the only base a git range may be built from. */
 const GIT_SHA = /^[0-9a-f]{7,40}$/i;
@@ -60,6 +108,12 @@ export function safeGenerationWorktreePath(projectRoot: string, worktreePath: st
   const rel = relative(workspacesRoot, target);
   if (rel === '' || rel.startsWith('..') || isAbsolute(rel)) {
     throw new Error(`unsafe UAT worktree path outside project workspaces: ${worktreePath}`);
+  }
+  // PAN-5966: a generation folder is `uat-<name>` (generationFolderName of a
+  // `uat/` branch). Anything else under workspaces/ — a `feature-*` workspace
+  // above all — is never a UAT path, and cleanup removes these recursively.
+  if (!/^uat-[A-Za-z0-9]/.test(rel.split(sep)[0] ?? '')) {
+    throw new Error(`unsafe UAT worktree path: not a uat-* generation folder: ${worktreePath}`);
   }
   return target;
 }
@@ -165,19 +219,22 @@ export function buildUatGenerationGitDeps(
       return isBookkeepingOnlyMove(parseGitPathList(touched), batchFiles);
     },
 
-    mergeBranch: async (featureBranch) => {
+    mergeBranch: async (featureBranch, sha) => {
       // Prefer the origin ref — feature branches are pushed by work agents and
       // the local ref may lag.
       const safeFeatureBranch = safeBranchName(featureBranch, 'feature', featurePrefix);
       const originRef = `origin/${safeFeatureBranch}`;
-      const ref = await runGit(['rev-parse', '--verify', originRef], worktreePath)
+      // PAN-5786: a pinned commit (the reviewed head) is merged by its SHA, so a
+      // push after the reviewed-head check cannot change what lands.
+      if (sha !== undefined && !GIT_SHA.test(sha)) return { ok: false as const, conflict: false, reason: `not a commit SHA: ${sha.slice(0, 80)}` };
+      const ref = sha ?? await runGit(['rev-parse', '--verify', originRef], worktreePath)
         .then(() => originRef)
         .catch(() => safeFeatureBranch);
       try {
         // --no-ff (PAN-5269): a feature that already contains the base would
         // otherwise fast-forward, so the uat branch would point at an existing
         // feature commit and GitHub would run no `uat/**` push CI for it.
-        await runGit(['merge', '--no-ff', '--no-edit', ref], worktreePath);
+        await runGit(['merge', '--no-ff', '--no-edit', ...(sha ? ['-m', `Merge branch '${safeFeatureBranch}' at ${sha.slice(0, 12)}`] : []), ref], worktreePath);
         return { ok: true as const };
       } catch (err) {
         const { stdout } = await runGit(['ls-files', '-u'], worktreePath).catch(() => ({ stdout: '' }));
@@ -362,6 +419,11 @@ export async function listRemoteUatBranches(projectRoot: string): Promise<string
     .map((ref) => ref.slice('refs/heads/'.length));
 }
 
+/** PAN-5995: a residue-sweep repo key is one plain path segment: no `/`, no `\`, no `..`, not empty. */
+export function isSafeResidueRepoKey(repoKey: string): boolean {
+  return repoKey !== '' && !/[/\\]/.test(repoKey) && !repoKey.includes('..');
+}
+
 /**
  * Polyrepo cleanup deps (PAN-3093). Each member repo owns its own worktree and
  * branch, and the wrapper folder holds them all.
@@ -391,8 +453,8 @@ export function buildPolyrepoCleanupGit(
 
   const deleteBranchIn = async (repoPath: string, branchName: string) => {
     const safeBranch = safeBranchName(branchName, 'uat');
-    await runGit(['branch', '-D', safeBranch], repoPath).catch(() => {});
-    await runGit(['push', 'origin', '--delete', safeBranch], repoPath).catch(() => {});
+    await removeOrAlreadyGone(['branch', '-D', safeBranch], repoPath, ALREADY_GONE.localBranch);
+    await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], repoPath, ALREADY_GONE.remoteBranch);
   };
 
   return {
@@ -410,8 +472,8 @@ export function buildPolyrepoCleanupGit(
       }
       const repoPath = configured.repoPath;
       const safePath = safeGenerationWorktreePath(projectPath, repo.worktreePath);
-      await runGit(['worktree', 'remove', '--force', safePath], repoPath).catch(() => {});
-      await runGit(['worktree', 'prune'], repoPath).catch(() => {});
+      await removeOrAlreadyGone(['worktree', 'remove', '--force', safePath], repoPath, ALREADY_GONE.worktree);
+      await runCleanupGit(['worktree', 'prune'], repoPath).catch(() => {});
       await deleteBranchIn(repoPath, repo.branch);
     },
 
@@ -420,10 +482,21 @@ export function buildPolyrepoCleanupGit(
       // deleted the branch for every recorded repo, and repeating it costs a
       // full remote handshake per repo before its expected failure.
       const recorded = new Set(recordedRepoKeys);
-      for (const repo of writable) {
-        if (recorded.has(repo.repoKey)) continue;
+      const swept = writable.filter((repo) => !recorded.has(repo.repoKey));
+      // PAN-5995: a repo key names a folder inside the generation folder. A key
+      // such as `../uat-other` would still pass the uat-* path check and reach
+      // a sibling generation, so refuse the sweep before any git call.
+      const unsafe = swept.filter((repo) => !isSafeResidueRepoKey(repo.repoKey));
+      if (unsafe.length > 0) {
+        throw new Error(`[uat-cleanup] refusing residue sweep: unsafe repo key(s): ${unsafe.map((r) => JSON.stringify(r.repoKey)).join(', ')}`);
+      }
+      for (const repo of swept) {
+        // A failed assembly can leave an unrecorded worktree with the branch
+        // checked out; remove it first, or `branch -D` fails every tick.
+        const leftover = safeGenerationWorktreePath(projectPath, `${generation.worktreePath}/${repo.repoKey}`);
+        await removeOrAlreadyGone(['worktree', 'remove', '--force', leftover], repo.repoPath, ALREADY_GONE.worktree);
+        await runCleanupGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
         await deleteBranchIn(repo.repoPath, generation.name);
-        await runGit(['worktree', 'prune'], repo.repoPath).catch(() => {});
       }
       // Validate before deleting: this is a recursive removal, and the check
       // refuses anything outside <projectPath>/workspaces.
@@ -441,13 +514,13 @@ export function buildUatGenerationCleanupGit(projectRoot: string): {
   return {
     removeWorktree: async (path) => {
       const safePath = safeGenerationWorktreePath(projectRoot, path);
-      await runGit(['worktree', 'remove', '--force', safePath], projectRoot).catch(() => {});
-      await runGit(['worktree', 'prune'], projectRoot).catch(() => {});
+      await removeOrAlreadyGone(['worktree', 'remove', '--force', safePath], projectRoot, ALREADY_GONE.worktree);
+      await runCleanupGit(['worktree', 'prune'], projectRoot).catch(() => {});
     },
     deleteBranch: async (branchName) => {
       const safeBranch = safeBranchName(branchName, 'uat');
-      await runGit(['branch', '-D', safeBranch], projectRoot).catch(() => {});
-      await runGit(['push', 'origin', '--delete', safeBranch], projectRoot).catch(() => {});
+      await removeOrAlreadyGone(['branch', '-D', safeBranch], projectRoot, ALREADY_GONE.localBranch);
+      await removeOrAlreadyGone(['push', 'origin', '--delete', safeBranch], projectRoot, ALREADY_GONE.remoteBranch);
     },
   };
 }

@@ -92,12 +92,14 @@ interface PendingInputMachine {
   label: string;
   conversations: unknown[];
   agents: unknown[];
+  /** PAN-5762: issues that need the operator with nothing to answer (this machine only). */
+  issues?: unknown[];
 }
 
 const listPendingInput: OverdeckTool = {
   name: 'list_pending_input',
   description:
-    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine.',
+    'List what waits on input on this machine and every online linked machine: conversations (questions, permission prompts, plan approvals, menus) and agents (questions, plan approvals, permission requests). A linked conversation is named @<environment-id>/<name>; pass that name to the answer tools. Linked agents carry remote: true and are answered on their own machine. This machine also lists issues that need the operator with no question to answer (for example a workspace stack that will not start); open the issue to see why.',
   scope: 'read:conversations',
   audience: 'any',
   inputSchema: { type: 'object', properties: {} },
@@ -109,7 +111,13 @@ const listPendingInput: OverdeckTool = {
     if (!isOk(local)) return routeErrorResult(local);
     const localJson = local.json && typeof local.json === 'object' ? (local.json as Record<string, unknown>) : {};
     const machines: PendingInputMachine[] = [
-      { environmentId: null, label: 'this machine', conversations: arrayOr(localJson['conversations']), agents: arrayOr(localJson['agents']) },
+      {
+        environmentId: null,
+        label: 'this machine',
+        conversations: arrayOr(localJson['conversations']),
+        agents: arrayOr(localJson['agents']),
+        issues: arrayOr(localJson['issues']),
+      },
     ];
 
     let fleetError: string | undefined;

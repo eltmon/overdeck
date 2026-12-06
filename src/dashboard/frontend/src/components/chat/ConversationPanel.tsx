@@ -3,7 +3,6 @@ import { inputTargetNotice } from '../../lib/subagentRouting';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { toastResumeOutcome } from '../../lib/resumeOutcome';
 import { useDashboardStore } from '../../lib/store';
-import { useTheme } from '../../hooks/useTheme';
 import { useConversationUiState } from '../../hooks/useConversationUiState';
 import { markTerminalClick, useNeedsTerminalAutoSwitch, type ViewMode } from './useNeedsTerminalAutoSwitch';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,31 +13,32 @@ import { ConversationAboutDrawer } from './ConversationAboutDrawer';
 import type { Conversation } from '../CommandDeck/ConversationList';
 import { MessagesTimeline, type RoundMarker } from './MessagesTimeline';
 import { ComposerFooter } from './ComposerFooter';
+import { EditFromHereHost } from './EditFromHereDialog';
 import { ConversationResumeControls } from './ConversationResumeControls';
 import { useStableComposerProps } from './useStableComposerProps';
 import { useConversationPaneChoice } from '../../lib/useConversationPaneChoice';
 import { ModelPicker, saveStoredHarness, saveStoredModel, type Harness } from './ModelPicker';
 import { resumeConversation } from './conversationResumeApi';
 import { getDefaultConversationModel } from './defaultConversationModel';
-import type { TurnDiffSummary } from './chat-types';
 import {
   useComposerStore,
 } from '../../lib/composerStore';
 import { getWorkingPhase, getPhaseLabel, getPendingToolEntry, isSpinnerPhase, isConversationWorking, type WorkingPhase } from '../../lib/workingPhase';
 import { deriveRoundMarkers } from '../../lib/deriveRoundMarkers';
 import { getHarnessBehavior, type ReviewerRoundMetadata } from '@overdeck/contracts';
-import { DiffPanel } from '../DiffPanel';
-import { DiffWorkerPoolProvider } from '../DiffWorkerPoolProvider';
-import { rootIdForConversation, useRootContext } from '../explorer/rootForConversation';
 import { acceptsInput, ConversationMachineBanner, conversationHeaderStatus, conversationMachineState } from './ConversationMachineBanner';
+import { PendingAgentRequestCards } from './PendingAgentRequestCard';
+import { ConversationPermissionCard } from './ConversationPermissionCard';
 import { ConversationHeader } from './header/ConversationHeader';
 import { ConversationPullRequestProvider } from './TranscriptPullRequestLink';
 import { ConversationBookmarksProvider } from './bookmarks/ConversationBookmarks';
+import { ConversationChangesScope, useConversationChangesContext } from './conversationChanges/ConversationChangesScope';
+import { turnChangesByAnchor } from './messagesTimeline/turnChanges';
 import { BookmarksDrawer } from './bookmarks/BookmarksDrawer';
-import { parseDiffRouteSearch } from '../../lib/diffRouteSearch';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useConversationMutations } from '../CommandDeck/useConversationMutations';
 import { ForkModal } from '../CommandDeck/ForkModal';
+import { AddSkillsModal } from '../CommandDeck/AddSkillsModal';
 import { conversationMessagesQueryKey, useConversationMessagesStream } from './useConversationMessagesStream';
 import { buildMessagesQueryFn, type MessagesResponse } from './messagesQuery';
 import { useOlderHistory } from './useOlderHistory';
@@ -52,28 +52,16 @@ import { useHeldKickoff } from './heldKickoff';
 import { scheduledToChatMessages, useScheduledMessages } from './scheduledMessages';
 import { TranscriptLoadingSkeleton } from './TranscriptLoadingSkeleton';
 import { useComposerDeliveryState } from './useComposerDeliveryState';
+import { isWithinSpawnWindow, useSessionStartedConversation } from './sessionStartSignal';
 import styles from '../CommandDeck/styles/command-deck.module.css';
+import { useConversationUsageLimitEntry } from '../../lib/useUsageLimitHoldEntry';
+import { UsageLimitConversationContext } from './UsageLimitActions';
 
 // PAN-1635: a turn that has shown no transcript progress for this long is
 // stalled, not working. Covers a slow compaction + response (a Claude-native
 // /compact here ran ~128s before any follow-up); finite so a prompt that was
 // eaten by submit-time compaction can't strand the spinner forever.
 // Now lives in lib/workingPhase.ts alongside isConversationWorking (PAN-3770).
-/**
- * How long a conversation row may show "Starting…" without a live session.
- * Genuine spawns are seconds-to-a-couple-minutes; anything older with no
- * session and no endedAt is an interrupted row (reboot/crash), not a
- * spawn-in-flight. The lifecycle poller eventually stamps endedAt — on the
- * 2026-08-05 post-reboot boot it took 5.4 minutes, and for that whole window
- * day-old conversations rendered "Starting…" while their transcripts sat on
- * disk. The spawn window keeps the placeholder for real spawns only.
- */
-const SPAWN_PLACEHOLDER_MAX_AGE_MS = 10 * 60 * 1000;
-function isWithinSpawnWindow(createdAt: string | null | undefined, nowMs = Date.now()): boolean {
-  if (!createdAt) return false;
-  const createdMs = Date.parse(createdAt);
-  return Number.isFinite(createdMs) && nowMs - createdMs < SPAWN_PLACEHOLDER_MAX_AGE_MS;
-}
 
 // ─── Phase icon map ───────────────────────────────────────────────────────────
 
@@ -129,43 +117,10 @@ interface ConversationPanelProps {
   subagentRailCollapsed?: boolean;
 }
 
-// Resolves the conversation's explorer root only while the diff panel is
-// mounted (PAN-5338): rootIdForConversation's own hook, useRootContext,
-// queries /api/registered-projects and /api/workspace-registry, and
-// ConversationPanel must make neither request when the diff is closed
-// (PAN-5291 D1-7/D1-8's no-stage-no-network invariant extends to the diff).
-function ConversationDiffPanel({
-  conversation,
-  agentId,
-  turnDiffSummaries,
-  onClose,
-}: {
-  conversation: Conversation;
-  agentId: string;
-  turnDiffSummaries: TurnDiffSummary[];
-  onClose: () => void;
-}) {
-  const rootContext = useRootContext();
-  const explorerRootId = useMemo(() => rootIdForConversation(conversation, rootContext), [conversation, rootContext]);
-  return (
-    <DiffWorkerPoolProvider>
-      <DiffPanel
-        mode="inline"
-        agentId={agentId}
-        turnDiffSummaries={turnDiffSummaries}
-        onClose={onClose}
-        diffUrlPrefix={`/api/conversations/${encodeURIComponent(conversation.name)}/diffs`}
-        repoPath={conversation.cwd}
-        explorerRootId={explorerRootId}
-      />
-    </DiffWorkerPoolProvider>
-  );
-}
-
 // ─── Component ────────────────────────────────────────────────────────────────
 
 export function ConversationPanel({
-  conversation,
+  conversation: listedConversation,
   viewMode = 'conversation',
   onViewModeChange,
   onArchived,
@@ -186,6 +141,8 @@ export function ConversationPanel({
   onSendFailed,
   subagentRailCollapsed,
 }: ConversationPanelProps) {
+  // PAN-5805: leave "Starting…" on the SessionStart hook, not the next list response.
+  const conversation = useSessionStartedConversation(listedConversation);
   // Resume-click latch: bridges the gap between a successful resume POST and
   // the conversations poll reporting the session alive (up to one poll tick).
   // Spent as soon as the server confirms the session — alive, or endedAt
@@ -306,110 +263,6 @@ export function ConversationPanel({
   const WorkingIcon = PHASE_ICONS[workingPhase];
   const workingIconClass = isSpinnerPhase(workingPhase) ? styles.spinnerIcon : styles.pulseIcon;
 
-  // Theme for diff tree icons
-  const { resolvedTheme } = useTheme();
-
-  // Fetch turn diff summaries — always use JSONL-based conversation diffs
-  // (the checkpoint-based agent diffs path doesn't populate assistantMessageId).
-  // The /diffs endpoint is keyed by a real conversations-table row; session-
-  // backed panels (SessionPanel, DrawerAgentSession) synthesize a conversation
-  // with id < 0 and have no such row, so skip the fetch — otherwise it
-  // 404-polls every 5s with the session id as the conversation name.
-  const isSyntheticConversation = conversation.id < 0;
-  const { data: diffData } = useQuery({
-    queryKey: ['conversation-diffs', conversation.name],
-    queryFn: async () => {
-      const res = await fetch(`/api/conversations/${encodeURIComponent(conversation.name)}/diffs`)
-      if (!res.ok) return null
-      return res.json() as Promise<{ summaries: TurnDiffSummary[] }>
-    },
-    enabled: !isSyntheticConversation,
-    // Ended conversations cannot gain new edits, so stop polling once the session dies.
-    refetchInterval: conversation.sessionAlive ? 5000 : false,
-  })
-
-  const turnDiffSummaryByAssistantMessageId = useMemo(() => {
-    const map = new Map<string, TurnDiffSummary>()
-    if (!diffData?.summaries) return map
-
-    // Get assistant messages for timestamp-based matching
-    const assistantMessages = (messagesData?.messages ?? [])
-      .filter((m: any) => m.role === 'assistant')
-      .sort((a: any, b: any) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
-
-    for (const summary of diffData.summaries) {
-      if (summary.assistantMessageId) {
-        map.set(summary.assistantMessageId, summary)
-        continue
-      }
-
-      // Match by timestamp: find the closest assistant message before the diff completed
-      if (assistantMessages.length > 0 && summary.completedAt) {
-        const diffTime = new Date(summary.completedAt).getTime()
-        let bestMatch: string | null = null
-        let bestDelta = Infinity
-        for (const msg of assistantMessages) {
-          const msgTime = new Date(msg.createdAt).getTime()
-          const delta = diffTime - msgTime
-          if (delta >= 0 && delta < bestDelta) {
-            bestDelta = delta
-            bestMatch = msg.id
-          }
-        }
-        // Only match if within 7 days — reconciled checkpoints may have been
-        // created long after the agent turn completed.
-        if (bestMatch && bestDelta < 7 * 24 * 60 * 60 * 1000) {
-          map.set(bestMatch, summary)
-        }
-      }
-    }
-    return map
-  }, [diffData?.summaries, messagesData?.messages])
-
-  // Diff panel state — read from URL
-  const [diffOpen, setDiffOpen] = useState(() => {
-    const params = parseDiffRouteSearch(
-      Object.fromEntries(new URLSearchParams(window.location.search)),
-    )
-    return params.diff === '1'
-  })
-
-  // Listen for URL changes (popstate)
-  useEffect(() => {
-    const onPopState = () => {
-      const params = parseDiffRouteSearch(
-        Object.fromEntries(new URLSearchParams(window.location.search)),
-      )
-      setDiffOpen(params.diff === '1')
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [])
-
-  const handleOpenTurnDiff = useCallback((turnId: string, filePath?: string) => {
-    const searchParams = new URLSearchParams(window.location.search)
-    searchParams.set('diff', '1')
-    searchParams.set('diffTurnId', turnId)
-    if (filePath) searchParams.set('diffFilePath', filePath)
-    else searchParams.delete('diffFilePath')
-    const url = `${window.location.pathname}?${searchParams.toString()}`
-    window.history.pushState({}, '', url)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-    setDiffOpen(true)
-  }, [])
-
-  const handleCloseDiff = useCallback(() => {
-    const searchParams = new URLSearchParams(window.location.search)
-    searchParams.delete('diff')
-    searchParams.delete('diffTurnId')
-    searchParams.delete('diffFilePath')
-    const query = searchParams.toString()
-    const url = query ? `${window.location.pathname}?${query}` : window.location.pathname
-    window.history.pushState({}, '', url)
-    window.dispatchEvent(new PopStateEvent('popstate'))
-    setDiffOpen(false)
-  }, [])
-
   const resumeMutation = useMutation({
     mutationFn: () => resumeConversation(
       conversation.name,
@@ -515,10 +368,6 @@ export function ConversationPanel({
   const toggleHideToolCalls = onToggleHideToolCalls ?? uiToolState.toggleHideToolCalls;
 
   const showTerminal = conversation.sessionAlive || resumedAwaitingConfirm;
-  // Diff deep-links are transcript-oriented. If this pane was previously left in
-  // terminal mode, do not mount xterm beside the diff; that opens/reopens the PTY
-  // and looks like a reconnect loop when the user only asked to inspect a diff.
-  const effectiveViewMode = diffOpen ? 'conversation' : viewMode;
   useNeedsTerminalAutoSwitch(!!conversation.needsTerminal && showTerminal, viewMode, onViewModeChange);
 
   const isForkingHeader = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
@@ -528,11 +377,11 @@ export function ConversationPanel({
   const { color: statusColor, label: statusLabel, hollow: statusHollow } = conversationHeaderStatus(conversation, { forking: isForkingHeader, spawning: isSpawningHeader, failed: isForkFailedHeader || isSpawnFailed });
   const machineState = conversationMachineState(conversation); // PAN-4650: which machine runs it (D-6 title bar states)
   return (
-    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><div className={styles.conversationTerminal}>
+    <ConversationPullRequestProvider conversation={conversation}><ConversationBookmarksProvider conversationName={conversation.name}><ConversationChangesScope conversation={conversation}><div className={styles.conversationTerminal}>
       {!embedded && (
         <ConversationHeader
           conversation={conversation} agentId={agentId}
-          viewMode={viewMode} effectiveViewMode={effectiveViewMode} onViewMode={handleViewMode}
+          viewMode={viewMode} effectiveViewMode={viewMode} onViewMode={handleViewMode}
           showTerminal={showTerminal} isWorking={isWorking}
           working={{ label: workingLabel, Icon: WorkingIcon, iconClass: workingIconClass }}
           status={{ color: statusColor, label: statusLabel, hollow: statusHollow }}
@@ -546,6 +395,7 @@ export function ConversationPanel({
         />
       )}
       {!embedded && <ConversationMachineBanner conversation={conversation} />}
+      <PendingAgentRequestCards owner={{ kind: 'conversation', name: conversation.name }} />
 
       {/* "About this conversation" drawer — collapsible summary beneath the header */}
       {!embedded && aboutOpen && (
@@ -561,16 +411,15 @@ export function ConversationPanel({
 
       {!embedded && <BookmarksDrawer />}
 
-      <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+      <div data-testid="conversation-pane-row" className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <div className={styles.conversationTerminalBody}>
-          {showTerminal && effectiveViewMode === 'terminal' && (
+          {showTerminal && viewMode === 'terminal' && (
             <ConversationTerminalView conversation={conversation} />
           )}
-          {(effectiveViewMode === 'conversation' || !showTerminal) && (selectedSubagent ? (
+          {(viewMode === 'conversation' || !showTerminal) && (selectedSubagent ? (
             <SubagentTranscript
               conversation={conversation}
               subagent={selectedSubagent}
-              resolvedTheme={resolvedTheme}
               onBack={clearSubagent}
               targetMessageId={subagentTarget ? targetMessageId : undefined}
               targetMessageIndex={subagentTarget ? targetMessageIndex : undefined}
@@ -591,9 +440,6 @@ export function ConversationPanel({
               onSendFailed={onSendFailed}
               roundMarkers={roundMarkers}
               roundMetadata={roundMetadata}
-              turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
-              onOpenTurnDiff={handleOpenTurnDiff}
-              resolvedTheme={resolvedTheme}
               agentId={agentId}
               hideToolCalls={hideToolCalls}
               workingPhase={isWorking ? workingPhase : undefined}
@@ -603,7 +449,8 @@ export function ConversationPanel({
               refreshMessagesOverHttp={refreshMessagesOverHttp}
               messagesData={messagesData}
               messagesLoading={messagesLoading}
-              onOpenTerminal={showTerminal ? () => handleViewMode('terminal') : undefined}
+              // PAN-6014: a host without onViewModeChange (the phone) cannot switch, so offer no button.
+              onOpenTerminal={showTerminal && onViewModeChange ? () => handleViewMode('terminal') : undefined}
               targetMessageId={mainTarget ? targetMessageId : undefined}
               targetMessageIndex={mainTarget ? targetMessageIndex : undefined}
               targetMessageNonce={mainTarget ? targetMessageNonce : undefined}
@@ -629,14 +476,6 @@ export function ConversationPanel({
             />
           ))}
         </div>
-        {diffOpen && diffData?.summaries && (
-          <ConversationDiffPanel
-            conversation={conversation}
-            agentId={agentId ?? conversation.name}
-            turnDiffSummaries={diffData.summaries}
-            onClose={handleCloseDiff}
-          />
-        )}
         <SubagentRail
           conversation={conversation}
           subagents={subagents}
@@ -658,7 +497,10 @@ export function ConversationPanel({
           }}
         />
       )}
-    </div></ConversationBookmarksProvider></ConversationPullRequestProvider>
+      {convMutations.addSkillsTarget && (
+        <AddSkillsModal conversation={convMutations.addSkillsTarget} onClose={convMutations.closeAddSkillsModal} />
+      )}
+    </div></ConversationChangesScope></ConversationBookmarksProvider></ConversationPullRequestProvider>
   );
 }
 
@@ -685,9 +527,6 @@ interface ConversationViewProps {
   roundMarkers?: ReadonlyArray<RoundMarker>;
   /** Reviewer round metadata to derive timeline dividers (PAN-830 high-8). */
   roundMetadata?: ReviewerRoundMetadata;
-  turnDiffSummaryByAssistantMessageId?: Map<string, TurnDiffSummary>;
-  onOpenTurnDiff?: (turnId: string, filePath?: string) => void;
-  resolvedTheme?: 'light' | 'dark';
   /** Agent ID for agent sessions (uses /api/agents/* endpoints instead of /api/conversations/*) */
   agentId?: string;
   /** When true, pure tool-call work groups are collapsed to a single muted line. */
@@ -714,8 +553,14 @@ interface ConversationViewProps {
 
 export type { FailedMessage } from './chat-types';
 
-function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, turnDiffSummaryByAssistantMessageId, onOpenTurnDiff, resolvedTheme, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, messagesData, messagesLoading, onOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
+function ConversationView({ conversation, onResume, onArchive, archivePending = false, resumePending, resumeLabel, sendResumeContract, onSendResumeContractChange, hideComposer = false, onSendFailed: onSendFailedProp, modelPicker, roundMarkers, roundMetadata, agentId, hideToolCalls, workingPhase, agentBusy = false, streamMessagesEnabled = false, receivedFirstPayload = false, refreshMessagesOverHttp, messagesData, messagesLoading, onOpenTerminal, targetMessageId, targetMessageIndex, targetMessageNonce, onTargetMessageHandled }: ConversationViewProps) {
   const isCompacting = useDashboardStore((s) => s.conversationsCompactingByName?.[conversation.name] ?? false);
+  // PAN-5295 D2-5: one turn card per user turn, from the server messages (never
+  // optimistic echoes) and the panel's shared changes query.
+  const changesContext = useConversationChangesContext();
+  const changes = changesContext?.changes ?? null;
+  const turnMessages = messagesData?.messages;
+  const turnCards = useMemo(() => turnChangesByAnchor(turnMessages ?? [], changes), [turnMessages, changes]);
   // Keep optimistic messages and failed-send retries in the conversation-keyed
   // composer store so switching panes cannot discard them (PAN-1591).
   const addOptimistic = useComposerStore((s) => s.addOptimistic);
@@ -750,6 +595,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const handleOpenSubagent = useCallback((toolUseId: string) => { const subagent = subagentByToolUseId.get(toolUseId); if (subagent) updateSelectedSubagent(subagent.agentId); }, [subagentByToolUseId]);
 
   // PAN-3113 — blocking pane choice plus mount-local dashboard answers.
+  const usageLimitEntry = useConversationUsageLimitEntry(conversation.name); // PAN-6057
   const { livePaneChoice, answeredPaneChoices, handlePaneChoiceAnswered } =
     useConversationPaneChoice(conversation.name, agentId);
 
@@ -791,6 +637,9 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
   const isForkInProgress = !!conversation.forkStatus && conversation.forkStatus !== 'failed';
   const isForkFailed = conversation.forkStatus === 'failed';
   const isForking = isForkInProgress || isForkFailed;
+  // PAN-5852: Edit from here and Fork from here share the citation gate plus a harness that can rewind.
+  const rewindEnabled = !hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)
+    && getHarnessBehavior(conversation.harness ?? 'claude-code').capabilities.conversationRewind !== 'none';
   const isSpawnFailed = !!conversation.spawnError;
   // PAN-3744: before this subscription emits, the transcript is loading rather
   // than empty. Keep this signal hook-local because query-cache entries survive
@@ -979,6 +828,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
         </div>
       ) : (
         <ToolBodyLoaderContext.Provider value={toolBodyLoader}>
+        <UsageLimitConversationContext.Provider value={conversation}>
         <MessagesTimeline
           messages={messages}
           workLog={workLog}
@@ -990,6 +840,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onConfirmCommand={handleConfirmCommand}
           proposedPlan={data?.proposedPlan}
           paneChoice={livePaneChoice}
+          usageLimitEntry={usageLimitEntry}
           answeredPaneChoices={answeredPaneChoices}
           onPaneChoiceAnswered={handlePaneChoiceAnswered}
           onOpenTerminal={onOpenTerminal}
@@ -1002,9 +853,7 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           agentId={agentId}
           subagentByToolUseId={subagentByToolUseId}
           onOpenSubagent={handleOpenSubagent}
-          turnDiffSummaryByAssistantMessageId={turnDiffSummaryByAssistantMessageId}
-          onOpenTurnDiff={onOpenTurnDiff}
-          resolvedTheme={resolvedTheme}
+          turnChangesByAssistantMessageId={turnCards}
           hideToolCalls={hideToolCalls}
           workingPhase={workingPhase}
           targetMessageId={targetMessageId}
@@ -1013,12 +862,18 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onTargetMessageHandled={onTargetMessageHandled}
           bookmarksEnabled
           citationsEnabled={!hideComposer && !onResume && !isForking && !conversation.clearedToConvId && acceptsInput(conversation)}
+          editFromHereEnabled={rewindEnabled}
+          forkFromHereEnabled={rewindEnabled}
           history={olderHistory}
           onLoadOlder={olderHistory.loadOlder}
           onLoadOlderUntil={olderHistory.loadOlderUntil}
         />
+        </UsageLimitConversationContext.Provider>
         </ToolBodyLoaderContext.Provider>
       )}
+      <EditFromHereHost conversationName={conversation.name} />
+      {/* PAN-6014: a pending Claude Code permission prompt is answered here, above the composer. */}
+      <ConversationPermissionCard conversationName={conversation.name} onOpenTerminal={onOpenTerminal} />
       {/* PAN-1458: when this conversation was cleared via Claude Code's /clear, show a
           banner linking to the sibling that continues the work. The composer/resume bar
           is suppressed because the conversation is permanently ended — interacting here
@@ -1054,7 +909,6 @@ function ConversationView({ conversation, onResume, onArchive, archivePending = 
           onSendFailed={handleSendFailed}
           agentId={agentId}
           contextWindowUsage={contextWindowUsage}
-          agentBusy={agentBusy}
           subagentNotice={subagentNotice}
           observedEffort={contextWindowUsage?.lastEffort ?? data?.observedEffort ?? null}
           effortResolution={data?.effortResolution ?? null}

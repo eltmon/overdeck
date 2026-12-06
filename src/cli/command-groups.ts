@@ -214,6 +214,26 @@ export const COMMAND_GROUPS = {
     load: () => import('./commands/cost.js'),
     register: (mod, program) => { program.addCommand(mod.createCostCommand()); },
   }),
+  integrate: group({
+    names: ['integrate'],
+    load: () => import('./commands/integrate.js'),
+    register: (mod, program) => mod.registerIntegrateCommands(program),
+  }),
+  semgrep: group({
+    names: ['semgrep'],
+    load: () => import('./commands/semgrep.js'),
+    register: (mod, program) => mod.registerSemgrepCommands(program),
+  }),
+  computer: group({
+    names: ['computer'],
+    load: () => import('./commands/computer.js'),
+    register: (mod, program) => mod.registerComputerCommands(program),
+  }),
+  browser: group({
+    names: ['browser'],
+    load: () => import('./commands/browser.js'),
+    register: (mod, program) => mod.registerBrowserCommands(program),
+  }),
 };
 
 export type CommandGroupKey = keyof typeof COMMAND_GROUPS;

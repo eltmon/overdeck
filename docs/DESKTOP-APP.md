@@ -1,5 +1,7 @@
 # Overdeck Desktop App
 
+For users: see [Desktop app](../features/desktop-app.mdx).
+
 The Electron-based desktop app wraps the Overdeck dashboard in a native window with system tray integration, native notifications, and automatic server embedding.
 
 ---
@@ -17,7 +19,7 @@ chmod +x Overdeck-*.AppImage
 
 Or place it in `~/Applications/` so `pan up` detects and launches it automatically.
 
-You can also install to `~/.local/bin/overdeck` for system-wide detection.
+`pan up` also treats `~/.local/bin/overdeck` as the app, but that path is where `scripts/install.sh` puts the `overdeck` CLI itself, so detection there is wrong; see [#5557](https://github.com/eltmon/overdeck/issues/5557).
 
 ### macOS (DMG)
 
@@ -30,9 +32,9 @@ Open the `.dmg`, drag `Overdeck.app` to `/Applications/`, then launch it. `pan u
 When you launch the desktop app:
 
 1. The embedded dashboard server starts (`dist/dashboard/server.js` under Node.js — not Bun).
-2. The server listens on an available port (default 3011, increments on conflict).
+2. The server listens on port 7825 (`BASE_PORT`); after a crash it restarts with backoff on the next port, up to 7834, and gives up after 8 consecutive failures. It binds `127.0.0.1` (the `OVERDECK_MODE=desktop` default in `src/lib/dashboard-bind-host.ts`); `HOST` in `~/.overdeck.env` overrides it. Only the `pan up` dashboard on `dashboard.api_port` is Traefik's target.
 3. Once the server responds to `/api/health`, a `BrowserWindow` opens and loads the dashboard.
-4. A system tray icon appears, polling `/api/health` every 5 seconds.
+4. A system tray icon appears, polling `/api/health` every 5 seconds (see [System Tray](#system-tray) for what that polling currently does).
 
 The embedded server behaves identically to `pan up` — same SQLite database, same WebSocket endpoints, same REST API. The desktop app sets `OVERDECK_MODE=desktop` and `OVERDECK_NO_BROWSER=1` to suppress the CLI's own browser-open behavior.
 
@@ -80,13 +82,7 @@ While a remote dashboard is shown, links to other origins open in your browser, 
 
 ## System Tray
 
-The tray icon changes color to indicate agent status:
-
-| Color | Meaning |
-|-------|---------|
-| Green | All agents idle |
-| Yellow | Agents active / working |
-| Red | Agent needs attention (input required, stuck, merge failure) |
+The tray icon's color, tooltip counts and dock badge do not reflect agent status today: `/api/health` returns no `agentCount`, `attentionCount` or `lastActivity` for the tray to poll. **Settings → Desktop App → System Tray** (**Show agent count badge**, **Tooltip detail**) has no visible effect until that wiring lands; see [#5556](https://github.com/eltmon/overdeck/issues/5556).
 
 ### Tray Menu
 
@@ -96,16 +92,9 @@ Right-clicking the tray icon shows:
 - **Connect to a Machine…** — open the connect window to pair with or reopen another machine
 - **Use This Computer** — leave the chosen machine and show this computer's dashboard (enabled only while another machine is shown)
 - **Start Cloister** / **Stop Cloister** — toggle autonomous orchestration
-- **Emergency Stop** — halt all running agents immediately
+- **Emergency Stop All**: halt all running agents immediately
 - **Settings** — open the Settings page
 - **Quit** — stop the server and exit
-
-### Tray Settings
-
-Configure tray behavior in **Settings → Desktop App → System Tray**:
-
-- **Show agent count badge** — displays active agent count on the dock/taskbar icon
-- **Tooltip detail** — `Minimal` (agent count only) or `Full` (count + attention + activity)
 
 ---
 
@@ -122,13 +111,15 @@ The desktop app sends native OS notifications for key agent events. Each event t
 | Planning Done | Off | Planning session completed |
 | Merge Ready | On | PR is ready for your approval |
 
+Nothing currently reads these switches: the notifications that actually fire come straight from the frontend's own event handling, regardless of this table; see [#5556](https://github.com/eltmon/overdeck/issues/5556).
+
 Clicking a notification brings the dashboard window to focus.
 
 ---
 
 ## Auto-Start
 
-Enable **Launch at login** in **Settings → Desktop App → Auto-start** to have Overdeck start automatically when you log in.
+Enable **Launch at login** in **Settings → Desktop App → Auto-start** to have Overdeck start automatically when you log in. This works on macOS and Windows only; `app.setLoginItemSettings` is a no-op on Linux, so the switch does nothing there ([#5556](https://github.com/eltmon/overdeck/issues/5556)).
 
 ### Nag Flow
 
@@ -142,52 +133,15 @@ You can reset the nag counter in **Settings → Desktop App → Auto-start → R
 
 ---
 
-## Cmd+K Command Palette
+## Command Palette
 
-Press `Cmd+K` (macOS) or `Ctrl+K` (Linux/Windows) to open the command palette from anywhere in the dashboard.
-
-### Available Actions
-
-| Group | Actions |
-|-------|---------|
-| **Orchestration** | Start Cloister, Stop Cloister, Emergency Stop |
-| **Navigation** | Open Settings, Kanban, Terminal, Agents view |
-| **Active Workspaces** | Issues with running agents (navigates to kanban + selects issue) |
-| **Running Agents** | Jump to the kanban card for a specific agent |
-
-Type to filter. Press `Enter` to execute, `Escape` to close.
-
-### Scope chips
-
-Below the search input, a row of chips filters the result list by type: **All**, plus **Actions**, **Commands**, **Workspaces**, **Issues**, **Conversations**, and **Memory** as each type has results on screen. **Conversations** is always offered, even with zero conversation hits, and narrows the list to conversation search results only. Press `Cmd+J` (macOS) or `Ctrl+J` (Linux/Windows) to open the palette already scoped to Conversations.
-
-### Conversation results
-
-Conversation results are grouped to one row per conversation, labelled by its
-title, with the best-matching excerpt and a hit count. Ranking bands
-conversations into tiers: title matches first, then conversations matching in
-message text, then conversations matching only inside file paths, code blocks,
-or tool output. Archived conversations are included and marked **archived**.
-
-Conversation results default to newest-first order, which keeps title matches
-above everything else and preserves the tier order within that. Use the
-**Newest first** toggle in the palette footer to switch to relevance-rank
-order; the choice persists per browser.
-
-Conversation search is enabled by default: indexing sends transcript chunks to the configured embedding provider (OpenAI `text-embedding-3-small` by default, small per-token cost) and requires an OpenAI API key. Toggle it or trigger a full reindex under **Settings → Conversation Search**. When it is off — or no key is configured — the palette still finds conversations by title, but shows no transcript matches.
-
-The palette is also accessible from the desktop app's **Overdeck** menu bar menu.
+The command palette is not a desktop-specific feature; see [Keyboard shortcuts](../features/keyboard-shortcuts.mdx) for how it works in the dashboard, desktop app included.
 
 ---
 
-## Menu Bar (macOS)
+## Application Menu
 
-The macOS menu bar includes a **Overdeck** menu with:
-
-- Start/Stop Cloister
-- Emergency Stop
-- Open Workspace (lists all registered workspaces)
-- Settings
+The app's own menu exists on every platform (not only macOS), with an **Overdeck** menu that has **Start Cloister**, **Stop Cloister**, **Emergency Stop All Agents**, **Connect to a Machine…**, **Use This Computer** and **Settings...**.
 
 Menu actions dispatch to the renderer via IPC, which the frontend handles via `overdeckBridge.onMenuAction()`.
 
@@ -215,6 +169,23 @@ The protocol handler includes path-traversal protection — paths containing `..
 ## IPC Bridge
 
 The Electron preload script exposes `window.overdeckBridge` to the renderer via `contextBridge`. This is the only communication channel between the sandboxed renderer and the main process.
+
+### Window security
+
+The dashboard and terminal windows are hardened (`apps/desktop/src/window-security.ts`, PAN-5756):
+
+- **Sandbox:** both run with `sandbox: true` and `contextIsolation: true`. The preload bundle may require nothing but `electron`.
+- **Navigation:** in local and remote mode, navigation, redirects and `window.open` stay on the dashboard the window shows, matched by exact origin. Any other `http(s)` or `mailto:` URL opens in the browser or mail client, and other schemes are dropped. The `overdeck://` fallback page is matched by scheme and host, never by its `null` origin. A loopback alias is not the dashboard, because the embedded server binds `127.0.0.1` only and `[::1]:<port>` can be another process. The server is given its exact origin (`DASHBOARD_URL=http://127.0.0.1:<port>`), and after a crash restart moves it to the next port, terminal windows are moved to the new origin along with the main window.
+- **Bridge senders:** every `overdeckBridge` channel answers only the dashboard's main frame, checked against the dashboard URL at the time of the call. A refused call is rejected, and a refused synchronous call returns `""`.
+- **Permissions:** a window's session grants only `media`, `clipboard-read`, `clipboard-sanitized-write`, `notifications` and `fullscreen`, and only to the dashboard's main frame.
+- **Content security policy** (PAN-5759): the local dashboard's HTML documents get a `Content-Security-Policy` response header, added by `installDashboardCsp` in `window-security.ts` with the policy that `apps/desktop/src/csp-policy.ts` builds:
+  `script-src 'self' <one 'sha256-…' per inline script> 'wasm-unsafe-eval'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'`.
+  - The hashes are computed from the served `index.html` on every navigation, with `\r\n` and `\r` normalised to `\n` first, so a rebuilt page is picked up without a restart.
+  - The header is added only when the response's `ETag` equals the ETag of the file that was hashed (`servedFileEtag`: size and mtime, read through one file handle). So the hashes always describe the bytes in the response.
+  - When the hashes can't be trusted, the response passes through without the header and the app logs one line the first time: `[desktop] content security policy skipped: index.html unreadable` or `[desktop] content security policy skipped: index.html changed since it was served`.
+  - Scope: only main-frame `text/html` documents of the local embedded server, outside `/api`. Workers, subframes, assets, remote mode, development mode (`VITE_DEV_SERVER_URL`), the `overdeck://` fallback page and responses that already carry their own CSP get no header.
+  - `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` (the `test-e2e` CI job) applies the same builder to the built dashboard and fails on any violation. New main-thread or `blob:`-worker code that needs `eval` or `new Function` will break the desktop window, and that spec catches it. Workers loaded from a same-origin URL (Monaco's) are not covered by the policy. Its negative control also checks that a blocked `blob:` script neither runs nor makes the dashboard reload itself: no request polls `/` (asset recovery's first step) and a sentinel global is still set on the same document (PAN-6182).
+- **Diagnostics:** a `preload-error` or `render-process-gone` is logged with its cause.
 
 Available methods:
 
@@ -251,7 +222,7 @@ This is equivalent to `pan up` without the Electron wrapper — useful on headle
 
 ## Updating Overdeck
 
-The version beside the **Overdeck** wordmark is an update control. Hovering it explains the action; clicking it opens the updater and always performs a fresh check. The same dialog opens from **Help → Check for Updates…** in the desktop app.
+The `v<version>` button at the bottom of the left column is an update control. Hovering it explains the action; clicking it opens the updater and always performs a fresh check. The same dialog opens from **Help → Check for Updates…** in the desktop app.
 
 The dialog shows the installed and target versions, the GitHub release changelog, download/install progress, and the final restart action. If no newer release exists, it confirms that Overdeck is current instead of silently closing. Development checkouts are detected and show a manual-update message rather than modifying the repository.
 
@@ -259,7 +230,7 @@ The action depends on how Overdeck is running:
 
 | Runtime | Update action |
 |---|---|
-| Desktop app | Download the signed native package, then restart into it |
+| Desktop app | Download the native package, then restart into it |
 | Globally installed dashboard | Install the exact published `@overdeck/core` version, run `pan sync`, then restart the dashboard |
 | Development checkout | Report availability only; update through Git |
 
@@ -287,6 +258,44 @@ The `beta` channel maps to GitHub prereleases; `latest` maps to full releases. O
 ## Building the Desktop App
 
 See [BUILD.md § Electron Desktop App](./BUILD.md#electron-desktop-app-appsdesktop) for the full build pipeline.
+
+### Packaged server dependencies
+
+`apps/desktop/scripts/prepare-server-resources.mjs` stages the dashboard
+server (`server/`, in the `files` list above, so it ships in every flavor —
+npm, npx, and the installers). It discovers the server's runtime
+dependencies by walking the built chunk graph from `server.js` and the
+other entry points for bare `import`/`require` specifiers
+(`scanImportClosure`, `apps/desktop/scripts/import-closure.mjs`), then
+installs each discovered package at the repo's installed version. That scan
+is a regex over chunk source text, so it can also match a specifier that
+only appears in a comment.
+
+`SERVER_SKIP_PACKAGES`, exported from `apps/desktop/scripts/package-policy.mjs`,
+lists bare specifiers the scan must not treat as real server externals: two
+bun-only/lazy packages, and `@huggingface/transformers`. transformers is
+bundled into a `dist/dashboard/transformers.node-*.js` chunk and only
+reachable there through a JSDoc example string (PAN-5424) — the packaged
+server's fact-retrieval path reads cached vectors and never actually loads
+it; embedding runs from the CLI runtime instead, which keeps `transformers`
+as a real dependency (PAN-5358). Skipping it keeps roughly 720 MB of
+`onnxruntime` out of the staged server.
+
+Two guards backstop that skip, both in `prepare-server-resources.mjs` and
+`build-for-publish.mjs`:
+- **Forbidden-package guard** — right after installing the server's
+  externals, `findForbiddenPackages` (`package-policy.mjs`) walks
+  `server/node_modules` recursively (including nested and scoped
+  `node_modules`) for `@huggingface/transformers`, `onnxruntime-node`,
+  `onnxruntime-web`, or `onnxruntime-common`, and fails the build if any is
+  present.
+- **Tarball size guard** — `build-for-publish.mjs` runs
+  `npm pack --dry-run --json` and fails the build (`checkDesktopPackSize`,
+  same module) when the packed `@overdeck/desktop` tarball exceeds
+  300,000,000 bytes.
+
+See "The npm job stopped at 'Build desktop package'" in
+[RELEASING.md](./RELEASING.md) for what to do when either guard fails.
 
 ### Packaged CLI runtime
 
@@ -319,8 +328,9 @@ or explicitly retain `ELECTRON_RUN_AS_NODE=1`; passing a replacement `env`
 without it launches Electron as an application instead of running the CLI.
 
 This staged CLI runtime belongs to the electron-builder packages (AppImage,
-DMG, and NSIS). The npm/npx flavor does not copy it: npm packaging strips
-nested `node_modules`, and its runtime-vendoring work remains part of the
+DMG, and NSIS). The npm/npx flavor does not copy it: `cli/` is not in
+`apps/desktop/package.json`'s `files` list, so `npm pack` never includes it.
+Its runtime-vendoring work remains part of the
 [PAN-2561](https://github.com/eltmon/overdeck/issues/2561) packaging story.
 
 ---

@@ -29,11 +29,16 @@ vi.mock('../panes/AgentPane', async () => {
           <button type="button" onClick={() => deck?.openDock?.({ tab: 'changes', changesScope: 'uncommitted' })}>
             open dock
           </button>
+          <button type="button" onClick={() => deck?.openBrowserBeside?.({ owner: { kind: 'conversation', name: 'conv-1' } })}>
+            open browser
+          </button>
         </div>
       )
     },
   }
 })
+// The browser pane only fills a split here; it would open a server tab (PAN-6038).
+vi.mock('../panes/BrowserPane', () => ({ BrowserPane: () => null }))
 vi.mock('../../terminal/TerminalDrawer', () => ({
   TerminalDrawer: () => <div data-testid="terminal-drawer" />,
 }))
@@ -105,6 +110,40 @@ beforeEach(() => {
   usePanesStore.setState({ panesByWorkspace: {}, activePaneByWorkspace: {} })
   useTerminalStateStore.setState({ terminalStateByThreadId: {} })
   useWorkDockStore.setState({ byDeck: {} })
+})
+
+describe('Stage openBrowserBeside (PAN-6038 D-13)', () => {
+  const browserPanes = () => selectPanesForWorkspace(DECK)(usePanesStore.getState()).filter((p) => p.paneType === 'browser')
+
+  it("splits the deck with the conversation's browser beside the chat", () => {
+    usePanesStore.getState().ensureHome(DECK)
+    const agent = addAgent()
+    usePanesStore.getState().setActivePane(DECK, agent)
+    renderStage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'open browser' }))
+
+    const [browser] = browserPanes()
+    expect(browser).toMatchObject({ label: 'Browser', browserOwner: { kind: 'conversation', name: 'conv-1' } })
+    expect(collectLeafIds(savedLayout())).toEqual([agent, browser!.paneId])
+    expect(selectActivePaneId(DECK)(usePanesStore.getState())).toBe(browser!.paneId)
+  })
+
+  it('focuses the same browser pane on a second open', () => {
+    usePanesStore.getState().ensureHome(DECK)
+    const agent = addAgent()
+    usePanesStore.getState().setActivePane(DECK, agent)
+    renderStage()
+
+    fireEvent.click(screen.getByRole('button', { name: 'open browser' }))
+    const layout = savedLayout()
+    usePanesStore.getState().setActivePane(DECK, agent)
+    fireEvent.click(screen.getAllByRole('button', { name: 'open browser' })[0]!)
+
+    expect(browserPanes()).toHaveLength(1)
+    expect(savedLayout()).toEqual(layout)
+    expect(selectActivePaneId(DECK)(usePanesStore.getState())).toBe(browserPanes()[0]!.paneId)
+  })
 })
 
 describe('Stage openBeside (PAN-5287)', () => {

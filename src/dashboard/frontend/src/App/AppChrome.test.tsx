@@ -3,9 +3,10 @@
  * test pins only what AppChrome itself composes: order, removals, the search
  * box and what the health dot hosts.
  */
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ShutdownSnapshot } from '@overdeck/contracts';
 
 import type { Tab } from '../components/Header';
 
@@ -15,6 +16,7 @@ vi.mock('./topbar/AgentsMenu', () => ({ AgentsMenu: marker('mock-agents-menu') }
 vi.mock('../hooks/useOverdeckBusy', () => ({ useOverdeckBusy: () => false }));
 vi.mock('./topbar/Breadcrumb', () => ({ Breadcrumb: marker('mock-crumb') }));
 vi.mock('../components/flywheel/NeedsYouIndicator', () => ({ NeedsYouIndicator: marker('mock-needs-you') }));
+vi.mock('./topbar/ResumeOfferButton', () => ({ ResumeOfferButton: marker('mock-resume-offer') }));
 vi.mock('../components/DeaconPauseToggle', () => ({
   DeaconFrozenChip: marker('mock-deacon-chip'),
   DeaconPauseToggle: marker('mock-auto-resume'),
@@ -24,6 +26,7 @@ vi.mock('../components/StoppedAgentsBanner', () => ({
 }));
 vi.mock('../components/LowCostModePill', () => ({ LowCostModePill: marker('mock-low-cost') }));
 vi.mock('../components/StaleBuildChip', () => ({ StaleBuildChip: marker('mock-stale-build') }));
+vi.mock('../components/conversation-search-indexing/ConversationSearchIndexingIndicator', () => ({ ConversationSearchIndexingIndicator: marker('mock-indexing') }));
 vi.mock('../components/GitHubQuotaPill', () => ({ GitHubQuotaSection: marker('mock-quota-section') }));
 vi.mock('../components/CloisterStatusBar', () => ({ CloisterStatusBar: marker('mock-cloister') }));
 vi.mock('../components/SystemHealthPill', () => ({
@@ -33,9 +36,15 @@ vi.mock('../components/SystemHealthPill', () => ({
   ),
 }));
 vi.mock('../components/project/new/AddProjectDialog', () => ({ AddProjectDialogHost: () => null }));
+// PAN-5342: the banner and the System-controls entry are markers; HiddenWhenShutDown stays real.
+vi.mock('../components/ShutdownBanner', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../components/ShutdownBanner')>()),
+  ShutdownBanner: marker('mock-shutdown-banner'),
+}));
+vi.mock('../components/ShutdownDialog', () => ({ ShutdownSystemControl: marker('mock-shutdown-control') }));
+vi.mock('../components/DegradedModeBanner', () => ({ DegradedModeBanner: marker('mock-degraded') }));
 // The system-notices row and banners above the bar are unchanged by this child.
 for (const [path, name] of [
-  ['../components/DegradedModeBanner', 'DegradedModeBanner'],
   ['../components/NewBuildBanner', 'NewBuildBanner'],
   ['../components/CodexAuthBanner', 'CodexAuthBanner'],
   ['../components/ConversationSearchBanner', 'ConversationSearchBanner'],
@@ -51,6 +60,7 @@ for (const [path, name] of [
 }
 
 const { AppChrome } = await import('./AppChrome');
+const { useDashboardStore } = await import('../lib/store');
 const { PALETTE_SEARCH_PLACEHOLDER, paletteKeycap } = await import('./appChromeLabels');
 
 function renderChrome(overrides: { activeTab?: Tab; onPaletteOpen?: () => void; onGoHome?: () => void } = {}) {
@@ -81,6 +91,10 @@ function domOrder(...testIds: string[]): number[] {
 }
 
 describe('AppChrome top bar (PAN-5292)', () => {
+  afterEach(() => {
+    useDashboardStore.setState({ shutdown: null } as Parameters<typeof useDashboardStore.setState>[0]);
+  });
+
   it('leads with the Overdeck brand, which opens Home (PAN-5293 F-D14)', () => {
     const onGoHome = vi.fn();
     renderChrome({ onGoHome });
@@ -100,20 +114,20 @@ describe('AppChrome top bar (PAN-5292)', () => {
     window.removeEventListener('overdeck:open-left-column', opened);
   });
 
-  it('places the agents menu, Needs you, the health dot and the theme toggle in that order', () => {
+  it('places the agents menu, Needs you, Resume, the health dot and the theme toggle in that order', () => {
     renderChrome();
-    const order = domOrder('mock-agents-menu', 'mock-needs-you', 'mock-health-dot', 'topbar-theme');
+    const order = domOrder('mock-agents-menu', 'mock-needs-you', 'mock-resume-offer', 'mock-health-dot', 'topbar-theme');
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  it('renders the four exception chips between Needs you and the health dot', () => {
+  it('renders the five exception chips between Needs you and the health dot', () => {
     renderChrome();
-    const [needsYou, deacon, stopped, lowCost, stale, dot] = domOrder(
-      'mock-needs-you', 'mock-deacon-chip', 'mock-stopped-pill', 'mock-low-cost', 'mock-stale-build', 'mock-health-dot',
+    const [needsYou, deacon, stopped, lowCost, stale, indexing, dot] = domOrder(
+      'mock-needs-you', 'mock-deacon-chip', 'mock-stopped-pill', 'mock-low-cost', 'mock-stale-build', 'mock-indexing', 'mock-health-dot',
     );
-    expect([needsYou, deacon, stopped, lowCost, stale, dot]).toEqual(
-      [needsYou, deacon, stopped, lowCost, stale, dot].slice().sort((a, b) => a! - b!),
+    expect([needsYou, deacon, stopped, lowCost, stale, indexing, dot]).toEqual(
+      [needsYou, deacon, stopped, lowCost, stale, indexing, dot].slice().sort((a, b) => a! - b!),
     );
     expect(deacon).toBeGreaterThan(needsYou!);
   });
@@ -147,12 +161,51 @@ describe('AppChrome top bar (PAN-5292)', () => {
     expect(onPaletteOpen).toHaveBeenCalledTimes(1);
   });
 
+  it('renders the shutdown banner above the system-notices row (PAN-5342)', () => {
+    renderChrome();
+    const banner = screen.getByTestId('mock-shutdown-banner');
+    const row = document.querySelector('[data-component="system-notices-row"]')!;
+    expect(banner.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('hides the degraded-mode banner once the shutdown is complete (PAN-5342 D-12)', () => {
+    const setShutdown = (phase: ShutdownSnapshot['phase'] | null) => act(() => {
+      useDashboardStore.setState({
+        shutdown: phase === null ? null : {
+          phase, startedAt: '', deadlineAt: '', overdue: false, reboot: false, force: 'never',
+          pending: [], writers: [], stoppedCount: 0, warnings: [],
+        },
+      } as Parameters<typeof useDashboardStore.setState>[0]);
+    });
+    setShutdown(null);
+    renderChrome();
+    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
+
+    setShutdown('draining');
+    expect(screen.getByTestId('mock-degraded')).toBeInTheDocument();
+
+    setShutdown('complete');
+    expect(screen.queryByTestId('mock-degraded')).toBeNull();
+  });
+
+  it('compacts the brand and search box below sm (PAN-5585)', () => {
+    renderChrome();
+    expect(screen.getByTestId('topbar')).toBeInTheDocument();
+    const brand = screen.getByTestId('topbar-brand');
+    expect(within(brand).getByText('Overdeck')).toHaveClass('max-sm:hidden');
+    const search = screen.getByTestId('topbar-search');
+    expect(within(search).getByText(PALETTE_SEARCH_PLACEHOLDER)).toHaveClass('max-sm:hidden');
+    expect(within(search).getByText(paletteKeycap())).toHaveClass('max-sm:hidden');
+  });
+
   it('hosts the quota, auto-resume, stopped-agents and system-controls sections in the health dot', () => {
     renderChrome();
     const dot = screen.getByTestId('mock-health-dot');
     expect(within(dot).getByTestId('mock-quota-section')).toBeInTheDocument();
     expect(within(within(dot).getByRole('region', { name: 'Auto-resume' })).getByTestId('mock-auto-resume')).toBeInTheDocument();
     expect(within(dot).getByTestId('mock-stopped-section')).toBeInTheDocument();
-    expect(within(within(dot).getByRole('region', { name: 'System controls' })).getByTestId('mock-cloister')).toBeInTheDocument();
+    const controls = within(dot).getByRole('region', { name: 'System controls' });
+    expect(within(controls).getByTestId('mock-cloister')).toBeInTheDocument();
+    expect(within(controls).getByTestId('mock-shutdown-control')).toBeInTheDocument();
   });
 });

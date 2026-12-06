@@ -85,6 +85,29 @@ export interface RemoteFlyConfig {
   api_token_env?: string;
   /** Minutes a Fly machine may run with no active linked conversation before home destroys it (default 30, 0 disables; PAN-4652) */
   machine_idle_minutes?: number;
+  /** Compute price overrides for the Fly price table (PAN-5841). */
+  pricing?: RemoteFlyPricingConfig;
+}
+
+/** `[remote.fly.pricing]` in config.toml (PAN-5841). Invalid entries are ignored with a warning, never thrown. */
+export interface RemoteFlyPricingConfig {
+  presets?: Array<{ cpu_kind?: unknown; cpus?: unknown; memory_mb?: unknown; monthly_usd?: unknown }>;
+  additional_ram_gb_month_usd?: number;
+  rootfs_gb_month_usd?: number;
+  rootfs_gb?: number;
+  region_multipliers?: Record<string, number>;
+}
+
+/** `[remote.sprites]` in config.toml (PAN-5838). */
+export interface RemoteSpritesConfig {
+  /** Sprites organization slug (default 'personal'). */
+  org?: string;
+  /** Env var holding a Sprites API token (default SPRITE_TOKEN). */
+  api_token_env?: string;
+  /** Minutes a linked Sprite may sit with no active conversation before home destroys it (default 30, 0 disables). */
+  machine_idle_minutes?: number;
+  /** Sprites API base URL (default https://api.sprites.dev). */
+  api_url?: string;
 }
 
 export interface RemoteConfig {
@@ -110,6 +133,8 @@ export interface RemoteConfig {
   auto_fly?: boolean;
   /** Fly.io specific configuration */
   fly?: RemoteFlyConfig;
+  /** Fly Sprites specific configuration (PAN-5838) */
+  sprites?: RemoteSpritesConfig;
 }
 
 export interface ShadowConfig {
@@ -183,6 +208,8 @@ export interface OverdeckConfig {
   };
   sync: {
     backup_before_sync: boolean;
+    /** PAN-5484: prunable sync backups kept after each `pan sync`. Integer ≥ 1; anything else → 10. */
+    backup_keep?: number;
     auto_sync?: boolean;
     strategy?: 'symlink' | 'copy';
     /**
@@ -222,6 +249,7 @@ const DEFAULT_CONFIG: OverdeckConfig = {
   },
   sync: {
     backup_before_sync: true,
+    backup_keep: 10,
     auto_sync: false,
     strategy: 'symlink',
     // PAN-1201: devroot is deprecated; default off so fresh installs use the
@@ -341,6 +369,22 @@ export function normalizeRemoteConfig(config: OverdeckConfig): void {
   ) {
     throw new Error('remote.auto_fly must be a boolean');
   }
+
+  const sprites = config.remote.sprites;
+  if (sprites !== undefined) {
+    for (const key of ['org', 'api_token_env'] as const) {
+      if (sprites[key] !== undefined && (typeof sprites[key] !== 'string' || sprites[key] === '')) {
+        throw new Error(`remote.sprites.${key} must be a non-empty string`);
+      }
+    }
+    const idle = sprites.machine_idle_minutes;
+    if (idle !== undefined && (typeof idle !== 'number' || !Number.isFinite(idle) || idle < 0)) {
+      throw new Error('remote.sprites.machine_idle_minutes must be a non-negative number');
+    }
+    if (sprites.api_url !== undefined && (typeof sprites.api_url !== 'string' || !/^https:\/\/[^/\s]+/.test(sprites.api_url))) {
+      throw new Error('remote.sprites.api_url must be an https:// URL');
+    }
+  }
 }
 
 export function loadConfigSync(): OverdeckConfig {
@@ -438,7 +482,7 @@ export function getDefaultConfig(): OverdeckConfig {
  */
 export function getDashboardApiUrl(): string {
   const internal = process.env.OVERDECK_DASHBOARD_URL || process.env.DASHBOARD_URL;
-  if (internal) return internal;
+  if (internal) return internal.replace(/\/+$/, ''); // PAN-5687: callers append /api/…, and the gate judges '//' as the router does
   const config = loadConfigSync();
   const port = config.dashboard?.api_port || 3011;
   return `http://localhost:${port}`;

@@ -131,7 +131,7 @@ describe('DirectoryDetail', () => {
       undefined,
       (client) => client.setQueryData(['conversation-messages', 'agent-pan-1'], { messages: [], totalCost: 2.5 }),
     );
-    expect(screen.getByText('· $2.50')).toBeInTheDocument();
+    expect(screen.getByText('$2.50')).toBeInTheDocument();
   });
 
   it('shows an agent subagent cost once its transcript query resolves', async () => {
@@ -145,8 +145,8 @@ describe('DirectoryDetail', () => {
         id: 'agent-pan-1:sub-1', label: 'Explore · scan the repo', role: null, parentId: 'agent-pan-1', state: 'done',
         transcript: { route: 'agent-subagent', agentId: 'agent-pan-1', subagentId: 'sub-1' },
       }));
-      expect(screen.queryByText(/\$0\.420/)).not.toBeInTheDocument();
-      expect(await screen.findByText('· $0.420')).toBeInTheDocument();
+      expect(screen.queryByText('$0.42')).not.toBeInTheDocument();
+      expect(await screen.findByText('$0.42')).toBeInTheDocument();
       const subagentFetches = fetchMock.mock.calls
         .map((call) => String((call as unknown[])[0]))
         .filter((url) => url.startsWith('/api/agents/agent-pan-1/conversation'));

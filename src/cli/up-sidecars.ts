@@ -133,6 +133,14 @@ export async function startSupervisorSidecar(): Promise<void> {
     const { startSupervisorUnitIfAvailable, SUPERVISOR_UNIT_NAME } = await import('../lib/systemd.js');
     const { isSupervisorAgentLoaded, SUPERVISOR_AGENT_LABEL } = await import('../lib/launchd.js');
     const onWarning = (message: string) => console.log(chalk.dim(`  ⚠ ${message}`));
+    // PAN-5729: create the stable deployment link first, so the bundle path
+    // the unit or process gets is never a generation `pan reload` rebuilds.
+    try {
+      const { ensureCurrentDeployment } = await import('../lib/deploy/current-deployment.js');
+      await ensureCurrentDeployment();
+    } catch (error: unknown) {
+      onWarning(`Could not create the supervisor deployment link: ${errorMessage(error)}`);
+    }
     if (await startSupervisorUnitIfAvailable({ onWarning })) {
       console.log(chalk.green(`✓ Supervisor managed by ${SUPERVISOR_UNIT_NAME}`));
     } else if (process.platform === 'darwin' && (await isSupervisorAgentLoaded()).loaded) {

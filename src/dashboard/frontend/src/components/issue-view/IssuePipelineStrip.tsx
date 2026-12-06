@@ -21,7 +21,8 @@ import { PHASES, phaseLabel, phaseRailState, type Phase, type PhaseRailState, ty
 import { useIssueData } from '../drawer/useDrawerData';
 import type { PhaseAgentInfo } from '../issue-detail/PhaseRail';
 import { LEGACY_WHEN_TO_PHASE, ROLE_TO_PHASE, agentPhaseInfo, pickPhaseAgent } from '../issue-detail/IssuePhaseRail';
-import { agentsToReviewerSessions, deriveSpecialistChips } from '../issue-detail/deriveSpecialists';
+import { deriveSpecialistChips } from '../issue-detail/deriveSpecialists';
+import { useReviewSessions } from '../issue-detail/useReviewSessions';
 
 export type PipelineStepKind = 'done' | 'live' | 'paused' | 'attention' | 'next' | 'pending';
 
@@ -194,7 +195,7 @@ export interface IssuePipelineStripProps {
 }
 
 export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgentConversation, children, className }: IssuePipelineStripProps) {
-  const { rail, meta, derived, panes } = usePipelineRail(issueId);
+  const { rail, meta, panes } = usePipelineRail(issueId);
 
   const phaseAgents = useMemo(() => agentPhaseInfo(agents), [agents]);
   const pausedPhases = useMemo(() => {
@@ -208,7 +209,7 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
   const livePhases = useMemo(() => {
     const out = new Set<Phase>();
     for (const pane of panes) {
-      const phase = ROLE_TO_PHASE[pane.role];
+      const phase = pane.role ? ROLE_TO_PHASE[pane.role] : undefined;
       if (phase && presenceForPaneState(pane.state) === 'active') out.add(phase);
     }
     return out;
@@ -218,11 +219,12 @@ export function IssuePipelineStrip({ issueId, agents, activeAgentId, onOpenAgent
     [agents, activeAgentId],
   );
   // D-7: done/total over the specialist chips; hidden while every chip is queued.
+  const reviewSessions = useReviewSessions(issueId);
   const reviewCount = useMemo(() => {
-    const chips = deriveSpecialistChips(agentsToReviewerSessions(agents), derived);
+    const chips = deriveSpecialistChips(reviewSessions);
     if (chips.length === 0 || chips.every((chip) => chip.status === 'queued')) return null;
     return { done: chips.filter((chip) => chip.status === 'done').length, total: chips.length };
-  }, [agents, derived]);
+  }, [reviewSessions]);
 
   const onSelectPhase = (phase: Phase) => {
     const agent = pickPhaseAgent(agents, phase);

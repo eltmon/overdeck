@@ -6,7 +6,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Effect } from 'effect';
@@ -30,6 +30,7 @@ const routeMocks = vi.hoisted(() => ({
   spawnRun: vi.fn(),
   pushLocalReviewBranches: vi.fn(),
   runVerificationForIssue: vi.fn(),
+  eventStoreAppend: vi.fn(),
   resolveProjectFromIssueSync: vi.fn(),
   spawnReviewRoleForIssue: vi.fn(),
   refreshIssuePullRequestStateNow: vi.fn(),
@@ -40,6 +41,13 @@ const routeMocks = vi.hoisted(() => ({
   clearVerificationDispatchOwed: vi.fn(),
   confirmResumedDispatch: vi.fn(),
   strikeReviewRequestAnswer: vi.fn(),
+  worktreeDoorRefusal: vi.fn(),
+}));
+
+// PAN-5932: the paths here are fixtures, not worktrees; the door check passes unless a test refuses it.
+vi.mock('../../../../../lib/cloister/workspace-worktree-check.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../../lib/cloister/workspace-worktree-check.js')>()),
+  worktreeDoorRefusal: routeMocks.worktreeDoorRefusal,
 }));
 
 // PAN-4753 WI-5: answers null (not a strike) unless a test says otherwise.
@@ -58,6 +66,19 @@ vi.mock('../../../../../lib/deft/issue-pipeline.js', () => ({
 }));
 
 // PAN-4820: a pass-through spy, so a test can prove nothing was journalled.
+// PAN-5766: every activity emitter is observed, so a door that announces a
+// verification failure itself (a double emit next to deacon-lite's) fails.
+vi.mock('../../../../../lib/activity-logger.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../../lib/activity-logger.js')>();
+  return {
+    ...actual,
+    emitActivityEntry: vi.fn(actual.emitActivityEntry),
+    emitActivityEntryOnce: vi.fn(actual.emitActivityEntryOnce),
+    emitActivityEntryOncePortable: vi.fn(actual.emitActivityEntryOncePortable),
+    emitActivityDetailed: vi.fn(actual.emitActivityDetailed),
+  };
+});
+
 vi.mock('../../../../../lib/cloister/pipeline-journal.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../../lib/cloister/pipeline-journal.js')>();
   return { ...actual, appendPipelineEntry: vi.fn(actual.appendPipelineEntry) };
@@ -97,6 +118,14 @@ vi.mock('../../../../../lib/projects.js', () => ({
   resolveProjectFromIssueSync: routeMocks.resolveProjectFromIssueSync,
 }));
 
+// PAN-5881: the dirty check resolves member repo roots; give it the
+// single-repo fallback (one root at the workspace path).
+vi.mock('../../../../../lib/project-repos.js', () => ({
+  resolveWorkspaceRepoRoots: (issueId: string, workspacePath: string) => [
+    { repoKey: issueId.toLowerCase(), dir: workspacePath, sourceBranch: `feature/${issueId.toLowerCase()}`, targetBranch: 'main', isPolyrepo: false },
+  ],
+}));
+
 vi.mock('../../../../../lib/cloister/review-branch-push.js', () => ({
   pushLocalReviewBranches: routeMocks.pushLocalReviewBranches,
 }));
@@ -134,7 +163,8 @@ vi.mock('../../../../../lib/overdeck/conversation-retrospective.js', () => ({}))
 vi.mock('../../../../../lib/cloister/flywheel.js', () => ({}));
 vi.mock('../../../../../lib/agents/spawn.js', () => ({ spawnRun: vi.fn(), spawnAgent: vi.fn(), spawnRunPromise: vi.fn() }));
 
-import { EventStoreService } from '../../../services/domain-services.js';
+import { EventStoreService, mapDomainEventToDetailed } from '../../../services/domain-services.js';
+import * as activityLogger from '../../../../../lib/activity-logger.js';
 import { reviewPipelineRouteLayer, _resetAutoRequeueCountsForTests, requestReviewGuarded, startRequestReviewPipeline } from '../review-pipeline.js';
 import { requestReviewPipeline } from '../../../../../lib/cloister/request-review-pipeline.js';
 
@@ -153,7 +183,7 @@ async function post(path: string, init: RequestInit = {}): Promise<{ status: num
     Effect.scoped(
       Effect.flatMap(HttpRouter.toHttpEffect(reviewPipelineRouteLayer), (app) => app.pipe(
         Effect.provideService(HttpServerRequest.HttpServerRequest, request),
-        Effect.provideService(EventStoreService, { append: () => Effect.succeed(1) } as never),
+        Effect.provideService(EventStoreService, { append: (event: unknown) => { routeMocks.eventStoreAppend(event); return Effect.succeed(1); } } as never),
       )),
     ),
   );
@@ -174,6 +204,9 @@ beforeEach(() => {
   _resetInternalTokenCacheForTests();
   _resetAutoRequeueCountsForTests();
   for (const mock of Object.values(routeMocks)) mock.mockReset();
+  for (const emit of [activityLogger.emitActivityEntry, activityLogger.emitActivityEntryOnce, activityLogger.emitActivityEntryOncePortable, activityLogger.emitActivityDetailed]) {
+    vi.mocked(emit).mockClear();
+  }
   routeMocks.getProjectPath.mockReturnValue('/repo');
   routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
     exists: true,
@@ -190,6 +223,7 @@ beforeEach(() => {
   routeMocks.strikeReviewRequestAnswer.mockResolvedValue(null);
   routeMocks.answerAdoptionInFlight.mockReturnValue(null);
   routeMocks.isDeftPipelineIssue.mockResolvedValue(false);
+  routeMocks.worktreeDoorRefusal.mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -440,8 +474,78 @@ describe('POST /api/review/:issueId/trigger — verification (FR-8)', () => {
     // FR-14: the per-item tier escalation is deleted, so no reviewer is spawned
     // on a failed verification either.
     expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    // PAN-5766: deacon-lite announces the journaled failure; this door does not.
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
+    expect(await failureActivityFromDoor()).toEqual([]);
+  });
+
+  it('the request-review door posts no activity for a failed verification either (PAN-5766)', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({ issueId: 'PAN-3341' }));
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({
+      exists: true,
+      isRemote: false,
+      localPath: '/repo/workspaces/feature-pan-3341',
+    });
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'failed', failedCheck: 'lint', cycleCount: 1, maxCycles: 3 }));
+
+    const result = await post('/api/review/PAN-3341/request', {
+      method: 'POST',
+      headers: authHeaders,
+      body: JSON.stringify({ source: 'pan-review-request' }),
+    });
+
+    expect(result.status).toBe(202);
+    await vi.waitFor(() => {
+      expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3341', 'Verification failed at lint — fix and resubmit');
+    });
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+    expect(await failureActivityFromDoor()).toEqual([]);
+  });
+
+  it('leaves an infrastructure error to the supervisor\'s one announcement (PAN-5766)', async () => {
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(
+      Effect.succeed({ outcome: 'error', message: 'docker is not running' }),
+    );
+
+    await trigger({ method: 'POST', headers: authHeaders, body: '{}' });
+
+    await vi.waitFor(() => {
+      expect(routeMocks.completePendingOperation).toHaveBeenCalledWith(
+        'PAN-3340',
+        'Verification infrastructure error: docker is not running',
+      );
+    });
+    expect(appendedTypes()).toContain('pipeline.verification-started');
+    expect(appendedTypes()).not.toContain('pipeline.verification-failed');
+    expect(await failureActivityFromDoor()).toEqual([]);
   });
 });
+
+function appendedTypes(): string[] {
+  return routeMocks.eventStoreAppend.mock.calls.map(([event]) => (event as { type: string }).type);
+}
+
+/**
+ * PAN-5766: every activity row the door produced that reports a failure or
+ * error: direct emits, and each event-store append as the Detailed stream
+ * would map it. One announcer owns each failure, and it is not the door.
+ */
+async function failureActivityFromDoor(): Promise<string[]> {
+  // A late emit behind a dynamic import still counts.
+  await vi.dynamicImportSettled();
+  await new Promise((resolve) => setImmediate(resolve));
+  const emitted = [
+    activityLogger.emitActivityEntry,
+    activityLogger.emitActivityEntryOnce,
+    activityLogger.emitActivityEntryOncePortable,
+    activityLogger.emitActivityDetailed,
+  ].flatMap((fn) => vi.mocked(fn).mock.calls.map(([options]) => (options as { message: string }).message));
+  const mapped = routeMocks.eventStoreAppend.mock.calls
+    .map(([event]) => mapDomainEventToDetailed({ sequence: 1, ...(event as { type: string; timestamp: string; payload: unknown }) } as never)?.message)
+    .filter((message): message is string => typeof message === 'string');
+  return [...emitted, ...mapped].filter((message) => /fail|error/i.test(message));
+}
 
 describe('POST /api/review/:issueId/trigger — conflict gate', () => {
   it('defers with 409 when the cached mergeability says conflicts', async () => {
@@ -664,7 +768,7 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     });
 
     await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
-    await vi.waitFor(() => expect(treeError).toEqual(expect.stringContaining('Could not read the working tree')));
+    await vi.waitFor(() => expect(treeError).toEqual(expect.stringContaining(`could not read the working tree at ${join(dirtyWorkspace, 'gone')}`)));
   });
 
   it('clears the owed dispatch when review spawns, and keeps it when the spawn is gated', async () => {
@@ -681,5 +785,236 @@ describe('startRequestReviewPipeline — resumed by boot adoption (PAN-4622)', (
     await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
     expect(routeMocks.clearVerificationDispatchOwed).not.toHaveBeenCalled();
+  });
+
+  it('PAN-5851: a spawn skipped as merged clears the owed dispatch and journals the skip', async () => {
+    routeMocks.confirmResumedDispatch.mockResolvedValue(true);
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    vi.mocked(appendPipelineEntry).mockClear();
+    const message = '[review-agent] Skipping review dispatch for PAN-3340 — GitHub PR #3340 is merged';
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: false, skippedAsMerged: true, message }));
+
+    await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+
+    expect(routeMocks.clearVerificationDispatchOwed).toHaveBeenCalledWith('PAN-3340');
+    expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.skipped-merged'))
+      .toEqual([[dirtyWorkspace, { type: 'review.skipped-merged', issueId: 'PAN-3340', source: 'request-review', data: { reason: message } }]]);
+    expect(routeMocks.completePendingOperation).toHaveBeenCalledWith('PAN-3340', message);
+  });
+});
+
+// PAN-5932: a metadata-only dir (`.overdeck/`, `.pan/`, no worktree) is not a
+// workspace. git there reads the primary checkout, so the door answers
+// no-workspace and the route sends the request to adoption instead of verifying.
+describe('review door — metadata-only workspace dir (PAN-5932)', () => {
+  let metadataOnly: string;
+
+  beforeEach(() => {
+    metadataOnly = mkdtempSync(join(tmpdir(), 'review-door-metadata-only-'));
+    mkdirSync(join(metadataOnly, '.overdeck'));
+    mkdirSync(join(metadataOnly, '.pan'));
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: metadataOnly });
+  });
+
+  afterEach(() => {
+    rmSync(metadataOnly, { recursive: true, force: true });
+  });
+
+  it('startRequestReviewPipeline answers no-workspace and starts no verification', async () => {
+    const { appendPipelineEntry } = await import('../../../../../lib/cloister/pipeline-journal.js');
+    vi.mocked(appendPipelineEntry).mockClear();
+
+    expect(await startRequestReviewPipeline('PAN-3340')).toEqual({ started: false, reason: 'no-workspace' });
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(vi.mocked(appendPipelineEntry).mock.calls.filter(([, entry]) => entry.type === 'review.requested')).toEqual([]);
+  });
+
+  it('/trigger (Request review, Review again) treats it as missing and touches nothing before adoption', async () => {
+    routeMocks.answerMissingWorkspace.mockResolvedValue({ status: 202, body: { success: true, queued: true, adopting: true, message: 'adopting PR #7' } });
+
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(202);
+    expect(result.body).toMatchObject({ adopting: true });
+    expect(routeMocks.answerMissingWorkspace).toHaveBeenCalledWith('PAN-3340', 'api', { derivedState: 'working', workspaceExists: false });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+  });
+
+  it('/trigger answers 400 when there is no PR to adopt either', async () => {
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(400);
+    expect(result.body).toMatchObject({ error: 'Workspace does not exist' });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+  });
+
+  it('the request route treats it as missing, so adoption can stage it', async () => {
+    routeMocks.answerMissingWorkspace.mockResolvedValue({ status: 202, body: { success: true, queued: true, adopting: true, message: 'adopting PR #7' } });
+
+    const result = await post('/api/review/PAN-3340/request', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result.status).toBe(202);
+    expect(routeMocks.answerMissingWorkspace).toHaveBeenCalledWith('PAN-3340', 'api', { derivedState: expect.any(String), workspaceExists: false });
+  });
+});
+
+// PAN-5932: a workspace that is not its own worktree on the issue branch is
+// refused at the review doors before any dirty check, push, tracker transition
+// or dispatch: /trigger, and the forced re-review of an approved PR, which
+// dispatches with no verification of its own.
+describe('review doors — worktree check (PAN-5932)', () => {
+  const refusal = {
+    status: 409,
+    body: { success: false, error: 'Review refused: /repo/workspaces/feature-3340 is on main, not feature/pan-3340', hint: 'git switch', reason: 'wrong-branch' },
+  };
+
+  it('/trigger refuses before touching the workspace or the tracker', async () => {
+    routeMocks.worktreeDoorRefusal.mockResolvedValue(refusal);
+
+    const result = await post('/api/review/PAN-3340/trigger', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result).toEqual({ status: 409, body: refusal.body });
+    expect(routeMocks.worktreeDoorRefusal).toHaveBeenCalledWith('PAN-3340', '/repo/workspaces/feature-3340');
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.pushLocalReviewBranches).not.toHaveBeenCalled();
+  });
+
+  it('the forced re-review of an approved PR refuses before dispatching', async () => {
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived({
+      state: 'ready',
+      pr: { url: 'https://gh/pr/7', number: 7, reviewState: 'approved', checks: 'green', mergeable: true },
+    }));
+    routeMocks.worktreeDoorRefusal.mockResolvedValue(refusal);
+
+    const result = await post('/api/review/PAN-3340/request?force=true', { method: 'POST', headers: authHeaders, body: '{}' });
+
+    expect(result).toEqual({ status: 409, body: refusal.body });
+    expect(routeMocks.setPendingOperation).not.toHaveBeenCalled();
+    expect(routeMocks.transitionIssueToInReview).not.toHaveBeenCalled();
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-5925: a resume appends to the tracked `.pan/continues/<issue>.xbrief.json`
+// without committing it. Requests Overdeck makes itself (the in-process resumed
+// dispatch, and deacon-lite's re-request proven by the internal token) are not
+// refused for that one file. Every other request stays strict, every other
+// path (a spec edit included) still blocks, and a body `source` alone grants
+// nothing.
+describe('startRequestReviewPipeline — the continue file Overdeck leaves uncommitted (PAN-5925)', () => {
+  let workspace: string;
+  const continuesFile = () => join(workspace, '.pan', 'continues', 'PAN-3340.xbrief.json');
+  const specFile = () => join(workspace, '.pan', 'specs', '2026-12-05-PAN-3340-x.xbrief.json');
+
+  beforeEach(() => {
+    workspace = mkdtempSync(join(tmpdir(), 'review-door-continue-file-'));
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: workspace, stdio: 'ignore' });
+    git('init', '-q');
+    mkdirSync(join(workspace, '.pan', 'continues'), { recursive: true });
+    mkdirSync(join(workspace, '.pan', 'specs'), { recursive: true });
+    writeFileSync(join(workspace, 'package.json'), '{}');
+    writeFileSync(continuesFile(), '{"sessionHistory":[]}\n');
+    writeFileSync(specFile(), '{"items":[{"id":"ac1"}]}\n');
+    git('add', '.');
+    git('commit', '-q', '-m', 'base');
+    // What resumeAgent leaves behind: a modified, uncommitted continue file.
+    writeFileSync(continuesFile(), '{"sessionHistory":[{"reason":"resume"}]}\n');
+    routeMocks.getWorkspaceInfoForIssue.mockReturnValue({ exists: true, isRemote: false, localPath: workspace });
+    routeMocks.getDerivedIssueState.mockResolvedValue(derived());
+    routeMocks.pushLocalReviewBranches.mockResolvedValue(undefined);
+    routeMocks.runVerificationForIssue.mockReturnValue(Effect.succeed({ outcome: 'passed' }));
+    routeMocks.spawnReviewRoleForIssue.mockReturnValue(Effect.succeed({ success: true, message: 'spawned' }));
+  });
+
+  afterEach(() => {
+    rmSync(workspace, { recursive: true, force: true });
+  });
+
+  function useRealTreeCheckAtDispatch(): { treeError: () => string | null | undefined } {
+    let treeError: string | null | undefined;
+    routeMocks.confirmResumedDispatch.mockImplementation(async (_issueId: string, _path: string, dirtyError: () => Promise<string | null>) => {
+      treeError = await dirtyError();
+      return treeError === null;
+    });
+    return { treeError: () => treeError };
+  }
+
+  const request = (body: Record<string, unknown>, headers: Record<string, string> = authHeaders) =>
+    post('/api/review/PAN-3340/request', { method: 'POST', headers, body: JSON.stringify(body) });
+  const noTokenHeaders = { 'Content-Type': 'application/json' };
+
+  it('a resumed dispatch whose only dirt is the continue file dispatches the review', async () => {
+    const check = useRealTreeCheckAtDispatch();
+
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true })).toEqual({ started: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+    expect(check.treeError()).toBeNull();
+  });
+
+  it('a resumed dispatch with a code change or a spec edit next to it still declines', async () => {
+    for (const edit of [() => writeFileSync(join(workspace, 'package.json'), '{"edited":true}'), () => writeFileSync(specFile(), '{"items":[]}\n')]) {
+      execFileSync('git', ['checkout', '-q', '--', 'package.json', specFile()], { cwd: workspace });
+      edit();
+      routeMocks.confirmResumedDispatch.mockClear();
+      const check = useRealTreeCheckAtDispatch();
+
+      await startRequestReviewPipeline('PAN-3340', { source: 'verification-adoption', resume: true });
+      await vi.waitFor(() => expect(routeMocks.confirmResumedDispatch).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+      expect(check.treeError()).toBe(`uncommitted changes in ${workspace}`);
+    }
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+  });
+
+  it('in process, only overdeckInitiated relaxes the door: a deacon-lite source alone does not', async () => {
+    for (const source of ['pan-review-request', 'pan-done', 'deacon-lite'] as const) {
+      expect(await startRequestReviewPipeline('PAN-3340', { source }))
+        .toMatchObject({ started: false, reason: 'dirty-workspace' });
+    }
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+
+    expect(await startRequestReviewPipeline('PAN-3340', { source: 'deacon-lite', overdeckInitiated: true })).toEqual({ started: true });
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+  });
+
+  it("over the route, deacon-lite with the internal token passes the continue file; the agent's request is refused", async () => {
+    const agent = await request({ source: 'pan-review-request' });
+    expect(agent.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(agent.body)).toContain('uncommitted changes');
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+
+    const deacon = await request({ source: 'deacon-lite', message: 'a dashboard restart during verification left the review undispatched' });
+    expect(deacon.status).toBe(202);
+    await vi.waitFor(() => expect(routeMocks.spawnReviewRoleForIssue).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(requestReviewPipeline.isInFlight('PAN-3340')).toBe(false));
+  });
+
+  it('a body source of deacon-lite without the internal token gains nothing', async () => {
+    const forged = await request({ source: 'deacon-lite' }, noTokenHeaders);
+    expect(forged.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(forged.body)).toContain('uncommitted changes');
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
+    expect(routeMocks.spawnReviewRoleForIssue).not.toHaveBeenCalled();
+  });
+
+  it('deacon-lite with the internal token is still refused for a spec edit or a code change', async () => {
+    writeFileSync(specFile(), '{"items":[]}\n');
+    const spec = await request({ source: 'deacon-lite' });
+    expect(spec.status).toBeGreaterThanOrEqual(400);
+    expect(JSON.stringify(spec.body)).toContain('uncommitted changes');
+
+    execFileSync('git', ['checkout', '-q', '--', specFile()], { cwd: workspace });
+    writeFileSync(join(workspace, 'package.json'), '{"edited":true}');
+    const code = await request({ source: 'deacon-lite' });
+    expect(code.status).toBeGreaterThanOrEqual(400);
+    expect(routeMocks.runVerificationForIssue).not.toHaveBeenCalled();
   });
 });

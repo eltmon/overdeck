@@ -15,7 +15,7 @@ export interface ScheduledMessage {
   text: string;
   status: ScheduledMessageStatus;
   notBefore: string;
-  resetSource: 'quota-limits' | 'message-text' | 'fallback' | null;
+  resetSource: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | 'fallback' | null;
   limitWindow: string | null;
   attempts: number;
   lastError: string | null;
@@ -30,7 +30,7 @@ export interface ConversationLimitState {
   limited: boolean;
   resetsAt: string | null;
   window: string | null;
-  source: 'quota-limits' | 'message-text' | null;
+  source: 'quota-limits' | 'rollout-rate-limits' | 'message-text' | null;
   errorAt: string;
 }
 
@@ -43,6 +43,11 @@ export interface ChatMessage {
   completedAt?: string;
   streaming?: boolean;
   sequence?: number;
+  /** True on a user row that is a self-contained completed local command (e.g. a
+   * Claude Code built-in slash command like `/effort high`) rather than an open
+   * prompt — working-state heuristics must not treat it as an in-flight turn
+   * (PAN-5690 review: D4 amendment). */
+  localCommand?: boolean;
   acknowledged?: boolean;
   /** Local send identity and transcript reconciliation metadata. */
   clientMessageId?: string;

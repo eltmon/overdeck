@@ -1,0 +1,270 @@
+/**
+ * The GitLab MR listing (PAN-4753 WI-4, PAN-5320, PAN-5680), split out of
+ * `derived-issue-state.ts`, which re-exports it.
+ *
+ * One cached `glab api` listing per repo path feeds the ready set
+ * (`ready-set.ts`) and the derived state's MR read. A polyrepo issue's MR is
+ * read from its member repos (`gitLabMrSources`), never from the polyrepo
+ * root, which is a wrapper directory and not a git repo.
+ */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import type { DerivedPrState, PrChecksState } from '@overdeck/contracts';
+
+import { checksPass } from '../cloister/member-ci.js';
+import { gitLabMergeable } from '../cloister/gitlab-merge-status.js';
+import { createSettledTtlPromiseCache } from '../concurrency.js';
+import { findProjectByPath } from '../projects.js';
+import { gitLabReposInOrder, resolveProjectReposForIssue, type ResolvedProjectRepo } from '../project-repos.js';
+import { PR_CACHE_TTL_MS } from './pr-listing.js';
+import { readCachedGitLabMrFacts, type GitLabMrFactsReader } from './gitlab-mr-facts-cache.js';
+
+const execFileAsync = promisify(execFile);
+
+/** What a forge read returns: the PR facts plus whether it merged. */
+export interface LoadedPr extends DerivedPrState {
+  readonly merged: boolean;
+  /** The PR's head commit, which the approval answer is keyed by. */
+  readonly headSha?: string | null;
+  /** The PR's head branch, exactly as the forge reports it. */
+  readonly headRef?: string;
+  readonly isDraft?: boolean;
+}
+
+export interface GlabMrRow {
+  iid?: number;
+  web_url?: string;
+  state?: string;
+  source_branch?: string;
+  draft?: boolean;
+  detailed_merge_status?: string;
+  merge_status?: string;
+  has_conflicts?: boolean;
+  head_pipeline?: { status?: string } | null;
+  approvals_required?: number;
+  approved?: boolean;
+  sha?: string;
+  /** PAN-4753: read by the merge-train board (titles, recent merges). */
+  title?: string;
+  merged_at?: string | null;
+  merge_commit_sha?: string | null;
+}
+
+const cachedRepoMergeRequests = createSettledTtlPromiseCache<string, readonly GlabMrRow[] | null>(PR_CACHE_TTL_MS);
+
+/** GitLab pipeline status → the aggregate check state. */
+export function toChecksStateFromPipeline(status: string | undefined): PrChecksState {
+  switch ((status ?? '').toLowerCase()) {
+    case 'success': case 'manual': case 'skipped': return 'green';
+    case 'failed': case 'canceled': return 'red';
+    default: return 'pending';
+  }
+}
+
+export function mrFromGlabRow(row: GlabMrRow): LoadedPr | null {
+  if (typeof row.iid !== 'number') return null;
+  const state = (row.state ?? '').toLowerCase();
+  const merged = state === 'merged';
+  if (!merged && state !== 'opened') return null;
+  return {
+    url: row.web_url ?? '',
+    number: row.iid,
+    reviewState: row.approved ? 'approved' : (row.approvals_required ?? 0) > 0 ? 'review-requested' : 'none',
+    checks: toChecksStateFromPipeline(row.head_pipeline?.status),
+    mergeable: gitLabMergeable(row),
+    merged,
+    headSha: row.sha ?? null,
+    ...(row.source_branch ? { headRef: row.source_branch } : {}),
+    isDraft: row.draft === true,
+  };
+}
+
+const MR_PAGE_SIZE = 100;
+const MAX_OPEN_MR_PAGES = 20;
+
+/**
+ * Every open MR (all pages) plus the newest 100 merged ones. The ready set
+ * needs the open side complete: GitLab lists newest first, so one page of
+ * `state=all` could hide an older open MR behind newer merged ones (PAN-5320).
+ * Throws when a page fails or the open side has more than the page cap.
+ */
+export async function fetchRepoMergeRequests(
+  runApi: (query: string) => Promise<readonly GlabMrRow[]>,
+): Promise<GlabMrRow[]> {
+  const open: GlabMrRow[] = [];
+  for (let page = 1; ; page += 1) {
+    if (page > MAX_OPEN_MR_PAGES) throw new Error(`more than ${MAX_OPEN_MR_PAGES * MR_PAGE_SIZE} open MRs`);
+    const rows = await runApi(`state=opened&per_page=${MR_PAGE_SIZE}&page=${page}`);
+    open.push(...rows);
+    if (rows.length < MR_PAGE_SIZE) break;
+  }
+  const merged = await runApi(`state=merged&order_by=updated_at&per_page=${MR_PAGE_SIZE}`);
+  return [...open, ...merged];
+}
+
+/** One `glab api` read of the repo's MR listing endpoint; the query follows `?`. */
+export type GlabMrListingApi = (projectPath: string, query: string) => Promise<readonly GlabMrRow[]>;
+
+/**
+ * PAN-5680: `:fullpath`, not `:id`. glab expands `:id` with an extra API call
+ * to look the project up, so every listing page cost two requests against
+ * GitLab.com's per-user burst limit (100 a minute on the free plan, shared
+ * with every agent's glab). `:fullpath` comes from the git remote, at no cost.
+ */
+const defaultGlabMrListingApi: GlabMrListingApi = async (projectPath, query) => {
+  const { stdout } = await execFileAsync('glab', ['api', `projects/:fullpath/merge_requests?${query}`], {
+    cwd: projectPath, encoding: 'utf-8', timeout: 20_000, maxBuffer: 16 * 1024 * 1024,
+  });
+  return JSON.parse(stdout || '[]') as GlabMrRow[];
+};
+
+/** PAN-5680: repos whose listing is failing, so each failure streak logs once. */
+const failingMrListings = new Set<string>();
+
+/** The error's own text on one line: execFile's message carries glab's stderr. */
+function describeListingError(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The repo's open and recently merged MRs, or null when a read failed (PAN-4753 WI-4).
+ * PAN-5680: the first failure of a streak logs glab's error, and the first
+ * success after it logs the recovery, so the cause is in the dashboard log.
+ */
+export async function readRepoMergeRequests(
+  projectPath: string,
+  api: GlabMrListingApi = defaultGlabMrListingApi,
+): Promise<readonly GlabMrRow[] | null> {
+  return cachedRepoMergeRequests(projectPath, async () => {
+    try {
+      const rows = await fetchRepoMergeRequests((query) => api(projectPath, query));
+      if (failingMrListings.delete(projectPath)) console.log(`[mr-listing] ${projectPath}: GitLab MR listing read again`);
+      return rows;
+    } catch (error) {
+      if (!failingMrListings.has(projectPath)) {
+        failingMrListings.add(projectPath);
+        console.warn(`[mr-listing] ${projectPath}: GitLab MR listing failed: ${describeListingError(error)}`);
+      }
+      return null;
+    }
+  });
+}
+
+/** The repo's MR listing; empty when the read failed. */
+export async function listRepoMergeRequests(projectPath: string): Promise<readonly GlabMrRow[]> {
+  return (await readRepoMergeRequests(projectPath)) ?? [];
+}
+
+/**
+ * Where an issue's MR may live: the project repo, or, for a polyrepo project,
+ * each member GitLab repo with its own source branch, in the merge gate's
+ * order (`gitLabReposInOrder`). PAN-5680: a polyrepo root is a wrapper
+ * directory, not a git repo, so a listing read there always failed and a
+ * MYN or Auricle issue never had an MR in its derived state.
+ */
+export function gitLabMrSources(
+  issueId: string,
+  projectPath: string,
+  branch: string,
+  resolveRepos: (issueId: string) => readonly ResolvedProjectRepo[] | null = resolveProjectReposForIssue,
+): Array<{ readonly repoPath: string; readonly branch: string; readonly ciNone?: boolean }> {
+  if (findProjectByPath(projectPath)?.workspace?.type !== 'polyrepo') return [{ repoPath: projectPath, branch }];
+  return gitLabReposInOrder(resolveRepos(issueId) ?? []).map((repo) => ({
+    repoPath: repo.repoPath,
+    branch: repo.sourceBranch,
+    ...(repo.ciNone ? { ciNone: true } : {}),
+  }));
+}
+
+/** An open MR from one source, with what its own facts read needs. */
+interface OpenMr {
+  readonly pr: LoadedPr;
+  readonly row: GlabMrRow;
+  readonly repoPath: string;
+  readonly ciNone?: boolean;
+}
+
+const CHECKS_RANK: Record<PrChecksState, number> = { green: 0, pending: 1, red: 2 };
+
+/**
+ * #5792: the MR's checks and mergeability from its own facts. GitLab's list
+ * rows carry no `head_pipeline`, so the row alone always read `pending`, and
+ * every GitLab issue showed "Checks running" and could never derive `ready`.
+ * The pipeline and mergeability belong to the MR's head, so they are safe to
+ * take from the facts read. The approval is not: GitLab keeps an approval
+ * across a push unless the project resets it, so `reviewState` stays the
+ * listing's; derived `ready` uses the merge gate's own answer for the head.
+ * A failed read, or one that saw a newer head, keeps the row's values.
+ */
+async function withOwnFacts(issueId: string, mr: OpenMr, readFacts?: GitLabMrFactsReader): Promise<{ checks: PrChecksState; mergeable: boolean | null }> {
+  const fallback = { checks: mr.pr.checks, mergeable: mr.pr.mergeable };
+  let facts;
+  try {
+    facts = await readCachedGitLabMrFacts(mr.repoPath, issueId, mr.row, readFacts);
+  } catch {
+    return fallback;
+  }
+  if (facts.error) return fallback;
+  if (facts.headSha && mr.row.sha && facts.headSha.toLowerCase() !== mr.row.sha.toLowerCase()) return fallback;
+  const checks: PrChecksState = checksPass({ checks: facts.checks, ciNone: mr.ciNone })
+    ? 'green'
+    : facts.checks === 'red' ? 'red' : 'pending';
+  return { checks, mergeable: facts.mergeable };
+}
+
+/**
+ * The issue's open MRs as one PR: the first one's identity, the worst checks
+ * across them, and mergeable only when every one is. A polyrepo issue is not
+ * green until every member MR is (the ready set's rule, `ready-set.ts`).
+ */
+async function combineOpenMrs(issueId: string, open: readonly OpenMr[], readFacts?: GitLabMrFactsReader): Promise<LoadedPr> {
+  const own = await Promise.all(open.map((mr) => withOwnFacts(issueId, mr, readFacts)));
+  const checks = own.reduce<PrChecksState>((worst, next) => (CHECKS_RANK[next.checks] > CHECKS_RANK[worst] ? next.checks : worst), 'green');
+  const mergeable = own.some((next) => next.mergeable === false)
+    ? false
+    : own.some((next) => next.mergeable === null) ? null : true;
+  return { ...open[0]!.pr, checks, mergeable };
+}
+
+/**
+ * The issue's MR on its branch: its open MRs across the sources combined
+ * into one (`combineOpenMrs`, #5792: checks and mergeability from each MR's
+ * own facts), else the first merged one. Each repo's listing already puts open rows first;
+ * this applies the same rule across repos. A polyrepo merge that stopped
+ * partway leaves one member MR merged and another open, and the issue is not
+ * merged until the open one lands (review of PAN-5680): reading the merged
+ * one first would derive `merged` and refuse the retry "Already merged".
+ * A member whose listing failed rules out the merged fallback (CodeRabbit).
+ */
+export async function readMrWithGlab(
+  issueId: string,
+  projectPath: string,
+  branch: string,
+  readFacts?: GitLabMrFactsReader,
+): Promise<LoadedPr | null> {
+  let merged: LoadedPr | null = null;
+  // An unread member could hold the open MR, so a merged one alone is not
+  // proof the issue merged: with a failed read, report no MR (unknown).
+  let unread = false;
+  const open: OpenMr[] = [];
+  for (const source of gitLabMrSources(issueId, projectPath, branch)) {
+    const rows = await readRepoMergeRequests(source.repoPath);
+    if (rows === null) {
+      unread = true;
+      continue;
+    }
+    for (const row of rows) {
+      if (row.source_branch !== source.branch) continue;
+      const mr = mrFromGlabRow(row);
+      if (!mr) continue;
+      if (!mr.merged) {
+        open.push({ pr: mr, row, repoPath: source.repoPath, ...(source.ciNone ? { ciNone: true } : {}) });
+        break;
+      }
+      merged ??= mr;
+    }
+  }
+  if (open.length > 0) return combineOpenMrs(issueId, open, readFacts);
+  return unread ? null : merged;
+}

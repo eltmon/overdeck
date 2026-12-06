@@ -32,8 +32,8 @@ Examples:
 # Board view -> images/specialists/01-board-hero-{light,dark}.png
 node scripts/capture-doc-shot.mjs /board images/specialists/01-board-hero --wait 4000
 
-# Costs page, full scrollable page
-node scripts/capture-doc-shot.mjs /costs images/specialists/09-costs --full-page
+# Usage page on Cost, full scrollable page
+node scripts/capture-doc-shot.mjs /usage?metric=cost images/specialists/09-costs --full-page
 
 # A single panel, by CSS selector
 node scripts/capture-doc-shot.mjs /agents images/agents-card --selector ".agent-card"
@@ -45,7 +45,7 @@ so the page renders in the requested theme from first paint. Run
 
 Dashboard routes are defined in `TAB_PATHS` in
 `src/dashboard/frontend/src/App.tsx` (`/board`, `/command-deck`, `/agents`,
-`/costs`, `/health`, `/metrics`, …).
+`/usage`, `/health`, `/metrics`, …).
 
 ## Showing a screenshot in an MDX page
 

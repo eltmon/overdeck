@@ -31,7 +31,8 @@ import { IssueDetailShell } from './IssueDetailShell';
 import { openIssueOnTracker } from './IssueDetailSections';
 import { IssueDrawerDetails } from './IssueDrawerDetails';
 import { SpecialistStrip } from './SpecialistStrip';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
+import { useReviewSessions } from './useReviewSessions';
 import { IssueSkillsTabPanel } from '../skills/SkillOverridesSections';
 import { useIssueSkillOverrideCount } from '../skills/useIssueSkillOverrideCount';
 import { IssuePipelineStrip } from '../issue-view/IssuePipelineStrip';
@@ -40,6 +41,7 @@ import { PickupGateControls, pickupStageFor } from '../backlog/PickupGateControl
 import { useDeftIssueSummary } from '../deft/queries';
 import { DeftDecisionsTab } from '../deft/DeftDecisionsTab';
 import { IssueBannerSlot } from '../issue-view/IssueBannerSlot';
+import { IssueFlywheelAsks } from '../issue-view/IssueFlywheelAsks';
 import { ISSUE_DETAIL_TABS, entryClickValue, resolveIssueTab, type IssueTabValue } from './issueTabs';
 import {
   IssueActivityBody,
@@ -185,6 +187,8 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   }, [skillsUnavailable, tab, onSelectTab]);
 
   const { isDeft } = useDeftIssueSummary(issueId);
+  // The current review run's sessions, as the server filters them (PAN-5939).
+  const reviewSessions = useReviewSessions(issueId);
   const hiddenTabIds = useMemo(() => {
     const hidden = new Set<string>();
     if (skillsUnavailable) hidden.add('skills');
@@ -195,11 +199,13 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   // Drawer and page density: the reviewers row under the conversation
   // header, only while a review agent is selected (D-8). Rail density never
   // renders the conversation-header layout, so it never shows this row.
+  // A quick-mode review has no convoy lanes, so it has no row at all.
   const activeAgent = agents.find((agent) => agent.id === effectiveAgentId) ?? null;
-  const reviewersRow = activeAgent?.role === 'review' ? (
+  const reviewerChips = activeAgent?.role === 'review' ? deriveSpecialistChips(reviewSessions) : [];
+  const reviewersRow = reviewerChips.length > 0 ? (
     <div data-section="SpecialistStrip" className="shrink-0 border-b border-border px-[20px] py-[8px]">
       <SpecialistStrip
-        specialists={deriveSpecialistChips(agentsToReviewerSessions(agents), derived)}
+        specialists={reviewerChips}
         activeId={/-review-([a-z]+)$/i.exec(effectiveAgentId ?? '')?.[1]?.toLowerCase() ?? null}
         onSelect={(chip) => {
           const agent = agents.find((candidate) => candidate.id.toLowerCase().endsWith(`-review-${chip.id.toLowerCase()}`));
@@ -213,7 +219,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
     <IssueDetailShell
       issueId={issueId}
       agents={agents}
-      derived={derived}
+      reviewerSessions={reviewSessions}
       activeAgentId={tab === 'conversation' || tab === 'session' ? effectiveAgentId : null}
       onOpenAgentConversation={openAgentConversation}
     />
@@ -259,6 +265,7 @@ export function IssueDetail({ issueId, density, agents, derived, tab, onSelectTa
   const sessionTab = entry === 'session';
   return (
     <div data-component="issue-detail" data-density={density} data-tab={entry ?? undefined} data-view={resolved?.view ?? undefined} className={cn('flex min-h-0 flex-1 flex-col', className)}>
+      <IssueFlywheelAsks issueId={issueId} className="shrink-0 pb-[8px] pl-[20px] pr-[16px]" />
       <div data-section="Pipeline Band" className="contents">
         <div data-section="PhaseTimeline" className="shrink-0 pb-[8px] pl-[14px] pr-[16px]">
           <IssuePipelineStrip

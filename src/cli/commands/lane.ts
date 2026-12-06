@@ -27,6 +27,7 @@ import type { Command } from 'commander';
 
 import { exitCli } from '../exit.js';
 import { getDashboardApiUrl } from '../../lib/config.js';
+import { formatDisplayCost } from '../../lib/currency/display.js';
 import type { WaitOptions, WaitOutcome } from '../../lib/agents/worker/wait.js';
 import type { LaneDiskCheck } from '../../lib/lanes/disk.js';
 import { criticChain, formatCriticChain, type PairingRow } from '../../lib/lanes/pairing.js';
@@ -320,7 +321,7 @@ function laneTable(lanes: LaneView[]): string[] {
       lane.git?.ahead != null ? String(lane.git.ahead) : '-',
       lane.git ? (lane.git.dirty ? 'yes' : 'no') : '-',
       lane.model ?? '-',
-      lane.costUsd != null ? `$${lane.costUsd.toFixed(2)}` : '-',
+      lane.costUsd != null ? formatDisplayCost(lane.costUsd) : '-',
     ]),
   ];
   const widths = rows[0]!.map((_, column) => Math.max(...rows.map((cells) => cells[column]!.length)));

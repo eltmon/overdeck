@@ -4,10 +4,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
-import { Db, EventBus, CostArchive } from '../infra.js';
+import {
+  setupOverdeckTestDb,
+  teardownOverdeckTestDb,
+  type OverdeckTestDb,
+} from '../../../../tests/helpers/overdeck-test-db.js';
+import { EventBus, CostArchive } from '../infra.js';
 import { CostWriter, CostWriterLive } from '../cost.js';
-
-const originalOverdeckHome = process.env.OVERDECK_HOME;
 
 function makeDir(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
@@ -59,65 +62,7 @@ function writePiSession(file: string, sessionId: string, messageId: string, mode
   return file;
 }
 
-function makeTestLayer() {
-  type Row = { id: number; sourceFile: string | null; requestId?: string | null; [k: string]: unknown };
-  const rows: Row[] = [];
-  let nextId = 1;
-  const insertedValues: unknown[] = [];
-
-  const filterRows = (cond: unknown): Row[] => {
-    const chunks = (cond as { queryChunks?: Array<{ name?: string; value?: unknown; constructor?: { name?: string } }> })?.queryChunks;
-    const column = chunks?.find((chunk) => typeof chunk?.name === 'string')?.name;
-    const value = chunks?.find((chunk) => chunk?.constructor?.name === 'Param')?.value;
-    if (column === 'request_id') {
-      return rows.filter((row) => row.requestId === value);
-    }
-    if (column === 'source_file') {
-      return rows.filter((row) => row.sourceFile === value);
-    }
-    return rows;
-  };
-
-  const makeQueryResult = (data: unknown[]) => {
-    const result: unknown = {
-      then: (resolve: (v: unknown[]) => void) => { resolve(data); return result; },
-      orderBy: (..._: unknown[]) => makeQueryResult(data),
-      limit:   (n: number) => makeQueryResult(data.slice(0, n)),
-      groupBy: (..._: unknown[]) => makeQueryResult(data),
-      where:   (cond: unknown) => makeQueryResult(filterRows(cond)),
-    };
-    return result;
-  };
-
-  const q = new Proxy({} as never, {
-    get: (_: unknown, prop: string) => {
-      if (prop === 'then') return undefined;
-      if (prop === 'select') {
-        return (_fields?: unknown) => ({
-          from: (_table: unknown) => ({
-            where:   (cond: unknown) => makeQueryResult(filterRows(cond)),
-            orderBy: (..._: unknown[]) => makeQueryResult(rows),
-            limit:   (n: number) => makeQueryResult(rows.slice(0, n)),
-            groupBy: (..._: unknown[]) => makeQueryResult([]),
-          }),
-        });
-      }
-      if (prop === 'insert') {
-        return (_table: unknown) => ({
-          values: (vals: unknown) => ({
-            onConflictDoNothing: () => {
-              insertedValues.push(vals);
-              rows.push({ id: nextId++, ...(vals as Row) });
-              return Promise.resolve();
-            },
-          }),
-        });
-      }
-      return () => { throw new Error(`Unexpected db call: q.${String(prop)}`); };
-    },
-  });
-
-  const dbLayer = Layer.succeed(Db, Db.of({ q: q as never, path: ':memory:' }));
+function makeTestLayer(odb: OverdeckTestDb) {
   const busLayer = Layer.succeed(
     EventBus,
     EventBus.of({
@@ -127,35 +72,38 @@ function makeTestLayer() {
       stream:            undefined as never,
     }),
   );
-  const archiveLayer = Layer.succeed(CostArchive, CostArchive.of({ append: () => Effect.void }));
+  const archiveLayer = Layer.succeed(CostArchive, CostArchive.of({ append: () => Effect.void, appendMany: () => Effect.void }));
   const layer = CostWriterLive.pipe(
-    Layer.provide(dbLayer),
+    Layer.provide(odb.dbLayer),
     Layer.provide(busLayer),
     Layer.provide(archiveLayer),
   );
+  /** cost_events rows in insert order, with the CostEvent field names. */
+  const insertedRows = () => odb.raw().prepare(`
+    SELECT issue_id AS issueId, agent_id AS agentId, session_type AS sessionType, provider, model,
+           input, output, cache_read AS cacheRead, cache_write AS cacheWrite, cost,
+           request_id AS requestId, source_file AS sourceFile
+    FROM cost_events ORDER BY id`).all<Record<string, unknown>>();
 
-  return { layer, insertedValues };
+  return { layer, insertedRows };
 }
 
 describe('CostWriter.reconcile — codex extra roots', () => {
-  let overdeckHome: string;
+  let odb: OverdeckTestDb;
 
   beforeEach(() => {
-    overdeckHome = makeDir('pan-cost-roots-home-');
-    process.env.OVERDECK_HOME = overdeckHome;
+    odb = setupOverdeckTestDb();
   });
 
   afterEach(() => {
-    rmSync(overdeckHome, { recursive: true, force: true });
-    if (originalOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
-    else process.env.OVERDECK_HOME = originalOverdeckHome;
+    teardownOverdeckTestDb(odb);
   });
 
   it('imports a global codex rollout with cwd-derived issue attribution once', async () => {
     const codexHome = makeDir('pan-cost-codex-');
     const sessionRoot = join(codexHome, 'sessions');
     const rollout = writeCodexRollout(sessionRoot, '/home/eltmon/Projects/overdeck/workspaces/feature-pan-1234');
-    const { layer, insertedValues } = makeTestLayer();
+    const { layer, insertedRows } = makeTestLayer(odb);
 
     try {
       const first = await Effect.runPromise(
@@ -181,8 +129,8 @@ describe('CostWriter.reconcile — codex extra roots', () => {
         duplicatesSkipped: 0,
         cacheSkipped: 1,
       });
-      expect(insertedValues).toHaveLength(1);
-      expect(insertedValues[0]).toMatchObject({
+      expect(insertedRows()).toHaveLength(1);
+      expect(insertedRows()[0]).toMatchObject({
         issueId: 'PAN-1234',
         agentId: 'codex-global',
         sessionType: 'codex',
@@ -201,15 +149,15 @@ describe('CostWriter.reconcile — codex extra roots', () => {
     const codexHome = makeDir('pan-cost-codex-');
     const sessionRoot = join(codexHome, 'sessions');
     writeCodexRollout(sessionRoot, '/home/eltmon/Projects/overdeck/main', 'rollout-no-issue.jsonl');
-    const { layer, insertedValues } = makeTestLayer();
+    const { layer, insertedRows } = makeTestLayer(odb);
 
     try {
       await Effect.runPromise(
         CostWriter.use((writer) => writer.reconcile({ source: 'codex', extraRoots: [sessionRoot] })).pipe(Effect.provide(layer)),
       );
 
-      expect(insertedValues).toHaveLength(1);
-      expect(insertedValues[0]).toMatchObject({
+      expect(insertedRows()).toHaveLength(1);
+      expect(insertedRows()[0]).toMatchObject({
         issueId: 'UNKNOWN',
         agentId: 'codex-global',
       });
@@ -220,17 +168,14 @@ describe('CostWriter.reconcile — codex extra roots', () => {
 });
 
 describe('CostWriter.reconcile — pi extra roots', () => {
-  let overdeckHome: string;
+  let odb: OverdeckTestDb;
 
   beforeEach(() => {
-    overdeckHome = makeDir('pan-cost-roots-home-');
-    process.env.OVERDECK_HOME = overdeckHome;
+    odb = setupOverdeckTestDb();
   });
 
   afterEach(() => {
-    rmSync(overdeckHome, { recursive: true, force: true });
-    if (originalOverdeckHome === undefined) delete process.env.OVERDECK_HOME;
-    else process.env.OVERDECK_HOME = originalOverdeckHome;
+    teardownOverdeckTestDb(odb);
   });
 
   it('imports global pi and legacy pi roots with issue attribution exactly once', async () => {
@@ -249,7 +194,7 @@ describe('CostWriter.reconcile — pi extra roots', () => {
       'claude-3-5-sonnet',
       null,
     );
-    const { layer, insertedValues } = makeTestLayer();
+    const { layer, insertedRows } = makeTestLayer(odb);
 
     try {
       const opts = {
@@ -281,8 +226,8 @@ describe('CostWriter.reconcile — pi extra roots', () => {
         eventsImported: 0,
         duplicatesSkipped: 2,
       });
-      expect(insertedValues).toHaveLength(2);
-      expect(insertedValues).toEqual(expect.arrayContaining([
+      expect(insertedRows()).toHaveLength(2);
+      expect(insertedRows()).toEqual(expect.arrayContaining([
         expect.objectContaining({
           issueId: 'PAN-1788',
           agentId: 'pi-global',

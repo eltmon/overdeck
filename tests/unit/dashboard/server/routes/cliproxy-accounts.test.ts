@@ -13,6 +13,9 @@ const routing = vi.hoisted(() => ({
   readPoolSnapshot: vi.fn<() => Promise<PoolSnapshot>>(),
   refreshPool: vi.fn<() => Promise<PoolSnapshot>>(),
   startCliproxyRoutingController: vi.fn(),
+  // PAN-6054: the plan-usage service, imported by the route module, binds these.
+  applyPoolRouting: vi.fn<(snapshot: PoolSnapshot) => Promise<PoolSnapshot>>(),
+  setPoolSnapshot: vi.fn<(snapshot: PoolSnapshot) => void>(),
 }));
 const pool = vi.hoisted(() => ({
   setAccountPriority: vi.fn<(name: string, priority: number) => Promise<void>>(),
@@ -43,6 +46,7 @@ function snapshot(ageMs: number, label: string): PoolSnapshot {
       windows: [],
       weeklyResetsAt: null,
       exhausted: false,
+      usage: null,
       error: null,
       usageRead: true,
     }],

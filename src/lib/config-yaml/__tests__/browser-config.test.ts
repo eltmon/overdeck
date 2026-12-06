@@ -1,0 +1,188 @@
+import { describe, expect, it, vi } from 'vitest';
+
+const { loadConfigSyncMock } = vi.hoisted(() => ({ loadConfigSyncMock: vi.fn() }));
+
+vi.mock('../../config-yaml.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../config-yaml.js')>();
+  return { ...actual, loadConfigSync: loadConfigSyncMock };
+});
+
+import { mergeConfigs, stripProjectSecurity, type YamlConfig } from '../../config-yaml.js';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+import { DEFAULT_NORMALIZED_BROWSER, normalizeBrowserConfig, parseBrowserViewportSetting, type YamlBrowserConfig } from '../browser.js';
+import { readBrowserConfig } from '../../browser/config.js';
+
+describe('config-yaml browser block (PAN-6037)', () => {
+  it('readBrowserConfig returns the defaults when no browser: block is set', () => {
+    loadConfigSyncMock.mockReturnValue(mergeConfigs(null));
+    expect(readBrowserConfig()).toEqual({
+      engine: 'auto',
+      executable: null,
+      sandbox: true,
+      maxTabs: 32,
+      memorySaver: { enabled: true, idleHours: 4 },
+      defaultProfile: 'default',
+      profileScope: 'shared',
+      identity: 'standard',
+      searchEngine: 'duckduckgo',
+      customSearchUrl: '',
+      openLinksIn: 'overdeck',
+      homePage: null,
+      defaultZoom: 100,
+      defaultAppearance: 'system',
+      defaultViewport: { _tag: 'Fill' },
+      downloadsDir: join(homedir(), 'Downloads'),
+    });
+    expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
+  });
+
+  it('readBrowserConfig returns the merged block', () => {
+    loadConfigSyncMock.mockReturnValue(
+      mergeConfigs({ browser: { engine: 'external', executable: '/usr/bin/chromium', sandbox: false, max_tabs: 8 } }),
+    );
+    expect(readBrowserConfig()).toEqual({
+      ...DEFAULT_NORMALIZED_BROWSER,
+      engine: 'external',
+      executable: '/usr/bin/chromium',
+      sandbox: false,
+      maxTabs: 8,
+    });
+  });
+
+  it('clamps idle_hours to 1-168 whole hours', () => {
+    const at = (idle_hours: number) =>
+      mergeConfigs({ browser: { memory_saver: { idle_hours } } }).config.browser?.memorySaver.idleHours;
+    expect(at(0)).toBe(1);
+    expect(at(500)).toBe(168);
+    expect(at(2.6)).toBe(3);
+  });
+
+  it('keeps memory_saver.enabled false', () => {
+    const { config } = mergeConfigs({ browser: { memory_saver: { enabled: false } } });
+    expect(config.browser?.memorySaver).toEqual({ enabled: false, idleHours: 4 });
+  });
+
+  it('reads default_profile, profile_scope and identity (PAN-6044)', () => {
+    const { config } = mergeConfigs({
+      browser: { default_profile: ' p-0a1b2c3d ', profile_scope: 'workspace', identity: 'chrome' },
+    });
+    expect(config.browser).toMatchObject({ defaultProfile: 'p-0a1b2c3d', profileScope: 'workspace', identity: 'chrome' });
+  });
+
+  it('accepts every profile_scope and identity value (PAN-6044)', () => {
+    for (const profile_scope of ['shared', 'project', 'workspace'] as const) {
+      expect(mergeConfigs({ browser: { profile_scope } }).config.browser?.profileScope).toBe(profile_scope);
+    }
+    for (const identity of ['standard', 'chrome'] as const) {
+      expect(mergeConfigs({ browser: { identity } }).config.browser?.identity).toBe(identity);
+    }
+  });
+
+  it('throws on an unknown identity with the exact message (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { identity: 'firefox' } } as unknown as YamlConfig)).toThrow(
+      'config.yaml: browser.identity must be one of standard, chrome (got: firefox)',
+    );
+  });
+
+  it('throws on an unknown profile_scope (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { profile_scope: 'global' } } as unknown as YamlConfig)).toThrow(
+      'config.yaml: browser.profile_scope must be one of shared, project, workspace (got: global)',
+    );
+  });
+
+  it('throws on an empty default_profile (PAN-6044)', () => {
+    expect(() => mergeConfigs({ browser: { default_profile: '  ' } } as unknown as YamlConfig)).toThrow(
+      /browser\.default_profile must be a profile id/,
+    );
+  });
+
+  it('throws on an unknown engine', () => {
+    expect(() => mergeConfigs({ browser: { engine: 'chrome' } } as unknown as YamlConfig)).toThrow(
+      'config.yaml: browser.engine must be one of auto, bundled, external',
+    );
+  });
+
+  it.each([
+    [{ executable: 'chromium' }, /browser\.executable must be an absolute path/],
+    [{ sandbox: 'yes' }, /browser\.sandbox must be true or false/],
+    [{ max_tabs: 0 }, /browser\.max_tabs must be a whole number from 1 to 64/],
+    [{ max_tabs: 65 }, /browser\.max_tabs must be a whole number from 1 to 64/],
+    [{ memory_saver: { idle_hours: 'often' } }, /browser\.memory_saver\.idle_hours must be a number/],
+    [{ memory_saver: [] }, /browser\.memory_saver must be a mapping/],
+  ])('throws on invalid %j', (browser, message) => {
+    expect(() => mergeConfigs({ browser } as unknown as YamlConfig)).toThrow(message);
+  });
+
+  it('throws when browser is not a mapping', () => {
+    expect(() => mergeConfigs({ browser: [] } as unknown as YamlConfig)).toThrow(/browser must be a mapping/);
+  });
+
+  it('a project-layer browser block is stripped by stripProjectSecurity (D-7)', () => {
+    const stripped = stripProjectSecurity({ browser: { executable: '/x' }, jev: {} });
+    expect(stripped).toEqual({ jev: {} });
+    expect(stripped).not.toHaveProperty('browser');
+    expect(mergeConfigs(stripped).config.browser).toBeUndefined();
+  });
+});
+
+describe('config-yaml browser General keys (PAN-6039, §6.5)', () => {
+  const normalize = (block: Record<string, unknown>) =>
+    normalizeBrowserConfig(block as YamlBrowserConfig, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults searchEngine, openLinksIn, defaultZoom and downloadsDir when no keys are set', () => {
+    expect(normalize({})).toMatchObject({
+      searchEngine: 'duckduckgo',
+      openLinksIn: 'overdeck',
+      defaultZoom: 100,
+      downloadsDir: join(homedir(), 'Downloads'),
+    });
+  });
+
+  it('reads each valid value', () => {
+    expect(
+      normalize({
+        search_engine: 'custom',
+        custom_search_url: ' https://s.example/?q=%s ',
+        open_links_in: 'system',
+        home_page: 'https://start.example/',
+        default_zoom: 125,
+        default_appearance: 'dark',
+        default_viewport: 'preset:iphone-se:landscape',
+        downloads_dir: '/data/downloads',
+      }),
+    ).toMatchObject({
+      searchEngine: 'custom',
+      customSearchUrl: 'https://s.example/?q=%s',
+      openLinksIn: 'system',
+      homePage: 'https://start.example/',
+      defaultZoom: 125,
+      defaultAppearance: 'dark',
+      defaultViewport: { _tag: 'Preset', presetId: 'iphone-se', orientation: 'landscape' },
+      downloadsDir: '/data/downloads',
+    });
+    expect(normalize({ home_page: null, custom_search_url: '' })).toMatchObject({ homePage: null, customSearchUrl: '' });
+  });
+
+  it.each([
+    [{ search_engine: 'altavista' }, 'browser.search_engine'],
+    [{ custom_search_url: 'https://s.example/?q=' }, 'browser.custom_search_url'],
+    [{ open_links_in: 'tab' }, 'browser.open_links_in'],
+    [{ home_page: 'ftp://x.example/' }, 'browser.home_page'],
+    [{ default_zoom: 33.3 }, 'browser.default_zoom'],
+    [{ default_appearance: 'sepia' }, 'browser.default_appearance'],
+    [{ default_viewport: 'preset:nokia' }, 'browser.default_viewport'],
+    [{ default_viewport: 'freeform:100x100' }, 'browser.default_viewport'],
+    [{ downloads_dir: 'Downloads' }, 'browser.downloads_dir'],
+  ])('throws naming the key for %j', (block, key) => {
+    expect(() => normalize(block)).toThrow(key);
+  });
+
+  it('parses every default_viewport form', () => {
+    expect(parseBrowserViewportSetting('fill')).toEqual({ _tag: 'Fill' });
+    expect(parseBrowserViewportSetting('preset:pixel-7')).toEqual({ _tag: 'Preset', presetId: 'pixel-7', orientation: 'portrait' });
+    expect(parseBrowserViewportSetting('freeform:800x600')).toEqual({ _tag: 'Freeform', width: 800, height: 600 });
+    expect(parseBrowserViewportSetting('freeform:3840x3840')).toBeNull();
+  });
+});

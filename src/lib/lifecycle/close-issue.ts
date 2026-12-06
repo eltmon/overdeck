@@ -12,7 +12,7 @@
  *   4. Add completion comment
  */
 
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 import { Effect } from 'effect';
 import type { IssueTracker } from '../tracker/interface.js';
@@ -24,6 +24,8 @@ import { resolveTrackerType } from '../tracker-utils.js';
 import { commentOnJiraIssue, linkJiraPullRequest, transitionJiraIssue } from '../tracker/jira-lifecycle.js';
 
 const execAsync = promisify(exec);
+// PAN-5702: the close comment carries teardown details (branch names from `git ls-remote`); argv only.
+const execFileAsync = promisify(execFile);
 
 const CLOSED_OUT_LABEL = 'closed-out';
 const CLOSED_OUT_COLOR = '1d4ed8';
@@ -231,11 +233,9 @@ async function closeGitHubDirectImpl(ctx: LifecycleContext, comment?: string): P
   }
 
   try {
-    const commentArg = comment ? ` --comment "${comment.replace(/"/g, '\\"')}"` : '';
-    await execAsync(
-      `gh issue close ${number} --repo ${owner}/${repo}${commentArg}`,
-      { encoding: 'utf-8' },
-    );
+    const args = ['issue', 'close', String(number), '--repo', `${owner}/${repo}`];
+    if (comment) args.push('--comment', comment);
+    await execFileAsync('gh', args, { encoding: 'utf-8' });
     await markWorkAgentStoppedForIssue(ctx.issueId);
     return stepOk(step, [`Closed GitHub issue #${number} on ${owner}/${repo}`]);
   } catch (err) {

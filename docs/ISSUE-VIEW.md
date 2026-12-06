@@ -18,7 +18,7 @@ The kit currently owns these reusable pieces:
 - `NeedsYouSlot` prioritizes one operator decision. Shared issue actions use the registry; agent-scoped alerts use `useNeedsYouActions`, leaving the protected `IssueActionMenu` subsystem unchanged.
 - `ShipProgress` renders compact and full merge/verification progress.
 - `VerificationGates` renders the current verification cycle and gate results.
-- `TasksPanel`, `TasksRail`, and `TasksTab` retain the canonical PAN-2696 task-status semantics. Collapsed rail rows use the shared `taskTotals` rollup and never poll task detail per issue.
+- `TasksPanel`, `TasksRail`, and `TasksTab` retain the canonical PAN-2696 task-status semantics. Collapsed rail rows use the shared `taskTotals` rollup and never poll task detail per issue. The Tasks tab chip, the drawer task list, the Details Status line, and the Happened feed all count a done task with `taskStatusBucket` (`completed` and `cancelled` both bucket as done), so their counts agree (PAN-5928).
 - `StartAgentCta` selects one start, clear-and-start, or resume mode. Its issue-view form includes model and harness overrides; the kanban chip and Fleet inline forms deliberately do not. In the drawer the issue-view form renders on the Conversation tab: as the no-agent start surface, and as the row under an ended agent's meta row.
 - `IssuePipelineStrip` is the compact six-phase strip of the drawer. Selecting a phase opens that phase's agent conversation. It takes its right-hand controls (the checks chip and the pickup strip) as children.
 - `IssueChecksChip` shows the PR check state and opens the `VerificationGates` card in a popover.
@@ -26,6 +26,7 @@ The kit currently owns these reusable pieces:
 - `IssueStateBadge` and `IssueCostChip` are the header facts: the derived state badge (the project tree row's `resolveFeatureStateBadge`) and the spend on the issue so far.
 - `resolveIssueTab` (`components/issue-detail/issueTabs.ts`) is the one table of tab values: every value either shell has ever accepted, mapped to an entry and a view.
 - `IssueBannerSlot` is the slot under the strip, applying the D-7 first-match order: a needs-you item that outranks a pause, the paused banner, any other needs-you item, nothing.
+- `IssueFlywheelAsks` sits above the Pipeline Band (and above `StepsTrack` in simple mode): one row per pending Flywheel needs-you item whose label names the issue, with its label and a link to its target.
 - `IssueChecksPanel` renders the PR's check runs.
 - `StackDrawer` (`components/issue-view/StackDrawer.tsx`) renders the workspace stack: services, containers, git state, and the stack actions.
 
@@ -90,7 +91,7 @@ Both title rows show the issue id, the title, the derived state badge, the cost,
   | rail state `current` | `next` | hollow ring | `<Label> is next. No agent is running.` |
   | rail state `pending` | `pending` | small dot | `Not started` |
 - **Checks chip** — `IssueChecksChip` renders when the issue has a PR, in every state, and opens the verification gates in a popover. Before a PR exists it is omitted; Details shows the gates in every state.
-- **Pickup strip** — `PickupGateControls variant="strip"`: Ready, Blocks main and Park switch chips, a sliders button whose popover holds the full controls, and the plan control. `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown) shows the chips, the sliders button and the plan control (an Objection chip, Release, or Released with Recall); `picked-up` (working, in review, changes requested, ready) shows the chips and the sliders button; `finished` (merged, closed) renders nothing and makes no request. Escape inside a strip popover closes the popover, not the drawer.
+- **Pickup strip** — `PickupGateControls variant="strip"`: Ready, Blocks main and Park switch chips, a sliders button whose popover holds the full controls, and the plan control. `pickupStageFor` maps the derived state to a stage: `open` (backlog, parked, planned, unknown) shows the chips, the sliders button and the plan control (an Objection chip, Release, or Released with Recall); `picked-up` (working, in review, changes requested, ready) shows the chips and the sliders button; `finished` (merged, closed) renders nothing and makes no request. Escape inside a strip popover closes the popover, not the drawer. Planned (`state.planned` from `GET /api/backlog/issue-state`, classified against the issue's own project) is true when a spec exists in the main checkout's plan home or, while the issue is still in flight, in `workspaces/feature-<id>/.pan/specs/` (or the `pan_records.repo` sub-repo inside that workspace, for a polyrepo project) — the spec finalize commits to the feature branch before it merges (PAN-5928).
 - **Banner slot** — `IssueBannerSlot`, under the strip, above the tabs. It renders exactly one of the following, first match wins: a `NeedsYouSlot` whose top item is a waiting (`awaiting_input`) or stuck (`stuck`) agent; the `PausedBanner`, when any agent of the issue has `paused === true`; a `NeedsYouSlot` for any other item (`blocker`, `pickup_gate`, `ready_for_merge`, `stopped`); or nothing. The paused banner takes the `paused` rung of the existing needs-you priority ladder, because it lists every paused agent with its reason and its own Unpause button.
 - **Tabs** — one tab set, conversation first: Conversation, Tasks, Plan, Changes, Activity, Decisions (Deft issues only), Discussion, Skills, Details. Entry ids: `session`, `tasks`, `plan`, `changes`, `activity`, `decisions`, `discussion`, `skills`, `overview`. The strip scrolls sideways instead of wrapping. There is no second state field: a view is selected by the tab value itself, resolved by the one pure function `resolveIssueTab`, which maps every value either shell has ever accepted to an entry and a view. The Stage tab opens Conversation when no tab is named or the value is unknown (D-4); with no agent, Conversation shows the start surface.
 
@@ -120,7 +121,7 @@ Both title rows show the issue id, the title, the derived state badge, the cost,
 
 `changes`, `code`, `timeline`, `costs`, and `ship` are the old cockpit's values; both shells accept them.
 
-- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. With no agent it shows the start surface; with an ended agent selected it shows the start or resume row under the meta row.
+- **Conversation tab** — `DrawerAgentSession` in its `conversation-header` layout: a header row (the agent's name with a menu of every agent on the issue, workers included; the Conversation/Terminal toggle; Tools) and a meta row (status, branch chip with a copy-branch button, model and harness, cost, agent id, start time), then the reviewers row while a review agent is selected, then the transcript. With no agent it shows the start surface; with an ended agent selected it shows the start or resume row under the meta row. When the issue has an open PR and no agent, the start surface names the PR and gives the pick-up fix (`noAgentPrNotice`, PAN-5934).
 - **Plan tab** — views Map (`DrawerPlanPanel`, unchanged) and PRD (the PRD rendered inline, not in a dialog). Tasks keeps its own tab entry.
 - **Changes tab** — views Files (`ChangedFilesView`), Checks (`IssueChecksPanel`, the PR's check runs), and Artifacts (`DrawerArtifactsPanel`).
 - **Activity tab** — views Feed (`HappenedFeed` followed by `DrawerActivityPanel`) and Status history (`ActivityTab`). No new data source: all three existing feeds get a home here.
@@ -154,7 +155,7 @@ Where each of the 16 console sections lives (the same elements also render in th
 | 15 | `DrawerAgentSession` | the Conversation tab | `session` |
 | 16 | `StartAgentCta` | the Conversation tab's no-agent start surface | `session`, no agents |
 
-Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `DrawerResourcesFacet` (Details, under Workspace), `ChangedFilesView` (the Files tab) and `Header bar` (the drawer `<header>`).
+Markers outside the inventory that also keep a home: `SpecialistStrip` (the reviewers row on the Conversation tab), `SkillOverrides` (the Skills tab panel), `DrawerResourcesFacet` (Details, under Workspace), `ChangedFilesView` (the Files tab), `Header bar` (the drawer `<header>`) and `IssueFlywheelAsks` (`issue-view/IssueFlywheelAsks.tsx`, mounted above the Pipeline Band in `issue-detail/IssueDetail.tsx` and above `StepsTrack` in `simple/SimpleIssuePage.tsx`; it has no `data-section` marker of its own).
 
 Where each of the 21 cockpit sections lives. "Marker file" holds the literal `data-section="<name>"` and is the row's `home` in `inventory.ts`. Every home except row 1 is visible in both shells.
 
@@ -225,6 +226,10 @@ A planning node derives Plan finalized from `planningComplete` or, when that is 
 
 `DerivedPrState.merged` (`packages/contracts/src/derived-issue-state.ts`) is what keeps `Merged` visible after close-out: `deriveState` ranks `closed` above `merged`, so once an issue closes the wire state is `closed` and the row's own `merged` state is gone unless the PR fact carries `merged: true` forward. The field is optional, derived, and `emitOnly` like the rest of `DerivedIssueState` — present only when true, so every existing open-PR fixture stays byte-identical (FR-3, NFR-1).
 
+### A finalized planner is not waiting (PAN-6144)
+
+A plan agent that ends its turn raises the "waiting for your answer" Needs-you item (PAN-2765). After finalize the planner stays at a live prompt on purpose (PAN-3338), so once it has handed off its idle prompt raises nothing. Handed off means complete-planning journaled `planning.finalized` after this planner's current launch, or a work agent launched after it (`plannerHasHandedOff`, `src/lib/planning/planner-handoff.ts`). A planner resumed to revise its plan raises the item again until it finalizes again. An AskUserQuestion, a permission prompt, a runtime `waiting-on-human` state or a `pan ask` decision always raises the item; a prose question asked after finalize does not.
+
 ### Full-screen artifact overlays
 
 The xBRIEF expand controls stay inside the existing `DrawerPlanPanel / XBriefViewer` and `PlanMapCard` sections. They set `xbriefViewerIssueId`, which opens the globally mounted `XBriefFullscreen` overlay above the current issue surface. The overlay is an interaction layer, not another density section, so it does not belong in `ISSUE_VIEW_INVENTORY` or `DENSITY_SECTIONS`.
@@ -234,6 +239,8 @@ The tasks and PRD resource chips follow the same global-mount pattern with their
 ## Issue action registry contract
 
 Every issue-action surface renders from the single executable registry in `src/dashboard/frontend/src/lib/issueActions.ts`. Surfaces declare only their presentation: `grouped-panel` for the cockpit popover, `grouped-context` for right-click menus, `primary-strip` for phase-primary buttons with grouped overflow, `overflow-only` where only the grouped menu is shown, and pinned slots for declared registry actions or React controls such as the drawer merge button. Action identity, availability, grouping, ordering, descriptions, confirmation, and invocation remain registry-owned.
+
+`IssueActionInlineBody` (`components/IssueActionMenu/IssueActionInlineBody.tsx`) is a fourth presentation: plain buttons in a panel, no menu container (PAN-5882). It wraps the same `IssueActionGroupedBody` with its own primitives — a native `<button>` per row instead of a Radix menu item — for hosts like the Backlog side panel (`BacklogIssueActions`) that are not themselves a menu. The Backlog page's `BacklogRowContextMenu` (`components/backlog/BacklogRowContextMenu.tsx`) is a `grouped-context` surface scoped to one row: the page mounts a single `ContextMenuRoot` around the whole List table and one `useIssueActions` instance for whichever row was right-clicked, rather than one hook per row. The parity gate (`issue-actions-surface-parity.test.tsx`) covers both as the `backlog-panel` and `backlog-row` surfaces, against the same per-state oracle as every other surface.
 
 ### A menu lists only what the operator can do right now (PAN-4198)
 

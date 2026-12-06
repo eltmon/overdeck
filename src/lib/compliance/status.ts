@@ -4,6 +4,7 @@ import yaml from 'js-yaml';
 import type { MemoryObservation } from '@overdeck/contracts';
 import { getOverdeckHome } from '../paths.js';
 import { searchMemory, type MemorySearchResult } from '../memory/cli.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 export const COMPLIANCE_MODES = ['off', 'advisory', 'enforcing'] as const;
 export type ComplianceMode = typeof COMPLIANCE_MODES[number];
@@ -74,7 +75,8 @@ async function readComplianceMode(configPath = join(getOverdeckHome(), 'config.y
     parsed = yaml.load(await readFile(configPath, 'utf8'));
   } catch (error) {
     if (isEnoent(error)) return 'advisory';
-    throw error;
+    // PAN-5720: a js-yaml error quotes the source around the fault, API keys included.
+    throw new Error(`Cannot read config.yaml: ${configLoadErrorSummary(error)}`);
   }
 
   const config = isRecord(parsed) ? parsed : {};

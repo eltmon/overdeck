@@ -57,6 +57,32 @@ describe('IssueCostChip', () => {
     expect(await screen.findByTestId('drawer-cost')).toHaveTextContent('$18.90');
   });
 
+  // PAN-6057 issue-daily-limit.ac3
+  it('IssueCostChip appends today against the per-issue limit in the warning tone at the threshold', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      totalCost: 40, resolvedTotalCost: 40, totalTokens: 0, sessions: [], byModel: {},
+      dailyLimit: { limitUsd: 25, spentTodayUsd: 21, alertThreshold: 0.8 },
+    })));
+    renderCost();
+    const today = await screen.findByTestId('drawer-cost-today');
+    expect(today).toHaveTextContent('today $21.00 of $25.00');
+    expect(today).toHaveClass('text-warning-foreground');
+  });
+
+  it('IssueCostChip keeps the plain tone below the threshold and shows only the total without a limit (issue-daily-limit.ac2)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      totalCost: 40, resolvedTotalCost: 40, totalTokens: 0, sessions: [], byModel: {},
+      dailyLimit: { limitUsd: 25, spentTodayUsd: 5, alertThreshold: 0.8 },
+    })));
+    const first = renderCost();
+    expect(await screen.findByTestId('drawer-cost-today')).not.toHaveClass('text-warning-foreground');
+    first.unmount();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ totalCost: 40, resolvedTotalCost: 40, totalTokens: 0, sessions: [], byModel: {}, dailyLimit: null })));
+    renderCost();
+    expect(await screen.findByTestId('drawer-cost')).toHaveTextContent('$40.00');
+    expect(screen.queryByTestId('drawer-cost-today')).toBeNull();
+  });
+
   it('IssueCostChip renders nothing at zero', async () => {
     const fetchMock = vi.fn(async () => Response.json({ totalCost: 0, totalTokens: 0, sessions: [], byModel: {} }));
     vi.stubGlobal('fetch', fetchMock);

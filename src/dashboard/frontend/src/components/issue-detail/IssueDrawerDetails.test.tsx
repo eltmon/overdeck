@@ -8,6 +8,21 @@ const wsTransportMock = vi.hoisted(() => ({
   dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json' })),
 }));
 
+// The current review run's sessions, as the server filters them (PAN-5939).
+const useReviewSessionsMock = vi.hoisted(() => vi.fn((): unknown[] => []));
+vi.mock('./useReviewSessions', () => ({
+  useReviewSessions: (...args: unknown[]) => useReviewSessionsMock(...args),
+}));
+const reviewSession = (type: 'review' | 'reviewer', role?: string) => ({
+  type,
+  ...(role ? { role } : {}),
+  sessionId: role ? `agent-pan-1-review-${role}` : 'agent-pan-1-review',
+  model: 'sonnet',
+  status: 'running',
+  presence: 'active',
+  startedAt: '2026-05-22T00:00:00.000Z',
+});
+
 vi.mock('../../lib/wsTransport', () => ({
   getTransport: () => wsTransportMock,
   dashboardMutationJsonHeaders: wsTransportMock.dashboardMutationJsonHeaders,
@@ -92,6 +107,7 @@ beforeEach(() => {
   useSharedTickMock.mockReturnValue(new Date('2026-05-22T00:00:00.000Z'));
   useIssueCostsQueryMock.mockReturnValue({ data: undefined });
   usePrQueryMock.mockReturnValue({ data: undefined });
+  useReviewSessionsMock.mockReturnValue([]);
 });
 
 afterEach(() => {
@@ -343,12 +359,54 @@ describe('IssueDrawerDetails', () => {
     expect(screen.queryByTestId('drawer-details-open-done')).toBeNull();
   });
 
-  it('says review has not started while every reviewer is queued', () => {
+  it('says review has not started while no reviewer exists', () => {
     renderDetails();
     expect(screen.getByTestId('drawer-details-review')).toHaveTextContent('Review has not started.');
   });
 
+  it('a quick-mode review lists its one reviewer, not four queued convoy lanes', () => {
+    const { onOpenAgentConversation } = renderDetails({
+      agents: [agent({ id: 'agent-pan-1-review', role: 'review', status: 'running' })],
+    });
+    const review = screen.getByTestId('drawer-details-review');
+    const rows = review.querySelectorAll('[data-reviewer]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-reviewer'))).toEqual(['review']);
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review).not.toHaveTextContent('starts when the convoy slot frees');
+    fireEvent.click(within(review).getByTestId('drawer-details-open-reviewer-review'));
+    expect(onOpenAgentConversation).toHaveBeenCalledWith('agent-pan-1-review');
+  });
+
+  it("with no reviewer agent left, shows the PR's own review verdict", () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': { issueId: 'PAN-1', state: 'ready', pr: { url: 'https://example.test/pr/1', number: 1, reviewState: 'approved', checks: 'green', mergeable: true } },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+    renderDetails();
+    const review = screen.getByTestId('drawer-details-review');
+    expect(review).toHaveTextContent('Review approved.');
+    expect(review).not.toHaveTextContent('Review has not started.');
+    expect(review.querySelectorAll('[data-reviewer]')).toHaveLength(0);
+  });
+
+  it('a reviewer agent left over from an earlier convoy run is not listed as a convoy', () => {
+    // The server reports only the review agent for the current (quick) run.
+    useReviewSessionsMock.mockReturnValue([reviewSession('review')]);
+    renderDetails({
+      agents: [
+        agent({ id: 'agent-pan-1-review', role: 'review', status: 'running' }),
+        agent({ id: 'agent-pan-1-review-security', role: 'review', status: 'stopped' }),
+      ],
+    });
+    const review = screen.getByTestId('drawer-details-review');
+    const rows = review.querySelectorAll('[data-reviewer]');
+    expect(Array.from(rows).map((row) => row.getAttribute('data-reviewer'))).toEqual(['review']);
+    expect(review).not.toHaveTextContent('starts when the convoy slot frees');
+  });
+
   it('lists the four reviewers once review has started', () => {
+    useReviewSessionsMock.mockReturnValue([reviewSession('review'), reviewSession('reviewer', 'security')]);
     const { onOpenAgentConversation } = renderDetails({
       agents: [agent({ id: 'agent-pan-1-review-security', role: 'review', status: 'running' })],
     });

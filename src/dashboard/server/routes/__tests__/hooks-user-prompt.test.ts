@@ -158,3 +158,45 @@ describe('handleUserPromptSubmitBody', () => {
     expect(emittedEvents).toHaveLength(0);
   });
 });
+
+describe('handleUserPromptSubmitBody turn begin snapshot (PAN-6022 FR-2)', () => {
+  function knownConversation(): void {
+    createConversation({
+      name: 'hook-turn-begin',
+      tmuxSession: 'conv-hook-turn-begin',
+      cwd: '/tmp',
+      claudeSessionId: 'session-hook-turn-begin',
+      title: 'Manual',
+      titleSource: 'manual',
+    });
+  }
+
+  it('awaits the begin capture for a known session before answering', async () => {
+    knownConversation();
+    let release!: () => void;
+    const captureTurnBegin = vi.fn(() => new Promise<void>((resolve) => { release = resolve; }));
+    let answered = false;
+    const pending = handleUserPromptSubmitBody({ session_id: 'session-hook-turn-begin', prompt: 'hi' }, { captureTurnBegin })
+      .then((result) => { answered = true; return result; });
+    await vi.waitFor(() => expect(captureTurnBegin).toHaveBeenCalledTimes(1));
+    expect(captureTurnBegin).toHaveBeenCalledWith(expect.objectContaining({ name: 'hook-turn-begin', tmuxSession: 'conv-hook-turn-begin', cwd: '/tmp' }));
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(answered).toBe(false);
+    release();
+    await expect(pending).resolves.toEqual({ ok: true, conversationName: 'hook-turn-begin', updated: false });
+  });
+
+  it('never captures for an unknown session', async () => {
+    const captureTurnBegin = vi.fn(async () => undefined);
+    await expect(handleUserPromptSubmitBody({ session_id: 'session-unknown', prompt: 'hi' }, { captureTurnBegin })).resolves.toEqual({ ok: true });
+    expect(captureTurnBegin).not.toHaveBeenCalled();
+  });
+
+  it('still answers ok when the capture rejects', async () => {
+    knownConversation();
+    const captureTurnBegin = vi.fn(async () => { throw new Error('boom'); });
+    await expect(handleUserPromptSubmitBody({ session_id: 'session-hook-turn-begin', prompt: 'hi' }, { captureTurnBegin }))
+      .resolves.toEqual({ ok: true, conversationName: 'hook-turn-begin', updated: false });
+    expect(captureTurnBegin).toHaveBeenCalledTimes(1);
+  });
+});

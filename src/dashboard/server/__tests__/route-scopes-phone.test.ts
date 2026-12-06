@@ -60,7 +60,7 @@ const ADMIN_ONLY_HTTP: ReadonlyArray<[string, string]> = [
   ['POST', '/api/push/subscriptions'],
   ['GET', '/api/settings/available-models'],
   ['POST', '/api/conversations/c1/retitle'],
-  ['POST', '/api/conversations/c1/archive'],
+  // PAN-5853: archive left this sample; it takes operate, like stop (see below).
   ['POST', '/api/pairing/credentials'],
   ['GET', '/api/devices'],
   ['DELETE', '/api/devices/d1'],
@@ -85,6 +85,13 @@ describe('phone surface inventory (PAN-4835 WI-6)', () => {
     for (const [method, path] of ADMIN_ONLY_HTTP) {
       expect(requiredScopeFor(method, path), `${method} ${path}`).toBe('admin');
       expect(scopeSatisfies(PHONE_TOKEN_SCOPES, requiredScopeFor(method, path)), `${method} ${path}`).toBe(false);
+    }
+  });
+
+  it('archive and unarchive take operate (PAN-5853), which PHONE_TOKEN_SCOPES satisfies', () => {
+    for (const path of ['/api/conversations/c1/archive', '/api/conversations/c1/unarchive']) {
+      expect(requiredScopeFor('POST', path), path).toBe('operate');
+      expect(scopeSatisfies(PHONE_TOKEN_SCOPES, requiredScopeFor('POST', path)), path).toBe(true);
     }
   });
 

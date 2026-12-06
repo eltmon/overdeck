@@ -11,6 +11,9 @@ import {
   CONNECT_CLOSE_CODES,
   CONNECT_PROTOCOL_VERSION,
   FREE_MACHINE_LIMIT_MESSAGE,
+  planAllowsInbox,
+  planAllowsRelay,
+  wirePlanOf,
 } from '../../../packages/contracts/src/connect.ts';
 import type {
   ApsEnvironment,
@@ -102,11 +105,18 @@ export const MAX_PENDING_APPROVALS_PER_ACCOUNT = 5;
 /** What the Worker verified about the device behind a socket (from `X-Connect-Identity`). */
 export interface SocketIdentity {
   readonly deviceId: string;
+  /** PAN-5700: the device's environment; '' when the account Worker reports none; null from an account Worker that predates the field. */
+  readonly environmentId: string | null;
   readonly plan: ConnectPlan;
   readonly maxDevices: number | null;
 }
 
 type HelloFrame = Extract<MachineToDirectoryFrame, { type: 'hello' }>;
+/** PAN-6140: the machine requests integrations/account-store.ts answers (WI-7). */
+export type IntegrationRequestFrame = Extract<
+  MachineToDirectoryFrame,
+  { type: 'integration-install-start' | 'integration-list' | 'integration-allowlist' | 'integration-token' | 'integration-uninstall' }
+>;
 type LaterFrame = Exclude<MachineToDirectoryFrame, { type: 'hello' }>;
 
 /**
@@ -171,6 +181,13 @@ export type DirectoryEffect =
   /** Send every held event for the event's machine to its socket (after `welcome`). */
   | { readonly kind: 'inbox-deliver' }
   | { readonly kind: 'inbox-forget'; readonly environmentId: string }
+  /** PAN-6140: one integration request, answered to the requesting socket (no plan check, D-6140-18). */
+  | { readonly kind: 'integration-request'; readonly frame: IntegrationRequestFrame }
+  /** PAN-6140 WI-8: held integration events (D-6140-8) and machine teardown (D-6140-14). */
+  | { readonly kind: 'integration-ack'; readonly eventId: string }
+  | { readonly kind: 'integration-nack'; readonly eventId: string; readonly retryAfterSeconds: number }
+  | { readonly kind: 'integration-deliver' }
+  | { readonly kind: 'integration-forget'; readonly environmentId: string }
   | { readonly kind: 'register'; readonly environmentId: string }
   /** Phone registry (PAN-4829): upsert or delete a `clients` row, and bind the event's socket to a client. */
   | { readonly kind: 'put-client'; readonly row: ClientRow }
@@ -243,6 +260,9 @@ export function toDirectoryMachines(machines: readonly MachineRow[], online: Rea
   }));
 }
 
+/** PAN-5888: the refusal of a `forget` that names another machine. */
+export const FORGET_SELF_ONLY_MESSAGE = 'A machine can only remove itself; remove another machine on your account page at overdeck.ai';
+
 export function errorFrame(code: ConnectErrorCode, message: string, extra?: { requestId?: string; session?: string }): DirectoryToMachineFrame {
   return { type: 'error', code, message, ...extra };
 }
@@ -303,6 +323,20 @@ function replaceRow(machines: readonly MachineRow[], row: MachineRow): MachineRo
   return machines.map((m, i) => (i === index ? row : m));
 }
 
+/**
+ * PAN-5700: why a hello may not register `id`, or null when it may. A device token is minted for
+ * one environment (a machine's environment id, or a phone or connector's client id), so it may
+ * register only that id. An account Worker that reports the field but no environment ('') means an
+ * unbound device: refused. An account Worker that predates the field (null) leaves registration as
+ * it was before PAN-5700 (logged as legacy_unbound), so a re-signed-in device still connects. Deploy
+ * order therefore does not matter: the binding starts once the account Worker reports environments.
+ */
+export function registrationRefusal(identity: SocketIdentity, id: string): 'environment_mismatch' | 'unbound_device' | null {
+  if (identity.environmentId === '') return 'unbound_device';
+  if (identity.environmentId != null) return identity.environmentId === id ? null : 'environment_mismatch';
+  return null;
+}
+
 function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'hello' }>, ctx: ReduceContext): ReduceResult {
   const { frame, identity } = event;
   const env = frame.environmentId;
@@ -316,11 +350,25 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     };
   }
 
+  const existing = state.machines.find((m) => m.environmentId === env);
+  const refused = registrationRefusal(identity, env);
+  if (refused) {
+    return {
+      state,
+      effects: [
+        { kind: 'send', to: 'self', frame: errorFrame('unauthorized', 'this device token is not registered for this machine') },
+        { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.unauthorized, reason: 'not this machine' },
+        { kind: 'log', type: 'hello', environmentId: env, outcome: refused },
+      ],
+    };
+  }
+
   const effects: DirectoryEffect[] = [];
+  // PAN-5700: an account Worker without environment ids leaves the binding off; say so in the log.
+  if (identity.environmentId == null) effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: 'legacy_unbound' });
   const planned: DirectoryState = state.plan === identity.plan ? state : { ...state, plan: identity.plan };
   if (planned !== state) effects.push({ kind: 'put-plan', plan: identity.plan });
 
-  const existing = state.machines.find((m) => m.environmentId === env);
   if (!existing && identity.maxDevices !== null && state.machines.length >= identity.maxDevices) {
     effects.push(
       { kind: 'send', to: 'self', frame: errorFrame('machine_limit', FREE_MACHINE_LIMIT_MESSAGE) },
@@ -356,10 +404,11 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
       frame: {
         type: 'welcome',
         protocol: CONNECT_PROTOCOL_VERSION,
-        plan,
+        plan: wirePlanOf(plan),
+        tier: plan,
         maxMachines: identity.maxDevices,
-        relayAllowed: plan !== 'free',
-        inboxAllowed: plan !== 'free',
+        relayAllowed: planAllowsRelay(plan),
+        inboxAllowed: planAllowsInbox(plan),
         relay: relayStatusOf(next.relay, ctx.now, ctx.relayCapBytes),
         machines,
       },
@@ -371,7 +420,7 @@ function hello(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'he
     const pending = approvalFrame(approval, next.machines);
     if (pending) effects.push({ kind: 'send', to: 'self', frame: pending });
   }
-  effects.push({ kind: 'inbox-deliver' });
+  effects.push({ kind: 'inbox-deliver' }, { kind: 'integration-deliver' });
   effects.push({ kind: 'log', type: 'hello', environmentId: env, outcome: existing ? 'updated' : 'registered' });
   return { state: next, effects };
 }
@@ -405,31 +454,37 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
       };
     }
     case 'forget': {
-      const target = f.environmentId;
-      if (!state.machines.some((m) => m.environmentId === target)) {
-        return { state, effects: [{ kind: 'log', type: f.type, environmentId: target, outcome: 'unknown_machine' }] };
+      // PAN-5888: a machine removes only itself; the account page removes another machine (`remove-machine`).
+      if (f.environmentId !== self) {
+        return {
+          state,
+          effects: [
+            { kind: 'send', to: 'self', frame: errorFrame('bad_frame', FORGET_SELF_ONLY_MESSAGE) },
+            { kind: 'log', type: f.type, environmentId: self, outcome: 'not_self' },
+          ],
+        };
       }
-      const dropped = state.approvals.filter((r) => r.fromEnv === target || r.toEnv === target);
+      if (!state.machines.some((m) => m.environmentId === self)) {
+        return { state, effects: [{ kind: 'log', type: f.type, environmentId: self, outcome: 'unknown_machine' }] };
+      }
+      const dropped = state.approvals.filter((r) => r.fromEnv === self || r.toEnv === self);
       const next: DirectoryState = {
         ...state,
-        machines: state.machines.filter((m) => m.environmentId !== target),
+        machines: state.machines.filter((m) => m.environmentId !== self),
         approvals: state.approvals.filter((r) => !dropped.includes(r)),
-        activityReports: withoutMachineReports(state, target),
+        activityReports: withoutMachineReports(state, self),
       };
-      const online = withOnline(ctx.online, self === target ? null : self, target);
       return {
         state: next,
         effects: [
-          { kind: 'delete-machine', environmentId: target },
+          { kind: 'delete-machine', environmentId: self },
           ...dropped.map((r) => ({ kind: 'delete-approval', requestId: r.requestId }) as const),
-          { kind: 'inbox-forget', environmentId: target },
-          ...broadcastDirectory(toDirectoryMachines(next.machines, online)),
-          ...(self === target
-            ? []
-            : [{ kind: 'send', to: 'self', frame: { type: 'directory', machines: toDirectoryMachines(next.machines, online) } } as const]),
-          { kind: 'close', to: { environmentId: target }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
-          ...(self === target ? [{ kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' } as const] : []),
-          { kind: 'log', type: f.type, environmentId: target, outcome: 'ok' },
+          { kind: 'inbox-forget', environmentId: self },
+          { kind: 'integration-forget', environmentId: self },
+          ...broadcastDirectory(toDirectoryMachines(next.machines, withOnline(ctx.online, null, self))),
+          { kind: 'close', to: { environmentId: self }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
+          { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
+          { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
         ],
       };
     }
@@ -475,7 +530,7 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
     case 'ice-servers':
       return iceServersAnswer(state, f, ctx, { environmentId: self });
     case 'inbox-create':
-      if (state.plan !== 'tester') {
+      if (!planAllowsInbox(state.plan)) {
         return {
           state,
           effects: [
@@ -553,6 +608,22 @@ function frame(state: DirectoryState, event: Extract<DirectoryEvent, { kind: 'fr
       return pushAnswer(state, f, ctx, self);
     case 'push-activity':
       return pushActivityAnswer(state, f, ctx, self);
+    case 'integration-install-start':
+    case 'integration-list':
+    case 'integration-allowlist':
+    case 'integration-token':
+    case 'integration-uninstall':
+      return { state, effects: [{ kind: 'integration-request', frame: f }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
+    case 'integration-ack':
+      return { state, effects: [{ kind: 'integration-ack', eventId: f.eventId }, { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' }] };
+    case 'integration-nack':
+      return {
+        state,
+        effects: [
+          { kind: 'integration-nack', eventId: f.eventId, retryAfterSeconds: f.retryAfterSeconds },
+          { kind: 'log', type: f.type, environmentId: self, outcome: 'ok' },
+        ],
+      };
   }
 }
 
@@ -581,6 +652,7 @@ function removeMachine(state: DirectoryState, event: Extract<DirectoryEvent, { k
       { kind: 'delete-machine', environmentId: target },
       ...dropped.map((r) => ({ kind: 'delete-approval', requestId: r.requestId }) as const),
       { kind: 'inbox-forget', environmentId: target },
+      { kind: 'integration-forget', environmentId: target },
       ...broadcastDirectory(toDirectoryMachines(next.machines, withOnline(ctx.online, null, target))),
       { kind: 'close', to: { environmentId: target }, code: CONNECT_CLOSE_CODES.forgotten, reason: 'forgotten' },
       { kind: 'log', type: 'remove-machine', environmentId: target, outcome: 'ok' },

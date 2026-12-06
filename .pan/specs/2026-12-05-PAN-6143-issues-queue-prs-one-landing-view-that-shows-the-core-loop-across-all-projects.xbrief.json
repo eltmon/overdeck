@@ -1,0 +1,1114 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T23:12:49Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6143: Issues → Queue → PRs: one landing view that shows the core loop across all projects",
+    "updated": "2026-12-05T23:54:48.273Z"
+  },
+  "plan": {
+    "id": "pan-6143",
+    "title": "Issues → Queue → PRs: one landing view that shows the core loop across all projects",
+    "status": "running",
+    "uid": "76485d3b-4676-4672-b623-69cf1fa493f6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T23:12:49Z",
+    "updated": "2026-12-05T23:54:48.273Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6143",
+        "label": "PAN-6143",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6143.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "loop",
+      "needs-you",
+      "discoverability"
+    ],
+    "metadata": {
+      "sizeJustification": "One new dashboard page whose three columns must ship together (AC-2: three columns with live data on first load; AC-3: start, answer and open-PR all from the page). Every file is in the dashboard frontend or the docs that describe it; there is no server, CLI or package change. The subsystem count is driven by one file each in features/, changelog.d/, scripts/ and docs/. Each item is still an independently reviewable slice with its own tests; splitting into sibling issues would ship a page missing a column or a page nobody can navigate to.",
+      "canonicalFilename": "2026-12-05-PAN-6143-issues-queue-prs-one-landing-view-that-shows-the-core-loop-across-all-projects.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck can take an issue to a merged PR, but the basic loop (pick an issue, answer its agents, merge its PR) is spread across the Command Deck, Pipeline, Needs-you, issue views and conversation tabs. A new user cannot see it within a minute (operator feedback 2026-11-14: features exist but are hard to reach).",
+      "Proposal": "Add a Loop page at /loop (operator-approved mockup, 2026-12-05): three columns across all projects. Issues grouped Needs you / In progress / Todo / Backlog from useHomeDerivations with one Start action (pan start semantics); Queue = the existing Needs-you selector, answered in place through the existing answer transport, plan-action and channel-permission endpoints, everything else Open; PRs grouped by stage from derived PR state, opening the existing issue view, Merge behind a confirm. Keyboard-first (arrows/HJKL, Enter, S, A, R, 1-9), nav item with the Needs-you count, G L, palette entry, Home link. Shares one answer form with the /m phone screen. No server or stored state changes. While /loop is mounted the global AskUserQuestion, plan-approval and channel-permission popups stay closed (in-memory hold) so the Queue is the answer surface; the page sits behind BootstrapGate.",
+      "NonGoals": "- No change to Home's sheet beyond the 'Open the loop' link, and no change to the Pipeline page, Board or top-bar Needs-you menu\n- No new server route, no new store field, no new localStorage key, no new pipeline status (AC-4)\n- No bulk actions, drag and drop or reordering on the Loop page\n- No backlog-sequence ranking; Backlog sorts by priority then updatedAt (D-4)\n- No new answer capability: items not answerable in place today stay Open only (PAN-6014)\n- No merge by a single key; Merge always goes through a confirm dialog\n- No Loop page on the phone (/m); /m only moves onto the shared answer form\n- No Ctrl/Alt key bindings and no rebinding of /, ?, N, [ or existing G chords\n- No change to when the global answer popups open on any page other than /loop"
+    },
+    "autoDecisions": [],
+    "items": [
+      {
+        "id": "loop-groups",
+        "title": "Pure grouping functions groupLoopIssues and groupLoopPrs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/loop/groups.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/groups.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/loop/__tests__/groups.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "groups.test.ts passes every WI-1 case",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-10",
+            "FR-15",
+            "FR-16"
+          ],
+          "foundationFor": [
+            "loop-issues-column",
+            "loop-prs-column",
+            "loop-page"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Create src/dashboard/frontend/src/lib/loop/groups.ts exporting LoopIssueGroup, LoopIssueRow, groupLoopIssues, LoopPrStage, LoopPrRow, groupLoopPrs with the exact signatures in the PRD. Implement decision D-3 (drop closed/merged/done/canceled; Needs you = covered by a Needs-you item via coveredIssueIds; In progress = the seven listed pipeline states or any agent with isAgentRunningStatus; Todo = planning_done_awaiting_work or issue.hasPlan or isPipelineReady; Backlog = rest; sorts as stated) and D-7 (merged-this-week within 7 days > outside pipeline > ready > needs fixes (red checks or changes-requested) > in review > being built; review and checks words; !<n> for /merge_requests/ URLs; sort by PR number desc). No React imports. Write lib/loop/__tests__/groups.test.ts with every case listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "loop-groups.ac1",
+            "title": "Given a derivation whose issue id is named by a Needs-you item and whose pipelineState is in_progress_work_running, When groupLoopIssues runs, Then it returns the row in the needs group with that item's ask and key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-groups.ac2",
+            "title": "Given a generic-state issue with a planner whose status is running, When groupLoopIssues runs, Then the row lands in progress; and an issue with hasPlan true and no agent lands in the planned-or-ready group; and a closed issue is absent from every group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-groups.ac3",
+            "title": "Given an in-review PR with checks red, When groupLoopPrs runs, Then it returns the row in the fixes stage; and a merged PR whose issue completedAt is 8 days old is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-groups.ac4",
+            "title": "Given a PR url containing /merge_requests/418, When groupLoopPrs runs, Then the row has number 418 and isMergeRequest true, and reviewState none with isDraft true produces the review word Draft",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-start",
+        "title": "useLoopStart hook: one Start for planned and unplanned issues",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/loop/useLoopStart.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/useLoopStart.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/loop/__tests__/useLoopStart.test.tsx"
+          ],
+          "expected_outputs": [
+            "useLoopStart.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 / D-5. Create src/dashboard/frontend/src/lib/loop/useLoopStart.ts returning {start(derivation), pendingIssueId}. Planned (pipelineState planning_done_awaiting_work or issue.hasPlan === true) -> useSimpleActions().startWork.mutate({issueId}) (CSRF headers, 409 resume recovery, alert on error) then toast 'Starting work on <ID>.'. Otherwise -> exported startPlanningAuto(issueId): fetch POST /api/issues/<ID>/start-planning with credentials include, headers from dashboardMutationJsonHeaders(), body {auto: true, autoStart: true}; non-OK throws Error(json.error ?? 'Failed to start planning'); OK body is an SSE stream: parse 'data: {...}' lines, toast 'Planning <ID>; work starts by itself when the plan is done.' on type started, throw on type error, resolve on type complete; errors show toast.error. Tests in lib/loop/__tests__/useLoopStart.test.tsx with fetch and dashboardMutationJsonHeaders mocked and ReadableStream bodies."
+        },
+        "items": [
+          {
+            "id": "loop-start.ac1",
+            "title": "Given a derivation with issue.hasPlan true, When start runs, Then useSimpleActions().startWork.mutate receives {issueId: 'PAN-1'} and no start-planning request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-start.ac2",
+            "title": "Given a derivation with pipelineState generic and no plan, When start runs, Then fetch receives POST /api/issues/PAN-1/start-planning with body {auto: true, autoStart: true} and the x-overdeck-csrf-token header, and a stream emitting started then complete shows the planning toast",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-start.ac3",
+            "title": "Given the start-planning stream emits data: {\"type\":\"error\",\"error\":\"boom\"}, When start runs, Then toast.error receives 'boom'; and a 422 JSON response with error 'No workspace xBRIEF' shows that text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pending-question-form",
+        "title": "Extract the phone question card into a shared PendingQuestionForm",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "refactor",
+          "issueLabel": "pan-6143",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx",
+            "src/dashboard/frontend/src/components/needsYou/__tests__/PendingQuestionForm.test.tsx",
+            "src/dashboard/frontend/src/components/mobile/MobileNeedsYou.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/needsYou/__tests__/PendingQuestionForm.test.tsx src/components/mobile/__tests__/MobileNeedsYou.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "PendingQuestionForm.test.tsx passes",
+            "MobileNeedsYou.test.tsx passes unchanged",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-5"
+          ],
+          "foundationFor": [
+            "loop-queue-column"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 / D-8. Move QuestionCard (MobileNeedsYou.tsx line 47 up to function ReadOnlyAction) into src/dashboard/frontend/src/components/needsYou/PendingQuestionForm.tsx with the props in the PRD (target, pending, error, onError, density 'phone'|'desk', pick, focusReplyNonce). Keep the answer logic identical (selections, typed text replaces selection, no typed answer for codex approvals, markAnswered/unmarkAnswered, buildPendingAnswerRequest/postPendingAnswer). density='phone' keeps today's classes byte for byte; density='desk' uses the compact layout described in WI-3. Replace the usage in MobileNeedsYou.tsx line 286 and delete the moved code and unused imports. Write components/needsYou/__tests__/PendingQuestionForm.test.tsx. Browser UAT: in an isolated Playwright profile at 390x844, open /m Needs you with a pending question and answer it; inspect the screenshot."
+        },
+        "items": [
+          {
+            "id": "pending-question-form.ac1",
+            "title": "Given an agent target and a one-question payload, When the user clicks option 2 and Send, Then postPendingAnswer receives the /api/agents/:id/answer-question request with answers [option 2 label]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-question-form.ac2",
+            "title": "Given a codex-approval toolUseId, When the form renders, Then no typed-answer input is rendered",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-question-form.ac3",
+            "title": "Given pick {optionIndex: 1, nonce: 1} with density desk, When the form renders, Then option 2 has aria-pressed true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-question-form.ac4",
+            "title": "Given the existing MobileNeedsYou.test.tsx file, When it runs against the refactor without edits, Then every test passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pending-question-form.ac5",
+            "title": "Given an isolated Playwright profile at 390x844 and a pending question, When /m Needs you is opened and an option is sent, Then the card renders like before the refactor and the item leaves the list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "plan-action-helper",
+        "title": "Extract postPlanAction from usePendingInputDialogs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "refactor",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/planAction.ts",
+            "src/dashboard/frontend/src/lib/__tests__/planAction.test.ts",
+            "src/dashboard/frontend/src/App/hooks/usePendingInputDialogs.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/__tests__/planAction.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "planAction.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 / D-9. Create src/dashboard/frontend/src/lib/planAction.ts exporting postPlanAction({kind, id, action, feedback}) with the body of the current planActionMutation mutationFn (usePendingInputDialogs.ts ~line 424: agent vs conversation URL, fetchWithTimeout POST, error from body). Make planActionMutation's mutationFn call it; keep onMutate/onSuccess/onError unchanged. Tests in lib/__tests__/planAction.test.ts."
+        },
+        "items": [
+          {
+            "id": "plan-action-helper.ac1",
+            "title": "Given kind agent and id agent-pan-1, When postPlanAction runs with action approve-manual, Then fetch receives POST /api/agents/agent-pan-1/plan-action with body {action: 'approve-manual'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-action-helper.ac2",
+            "title": "Given kind conv and id my-conv, When postPlanAction runs, Then the request URL is /api/conversations/my-conv/plan-action",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "plan-action-helper.ac3",
+            "title": "Given the server answers 500 with {error: 'boom'}, When postPlanAction runs, Then it rejects with an Error whose message is 'boom'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-popup-hold",
+        "title": "Pause the global answer popups while the Loop page is mounted",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/lib/loop/loopPopupHold.ts",
+            "src/dashboard/frontend/src/lib/loop/__tests__/loopPopupHold.test.ts",
+            "src/dashboard/frontend/src/App/AppLiveStoreHost.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/lib/loop/__tests__/loopPopupHold.test.ts src/App/AppLiveStoreHost.render-count.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "loopPopupHold.test.ts passes",
+            "AppLiveStoreHost.render-count.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-21"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8b / D-14. Create src/dashboard/frontend/src/lib/loop/loopPopupHold.ts exporting useLoopPopupHold = create<{active: boolean; setActive(active: boolean): void}> (in memory, not persisted). In App/AppLiveStoreHost.tsx read loopActive = useLoopPopupHold((s) => s.active) and append && !loopActive to the isOpen of ChannelPermissionDialog, AskUserQuestionDialog and PlanApprovalDialog only (ConfirmationDialog unchanged). Nothing is dismissed or marked. Test lib/loop/__tests__/loopPopupHold.test.ts."
+        },
+        "items": [
+          {
+            "id": "loop-popup-hold.ac1",
+            "title": "Given useLoopPopupHold, When setActive(true) then setActive(false) run, Then getState().active returns true and then false, and the default is false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-popup-hold.ac2",
+            "title": "Given a pending AskUserQuestion in the browser (isolated Playwright profile), When /loop is open, Then no AskUserQuestion popup opens and the question shows in the Queue; and When the operator navigates to /pipeline, Then the popup opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-popup-hold.ac3",
+            "title": "Given the hold active, When a ConfirmationDialog request exists, Then the ConfirmationDialog still opens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-issues-column",
+        "title": "Issues column and the shared LoopColumn shell",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/LoopIssuesColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopIssuesColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/loop/__tests__/LoopIssuesColumn.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LoopIssuesColumn.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "FR-18",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Create components/loop/LoopColumn.tsx (presentational shell: section with aria-label, data-testid loop-col-<index>, data-focused, header with title/count/sub, scrolling body; sticky .list-group-bar group headers) and components/loop/LoopIssuesColumn.tsx with the props in WI-5: four groups with counts and sub-labels, rows with data-testid loop-issue-row / data-issue / data-group / aria-selected, id in font-mono-ui, project, state word (display.title or the Needs-you ask), title button, dot tones per group (live = --state-live with animate-pulse, stuck = --state-stuck), actions Start (todo/backlog), Answer (needs), PR (progress with a PR); TODO_LIMIT 10 (+25 per Show more), BACKLOG_LIMIT 50 (+50) and the backlog filter on id/title/labels; FR-18 empty state with Add a project / Clone from GitHub via useAddProjectDialog. Tests in components/loop/__tests__/LoopIssuesColumn.test.tsx."
+        },
+        "items": [
+          {
+            "id": "loop-issues-column.ac1",
+            "title": "Given groups with rows in all four groups, When the column renders, Then it shows the headers Needs you, In progress, the planned-or-ready group and Backlog with their counts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-issues-column.ac2",
+            "title": "Given 60 backlog rows, When the column renders, Then 50 loop-issue-row elements with data-group backlog are visible, and clicking 'Show 10 more' renders 60",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-issues-column.ac3",
+            "title": "Given the backlog filter input receives 'storekit', When rows are filtered, Then only rows whose id, title or a label contains storekit case-insensitively remain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-issues-column.ac4",
+            "title": "Given a planned-or-ready row, When its Start button is clicked, Then onStart is called with that row; and with all groups empty the column renders 'No issues yet' and an 'Add a project' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-queue-column",
+        "title": "Queue column: answer questions, plans and permissions in place",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopQueueColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/loop/__tests__/LoopQueueColumn.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LoopQueueColumn.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "FR-13",
+            "FR-14",
+            "FR-18"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 / D-6. Create components/loop/LoopQueueColumn.tsx with props {items, decisions, selectedKey, onSelect, pick, focusReplyNonce, approveNonce}. Per item: pendingAskUserQuestion -> 'Question' row with PendingQuestionForm density desk (target kind from subject.source, harness from the matching non-remote Decision); pendingProposedPlan -> 'Plan approval' with Approve (postPlanAction approve-manual then useAskUserQuestionUiStore.getState().markPlanResolved(toolUseId)), Read the plan (item.open()), and a feedback box sending reject-feedback; allowOnceTarget(subject) and no AUQ -> 'Permission' with summary, command block, Allow once and Deny via respondToChannelPermission; anything else -> ask + Open (item.open()). Kind line: word, issue id or item.title, formatRelativeTime(item.since, now). Rows data-testid loop-queue-row with data-queue-key; oldest since first. approveNonce triggers Approve/Allow once on the selected row. Empty state per FR-18. Tests in components/loop/__tests__/LoopQueueColumn.test.tsx."
+        },
+        "items": [
+          {
+            "id": "loop-queue-column.ac1",
+            "title": "Given a pending-input item with a plan payload, When Approve is clicked, Then postPlanAction is called with action approve-manual and the subject's agent id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-queue-column.ac2",
+            "title": "Given an item whose subject has one permissionRequestId and no permissionView, When Allow once is clicked, Then respondToChannelPermission is called with behavior allow, and Deny calls it with behavior deny",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-queue-column.ac3",
+            "title": "Given a flywheel item, When the row renders, Then the only action is Open and clicking it calls item.open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-queue-column.ac4",
+            "title": "Given items with since values 10:05 and 10:01, When the column renders, Then the 10:01 item is the first loop-queue-row; and with no items it renders 'Nothing is waiting on you'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-prs-column",
+        "title": "PRs column grouped by stage with a confirmed Merge",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopPrsColumn.tsx",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPrsColumn.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/loop/__tests__/LoopPrsColumn.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LoopPrsColumn.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "FR-16",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 / D-7 / D-11. Create components/loop/LoopPrsColumn.tsx with props {groups, selectedKey, onSelect, onOpen}. Groups in order Ready to merge, Needs fixes, In review, Being built, Outside the pipeline, Merged this week (merged limit 5 + Show more). Rows data-testid loop-pr-row, data-pr; #<n> or !<n>; issue id; title button (onOpen); checks word colored by its own signal with the review word muted; dot per stage. Ready rows show Merge: useConfirm() with title 'Merge #<n> into main?' and confirm label Merge, and only on confirm useSimpleActions().merge.mutate({issueId}). Tests in components/loop/__tests__/LoopPrsColumn.test.tsx."
+        },
+        "items": [
+          {
+            "id": "loop-prs-column.ac1",
+            "title": "Given rows in every stage, When the column renders, Then group headers appear in the order Ready to merge, Needs fixes, In review, Being built, Outside the pipeline, Merged this week",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-prs-column.ac2",
+            "title": "Given a ready row, When Merge is clicked and the confirm resolves true, Then fetch receives POST /api/issues/<ID>/merge; and when the confirm resolves false, no merge request is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-prs-column.ac3",
+            "title": "Given a row with isMergeRequest true and number 418, When it renders, Then the row text contains !418",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-prs-column.ac4",
+            "title": "Given any row, When its title is clicked, Then onOpen is called with the row's issue id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-page",
+        "title": "LoopPage assembly, project filter, narrow tabs and keyboard",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/loop/LoopPage.tsx",
+            "src/dashboard/frontend/src/components/loop/loopShortcuts.ts",
+            "src/dashboard/frontend/src/components/loop/__tests__/LoopPage.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/loop/__tests__/LoopPage.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-manual-memo.sh"
+          ],
+          "expected_outputs": [
+            "LoopPage.test.tsx passes",
+            "typecheck completes without errors",
+            "lint-manual-memo.sh exits 0 with no baseline growth"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-17",
+            "FR-19",
+            "NFR-1",
+            "NFR-3",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Touches only its own new files; it consumes the column components and hooks through props after their items land (DAG edges)."
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Create components/loop/LoopPage.tsx and components/loop/loopShortcuts.ts. LoopPage reads useHomeDerivations, derivedIssueStateByIssueId, useDecisions, useProjectResolver and useSharedTick; computes groupLoopIssues/groupLoopPrs; applies the project chip filter (component state only) to all three columns; holds focusedCol, per-column selected keys, pick/focusReplyNonce/approveNonce; renders the header (h1 Loop 22px weight 600, lede, project chip), the tab strip below 1180px (matchMedia listener in useEffect), the three columns wrapped in LoopColumn in grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)_minmax(0,1fr)], and the key hint bar. Start uses useLoopStart; open uses navigateToIssue. FR-19 initial focus. loopShortcuts.ts exports loopShortcutDefs(handlers) returning the FR-17 defs (ids loop.*, scope not-editing, when false while an aria-modal dialog is open); register them in a useEffect with a handlers ref (useStageShortcuts pattern) - no useMemo/useCallback/memo. Tests in components/loop/__tests__/LoopPage.test.tsx. Also: FR-21 - call useLoopPopupHold.getState().setActive(true) in a mount useEffect and setActive(false) in its cleanup. FR-23 - every Loop shortcut's when() returns false while the keyboardShortcutsDisabled prop is true or an [role=\"dialog\"][aria-modal=\"true\"] element exists; loop.open also returns false when event.target is inside button, a or [role=\"button\"]. FR-19 - initial focused column chosen once at mount (Queue if it has items, else Issues)."
+        },
+        "items": [
+          {
+            "id": "loop-page.ac1",
+            "title": "Given a store seeded with issues, derived states and a pending question, When LoopPage mounts, Then loop-col-0, loop-col-1 and loop-col-2 render rows from that data without any navigation, and loop-col-1 has data-focused true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page.ac2",
+            "title": "Given the page is mounted, When ArrowLeft then J are pressed, Then loop-col-0 has data-focused true and its second loop-issue-row has aria-selected true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page.ac3",
+            "title": "Given a selected planned-or-ready row, When S is pressed, Then the start request from useLoopStart is sent; and given a selected plan row in the queue, When A is pressed, Then approve-manual is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page.ac4",
+            "title": "Given the project chip is set to one project, When the page renders, Then rows of other projects are absent from all three columns; and given matchMedia reports max-width 1179px, Then a tab strip renders and exactly one loop-col-* element is in the document",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-page.ac5",
+            "title": "Given LoopPage mounted with keyboardShortcutsDisabled true or an aria-modal dialog present, When S is pressed on a planned-or-ready row, Then no start request is sent; and on unmount useLoopPopupHold.getState().active returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-route-nav",
+        "title": "Route /loop, breadcrumb and left-nav Loop item with the Needs-you count",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Header.tsx",
+            "src/dashboard/frontend/src/App/routes.ts",
+            "src/dashboard/frontend/src/App/appChromeLabels.ts",
+            "src/dashboard/frontend/src/App/AppRoutes.tsx",
+            "src/dashboard/frontend/src/components/frame/LeftNav.tsx",
+            "src/dashboard/frontend/src/components/frame/__tests__/LeftNav.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/frame/__tests__/LeftNav.test.tsx src/App/appChromeLabels.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "LeftNav.test.tsx passes",
+            "appChromeLabels.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-22"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Add 'loop' to the Tab union in components/Header.tsx; loop: '/loop' to TAB_PATHS in App/routes.ts; loop: 'Loop' in App/appChromeLabels.ts; render LoopPage in App/AppRoutes.tsx before the pipeline block, wrapped in <BootstrapGate fallback={<PipelineSkeleton />}> and passed keyboardShortcutsDisabled={keyboardShortcutsDisabled} (FR-22, FR-23); add a NavButton testId sidebar-loop label Loop icon Repeat immediately before the Flywheel NavButton in components/frame/LeftNav.tsx with a trailing needs dot + useNeedsYouItems().length when > 0 (data-testid sidebar-loop-count). Extend components/frame/__tests__/LeftNav.test.tsx. Browser UAT (isolated Playwright browser and profile, never another agent's session; seed localStorage overdeck.ui.theme): load /loop at 1440x900 in light and dark and inspect the screenshots yourself."
+        },
+        "items": [
+          {
+            "id": "loop-route-nav.ac1",
+            "title": "Given the app at path /loop, When getTabFromPath runs, Then it returns 'loop' and AppRoutes renders LoopPage",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-route-nav.ac2",
+            "title": "Given two Needs-you items, When LeftNav renders, Then sidebar-loop is the first item before sidebar-flywheel and sidebar-loop-count shows 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-route-nav.ac3",
+            "title": "Given LeftNav renders, When sidebar-loop is clicked, Then onTabChange is called with 'loop'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-route-nav.ac4",
+            "title": "Given an isolated Playwright profile with overdeck.ui.theme set to light and then dark, When /loop is loaded at 1440x900, Then the screenshot shows the three columns with live rows and the left-nav Loop item active, with no skeleton or empty state left after the snapshot loads",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-lens-palette",
+        "title": "G L shortcut and the Open Loop palette entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/App/hooks/useAppShortcuts.ts",
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/App/hooks/__tests__/useAppShortcuts.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandPalette.test.tsx src/App/hooks/__tests__/useAppShortcuts.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "CommandPalette.test.tsx and useAppShortcuts.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add {id: 'app.lens-loop', key: 'G L', tab: 'loop', label: 'Go to Loop'} as the first LENSES entry in App/hooks/useAppShortcuts.ts; add the 'open-loop' entry (label Open Loop, icon Repeat, group Actions, keywords loop/queue/issues/prs/pull requests/needs you, onNavigate('loop')) directly before the Flywheel entry in components/CommandPalette.tsx. Add a palette test to the existing components/CommandPalette.test.tsx, and create App/hooks/__tests__/useAppShortcuts.test.tsx (renderHook) for the G L chord."
+        },
+        "items": [
+          {
+            "id": "loop-lens-palette.ac1",
+            "title": "Given useAppShortcuts is installed, When G then L are pressed outside a text field, Then setActiveTab is called with 'loop'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-lens-palette.ac2",
+            "title": "Given the command palette is open, When the query is 'loop', Then an 'Open Loop' entry is listed and selecting it calls onNavigate with 'loop'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-loop-link",
+        "title": "Open the loop link on the Home sheet header",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/sheet/HomeSheetHeader.tsx",
+            "src/dashboard/frontend/src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx"
+          ],
+          "expected_outputs": [
+            "HomeSheetHeader.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-20"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. In components/home/sheet/HomeSheetHeader.tsx, under {children}, add the button data-testid home-open-loop 'Open the loop' with classes mt-1 text-[12px] font-medium text-primary-ink hover:underline underline-offset-4 that pushes /loop through the URL door (history.pushState + PopStateEvent). New test components/home/sheet/__tests__/HomeSheetHeader.test.tsx."
+        },
+        "items": [
+          {
+            "id": "home-loop-link.ac1",
+            "title": "Given HomeSheetHeader renders, When home-open-loop is clicked, Then window.location.pathname becomes /loop and a popstate event is dispatched",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-loop-link.ac2",
+            "title": "Given HomeSheetHeader renders, When it mounts, Then the h1 text 'How can I help you?' and the ModeToggle still render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-docs",
+        "title": "Docs, changelog and the approved mockup in docs/design/loop",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/design/loop/index.html",
+            "docs/design/loop/loop.html",
+            "docs/design/loop/loop.css",
+            "docs/design/loop/loop.js",
+            "docs/design/loop/shared.css",
+            "features/dashboard-views.mdx",
+            "features/keyboard-shortcuts.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6143.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-17"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Copy index.html, loop.html, loop.css, loop.js, shared.css from .tmp/pan-6143/mockup/ to docs/design/loop/ unchanged (checkpoint C-1 if missing: pan ask, do not invent). features/dashboard-views.mdx: '/loop' row after Home in the Find a view table and a '## Loop' section after '## Home' covering the columns, D-3 groups, Start (D-5), what answers in place vs opens (D-6), PR stages (D-7), project chip and keys. features/keyboard-shortcuts.mdx: G L and a Loop page key table. docs/DASHBOARD-ARCHITECTURE.md: G L in the app.lens-* row, a loop.* row, and a 'Loop page (PAN-6143)' paragraph after '### Needs-you and agents-working selectors'. changelog.d/pan-6143.md with the #### New bullet from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "loop-docs.ac1",
+            "title": "Given the branch, When docs/design/loop/loop.html is opened in a browser, Then it renders the three-column mockup with the busy, quiet and fresh states",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-docs.ac2",
+            "title": "Given features/dashboard-views.mdx, When it is read, Then the Find a view table has a '| Loop | `/loop` |' row and a '## Loop' section names the four issue groups, the six PR stages and the keys S, A, R and 1-9",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-docs.ac3",
+            "title": "Given features/keyboard-shortcuts.mdx and docs/DASHBOARD-ARCHITECTURE.md, When they are read, Then both list G L as Go to Loop and the architecture doc names components/loop/ and lib/loop/groups.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-docs.ac4",
+            "title": "Given changelog.d/pan-6143.md, When npm run lint:docs runs, Then it exits 0 and the file has one '#### New' heading with a Loop page bullet",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "loop-test-registration",
+        "title": "Register the new test files in scripts/frontend-test-subset.txt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:12:49Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6143",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "for f in $(grep -E 'loop|planAction|PendingQuestionForm|HomeSheetHeader|useAppShortcuts' scripts/frontend-test-subset.txt); do test -f src/dashboard/frontend/$f || echo MISSING $f; done"
+          ],
+          "expected_outputs": [
+            "the loop prints no MISSING line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "AC-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13. Add, in sorted position, every new test file from the other items (paths relative to src/dashboard/frontend): src/lib/loop/__tests__/groups.test.ts, src/lib/loop/__tests__/useLoopStart.test.tsx, src/lib/__tests__/planAction.test.ts, src/lib/loop/__tests__/loopPopupHold.test.ts, src/components/needsYou/__tests__/PendingQuestionForm.test.tsx, src/components/loop/__tests__/LoopIssuesColumn.test.tsx, src/components/loop/__tests__/LoopQueueColumn.test.tsx, src/components/loop/__tests__/LoopPrsColumn.test.tsx, src/components/loop/__tests__/LoopPage.test.tsx, src/components/home/sheet/__tests__/HomeSheetHeader.test.tsx, and src/App/hooks/__tests__/useAppShortcuts.test.tsx. Each listed path must exist."
+        },
+        "items": [
+          {
+            "id": "loop-test-registration.ac1",
+            "title": "Given scripts/frontend-test-subset.txt, When it is read, Then it contains each of the eleven test paths listed in this item, in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "loop-test-registration.ac2",
+            "title": "Given each listed path, When test -f runs from src/dashboard/frontend, Then every file exists",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "loop-groups",
+        "to": "loop-issues-column",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-groups",
+        "to": "loop-prs-column",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-groups",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-start",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "pending-question-form",
+        "to": "loop-queue-column",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-action-helper",
+        "to": "loop-queue-column",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-issues-column",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-queue-column",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-prs-column",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-page",
+        "to": "loop-route-nav",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-route-nav",
+        "to": "loop-lens-palette",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-groups",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-start",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "pending-question-form",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "plan-action-helper",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-issues-column",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-queue-column",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-prs-column",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-page",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-lens-palette",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "home-loop-link",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-popup-hold",
+        "to": "loop-page",
+        "type": "blocks"
+      },
+      {
+        "from": "loop-popup-hold",
+        "to": "loop-test-registration",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

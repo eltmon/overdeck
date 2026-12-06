@@ -5,19 +5,27 @@
  * skill (`pack/skill`) with its own control. Pack skills are off unless a
  * pack toggle or a per-skill value turns them on, and opt-in skills ignore
  * the pack toggle. At global both controls are two-state switches; at
- * project and issue they are Inherit | On | Off. Adding a pack needs the
- * CLI's consent flow, so the dashboard only shows the command.
+ * project and issue they are Inherit | On | Off. At the global level,
+ * Available packs lists known packs not yet added (PAN-5540).
+ *
+ * PAN-6152 FR-10/11: a switch shows the requested value the moment it is clicked, with `Saving…`
+ * beside it, and a successful save writes the PUT response into the panel's query instead of
+ * refetching. The requested value stays shown until the pack list changes after the save (or
+ * already agrees with it); a failed save drops it at once and shows the row error.
  */
-import { useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { packMetadataMatches } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
+import { AddPacksDialog } from './AddPacksDialog';
+import { AvailablePacksSection, type AddPacksRequest } from './AvailablePacksSection';
+import { LiveLoadNotice } from './LiveLoadNotice';
 import { GroupHeader, LevelChoice, RowError as SaveError, SkillSwitch } from './SkillControls';
+import { beginSkillOverridesSave, skillOverridesKey, withoutKey } from './skillOverridesCache';
 
 // Declared here rather than imported: SkillOverridesPanel imports this module.
 type SkillOverrideLevel = 'global' | 'project' | 'issue';
-/** Same key as SkillOverridesPanel's SKILL_OVERRIDES_QUERY_KEY, so a save refreshes the panel. */
-const SKILL_OVERRIDES_QUERY_KEY = ['skill-overrides'] as const;
 type ToggleSource = SkillOverrideLevel | 'default';
 type PackSkillSource = SkillOverrideLevel | 'issue-pack' | 'project-pack' | 'global-pack' | 'default';
 
@@ -45,6 +53,11 @@ export interface PackState {
   cached: boolean;
   notApplied: string[];
   disclosure: string | null;
+  /** Pack metadata (PAN-6152); undefined is treated as null. */
+  displayName?: string | null;
+  author?: string | null;
+  aliases?: string[];
+  summary?: string | null;
   duplicatePluginInstall: boolean;
   updateAvailable?: string | null;
   global: boolean | null;
@@ -67,11 +80,10 @@ export interface SkillPacksSectionProps {
   /** Lowercased filter text from the panel; packs holding a match open, others hide. */
   search?: string;
   /** Lets the panel's summary line jump to this section. */
-  sectionRef?: RefObject<HTMLElement>;
+  sectionRef?: RefObject<HTMLElement | null>;
 }
 
 const ENDPOINT = '/api/skills/overrides';
-const ADD_COMMAND = 'pan skills pack add mattpocock https://github.com/eltmon/skills --ref v1.2.3';
 const short = (commit: string) => commit.slice(0, 7);
 
 const SOURCE_LABELS: Record<PackSkillSource, string> = {
@@ -83,6 +95,12 @@ const SOURCE_LABELS: Record<PackSkillSource, string> = {
   'project-pack': 'pack at project',
   'issue-pack': 'pack at issue',
 };
+
+/** D-7: the Skills page holds the global pack registry; go there through the URL door App owns. */
+function openSkillsPage(): void {
+  window.history.pushState({}, '', '/skills');
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
 
 function belowNote(entry: { projects: string[]; issues: string[] } | undefined): string | null {
   if (!entry) return null;
@@ -99,14 +117,55 @@ async function fetchUpdates(): Promise<Record<string, string | null>> {
   return Object.fromEntries((body.packs ?? []).map(pack => [pack.id, pack.updateAvailable ?? null]));
 }
 
+/** D-7: display name (when it differs from the id), author, license and skill count. */
+function packHint(pack: PackState): string {
+  return [
+    pack.displayName && pack.displayName !== pack.id ? pack.displayName : null,
+    pack.author ? `by ${pack.author}` : null,
+    pack.license ?? 'license unknown',
+    `${pack.skills.length} skills`,
+  ].filter(Boolean).join(' · ');
+}
+
 type SaveTarget = { pack: string } | { skill: string };
 const targetKey = (target: SaveTarget) => ('pack' in target ? `pack:${target.pack}` : target.skill);
+
+/** A requested value; `seen` is the pack list rendered when its save succeeded. */
+type PendingValue = { value: boolean | null; seen?: readonly PackState[] };
+
+/** True when the listed state already shows the requested value for `key` at `level`. */
+function agrees(packs: readonly PackState[], level: SkillOverrideLevel, key: string, value: boolean | null): boolean {
+  if (key.startsWith('pack:')) {
+    const pack = packs.find(entry => `pack:${entry.id}` === key);
+    return pack !== undefined && (level === 'global' ? (pack.global === true) === value : pack[level] === value);
+  }
+  for (const pack of packs) {
+    const skill = pack.skills.find(entry => entry.id === key);
+    if (skill) return level === 'global' ? skill.enabled === value : skill[level] === value;
+  }
+  return false;
+}
+
+export function SavingNote() {
+  return <span role="status" className="text-xs text-muted-foreground">Saving…</span>;
+}
 
 export function SkillPacksSection({ level, projectKey, issueId, packs, packOverriddenBelow = {}, search = '', sectionRef }: SkillPacksSectionProps) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
+  const [pending, setPending] = useState<Record<string, PendingValue>>({});
+  // PAN-6152 FR-16: after a successful save, offer to load the change into running conversations.
+  const [liveLoadOpen, setLiveLoadOpen] = useState(false);
+  const packsRef = useRef(packs);
+  packsRef.current = packs;
   const [rowErrors, setRowErrors] = useState<Record<string, { message: string; target: SaveTarget; enabled: boolean | null }>>({});
+  // The add dialog lives here, at a fixed place in both returns below, so it stays open while an add
+  // changes which branch renders and removes rows from the Available list.
+  const [addRequest, setAddRequest] = useState<AddPacksRequest | null>(null);
+  const addDialog = addRequest && (
+    <AddPacksDialog title={addRequest.title} packIds={addRequest.packIds} onClose={() => setAddRequest(null)} />
+  );
 
   // The update check runs `git ls-remote`, so only the global page asks, separately from the main list.
   const updates = useQuery({
@@ -117,10 +176,20 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
     staleTime: 5 * 60 * 1000,
   });
 
+  // Drop a succeeded request once the list it was saved over is replaced, or once the list agrees.
+  useEffect(() => {
+    setPending(prev => {
+      const kept = Object.entries(prev).filter(([key, entry]) => !(entry.seen && (entry.seen !== packs || agrees(packs, level, key, entry.value))));
+      return kept.length === Object.keys(prev).length ? prev : Object.fromEntries(kept);
+    });
+  }, [packs, pending, level]);
+
   const save = async (target: SaveTarget, value: boolean | null) => {
     const key = targetKey(target);
     setSaving(prev => ({ ...prev, [key]: true }));
-    setRowErrors(({ [key]: _cleared, ...rest }) => rest);
+    setPending(prev => ({ ...prev, [key]: { value } }));
+    setRowErrors(prev => withoutKey(prev, key));
+    const cacheSave = beginSkillOverridesSave(queryClient, skillOverridesKey(level, projectKey, issueId));
     try {
       const body = { level, ...target, enabled: value, ...(projectKey ? { projectKey } : {}), ...(issueId ? { issueId } : {}) };
       const res = await fetch(ENDPOINT, {
@@ -130,22 +199,37 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
       });
       const result = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(result.error ?? `HTTP ${res.status}`);
-      await queryClient.invalidateQueries({ queryKey: SKILL_OVERRIDES_QUERY_KEY });
+      // Mark before the cache write: its observers render later, with a new list.
+      setPending(prev => (prev[key] ? { ...prev, [key]: { value, seen: packsRef.current } } : prev));
+      await cacheSave.succeed(result);
+      setLiveLoadOpen(true);
     } catch (error) {
+      void cacheSave.fail();
+      setPending(prev => withoutKey(prev, key));
       setRowErrors(prev => ({ ...prev, [key]: { message: error instanceof Error ? error.message : String(error), target, enabled: value } }));
     } finally {
-      setSaving(({ [key]: _done, ...rest }) => rest);
+      setSaving(prev => withoutKey(prev, key));
     }
   };
+  const shownValue = (key: string, stored: boolean | null) => (key in pending ? pending[key]!.value : stored);
 
   const matches = (skill: PackSkillState) =>
     !search || skill.id.toLowerCase().includes(search) || skill.description.toLowerCase().includes(search);
+  // PAN-6152 FR-4: a pack whose metadata matches shows every skill.
   const shown = packs
-    .map(pack => ({ pack, skills: pack.skills.filter(matches) }))
-    .filter(({ pack, skills }) => !search || skills.length > 0 || pack.id.toLowerCase().includes(search));
-  if (search && shown.length === 0) return null;
+    .map(pack => ({ pack, skills: search && packMetadataMatches(pack, search) ? pack.skills : pack.skills.filter(matches) }))
+    .filter(({ pack, skills }) => !search || skills.length > 0 || packMetadataMatches(pack, search));
+  if (search && shown.length === 0) {
+    return level === 'global' ? (
+      <>
+        <AvailablePacksSection search={search} onAdd={setAddRequest} />
+        {addDialog}
+      </>
+    ) : null;
+  }
 
   return (
+    <>
     <section ref={sectionRef} tabIndex={-1} aria-label="Skill packs" className="scroll-mt-4 space-y-2 pt-2 focus:outline-none" data-testid={`skill-packs-${level}`}>
       <div>
         <h3 className="text-[13px] font-medium text-foreground">Skill packs</h3>
@@ -153,10 +237,20 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
           Skill sets from other repositories. Pack skills stay off until you turn on the pack or the skill; opt-in skills ignore the pack switch.
         </p>
       </div>
+      {liveLoadOpen && <LiveLoadNotice projectKey={projectKey} issueId={issueId} onDismiss={() => setLiveLoadOpen(false)} />}
       {packs.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">
-          No skill packs. Add one from the CLI:
-          <code className="mt-1 block font-mono text-xs text-foreground">{ADD_COMMAND}</code>
+          {level === 'global' ? (
+            'No skill packs added yet.'
+          ) : (
+            <>
+              No skill packs added. Add packs on the{' '}
+              <button type="button" className="text-foreground underline underline-offset-2" onClick={openSkillsPage}>
+                Skills page
+              </button>
+              .
+            </>
+          )}
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-border bg-card">
@@ -175,22 +269,23 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                   mono
                   open={expanded}
                   onToggle={() => setOpen(prev => ({ ...prev, [pack.id]: !expanded }))}
-                  hint={`${pack.license ?? 'license unknown'} · ${pack.skills.length} skills`}
+                  hint={packHint(pack)}
                   count={search && skills.length !== pack.skills.length ? `${skills.length} match${skills.length === 1 ? '' : 'es'}` : `${onCount} of ${pack.skills.length} on`}
                   control={(
                     <PackControl
                       level={level}
                       label={`${pack.id} pack`}
-                      checked={pack.global === true}
-                      current={pack[level]}
+                      checked={shownValue(packKey, pack.global === true) === true}
+                      current={shownValue(packKey, pack[level])}
                       inheritLabel={`Inherit (${pack.inherited.enabled ? 'on' : 'off'} via ${SOURCE_LABELS[pack.inherited.source]})`}
                       saving={saving[packKey] === true}
-                      onToggle={() => void save({ pack: pack.id }, pack.global === true ? false : true)}
+                      onToggle={() => void save({ pack: pack.id }, shownValue(packKey, pack.global === true) !== true)}
                       onSet={value => void save({ pack: pack.id }, value)}
                     />
                   )}
                 >
                   <div className="space-y-0.5 pl-[26px] text-xs leading-5">
+                    {pack.summary && <p className="max-w-[96ch] text-body-foreground" data-testid="pack-summary">{pack.summary}</p>}
                     {pack.disclosure && (
                       <p className="max-w-[96ch] text-body-foreground" data-testid="pack-disclosure">{pack.disclosure}</p>
                     )}
@@ -242,17 +337,22 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                             <div className="col-start-1 row-start-2 min-w-0 md:col-start-2 md:row-start-1">
                               {skill.description && <p className="line-clamp-2 text-xs leading-5 text-muted-foreground md:line-clamp-1" title={skill.description}>{skill.description}</p>}
                               {skill.bundledOverlap && <p className="text-xs leading-5 text-muted-foreground">Overdeck also bundles {skill.name}</p>}
+                              {skill.optIn && pack.enabled && !skill.enabled && (
+                                <p className="text-xs leading-5 text-body-foreground" data-testid="opt-in-reason">
+                                  Opt-in: the pack switch does not turn this on. Use this skill's own switch.
+                                </p>
+                              )}
                               {skillError && <SaveError message={skillError.message} onRetry={() => void save(skillError.target, skillError.enabled)} />}
                             </div>
                             <div className="col-start-2 row-span-2 row-start-1 flex justify-end self-center md:col-start-3 md:row-span-1">
                               <PackControl
                                 level={level}
                                 label={skill.id}
-                                checked={skill.enabled}
-                                current={skill[level]}
+                                checked={shownValue(skill.id, skill.enabled) === true}
+                                current={shownValue(skill.id, skill[level])}
                                 inheritLabel={`Inherit (${skill.inherited.enabled ? 'on' : 'off'} via ${SOURCE_LABELS[skill.inherited.source]})`}
                                 saving={saving[skill.id] === true}
-                                onToggle={() => void save({ skill: skill.id }, !skill.enabled)}
+                                onToggle={() => void save({ skill: skill.id }, shownValue(skill.id, skill.enabled) !== true)}
                                 onSet={value => void save({ skill: skill.id }, value)}
                               />
                             </div>
@@ -268,7 +368,10 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
           })}
         </div>
       )}
+      {level === 'global' && <AvailablePacksSection search={search} onAdd={setAddRequest} />}
     </section>
+    {addDialog}
+    </>
   );
 }
 
@@ -284,8 +387,15 @@ interface PackControlProps {
 }
 
 function PackControl({ level, label, checked, current, inheritLabel, saving, onToggle, onSet }: PackControlProps) {
-  if (level === 'global') return <SkillSwitch checked={checked} label={`${label} global`} disabled={saving} onToggle={onToggle} />;
-  return <LevelChoice label={`${label} at ${level} level`} current={current} inheritLabel={inheritLabel} saving={saving} onSet={onSet} />;
+  const control = level === 'global'
+    ? <SkillSwitch checked={checked} label={`${label} global`} disabled={saving} onToggle={onToggle} />
+    : <LevelChoice label={`${label} at ${level} level`} current={current} inheritLabel={inheritLabel} saving={saving} onSet={onSet} />;
+  return (
+    <span className="inline-flex items-center gap-2">
+      {saving && <SavingNote />}
+      {control}
+    </span>
+  );
 }
 
 function StateCell({ enabled, source }: { enabled: boolean; source: string }) {

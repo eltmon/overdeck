@@ -1,0 +1,276 @@
+{
+  "version": "1",
+  "issueId": "PAN-5845",
+  "created": "2026-12-03T09:47:33.624Z",
+  "updated": "2026-12-03T11:06:30.229Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T11:06Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-03T11:06:30.229Z"
+    }
+  ],
+  "items": {
+    "catalog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:47:33.624Z",
+      "doneAt": "2026-12-03T09:51:21.262Z"
+    },
+    "catalog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:51:21.262Z"
+    },
+    "catalog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:51:21.262Z"
+    },
+    "catalog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:51:21.262Z"
+    },
+    "stop-program": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:51:31.557Z",
+      "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "stop-program.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "stop-program.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "stop-program.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "stop-program.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:54:41.087Z"
+    },
+    "finished-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:54:44.694Z",
+      "doneAt": "2026-12-03T09:58:09.599Z"
+    },
+    "finished-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:58:09.599Z"
+    },
+    "finished-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:58:09.599Z"
+    },
+    "finished-rule.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:58:09.599Z"
+    },
+    "finished-rule.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T09:58:09.599Z"
+    },
+    "door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T09:58:14.019Z",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:05:10.469Z"
+    },
+    "agent-actions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:05:15.981Z",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "agent-actions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "agent-actions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "agent-actions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "agent-actions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "agent-actions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:10:18.083Z"
+    },
+    "route-surface": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:10:19.120Z",
+      "doneAt": "2026-12-03T10:11:11.843Z"
+    },
+    "route-surface.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:11:11.843Z"
+    },
+    "route-surface.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:11:11.843Z"
+    },
+    "route-surface.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:11:11.843Z"
+    },
+    "dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:11:12.933Z",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "dialog.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:17:41.996Z"
+    },
+    "ui-groups": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:17:43.194Z",
+      "doneAt": "2026-12-03T10:20:34.238Z"
+    },
+    "ui-groups.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:20:34.238Z"
+    },
+    "ui-groups.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:20:34.238Z"
+    },
+    "ui-groups.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:20:34.238Z"
+    },
+    "ui-groups.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:20:34.238Z"
+    },
+    "ui-held": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:20:35.352Z",
+      "doneAt": "2026-12-03T10:23:37.086Z"
+    },
+    "ui-held.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:23:37.086Z"
+    },
+    "ui-held.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:23:37.086Z"
+    },
+    "ui-host": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:23:38.210Z",
+      "doneAt": "2026-12-03T10:30:38.666Z"
+    },
+    "ui-host.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:38.666Z"
+    },
+    "ui-host.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:38.666Z"
+    },
+    "ui-host.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:30:38.666Z"
+    },
+    "cli": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:30:39.868Z",
+      "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "cli.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "cli.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "cli.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "cli.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:35:53.082Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5845",
+      "claimedAt": "2026-12-03T10:35:54.471Z",
+      "doneAt": "2026-12-03T10:56:29.652Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:56:29.652Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T10:56:29.652Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T11:06:30Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5845\n\nPull request: https://github.com/eltmon/overdeck/pull/5920 (head `5fbf4e61`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/144200162742/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47091160426/job/144200162742  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/resources/ResourceActionDialog.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/resources/ResourceActionDialog.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m618 passed\u001b[39m\u001b[22m\u001b[90m (619)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

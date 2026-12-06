@@ -56,6 +56,7 @@ vi.mock('../../../../src/lib/forge.js', () => ({
 
 import {
   assessMergeCompleteness,
+  hasPositiveMergedEvidence,
 } from '../../../../src/lib/cloister/merge-completeness.js';
 
 function repo(
@@ -241,7 +242,7 @@ describe('assessMergeCompleteness', () => {
     }));
   });
 
-  it('falls back to the monorepo resolver and treats an absent source branch as no changes', async () => {
+  it('falls back to the monorepo resolver and treats an absent source branch with no merged artifact as no changes', async () => {
     ensureMergeSetForIssueMock.mockReturnValue(null);
     resolveProjectReposForIssueMock.mockReturnValue([repo('overdeck')]);
     execMock
@@ -256,7 +257,69 @@ describe('assessMergeCompleteness', () => {
       expect.objectContaining({ repoKey: 'overdeck', state: 'no-changes', aheadCount: 0 }),
     ]);
     expect(execMock).toHaveBeenCalledTimes(2);
-    expect(findMergedArtifactMock).not.toHaveBeenCalled();
+    expect(findMergedArtifactMock).toHaveBeenCalledWith({
+      sourceBranch: 'feature/min-857',
+      targetBranch: 'main',
+      artifactUrl: undefined,
+      artifactId: undefined,
+      cwd: '/projects/myn/overdeck',
+    });
+  });
+
+  // PAN-5964: every MYN GitLab project deletes the source branch on merge
+  // (MIN-1175, MIN-1176), so the branch is gone and only the forge knows.
+  it('counts a GitLab member whose source branch was deleted after merge as merged', async () => {
+    ensureMergeSetForIssueMock.mockReturnValue(mergeSet([
+      { ...repo('api', 'gitlab'), artifactId: '56' },
+      repo('docs', 'gitlab'),
+    ]));
+    execMock.mockImplementation(async (command) => {
+      if (command.includes("'feature/min-857'")) throw missingBranchError('feature/min-857');
+      return gitResult();
+    });
+    findMergedArtifactMock.mockImplementation(async ({ cwd }: { cwd: string }) => (cwd.endsWith('/api')
+      ? { forge: 'gitlab', created: false, url: 'https://gitlab.com/org/api/-/merge_requests/56', id: '56' }
+      : null));
+
+    const result = await assessMergeCompleteness('MIN-857');
+
+    expect(result.complete).toBe(true);
+    expect(hasPositiveMergedEvidence(result.repos)).toBe(true);
+    expect(result.repos).toEqual([
+      expect.objectContaining({
+        repoKey: 'api',
+        state: 'merged',
+        artifactUrl: 'https://gitlab.com/org/api/-/merge_requests/56',
+        artifactId: '56',
+      }),
+      expect.objectContaining({ repoKey: 'docs', state: 'no-changes' }),
+    ]);
+    expect(findMergedArtifactMock).toHaveBeenCalledWith({
+      sourceBranch: 'feature/min-857',
+      targetBranch: 'main',
+      artifactUrl: undefined,
+      artifactId: '56',
+      cwd: '/projects/myn/api',
+    });
+  });
+
+  it('fails closed when the forge cannot answer for a member whose source branch is gone', async () => {
+    ensureMergeSetForIssueMock.mockReturnValue(mergeSet([repo('api', 'gitlab')]));
+    execMock.mockImplementation(async (command) => {
+      if (command.includes("'feature/min-857'")) throw missingBranchError('feature/min-857');
+      return gitResult();
+    });
+    findMergedArtifactMock.mockRejectedValue(new Error('glab mr list timed out after 30000ms'));
+
+    const result = await assessMergeCompleteness('MIN-857');
+
+    expect(result.complete).toBe(false);
+    expect(hasPositiveMergedEvidence(result.repos)).toBe(false);
+    expect(result.repos[0]).toEqual(expect.objectContaining({
+      repoKey: 'api',
+      state: 'unverifiable',
+      reason: expect.stringContaining('glab mr list timed out'),
+    }));
   });
 });
 

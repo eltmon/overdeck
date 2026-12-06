@@ -11,13 +11,15 @@
 
 import { Effect, Layer, Queue, Context, Stream } from 'effect';
 import { initEventStore } from '../event-store.js';
-import type { StoredEvent, ReplayWindow } from '../event-store.js';
+import type { QueryByTypeSinceOptions, StoredEvent, ReplayWindow } from '../event-store.js';
 import { ReadModelService } from '../read-model.js';
 import { startSessionContextWriter } from './session-context-writer.js';
 import { markEventStoreProjectionReady } from './project-ci-refill-startup.js';
 import { emitActivityDetailed } from '../../../lib/activity-logger.js';
 import { captureCheckpoint, diffCheckpointFiles, isCheckpointTargetDisabled, listCheckpoints } from '../../../lib/checkpoint/checkpoint-manager.js';
-import { isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
+import { handleConversationActivityForSnapshots } from '../../../lib/conversations/turn-snapshots.js';
+import { getConversationByTmuxSession } from '../../../lib/overdeck/conversations.js';
+import { formatUsd, isTerminalTurnDiffSummaryStatus } from '@overdeck/contracts';
 import { randomUUID } from 'crypto';
 
 // ─── EventStoreService ────────────────────────────────────────────────────────
@@ -33,6 +35,12 @@ export interface EventStoreServiceShape {
   readonly readFromBounded: (fromSequence: number) => Effect.Effect<ReplayWindow>;
   /** Return events of a given type, most recent first, capped at limit. */
   readonly queryByType: (type: string, limit?: number) => Effect.Effect<StoredEvent[]>;
+  /** PAN-5847: events of a type since `sinceMs`, oldest first; see EventStore.queryByTypeSince. */
+  readonly queryByTypeSince: (
+    type: string,
+    sinceMs: number,
+    options?: QueryByTypeSinceOptions,
+  ) => Effect.Effect<StoredEvent[]>;
   /** Return the latest sequence number (0 if empty). */
   readonly getLatestSequence: Effect.Effect<number>;
   /** Subscribe to live events as an Effect Stream. */
@@ -130,8 +138,6 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
       return { source: 'review', level: 'info', message: `Review status updated for ${issueId}`, issueId, triggeringEvent: event.type };
     case 'pipeline.verification-started':
       return { source: 'verification', level: 'info', message: `Verification started for ${issueId}`, issueId, triggeringEvent: event.type };
-    case 'pipeline.verification-failed':
-      return { source: 'verification', level: 'error', message: `Verification failed for ${issueId}${p['failedCheck'] ? `: ${p['failedCheck']}` : ''}`, issueId, triggeringEvent: event.type };
     case 'pipeline.review-started':
       return { source: 'review', level: 'info', message: `Review specialist started for ${issueId}`, issueId, triggeringEvent: event.type };
     case 'pipeline.review-completed':
@@ -177,7 +183,7 @@ export function mapDomainEventToDetailed(event: StoredEvent): {
     case 'cost.event_recorded': {
       const cost = Number(p['cost']);
       if (Number.isFinite(cost) && cost <= 0) return null;
-      return { source: 'costs', level: 'info', message: `Cost event: $${(p['cost'] as number)?.toFixed?.(2) ?? p['cost']} for ${p['agentId']}`, issueId, triggeringEvent: event.type };
+      return { source: 'costs', level: 'info', message: `Cost event: ${typeof p['cost'] === 'number' ? formatUsd(p['cost']) : p['cost']} for ${p['agentId']}`, issueId, triggeringEvent: event.type };
     }
     default:
       return null;
@@ -280,6 +286,9 @@ export const EventStoreServiceLive = Layer.effect(
       })();
     });
 
+    // PAN-6022: a conversation's idle edge ends its turn; snapshot the tree for change attribution.
+    store.subscribe((event) => handleConversationActivityForSnapshots(event, { lookupConversation: getConversationByTmuxSession }));
+
     // PAN-1635: bridge Claude-native compaction to the conversation "compacting"
     // flag. Only the Overdeck-native path emits conversation.compacting_changed
     // directly; a built-in Claude Code /compact is invisible to it. But the
@@ -320,6 +329,7 @@ export const EventStoreServiceLive = Layer.effect(
       readFrom: (fromSequence) => Effect.sync(() => store.readFrom(fromSequence)),
       readFromBounded: (fromSequence) => Effect.sync(() => store.readFromBounded(fromSequence)),
       queryByType: (type, limit) => Effect.sync(() => store.queryByType(type, limit)),
+      queryByTypeSince: (type, sinceMs, options) => Effect.sync(() => store.queryByTypeSince(type, sinceMs, options)),
       getLatestSequence: Effect.sync(() => store.getLatestSequence()),
       streamEvents,
     };

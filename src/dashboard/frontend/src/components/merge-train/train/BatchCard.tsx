@@ -10,6 +10,10 @@
  * - WI-9: when promote answers `stack-unhealthy`, the card shows the message
  *   and a "Merge anyway…" form that requires a reason and re-posts with
  *   `overrideStackHealth`;
+ * - PAN-5680: any other refusal (a member not ready, a member whose state
+ *   could not be read) stays on the card until the next merge click, and the
+ *   card stops waiting after `BATCH_MERGE_WAIT_MS`, so it never sits on
+ *   "Merging…";
  * - each member chip of a `ready` or `assembling` batch opens a menu with
  *   **Merge alone…**, which confirms that it voids this batch (R3, D2) and
  *   posts `merge-next` for that member.
@@ -19,11 +23,13 @@ import { useMutation } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useConfirm } from '../../DialogProvider';
-import { MergeTrainRequestError, generationParam, postJson } from '../mergeTrainApi';
+import { MergeTrainRequestError, NO_ANSWER_REASON, generationParam, postJson } from '../mergeTrainApi';
 import { promoteFailureCopy } from '../mergeTrainCopy';
 import type { UatGenerationPayload } from './boardTypes';
 import { Pill, TONE_CLASS, type Tone } from './CarStatusPill';
 import {
+  BATCH_MERGE_NO_ANSWER,
+  BATCH_MERGE_WAIT_MS,
   MERGE_ALONE_LABEL,
   MERGE_BATCH_CONFIRM_NOTE,
   NO_UAT_STEPS_LINE,
@@ -46,9 +52,9 @@ import {
 } from './trainCopy';
 import { useInvalidateBoard, useNow } from './useMergeTrainBoard';
 
-/** Statuses `POST …/promote` accepts (`PROMOTABLE`, uat-promote.ts). */
+/** Statuses `POST …/promote` accepts (`PROMOTABLE`, uat-promote.ts): only `ready` (PAN-5966). */
 export function isPromotable(status: UatGenerationPayload['status']): boolean {
-  return status === 'ready' || status === 'superseded';
+  return status === 'ready';
 }
 
 export function batchTone(gen: Pick<UatGenerationPayload, 'status' | 'shipStatus' | 'versionSyncConfigured'>): Tone {
@@ -91,15 +97,21 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [overrideReason, setOverrideReason] = useState('');
   const [overrideError, setOverrideError] = useState<string | null>(null);
+  const [promoteError, setPromoteError] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const name = shortName(gen.name);
 
   const promote = useMutation({
     mutationFn: (body: PromoteBody) =>
-      postJson<{ mergeSha?: string; members?: string[] }>(`/api/merge-train/generations/${generationParam(gen.name)}/promote`, body),
+      postJson<{ mergeSha?: string; members?: string[] }>(
+        `/api/merge-train/generations/${generationParam(gen.name)}/promote`,
+        body,
+        { waitMs: BATCH_MERGE_WAIT_MS, noAnswerMessage: BATCH_MERGE_NO_ANSWER },
+      ),
     onSuccess: (data) => {
       setConfirming(false);
       setUnhealthy(null);
+      setPromoteError(null);
       setOverrideOpen(false);
       const members = data.members ?? gen.members.map((m) => m.issueId);
       toast.success(`Merged ${members.length} feature${members.length === 1 ? '' : 's'} to main (${members.join(', ')})`);
@@ -110,11 +122,17 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
         setUnhealthy(err.message);
         return;
       }
+      if (err instanceof MergeTrainRequestError && err.reason === NO_ANSWER_REASON) {
+        setPromoteError(err.message);
+        invalidate();
+        return;
+      }
       const copy = promoteFailureCopy(name, {
         message: err instanceof Error ? err.message : undefined,
         reason: err instanceof MergeTrainRequestError ? err.reason : undefined,
       });
       toast.error(copy.message, { duration: 10_000 });
+      if (!copy.dropCard) setPromoteError(copy.message);
       invalidate();
     },
   });
@@ -171,6 +189,7 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
       setVersionError('version must look like 48.8.0');
       return;
     }
+    setPromoteError(null);
     promote.mutate({
       ...(v ? { shipVersion: v } : {}),
       ...(override ? { overrideStackHealth: true as const, overrideReason: override.reason } : {}),
@@ -226,7 +245,8 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
   // The member menu opens only when it has an item: Merge alone (train on) or Open issue.
   const live = (gen.status === 'ready' || gen.status === 'assembling') && (mergeEnabled || !!onNavigateIssue);
   const promotable = isPromotable(gen.status);
-  const reasonShown = gen.statusReason && (gen.status === 'superseded' || gen.status === 'invalidated');
+  // PAN-5995: a ready batch carries a reason only when it is partially promoted.
+  const reasonShown = gen.statusReason && (gen.status === 'superseded' || gen.status === 'invalidated' || gen.status === 'ready');
   const shipPending = gen.status === 'promoted' && gen.versionSyncConfigured === true && gen.shipStatus?.status !== 'passed';
   const built = builtAgo(gen.createdAt, now);
   const repos = gen.repos ?? [];
@@ -325,6 +345,12 @@ export function BatchCard({ gen, projectKey, projectName, hero = false, mergeEna
             </button>
           )}
         </div>
+      )}
+
+      {promoteError && (
+        <p className="break-words text-[11px] leading-snug text-destructive-foreground" role="alert" data-testid={`batch-merge-error-${name}`}>
+          {promoteError}
+        </p>
       )}
 
       {confirming && promotable && (

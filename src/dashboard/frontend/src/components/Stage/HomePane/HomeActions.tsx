@@ -30,7 +30,7 @@ export interface HomeActionsProps {
   onFiles?: () => void
   onChanges?: () => void
   onTerminal: () => void
-  onWebPage: () => void
+  onBrowser: () => void
   onStartIssue?: () => void
   onNewWorkspace?: (projectKey: string) => void
 }
@@ -42,7 +42,7 @@ const AGENTS = [
 
 // Layout and color are separate: cn() does not merge Tailwind classes, so a
 // primary button must not also carry the neutral colors.
-const ACT_LAYOUT = 'inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-[13px] disabled:cursor-not-allowed disabled:opacity-60'
+const ACT_LAYOUT = 'inline-flex h-9 items-center gap-2 rounded-lg border px-2.5 text-[13px] disabled:cursor-not-allowed disabled:opacity-60'
 const ACT = `${ACT_LAYOUT} border-border bg-card text-foreground hover:bg-accent`
 const ACT_PRIMARY = `${ACT_LAYOUT} border-primary bg-primary text-primary-foreground`
 const KEYCAP = 'keycap ml-1 rounded-md px-1.5 font-mono text-xs text-muted-foreground'
@@ -59,8 +59,8 @@ function openWorkspaceCreation(projectKey: string) {
 /**
  * PAN-5294 G-D4 — the project Home action row: New conversation (split
  * button with the agent menu), Files, Changes on main, Terminal, Open in
- * <editor>, Start an issue…, and More ▾ (Web page, Main checkout, New
- * workspace). It never registers the `N` shortcut: the left column's
+ * <editor>, Start an issue…, Browser, and More ▾ (Main checkout, New workspace).
+ * It never registers the `N` shortcut: the left column's
  * NewConversationButton owns `deck.new-conversation`.
  */
 export function HomeActions({
@@ -75,7 +75,7 @@ export function HomeActions({
   onFiles,
   onChanges,
   onTerminal,
-  onWebPage,
+  onBrowser,
   onStartIssue,
   onNewWorkspace,
 }: HomeActionsProps) {
@@ -90,7 +90,7 @@ export function HomeActions({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Project actions">
+      <div className="flex flex-wrap items-center gap-1.5" role="toolbar" aria-label="Project actions">
         <div className="relative inline-flex">
           <button
             type="button"
@@ -170,6 +170,11 @@ export function HomeActions({
           {platform === 'mac' && <Keycap>⌘T</Keycap>}
         </button>
 
+        <button type="button" className={ACT} onClick={onBrowser}>
+          <Globe size={14} aria-hidden />
+          Browser
+        </button>
+
         {editor && projectPath && (
           <button type="button" className={ACT} onClick={() => void openFolderInEditor(projectPath, editor)}>
             <Code2 size={14} aria-hidden />
@@ -206,15 +211,6 @@ export function HomeActions({
                 returnFocusRef={moreRef}
                 className="absolute left-0 top-full z-[1000] mt-1 w-[220px]"
               >
-                <MenuItemButton
-                  onClick={() => {
-                    close()
-                    onWebPage()
-                  }}
-                >
-                  <Globe size={14} aria-hidden />
-                  Web page
-                </MenuItemButton>
                 {projectKey && (
                   <MenuItemButton
                     disabled={mainCheckout.opening}

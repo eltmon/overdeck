@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, statfsSync, statSync, writeFileSync } from 'fs';
-import { mkdir, rename as renameAsync, stat as statAsync, writeFile } from 'fs/promises';
+import { mkdir, rm, stat as statAsync } from 'fs/promises';
 import { exec } from 'child_process';
 import { request as httpRequest } from 'node:http';
 import { randomUUID } from 'crypto';
@@ -36,6 +36,8 @@ import { CLI_PROXY_MODEL_ALIASES } from './provider-env.js';
 import { getClaudeCodeLaunchModel } from '../kimi-claude-routing.js';
 import { codexSessionsRoot } from '../runtimes/storage/codex.js';
 import { OVERDECK_MCP_SERVER_NAME } from '../mcp/overdeck-mcp-args.js';
+import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { isAgentIsolationActive } from '../agent-isolation/config.js';
 
 const execAsync = promisify(exec);
 const missingRoleDefinitionWarnings = new Set<string>();
@@ -77,18 +79,7 @@ export function parseRoleMcpServers(definitionPath: string): Record<string, Role
   }
 }
 
-/**
- * Write an agent launcher script atomically. Every agent shares a fixed
- * `launcher.sh` path inside its agent dir, and spawn/resume/restart paths can
- * overlap (e.g. a Deacon recovery racing a manual restart). Writing in place
- * lets one path read a half-written script; write to a unique temp file then
- * rename (atomic on the same filesystem).
- */
-export async function writeLauncherScriptAtomic(launcherScript: string, content: string): Promise<void> {
-  const tmp = `${launcherScript}.${randomUUID()}.tmp`;
-  await writeFile(tmp, content, { mode: 0o755 });
-  await renameAsync(tmp, launcherScript);
-}
+export { writeLauncherScriptAtomic } from './launcher-write.js';
 
 export { claudeSystemPromptFiles } from '../context-layers/launch-sources.js';
 
@@ -136,8 +127,9 @@ export async function getAcpLauncherFields(
   binaryPath: string,
   role?: Role,
   effort?: string,
+  requestedHarness?: RuntimeName,
 ): Promise<{
-  harness: 'acp' | 'opencode' | 'grok';
+  harness: 'acp' | 'opencode' | 'grok' | 'antigravity';
   acpAgentId: string;
   acpProvider: string;
   acpWorkspace: string;
@@ -147,11 +139,14 @@ export async function getAcpLauncherFields(
   model: string;
   unsetProviderEnv: true;
 }> {
-  const harness = model.startsWith('grok/') ? 'grok' : model.startsWith('opencode/') || model.startsWith('opencode-go/') ? 'opencode' : 'acp';
+  // Antigravity runs bare Google ids, so its harness comes from the caller (PAN-5587 D2).
+  // A previous launch's error (e.g. a missing Antigravity credential) must not fail this launch's readiness poll.
+  await rm(join(getAgentDir(agentId), hostLaunchErrorFile('acp')), { force: true }); // PAN-3357: not a dir removal
+  const harness = requestedHarness === 'antigravity' ? 'antigravity' : model.startsWith('grok/') ? 'grok' : model.startsWith('opencode/') || model.startsWith('opencode-go/') ? 'opencode' : 'acp';
   return {
     harness,
     acpAgentId: agentId,
-    acpProvider: getProviderForModel(model).name,
+    acpProvider: harness === 'antigravity' ? 'antigravity' : getProviderForModel(model).name,
     acpWorkspace: workspace,
     acpBinaryPath: binaryPath,
     acpContextFile: materializeAcpContextFile(getAgentDir(agentId), workspace, harness, { overdeckMcp: await overdeckMcpEnabledFor(harness).catch(() => false) }),
@@ -193,13 +188,8 @@ export function getCodexLauncherFields(agentId: string, model: string, workspace
   const codexHome = join(homedir(), '.overdeck', 'agents', agentId, 'codex-home-v2');
   const codexConfig = loadYamlConfig().config.codex;
   // Match conversation permissions and pre-trust the workspace to avoid onboarding prompts.
-  const codexPermMode = codexConfig?.permissionMode ?? 'workspace';
-  const approvalPolicy = codexPermMode === 'full-access' ? 'never' : 'on-request';
-  const sandboxMode =
-    codexPermMode === 'full-access' ? 'danger-full-access'
-    : codexPermMode === 'read-only' ? 'read-only'
-    : 'workspace-write';
-  const approvalsReviewer = codexPermMode === 'auto-review' ? 'auto_review' : undefined;
+  // PAN-5754 D-13: an isolated role never gets danger-full-access.
+  const { approvalPolicy, sandboxMode, approvalsReviewer } = codexLaunchPermissions(codexConfig?.permissionMode, role !== undefined && isAgentIsolationActive(role));
   const codexEffort = resolveEffort({ explicit: effort, role, model, harness: 'codex' }).effort;
   initCodexHome(codexHome, {
     trustedDir: workspacePath,

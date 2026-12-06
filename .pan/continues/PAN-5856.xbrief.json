@@ -1,0 +1,254 @@
+{
+  "version": "1",
+  "issueId": "PAN-5856",
+  "created": "2026-12-02T23:13:34.868Z",
+  "updated": "2026-12-03T01:22:51.111Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-03T00:38:44.663Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T01:22Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-03T01:22:51.110Z"
+    }
+  ],
+  "items": {
+    "wi2-hold-contract": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-02T23:13:34.868Z",
+      "doneAt": "2026-12-03T00:15:14.327Z"
+    },
+    "wi2-hold-contract.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:15:14.327Z"
+    },
+    "wi2-hold-contract.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:15:14.327Z"
+    },
+    "wi1-hold-rules": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:15:22.716Z",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi1-hold-rules.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:19:17.562Z"
+    },
+    "wi3-hold-scan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:19:27.389Z",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi3-hold-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:40:26.667Z"
+    },
+    "wi4c-scheduled-send-now": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:40:33.764Z",
+      "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4c-scheduled-send-now.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4c-scheduled-send-now.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4c-scheduled-send-now.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4c-scheduled-send-now.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:42:11.750Z"
+    },
+    "wi4-hold-resume": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:42:19.526Z",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4-hold-resume.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4-hold-resume.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4-hold-resume.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4-hold-resume.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4-hold-resume.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:49:04.677Z"
+    },
+    "wi4b-hold-auto": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:49:33.456Z",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi4b-hold-auto.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi4b-hold-auto.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi4b-hold-auto.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi4b-hold-auto.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi4b-hold-auto.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:52:07.893Z"
+    },
+    "wi5-hold-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:52:18.754Z",
+      "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi5-hold-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi5-hold-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi5-hold-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi5-hold-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:55:40.196Z"
+    },
+    "wi6-hold-decision": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T00:55:53.224Z",
+      "doneAt": "2026-12-03T01:00:00.910Z"
+    },
+    "wi6-hold-decision.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:00:00.910Z"
+    },
+    "wi6-hold-decision.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:00:00.910Z"
+    },
+    "wi6-hold-decision.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:00:00.910Z"
+    },
+    "wi7-hold-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T01:00:10.510Z",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi7-hold-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:10:51.012Z"
+    },
+    "wi8-hold-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5856",
+      "claimedAt": "2026-12-03T01:11:03.272Z",
+      "doneAt": "2026-12-03T01:12:46.242Z"
+    },
+    "wi8-hold-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:12:46.242Z"
+    },
+    "wi8-hold-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:12:46.242Z"
+    },
+    "wi8-hold-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:12:46.242Z"
+    }
+  },
+  "agentModel": "claude-opus-5-5",
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-03T01:22:50Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5856\n\nPull request: https://github.com/eltmon/overdeck/pull/5872 (head `3ce6ac7e`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/143926948178/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47010543207/job/143926948178  \n```\nlib/runtimes/storage/\n\n$ npm run lint:harness-branches\n\n> @overdeck/core@0.92.2 lint:harness-branches\n> bash scripts/lint-harness-branches.sh\n\n✖ src/dashboard/server/services/usage-limit-hold.ts: NEW file with 1 harness-name branches\nReplace the branch with a HarnessCapabilities field — see configuration/harnesses.mdx \"Harness capabilities\".\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/225d483e-763d-4ca8-a0ce-a34274110d11' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

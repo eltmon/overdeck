@@ -29,9 +29,10 @@ let props: {
   onNewWorkspace: ReturnType<typeof vi.fn>;
 };
 
-function renderSwitcher(projects: ProjectData[], selectedProject: string | null = null) {
+function renderSwitcher(projects: ProjectData[], selectedProject: string | null = null, conversations?: Array<{ name: string; sessionAlive: boolean }>) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   client.setQueryData(['command-deck-projects'], projects);
+  if (conversations) client.setQueryData(['conversations'], conversations);
   const view = render(
     <QueryClientProvider client={client}>
       <ProjectSwitcher selectedProject={selectedProject} collapsed={false} {...props} />
@@ -72,6 +73,20 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(screen.getByTestId('project-switcher')).toHaveTextContent('Choose a project');
   });
 
+  // PAN-5335 WI-9: every project row and the selected button carry a colored initials mark.
+  it('shows a colored initials mark on the selected button and on every menu row', () => {
+    renderSwitcher([project('Overdeck', 'eltmon/overdeck'), project('Krux', 'eltmon/krux')], 'Overdeck');
+    const trigger = screen.getByTestId('project-switcher');
+    const triggerMark = trigger.querySelector('[aria-hidden="true"]');
+    expect(triggerMark).toHaveTextContent('OV');
+    expect(triggerMark).toHaveStyle({ backgroundColor: '#4d7c0f' });
+
+    const krux = screen.getByTestId('project-switcher-row-Krux');
+    const kruxMark = krux.querySelector('[aria-hidden="true"]');
+    expect(kruxMark).toHaveTextContent('KR');
+    expect(kruxMark).toHaveStyle({ backgroundColor: '#0369a1' });
+  });
+
   it('collapses an owner group and remembers it across remounts', () => {
     const projects = [project('MYN', 'mindyournow/myn-cli'), project('Overdeck', 'eltmon/overdeck')];
     const first = renderSwitcher(projects);
@@ -104,6 +119,34 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
     expect(props.onSelectProject).toHaveBeenLastCalledWith(NO_PROJECT_KEY);
   });
 
+  // PAN-5343 H-D2: the All projects door.
+  it('lists All projects first with its project and active-conversation counts', () => {
+    renderSwitcher([project('Overdeck'), project('DFAI')], 'Overdeck', [
+      { name: 'a', sessionAlive: true },
+      { name: 'b', sessionAlive: false },
+    ]);
+    const items = screen.getAllByRole('menuitem');
+    expect(items[0]).toBe(screen.getByTestId('project-switcher-row-all-projects'));
+    expect(items[0]).toHaveTextContent('All projects');
+    expect(items[0]).toHaveTextContent('2 projects · 1 active');
+    expect(items[0].querySelector('[aria-hidden="true"]')).toHaveTextContent('✱');
+  });
+
+  it('picks All projects by ALL_PROJECTS_KEY', () => {
+    renderSwitcher([project('Overdeck')]);
+    fireEvent.click(screen.getByTestId('project-switcher-row-all-projects'));
+    expect(props.onSelectProject).toHaveBeenCalledWith('__all-projects__');
+  });
+
+  it('shows the All projects mark, name and subtitle on the closed button when selected', () => {
+    renderSwitcher([project('Overdeck'), project('DFAI')], '__all-projects__', [{ name: 'a', sessionAlive: true }]);
+    const trigger = screen.getByTestId('project-switcher');
+    expect(screen.getByTestId('project-switcher-name')).toHaveTextContent('All projects');
+    expect(trigger.querySelector('[aria-hidden="true"]')).toHaveTextContent('✱');
+    expect(screen.getByTestId('project-switcher-subtitle')).toHaveTextContent('2 projects · 1 active');
+    expect(screen.getByTestId('project-switcher-row-all-projects')).toHaveAttribute('aria-current', 'true');
+  });
+
   it('reads "2 working", "1 in review" and "idle" (F-D8)', () => {
     working.alpha = 2;
     useDashboardStore.setState({
@@ -128,6 +171,24 @@ describe('ProjectSwitcher (PAN-5293 F-D7)', () => {
   it('shows no filter input with 8 projects or fewer', () => {
     renderSwitcher(['A1', 'B2'].map((name) => project(name)));
     expect(screen.queryByTestId('project-switcher-filter')).not.toBeInTheDocument();
+  });
+
+  it('matches the filter against key as well as name', () => {
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel'];
+    const projects = [...names.map((name) => project(name)), { ...project('Zeta'), key: 'zz-repo' }];
+    renderSwitcher(projects);
+    fireEvent.change(screen.getByTestId('project-switcher-filter'), { target: { value: 'repo' } });
+    expect(screen.getByTestId('project-switcher-row-Zeta')).toBeInTheDocument();
+    for (const name of names) expect(screen.queryByTestId(`project-switcher-row-${name}`)).not.toBeInTheDocument();
+  });
+
+  it('puts the filter before the All projects row in DOM order and focuses it', () => {
+    const names = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India'];
+    renderSwitcher(names.map((name) => project(name)));
+    const filter = screen.getByTestId('project-switcher-filter');
+    const allProjects = screen.getByTestId('project-switcher-row-all-projects');
+    expect(filter.compareDocumentPosition(allProjects) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(document.activeElement).toBe(filter);
   });
 
   it('Add a project and New workspace call their callbacks', () => {

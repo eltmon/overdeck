@@ -337,7 +337,12 @@ describe('generateLauncherScript', () => {
       workingDir: worktree,
       changeDir: false,
       overdeckEnv: { agentId: 'agent-pan-3189', issueId: 'PAN-3189', sessionType: 'work' },
-      baseCommand: 'printenv PATH',
+      // PAN-4591: `pan skills launch-settings` now always reports the `semgrep` skill
+      // hidden (Semgrep is off by default on every machine), so this real, un-mocked
+      // launcher appends `--settings '...'` after baseCommand. Run through `sh -c`
+      // so that and any other appended flag land on ignored positional params,
+      // not as arguments to `printenv` itself.
+      baseCommand: "sh -c 'printenv PATH' --",
     }));
 
     const result = spawnSync('bash', [launcherPath], {
@@ -407,12 +412,14 @@ describe('generateLauncherScript', () => {
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
+      _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
       mkdir -p '<OVERDECK_HOME>/agents/plan-abc/git-guard'
       cat > '<OVERDECK_HOME>/agents/plan-abc/git-guard/git' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
       _OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
+      _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -486,6 +493,40 @@ describe('generateLauncherScript', () => {
           printf "%s\\n" "\\$_overdeck_dir"
         fi
       }
+      _overdeck_common_dir() {
+        _ro_dir="\\$(pwd -P 2>/dev/null || pwd)"
+        _ro_gitdir=""
+        _ro_worktree=""
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -C)
+              shift
+              [ "\\$#" -gt 0 ] || break
+              case "\\$1" in /*) _ro_dir="\\$1" ;; *) _ro_dir="\\$_ro_dir/\\$1" ;; esac
+              shift ;;
+            -C?*)
+              _ro_c="\\\${1#-C}"
+              case "\\$_ro_c" in /*) _ro_dir="\\$_ro_c" ;; *) _ro_dir="\\$_ro_dir/\\$_ro_c" ;; esac
+              shift ;;
+            --git-dir) shift; [ "\\$#" -gt 0 ] || break; _ro_gitdir="\\$1"; shift ;;
+            --git-dir=*) _ro_gitdir="\\\${1#--git-dir=}"; shift ;;
+            --work-tree) shift; [ "\\$#" -gt 0 ] || break; _ro_worktree="\\$1"; shift ;;
+            --work-tree=*) _ro_worktree="\\\${1#--work-tree=}"; shift ;;
+            -c|--namespace|--config-env|--super-prefix|--attr-source) shift; [ "\\$#" -gt 0 ] && shift ;;
+            --) break ;;
+            -*) shift ;;
+            *) break ;;
+          esac
+        done
+        (
+          cd "\\$_ro_dir" 2>/dev/null || exit 1
+          if [ -n "\\$_ro_gitdir" ]; then GIT_DIR="\\$_ro_gitdir"; export GIT_DIR; fi
+          if [ -n "\\$_ro_worktree" ]; then GIT_WORK_TREE="\\$_ro_worktree"; export GIT_WORK_TREE; fi
+          _ro_common="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" || exit 1
+          [ -n "\\$_ro_common" ] || exit 1
+          cd "\\$_ro_common" 2>/dev/null && pwd -P
+        )
+      }
       _overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"
       _OVERDECK_TRAILER_KEY=Overdeck-Agent
       _OVERDECK_TRAILER_VALUE='plan-abc'
@@ -512,6 +553,143 @@ describe('generateLauncherScript', () => {
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
       fi
+      _overdeck_push_refuse() {
+        echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
+        exit 1
+      }
+      _overdeck_push_resolve() {
+        [ "\\$_op_resolved" = 1 ] && return 0
+        _op_resolved=1
+        _op_cur="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" branch --show-current 2>/dev/null)"
+        _op_remote="\\\${_op_repo:-\\$_op_repo_opt}"
+        if [ -z "\\$_op_remote" ] && [ -n "\\$_op_cur" ]; then
+          for _op_key in "branch.\\$_op_cur.pushRemote" remote.pushDefault "branch.\\$_op_cur.remote"; do
+            _op_remote="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get "\\$_op_key" 2>/dev/null)"
+            [ -n "\\$_op_remote" ] && break
+          done
+        fi
+        [ -n "\\$_op_remote" ] || _op_remote=origin
+        _op_default=""
+        for _op_r in "\\$_op_remote" origin; do
+          _op_default="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" symbolic-ref --quiet --short "refs/remotes/\\$_op_r/HEAD" 2>/dev/null)"
+          _op_default="\\\${_op_default#"\\$_op_r"/}"
+          [ -n "\\$_op_default" ] && break
+        done
+        _op_protected="\\\${_op_default:-main master}"
+      }
+      _overdeck_push_dst() {
+        _op_d="\\\${1#refs/}"
+        _op_d="\\\${_op_d#heads/}"
+        case "\\$_op_d" in
+          ""|HEAD|@) _overdeck_push_refuse "cannot tell which remote branch '\\$1' updates; name the branch explicitly." ;;
+        esac
+        for _op_p in \\$_op_protected; do
+          [ "\\$_op_d" = "\\$_op_p" ] && _overdeck_push_refuse "\\$_op_d is the default branch of \\$_op_remote."
+        done
+        [ "\\$_op_d" = "\\$_op_cur" ] || _op_lease_ok=0
+      }
+      _overdeck_push_spec() {
+        case "\\$1" in
+          +*) _overdeck_push_refuse "the + in '\\$1' forces the update." ;;
+          *"*"*) _overdeck_push_refuse "the wildcard refspec '\\$1' can update the default branch." ;;
+          :*) _overdeck_push_refuse "'\\$1' deletes a remote branch." ;;
+        esac
+        _overdeck_push_resolve
+        case "\\$1" in
+          *:*) _op_src="\\\${1%%:*}"; _op_dst="\\\${1#*:}" ;;
+          *) _op_src="\\$1"; _op_dst="" ;;
+        esac
+        if [ -n "\\$_op_dst" ]; then _overdeck_push_dst "\\$_op_dst"; return 0; fi
+        case "\\$_op_src" in HEAD|@) _op_b="\\$_op_cur" ;; *) _op_b="\\\${_op_src#refs/heads/}" ;; esac
+        _overdeck_push_dst "\\$_op_b"
+        case "\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get push.default 2>/dev/null)" in
+          upstream|tracking)
+            _op_up="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get "branch.\\$_op_b.merge" 2>/dev/null)"
+            [ -n "\\$_op_up" ] && _overdeck_push_dst "\\$_op_up" ;;
+        esac
+        _op_map="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get-all "remote.\\$_op_remote.push" 2>/dev/null)"
+        for _op_c in \\$_op_map; do
+          case "\\$_op_c" in
+            *:*) _overdeck_push_spec "\\$_op_c" ;;
+            *) _overdeck_push_refuse "remote.\\$_op_remote.push maps '\\$_op_c' without a destination; name the destination branch." ;;
+          esac
+        done
+      }
+      _overdeck_push_check() {
+        set -f
+        _op_resolved=0; _op_force=0; _op_lease=0; _op_lease_ok=1
+        _op_repo=""; _op_repo_opt=""; _op_pos=0; _op_value=""; _op_dashdash=0
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -c|--config-env)
+              shift
+              [ "\\$#" -gt 0 ] || break
+              _op_cfg="\\$1"; shift ;;
+            -c?*) _op_cfg="\\\${1#-c}"; shift ;;
+            --config-env=*) _op_cfg="\\\${1#--config-env=}"; shift ;;
+            -C|--git-dir|--work-tree|--namespace|--super-prefix|--attr-source) shift; [ "\\$#" -gt 0 ] && shift; continue ;;
+            --) shift; break ;;
+            -*) shift; continue ;;
+            *) break ;;
+          esac
+          case "\\$(printf '%s' "\\$_op_cfg" | tr '[:upper:]' '[:lower:]')" in
+            remote.*|push.*|branch.*) _overdeck_push_refuse "-c \\$_op_cfg changes what the push updates." ;;
+          esac
+        done
+        [ "\\$#" -gt 0 ] && shift
+        for _op_arg in "\\$@"; do
+          if [ -n "\\$_op_value" ]; then
+            [ "\\$_op_value" = repo ] && _op_repo_opt="\\$_op_arg"
+            _op_value=""
+            continue
+          fi
+          if [ "\\$_op_dashdash" = 0 ]; then
+            case "\\$_op_arg" in
+              --) _op_dashdash=1; continue ;;
+              --force) _op_force=1; continue ;;
+              --force-with-lease|--force-with-lease=*) _op_lease=1; continue ;;
+              --delete) _overdeck_push_refuse "--delete removes a remote branch." ;;
+              --mirror) _overdeck_push_refuse "--mirror force-updates and deletes remote refs." ;;
+              --prune) _overdeck_push_refuse "--prune deletes remote branches." ;;
+              --all|--branches) _overdeck_push_refuse "\\$_op_arg pushes every local branch, the default branch included." ;;
+              --repo) _op_value=repo; continue ;;
+              --repo=*) _op_repo_opt="\\\${_op_arg#--repo=}"; continue ;;
+              --receive-pack|--exec|--push-option|--recurse-submodules) _op_value=skip; continue ;;
+              --receive-pack=*|--exec=*|--push-option=*|--recurse-submodules=*|--signed=*) continue ;;
+              --verbose|--quiet|--set-upstream|--dry-run|--porcelain|--progress|--no-progress|--atomic|--no-atomic|--thin|--no-thin|--verify|--no-verify|--follow-tags|--no-follow-tags|--tags|--signed|--no-signed|--no-recurse-submodules|--ipv4|--ipv6|--force-if-includes|--no-force-if-includes|--no-force-with-lease) continue ;;
+              --*) _overdeck_push_refuse "it does not accept the option '\\$_op_arg' (spell push options out in full)." ;;
+              -?*)
+                _op_flags="\\\${_op_arg#-}"
+                while [ -n "\\$_op_flags" ]; do
+                  _op_rest="\\\${_op_flags#?}"
+                  _op_flag="\\\${_op_flags%"\\$_op_rest"}"
+                  case "\\$_op_flag" in
+                    f) _op_force=1 ;;
+                    d) _overdeck_push_refuse "-d removes a remote branch." ;;
+                    o) [ -n "\\$_op_rest" ] || _op_value=skip; break ;;
+                    v|q|u|n|4|6) ;;
+                    *) _overdeck_push_refuse "it does not accept the option '-\\$_op_flag'." ;;
+                  esac
+                  _op_flags="\\$_op_rest"
+                done
+                continue ;;
+            esac
+          fi
+          _op_pos=\\$((_op_pos + 1))
+          if [ "\\$_op_pos" = 1 ]; then _op_repo="\\$_op_arg"; else _overdeck_push_spec "\\$_op_arg"; fi
+        done
+        [ "\\$_op_force" = 1 ] && _overdeck_push_refuse "--force can overwrite remote history."
+        if [ "\\$_op_pos" -le 1 ]; then
+          case "\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get push.default 2>/dev/null)" in
+            matching) _overdeck_push_refuse "push.default=matching pushes every matching branch, the default branch included; name the branch to push." ;;
+          esac
+          _overdeck_push_spec HEAD
+        fi
+        if [ "\\$_op_lease" = 1 ] && [ "\\$_op_lease_ok" != 1 ]; then
+          _overdeck_push_refuse "--force-with-lease is allowed only to this worktree's own branch (\\$_op_cur)."
+        fi
+        set +f
+      }
       case "\\$_overdeck_git_command" in
         rebase|stash|reset|commit|push|merge|cherry-pick) ;;
         *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;
@@ -519,7 +697,12 @@ describe('generateLauncherScript', () => {
       _overdeck_git_target="\\$(_overdeck_git_target_dir "\\$@")"
       case "\\$_overdeck_git_target" in
         "\\$_OVERDECK_GUARD_ROOT"|"\\$_OVERDECK_GUARD_ROOT"/*) ;;
-        *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;
+        *)
+          if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_GUARD_COMMON" ] && [ "\\$(_overdeck_common_dir "\\$@")" = "\\$_OVERDECK_GUARD_COMMON" ]; then
+            _overdeck_push_check "\\$@"
+          fi
+          exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+          ;;
       esac
       case "\\$_overdeck_git_command" in
         commit|push|merge|cherry-pick)
@@ -571,9 +754,13 @@ describe('generateLauncherScript', () => {
               exit 1
             fi
           fi
-          exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+          [ "\\$_overdeck_git_command" = push ] || exec "\\$_OVERDECK_REAL_GIT" "\\$@"
           ;;
       esac
+      if [ "\\$_overdeck_git_command" = push ]; then
+        _overdeck_push_check "\\$@"
+        exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+      fi
       case "\\$_overdeck_git_command" in
         rebase)
           echo "Overdeck agents must not run git rebase directly. Use pan sync-main to sync main or pan done to submit." >&2
@@ -621,6 +808,22 @@ describe('generateLauncherScript', () => {
       cat > '<OVERDECK_HOME>/agents/plan-abc/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
+      _overdeck_gh_api_method() {
+        _ogm_method=""; _ogm_fields=0; _ogm_next=0
+        for _ogm_arg in "\\$@"; do
+          if [ "\\$_ogm_next" = 1 ]; then _ogm_next=0; _ogm_method="\\$_ogm_arg"; continue; fi
+          case "\\$_ogm_arg" in
+            -X|--method) _ogm_next=1 ;;
+            --method=*) _ogm_method="\\\${_ogm_arg#--method=}" ;;
+            -X?*) _ogm_method="\\\${_ogm_arg#-X}"; _ogm_method="\\\${_ogm_method#=}" ;;
+            -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _ogm_fields=1 ;;
+          esac
+        done
+        if [ -z "\\$_ogm_method" ]; then
+          if [ "\\$_ogm_fields" = 1 ]; then _ogm_method=POST; else _ogm_method=GET; fi
+        fi
+        printf '%s' "\\$_ogm_method" | tr '[:lower:]' '[:upper:]'
+      }
       _overdeck_gh_refuse() {
         echo "Overdeck refused gh: '\\$1' is an operator grant label (released, auto-merge, hold-for-uat, vetoed). Only the operator adds or removes it. Ask the operator instead of changing it." >&2
         exit 1
@@ -656,15 +859,8 @@ describe('generateLauncherScript', () => {
           done
           ;;
         api:*)
-          _og_method=""; _og_fields=0; _og_hit=""; _og_next=0
+          _og_hit=""
           for _og_arg in "\\$@"; do
-            if [ "\\$_og_next" = 1 ]; then _og_next=0; _og_method="\\$_og_arg"; continue; fi
-            case "\\$_og_arg" in
-              -X|--method) _og_next=1; continue ;;
-              --method=*) _og_method="\\\${_og_arg#--method=}" ;;
-              -X?*) _og_method="\\\${_og_arg#-X}" ;;
-              -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _og_fields=1 ;;
-            esac
             _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
             case "\\$_og_low" in
               *labels*=*|*issues/*/labels/*)
@@ -677,14 +873,30 @@ describe('generateLauncherScript', () => {
                 ;;
             esac
           done
-          if [ -z "\\$_og_method" ]; then
-            if [ "\\$_og_fields" = 1 ]; then _og_method=POST; else _og_method=GET; fi
-          fi
-          _og_method="\\$(printf '%s' "\\$_og_method" | tr '[:lower:]' '[:upper:]')"
-          if [ -n "\\$_og_hit" ] && [ "\\$_og_method" != GET ]; then
+          if [ -n "\\$_og_hit" ] && [ "\\$(_overdeck_gh_api_method "\\$@")" != GET ]; then
             _overdeck_gh_refuse "\\$_og_hit"
           fi
           ;;
+      esac
+      _overdeck_gh_refuse_op() {
+        echo "Overdeck refused gh \\$1: only the operator and the merge role may \\$2. Ask the operator instead." >&2
+        exit 1
+      }
+      _overdeck_gh_sub() {
+        shift
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -R|--repo) shift; [ "\\$#" -gt 0 ] && shift ;;
+            -*) shift ;;
+            *) printf '%s' "\\$1"; return 0 ;;
+          esac
+        done
+      }
+      case "\\$1" in
+        release) _overdeck_gh_refuse_op release "publish, edit or delete releases" ;;
+        pr) [ "\\$(_overdeck_gh_sub "\\$@")" = merge ] && _overdeck_gh_refuse_op "pr merge" "merge pull requests" ;;
+        repo) [ "\\$(_overdeck_gh_sub "\\$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;
+        api) [ "\\$(_overdeck_gh_api_method "\\$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;
       esac
       _overdeck_gh_bucket=graphql
       if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi
@@ -771,12 +983,14 @@ describe('generateLauncherScript', () => {
       case "$("$_OVERDECK_REAL_GIT" commit -h 2>&1)" in *--trailer*) _OVERDECK_GIT_TRAILERS=1 ;; esac
       _OVERDECK_GUARD_ROOT="$(cd '/workspace/project' 2>/dev/null && pwd -P)"
       [ -n "$_OVERDECK_GUARD_ROOT" ] || _OVERDECK_GUARD_ROOT='/workspace/project'
+      _OVERDECK_GUARD_COMMON="$(cd '/workspace/project' 2>/dev/null && _overdeck_c="$("$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" && [ -n "$_overdeck_c" ] && cd "$_overdeck_c" 2>/dev/null && pwd -P)" || _OVERDECK_GUARD_COMMON=""
       mkdir -p '<OVERDECK_HOME>/agents/spec-123/git-guard'
       cat > '<OVERDECK_HOME>/agents/spec-123/git-guard/git' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GIT="$_OVERDECK_REAL_GIT"
       _OVERDECK_GUARD_ROOT="$_OVERDECK_GUARD_ROOT"
       _OVERDECK_GIT_TRAILERS="$_OVERDECK_GIT_TRAILERS"
+      _OVERDECK_GUARD_COMMON="$_OVERDECK_GUARD_COMMON"
       if [ "\\$OVERDECK_PAN_GIT_OP" = "1" ]; then
         exec "\\$_OVERDECK_REAL_GIT" "\\$@"
       fi
@@ -850,6 +1064,40 @@ describe('generateLauncherScript', () => {
           printf "%s\\n" "\\$_overdeck_dir"
         fi
       }
+      _overdeck_common_dir() {
+        _ro_dir="\\$(pwd -P 2>/dev/null || pwd)"
+        _ro_gitdir=""
+        _ro_worktree=""
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -C)
+              shift
+              [ "\\$#" -gt 0 ] || break
+              case "\\$1" in /*) _ro_dir="\\$1" ;; *) _ro_dir="\\$_ro_dir/\\$1" ;; esac
+              shift ;;
+            -C?*)
+              _ro_c="\\\${1#-C}"
+              case "\\$_ro_c" in /*) _ro_dir="\\$_ro_c" ;; *) _ro_dir="\\$_ro_dir/\\$_ro_c" ;; esac
+              shift ;;
+            --git-dir) shift; [ "\\$#" -gt 0 ] || break; _ro_gitdir="\\$1"; shift ;;
+            --git-dir=*) _ro_gitdir="\\\${1#--git-dir=}"; shift ;;
+            --work-tree) shift; [ "\\$#" -gt 0 ] || break; _ro_worktree="\\$1"; shift ;;
+            --work-tree=*) _ro_worktree="\\\${1#--work-tree=}"; shift ;;
+            -c|--namespace|--config-env|--super-prefix|--attr-source) shift; [ "\\$#" -gt 0 ] && shift ;;
+            --) break ;;
+            -*) shift ;;
+            *) break ;;
+          esac
+        done
+        (
+          cd "\\$_ro_dir" 2>/dev/null || exit 1
+          if [ -n "\\$_ro_gitdir" ]; then GIT_DIR="\\$_ro_gitdir"; export GIT_DIR; fi
+          if [ -n "\\$_ro_worktree" ]; then GIT_WORK_TREE="\\$_ro_worktree"; export GIT_WORK_TREE; fi
+          _ro_common="\\$("\\$_OVERDECK_REAL_GIT" rev-parse --git-common-dir 2>/dev/null)" || exit 1
+          [ -n "\\$_ro_common" ] || exit 1
+          cd "\\$_ro_common" 2>/dev/null && pwd -P
+        )
+      }
       _overdeck_git_command="\\$(_overdeck_git_find_command "\\$@")"
       _OVERDECK_TRAILER_KEY=Overdeck-Agent
       _OVERDECK_TRAILER_VALUE='spec-123'
@@ -876,6 +1124,143 @@ describe('generateLauncherScript', () => {
         done
         set -- -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifexists=addIfDifferent" -c "trailer.\\$_OVERDECK_TRAILER_KEY.ifmissing=add" "\\$@"
       fi
+      _overdeck_push_refuse() {
+        echo "Overdeck refused git push: \\$1 Agents may push only their own branch: never --force, never a remote delete, never the default branch. If this push is needed, stop and ask the operator." >&2
+        exit 1
+      }
+      _overdeck_push_resolve() {
+        [ "\\$_op_resolved" = 1 ] && return 0
+        _op_resolved=1
+        _op_cur="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" branch --show-current 2>/dev/null)"
+        _op_remote="\\\${_op_repo:-\\$_op_repo_opt}"
+        if [ -z "\\$_op_remote" ] && [ -n "\\$_op_cur" ]; then
+          for _op_key in "branch.\\$_op_cur.pushRemote" remote.pushDefault "branch.\\$_op_cur.remote"; do
+            _op_remote="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get "\\$_op_key" 2>/dev/null)"
+            [ -n "\\$_op_remote" ] && break
+          done
+        fi
+        [ -n "\\$_op_remote" ] || _op_remote=origin
+        _op_default=""
+        for _op_r in "\\$_op_remote" origin; do
+          _op_default="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" symbolic-ref --quiet --short "refs/remotes/\\$_op_r/HEAD" 2>/dev/null)"
+          _op_default="\\\${_op_default#"\\$_op_r"/}"
+          [ -n "\\$_op_default" ] && break
+        done
+        _op_protected="\\\${_op_default:-main master}"
+      }
+      _overdeck_push_dst() {
+        _op_d="\\\${1#refs/}"
+        _op_d="\\\${_op_d#heads/}"
+        case "\\$_op_d" in
+          ""|HEAD|@) _overdeck_push_refuse "cannot tell which remote branch '\\$1' updates; name the branch explicitly." ;;
+        esac
+        for _op_p in \\$_op_protected; do
+          [ "\\$_op_d" = "\\$_op_p" ] && _overdeck_push_refuse "\\$_op_d is the default branch of \\$_op_remote."
+        done
+        [ "\\$_op_d" = "\\$_op_cur" ] || _op_lease_ok=0
+      }
+      _overdeck_push_spec() {
+        case "\\$1" in
+          +*) _overdeck_push_refuse "the + in '\\$1' forces the update." ;;
+          *"*"*) _overdeck_push_refuse "the wildcard refspec '\\$1' can update the default branch." ;;
+          :*) _overdeck_push_refuse "'\\$1' deletes a remote branch." ;;
+        esac
+        _overdeck_push_resolve
+        case "\\$1" in
+          *:*) _op_src="\\\${1%%:*}"; _op_dst="\\\${1#*:}" ;;
+          *) _op_src="\\$1"; _op_dst="" ;;
+        esac
+        if [ -n "\\$_op_dst" ]; then _overdeck_push_dst "\\$_op_dst"; return 0; fi
+        case "\\$_op_src" in HEAD|@) _op_b="\\$_op_cur" ;; *) _op_b="\\\${_op_src#refs/heads/}" ;; esac
+        _overdeck_push_dst "\\$_op_b"
+        case "\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get push.default 2>/dev/null)" in
+          upstream|tracking)
+            _op_up="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get "branch.\\$_op_b.merge" 2>/dev/null)"
+            [ -n "\\$_op_up" ] && _overdeck_push_dst "\\$_op_up" ;;
+        esac
+        _op_map="\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get-all "remote.\\$_op_remote.push" 2>/dev/null)"
+        for _op_c in \\$_op_map; do
+          case "\\$_op_c" in
+            *:*) _overdeck_push_spec "\\$_op_c" ;;
+            *) _overdeck_push_refuse "remote.\\$_op_remote.push maps '\\$_op_c' without a destination; name the destination branch." ;;
+          esac
+        done
+      }
+      _overdeck_push_check() {
+        set -f
+        _op_resolved=0; _op_force=0; _op_lease=0; _op_lease_ok=1
+        _op_repo=""; _op_repo_opt=""; _op_pos=0; _op_value=""; _op_dashdash=0
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -c|--config-env)
+              shift
+              [ "\\$#" -gt 0 ] || break
+              _op_cfg="\\$1"; shift ;;
+            -c?*) _op_cfg="\\\${1#-c}"; shift ;;
+            --config-env=*) _op_cfg="\\\${1#--config-env=}"; shift ;;
+            -C|--git-dir|--work-tree|--namespace|--super-prefix|--attr-source) shift; [ "\\$#" -gt 0 ] && shift; continue ;;
+            --) shift; break ;;
+            -*) shift; continue ;;
+            *) break ;;
+          esac
+          case "\\$(printf '%s' "\\$_op_cfg" | tr '[:upper:]' '[:lower:]')" in
+            remote.*|push.*|branch.*) _overdeck_push_refuse "-c \\$_op_cfg changes what the push updates." ;;
+          esac
+        done
+        [ "\\$#" -gt 0 ] && shift
+        for _op_arg in "\\$@"; do
+          if [ -n "\\$_op_value" ]; then
+            [ "\\$_op_value" = repo ] && _op_repo_opt="\\$_op_arg"
+            _op_value=""
+            continue
+          fi
+          if [ "\\$_op_dashdash" = 0 ]; then
+            case "\\$_op_arg" in
+              --) _op_dashdash=1; continue ;;
+              --force) _op_force=1; continue ;;
+              --force-with-lease|--force-with-lease=*) _op_lease=1; continue ;;
+              --delete) _overdeck_push_refuse "--delete removes a remote branch." ;;
+              --mirror) _overdeck_push_refuse "--mirror force-updates and deletes remote refs." ;;
+              --prune) _overdeck_push_refuse "--prune deletes remote branches." ;;
+              --all|--branches) _overdeck_push_refuse "\\$_op_arg pushes every local branch, the default branch included." ;;
+              --repo) _op_value=repo; continue ;;
+              --repo=*) _op_repo_opt="\\\${_op_arg#--repo=}"; continue ;;
+              --receive-pack|--exec|--push-option|--recurse-submodules) _op_value=skip; continue ;;
+              --receive-pack=*|--exec=*|--push-option=*|--recurse-submodules=*|--signed=*) continue ;;
+              --verbose|--quiet|--set-upstream|--dry-run|--porcelain|--progress|--no-progress|--atomic|--no-atomic|--thin|--no-thin|--verify|--no-verify|--follow-tags|--no-follow-tags|--tags|--signed|--no-signed|--no-recurse-submodules|--ipv4|--ipv6|--force-if-includes|--no-force-if-includes|--no-force-with-lease) continue ;;
+              --*) _overdeck_push_refuse "it does not accept the option '\\$_op_arg' (spell push options out in full)." ;;
+              -?*)
+                _op_flags="\\\${_op_arg#-}"
+                while [ -n "\\$_op_flags" ]; do
+                  _op_rest="\\\${_op_flags#?}"
+                  _op_flag="\\\${_op_flags%"\\$_op_rest"}"
+                  case "\\$_op_flag" in
+                    f) _op_force=1 ;;
+                    d) _overdeck_push_refuse "-d removes a remote branch." ;;
+                    o) [ -n "\\$_op_rest" ] || _op_value=skip; break ;;
+                    v|q|u|n|4|6) ;;
+                    *) _overdeck_push_refuse "it does not accept the option '-\\$_op_flag'." ;;
+                  esac
+                  _op_flags="\\$_op_rest"
+                done
+                continue ;;
+            esac
+          fi
+          _op_pos=\\$((_op_pos + 1))
+          if [ "\\$_op_pos" = 1 ]; then _op_repo="\\$_op_arg"; else _overdeck_push_spec "\\$_op_arg"; fi
+        done
+        [ "\\$_op_force" = 1 ] && _overdeck_push_refuse "--force can overwrite remote history."
+        if [ "\\$_op_pos" -le 1 ]; then
+          case "\\$("\\$_OVERDECK_REAL_GIT" -C "\\$_overdeck_git_target" config --get push.default 2>/dev/null)" in
+            matching) _overdeck_push_refuse "push.default=matching pushes every matching branch, the default branch included; name the branch to push." ;;
+          esac
+          _overdeck_push_spec HEAD
+        fi
+        if [ "\\$_op_lease" = 1 ] && [ "\\$_op_lease_ok" != 1 ]; then
+          _overdeck_push_refuse "--force-with-lease is allowed only to this worktree's own branch (\\$_op_cur)."
+        fi
+        set +f
+      }
       case "\\$_overdeck_git_command" in
         rebase|stash|reset|commit|push|merge|cherry-pick) ;;
         *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;
@@ -883,7 +1268,12 @@ describe('generateLauncherScript', () => {
       _overdeck_git_target="\\$(_overdeck_git_target_dir "\\$@")"
       case "\\$_overdeck_git_target" in
         "\\$_OVERDECK_GUARD_ROOT"|"\\$_OVERDECK_GUARD_ROOT"/*) ;;
-        *) exec "\\$_OVERDECK_REAL_GIT" "\\$@" ;;
+        *)
+          if [ "\\$_overdeck_git_command" = push ] && [ -n "\\$_OVERDECK_GUARD_COMMON" ] && [ "\\$(_overdeck_common_dir "\\$@")" = "\\$_OVERDECK_GUARD_COMMON" ]; then
+            _overdeck_push_check "\\$@"
+          fi
+          exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+          ;;
       esac
       case "\\$_overdeck_git_command" in
         commit|push|merge|cherry-pick)
@@ -935,9 +1325,13 @@ describe('generateLauncherScript', () => {
               exit 1
             fi
           fi
-          exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+          [ "\\$_overdeck_git_command" = push ] || exec "\\$_OVERDECK_REAL_GIT" "\\$@"
           ;;
       esac
+      if [ "\\$_overdeck_git_command" = push ]; then
+        _overdeck_push_check "\\$@"
+        exec "\\$_OVERDECK_REAL_GIT" "\\$@"
+      fi
       case "\\$_overdeck_git_command" in
         rebase)
           echo "Overdeck agents must not run git rebase directly. Use pan sync-main to sync main or pan done to submit." >&2
@@ -985,6 +1379,22 @@ describe('generateLauncherScript', () => {
       cat > '<OVERDECK_HOME>/agents/spec-123/git-guard/gh' <<EOF
       #!/bin/sh
       _OVERDECK_REAL_GH="$_OVERDECK_REAL_GH"
+      _overdeck_gh_api_method() {
+        _ogm_method=""; _ogm_fields=0; _ogm_next=0
+        for _ogm_arg in "\\$@"; do
+          if [ "\\$_ogm_next" = 1 ]; then _ogm_next=0; _ogm_method="\\$_ogm_arg"; continue; fi
+          case "\\$_ogm_arg" in
+            -X|--method) _ogm_next=1 ;;
+            --method=*) _ogm_method="\\\${_ogm_arg#--method=}" ;;
+            -X?*) _ogm_method="\\\${_ogm_arg#-X}"; _ogm_method="\\\${_ogm_method#=}" ;;
+            -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _ogm_fields=1 ;;
+          esac
+        done
+        if [ -z "\\$_ogm_method" ]; then
+          if [ "\\$_ogm_fields" = 1 ]; then _ogm_method=POST; else _ogm_method=GET; fi
+        fi
+        printf '%s' "\\$_ogm_method" | tr '[:lower:]' '[:upper:]'
+      }
       _overdeck_gh_refuse() {
         echo "Overdeck refused gh: '\\$1' is an operator grant label (released, auto-merge, hold-for-uat, vetoed). Only the operator adds or removes it. Ask the operator instead of changing it." >&2
         exit 1
@@ -1020,15 +1430,8 @@ describe('generateLauncherScript', () => {
           done
           ;;
         api:*)
-          _og_method=""; _og_fields=0; _og_hit=""; _og_next=0
+          _og_hit=""
           for _og_arg in "\\$@"; do
-            if [ "\\$_og_next" = 1 ]; then _og_next=0; _og_method="\\$_og_arg"; continue; fi
-            case "\\$_og_arg" in
-              -X|--method) _og_next=1; continue ;;
-              --method=*) _og_method="\\\${_og_arg#--method=}" ;;
-              -X?*) _og_method="\\\${_og_arg#-X}" ;;
-              -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) _og_fields=1 ;;
-            esac
             _og_low="\\$(printf '%s' "\\$_og_arg" | tr '[:upper:]' '[:lower:]')"
             case "\\$_og_low" in
               *labels*=*|*issues/*/labels/*)
@@ -1041,14 +1444,30 @@ describe('generateLauncherScript', () => {
                 ;;
             esac
           done
-          if [ -z "\\$_og_method" ]; then
-            if [ "\\$_og_fields" = 1 ]; then _og_method=POST; else _og_method=GET; fi
-          fi
-          _og_method="\\$(printf '%s' "\\$_og_method" | tr '[:lower:]' '[:upper:]')"
-          if [ -n "\\$_og_hit" ] && [ "\\$_og_method" != GET ]; then
+          if [ -n "\\$_og_hit" ] && [ "\\$(_overdeck_gh_api_method "\\$@")" != GET ]; then
             _overdeck_gh_refuse "\\$_og_hit"
           fi
           ;;
+      esac
+      _overdeck_gh_refuse_op() {
+        echo "Overdeck refused gh \\$1: only the operator and the merge role may \\$2. Ask the operator instead." >&2
+        exit 1
+      }
+      _overdeck_gh_sub() {
+        shift
+        while [ "\\$#" -gt 0 ]; do
+          case "\\$1" in
+            -R|--repo) shift; [ "\\$#" -gt 0 ] && shift ;;
+            -*) shift ;;
+            *) printf '%s' "\\$1"; return 0 ;;
+          esac
+        done
+      }
+      case "\\$1" in
+        release) _overdeck_gh_refuse_op release "publish, edit or delete releases" ;;
+        pr) [ "\\$(_overdeck_gh_sub "\\$@")" = merge ] && _overdeck_gh_refuse_op "pr merge" "merge pull requests" ;;
+        repo) [ "\\$(_overdeck_gh_sub "\\$@")" = delete ] && _overdeck_gh_refuse_op "repo delete" "delete repositories" ;;
+        api) [ "\\$(_overdeck_gh_api_method "\\$@")" = DELETE ] && _overdeck_gh_refuse_op "api DELETE" "send DELETE requests to the GitHub API" ;;
       esac
       _overdeck_gh_bucket=graphql
       if [ "\\$1" = "run" ] || { [ "\\$1" = "api" ] && [ "\\$2" != "graphql" ]; }; then _overdeck_gh_bucket=rest; fi

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ExplorerReadFileResult } from '@overdeck/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { usePanesStore, type WorkspacePane } from '../../../../lib/panesStore'
@@ -185,6 +185,9 @@ describe('CodePane external-change actions', () => {
     await act(async () => {
       fireEvent.keyDown(screen.getByTestId('code-pane'), { key: 's', ctrlKey: true })
     })
+    expect(mocks.writeFile).toHaveBeenCalledTimes(1)
+    // The refused save's re-read is in flight before Reload from disk.
+    await waitFor(() => expect(resolveRead).toBeTypeOf('function'))
     fireEvent.click(screen.getByRole('button', { name: 'Reload from disk' }))
     expect(screen.queryByTestId('external-change-banner')).toBeNull()
     await act(async () => {

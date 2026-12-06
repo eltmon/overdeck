@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { BacklogIssueActions } from './BacklogIssueActions';
 import { PickupGateControls } from './PickupGateControls';
 import { useQuery } from '@tanstack/react-query';
 import ReactFlow, {
@@ -50,6 +51,7 @@ export interface SequenceNode {
   planning: string;
   inPipeline: boolean;
   hasPrd?: boolean;
+  /** A spec exists for the issue (server: state.planned) — not the Ready label (state.ready). */
   ready?: boolean;
 }
 
@@ -157,7 +159,7 @@ function IssueNode({ data }: { data: IssueNodeData }) {
         {node.condition === 'needs-refinement' && <span className="chip refine">⚠ REFINE</span>}
         {node.condition === 'stale' && <span className="chip stale">⊘ STALE</span>}
         {node.isEpic && <span className="chip epic">EPIC</span>}
-        {node.ready && <span className="chip ready">✓ READY</span>}
+        {node.ready && <span className="chip ready">✓ PLANNED</span>}
         {node.hasPrd && <span className="chip prd">PRD</span>}
         <span className="score">{node.score}</span>
       </div>
@@ -227,7 +229,7 @@ function buildPanelFlags(node: SequenceNode): Array<{ label: string; kind: FlagK
   if (node.inPipeline) flags.push({ label: 'in pipeline', kind: 'pipeline' });
   if (node.condition === 'needs-refinement') flags.push({ label: '⚠ needs refinement', kind: 'refine' });
   if (node.condition === 'stale') flags.push({ label: '⊘ likely stale · candidate to close', kind: 'stale' });
-  if (node.ready) flags.push({ label: '✓ READY', kind: 'ready' });
+  if (node.ready) flags.push({ label: '✓ PLANNED', kind: 'ready' });
   if (node.hasPrd) flags.push({ label: 'PRD', kind: 'prd' });
   if (flags.length === 0) flags.push({ label: 'not yet planned', kind: 'none' });
   return flags;
@@ -328,6 +330,14 @@ export function RationaleSidePanel({
           <button style={NAV_BTN} onClick={() => onIssueAction(node.issueId, 'browser')} title="Open the issue on GitHub in a new tab">↗ GitHub</button>
         </div>
       )}
+
+      {/* PAN-5882: full issue action list, same registry as every other surface */}
+      <div style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginBottom: 12 }}>
+        <div style={{ fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--muted-foreground)', marginBottom: 4 }}>
+          Actions
+        </div>
+        <BacklogIssueActions key={node.issueId} issueId={node.issueId} />
+      </div>
 
       {/* Metrics — importance + impact score */}
       <div style={{ ...META_GRID, marginTop: node.title ? 0 : 12 }}>

@@ -4,6 +4,9 @@
  * capability). The list is scoped to the open conversation's own launch
  * context (cwd, issue) and per-conversation overrides, resolved server-side
  * by GET /api/skills/overrides?conversation=&cwd=&issue= (PAN-5347 WI-2).
+ *
+ * The composer's $ menu (PAN-5662) lists the same skills on harnesses that
+ * declare `skillMention`; useSkillMentionCommands shares the fetch below.
  */
 import { useEffect, useRef, useState } from 'react';
 import { getHarnessBehavior, type HarnessName } from '@overdeck/contracts';
@@ -26,6 +29,10 @@ export interface SkillSlashContext {
   conversationName?: string;
   cwd?: string;
   issueId?: string;
+  /** PAN-6034: Home with a project chosen — the skills a new conversation in that project gets. */
+  projectKey?: string;
+  /** PAN-6034: Home with no project — the global skill list (an empty query). */
+  global?: true;
 }
 
 /**
@@ -54,14 +61,15 @@ export function skillContextQuery(context: SkillSlashContext): URLSearchParams {
   if (context.conversationName) params.set('conversation', context.conversationName);
   if (context.cwd) params.set('cwd', context.cwd);
   if (context.issueId) params.set('issue', context.issueId);
+  if (context.projectKey) params.set('project', context.projectKey);
   return params;
 }
 
 interface SkillOverridesResponseLike {
-  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean }>;
+  skills: ReadonlyArray<{ name: string; description?: string; enabled: boolean; origin?: string }>;
 }
 
-/** Every enabled, non-intercepted catalog skill (core included), sorted by name. */
+/** Every enabled, non-intercepted catalog skill (core included), sorted by name; personal skills are tagged "yours". */
 export function toSkillSlashCommands(body: SkillOverridesResponseLike): SlashCommand[] {
   return body.skills
     .filter(skill => skill.enabled && !COMPOSER_INTERCEPTED_SKILL_NAMES.has(skill.name))
@@ -73,6 +81,7 @@ export function toSkillSlashCommands(body: SkillOverridesResponseLike): SlashCom
       description: skill.description ?? '',
       insert: `/${skill.name} `,
       category: SKILLS_CATEGORY,
+      ...(skill.origin === 'personal' ? { tag: 'yours' } : {}),
     }));
 }
 
@@ -96,9 +105,11 @@ export interface UseSkillSlashCommandsOptions {
  * keeping the previous list (or EMPTY_SKILL_COMMANDS) on failure; resets to
  * EMPTY_SKILL_COMMANDS whenever the context's query key changes.
  */
-export function useSkillSlashCommands({ harness, context, active }: UseSkillSlashCommandsOptions): readonly SlashCommand[] {
-  const key = context ? skillContextQuery(context).toString() : '';
-  const enabled = key !== '' && getHarnessBehavior(harness).capabilities.skillSlashCommands;
+function useSkillCommandsFetch(capable: boolean, context: SkillSlashContext | undefined, active: boolean): readonly SlashCommand[] {
+  const query = context ? skillContextQuery(context).toString() : '';
+  // A global context has an empty query but is still a scope (PAN-6034).
+  const key = query === '' && context?.global ? 'global' : query;
+  const enabled = key !== '' && capable;
   const [commands, setCommands] = useState<readonly SlashCommand[]>(EMPTY_SKILL_COMMANDS);
   const wasActiveRef = useRef(false);
   const warnedRef = useRef(false);
@@ -130,4 +141,17 @@ export function useSkillSlashCommands({ harness, context, active }: UseSkillSlas
   }, [active, enabled, key]);
 
   return enabled ? commands : EMPTY_SKILL_COMMANDS;
+}
+
+export function useSkillSlashCommands({ harness, context, active }: UseSkillSlashCommandsOptions): readonly SlashCommand[] {
+  return useSkillCommandsFetch(getHarnessBehavior(harness).capabilities.skillSlashCommands, context, active);
+}
+
+/**
+ * The $ menu's skills (PAN-5662): the same `/`-shaped skill commands, fetched
+ * only on harnesses that declare a `skillMention` form. The caller maps them
+ * to the harness's insert form with toSkillMentionItems.
+ */
+export function useSkillMentionCommands({ harness, context, active }: UseSkillSlashCommandsOptions): readonly SlashCommand[] {
+  return useSkillCommandsFetch(getHarnessBehavior(harness).capabilities.skillMention !== null, context, active);
 }

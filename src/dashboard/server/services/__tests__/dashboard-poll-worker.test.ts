@@ -37,6 +37,10 @@ describe('polling reads dispatch to database worker', () => {
     expect(workerLane('getConversationByName')).toBe('read');
   });
 
+  it('runs conversation-search index-upgrade batches on the long lane (PAN-5850)', () => {
+    expect(workerLane('upgradeConversationSearchIndex')).toBe('long');
+  });
+
   it('rejects failed worker reads and allows the next refresh', async () => {
     const first = runDashboardDbJob('getCostsByIssueSnapshot');
     const worker = instances[0];

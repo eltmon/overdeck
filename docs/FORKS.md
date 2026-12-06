@@ -108,6 +108,33 @@ The pipeline lives in `src/lib/overdeck/conversation-forks.ts` and its seed help
 
 **Recovery:** a dashboard restart during a fresh start replays it as a fresh start — `recoverStuckForks()` forwards the persisted `ForkRequest.fresh` to `runForkPipeline()`, which still never authors or reads the source transcript.
 
+### Fork from this response (PAN-5852)
+
+`POST /api/conversations/:name/summary-fork` with `throughMessageId` (an assistant row id) and
+`expectedLastRowId` forks the conversation through one finished response. The dashboard sends it
+from the fork button on each turn's last assistant row; there is no dialog.
+
+- `resolveForkCutAt` (`src/lib/overdeck/conversation-fork-through.ts`) reads the source rows with
+  `readConversationRows`, refuses a changed source (409 `stale`, the client's `expectedLastRowId`
+  against `lastServerRowId`), refuses a row that is not a finished turn's last assistant row (422
+  `ineligible`), and refuses while the source is being rewound (409 `rewinding`). The cut is the
+  first user row after the response, or none when the response ends the last turn.
+- `forkThroughBody` ignores the client's `forkMode`, `fresh`, `hold`, `focus`, `cwd`, `model`,
+  `harness` and `issueId`: the fork runs in the source's folder on the source's model and harness,
+  keeps the parent link and the inherited issue, and is titled `Fork: <source title>`.
+- Per source tier (the `conversationRewind` capability):
+  - Claude Code: a plain fork whose copy stops before the cut (`copyClaudeSessionBefore`), or the
+    whole transcript when there is no cut.
+  - Pi: `copyPiSessionBefore` into the fork's own sessions folder; the fork resumes that copy.
+  - ACP, OpenCode, Grok, Antigravity: a fresh session that receives the kept history as one
+    seed message (`renderKeptHistorySeed`) through `deliverForkSeed`.
+  - Codex: off (`none`). The code path exists (the source host's `turn-id` op and the fork host's
+    `codex-fork-from.json` handshake with `thread/fork`), but a forked Codex thread's rollout shows
+    no inherited rows, so the timeline would be wrong.
+- `ForkRequest.throughMessageId` is persisted. `recoverStuckForks` re-locates the response in the
+  source; when it is gone (for example after a compaction) the fork fails with "The forked
+  message is no longer in the source conversation." It never falls back to copying everything.
+
 ## Fork Options
 
 When forking from the dashboard, you can configure:
@@ -234,6 +261,34 @@ loading skeleton, and a failed one shows a retryable warning. The
 pending-input feed also lists every unarchived held conversation (alive or
 ended) with `heldKickoff: { since, focus? }`, so Awareness → Needs you shows
 it under Waiting until it is started or archived.
+
+**Undelivered kickoff (PAN-4242).** When a fork's kickoff delivery is
+refused before any byte was typed, the kickoff becomes the conversation's held
+kickoff. On Herdr that is the pre-paste `agent_blocked` refusal (the pane
+already sits at a dialog such as Claude Code's folder-trust prompt) or a
+prompt-guard refusal (`refusedBeforeTyping` in
+`src/lib/terminal-backends/agent-pane-io.ts`). `assertForkDelivered` then
+throws `ForkDeliveryRefusedError`, and `deliverForkSeed` stores the seed with
+`restoreHeldKickoff`, which never overwrites a kickoff already held. Nothing
+else is held, so the text is never sent twice: not a Herdr refusal after the
+paste (`agent_blocked_after_paste`: a dialog appeared after the text was
+pasted and it waits unsent in the composer), not a `stranded` turn, and not a
+tmux menu block (tmux pastes before it finds the menu, so a tmux host keeps
+the old behaviour and holds nothing). A Start with edited text that is refused
+holds the edited text. The failed conversation shows as a held handoff with
+**Start**, and `pan answer conv-<name>` can answer the dialog first. A resume
+by respawn through `POST /api/conversations/:name/resume` delivers the held
+kickoff once, in place of the `CONVERSATION RESUME` notice, and does so even
+when `sendResumeContract` is false, since the kickoff is the work itself and
+not the notice (`deliverResumeNoticeOrKickoff` in
+`src/lib/overdeck/conversation-undelivered-kickoff.ts`, with `deliverForkSeed`
+passed in as `deliverKickoff`). When that delivery fails, it restores the hold
+and marks the fork `failed` with the error, as the Start door does, so the
+panel shows the held handoff again instead of a fork spinner. A resume never
+sends a kickoff whose fork request asked for a hold (`hold: true`, from
+`pan handoff --hold`; `forkRequestedHold`); only Start sends that one. Resumes
+started without a deliverer (message auto-resume, scheduled messages, the
+Flywheel) send the resume notice and leave the kickoff held.
 
 `pan handoff --skill <name>` / `--pack <id>` write only the successor's
 `conversations.skill_overrides` (PAN-4486's per-conversation skill layer) —

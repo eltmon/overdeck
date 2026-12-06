@@ -19,6 +19,7 @@ import { useQuery } from '@tanstack/react-query';
 import { GitFork, TriangleAlert, AlertCircle } from 'lucide-react';
 import type { SessionNode as SessionNodeType, SessionNodePresence } from '@overdeck/contracts';
 import { useLiveFlash } from '../../lib/useLiveFlash';
+import { useMoneyFormat } from '../../lib/displayCurrency';
 import { useDashboardStore } from '../../lib/store';
 import { RoleBadge, type ReviewerRole } from './RoleBadge';
 import { StatusDot, type StatusDotStatus } from './StatusDot';
@@ -156,6 +157,7 @@ function isErrorStatus(status: string): boolean {
 }
 
 export function ZoneB({ session, issueId, onViewTerminal }: ZoneBProps) {
+  const { formatCost } = useMoneyFormat();
   const reviewerRole = isReviewerRole(session.role) ? session.role : undefined;
   const label = session.role ? `${session.type}:${session.role}` : session.type;
 
@@ -256,9 +258,9 @@ export function ZoneB({ session, issueId, onViewTerminal }: ZoneBProps) {
       >
         {costSoFar !== undefined && costSoFar > 0 && (
           <span title="Cost so far">
-            ${costSoFar.toFixed(2)}
+            {formatCost(costSoFar)}
             {costRate !== undefined && (
-              <span style={{ opacity: 0.7 }}> · ${costRate.toFixed(2)}/h</span>
+              <span style={{ opacity: 0.7 }}> · {formatCost(costRate)}/h</span>
             )}
           </span>
         )}

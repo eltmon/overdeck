@@ -7,6 +7,7 @@
  * `extras`, which adds a draft PR, a changes-requested review and unresolved
  * review threads.
  */
+import { gitLabStatusBlocksMerge } from './gitlab-merge-status.js';
 import type { PrFacts } from './pr-facts.js';
 
 export type MergeBlockerType =
@@ -42,6 +43,8 @@ export function blockerReasonsFor(facts: PrFacts, extras?: BlockerExtras): Merge
     reasons.push(conflicting
       ? { type: 'merge_conflict', summary: 'the branch conflicts with the base branch' }
       : { type: 'not_mergeable', summary: `the forge reports the PR is not mergeable${facts.mergeableState ? ` (${facts.mergeableState})` : ''}` });
+  } else if (facts.mergeable === null && facts.forge === 'gitlab' && gitLabStatusBlocksMerge(facts.mergeableState)) {
+    reasons.push({ type: 'not_mergeable', summary: `the forge reports the PR is not mergeable (${facts.mergeableState})` });
   }
   if (facts.checks === 'red') {
     reasons.push({ type: 'failing_checks', summary: `CI checks are failing on ${facts.headSha?.slice(0, 8) ?? 'HEAD'}` });

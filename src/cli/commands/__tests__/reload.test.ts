@@ -38,6 +38,8 @@ const mocks = vi.hoisted(() => ({
   reloadSupersedeDetail: vi.fn(),
   readRestartHold: vi.fn(),
   writePanCliShims: vi.fn(),
+  pointCurrentDeployment: vi.fn(),
+  redeploySupervisor: vi.fn(),
 }));
 
 vi.mock('../../../lib/composer-commands/reload.js', () => ({ reportComposerReloadProgress: mocks.reportComposerReloadProgress }));
@@ -59,6 +61,14 @@ vi.mock('../../../lib/deploy/global-cli-link.js', () => ({
 // write the real ~/.overdeck/cli-bin/pan.
 vi.mock('../../../lib/pan-cli-shim.js', () => ({
   writePanCliShims: mocks.writePanCliShims,
+}));
+
+// PAN-5729: never touch the real deployment link, systemctl or launchctl.
+vi.mock('../../../lib/deploy/current-deployment.js', () => ({
+  pointCurrentDeployment: mocks.pointCurrentDeployment,
+}));
+vi.mock('../../../lib/deploy/supervisor-redeploy.js', () => ({
+  redeploySupervisor: mocks.redeploySupervisor,
 }));
 
 // PAN-3899: reload reads the running dashboard's boot gates over HTTP first.
@@ -272,6 +282,8 @@ describe('reloadCommand', () => {
     mocks.readRunningDashboardBootGates.mockResolvedValue({ gates: null, reason: 'no dashboard in tests' });
     mocks.repointGlobalCliToDeployment.mockResolvedValue({ status: 'absent' });
     mocks.writePanCliShims.mockResolvedValue({ status: 'written', dir: '/tmp/cli-bin' });
+    mocks.pointCurrentDeployment.mockResolvedValue(undefined);
+    mocks.redeploySupervisor.mockResolvedValue({ kind: 'restarted', manager: 'systemd', buildCommit: DEFAULT_ORIGIN_MAIN_SHA });
     mocks.fsAccess.mockImplementation(async (path: string) => {
       if (path === '/usr/bin/bun') return;
       throw Object.assign(new Error(`ENOENT: ${path}`), { code: 'ENOENT' });
@@ -1191,6 +1203,128 @@ describe('reloadCommand', () => {
       expect(mocks.writeRestartStatus).not.toHaveBeenCalled();
       expect(process.exitCode).toBeUndefined();
       expect(mocks.reportComposerReloadProgress.mock.calls.at(-1)?.[0]).toBe('superseded');
+    });
+  });
+
+  describe('the supervisor follows the deployment (PAN-5729)', () => {
+    function logged(): string {
+      return [
+        ...vi.mocked(console.log).mock.calls,
+        ...vi.mocked(console.error).mock.calls,
+      ].map((args) => args.map(String).join(' ')).join('\n');
+    }
+
+    it('repoints the stable link and restarts the supervisor after the dashboard is healthy', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mockSpawnExits();
+
+      await reloadCommand({});
+
+      expect(mocks.pointCurrentDeployment).toHaveBeenCalledWith(DEFAULT_BUILD_WORKTREE);
+      expect(mocks.redeploySupervisor).toHaveBeenCalledWith(DEFAULT_ORIGIN_MAIN_SHA);
+      expect(mocks.restartDashboard.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.pointCurrentDeployment.mock.invocationCallOrder[0]);
+      expect(mocks.pointCurrentDeployment.mock.invocationCallOrder[0])
+        .toBeLessThan(mocks.redeploySupervisor.mock.invocationCallOrder[0]);
+      expect(logged()).toContain(`✓ Supervisor restarted on build ${DEFAULT_ORIGIN_MAIN_SHA.slice(0, 12)} (systemd)`);
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('fails the reload, without rolling the dashboard back, when the supervisor restart fails', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mockSpawnExits();
+      mocks.redeploySupervisor.mockResolvedValue({ kind: 'failed', manager: 'systemd', error: 'the supervisor did not answer' });
+
+      await reloadCommand({});
+
+      expect(mocks.restartDashboard).toHaveBeenCalledTimes(1);
+      expect(mocks.fsRename).not.toHaveBeenCalledWith(`/repo/dist.rollback.${process.pid}`, '/repo/dist');
+      expect(mocks.writeActiveDashboardBundle).not.toHaveBeenCalledWith(null);
+      expect(mocks.writeRestartStatus).toHaveBeenLastCalledWith(expect.objectContaining({
+        success: false,
+        error: expect.stringContaining('supervisor restart failed (systemd)'),
+      }));
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('does not restart the supervisor when the stable link could not be repointed', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mockSpawnExits();
+      mocks.pointCurrentDeployment.mockRejectedValue(new Error('EACCES'));
+
+      await reloadCommand({});
+
+      expect(mocks.redeploySupervisor).not.toHaveBeenCalled();
+      expect(logged()).toContain('supervisor deployment link repoint failed');
+      expect(process.exitCode).toBe(1);
+    });
+
+    it('treats a supervisor that is not running as nothing to do', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mockSpawnExits();
+      mocks.redeploySupervisor.mockResolvedValue({ kind: 'not-running' });
+
+      await reloadCommand({});
+
+      expect(logged()).toContain('Supervisor not running');
+      expect(process.exitCode).toBeUndefined();
+    });
+
+    it('moves the link but leaves the supervisor alone when the new dashboard is alive but unverified', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mocks.restartDashboard.mockRejectedValue(Object.assign(new Error('health timed out'), {
+        failure: { stage: 'dashboard', reason: 'health timed out; dashboard left running', recovery: 'dashboard-left-running' },
+      }));
+      mockSpawnExits();
+
+      await reloadCommand({});
+
+      expect(mocks.pointCurrentDeployment).toHaveBeenCalledWith(DEFAULT_BUILD_WORKTREE);
+      expect(mocks.redeploySupervisor).not.toHaveBeenCalled();
+    });
+
+    it('never moves the link to a build that was rolled back', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mocks.restartDashboard.mockRejectedValue(Object.assign(new Error('health timed out'), {
+        failure: { stage: 'dashboard', reason: 'the newly spawned dashboard exited before it became healthy' },
+      }));
+      mockSpawnExits();
+
+      await reloadCommand({});
+
+      expect(mocks.pointCurrentDeployment).not.toHaveBeenCalled();
+      expect(mocks.redeploySupervisor).not.toHaveBeenCalled();
+    });
+
+    it('never moves the link when the build fails', async () => {
+      mockSpawnExits({ build: 1 });
+
+      await reloadCommand({});
+
+      expect(mocks.pointCurrentDeployment).not.toHaveBeenCalled();
+      expect(mocks.redeploySupervisor).not.toHaveBeenCalled();
+    });
+
+    it('restarts nothing on --skip-build, which deploys no new generation', async () => {
+      await reloadCommand({ skipBuild: true });
+
+      expect(mocks.pointCurrentDeployment).not.toHaveBeenCalled();
+      expect(mocks.redeploySupervisor).not.toHaveBeenCalled();
+    });
+
+    it('follows the build when another approved restart already put it live', async () => {
+      mocks.statSync.mockReturnValue({ mtimeMs: 2000 });
+      mockSpawnExits();
+      mocks.waitForRestartApproval.mockResolvedValue({
+        proceed: false,
+        reason: 'satisfied',
+        detail: 'another approved requester already restarted the dashboard',
+      });
+
+      await reloadCommand({});
+
+      expect(mocks.pointCurrentDeployment).toHaveBeenCalledWith(DEFAULT_BUILD_WORKTREE);
+      expect(mocks.redeploySupervisor).toHaveBeenCalledWith(DEFAULT_ORIGIN_MAIN_SHA);
     });
   });
 });

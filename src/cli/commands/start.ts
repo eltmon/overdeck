@@ -14,7 +14,7 @@ import { appendOperatorInterventionEvent } from '../../lib/operator-intervention
 import { attachHintLines, resolveAttach } from '../../lib/terminal-backends/attach-hint.js';
 import { AgentAlreadyRunningError } from '../../lib/agents/start-claim.js';
 import { resolveCliStartedBy } from '../../lib/agents/provenance.js';
-import { ensureInternalToken, INTERNAL_TOKEN_HEADER } from '../../lib/internal-token.js';
+import { dashboardFetch } from '../../lib/dashboard-client/agent-credential.js';
 import { describeConflictingWorkAgents } from '../../lib/work-agent-conflicts.js';
 import { resolveModel as resolveRoleModel, loadConfigSync as loadYamlConfig, type RoleEffort } from '../../lib/config-yaml.js';
 import { resolveEffort, InvalidEffortError } from '../../lib/agents/resolve-effort.js';
@@ -51,7 +51,7 @@ function isLinearIssue(issueId: string): boolean {
 
 import { shouldSkipTrackerUpdate } from '../../lib/shadow-mode.js';
 import { createShadowState, updateShadowState } from '../../lib/shadow-state.js';
-import { getDashboardApiUrl, loadConfigSync } from '../../lib/config.js';
+import { loadConfigSync } from '../../lib/config.js';
 import {
   loadWorkspaceMetadata,
   findRemoteWorkspaceMetadata,
@@ -125,7 +125,7 @@ async function resolveExplicitHarnessFlag(
 
   if (!KNOWN_HARNESSES.has(rawHarness)) {
     const harness = rawHarness;
-    process.stderr.write(`Invalid --harness value: ${harness}. Expected 'claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', or 'grok'.\n`);
+    process.stderr.write(`Invalid --harness value: ${harness}. Expected 'claude-code', 'pi', 'ohmypi', 'codex', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', or 'antigravity'.\n`);
     return exitCli(1);
   }
   const harness = rawHarness as RuntimeName;
@@ -690,11 +690,11 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
         }
         let sessionName = '';
         try {
-          const response = await fetch(
-            `${getDashboardApiUrl()}/api/issues/${encodeURIComponent(id)}/start-planning`,
+          const response = await dashboardFetch(
+            `/api/issues/${encodeURIComponent(id)}/start-planning`,
             {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: ensureInternalToken() },
+              headers: { 'Content-Type': 'application/json' },
               body: buildStartPlanningBody({
                 auto: resolvedPlanningMode === 'auto',
                 autoStart: true,
@@ -705,6 +705,8 @@ export async function issueCommand(id: string, options: IssueOptions): Promise<v
                 effort: options.effort,
                 workspaceLocation: effectiveRemote ? 'remote' : 'local',
                 startedBy: process.env['OVERDECK_AGENT_STARTED_BY'],
+                // PAN-5498: confirmHostOverride() already confirmed --host above.
+                hostOverrideIssueId: options.host ? id : undefined,
               }),
             },
           );

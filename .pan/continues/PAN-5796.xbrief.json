@@ -1,0 +1,71 @@
+{
+  "version": "1",
+  "issueId": "PAN-5796",
+  "created": "2026-12-01T16:35:31.580Z",
+  "updated": "2026-12-01T16:42:41.272Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "layout-install": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:35:31.580Z",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "layout-install.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "layout-install.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "layout-install.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "layout-install.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "layout-install.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:38:28.746Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:38:42.873Z",
+      "doneAt": "2026-12-01T16:39:46.013Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:39:46.013Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:39:46.013Z"
+    },
+    "banner-single-press": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5796",
+      "claimedAt": "2026-12-01T16:40:34.720Z",
+      "doneAt": "2026-12-01T16:42:41.272Z"
+    },
+    "banner-single-press.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:42:41.272Z"
+    },
+    "banner-single-press.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:42:41.272Z"
+    },
+    "banner-single-press.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T16:42:41.272Z"
+    }
+  }
+}

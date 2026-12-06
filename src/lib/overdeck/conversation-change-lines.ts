@@ -30,8 +30,14 @@ import { promisify } from 'node:util';
 
 import type { ConversationChangedLines, ConversationChanges } from '@overdeck/contracts';
 
-import { getConversationChanges, type ConversationChangesDependencies } from './conversation-changes.js';
+import { turnSnapshotGeneration } from '../conversations/turn-snapshots.js';
+import {
+  getConversationChanges,
+  otherConversationParses,
+  type ConversationChangesDependencies,
+} from './conversation-changes.js';
 import { editedFiles } from './conversation-change-uncommitted.js';
+import { conversationTurnEvidence } from './conversation-turn-evidence.js';
 import { lookupConversation, repoRootForDir } from './conversation-diffs.js';
 
 const execFileAsync = promisify(execFile);
@@ -126,7 +132,7 @@ export async function getConversationChangedLines(
   const sessionFile = await deps.resolveSessionFile(conv);
   const absFile = join(repoRoot, file);
   const stampNow = async (): Promise<string> =>
-    [await headOf(repoRoot), await statStamp(absFile), await statStamp(sessionFile)].join('\0');
+    [await headOf(repoRoot), await statStamp(absFile), await statStamp(sessionFile), turnSnapshotGeneration(conv.tmuxSession)].join('\0');
   // Stamped before any evidence is read: an answer is cached only when nothing moved while it was computed.
   const stamp = await stampNow();
   const key = `${name}\0${file}`;
@@ -152,8 +158,19 @@ export async function getConversationChangedLines(
   let written: Set<string> | undefined;
   if (unc?.attribution === 'lines') {
     const parsed = sessionFile ? await deps.getCachedMessages(sessionFile, false).catch(() => null) : null;
-    if (parsed) written = editedFiles({ repoRoot, cwd: conv.cwd, parsed }).get(file)?.writtenLines;
-    else complete = false;
+    if (parsed) {
+      const evidence = await conversationTurnEvidence({
+        repoRoot,
+        cwd: conv.cwd,
+        tmuxSession: conv.tmuxSession,
+        parsed,
+        others: await otherConversationParses(conv, repoRoot, deps)(),
+      });
+      written = new Set([
+        ...(editedFiles({ repoRoot, cwd: conv.cwd, parsed }).get(file)?.writtenLines ?? []),
+        ...(evidence.get(file)?.writtenLines ?? []),
+      ]);
+    } else complete = false;
   }
 
   let blamed: Array<{ line: number; sha: string; content: string }> = [];

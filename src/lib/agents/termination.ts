@@ -10,7 +10,7 @@
 
 import { readFileSync, mkdirSync, writeFileSync, rmSync } from 'fs';
 import { mkdir as mkdirAsync, rm, writeFile as writeFileAsync } from 'fs/promises';
-import { exec, execSync } from 'child_process';
+import { execFile, execFileSync, execSync } from 'child_process';
 import { promisify } from 'util';
 import { join } from 'path';
 import { Effect } from 'effect';
@@ -37,7 +37,7 @@ import { FsError, TmuxError } from '../errors.js';
 import { revokeAgentMcpTokens } from '../mcp/agent-token.js';
 import type { CloseAgentPaneResult } from '../terminal-backends/launch.js';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile); // PAN-5702 (F-15): the launcher path goes to pgrep as argv
 
 /**
  * True when the PID is a tmux process (client or server). Used to keep the
@@ -72,10 +72,7 @@ function killLauncherProcessSync(agentId: string): void {
   const launcherPath = join(AGENTS_DIR, agentId, 'launcher.sh');
   let pidsOut: string;
   try {
-    pidsOut = execSync(
-      `pgrep -f ${JSON.stringify(launcherPath)}`,
-      { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] },
-    ).trim();
+    pidsOut = execFileSync('pgrep', ['-f', launcherPath], { encoding: 'utf-8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     return; // pgrep exits 1 when there are no matches — nothing to kill
   }
@@ -121,7 +118,7 @@ async function killLauncherProcessAsync(agentId: string): Promise<void> {
   const launcherPath = join(AGENTS_DIR, agentId, 'launcher.sh');
   let pidsOut: string;
   try {
-    const { stdout } = await execAsync(`pgrep -f ${JSON.stringify(launcherPath)}`);
+    const { stdout } = await execFileAsync('pgrep', ['-f', launcherPath]);
     pidsOut = stdout.trim();
   } catch {
     return; // pgrep exits 1 when there are no matches

@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -41,13 +42,18 @@ function jsonResponse(status: number, body: unknown): Response {
   return { status, ok: status >= 200 && status < 300, json: () => Promise.resolve(body) } as Response;
 }
 
-function renderHost() {
+function renderHost(opts: { strict?: boolean } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tree = (
     <QueryClientProvider client={client}>
       <AnywhereDialogHost />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  return render(opts.strict ? <StrictMode>{tree}</StrictMode> : tree);
+}
+
+function connectBotDialogs(): Element[] {
+  return Array.from(document.querySelectorAll('[data-component="connect-bot-dialog"]'));
 }
 
 function allDialogTestIds(): string[] {
@@ -55,7 +61,7 @@ function allDialogTestIds(): string[] {
 }
 
 beforeEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
   viewerKind = 'root-session';
   fetchMock = vi.fn((input: string | URL | Request) => {
     const url = input.toString();
@@ -78,10 +84,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null });
+  useAnywhereDialogStore.setState({ dialog: null, agentRequestId: null, platform: null });
   toastInfo.mockClear();
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState(null, '', '/');
 });
 
 describe('AnywhereDialogHost', () => {
@@ -116,6 +123,15 @@ describe('AnywhereDialogHost', () => {
     expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'link-machine', agentRequestId: null });
   });
 
+  it('holds the requested bot platform from the open until close, and a later open without one leaves it null (PAN-5801)', () => {
+    openAnywhereDialog('connect-bot', { platform: 'grok-bot' });
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: 'grok-bot' });
+    useAnywhereDialogStore.getState().close();
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: null, platform: null });
+    openAnywhereDialog('connect-bot');
+    expect(useAnywhereDialogStore.getState()).toMatchObject({ dialog: 'connect-bot', platform: null });
+  });
+
   it('hands the agent request id to Link a machine (PAN-4942)', () => {
     renderHost();
     act(() => openAnywhereDialog('link-machine', { agentRequestId: 'r1' }));
@@ -145,5 +161,60 @@ describe('AnywhereDialogHost', () => {
     renderHost();
     act(() => openAnywhereDialog('connect-bot'));
     expect(document.querySelector('[data-component="connect-bot-dialog"]')).toBeTruthy();
+  });
+
+  describe('the /settings?connect-bot=<platform> link (PAN-5801)', () => {
+    it('opens Connect a bot with Grok Bot selected and removes the parameter', () => {
+      window.history.replaceState(null, '', '/settings?connect-bot=grok-bot');
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(1);
+      expect(screen.getByLabelText('Grok Bot')).toBeChecked();
+      expect(window.location.pathname).toBe('/settings');
+      expect(window.location.search).toBe('');
+    });
+
+    it.each([
+      ['chatgpt', 'ChatGPT'],
+      ['claude', 'Claude'],
+      ['other-mcp', 'Other MCP app'],
+    ])('opens Connect a bot on %s (PAN-5954) and removes the parameter', (id, label) => {
+      window.history.replaceState(null, '', `/settings?connect-bot=${id}`);
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(1);
+      expect(screen.getByLabelText(label)).toBeChecked();
+      expect(window.location.search).toBe('');
+    });
+
+    it('opens Connect a bot with Hermes selected for an unknown id and removes the parameter', () => {
+      window.history.replaceState(null, '', '/settings?connect-bot=nope');
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(1);
+      expect(screen.getByLabelText('Hermes')).toBeChecked();
+      expect(window.location.search).toBe('');
+    });
+
+    it('keeps other parameters and the hash when it removes the parameter', () => {
+      window.history.replaceState(null, '', '/settings?connect-bot=grok-bot&x=1#top');
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(1);
+      expect(window.location.search).toBe('?x=1');
+      expect(window.location.hash).toBe('#top');
+    });
+
+    it('ignores the parameter on any path other than /settings', () => {
+      window.history.replaceState(null, '', '/activity?connect-bot=grok-bot');
+      renderHost();
+      expect(connectBotDialogs()).toHaveLength(0);
+      expect(window.location.search).toBe('?connect-bot=grok-bot');
+    });
+
+    it('opens one dialog under StrictMode, and a close stays closed', () => {
+      window.history.replaceState(null, '', '/settings?connect-bot=hermes');
+      renderHost({ strict: true });
+      expect(connectBotDialogs()).toHaveLength(1);
+      act(() => useAnywhereDialogStore.getState().close());
+      expect(connectBotDialogs()).toHaveLength(0);
+      expect(useAnywhereDialogStore.getState().dialog).toBeNull();
+    });
   });
 });

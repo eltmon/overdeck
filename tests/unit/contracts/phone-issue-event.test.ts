@@ -42,6 +42,7 @@ describe('parsePhoneIssueEvent', () => {
     'merge.failed',
     'review.stall-escalated',
     'conflict.repair-escalated',
+    'verification.deferral-escalated',
   ];
 
   it.each(allEvents.map((event) => [event]))('returns %s for itself', (event) => {

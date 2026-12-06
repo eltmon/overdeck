@@ -9,6 +9,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useActivityQuery } from '../../CommandDeck/ZoneCOverviewTabs/queries'
 import { useDerivedIssueState } from '../../../lib/store'
+import { planCountsOf } from './StatusNarrative'
 
 interface FeedLine {
   at: string
@@ -51,9 +52,8 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
     },
   })
 
-  const items = plan.data?.plan?.items ?? []
-  const doneCount = items.filter((item) => item.status === 'completed').length
-  const progressBadge = items.length > 0 ? `${doneCount} of ${items.length}` : null
+  const counts = planCountsOf(plan.data?.plan?.items ?? [])
+  const progressBadge = counts ? `${counts.done} of ${counts.total}` : null
 
   const lines: FeedLine[] = []
   for (const section of activity.data?.sections ?? []) {
@@ -115,7 +115,7 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
   return (
     <div className="rounded-[14px] border border-border bg-card p-4" data-testid="happened-feed" data-section="HappenedFeed">
       <div className="mb-2 flex items-baseline justify-between">
-        <div className="font-['Space_Grotesk'] text-[13.5px] font-semibold text-foreground">What just happened</div>
+        <div className="font-display text-[13.5px] font-semibold text-foreground">What just happened</div>
         {progressBadge && (
           <span className="rounded-md border border-border px-2 py-0.5 text-[10.5px] uppercase tracking-wide text-muted-foreground">
             {progressBadge} tasks done
@@ -125,7 +125,7 @@ export function HappenedFeed({ issueId }: { issueId: string }) {
       <div>
         {recent.map((line, index) => (
           <div key={`${line.atMs}-${index}`} className="flex gap-2.5 border-b border-border py-2 text-[12.5px] last:border-b-0">
-            <span className="w-[52px] shrink-0 font-['DM_Mono'] text-[11px] text-muted-foreground/70">{line.at}</span>
+            <span className="w-[52px] shrink-0 font-mono-ui text-[11px] text-muted-foreground/70">{line.at}</span>
             <span className={line.tone === 'ok' ? 'text-foreground' : line.tone === 'bad' ? 'text-red-500' : 'text-muted-foreground'}>
               {line.text}
             </span>

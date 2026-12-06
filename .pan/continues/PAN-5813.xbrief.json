@@ -1,0 +1,78 @@
+{
+  "version": "1",
+  "issueId": "PAN-5813",
+  "created": "2026-12-02T02:20:34.451Z",
+  "updated": "2026-12-02T02:47:05.557Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-02T02:47Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-02T02:47:05.556Z"
+    }
+  ],
+  "items": {
+    "harden-runshim": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5813",
+      "claimedAt": "2026-12-02T02:20:34.451Z",
+      "doneAt": "2026-12-02T02:23:15.228Z"
+    },
+    "harden-runshim.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:23:15.228Z"
+    },
+    "harden-runshim.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:23:15.228Z"
+    },
+    "harden-runshim.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:23:15.228Z"
+    },
+    "epipe-regression-test": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5813",
+      "claimedAt": "2026-12-02T02:23:32.906Z",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "epipe-regression-test.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:32:06.681Z"
+    },
+    "docs-stdin-listener-convention": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5813",
+      "claimedAt": "2026-12-02T02:32:23.068Z",
+      "doneAt": "2026-12-02T02:34:29.359Z"
+    },
+    "docs-stdin-listener-convention.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:34:29.359Z"
+    },
+    "docs-stdin-listener-convention.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T02:34:29.359Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-02T02:47:05Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5813\n\nPull request: https://github.com/eltmon/overdeck/pull/5818 (head `81d9282a`)\n\nSource: check_run:bare-host-macos\n\n## Failing checks (1)\n\n### bare-host-macos\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/143173584038/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/46796288822/job/143173584038  \n```\n2026-12-02T02:42:10.1164400Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {90aa4445-884b-451b-a7d0-0022a1d08fff}\nRegion: westus\nCloud: MacCloud\n##[endgroup]\n##[group]Operating System\nmacOS\n26.7.2\n25G332\n##[endgroup]\n##[group]Runner Image\nImage: macos-26-arm64\nVersion: 20261130.0538.1\nIncluded Software: https://github.com/actions/runner-images/blob/macos-26-arm64/20261130.0538/images/macos/macos-26-arm64-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/macos-26-arm64%2F20261130.0538\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nGetting action download info\nDownload action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)\nDownload action repository 'actions/setup-node@v4' (SHA:49933ea5288caeca8642d1e84afbd3f7d6820020)\nDownload action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)\n##[warning]Failed to download action 'https://codeload.github.com/actions/download-artifact/tar.gz/d3f86a106a0bac45b974a628896c90dbdf5c8093'. Error: Operation timed out (codeload.github.com:443) \n##[warning]Back off 26.026 seconds before retry.\n##[warning]Failed to download action 'https://codeload.github.com/actions/download-artifact/tar.gz/d3f86a106a0bac45b974a628896c90dbdf5c8093'. Error: Operation timed out (codeload.github.com:443) \n##[warning]Back off 18.445 seconds before retry.\n##[error]Operation timed out (codeload.github.com:443)\n##[error]Failed to download archive 'https://codeload.github.com/actions/download-artifact/tar.gz/d3f86a106a0bac45b974a628896c90dbdf5c8093' after 3 attempts.\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
+}

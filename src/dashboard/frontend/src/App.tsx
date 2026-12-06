@@ -2,15 +2,18 @@ import { lazy, Suspense, useState, useCallback, useEffect, useMemo, useRef } fro
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { Toaster, toast } from 'sonner';
 import { capture } from './lib/telemetry';
+import { useVisualViewportVars } from './lib/visualViewport';
 import { fetchWithTimeout } from './lib/apiFetch';
 import { dashboardMutationJsonHeaders } from './lib/wsTransport';
 import { EmergencyStopOverlay } from './components/EmergencyStopOverlay';
+import { ShutdownDialog } from './components/ShutdownDialog';
 import { EventRouter } from './components/EventRouter';
 import { sharedRouteCode } from './components/chat/sharing/joinApi';
 import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
+import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
 import { IssueDrawerAvailableContext } from './components/drawer/issueDrawerAvailableContext';
 import { ResumableSessionDialog } from './components/ResumableSessionDialog';
@@ -49,6 +52,7 @@ import {
   getConversationRouteState,
   getProjectCreatedNavigation,
   getIssueIdFromPath,
+  issueRouteSurface,
   getLastTab,
   getSessionKeyFromSearch,
   getWorkspaceRouteFromPath,
@@ -68,6 +72,9 @@ import { useAppShortcuts } from './App/hooks/useAppShortcuts';
 import { ShortcutsSheet } from './lib/shortcuts/ShortcutsSheet';
 import { AppChrome } from './App/AppChrome';
 import { DeckNavigationProvider, deckNavigationActions, type DeckNavigation, type DeckTarget } from './components/frame/deck/deckNavigation';
+import { UiCommandsHost } from './components/open/UiCommandsHost';
+import { OpenPathHost } from './components/open/OpenPathHost';
+import { ConversationLinkOpenerProvider } from './components/chat/ConversationLinkOpener';
 import { useUiMode } from './lib/simple/uiMode';
 import { AppLiveStoreHost, countRunningAgents } from './App/AppLiveStoreHost';
 
@@ -105,6 +112,7 @@ function PrdViewerHost() {
 }
 
 export default function App() {
+  useVisualViewportVars();
   useEffect(() => {
     normalizeCurrentRoute();
     // PAN-4475: the shared-conversation route is chosen on load; a same-tab hash change into it reloads.
@@ -177,9 +185,28 @@ export default function App() {
   const [selectedConvId, setSelectedConvIdState] = useState<string | null>(() => initialConversationRoute.convId);
   // PAN-1561: the project whose deck is shown in the Command Deck, driven by the
   // sidebar's Projects rail.
+  // PAN-5335 WI-5: a fresh load of a non-project route (e.g. /activity) restores
+  // the last project selected, until the registered-projects query confirms it
+  // still exists. Computed once (not per render, which would re-read
+  // localStorage on every App render) in this lazy initializer.
+  const [initialProjectSelection] = useState(() => initialProjectKey({
+    routeProject: initialCockpitRoute?.project ?? initialProjectRoute,
+    pathname: window.location.pathname,
+    stored: readLastProjectKey(),
+    allProjectsDeck: readAllProjectsDeck(),
+  }));
   const [selectedProjectKey, setSelectedProjectKey] = useState<string | null>(
-    () => initialCockpitRoute?.project ?? initialProjectRoute,
+    () => initialProjectSelection.key,
   );
+  // The storage-derived key still pending validation, or null once validated
+  // (or there was nothing to validate). Captured so the effect below checks
+  // that exact key, not whatever the operator may have since picked.
+  const pendingStorageProjectKeyRef = useRef<string | null>(
+    initialProjectSelection.fromStorage ? initialProjectSelection.key : null,
+  );
+  useEffect(() => {
+    if (selectedProjectKey !== null) rememberDeckSelection(selectedProjectKey);
+  }, [selectedProjectKey]);
   const [conversationViewMode, setConversationViewModeState] = useState<ConversationViewMode>(
     () => initialConversationRoute.viewMode,
   );
@@ -364,8 +391,16 @@ export default function App() {
       if (!supervisorUrl) {
         throw new Error('Dashboard is unreachable and supervisor URL is unknown — try restarting from the CLI.');
       }
+      // PAN-5714: the supervisor restarts only for the internal token or this tab's CSRF token.
+      // The session mint behind the headers may hang on a wedged dashboard, so it gets 2 s.
+      let headerTimer: ReturnType<typeof setTimeout> | undefined;
+      const headers = await Promise.race([
+        dashboardMutationJsonHeaders(),
+        new Promise<never>((_, reject) => { headerTimer = setTimeout(() => reject(new Error('CSRF headers timed out')), 2000); }),
+      ]).catch(() => ({})).finally(() => clearTimeout(headerTimer));
       const res = await fetch(`${supervisorUrl}/restart-dashboard`, {
         method: 'POST',
+        headers,
         signal: AbortSignal.timeout(5000),
       });
       if (!res.ok) throw new Error(`Supervisor returned ${res.status}`);
@@ -385,7 +420,9 @@ export default function App() {
     const denyExperimental = experimentalFeaturesKnown && !experimentalFeaturesEnabled;
     const nextTab = denyExperimental && isExperimentalTab(tab) ? 'home' : tab;
     setActiveTabState(nextTab);
-    capture('dashboard_tab_viewed', { tab: nextTab });
+    // PAN-6143: 'loop' is not in the telemetry contract's dashboard_tab list,
+    // and that issue changes nothing under packages/ (AC-4); its views go uncounted.
+    if (nextTab !== 'loop') capture('dashboard_tab_viewed', { tab: nextTab });
     const path = TAB_PATHS[nextTab];
     if (window.location.pathname !== path) {
       window.history.pushState({ tab: nextTab }, '', path);
@@ -411,10 +448,14 @@ export default function App() {
 
   // PAN-1234: /issues/:id opens the drawer without rewriting the URL.
   // PAN-2908: in simple mode the same URL opens the simple issue page instead.
+  // PAN-6014: except a link to one agent's session (`?agent=`, what a Needs-you
+  // permission row opens): that is the agent's conversation view, the drawer's
+  // Conversation | Terminal session, in either mode — the simple page has no
+  // terminal and could not answer the prompt.
   const applyIssueRoute = useCallback(() => {
     const issueId = getIssueIdFromPath();
     if (!issueId) return;
-    if (useUiMode.getState().mode === 'simple') {
+    if (issueRouteSurface(useUiMode.getState().mode) === 'simple-page') {
       if (activeTab !== 'home') {
         setActiveTabState('home');
       }
@@ -423,7 +464,8 @@ export default function App() {
     }
     // Ensure the parent surface is active (initial load may resolve it from
     // getTabFromPath, but popstate can arrive with any tab).
-    const targetTab = getLastTab() ?? 'pipeline';
+    // In simple mode the agent session opens over the simple home it came from.
+    const targetTab = useUiMode.getState().mode === 'simple' ? 'home' : getLastTab() ?? 'pipeline';
     if (activeTab !== targetTab) {
       setActiveTabState(targetTab);
     }
@@ -701,7 +743,7 @@ export default function App() {
   // issue's tracker repo (e.g. "eltmon/panopticon-cli") to the dashboard deck key
   // (e.g. "panopticon-cli") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
-  const { data: registeredProjects = [] } = useQuery<Array<{ key: string; name: string; path: string }>>({
+  const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
     queryKey: ['registered-projects'],
     queryFn: async () => {
       const r = await fetch('/api/registered-projects');
@@ -710,6 +752,23 @@ export default function App() {
     },
     staleTime: 60_000,
   });
+  // PAN-5335 WI-5: validate a storage-restored project selection exactly once,
+  // as soon as the registered-projects list is in. Checks the captured
+  // storage-derived key, not whatever is currently selected, and only acts on
+  // it while it is still the live selection (an operator pick in the meantime
+  // wins). A query error gives up on validating rather than leaving the ref
+  // pending forever.
+  useEffect(() => {
+    const pendingKey = pendingStorageProjectKeyRef.current;
+    if (pendingKey === null) return;
+    if (!registeredProjectsLoaded && !registeredProjectsErrored) return;
+    pendingStorageProjectKeyRef.current = null;
+    if (registeredProjectsErrored) return;
+    if (selectedProjectKey === pendingKey && !isKnownProjectKey(pendingKey, registeredProjects)) {
+      clearLastProjectKey();
+      setSelectedProjectKey(null);
+    }
+  }, [registeredProjectsLoaded, registeredProjectsErrored, registeredProjects, selectedProjectKey]);
   const resolveDeckKey = useCallback((issueId: string): string | null => {
     const issue = (useDashboardStore.getState().issuesRaw as Issue[]).find((i) => i.identifier === issueId);
     const repo = issue?.sourceRepo || issue?.project?.name || '';
@@ -754,14 +813,9 @@ export default function App() {
     onCockpitChange(projectKey, issueId);
   }, [openIssue, resolveDeckKey, setActiveTab, onCockpitChange]);
 
-  const handleOpenWorkspaceHome = useCallback((issueId: string) => {
-    setActiveTab('kanban');
-    openIssue(issueId);
-  }, [openIssue, setActiveTab]);
-
   return (
     <IssueDrawerAvailableContext.Provider value>
-    <div className="h-screen flex flex-col overflow-hidden bg-background">
+    <div className="h-[var(--app-height,100dvh)] flex flex-col overflow-hidden bg-background pt-[env(safe-area-inset-top)]">
       {/* Event-sourced state: connects WsTransport → DashboardStore (PAN-428 B4) */}
       <EventRouter />
 
@@ -804,6 +858,7 @@ export default function App() {
           data-drawer-open={drawerOpen ? 'true' : undefined}
           className="relative flex-1 flex overflow-hidden data-[drawer-open=true]:before:pointer-events-none data-[drawer-open=true]:before:absolute data-[drawer-open=true]:before:inset-0 data-[drawer-open=true]:before:z-[80] data-[drawer-open=true]:before:bg-primary/[0.04] data-[drawer-open=true]:before:backdrop-blur-[2px]"
         >
+          <ConversationLinkOpenerProvider>
           <AppRoutes
             activeTab={activeTab}
             selectedConvId={selectedConvId}
@@ -815,7 +870,6 @@ export default function App() {
             onWorkspaceViewBack={onWorkspaceViewBack} onWorkspaceCreated={onWorkspaceCreated}
             onProjectCreated={handleProjectCreated}
             initialSessionKey={initialSessionKey}
-            onOpenWorkspaceHome={handleOpenWorkspaceHome}
             onNewProject={handleNewProject}
             onSelectProject={handleSelectProject}
             onOpenSettings={() => setActiveTab('settings')}
@@ -833,7 +887,10 @@ export default function App() {
             keyboardShortcutsDisabled={isSearchOpen || isPaletteOpen}
             onOpenConversationMessage={handleOpenConversationMessage}
           />
+          </ConversationLinkOpenerProvider>
         </main>
+        <UiCommandsHost />
+        <OpenPathHost />
         </DeckNavigationProvider>
       </div>
 
@@ -879,6 +936,7 @@ export default function App() {
 
       {/* Emergency STOP hotkey (Cmd/Ctrl+Shift+.) — kills all agents, freezes auto-resume */}
       <EmergencyStopOverlay />
+      <ShutdownDialog />
       {shortcutsSheetOpen && <ShortcutsSheet onClose={() => setShortcutsSheetOpen(false)} />}
 
       {/* Toast Notifications */}

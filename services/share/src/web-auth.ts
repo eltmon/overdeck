@@ -154,6 +154,15 @@ const inviteOnlyPage = (code: string | null) =>
   );
 const deniedPage = (code: string | null) => outcomePage('Sign-in cancelled', 'GitHub sign-in was cancelled.', 400, code);
 const deletingPage = (code: string | null) => outcomePage('Account being deleted', 'This overdeck.ai account is being deleted.', 403, code);
+const blockedPage = (code: string | null) =>
+  outcomePage('Account blocked', 'This GitHub account cannot use overdeck.ai, so it cannot join shared conversations.', 403, code);
+const signupPausedPage = (code: string | null) =>
+  outcomePage(
+    'Sign-up paused',
+    'Too many overdeck.ai accounts were created recently, so new sign-ups are paused. Try again tomorrow, then sign in again.',
+    429,
+    code,
+  );
 const unavailablePage = (code: string | null) =>
   outcomePage('Sign-in unavailable', 'overdeck.ai sign-in is unavailable right now. Try again in a few minutes.', 503, code);
 const invalidLinkPage = () => outcomePage('Invalid share link', 'This share link is not valid.', 400, null);
@@ -229,6 +238,8 @@ export const webCallback: Handler = async (req, rc) => {
     if (description === 'invite_only') return withCookies(inviteOnlyPage(shortCode), clear);
     if (description === 'github_denied') return withCookies(deniedPage(shortCode), clear);
     if (description === 'account_deleting') return withCookies(deletingPage(shortCode), clear);
+    if (description === 'account_blocked') return withCookies(blockedPage(shortCode), clear);
+    if (description === 'signup_limited') return withCookies(signupPausedPage(shortCode), clear);
     return withCookies(expiredPage(shortCode), clear);
   }
 

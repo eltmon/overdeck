@@ -12,11 +12,20 @@
  * disabled account or one whose usage could not be read; to take an account
  * out of rotation, set `disabled: true` on it.
  *
- * The controller (`startCliproxyRoutingController`, host dashboards only) runs
- * 10 seconds after start and then every 5 minutes. A tick lists the accounts
- * locally and reads upstream usage only when a ranked provider has 2+ enabled
- * accounts; with one account, ranking cannot change anything. `refreshPool` is
- * the only caller of `setAccountPriority`. The snapshot lives in memory only.
+ * PAN-6054: the plan-usage service (`src/dashboard/server/services/
+ * plan-usage-service.ts`) drives routing. It is the only timed caller of
+ * `readPool()`; after each successful pool read it calls `applyPoolRouting`
+ * with that same reading and stores the result. `applyPoolRouting` is the
+ * only caller of `setAccountPriority`. The older controller
+ * (`startCliproxyRoutingController`, 10 seconds after start and then every
+ * 5 minutes, reading upstream only when a ranked provider has 2+ enabled
+ * accounts) and `refreshPool` stay exported but nothing starts the
+ * controller. The snapshot lives in memory only.
+ *
+ * Routing ranks the operator's pinned account first (PAN-6058): a pin saved in
+ * `config.yaml` `usage.preferred_accounts` puts that eligible, non-exhausted
+ * pool account at the top of its provider; the rest stay reset-first. An
+ * exhausted account still gets 0, pinned or not.
  *
  * It never logs or stores the management key, tokens or upstream text; the
  * snapshot it keeps comes from `cliproxy-pool.ts`, which already excludes them.
@@ -29,6 +38,7 @@ import {
   type PoolAccount,
   type PoolSnapshot,
 } from './cliproxy-pool.js';
+import { readPlanUsageConfig, type PlanUsageConfig } from './plan-usage/config.js';
 
 const RANKED_PROVIDERS = ['codex', 'claude'] as const;
 const PRIORITY_STEP = 10;
@@ -59,19 +69,41 @@ function compareResetFirst(a: PoolAccount, b: PoolAccount): number {
   return a.authIndex < b.authIndex ? -1 : a.authIndex > b.authIndex ? 1 : 0;
 }
 
+/** The CLIProxy copy of the native Codex login; pinning `codex:native` pins it. */
+const CODEX_PRIMARY_FILE = 'codex-primary.json';
+
+/**
+ * Map the pinned account keys to pool file names by provider:
+ * `codex:native` → `codex-primary.json`, `<p>:pool:<file>` → `<file>`.
+ * `claude:native` has no pool copy, so it pins nothing.
+ */
+export function pinnedPoolNames(preferred: PlanUsageConfig['preferredAccounts']): Map<string, string> {
+  const pinned = new Map<string, string>();
+  for (const provider of RANKED_PROVIDERS) {
+    const key = preferred[provider];
+    if (key === null) continue;
+    if (key === 'codex:native') pinned.set(provider, CODEX_PRIMARY_FILE);
+    else if (key.startsWith(`${provider}:pool:`)) pinned.set(provider, key.slice(`${provider}:pool:`.length));
+  }
+  return pinned;
+}
+
 /**
  * Pure. Returns the priority to set per account name, only for accounts whose
  * priority must change. Per ranked provider with 2+ eligible accounts, the
- * non-exhausted ones get n*10 down to 10 in reset-first order and the
+ * non-exhausted ones get n*10 down to 10 in reset-first order, with the
+ * provider's pinned account (`pinned`: provider → file name) first, and the
  * exhausted ones get 0 (CLIProxy uses them only when nothing else is left).
  */
-export function planPriorities(accounts: readonly PoolAccount[]): Map<string, number> {
+export function planPriorities(accounts: readonly PoolAccount[], pinned: ReadonlyMap<string, string> = new Map()): Map<string, number> {
   const changes = new Map<string, number>();
   for (const provider of RANKED_PROVIDERS) {
     const eligible = accounts.filter((account) => account.provider === provider && isEligible(account));
     if (eligible.length < 2) continue;
 
-    const ranked = eligible.filter((account) => !account.exhausted).sort(compareResetFirst);
+    const pin = pinned.get(provider);
+    const ranked = eligible.filter((account) => !account.exhausted).sort((a, b) =>
+      Number(b.name === pin) - Number(a.name === pin) || compareResetFirst(a, b));
     const desired = new Map<PoolAccount, number>();
     ranked.forEach((account, index) => {
       desired.set(account, (ranked.length - index) * PRIORITY_STEP);
@@ -97,6 +129,11 @@ export function getPoolSnapshot(): PoolSnapshot | null {
   return lastSnapshot;
 }
 
+/** Store a pool snapshot read elsewhere (the plan-usage service, PAN-6054). */
+export function setPoolSnapshot(snapshot: PoolSnapshot): void {
+  lastSnapshot = snapshot;
+}
+
 /** Read the pool and store the snapshot. Never changes a priority. */
 export async function readPoolSnapshot(): Promise<PoolSnapshot> {
   const snapshot = await readPool();
@@ -105,14 +142,13 @@ export async function readPoolSnapshot(): Promise<PoolSnapshot> {
 }
 
 /**
- * Read the pool, set every priority planPriorities says must change (one
- * PATCH at a time), store the snapshot with the applied priorities, and return
- * it. A failed PATCH is logged by account name only and leaves that account's
- * priority as it was.
+ * Set every priority planPriorities says must change for this pool reading
+ * (one PATCH at a time), store the snapshot with the applied priorities, and
+ * return it. Makes no pool read of its own (PAN-6054). A failed PATCH is
+ * logged by account name only and leaves that account's priority as it was.
  */
-export async function refreshPool(): Promise<PoolSnapshot> {
-  const snapshot = await readPool();
-  const changes = planPriorities(snapshot.accounts);
+export async function applyPoolRouting(snapshot: PoolSnapshot): Promise<PoolSnapshot> {
+  const changes = planPriorities(snapshot.accounts, pinnedPoolNames(readPlanUsageConfig().preferredAccounts));
   const applied = new Map<string, number>();
   for (const [name, priority] of changes) {
     try {
@@ -130,6 +166,11 @@ export async function refreshPool(): Promise<PoolSnapshot> {
   };
   lastSnapshot = updated;
   return updated;
+}
+
+/** Read the pool, then apply reset-first routing to that reading. */
+export async function refreshPool(): Promise<PoolSnapshot> {
+  return applyPoolRouting(await readPool());
 }
 
 function someProviderHasTwoEnabled(accounts: readonly PoolAccount[]): boolean {

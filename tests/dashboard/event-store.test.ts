@@ -5,7 +5,8 @@
  * and do not touch the filesystem.
  */
 
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { Effect, Layer } from 'effect'
 import { openDatabase, type SqliteDatabase } from '../../src/lib/database/driver.js'
 import { createEventStore, DbAdapter } from '../../src/dashboard/server/event-store.js'
 
@@ -445,6 +446,123 @@ describe('EventStore.compact idempotency keys (PAN-3092)', () => {
   })
 })
 
+// ─── issue title stamping (PAN-6118) ────────────────────────────────────────
+
+describe('issue title stamping (PAN-6118)', () => {
+  it('stamps activity.entry message on appendOnce, seen by queryByType and the subscriber, and dedupes a second appendOnce', () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Browser stream protocol',
+    })
+    const seen: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.entry') seen.push((event.payload as { message: string }).message)
+    })
+
+    const first = store.appendOnce(
+      {
+        type: 'activity.entry',
+        timestamp: ts(),
+        payload: { id: 'verdict:PAN-6038:typecheck', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+      } as never,
+      'episode-1',
+    )
+    const second = store.appendOnce(
+      {
+        type: 'activity.entry',
+        timestamp: ts(),
+        payload: { id: 'verdict:PAN-6038:typecheck', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+      } as never,
+      'episode-1',
+    )
+
+    expect(first.outcome).toBe('appended')
+    expect(second).toEqual({ outcome: 'duplicate', sequence: first.sequence })
+
+    const stored = store.queryByType('activity.entry', 10)
+    expect(stored).toHaveLength(1)
+    expect((stored[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 (Browser stream protocol) at typecheck',
+    )
+    expect(seen).toEqual(['Verification failed for PAN-6038 (Browser stream protocol) at typecheck'])
+  })
+
+  it('stamps the same message on append and emitOnly, and stamps the spoken title on appendAsync', async () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Browser stream protocol',
+    })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect((store.queryByType('activity.entry', 10)[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 (Browser stream protocol) at typecheck',
+    )
+
+    const seenEmitOnly: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.entry' && event.sequence === -1) {
+        seenEmitOnly.push((event.payload as { message: string }).message)
+      }
+    })
+    store.emitOnly({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a2', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect(seenEmitOnly).toEqual(['Verification failed for PAN-6038 (Browser stream protocol) at typecheck'])
+
+    const seenTts: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.tts') seenTts.push((event.payload as { utterance: string }).utterance)
+    })
+    await store.appendAsync({
+      type: 'activity.tts',
+      timestamp: ts(),
+      payload: { id: 't1', utterance: 'pan 6038 has been merged', issueId: 'PAN-6038' },
+    } as never)
+    expect(seenTts).toEqual(['pan 6038, Browser stream protocol, has been merged'])
+  })
+
+  it('stores the message unchanged when resolveIssueTitle returns undefined, and never calls the resolver for a non-activity event', () => {
+    const resolveIssueTitle = vi.fn(() => undefined)
+    const store = createEventStore(makeDb(), { resolveWorkspaceId: () => undefined, resolveIssueTitle })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect((store.queryByType('activity.entry', 10)[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 at typecheck',
+    )
+
+    resolveIssueTitle.mockClear()
+    store.append({ type: 'agent.started', timestamp: ts(), payload: { agentId: 'a1', issueId: 'PAN-6038' } } as any)
+    expect(resolveIssueTitle).not.toHaveBeenCalled()
+  })
+
+  it('stamps a MIN-* id and preserves the payload id field', () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Kaia onboarding',
+    })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'MIN-663 merged', issueId: 'MIN-663' },
+    } as never)
+
+    const stored = store.queryByType('activity.entry', 10)[0]!.payload as { id: string; message: string }
+    expect(stored.message).toBe('MIN-663 (Kaia onboarding) merged')
+    expect(stored.id).toBe('a1')
+  })
+})
+
 describe('EventStore.queryRuntimeHistory', () => {
   let store: ReturnType<typeof createEventStore>
 
@@ -482,3 +600,115 @@ describe('EventStore.queryRuntimeHistory', () => {
   })
 })
 
+
+// ─── queryByTypeSince (PAN-5847) ─────────────────────────────────────────────
+
+describe('EventStore.queryByTypeSince (PAN-5847)', () => {
+  const DAY = 24 * 60 * 60 * 1000
+  const now = Date.parse('2026-12-03T12:00:00.000Z')
+  let store: ReturnType<typeof createEventStore>
+
+  function at(offsetMs: number): string {
+    return new Date(now + offsetMs).toISOString()
+  }
+
+  beforeEach(() => {
+    store = createEventStore(makeDb())
+  })
+
+  it('returns only events of the type at or after sinceMs, oldest first', () => {
+    store.append({ type: 'activity.entry', timestamp: at(-3 * DAY), payload: { n: 'three-days' } } as any)
+    store.append({ type: 'activity.entry', timestamp: at(-1 * DAY), payload: { n: 'one-day' } } as any)
+    store.append({ type: 'agent.started', timestamp: at(-1000), payload: { n: 'other-type' } } as any)
+    store.append({ type: 'activity.entry', timestamp: at(-60 * 60 * 1000), payload: { n: 'one-hour' } } as any)
+
+    const events = store.queryByTypeSince('activity.entry', now - 2 * DAY)
+
+    expect(events.map((e) => (e.payload as { n: string }).n)).toEqual(['one-day', 'one-hour'])
+    expect(events.every((e) => e.type === 'activity.entry')).toBe(true)
+  })
+
+  it('keeps the newest `limit` matches in ascending order', () => {
+    for (let i = 0; i < 5; i += 1) {
+      store.append({ type: 'activity.entry', timestamp: at(-5000 + i * 1000), payload: { i } } as any)
+    }
+
+    const events = store.queryByTypeSince('activity.entry', now - DAY, { limit: 2 })
+
+    expect(events.map((e) => (e.payload as { i: number }).i)).toEqual([3, 4])
+  })
+
+  it('payloadEquals filters in SQL so the limit counts only matching rows', () => {
+    store.append({
+      type: 'activity.entry',
+      timestamp: at(-6 * DAY),
+      payload: { id: 'old-spike', details: { category: 'resources' } },
+    } as any)
+    for (let i = 0; i < 2_100; i += 1) {
+      store.append({
+        type: 'activity.entry',
+        timestamp: at(-5 * DAY + i * 1000),
+        payload: { id: `tool-${i}`, details: { category: 'tool' } },
+      } as any)
+    }
+
+    const unfiltered = store.queryByTypeSince('activity.entry', now - 7 * DAY, { limit: 500 })
+    const filtered = store.queryByTypeSince('activity.entry', now - 7 * DAY, {
+      limit: 500,
+      payloadEquals: { path: '$.details.category', value: 'resources' },
+    })
+
+    expect(unfiltered.some((e) => (e.payload as { id: string }).id === 'old-spike')).toBe(false)
+    expect(filtered.map((e) => (e.payload as { id: string }).id)).toEqual(['old-spike'])
+  })
+
+  describe('EventStoreService layer', () => {
+    afterEach(() => {
+      vi.doUnmock('../../src/dashboard/server/event-store.js')
+      vi.doUnmock('../../src/dashboard/server/services/session-context-writer.js')
+      vi.resetModules()
+    })
+
+    it('exposes queryByTypeSince with the same result as the store method', async () => {
+      store.append({ type: 'activity.entry', timestamp: at(-3 * DAY), payload: { n: 'old' } } as any)
+      store.append({ type: 'activity.entry', timestamp: at(-DAY), payload: { n: 'new', details: { category: 'resources' } } } as any)
+      const memStore = store
+
+      vi.resetModules()
+      vi.doMock('../../src/dashboard/server/event-store.js', async (importOriginal) => ({
+        ...(await importOriginal<typeof import('../../src/dashboard/server/event-store.js')>()),
+        initEventStore: async () => memStore,
+      }))
+      vi.doMock('../../src/dashboard/server/services/session-context-writer.js', () => ({
+        startSessionContextWriter: () => ({ stop: () => undefined }),
+      }))
+      const { EventStoreService, EventStoreServiceLive } = await import(
+        '../../src/dashboard/server/services/domain-services.js'
+      )
+      const { ReadModelService } = await import('../../src/dashboard/server/read-model.js')
+      const readModelStub = Layer.succeed(ReadModelService, {
+        applyEvent: () => undefined,
+        getSnapshot: Effect.succeed({}),
+      } as never)
+
+      const options = { limit: 10, payloadEquals: { path: '$.details.category', value: 'resources' } }
+      const viaLayer = await Effect.runPromise(
+        Effect.provide(
+          Effect.gen(function* () {
+            const service = yield* EventStoreService
+            return {
+              all: yield* service.queryByTypeSince('activity.entry', now - 7 * DAY),
+              filtered: yield* service.queryByTypeSince('activity.entry', now - 7 * DAY, options),
+            }
+          }),
+          EventStoreServiceLive.pipe(Layer.provide(readModelStub)),
+        ),
+      )
+
+      expect(viaLayer.all).toEqual(memStore.queryByTypeSince('activity.entry', now - 7 * DAY))
+      expect(viaLayer.all).toHaveLength(2)
+      expect(viaLayer.filtered).toEqual(memStore.queryByTypeSince('activity.entry', now - 7 * DAY, options))
+      expect(viaLayer.filtered.map((e) => (e.payload as { n: string }).n)).toEqual(['new'])
+    })
+  })
+})

@@ -69,6 +69,12 @@ vi.mock('../../src/lib/remote/workspace-metadata.js', () => ({
   saveWorkspaceMetadata: mocks.saveWorkspaceMetadata,
 }));
 
+// PAN-5841: the compute-owner write is real file I/O, which the fake-timer clone
+// polling below would race; src/lib/__tests__/remote-workspace-compute-owner.test.ts covers it.
+vi.mock('../../src/lib/costs/compute-events.js', () => ({
+  recordComputeOwner: vi.fn().mockResolvedValue(undefined),
+}));
+
 vi.mock('../../src/lib/projects.js', () => ({
   extractTeamPrefix: () => 'PAN',
   findProjectByTeam: () => ({ path: '/nonexistent/overdeck-remote-workspace-test' }),

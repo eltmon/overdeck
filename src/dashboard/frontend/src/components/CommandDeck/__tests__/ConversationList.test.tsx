@@ -3,7 +3,8 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ConversationList, updateConversationTitle } from '../ConversationList';
 import { __resetTriageUndoStackForTests } from '../useConversationMutations';
@@ -14,6 +15,13 @@ vi.mock('../../Settings/anywhere/machinesApi', () => ({
   MACHINES_QUERY_KEY: ['anywhere-machines'],
   loadMachines: async () => ({ links: [] }),
   setMachineHidden: async () => ({ status: 200, body: {} }),
+}));
+// PAN-5541: withPendingAgentRequests polls the shared agent-requests feed; keep it off the fetch these tests count.
+vi.mock('../../../lib/useDecisions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/useDecisions')>()),
+  usePendingAgentRequestDecisions: () => ({ decisions: [], isFetched: true }),
+  // PAN-5681: the pane-choice fold reads the shared pending-input feed; same reason.
+  useConversationPendingInputRows: () => [],
 }));
 vi.mock('../../DialogProvider', () => ({
   DialogProvider: ({ children }: { children: React.ReactNode }) => children,
@@ -53,6 +61,8 @@ vi.mock('../styles/command-deck.module.css', () => ({
     skeletonList: 'skeletonList',
     skeletonItem: 'skeletonItem',
     featureCost: 'featureCost',
+    convProjectGroupHeader: 'convProjectGroupHeader',
+    convProjectGroupOpen: 'convProjectGroupOpen',
   },
 }));
 
@@ -581,13 +591,13 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     };
   }
 
-  function renderRows(rows: unknown[]) {
+  function renderRows(rows: unknown[], selectedConversation: string | null = null) {
     const client = makeClient();
     client.setQueryData(['conversations'], rows);
     render(
       <DialogProvider>
         <QueryClientProvider client={client}>
-          <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+          <ConversationList selectedConversation={selectedConversation} onSelectConversation={() => {}} />
         </QueryClientProvider>
       </DialogProvider>,
     );
@@ -603,22 +613,26 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
 
   it('renders one toggle and three nested lanes; the toggle collapses them and persists the choice', () => {
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' }), lane(12), lane(13)]);
-    const toggle = screen.getByRole('button', { name: '▾ 3 lanes' });
+    expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toBeInTheDocument();
+    expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '▸ 3 lanes' }));
     expect(screen.getByText('Lane 11')).toBeInTheDocument();
     expect(screen.getByText('Lane 12')).toBeInTheDocument();
     expect(screen.getByText('Lane 13')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '▾ 3 lanes' })).toHaveAttribute('aria-expanded', 'true');
 
-    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: '▾ 3 lanes' }));
     expect(screen.queryByText('Lane 12')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '▸ 3 lanes' })).toHaveAttribute('aria-expanded', 'false');
     expect(JSON.parse(localStorage.getItem('commandDeck.groups.collapsed') ?? '[]')).toEqual(['orchestrator']);
   });
 
-  it('expands a group with a working successor by default', () => {
+  it('collapses a group with a working successor by default', () => {
     const successor = { ...mockConversation, id: 20, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, sessionAlive: true, status: 'active', isWorking: true };
     renderRows([parent, successor]);
-    expect(screen.getByRole('button', { name: '▾ 1 successor · 1 working' })).toBeInTheDocument();
-    expect(screen.getByText('Successor')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '▸ 1 successor · 1 working' })).toBeInTheDocument();
+    expect(screen.queryByText('Successor')).not.toBeInTheDocument();
   });
 
   it('collapses a group whose descendants have all ended', () => {
@@ -631,9 +645,25 @@ describe('ConversationList nesting (PAN-4223 WI-10)', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     renderRows([parent, lane(11, { sessionAlive: true, status: 'active' })]);
-    const toggle = screen.getByRole('button', { name: '▾ 1 lane' });
+    const toggle = screen.getByRole('button', { name: '▸ 1 lane' });
     fireEvent.click(toggle);
-    expect(screen.queryByText('Lane 11')).not.toBeInTheDocument();
+    expect(screen.getByText('Lane 11')).toBeInTheDocument();
+  });
+
+  it('expands a group with a successor that needs you', () => {
+    const successor = { ...mockConversation, id: 21, name: 'successor', tmuxSession: 'conv-successor', title: 'Successor', parentConversationId: 10, pendingInputCount: 1 };
+    renderRows([parent, successor]);
+    expect(screen.getByRole('button', { name: '▾ 1 successor · 1 needs you' })).toBeInTheDocument();
+    expect(screen.getByText('Successor')).toBeInTheDocument();
+  });
+
+  it('shows only the selected descendant when a collapsed group has a selection', () => {
+    const successorA = { ...mockConversation, id: 22, name: 'successor-a', tmuxSession: 'conv-successor-a', title: 'Successor A', parentConversationId: 10 };
+    const successorB = { ...mockConversation, id: 23, name: 'successor-b', tmuxSession: 'conv-successor-b', title: 'Successor B', parentConversationId: 10 };
+    renderRows([parent, successorA, successorB], 'successor-a');
+    expect(screen.getByRole('button', { name: '▸ 2 successors' })).toBeInTheDocument();
+    expect(screen.getByText('Successor A')).toBeInTheDocument();
+    expect(screen.queryByText('Successor B')).not.toBeInTheDocument();
   });
 });
 
@@ -834,13 +864,13 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
     };
   }
 
-  function renderThree() {
+  function renderThree(onOpenBeside?: (name: string) => void) {
     const client = makeClient();
     client.setQueryData(['conversations'], [selectConv(1, 'a'), selectConv(2, 'b'), selectConv(3, 'c')]);
     render(
       <DialogProvider>
         <QueryClientProvider client={client}>
-          <ConversationList selectedConversation={null} onSelectConversation={() => {}} />
+          <ConversationList selectedConversation={null} onSelectConversation={() => {}} onOpenBeside={onOpenBeside} />
         </QueryClientProvider>
       </DialogProvider>,
     );
@@ -860,6 +890,35 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
     expect(screen.getByTitle('a')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTitle('b')).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTitle('c')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('PAN-5343 H-D5: with onOpenBeside, Ctrl-click and Meta-click open beside and select nothing', () => {
+    const onOpenBeside = vi.fn();
+    renderThree(onOpenBeside);
+    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
+    fireEvent.click(screen.getByTitle('b'), { metaKey: true });
+    expect(onOpenBeside).toHaveBeenNthCalledWith(1, 'a');
+    expect(onOpenBeside).toHaveBeenNthCalledWith(2, 'b');
+    expect(screen.queryByText(/selected$/)).not.toBeInTheDocument();
+    expect(screen.getByTitle('a')).not.toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTitle('b')).not.toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('PAN-5343 H-D5: with onOpenBeside, Shift-click still multi-selects', () => {
+    const onOpenBeside = vi.fn();
+    renderThree(onOpenBeside);
+    fireEvent.click(screen.getByTitle('a'), { shiftKey: true });
+    fireEvent.click(screen.getByTitle('b'), { shiftKey: true });
+    expect(onOpenBeside).not.toHaveBeenCalled();
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Selected conversations' })).toBeInTheDocument();
+  });
+
+  it('PAN-5343 H-D5: without onOpenBeside, Ctrl-click still toggles the selection', () => {
+    renderThree();
+    fireEvent.click(screen.getByTitle('a'), { ctrlKey: true });
+    expect(screen.getByText('1 selected')).toBeInTheDocument();
+    expect(screen.getByTitle('a')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('bulk-select.ac2: clicking the bulk bar Settle sends one request with three updates and closes the bar', async () => {
@@ -910,5 +969,137 @@ describe('Multi-select and bulk bar (PAN-4639 WI-10)', () => {
 
     fireEvent.keyDown(screen.getByTitle('a'), { key: 'Escape' });
     expect(screen.queryByText(/selected/)).not.toBeInTheDocument();
+  });
+});
+
+describe('ConversationList grouped by project (PAN-5343 H-D3)', () => {
+  function projectConv(id: number, name: string, cwd: string, extra: Record<string, unknown> = {}) {
+    return {
+      ...mockConversation,
+      id,
+      name,
+      cwd,
+      tmuxSession: `conv-${name}`,
+      title: name,
+      lastAttachedAt: `2026-10-05T00:0${id}:00.000Z`,
+      endedAt: '2026-10-05T09:00:00.000Z',
+      ...extra,
+    };
+  }
+
+  const groupOf = (conv: { cwd: string }) => {
+    if (conv.cwd.startsWith('/p/alpha')) return { key: 'alpha', label: 'alpha' };
+    if (conv.cwd.startsWith('/p/beta')) return { key: 'beta', label: 'beta' };
+    return { key: '__no-project__', label: 'No project' };
+  };
+
+  function renderGrouped(opts?: {
+    onOpenProject?: (projectKey: string) => void;
+    onSelectConversation?: (name: string | null) => void;
+  }) {
+    const client = makeClient();
+    client.setQueryData(['conversations'], [
+      projectConv(1, 'beta-1', '/p/beta'),
+      projectConv(2, 'none-1', '/tmp/x'),
+      projectConv(3, 'alpha-1', '/p/alpha', { isWorking: true }),
+      projectConv(4, 'beta-2', '/p/beta'),
+      projectConv(5, 'alpha-2', '/p/alpha'),
+      projectConv(6, 'needs', '/p/beta', { pendingInputCount: 1 }),
+    ]);
+    render(
+      <DialogProvider>
+        <QueryClientProvider client={client}>
+          <ConversationList
+            selectedConversation={null}
+            onSelectConversation={opts?.onSelectConversation ?? (() => {})}
+            groupByProject={groupOf}
+            onOpenProject={opts?.onOpenProject}
+          />
+        </QueryClientProvider>
+      </DialogProvider>,
+    );
+  }
+
+  it('renders project headers alpha, beta, No project in that order with working counts', () => {
+    renderGrouped();
+    const headers = screen.getAllByRole('heading').filter((h) => h.hasAttribute('data-project-group'));
+    expect(headers.map((h) => h.getAttribute('data-project-group'))).toEqual(['alpha', 'beta', '__no-project__']);
+    expect(headers[0]).toHaveTextContent('alpha');
+    expect(headers[0]).toHaveTextContent('1 working');
+    expect(headers[1]).toHaveTextContent('idle');
+    expect(headers[2]).toHaveTextContent('No project');
+  });
+
+  it('renders a needs-you row once, above the first project header, with its project mark', () => {
+    renderGrouped();
+    const rows = screen.getAllByTitle('needs');
+    expect(rows).toHaveLength(1);
+    const firstHeader = screen.getByTestId('conversation-project-group-alpha');
+    expect(firstHeader.compareDocumentPosition(rows[0]!) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(rows[0]).toHaveTextContent('BE');
+    // Rows under a project header carry no mark of their own.
+    expect(screen.getByTitle('alpha-1')).not.toHaveTextContent('AL');
+  });
+
+  it('Shift-click ranges over the rows in grouped order', () => {
+    renderGrouped();
+    const rowNames = ['alpha-1', 'alpha-2', 'beta-1', 'beta-2', 'none-1'];
+    const inDomOrder = rowNames
+      .map((name) => screen.getByTitle(name))
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))
+      .map((el) => el.getAttribute('title'));
+    const firstAlpha = inDomOrder.find((name) => name!.startsWith('alpha'))!;
+    const firstBeta = inDomOrder.find((name) => name!.startsWith('beta'))!;
+    const expected = inDomOrder.slice(inDomOrder.indexOf(firstAlpha), inDomOrder.indexOf(firstBeta) + 1);
+    expect(expected).toHaveLength(3);
+
+    fireEvent.click(screen.getByTitle(firstAlpha), { shiftKey: true });
+    fireEvent.click(screen.getByTitle(firstBeta), { shiftKey: true });
+
+    expect(screen.getByText(`${expected.length} selected`)).toBeInTheDocument();
+    for (const name of rowNames) {
+      if (expected.includes(name)) expect(screen.getByTitle(name)).toHaveAttribute('aria-selected', 'true');
+      else expect(screen.getByTitle(name)).not.toHaveAttribute('aria-selected', 'true');
+    }
+  });
+
+  it('a project header is a button named "Open alpha project" that opens the project', () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    fireEvent.click(screen.getByRole('button', { name: 'Open alpha project' }));
+    expect(onOpenProject).toHaveBeenCalledOnce();
+    expect(onOpenProject).toHaveBeenCalledWith('alpha');
+  });
+
+  it('Enter on a focused project header opens the project', async () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    const user = userEvent.setup();
+    screen.getByRole('button', { name: 'Open beta project' }).focus();
+    await user.keyboard('{Enter}');
+    expect(onOpenProject).toHaveBeenCalledWith('beta');
+  });
+
+  it('the No project header has no button and clicking it opens nothing', () => {
+    const onOpenProject = vi.fn();
+    renderGrouped({ onOpenProject });
+    const header = screen.getByTestId('conversation-project-group-__no-project__');
+    expect(within(header).queryByRole('button')).toBeNull();
+    fireEvent.click(header);
+    expect(onOpenProject).not.toHaveBeenCalled();
+  });
+
+  it('without onOpenProject the project headers render no button', () => {
+    renderGrouped();
+    expect(screen.queryByRole('button', { name: /^Open .* project$/ })).toBeNull();
+  });
+
+  it('clicking a row under a project header opens the conversation, not the project', () => {
+    const onOpenProject = vi.fn();
+    const onSelectConversation = vi.fn();
+    renderGrouped({ onOpenProject, onSelectConversation });
+    fireEvent.click(screen.getByTitle('alpha-1'));
+    expect(onSelectConversation).toHaveBeenCalledWith('alpha-1');
+    expect(onOpenProject).not.toHaveBeenCalled();
   });
 });

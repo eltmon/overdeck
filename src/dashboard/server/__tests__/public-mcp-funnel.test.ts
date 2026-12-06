@@ -6,6 +6,7 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { Effect, Layer, Option } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
@@ -16,12 +17,14 @@ import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAcc
 import { _resetInternalTokenCacheForTests } from '../../../lib/internal-token.js';
 import { invalidatePublicMcpConfig, PUBLIC_MCP_SURFACES } from '../../../lib/mcp/public-mcp.js';
 import { invalidateRemoteAccessConfig } from '../../../lib/remote-access/config.js';
+import { markRelaySocket } from '../public-ingress.js';
 import { makePublicMcpFunnelLayer } from '../public-mcp-funnel.js';
 import { createFixedWindowLimiter } from '../public-mcp-rate-limit.js';
 import { remoteRequestGateLayer } from '../remote-request-gate.js';
 import { _resetDashboardSessionTokenForTests } from '../routes/dashboard-auth.js';
 
 const FUNNEL = { 'tailscale-funnel-request': '?1', 'x-forwarded-for': '203.0.113.7, 10.0.0.1' };
+const FUNNEL_HEADER_ONLY = { 'tailscale-funnel-request': '?1' };
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
 let clock: number;
@@ -112,7 +115,7 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(refused.status).toBe(429);
     expect(refused.headers['retry-after']).toBe('50');
     expect(audit).toHaveBeenLastCalledWith({
-      source: 'dashboard', level: 'warn', message: 'Public MCP POST /oauth/mcp/register 429', details: '{"clientId":null}',
+      source: 'dashboard', level: 'warn', message: 'Public MCP POST /oauth/mcp/register 429', details: '{"clientId":null,"ingress":"funnel"}',
     });
     expect((await send('POST', '/oauth/mcp/register', { ...FUNNEL, 'x-forwarded-for': '198.51.100.9' })).status).toBe(200);
     clock += 50_000;
@@ -155,13 +158,32 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(audit.mock.calls.map(([entry]) => entry.message)).toEqual(
       surfaces.map(([method, path]) => `Public MCP ${method} ${path} 200`),
     );
-    expect(audit.mock.calls[0]?.[0].details).toBe(JSON.stringify({ clientId: `odc_${'3'.repeat(32)}` }));
+    expect(audit.mock.calls[0]?.[0].details).toBe(JSON.stringify({ clientId: `odc_${'3'.repeat(32)}`, authScheme: 'bearer', ingress: 'funnel' }));
     const logged = JSON.stringify(audit.mock.calls);
     expect(logged).not.toContain(token);
+    expect(logged).not.toContain('odk_');
     expect(logged).not.toContain('code=');
     expect(logged).not.toContain('code_verifier');
     expect(logged).not.toContain('secret');
     for (const [entry] of audit.mock.calls) expect(`${entry.message} ${entry.details}`).not.toContain('?');
+  });
+
+  it('records the POST /mcp authorization scheme, never the token (PAN-5058)', async () => {
+    const token = await oauthToken('4');
+    expect(token).toMatch(/^odk_[0-9a-f]{64}$/);
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ authorization: token }, 'bare'],
+      [{ authorization: `Bearer ${token}` }, 'bearer'],
+      [{}, 'none'],
+      [{ authorization: 'Basic x' }, 'other'],
+    ];
+    for (const [auth, scheme] of cases) {
+      audit.mockClear();
+      await send('POST', '/mcp', { ...FUNNEL, ...auth });
+      expect(audit).toHaveBeenCalledOnce();
+      expect(JSON.parse(audit.mock.calls[0]![0].details ?? '{}')).toMatchObject({ authScheme: scheme });
+      expect(audit.mock.calls[0]![0].details).not.toContain('odk_');
+    }
   });
 
   it('audits the authorize page with its client_id and a message without the query', async () => {
@@ -169,7 +191,7 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(audit).toHaveBeenCalledOnce();
     expect(audit).toHaveBeenCalledWith({
       source: 'dashboard', level: 'info', message: 'Public MCP GET /oauth/mcp/authorize 200',
-      details: JSON.stringify({ clientId: `odc_${'a'.repeat(32)}` }),
+      details: JSON.stringify({ clientId: `odc_${'a'.repeat(32)}`, ingress: 'funnel' }),
     });
   });
 
@@ -178,7 +200,7 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     async (clientId) => {
       await send('GET', `/oauth/mcp/authorize?client_id=${encodeURIComponent(clientId)}&state=s`);
       expect(audit).toHaveBeenCalledOnce();
-      expect(audit.mock.calls[0]?.[0].details).toBe('{"clientId":null}');
+      expect(audit.mock.calls[0]?.[0].details).toBe('{"clientId":null,"ingress":"funnel"}');
     },
   );
 
@@ -189,5 +211,53 @@ describe('public MCP Funnel middleware (PAN-4947)', () => {
     expect(outcome === 500 || outcome === 'rejected').toBe(true);
     expect(audit).toHaveBeenCalledOnce();
     expect(audit.mock.calls[0]?.[0].message).toBe('Public MCP POST /oauth/mcp/revoke 500');
+  });
+});
+
+describe('public MCP middleware over the relay (PAN-5492)', () => {
+  const HOST = 'abcdefghijk2.mcp.overdeck.ai';
+
+  async function setRelay(relayEnabled: boolean): Promise<void> {
+    await writeFile(
+      join(home, 'config.yaml'),
+      `mcp:\n  public:\n    enabled: true\n    relay:\n      enabled: ${relayEnabled}\n      hostname: ${HOST}\n`,
+      'utf8',
+    );
+    invalidatePublicMcpConfig();
+  }
+
+  /** A request on a relay-tagged socket whose x-forwarded-for and Funnel header the visitor chose. */
+  async function sendRelay(method: string, url: string, clientIp: string, headers: Record<string, string> = {}) {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp });
+    const base = HttpServerRequest.fromWeb(new Request('http://dashboard.test/', { method, headers }));
+    Object.defineProperty(base.source, 'socket', { value: socket });
+    const request = base.modify({ url, remoteAddress: Option.some('127.0.0.1') });
+    const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+      HttpRouter.toHttpEffect(app),
+      (handler) => Effect.provideService(handler, HttpServerRequest.HttpServerRequest, request),
+    )));
+    return (response as unknown as { status: number }).status;
+  }
+
+  it('limits a relay request on the tag IP, never x-forwarded-for', async () => {
+    await setRelay(true);
+    const spoofed = { 'x-forwarded-for': '9.9.9.9', ...FUNNEL_HEADER_ONLY };
+    for (let i = 0; i < 20; i += 1) expect(await sendRelay('POST', '/oauth/mcp/register', '5.5.5.5', spoofed)).toBe(200);
+    expect(await sendRelay('POST', '/oauth/mcp/register', '5.5.5.5', { 'x-forwarded-for': '9.9.9.8' })).toBe(429);
+    expect(await sendRelay('POST', '/oauth/mcp/register', '5.5.5.6', spoofed)).toBe(200);
+  });
+
+  it('audits a relay request with ingress relay', async () => {
+    await setRelay(true);
+    expect(await sendRelay('POST', '/oauth/mcp/register', '5.5.5.5', FUNNEL_HEADER_ONLY)).toBe(200);
+    expect(audit).toHaveBeenCalledOnce();
+    expect(audit.mock.calls[0]![0].details).toBe('{"clientId":null,"ingress":"relay"}');
+  });
+
+  it('writes no entry for a relay request while the relay switch is off', async () => {
+    await setRelay(false);
+    expect(await sendRelay('POST', '/oauth/mcp/register', '5.5.5.5', FUNNEL_HEADER_ONLY)).toBe(404);
+    expect(audit).not.toHaveBeenCalled();
   });
 });

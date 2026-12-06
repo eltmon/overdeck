@@ -3,6 +3,7 @@ import yaml from 'js-yaml';
 import { getGlobalConfigPath } from '../config-yaml.js';
 import { isBackgroundFeatureEnabled } from '../background-ai/features.js';
 import type { ExtractionProviderTarget, MemoryProviderSettings } from './providers/types.js';
+import { configLoadErrorSummary } from '../config-yaml/load-error-summary.js';
 
 const CACHE_TTL_MS = 5_000;
 let cachedSettings: { path: string; settings: MemorySettings; expiresAt: number } | null = null;
@@ -34,7 +35,8 @@ export async function loadMemorySettings(configPath = getGlobalConfigPath()): Pr
     if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
       return defaultMemorySettings();
     }
-    throw error;
+    // PAN-5720: a js-yaml error quotes the source around the fault, API keys included.
+    throw new Error(`Cannot read config.yaml: ${configLoadErrorSummary(error)}`);
   }
 
   const config = isRecord(parsed) ? parsed : {};

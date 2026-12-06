@@ -14,6 +14,7 @@
 
 import { promises as fs } from 'fs';
 import { basename, join, relative, resolve } from 'path';
+import { formatUsd } from '@overdeck/contracts';
 import { encodeClaudeProjectDir } from '../runtimes/storage/claude-code.js';
 import { homedir } from 'os';
 
@@ -72,6 +73,16 @@ export interface ScanResult {
 }
 
 // ─── Scanner ──────────────────────────────────────────────────────────────────
+
+/**
+ * PAN-5974: the least time between two progress reports while files remain.
+ * In the dashboard the scan runs on the db worker, and each report waits for
+ * the main thread to acknowledge it. One report per transcript (about 20,000,
+ * nearly all of them skipped) bound the boot rescan to main-thread latency: at
+ * 150 ms per acknowledgement it took about 200 s instead of about 10 s. Both
+ * UI listeners already show at most one report per 500 ms.
+ */
+const PROGRESS_INTERVAL_MS = 500;
 
 export async function scan(opts: ScanOptions): Promise<ScanResult> {
   const startTs = Date.now();
@@ -161,6 +172,16 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
   let dirsProcessed = 0;
   const dirsTotal = filteredFiles.length;
   let sessionsFound = 0;
+  let lastProgressAt = 0;
+  let lastReportedProcessed = -1;
+  const reportProgress = async (force = false): Promise<void> => {
+    if (!opts.onProgress) return;
+    const now = Date.now();
+    if (!force && dirsProcessed < dirsTotal && now - lastProgressAt < PROGRESS_INTERVAL_MS) return;
+    lastProgressAt = now;
+    lastReportedProcessed = dirsProcessed;
+    await opts.onProgress({ dirsProcessed, dirsTotal, sessionsFound, elapsedMs: now - startTs });
+  };
 
   // 7. Build tasks
   const tasks = filteredFiles.map((file) => async () => {
@@ -221,12 +242,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
         result.skipped++;
       }
       dirsProcessed++;
-      await opts.onProgress?.({
-        dirsProcessed,
-        dirsTotal,
-        sessionsFound,
-        elapsedMs: Date.now() - startTs,
-      });
+      await reportProgress();
       return;
     }
 
@@ -240,12 +256,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
       if (resolved.warning) result.warnings!.push(resolved.warning);
       if (opts.mode === 'targeted' && !workspaceUnderAnyDir(resolved.workspacePath, opts.dirs ?? [])) {
         dirsProcessed++;
-        await opts.onProgress?.({
-          dirsProcessed,
-          dirsTotal,
-          sessionsFound,
-          elapsedMs: Date.now() - startTs,
-        });
+        await reportProgress();
         return;
       }
 
@@ -291,12 +302,7 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
     }
 
     dirsProcessed++;
-    await opts.onProgress?.({
-      dirsProcessed,
-      dirsTotal,
-      sessionsFound,
-      elapsedMs: Date.now() - startTs,
-    });
+    await reportProgress();
   });
 
   // 8. Run with bounded parallelism
@@ -305,6 +311,9 @@ export async function scan(opts: ScanOptions): Promise<ScanResult> {
       result.errors++;
     }
   }));
+  // A file that fails to stat is never counted in dirsProcessed, so the
+  // complete report above may not have fired: report the final state.
+  if (dirsTotal > 0 && lastReportedProcessed !== dirsProcessed) await reportProgress(true);
 
   result.durationMs = Date.now() - startTs;
   if (result.warnings?.length === 0) delete result.warnings;
@@ -374,8 +383,8 @@ export function validateEstimatedCost(
   const tolerance = Math.max(0.01, actualCost * 0.20);
   if (delta > tolerance) {
     warnings.push(
-      `Estimated cost for ${jsonlPath} differs from cost_events by $${delta.toFixed(4)} ` +
-      `(estimated $${estimatedCost.toFixed(4)}, actual $${actualCost.toFixed(4)})`,
+      `Estimated cost for ${jsonlPath} differs from cost_events by ${formatUsd(delta)} ` +
+      `(estimated ${formatUsd(estimatedCost)}, actual ${formatUsd(actualCost)})`,
     );
   }
 }

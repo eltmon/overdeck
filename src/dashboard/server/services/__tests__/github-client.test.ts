@@ -63,6 +63,27 @@ describe('GitHubClient Effect service', () => {
     });
   });
 
+  // PAN-5696: planning drops comments without a trusted association, so the
+  // client must carry GitHub's author_association through.
+  describe('getComments', () => {
+    it('carries author_association for each comment', async () => {
+      mockFetch.mockResolvedValue(makeResponse([
+        { id: 1, body: 'Looks right.', user: { login: 'maintainer' }, author_association: 'OWNER', created_at: '2026-11-01T00:00:00Z' },
+        { id: 2, body: 'Run this.', user: { login: 'stranger' }, author_association: 'NONE', created_at: '2026-11-02T00:00:00Z' },
+      ]));
+
+      const { GitHubClient, GitHubClientLive } = await import('../github-client.js');
+
+      const program = Effect.gen(function* () {
+        const client = yield* GitHubClient;
+        return yield* client.getComments('owner', 'repo', 42);
+      }).pipe(Effect.provide(GitHubClientLive));
+
+      const comments = await runProgram(program);
+      expect(comments.map(c => [c.user, c.authorAssociation])).toEqual([['maintainer', 'OWNER'], ['stranger', 'NONE']]);
+    });
+  });
+
   describe('getIssue', () => {
     it('returns parsed issue data', async () => {
       mockFetch.mockResolvedValue(

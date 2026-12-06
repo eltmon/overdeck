@@ -1,7 +1,7 @@
 {
   "id": "2026-08-08-overdeck-anywhere",
   "name": "Overdeck Anywhere",
-  "status": "draft",
+  "status": "complete",
   "settings": {
     "laneAConcurrency": 1,
     "posture": "open"
@@ -116,5 +116,5 @@
     }
   ],
   "createdAt": "2026-08-08T14:53:13.487Z",
-  "updatedAt": "2026-11-01T05:39:48.780Z"
+  "updatedAt": "2026-12-02T22:37:21.818Z"
 }

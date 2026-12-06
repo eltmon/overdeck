@@ -34,6 +34,7 @@ import {
 import { refreshDashboardState } from '../lib/refresh-dashboard-state';
 import { useDashboardStore } from '../lib/store';
 import { useConfirm } from './DialogProvider';
+import { SHUTDOWN_OPEN_EVENT } from './ShutdownDialog';
 
 const POPOVER_ID = 'system-health-popover';
 const POPOVER_TITLE_ID = 'system-health-popover-title';
@@ -278,6 +279,15 @@ export function SystemHealthPill({ compact = false, children }: { compact?: bool
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   }, []);
 
+  // PAN-5342: the shutdown dialog opens from System controls; close the popover
+  // (z-[200]) so it does not sit on top of the dialog's scrim.
+  useEffect(() => {
+    if (!open) return;
+    const onShutdownOpen = () => closePopover(false);
+    window.addEventListener(SHUTDOWN_OPEN_EVENT, onShutdownOpen);
+    return () => window.removeEventListener(SHUTDOWN_OPEN_EVENT, onShutdownOpen);
+  }, [open, closePopover]);
+
   const openAttentionIssue = useCallback((issueId: string) => {
     useDashboardStore.getState().openIssue(issueId);
     closePopover();
@@ -288,9 +298,10 @@ export function SystemHealthPill({ compact = false, children }: { compact?: bool
     const onPointerDown = (event: PointerEvent) => {
       if (document.querySelector('[role="alertdialog"]')) return;
       // A portaled dialog (the Cloister restart popover and config modal) lives
-      // outside the wrapper; a click inside it must not close the popover (E-D6).
+      // outside the wrapper; a click inside it, or on a Modal's scrim, must not
+      // close the popover (E-D6, PAN-4756).
       const target = event.target as Element | null;
-      if (target?.closest?.('[role="dialog"], [role="alertdialog"]') && !wrapperRef.current?.contains(target)) return;
+      if (target?.closest?.('[role="dialog"], [role="alertdialog"], [data-component="modal-scrim"]') && !wrapperRef.current?.contains(target)) return;
       if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
         closePopover();
       }
@@ -350,7 +361,7 @@ export function SystemHealthPill({ compact = false, children }: { compact?: bool
   const relayPresentation = data ? webhookRelayPresentation(data) : null;
 
   return (
-    <div ref={wrapperRef} className="relative">
+    <div ref={wrapperRef} className="relative max-sm:static">
       <button
         ref={triggerRef}
         type="button"
@@ -390,7 +401,7 @@ export function SystemHealthPill({ compact = false, children }: { compact?: bool
             urlBeforeClickRef.current = null;
             if (before !== null && before !== window.location.pathname + window.location.search) closePopover(false);
           }}
-          className="absolute right-0 top-full z-[200] mt-2 w-[min(24rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg"
+          className="absolute right-0 top-full z-[200] mt-2 w-[min(24rem,calc(100vw-1rem))] max-h-[calc(100vh-1rem)] overflow-auto rounded-xl border border-border bg-popover p-3 text-sm shadow-lg max-sm:left-2 max-sm:right-2 max-sm:w-auto"
         >
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>

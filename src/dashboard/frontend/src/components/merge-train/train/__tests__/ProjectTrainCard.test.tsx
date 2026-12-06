@@ -37,6 +37,29 @@ describe('ProjectTrainCard', () => {
     vi.useRealTimers();
   });
 
+  it('the project name opens the project when onOpenProject is given', () => {
+    mockFetch({});
+    const onOpenProject = vi.fn();
+    renderWithClient(<ProjectTrainCard project={HOLD} masterEnabled onOpenProject={onOpenProject} />);
+    const nameButton = screen.getByTestId('merge-train-project-name-myn');
+    expect(nameButton.tagName).toBe('BUTTON');
+    expect(nameButton.className).toContain('cursor-pointer');
+    expect(nameButton.className).toContain('hover:underline');
+    expect(nameButton.closest('h3')?.className).toContain('text-[16px] font-medium text-foreground');
+    fireEvent.click(nameButton);
+    expect(onOpenProject).toHaveBeenCalledTimes(1);
+    expect(onOpenProject).toHaveBeenCalledWith('mind-your-now');
+  });
+
+  it('renders a plain project name with no onOpenProject', () => {
+    mockFetch({});
+    renderCard(HOLD);
+    const heading = screen.getByTestId('merge-train-project-myn').querySelector('h3');
+    expect(heading?.textContent).toBe('mind-your-now');
+    expect(heading?.className).toContain('text-[16px] font-medium text-foreground');
+    expect(screen.queryByTestId('merge-train-project-name-myn')).toBeNull();
+  });
+
   it('shows the mode chip and repo line', () => {
     mockFetch({});
     renderCard(project());
@@ -47,13 +70,36 @@ describe('ProjectTrainCard', () => {
     expect(screen.getByTestId('mode-chip-myn').textContent).toBe('Holds for UAT');
   });
 
+  it('shows Merges by hand with the reason as the title for a manual-merge auto project (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: 'gitlab', forge: 'gitlab', projectKey: 'gl-only' }));
+    const chip = screen.getByTestId('mode-chip-gl-only');
+    expect(chip.textContent).toBe('Merges by hand');
+    expect(chip.getAttribute('title')).toBe('Overdeck does not merge GitLab merge requests automatically.');
+  });
+
+  it('shows Merges by hand, naming the opt-in, for a polyrepo project that has not opted in (PAN-6070 review)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: 'polyrepo', polyrepo: ['frontend', 'api'], projectKey: 'myn-off' }));
+    const chip = screen.getByTestId('mode-chip-myn-off');
+    expect(chip.textContent).toBe('Merges by hand');
+    expect(chip.getAttribute('title')).toContain('auto_merge_polyrepo: true');
+  });
+
+  it('shows Auto-merge for a polyrepo auto project that opted in (PAN-6070)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: null, polyrepo: ['frontend', 'api'], projectKey: 'myn-poly' }));
+    expect(screen.getByTestId('mode-chip-myn-poly').textContent).toBe('Auto-merge');
+  });
+
   it('the Train switch posts the project override', async () => {
     const fetchImpl = mockFetch({ 'POST /api/projects/overdeck/merge-train': { value: 'disabled', effective: false } });
-    renderCard(project());
+    const { client } = renderCard(project());
     fireEvent.click(screen.getByTestId('merge-train-switch-overdeck'));
     await waitFor(() => expect(callsTo(fetchImpl, 'POST', '/api/projects/overdeck/merge-train')).toHaveLength(1));
     const [, init] = callsTo(fetchImpl, 'POST', '/api/projects/overdeck/merge-train')[0]!;
     expect(JSON.parse(String(init?.body))).toEqual({ value: 'disabled' });
+    await waitFor(() => expect(client.getQueryData(['project-merge-train', 'overdeck'])).toEqual({ value: 'disabled', effective: false }));
   });
 
   it('turning the switch back on clears the override', async () => {
@@ -72,6 +118,33 @@ describe('ProjectTrainCard', () => {
     unmount();
     renderCard(project({ enabled: false }), false);
     expect(screen.getByTestId('train-off-banner-overdeck').textContent).toContain('Merge train is off for all projects.');
+  });
+
+  it('a manual-merge project\'s train-off banner says nothing merges on its own, not after the cooldown (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ enabled: false, manualMerge: 'gitlab' }));
+    const banner = screen.getByTestId('train-off-banner-overdeck').textContent ?? '';
+    expect(banner).toContain('nothing merges on its own');
+    expect(banner).not.toContain('merges on its own after the cooldown');
+  });
+
+  it('a manual-merge project\'s intro line never says it merges on its own (PAN-5965)', () => {
+    mockFetch({});
+    renderCard(project({ manualMerge: 'gitlab' }));
+    expect(screen.getByTestId('merge-train-project-overdeck').textContent).not.toContain('merges on its own 5 minutes');
+  });
+
+  it('the Train switch "on" title names the manual-merge exception, and keeps today\'s title otherwise (PAN-5965)', () => {
+    mockFetch({});
+    const { unmount } = renderCard(project({ manualMerge: 'gitlab' }));
+    expect(screen.getByTestId('merge-train-switch-overdeck').getAttribute('title')).toBe(
+      'The merge train is on for this project. Turning it off stops batches; nothing here merges on its own either way.',
+    );
+    unmount();
+    renderCard(project());
+    expect(screen.getByTestId('merge-train-switch-overdeck').getAttribute('title')).toBe(
+      'The merge train is on for this project. Turn it off to merge each ready PR on its own.',
+    );
   });
 
   it('a hold project shows the hero batch, the older batch row and "Not in a batch yet"', () => {

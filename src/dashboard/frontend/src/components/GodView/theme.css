@@ -45,6 +45,10 @@
   height: 100%;
   overflow: hidden;
   position: relative;
+  /* The aurora canvas, CRT, vignette and help overlay are position: fixed.
+     Paint containment makes this box their containing block, so they fill
+     God View instead of covering the dashboard header and sidebar. */
+  contain: paint;
 }
 
 /* Glassmorphism panel */

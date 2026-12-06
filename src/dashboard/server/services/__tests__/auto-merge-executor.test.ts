@@ -31,12 +31,24 @@ vi.mock('../issue-service-singleton.js', () => ({
 vi.mock('../../../../lib/cloister/merge-gate.js', () => ({
   evaluateIssueMergeGate: vi.fn(async () => ({ ready: true, facts: { headSha: null } })),
 }));
+// PAN-6070: the executor's defaults are the automatic-merge dispatchers. They
+// delegate to the mocked one-PR gate and eligibility, as the real ones do for
+// a single-repo issue, so every test that injects neither keeps its behavior.
+vi.mock('../merge-set-gate.js', async () => {
+  const { evaluateIssueMergeGate } = await import('../../../../lib/cloister/merge-gate.js');
+  const { isAutoMergeEligible } = await import('../../../../lib/cloister/auto-merge-eligibility.js');
+  return {
+    automaticMergeGate: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? evaluateIssueMergeGate(id, {}, options) : evaluateIssueMergeGate(id))),
+    automaticMergeEligibility: vi.fn((id: string, options?: { preferBranch?: string }) => (options?.preferBranch ? isAutoMergeEligible(id, {}, options) : isAutoMergeEligible(id))),
+  };
+});
 // PAN-4753 WI-6: the default merge for a strike row builds a strike request.
 const mergeDoors = vi.hoisted(() => ({
   triggerMerge: vi.fn(async () => ({ success: true, outcome: 'merged', statusCode: 200 })),
   buildStrikeMergeRequest: vi.fn(),
+  endQueuedMergeRun: vi.fn(() => true),
 }));
-vi.mock('../../routes/workspaces/merge-ops.js', () => ({ triggerMerge: mergeDoors.triggerMerge }));
+vi.mock('../../routes/workspaces/merge-ops.js', () => ({ triggerMerge: mergeDoors.triggerMerge, endQueuedMergeRun: mergeDoors.endQueuedMergeRun }));
 vi.mock('../strike-merge.js', () => ({ buildStrikeMergeRequest: mergeDoors.buildStrikeMergeRequest }));
 
 import {
@@ -110,6 +122,14 @@ describe('auto-merge executor', () => {
     } else {
       process.env.OVERDECK_DISABLE_AUTO_MERGE = originalDisable;
     }
+  });
+
+  it('does nothing while a shutdown drains (PAN-5342)', async () => {
+    const listEntries = vi.fn(() => [pendingEntry()]);
+
+    await tickAutoMergeExecutor({ now: () => NOW, isDraining: () => true, listEntries });
+
+    expect(listEntries).not.toHaveBeenCalled();
   });
 
   it('skips future-scheduled pending entries', async () => {
@@ -361,7 +381,7 @@ describe('auto-merge executor', () => {
       requeueToPending,
     });
 
-    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-1486', 2);
+    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-1486', 2, 'aaaaaaaaaaaaaaaa');
     expect(requeueToPending).toHaveBeenCalledWith(1, new Date(NOW.getTime() + 60_000).toISOString());
     expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
     expect(markFailed).not.toHaveBeenCalled();
@@ -534,6 +554,30 @@ describe('auto-merge executor', () => {
     expect(mergeIssue).not.toHaveBeenCalled();
   });
 
+  it('defaults to the automatic-merge dispatchers and blocks a merge-set head that moved (PAN-6070)', async () => {
+    const { automaticMergeEligibility, automaticMergeGate } = await import('../merge-set-gate.js');
+    vi.mocked(automaticMergeEligibility).mockResolvedValueOnce({ eligible: true });
+    vi.mocked(automaticMergeGate).mockResolvedValueOnce({ ready: true, facts: { url: null, headSha: 'b'.repeat(40), headBranch: 'feature/min-1', forge: 'gitlab' }, members: [] });
+    const markBlocked = vi.fn(() => true);
+    const transition = vi.fn(() => true);
+    const mergeIssue = vi.fn();
+
+    await tickAutoMergeExecutor({
+      now: () => NOW,
+      listEntries: () => [pendingEntry({ issueId: 'MIN-1', headSha: 'a'.repeat(40) })],
+      hasPendingDeploy: async () => false,
+      markBlocked,
+      transition,
+      mergeIssue,
+    });
+
+    expect(automaticMergeEligibility).toHaveBeenCalledWith('MIN-1');
+    expect(automaticMergeGate).toHaveBeenCalledWith('MIN-1');
+    expect(markBlocked).toHaveBeenCalledWith(1, expect.stringContaining('PR head moved'));
+    expect(transition).not.toHaveBeenCalled();
+    expect(mergeIssue).not.toHaveBeenCalled();
+  });
+
   it('blocks a scheduled merge whose PR head moved since scheduling, even when the gate passes (#3983)', async () => {
     const markBlocked = vi.fn(() => true);
     const transition = vi.fn(() => true);
@@ -670,6 +714,221 @@ describe('auto-merge executor', () => {
     await tickAutoMergeExecutor(base);
     expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
   });
+
+  // PAN-5771: the budget belongs to one head, and a merge clears it.
+  it('starts the retry budget over for a new head and after a merge', async () => {
+    const NEW_HEAD = 'cccccccccccccccc';
+    const markMergeRetriesExhausted = vi.fn(() => true);
+    const exhaust = async (headSha: string) => {
+      for (let i = 0; i < FAILED_MERGE_MAX_RETRIES; i += 1) {
+        await tickAutoMergeExecutor({
+          now: () => NOW,
+          listEntries: () => [pendingEntry({ headSha })],
+          hasPendingDeploy: async () => false,
+          isEligible: async () => ({ eligible: true as const }),
+          mergeGate: async () => gate(true, { headSha }),
+          transition: () => true,
+          mergeIssue: async () => ({ success: false, retryable: true, error: 'transient' }),
+          requeueToPending: () => true,
+          markMergeRetriesExhausted,
+        });
+      }
+    };
+    const tickOnce = (headSha: string, mergeIssue: () => Promise<{ success: boolean; retryable?: boolean; error?: string; outcome?: 'merged' }>) =>
+      tickAutoMergeExecutor({
+        now: () => NOW,
+        listEntries: () => [pendingEntry({ headSha })],
+        hasPendingDeploy: async () => false,
+        isEligible: async () => ({ eligible: true as const }),
+        mergeGate: async () => gate(true, { headSha }),
+        transition: () => true,
+        mergeIssue,
+        requeueToPending: () => true,
+        markMerged: () => true,
+        markMergeRetriesExhausted,
+      });
+
+    _resetMergeRetryCountsForTests();
+    await exhaust('aaaaaaaaaaaaaaaa');
+    // A new head gets its own budget: its first retryable failure requeues.
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
+
+    // Fill the new head's budget to the ceiling, then merge: the merge clears
+    // the count, so the same head's next failure requeues instead of blocking.
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: true, outcome: 'merged' }));
+    await tickOnce(NEW_HEAD, async () => ({ success: false, retryable: true, error: 'transient' }));
+    expect(markMergeRetriesExhausted).not.toHaveBeenCalled();
+  });
+});
+
+// PAN-5771: a retryable stop leaves the merge run `queued`. However the row
+// later ends, the end-of-tick sweep ends that run, so the train board never
+// shows a merge in progress over a blocked or cancelled row.
+describe('auto-merge executor ends merge runs it left queued (PAN-5771)', () => {
+  const NEW_HEAD = 'cccccccccccccccc';
+  let row: PendingAutoMerge;
+  let endQueuedRun: ReturnType<typeof vi.fn>;
+
+  const tick = (overrides: Parameters<typeof tickAutoMergeExecutor>[0] = {}) => tickAutoMergeExecutor({
+    now: () => NOW,
+    listEntries: () => [row],
+    latestEntry: () => row,
+    hasPendingDeploy: async () => false,
+    isEligible: async () => ({ eligible: true as const }),
+    mergeGate: async () => gate(),
+    transition: () => true,
+    mergeIssue: async () => ({ success: false, statusCode: 503, retryable: true, error: 'Merge verification could not run: worker timed out' }),
+    requeueToPending: () => true,
+    markBlocked: (_id: number, reason: string) => { row = { ...row, status: 'blocked', failureReason: reason }; return true; },
+    markMergeRetriesExhausted: (_id: number, reason: string) => { row = { ...row, status: 'failed', failureReason: reason }; return true; },
+    announceFailure: () => {},
+    endQueuedRun,
+    log: () => {},
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    _resetMergeRetryCountsForTests();
+    row = pendingEntry();
+    endQueuedRun = vi.fn(() => true);
+  });
+
+  it('ends the run as failed when the head moves before the retry', async () => {
+    await tick();
+    // The row is still pending for its retry, so the run stays queued.
+    expect(endQueuedRun).not.toHaveBeenCalled();
+
+    await tick({ mergeGate: async () => gate(true, { headSha: NEW_HEAD }) });
+
+    expect(row.status).toBe('blocked');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
+      failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+    });
+  });
+
+  it('clears the run, without a failure, when the operator cancels the row between ticks', async () => {
+    await tick();
+    row = { ...row, status: 'cancelled' };
+
+    // No row is due any more; the sweep still runs.
+    await tick({ listEntries: () => [] });
+
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', { cleared: true });
+  });
+
+  it('ends the run as failed once the retries run out', async () => {
+    for (let i = 0; i < FAILED_MERGE_MAX_RETRIES; i += 1) await tick();
+    expect(endQueuedRun).not.toHaveBeenCalled();
+
+    await tick();
+
+    expect(row.status).toBe('failed');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', { failed: expect.stringContaining('Auto-merge for PAN-1486 blocked') });
+  });
+
+  it('ends the run only once', async () => {
+    await tick();
+    await tick({ mergeGate: async () => gate(true, { headSha: NEW_HEAD }) });
+    await tick({ listEntries: () => [] });
+
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+  });
+
+  it('runs the default end through merge-ops', async () => {
+    mergeDoors.endQueuedMergeRun.mockClear();
+    await tick({ endQueuedRun: undefined });
+    row = { ...row, status: 'cancelled' };
+    await tick({ endQueuedRun: undefined, listEntries: () => [] });
+
+    expect(mergeDoors.endQueuedMergeRun).toHaveBeenCalledWith('PAN-1486', { cleared: true });
+  });
+});
+
+// PAN-5774: a deferred merge (the head moved during post-rebase
+// verification) consumes no retry budget but leaves the run `queued` all the same.
+// The sweep must reach it, so a row that then ends never reads as merging.
+describe('auto-merge executor ends merge runs a deferral left queued (PAN-5774)', () => {
+  const NEW_HEAD = 'cccccccccccccccc';
+  let row: PendingAutoMerge;
+  let endQueuedRun: ReturnType<typeof vi.fn>;
+  let announceFailure: ReturnType<typeof vi.fn>;
+  let latestEntry: ReturnType<typeof vi.fn>;
+  const deferral = { success: false, statusCode: 409, deferred: true, outcome: 'queued', error: 'Post-rebase verification deferred: HEAD moved during verification' };
+
+  const tick = (overrides: Parameters<typeof tickAutoMergeExecutor>[0] = {}) => tickAutoMergeExecutor({
+    now: () => NOW,
+    listEntries: () => (row.status === 'pending' ? [row] : []),
+    latestEntry,
+    hasPendingDeploy: async () => false,
+    isEligible: async () => ({ eligible: true as const }),
+    deftHold: async () => null,
+    readTrackerIssue: async () => ({ open: true }),
+    mergeGate: async () => gate(),
+    transition: () => true,
+    mergeIssue: async () => deferral,
+    requeueToPending: () => true,
+    markBlocked: (_id: number, reason: string) => { row = { ...row, status: 'blocked', failureReason: reason }; return true; },
+    announceFailure,
+    endQueuedRun,
+    log: () => {},
+    ...overrides,
+  });
+
+  beforeEach(() => {
+    _resetMergeRetryCountsForTests();
+    row = pendingEntry();
+    endQueuedRun = vi.fn(() => true);
+    announceFailure = vi.fn();
+    latestEntry = vi.fn(() => row);
+  });
+
+  it('leaves the run queued while the row waits for its retry', async () => {
+    await tick();
+    await tick({ listEntries: () => [] });
+
+    expect(endQueuedRun).not.toHaveBeenCalled();
+  });
+
+  it('ends the run as failed when the row is then blocked', async () => {
+    await tick();
+
+    await tick({ mergeGate: async () => gate(true, { headSha: NEW_HEAD }) });
+
+    expect(row.status).toBe('blocked');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', {
+      failed: `PAN-1486 PR head moved from aaaaaaaaaaaa to ${NEW_HEAD.slice(0, 12)} since the auto-merge was scheduled`,
+    });
+  });
+
+  it('clears the run and announces nothing when the operator cancels the row', async () => {
+    await tick();
+    row = { ...row, status: 'cancelled' };
+
+    await tick();
+
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('PAN-1486', { cleared: true });
+    expect(announceFailure).not.toHaveBeenCalled();
+  });
+
+  it('looks the row up by its own issue id and ends the run only once', async () => {
+    row = pendingEntry({ issueId: 'pan-1486' });
+    await tick();
+    row = { ...row, status: 'cancelled' };
+    await tick();
+    await tick();
+
+    expect(latestEntry).toHaveBeenCalledWith('pan-1486');
+    expect(endQueuedRun).toHaveBeenCalledOnce();
+    expect(endQueuedRun).toHaveBeenCalledWith('pan-1486', { cleared: true });
+  });
 });
 
 describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
@@ -747,7 +1006,7 @@ describe('auto-merge executor strike rows (PAN-4753 WI-6)', () => {
     }));
     expect(mergeDoors.triggerMerge).not.toHaveBeenCalled();
     expect(markFailed).not.toHaveBeenCalled();
-    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-2', 1);
+    expect(setMergeRetryCount).toHaveBeenCalledWith('PAN-2', 1, 'bbbbbbbbbbbbbbbb');
     expect(requeueToPending).toHaveBeenCalledWith(2, '2026-05-25T10:01:00.000Z');
   });
 

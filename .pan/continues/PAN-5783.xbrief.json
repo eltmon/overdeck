@@ -1,0 +1,90 @@
+{
+  "version": "1",
+  "issueId": "PAN-5783",
+  "created": "2026-12-01T10:43:09.020Z",
+  "updated": "2026-12-01T11:25:07.989Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-01T11:25Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-01T11:25:07.989Z"
+    }
+  ],
+  "items": {
+    "e2e-attempt-fixture": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5783",
+      "claimedAt": "2026-12-01T10:43:09.020Z",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-attempt-fixture.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:53:20.272Z"
+    },
+    "e2e-timeout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5783",
+      "claimedAt": "2026-12-01T10:53:28.852Z",
+      "doneAt": "2026-12-01T10:54:29.261Z"
+    },
+    "e2e-timeout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:54:29.261Z"
+    },
+    "e2e-timeout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:54:29.261Z"
+    },
+    "e2e-timeout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:54:29.261Z"
+    },
+    "testing-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5783",
+      "claimedAt": "2026-12-01T10:54:33.674Z",
+      "doneAt": "2026-12-01T10:55:32.328Z"
+    },
+    "testing-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:55:32.328Z"
+    },
+    "testing-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:55:32.328Z"
+    },
+    "testing-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-01T10:55:32.328Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-01T11:25:07Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5783 (PR #5784)\n\nCodeRabbit posted 4 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4753358193 · .overdeck/context/codebase/concerns.md:986 [Minor]: State the limit of the per-attempt flag.\n  https://github.com/eltmon/overdeck/pull/5784#discussion_r4753358193\n- Thread 4753358206 · .pan/drafts/PAN-5783-critique-2.md:5 [Minor]: Replace local workspace links with repository-relative links.\n  https://github.com/eltmon/overdeck/pull/5784#discussion_r4753358206\n- Thread 4753358224 · .pan/drafts/PAN-5783.md:422 [Minor]: Escape the pipes in the acceptance-table command.\n  https://github.com/eltmon/overdeck/pull/5784#discussion_r4753358224\n- Thread 4753358233 · docs/TESTING.md:218 [Minor]: Describe the timeout as a mitigation, not a fix.\n  https://github.com/eltmon/overdeck/pull/5784#discussion_r4753358233\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/5784/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5783 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #5784 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

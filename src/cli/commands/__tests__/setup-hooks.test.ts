@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, rmSync, statSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -145,6 +145,35 @@ describe('setup hooks', () => {
           hooks: [{ type: 'command', command: join(home, '.overdeck', 'bin', 'permission-event-hook') }],
         },
       ]));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('replaces an existing hook binary atomically (PAN-6029): a held fd keeps the old bytes', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'pan-setup-hooks-'));
+    process.env.HOME = home;
+
+    try {
+      const binDir = join(home, '.overdeck', 'bin');
+      mkdirSync(binDir, { recursive: true });
+      const targetPath = join(binDir, 'pre-tool-hook');
+      writeFileSync(targetPath, 'sentinel-old-bytes');
+      const oldInode = statSync(targetPath).ino;
+      const fd = openSync(targetPath, 'r');
+
+      try {
+        await setupHooksCommand({ harness: 'claude-code' });
+
+        const buf = Buffer.alloc(4096);
+        const bytesRead = readSync(fd, buf, 0, buf.length, 0);
+        expect(buf.subarray(0, bytesRead).toString('utf-8')).toBe('sentinel-old-bytes');
+        expect(readFileSync(targetPath, 'utf-8')).not.toBe('sentinel-old-bytes');
+        expect(statSync(targetPath).ino).not.toBe(oldInode);
+        expect(readdirSync(binDir).some((name) => name.includes('.tmp-'))).toBe(false);
+      } finally {
+        closeSync(fd);
+      }
     } finally {
       rmSync(home, { recursive: true, force: true });
     }

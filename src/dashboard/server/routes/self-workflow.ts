@@ -16,6 +16,7 @@ import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { MAX_WORKER_REPORT_BYTES } from '../../../lib/agents/worker/report.js';
 import { WAIT_CHUNK_MS } from '../../../lib/mcp/tool.js';
 import { jsonResponse } from '../http-helpers.js';
+import { isolatedCallerOf } from '../isolated-agent-fence.js';
 import { type SelfCaller, type SelfCallerDeps, selfCallerFromCredential } from '../self-caller.js';
 import { SelfJobArgError, type SelfJobArg, type SelfJobVerb } from '../services/self-job-argv.js';
 import { selfJobAnswer, selfJobs, type SelfJobs } from '../services/self-jobs.js';
@@ -174,6 +175,10 @@ export async function handleSelfTaskBlock(
   return startSelfJobAnswer(jobs, caller, 'task-block', args, {}, signal);
 }
 
+/** The isolated pane roles `pan handoff --role` accepts. */
+const HANDOFF_PANE_ROLES = ['work', 'review', 'test', 'plan'] as const;
+export const ISOLATED_HANDOFF_NEEDS_ISSUE = { error: 'an isolated agent hands off only within its issue, and this token has none', code: 'no-issue' } as const;
+
 /** H-6 (src/cli/index.ts:60-86): the pan CLI pre-parse strips a --yolo/--no-yolo element even after --. */
 const YOLO_FLAG_PATTERN = /^--(?:no-)?yolo(?:=|$)/;
 
@@ -196,7 +201,15 @@ export async function handleSelfHandoff(
     if (!parsedTitle.ok) return parsedTitle.result;
     titleValue = parsedTitle.value;
   }
-  const args: SelfJobArg[] = [{ ref: 'self' }, ...(titleValue !== undefined ? [{ flag: 'title', value: titleValue }] : []), { rest: [focus.value] }];
+  // PAN-5754: an isolated caller's successor must stay isolated, as the forwarded CLI row pins it:
+  // its own pane role (work for any role pan handoff has no pane for) and its own issue.
+  const pin: SelfJobArg[] = [];
+  if (isolatedCallerOf(credential) !== null) {
+    if (caller.issueId === null) return { status: 409, body: ISOLATED_HANDOFF_NEEDS_ISSUE };
+    const role = caller.role !== null && (HANDOFF_PANE_ROLES as readonly string[]).includes(caller.role) ? caller.role : 'work';
+    pin.push({ flag: 'role', value: role }, { flag: 'issue', value: caller.issueId });
+  }
+  const args: SelfJobArg[] = [{ ref: 'self' }, ...(titleValue !== undefined ? [{ flag: 'title', value: titleValue }] : []), ...pin, { rest: [focus.value] }];
   return startSelfJobAnswer(jobs, caller, 'handoff', args, {}, signal);
 }
 

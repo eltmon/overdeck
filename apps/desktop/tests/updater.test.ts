@@ -21,7 +21,7 @@ vi.mock('electron', () => ({
   app: { getVersion: () => '1.2.3' },
 }));
 
-import { checkForUpdates, currentStatus, downloadUpdate, getUpdateStatus, initializeAutoUpdater } from '../src/updater.js';
+import { checkForUpdates, currentStatus, downloadUpdate, getUpdateStatus, initializeAutoUpdater, selectChannelRelease } from '../src/updater.js';
 const autoUpdater = (await import('electron-updater')).autoUpdater as any;
 
 describe('desktop updater', () => {
@@ -39,7 +39,9 @@ describe('desktop updater', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(new Response(JSON.stringify([{
         tag_name: 'v1.2.4', prerelease: false, name: 'Overdeck 1.2.4', body: 'Changes', html_url: 'https://example.test/release',
-        assets: [{ name: 'latest-linux.yml', browser_download_url: 'https://example.test/latest-linux.yml' }],
+        // The updater reads its own platform's metadata (latest.yml, latest-mac.yml or
+        // latest-linux.yml), so the release offers all three, as real releases do (PAN-5702).
+        assets: ['latest.yml', 'latest-mac.yml', 'latest-linux.yml'].map((name) => ({ name, browser_download_url: `https://example.test/${name}` })),
       }])))
       .mockResolvedValueOnce(new Response('version: 1.2.4\noverdeckDashboardProtocol: 1\noverdeckAgentProtocol: 1\n')));
     initializeAutoUpdater();
@@ -84,5 +86,27 @@ describe('desktop updater', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     await resultPromise;
     expect(autoUpdater.downloadUpdate).toHaveBeenCalledTimes(3);
+  });
+
+  describe('release selection by tag shape (PAN-6073)', () => {
+    // GitHub lists releases newest first, so the socat prerelease comes first here.
+    const releases = [
+      { tag_name: 'socat-v1.8.1.3', prerelease: true },
+      { tag_name: 'socat-v1.8.1.2', prerelease: false },
+      { tag_name: 'v1.2.5-canary.2', prerelease: true },
+      { tag_name: 'v1.2.4', prerelease: false },
+    ];
+
+    it('ignores a socat-v prerelease listed first and picks the v<semver>-canary.N release', () => {
+      expect(selectChannelRelease(releases, 'canary')?.tag_name).toBe('v1.2.5-canary.2');
+    });
+
+    it('picks only a v<semver> stable release, never another non-prerelease tag', () => {
+      expect(selectChannelRelease(releases, 'stable')?.tag_name).toBe('v1.2.4');
+    });
+
+    it('finds no canary release when the only prerelease is socat', () => {
+      expect(selectChannelRelease([{ tag_name: 'socat-v1.8.1.3', prerelease: true }, { tag_name: 'v1.2.4', prerelease: false }], 'canary')).toBeUndefined();
+    });
   });
 });

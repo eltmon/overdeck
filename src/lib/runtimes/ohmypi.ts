@@ -27,7 +27,8 @@
  *   - `--no-context-files` is removed; drop it from the launcher command.
  */
 
-import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
+import { runtimeLaunchIsolation } from '../agent-isolation/runtime-launch.js'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { promisify } from 'node:util'
@@ -58,6 +59,7 @@ import { ProcessSpawnError, ProcessTimeoutError, TmuxError } from '../errors.js'
 import { getOverdeckHome } from '../paths.js'
 import { readLatestIndexedSessionId } from '../session-history.js'
 import { resolveEffort } from '../agents/resolve-effort.js'
+import { writeLauncherScriptAtomic } from '../agents/launcher-write.js'
 
 const execAsync = promisify(exec)
 
@@ -354,6 +356,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
     }
 
     const launcherScript = generateLauncherScript({
+      ...(await runtimeLaunchIsolation(config, this.name)), // PAN-5754 WI-29
       role: 'work',
       workingDir: config.workspace,
       harness: this.name,
@@ -371,8 +374,7 @@ export class OhmypiRuntimeSync implements AgentRuntimeSync {
     })
 
     const launcherPath = join(dir, `${this.name}-launcher.sh`)
-    writeFileSync(launcherPath, launcherScript)
-    chmodSync(launcherPath, 0o755)
+    await writeLauncherScriptAtomic(launcherPath, launcherScript) // PAN-5720: a fresh 0700 temp file renamed into place; never new content under an old mode.
 
     await Effect.runPromise(createSession(agentId, config.workspace, `bash ${launcherPath}`, {
       env: { OVERDECK_AGENT_ID: agentId },

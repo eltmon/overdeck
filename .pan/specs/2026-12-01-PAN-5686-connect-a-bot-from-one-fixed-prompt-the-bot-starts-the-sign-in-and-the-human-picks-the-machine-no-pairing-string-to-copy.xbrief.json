@@ -1,0 +1,669 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-01T23:46:14Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5686: Connect a bot from one fixed prompt: the bot starts the sign-in and the human picks the machine (no pairing string to copy)",
+    "updated": "2026-12-01T23:53:40.408Z"
+  },
+  "plan": {
+    "id": "pan-5686",
+    "title": "Connect a bot from one fixed prompt: the bot starts the sign-in and the human picks the machine (no pairing string to copy)",
+    "status": "running",
+    "uid": "bfce7fc8-d8d9-4467-9241-76ae46fa9b78",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-01T23:46:14Z",
+    "updated": "2026-12-01T23:53:40.408Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5686",
+        "label": "PAN-5686",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5799",
+        "label": "PAN-5799 (Part C, connector)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5800",
+        "label": "PAN-5800 (Part A, /activate picker)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5801",
+        "label": "PAN-5801 (Part L, dashboard link)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "anywhere",
+      "connector",
+      "bots",
+      "secure-channel",
+      "needs-you",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "Bots Together must give every visitor one fixed prompt, but today a bot can connect only with a one-time pairing string the visitor's own dashboard creates. Without a pairing string, the machine needs another way to receive a bot's request and approve it, and the approval must stay on the machine so a compromised overdeck.ai cannot connect a bot by itself.",
+      "Proposal": "This issue builds the machine side (PRD Part M): a new secure-channel mode 04 'connector-request' (Noise XX plus the approval-mode commit-then-reveal six-digit code) that a signed-in connector opens to its chosen machine; an in-memory access-request store (5 pending max, 30-minute lifetime); POST /api/connectors/access-request on that channel only, which answers pending until root approves and then mints a connector token bound to the channel-proved key; root-only list/approve/deny routes; and a blocking Needs-you card showing the bot, the asked scopes and the code ('Approve only if your bot shows this code'). Sibling issues build the connector side (#5799), the overdeck.ai machine picker (#5800) and the direct dashboard link (#5801).",
+      "NonGoals": "- Changing the pairing-string flow, POST /api/connectors/pairing, POST /api/connectors/exchange, pairing mode 02 or its messages\n- Letting overdeck.ai, the directory or the account service approve or mint anything on the machine\n- Minting a token before root approves a request\n- Editing or narrowing the asked scopes on the Needs-you card\n- A phone push notification for a connector request\n- A 'connected' notice after an access request is collected\n- Persisting access requests across a dashboard restart\n- Any change to services/connect or services/account (Part A is #5800)\n- The connector's no-pairing-string connect command (Part C is #5799)\n- The /settings?connect-bot link (Part L is #5801)\n- configuration/bots.mdx and changelog changes (they ship with #5799)\n- Reaching a machine from a cloud bot without the hosted address (#5490 to #5496)\n- Accepting mode 04 over raw TCP or /ws/link (directory WebRTC channels only)\n- Browser UAT of the card in this issue (no connector can create a request until #5799 ships)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "New secure-channel mode 04 'connector-request' instead of a new directory frame",
+        "rationale": "Clients may signal machines only with purpose 'link', and the data channel already carries any Noise mode, so a new mode needs no change to the connect Worker, whose deploy is operator-only."
+      },
+      {
+        "summary": "The request channel computes the approval-mode six-digit code with commit-then-reveal; the card says 'Approve only if your bot shows this code'",
+        "rationale": "Without a pairing string every key passes through overdeck.ai; without a code a compromised overdeck.ai could substitute its key and the operator could not tell. It adds no click, and it mirrors the MCP sign-in card."
+      },
+      {
+        "summary": "The token is minted when the connector collects it on its next request channel, not at approval",
+        "rationale": "The dashboard never holds a token plaintext in memory, and the token is bound to the key that proved itself in that same channel."
+      },
+      {
+        "summary": "At most 5 pending access requests per machine, 30-minute lifetime, one pending request per clientId, kept in memory only",
+        "rationale": "Matches the connector pairing code's 30 minutes and the directory's approval limits; a restart drops requests like it drops pairing codes, and the connector re-asks."
+      },
+      {
+        "summary": "The fixed prompt asks for the default bot scopes; the machine accepts any subset of CONNECTOR_SCOPE_CHOICES plus read:state and the operator approves or denies as asked",
+        "rationale": "Keeps the card one decision; admin and forward can never be asked for."
+      },
+      {
+        "summary": "Split into four issues: this one (machine side), #5799 connector, #5800 /activate picker, #5801 dashboard link",
+        "rationale": "The full feature spans about 45 files and 12 subsystems; finalize allows 25 files and 6 subsystems per plan, and PAN-5069 set the same precedent."
+      },
+      {
+        "summary": "The machine picker comes after the GitHub leg and is the only consent click; it lists machines from the directory view, not /v1/devices (design for #5800)",
+        "rationale": "The account is unknown before GitHub answers; device rows cannot tell machines from connectors or phones and need a bearer token the browser lacks."
+      },
+      {
+        "summary": "Mode 04 is admitted only on channels that arrived over the directory's WebRTC transport",
+        "rationale": "Raw TCP and /ws/link reach the same accept path, and mode 04 needs no code, request id or pinned key; restricting it to the directory keeps requests to devices signed in to the same account."
+      }
+    ],
+    "items": [
+      {
+        "id": "m1-wire-mode-04",
+        "title": "Add connector-request channel mode 04 to the shared wire and the initiator",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "m2-accept-mode-04",
+            "m4-access-request-route"
+          ],
+          "files_scope": [
+            "packages/anywhere-channel/src/wire.ts",
+            "packages/anywhere-channel/src/initiator.ts",
+            "packages/anywhere-channel/src/__tests__/initiator.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run packages/anywhere-channel/src/__tests__/initiator.test.ts",
+            "npm run typecheck",
+            "npm run typecheck:anywhere-channel",
+            "npm run typecheck:mobile"
+          ],
+          "expected_outputs": [
+            "initiator.test.ts passes including the new mode-04 cases",
+            "all three typecheck lanes complete without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-5"
+          ],
+          "parallelSafeReason": "Touches only packages/anywhere-channel files; no other item edits them, and m2 waits on it through its blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD work item M-1 (.pan/drafts/PAN-5686.md). In wire.ts add 'connector-request' to ChannelMode with MODE_BYTES 0x04; parsePreambleHead maps bytes via a lookup over MODE_BYTES (unknown byte still throws WireError bad-preamble); encodePreamble's error text names the mode. In initiator.ts add the InitiatorOptions variant { mode: 'connector-request'; requestId } and run it through the same steps as the approval branch (XX, commitment, responder nonce, reveal, approvalSas), producing a marker with mode 'connector-request', requestId and approvalSas. readMessage in this mode maps refusal 03 to ChannelOpenError('pairing-refused', 'The machine refused the connector request (it has too many pending requests, or the request expired)') and, only while waiting for handshake message 2, a close without refusal to ChannelOpenError('unsupported', 'The machine closed the connector request at once: Overdeck there is probably too old to accept connector requests'); a close at any later read keeps the existing pairing-refused mapping. Approval and pairing behavior and messages stay unchanged. Fix any exhaustive switch the new union member breaks; the phone never opens mode 04."
+        },
+        "items": [
+          {
+            "id": "m1-wire-mode-04.ac1",
+            "title": "Given a preamble encoded with mode 'connector-request' and a 32-hex request id, when parsePreambleHead reads its 7-byte head, then it returns mode 'connector-request' and the next 16 bytes equal the request id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m1-wire-mode-04.ac2",
+            "title": "Given the initiator in mode 'connector-request' and a scripted responder that writes refusal code 03, when the handshake runs, then it rejects with a ChannelOpenError whose code is 'pairing-refused'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m1-wire-mode-04.ac3",
+            "title": "Given the initiator in mode 'connector-request' and a responder that closes right after reading the preamble, when the handshake runs, then it rejects with code 'unsupported'; given a responder that closes after sending message 2, then it rejects with code 'pairing-refused'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m1-wire-mode-04.ac4",
+            "title": "When npm run typecheck, npm run typecheck:anywhere-channel and npm run typecheck:mobile run with ChannelMode containing 'connector-request', then each exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m2-accept-mode-04",
+        "title": "Let the machine accept connector-request channels through takeConnectorRequest",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/anywhere/channel/accept.ts",
+            "src/dashboard/server/channel-listener.ts",
+            "src/dashboard/server/services/directory-rtc.ts",
+            "src/lib/anywhere/channel/__tests__/channel.test.ts",
+            "src/dashboard/server/__tests__/channel-listener.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/anywhere/channel/__tests__/channel.test.ts src/dashboard/server/__tests__/channel-listener.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "channel.test.ts and channel-listener.test.ts pass, approval-mode cases unchanged",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-4",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item M-2. Add optional takeConnectorRequest(requestId): boolean to AcceptChannelOptions and to ChannelListenerDeps (forwarded to acceptChannel next to takeApproval). Extract the approval branch body (accept.ts lines ~151-182) into a local helper shared by approval and connector-request modes; the connector-request branch reads the 16-byte id and refuses with REFUSAL_CODES.pairingRefused unless takeConnectorRequest returns true, then finishes with { mode: 'connector-request', remoteKeyHex, pairingId: null, requestId, approvalSas }. The approval branch's behavior and error texts must not change. Do not wire server.ts here (m4 does). Admit mode 04 only on directory WebRTC channels: the listener's internal accept(raw, resume, viaDirectory = false) passes takeConnectorRequest to acceptChannel only when viaDirectory is true; acceptRawChannel(raw, opts: { viaDirectory?: boolean } = {}) forwards the flag; raw TCP and /ws/link never set it; both acceptRawChannel calls in src/dashboard/server/services/directory-rtc.ts (createDirectoryRtc default acceptLink, boot) pass { viaDirectory: true }."
+        },
+        "items": [
+          {
+            "id": "m2-accept-mode-04.ac1",
+            "title": "Given an initiator in mode 'connector-request' and acceptChannel with takeConnectorRequest returning true, when both finish, then both markers carry mode 'connector-request', the same approvalSas, and the responder's remoteKeyHex equals the initiator's public key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m2-accept-mode-04.ac2",
+            "title": "Given takeConnectorRequest returning false or not provided, when a connector-request initiator connects, then the initiator rejects with code 'pairing-refused' and no channel is returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m2-accept-mode-04.ac3",
+            "title": "Given installChannelListener with takeConnectorRequest returning true, when a mode-04 initiator arrives through acceptRawChannel(raw, { viaDirectory: true }), then it is accepted; when the same initiator arrives through acceptRawChannel(raw) or a raw TCP socket on the listener port, then it is refused with pairing-refused",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m2-accept-mode-04.ac5",
+            "title": "Given src/dashboard/server/services/directory-rtc.ts, then both acceptRawChannel calls pass { viaDirectory: true }, and no raw TCP or /ws/link path sets viaDirectory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m2-accept-mode-04.ac4",
+            "title": "When channel.test.ts runs, then the existing approval-mode tests pass without edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m3-access-request-store",
+        "title": "Create the in-memory connector access-request store",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "m4-access-request-route",
+            "m5-operator-routes"
+          ],
+          "files_scope": [
+            "src/dashboard/server/connector-access-requests.ts",
+            "src/dashboard/server/__tests__/connector-access-requests.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/connector-access-requests.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "connector-access-requests.test.ts passes using fake timers",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5",
+            "FR-7",
+            "FR-8",
+            "FR-13",
+            "NFR-3",
+            "NFR-4",
+            "NFR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item M-3. New module src/dashboard/server/connector-access-requests.ts (< 250 lines) exporting CONNECTOR_ACCESS_REQUEST_TTL_MS (30 min), MAX_PENDING_CONNECTOR_ACCESS_REQUESTS (5), canAdmitConnectorRequest, submitConnectorAccessRequest (outcomes created | pending | approved | denied | key-mismatch | full), forgetConnectorAccessRequest, listPendingConnectorAccessRequests, decideConnectorAccessRequest ('ok' | 'unknown' | 'not-pending') and _resetConnectorAccessRequestsForTests, following the rule order in the PRD exactly (prune first; unknown id creates unless 5 pending, replacing the same clientId's pending request; another key is key-mismatch; denied is reported once then deleted; a later body never changes stored name/platform/scopes). Pure memory, Date.now(), no I/O. Tests use vi.useFakeTimers()/vi.setSystemTime()."
+        },
+        "items": [
+          {
+            "id": "m3-access-request-store.ac1",
+            "title": "Given a new request id and fewer than 5 pending, when submitConnectorAccessRequest runs, then it returns created and a second call with the same key returns pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m3-access-request-store.ac2",
+            "title": "Given a pending request, when decideConnectorAccessRequest approves it and submit runs with the same key, then it returns approved with the stored scopes, and after forgetConnectorAccessRequest the id is unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m3-access-request-store.ac3",
+            "title": "Given 5 pending requests, when a sixth new id arrives, then canAdmitConnectorRequest returns false and submit returns full; after 30 minutes of fake time the expired ones are pruned and a new id is admitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m3-access-request-store.ac4",
+            "title": "Given a pending request, when submit runs with a different keyHex, then it returns key-mismatch; when a new request id arrives with the same clientId, then the earlier pending request is removed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m3-access-request-store.ac5",
+            "title": "Given a denied request, when submit runs, then it returns denied once and the id is unknown afterwards",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m4-access-request-route",
+        "title": "Serve POST /api/connectors/access-request on connector-request channels and gate it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "complex",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "deep",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "api",
+          "requiresInspection": true,
+          "files_scope": [
+            "src/dashboard/server/routes/connector-access-requests.ts",
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/server.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/connector-access-requests-routes.test.ts",
+            "src/dashboard/server/__tests__/channel-listener.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/connector-access-requests-routes.test.ts src/dashboard/server/__tests__/channel-listener.test.ts src/dashboard/server/__tests__/remote-request-gate.test.ts src/dashboard/server/__tests__/connectors.test.ts",
+            "npx vitest run tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the route and gate tests pass",
+            "the no-loss-matrix tests pass with the new row",
+            "connectors.test.ts passes unchanged"
+          ],
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "NFR-1",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "m5-operator-routes",
+            "m6-needs-you-card"
+          ],
+          "parallelSafeReason": "Runs after m2 and m3 through blocks edges; its shared files with m5 are serialized by the m4 -> m5 edge, and no other item touches remote-request-gate.ts or server.ts."
+        },
+        "narrative": {
+          "Action": "PRD work item M-4. New routes file with handleConnectorAccessRequest(bodyText, channel): 403 unless channel.mode is 'connector-request' with requestId and approvalSas; validate body (v 1, UUID_V4 clientId, name 1-64 trimmed, platform in CONNECT_PLATFORMS, scopes subset of CONNECTOR_SCOPE_CHOICES, deduplicated, read:state added); map store outcomes to 201/202/200/403 request-denied/409 key-mismatch/429 too-many-requests; on approved check findActiveChannelTokenByKey (409 link-key-in-use), mint exactly like handleConnectorsExchange (createAccessToken kind connector bound to channel.remoteKeyHex, revoke other active connectors with the same clientId, activity entry), forget the request, answer { v:1, status:'approved', token, tokenId, scopes, descriptor }. Cache-Control no-store on every answer. In remote-request-gate.ts add CONNECTOR_REQUEST_CHANNEL_ALLOWLIST and the connector-request mode check, and answer 401 to the surface off-channel. In server.ts wire takeConnectorRequest: canAdmitConnectorRequest into installChannelListener and register the new route layer next to connectorsRouteLayer. Add the no-loss-matrix row. Put the gate cases in connector-access-requests-routes.test.ts (call remoteGateRejection directly). Add one end-to-end case to channel-listener.test.ts: listener installed with takeConnectorRequest: canAdmitConnectorRequest and an HTTP handler that runs remoteGateRejection then the access-request handler; a mode-04 channel opened through acceptRawChannel(raw, { viaDirectory: true }) gets 201 on POST /api/connectors/access-request and 401 on GET /api/connectors."
+        },
+        "items": [
+          {
+            "id": "m4-access-request-route.ac1",
+            "title": "Given a connector-request channel marker, when the route is POSTed twice with a valid body before any approval, then it answers 201 then 202 and never 200, however many times it is polled",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m4-access-request-route.ac2",
+            "title": "Given the request was approved through decideConnectorAccessRequest, when the same marker POSTs again, then it answers 200 with a token that resolves to a connector record whose connectorKey equals the marker's remoteKeyHex and whose scopes equal the stored scopes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m4-access-request-route.ac3",
+            "title": "Given a denied request the route answers 403 with code request-denied, and given a marker with another key it answers 409 with code key-mismatch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m4-access-request-route.ac4",
+            "title": "Given remoteGateRejection, when POST /api/connectors/access-request arrives on a plain socket it returns status 401; through the real channel listener, a mode-04 channel accepted with viaDirectory gets 201 on that route and 401 on GET /api/connectors",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m4-access-request-route.ac5",
+            "title": "tests/unit/lib/overdeck/no-loss-matrix.ts contains a row for POST /api/connectors/access-request and its tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m5-operator-routes",
+        "title": "Add the root-only list, approve and deny routes for access requests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/connector-access-requests.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/__tests__/connector-access-requests-routes.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/connector-access-requests-routes.test.ts",
+            "npx vitest run tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "route tests pass for list, approve, deny",
+            "no-loss-matrix tests pass with three new rows"
+          ],
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item M-5. In the same routes file: GET /api/connectors/access-requests ({ requests: [{ id, name, platform, scopes, code, createdAt, expiresAt }] } oldest first, ISO timestamps), POST /api/connectors/access-requests/:id/approve and /deny. All three are root only (internal token or root session, same rule as rejectNonRoot in connectors.ts) after the usual dashboard auth / unsafe-mutation checks, mirroring how DELETE /api/connectors/requests/:id is registered. id must be 32 lowercase hex else 404. ok -> 200 { ok: true }, unknown -> 404, not-pending -> 409. Approve and deny each emit one activity entry naming the bot. Add three no-loss-matrix rows."
+        },
+        "items": [
+          {
+            "id": "m5-operator-routes.ac1",
+            "title": "Given a non-root credential kind, when any of the three routes is called, then it answers 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m5-operator-routes.ac2",
+            "title": "Given a root caller and one pending request, when it lists, then the response contains that request with its code, and when it approves, then it gets 200 and a second approve gets 409",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m5-operator-routes.ac3",
+            "title": "Given a root caller and an unknown or expired id, when it approves or denies, then it gets 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m5-operator-routes.ac4",
+            "title": "tests/unit/lib/overdeck/no-loss-matrix.ts contains rows for the three routes and its tests pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m6-needs-you-card",
+        "title": "Show a blocking Needs-you card for each pending bot access request",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "medium",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/botsApi.ts",
+            "src/dashboard/frontend/src/components/ConnectorRequestCard.tsx",
+            "src/dashboard/frontend/src/lib/useDecisions.ts",
+            "src/dashboard/frontend/src/lib/pendingInput.ts",
+            "src/dashboard/frontend/src/components/DecisionsPanel.tsx",
+            "src/dashboard/frontend/src/components/__tests__/ConnectorRequestCard.test.tsx",
+            "src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/frontend/src/components/__tests__/ConnectorRequestCard.test.tsx src/dashboard/frontend/src/lib/__tests__/useDecisions.test.ts src/dashboard/frontend/src/components/__tests__/McpSignInCard.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "card and useDecisions tests pass",
+            "McpSignInCard tests pass unchanged",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD work item M-6. botsApi.ts: BOTS_ACCESS_REQUESTS_QUERY_KEY, ConnectorAccessRequestRow, fetchConnectorAccessRequests (non-200 -> []), decideConnectorAccessRequest(id, 'approve'|'deny') using the same mutation headers as the other botsApi writes. pendingInput.ts: kind 'connectorRequest' labelled 'Bot asks to connect'. useDecisions.ts: Decision.connectorRequest, 'connectorRequest' in the blocking kinds next to 'mcpSignIn', connectorRequestDecisions(rows), a root-gated query (enabled: canSeeMcpSignIns, refetchInterval 5000) merged where mcpSignInDecisions is merged. DecisionsPanel.tsx renders ConnectorRequestCard for d.connectorRequest before d.mcpSignIn. ConnectorRequestCard.tsx copies McpSignInCard's structure: subject '<name> (<platform label>) asks to connect' (label from BOT_PLATFORMS, 'other' -> 'Bot'), the code in data-testid connector-request-code with styles.approvalCode, 'Approve only if your bot shows this code.', scope labels worded like SCOPE_INFO in ConnectBotDialog.tsx, expiry via expiresInText, Approve and Deny that invalidate the query afterwards and show 'HTTP <status>: <error>' in role=alert on failure. Follow the pan-style-guide skill (badge formula, no decorative color). Add src/components/__tests__/ConnectorRequestCard.test.tsx to scripts/frontend-test-subset.txt in sorted position (CI runs only listed frontend tests). Browser UAT of the card belongs to #5799 (no connector can create a request before it ships); here the card is verified by component tests; any browser check uses an isolated Playwright profile."
+        },
+        "items": [
+          {
+            "id": "m6-needs-you-card.ac1",
+            "title": "Given a ConnectorAccessRequestRow, when ConnectorRequestCard renders, then it shows the bot name, the platform label, the code in connector-request-code and one label per asked scope",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m6-needs-you-card.ac2",
+            "title": "When the operator clicks Approve, then the card POSTs to /api/connectors/access-requests/<id>/approve, and Deny POSTs to /api/connectors/access-requests/<id>/deny",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m6-needs-you-card.ac3",
+            "title": "Given the approve call answers 409, when the click completes, then the card renders an alert containing 'HTTP 409'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m6-needs-you-card.ac4",
+            "title": "Given one pending row and a root viewer, when useDecisions builds decisions, then it emits one blocking decision with kind connectorRequest; given a non-root viewer it emits none",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m6-needs-you-card.ac5",
+            "title": "scripts/frontend-test-subset.txt contains src/components/__tests__/ConnectorRequestCard.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "m7-docs",
+        "title": "Document channel mode 04 and connector access requests in ANYWHERE-ARCHITECTURE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-01T23:46:14Z",
+        "metadata": {
+          "difficulty": "simple",
+          "issueLabel": "pan-5686",
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "verify_commands": [
+            "grep -n \"connector-request\" docs/ANYWHERE-ARCHITECTURE.md",
+            "grep -n \"Access requests (PAN-5686)\" docs/ANYWHERE-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "both greps print at least one matching line"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "FR-6",
+            "FR-10",
+            "FR-11",
+            "FR-13"
+          ],
+          "acJustification": "A docs-only item has two observable checks: the wire-format text and the access-request bullet."
+        },
+        "narrative": {
+          "Action": "PRD work item M-7. In docs/ANYWHERE-ARCHITECTURE.md: 'Wire format' lists mode 04 connector-request (XX, request id appended, the same three commit-then-reveal frames as approval; refusal 03 means no room or expired); 'Library and handshakes' gets a bullet for XX connector-request authenticated by the code the bot prints and the Needs-you card shows; 'Connector credentials' gets an 'Access requests (PAN-5686)' bullet: the in-memory store, the 5-request cap, the 30-minute lifetime, the four routes and their answers, minting when the connector collects the token, a restart dropping requests, and the module names connector-access-requests.ts, routes/connector-access-requests.ts and ConnectorRequestCard.tsx. Write plain prose (STE rules)."
+        },
+        "items": [
+          {
+            "id": "m7-docs.ac1",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md 'Wire format' section contains mode 04 connector-request and states that refusal 03 in that mode means no room or an expired request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "m7-docs.ac2",
+            "title": "docs/ANYWHERE-ARCHITECTURE.md contains an 'Access requests (PAN-5686)' bullet naming the 5-request cap, the 30-minute lifetime and the paths POST /api/connectors/access-request, GET /api/connectors/access-requests, POST /api/connectors/access-requests/:id/approve and POST /api/connectors/access-requests/:id/deny",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "m1-wire-mode-04",
+        "to": "m2-accept-mode-04",
+        "type": "blocks"
+      },
+      {
+        "from": "m2-accept-mode-04",
+        "to": "m4-access-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "m3-access-request-store",
+        "to": "m4-access-request-route",
+        "type": "blocks"
+      },
+      {
+        "from": "m4-access-request-route",
+        "to": "m5-operator-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "m3-access-request-store",
+        "to": "m5-operator-routes",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-01-PAN-5686-connect-a-bot-from-one-fixed-prompt-the-bot-starts-the-sign-in-and-the-human-picks-the-machine-no-pairing-string-to-copy.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

@@ -115,13 +115,20 @@ describe('readProjectSecrets (PAN-5061 WI-2)', () => {
   it('drops reserved keys with one warning that names keys but never values', async () => {
     writeFileSync(
       SECRETS,
-      'OVERDECK_HOME=/evil-home-value\nANTHROPIC_BASE_URL=https://evil-proxy-value\nLINEAR_API_KEY=lin-secret-value\n',
+      'OVERDECK_HOME=/evil-home-value\n' +
+        'ANTHROPIC_BASE_URL=https://evil-proxy-value\n' +
+        'SEMGREP_APP_TOKEN=semgrep-secret-value\n' +
+        'LINEAR_API_KEY=lin-secret-value\n',
     );
     const { secrets, warnings } = await read(withSecretsFile(SECRETS));
     expect(secrets).toEqual({ LINEAR_API_KEY: 'lin-secret-value' });
-    expect(warnings).toEqual(['[project-env] acme: secrets_file reserved keys dropped: OVERDECK_HOME, ANTHROPIC_BASE_URL']);
+    expect(warnings).toEqual([
+      '[project-env] acme: secrets_file reserved keys dropped: OVERDECK_HOME, ANTHROPIC_BASE_URL, SEMGREP_APP_TOKEN',
+    ]);
     const all = warnings.join('\n');
-    for (const value of ['/evil-home-value', 'evil-proxy-value', 'lin-secret-value']) expect(all).not.toContain(value);
+    for (const value of ['/evil-home-value', 'evil-proxy-value', 'semgrep-secret-value', 'lin-secret-value']) {
+      expect(all).not.toContain(value);
+    }
   });
 });
 

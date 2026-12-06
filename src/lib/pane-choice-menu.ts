@@ -36,6 +36,13 @@
  *    excluded — the existing tool_permission detection path owns them.
  *  - Multi-select menus ("space to select") are excluded — answering needs
  *    toggle semantics the card does not model.
+ *
+ * One unnumbered shape is also recognised (PAN-4242): Claude Code's
+ * folder-trust dialog, in both its plain ("❯ No, exit") and backstop
+ * ("❯ No, continue without these permissions") variants, with "Yes, I trust
+ * this folder" as the other row and the harness footer directly below. It is
+ * matched by its exact labels only, so the numbered rules above stay as
+ * strict as they were; its options are numbered 1 and 2 in rendered order.
  */
 
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -45,8 +52,12 @@ const CURSOR_CHARS = ['❯', '›']
 /** "❯ 1. Resume from summary (recommended)" / "  2. Resume full session as-is" */
 const OPTION_LINE = /^\s*(❯|›)?\s*(\d{1,2})[.)]\s+(\S.*)$/
 
-/** Box-drawing separator lines (Claude draws ─── rules around its input box). */
-const SEPARATOR_LINE = /^\s*[─━═]{6,}\s*$/
+/**
+ * Box-drawing separator lines. Claude draws ─── rules around its input box and
+ * a ▔▔▔ rule along the top of a dialog (PAN-5681: the usage-limit menu), so
+ * either bounds a menu's context.
+ */
+const SEPARATOR_LINE = /^\s*[─━═▔]{6,}\s*$/
 
 /** Bare input prompt with nothing typed — the menu is gone when this follows. */
 const BARE_PROMPT_LINE = /^\s*(❯|›)\s*$/
@@ -159,7 +170,7 @@ export function parsePaneChoiceMenu(
     // look back through what trailing chrome we would accept anyway.
     if (end - i > MAX_TRAILING_LINES + MAX_OPTIONS) break
   }
-  if (lastOption < 0) return null
+  if (lastOption < 0) return parseClaudeTrustDialog(lines, end)
 
   const optionLines: ParsedOptionLine[] = []
   let firstOption = lastOption
@@ -257,6 +268,61 @@ export function parsePaneChoiceMenu(
   }
 }
 
+const TRUST_CONFIRM_LABEL = 'Yes, I trust this folder'
+const TRUST_DIALOG_TITLE = 'Accessing workspace:'
+/** "❯ No, exit" / "  Yes, I trust this folder" — the trust dialog's unnumbered rows. */
+const UNNUMBERED_OPTION_LINE = /^\s*(❯|›)?\s*(\S.*)$/
+const MAX_TRUST_CONTEXT_LINES = 12
+/** How far above the options the context walk may look for the dialog's top. */
+const MAX_TRUST_CONTEXT_SCAN = 40
+
+/**
+ * PAN-4242: Claude Code's folder-trust dialog, whose two options carry no
+ * numbers. Exact shape only: the harness footer is the last line, the two
+ * option rows sit directly above it (one with the cursor), and one option is
+ * literally "Yes, I trust this folder" while the other starts "No, ". The
+ * options are numbered 1 and 2 in rendered order.
+ */
+function parseClaudeTrustDialog(lines: string[], end: number): PaneChoiceMenu | null {
+  const footer = lines[end]!.trim()
+  if (!looksLikeHarnessFooterHint(footer)) return null
+
+  let bottom = end - 1
+  while (bottom >= 0 && lines[bottom]!.trim() === '') bottom -= 1
+  let top = bottom
+  while (top - 1 >= 0 && lines[top - 1]!.trim() !== '' && !SEPARATOR_LINE.test(lines[top - 1]!)) top -= 1
+  if (bottom < 0 || bottom - top + 1 !== 2) return null
+
+  const rows = [lines[top]!, lines[bottom]!].map((line) => UNNUMBERED_OPTION_LINE.exec(line))
+  if (rows.some((row) => row === null)) return null
+  const parsed = rows.map((row) => ({ cursor: Boolean(row![1]), label: row![2]!.trim() }))
+  const cursorRows = parsed.map((row, index) => (row.cursor ? index : -1)).filter((index) => index >= 0)
+  if (cursorRows.length !== 1) return null
+  const labels = parsed.map((row) => row.label)
+  const confirm = labels.indexOf(TRUST_CONFIRM_LABEL)
+  if (confirm < 0 || !labels[1 - confirm]!.startsWith('No, ')) return null
+
+  // Context: up to the dialog's top rule (or its title line), top-down.
+  const contextLines: string[] = []
+  for (let i = top - 1; i >= 0 && top - i <= MAX_TRUST_CONTEXT_SCAN; i -= 1) {
+    const line = lines[i]!.trim()
+    if (SEPARATOR_LINE.test(line)) break
+    if (line === '' || line === 'Security guide') continue
+    contextLines.unshift(line)
+    if (line === TRUST_DIALOG_TITLE) break
+  }
+  const kept = contextLines.slice(0, MAX_TRUST_CONTEXT_LINES)
+
+  return {
+    title: kept[0] ?? TRUST_DIALOG_TITLE,
+    contextLines: kept,
+    options: labels.map((label, index) => ({ number: index + 1, label, recommended: false })),
+    selectedIndex: cursorRows[0]!,
+    footerHint: footer,
+    confidence: 'high',
+  }
+}
+
 /**
  * True when the pane is blocked on ANY numbered menu, including the permission
  * and multi-select shapes card rendering skips.
@@ -269,6 +335,67 @@ export function parsePaneChoiceMenu(
  */
 export function paneHasBlockingChoiceMenu(paneText: string): boolean {
   return parsePaneChoiceMenu(paneText, { mode: 'guard' }) !== null
+}
+
+/** PAN-5681: what a Claude Code usage-limit menu says. */
+export interface PaneChoiceUsageLimit {
+  /** The limit line, e.g. "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)". */
+  headline: string
+  /** The reset time as the pane shows it ("Dec 3, 2pm (America/New_York)"), or null when absent. */
+  resetsAt: string | null
+}
+
+/** "You've hit your weekly limit", "You've hit your 5-hour limit", "You have hit your usage limit". */
+const USAGE_LIMIT_HEADLINE = /\bhit your\b.{0,40}\blimit\b/i
+const USAGE_LIMIT_RESETS = /\bresets\s+(?:at\s+)?(.+?)\s*$/i
+/** "Stop and wait for limit to reset", "Switch to usage credits", "…continue automatically…" (also `/rate-limit-options`). */
+const USAGE_LIMIT_OPTION = /\blimit to reset\b|\busage credits\b|\bcontinue automatically\b/i
+/** "Wait here, then continue automatically at Dec 3, 2pm". */
+const CONTINUE_AT_OPTION = /\bcontinue automatically at\s+(.+?)\s*$/i
+/** The transcript's "⎿  You've hit…" line sits a few rows above the dialog's ▔ rule. */
+const HEADLINE_SCAN_LINES = 12
+const LEADING_GLYPHS = /^[\s\u00a0⎿│]+/
+const FALLBACK_HEADLINE = "You've hit your usage limit"
+
+/**
+ * PAN-5681: names Claude Code's usage-limit menu, or null for every other menu.
+ *
+ * Claude Code prints the limit as a transcript line ("⎿  You've hit your
+ * weekly limit · resets …") and then opens a dialog under a ▔ rule that holds
+ * only "What do you want to do?" and the options. So the menu is recognized by
+ * its own options ("…limit to reset", "…usage credits"): a limit line in the
+ * context alone could be scrollback above some other menu. The headline and
+ * reset time come from the dialog or the few pane lines above the options when
+ * `paneText` holds them; when the headline has scrolled out of view, the reset
+ * time comes from "continue automatically at …".
+ */
+export function usageLimitOfMenu(
+  menu: Pick<PaneChoiceMenu, 'contextLines' | 'title' | 'options'>,
+  paneText = '',
+): PaneChoiceUsageLimit | null {
+  if (!menu.options.some((option) => USAGE_LIMIT_OPTION.test(option.label))) return null
+  const inDialog = [menu.title, ...menu.contextLines].find((line) => USAGE_LIMIT_HEADLINE.test(line))
+
+  const headline = (inDialog ?? headlineAboveMenu(paneText, menu))?.replace(LEADING_GLYPHS, '').trim()
+  const resets = headline ? USAGE_LIMIT_RESETS.exec(headline)?.[1] : undefined
+  const continueAt = menu.options.map((option) => CONTINUE_AT_OPTION.exec(option.label)?.[1]).find(Boolean)
+  return { headline: headline || FALLBACK_HEADLINE, resetsAt: (resets ?? continueAt)?.trim() || null }
+}
+
+/** The nearest "hit your … limit" line within a few rows above the menu's first option. */
+function headlineAboveMenu(paneText: string, menu: Pick<PaneChoiceMenu, 'options'>): string | undefined {
+  const first = menu.options[0]
+  if (!paneText || !first) return undefined
+  const lines = paneText.split('\n').map(cleanLine)
+  let optionRow = -1
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const parsed = parseOptionLine(lines[i]!)
+    if (parsed && parsed.number === 1 && parsed.rawLabel.startsWith(first.label)) { optionRow = i; break }
+  }
+  for (let i = optionRow - 1; i >= 0 && optionRow - i <= HEADLINE_SCAN_LINES; i -= 1) {
+    if (USAGE_LIMIT_HEADLINE.test(lines[i]!)) return lines[i]
+  }
+  return undefined
 }
 
 /** Stable identity for patrol dedupe — same menu re-parsed must not re-surface. */

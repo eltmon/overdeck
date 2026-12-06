@@ -41,6 +41,12 @@ export interface RebaseOptions {
    * created at this commit under a temporary path no agent uses, pushes the
    * result from there by sha with a lease on this head, and always removes
    * it. See {@link rebaseApprovedHead}.
+   *
+   * PAN-5776: a manual merge passes its reviewed PR head here too, after
+   * checking the workspace is at it, so the push carries only the rebase of
+   * reviewed code. Without this option the branch is rebased in place and
+   * the workspace HEAD is pushed, whatever it holds (the approve route's
+   * pre-review rebase).
    */
   expectedHead?: string;
 }

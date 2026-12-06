@@ -50,4 +50,16 @@ describe('ensurePRExists', () => {
     expect(result.prUrl).toBeUndefined();
     expect(result.error).toContain('Head sha');
   });
+
+  it('titles the new PR "<ID>: <title>" when given an issueTitle (PAN-6130)', async () => {
+    mocks.execFile.mockImplementation(async (_file, args) => {
+      if (args[1] === 'list') return { stdout: '[]', stderr: '' };
+      return { stdout: PR_URL, stderr: '' };
+    });
+
+    await ensurePRExists('PAN-4563', { issueTitle: 'Fix the board' });
+
+    const createCall = mocks.execFile.mock.calls.find(([, args]) => args[1] === 'create');
+    expect(createCall?.[1]).toEqual(expect.arrayContaining(['--title', 'PAN-4563: Fix the board']));
+  });
 });

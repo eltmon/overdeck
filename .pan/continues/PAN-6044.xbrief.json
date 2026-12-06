@@ -1,0 +1,496 @@
+{
+  "version": "1",
+  "issueId": "PAN-6044",
+  "created": "2026-12-05T12:57:21.498Z",
+  "updated": "2026-12-05T22:44:05.033Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:40Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T17:40:48.596Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T18:34Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-05T18:34:03.791Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T18:56:24.480Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T20:01:52.930Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T20:16Z] verification-gate → FAILED — seq 3",
+      "timestamp": "2026-12-05T20:16:52.544Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T21:24:35.594Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T22:44Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-05T22:44:05.033Z"
+    }
+  ],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "contracts.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:57:21.498Z"
+    },
+    "config-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T12:57:46.589Z",
+      "doneAt": "2026-12-05T13:01:11.893Z"
+    },
+    "config-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:11.893Z"
+    },
+    "config-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:11.893Z"
+    },
+    "config-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:11.893Z"
+    },
+    "stores": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:01:13.454Z",
+      "doneAt": "2026-12-05T13:11:56.424Z"
+    },
+    "stores.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:56.424Z"
+    },
+    "stores.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:56.424Z"
+    },
+    "stores.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:56.424Z"
+    },
+    "partitions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:11:57.755Z",
+      "doneAt": "2026-12-05T13:18:34.439Z"
+    },
+    "partitions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:18:34.439Z"
+    },
+    "partitions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:18:34.439Z"
+    },
+    "partitions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:18:34.439Z"
+    },
+    "host-partitions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:18:35.805Z",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "host-partitions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "host-partitions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "host-partitions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "host-partitions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "host-partitions.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:33:01.888Z"
+    },
+    "profiles-service": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:33:04.196Z",
+      "doneAt": "2026-12-05T13:50:35.301Z"
+    },
+    "profiles-service.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:50:35.301Z"
+    },
+    "profiles-service.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:50:35.301Z"
+    },
+    "profiles-service.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:50:35.301Z"
+    },
+    "profiles-service.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:50:35.301Z"
+    },
+    "cookie-clear": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T13:50:37.128Z",
+      "doneAt": "2026-12-05T14:34:53.022Z"
+    },
+    "cookie-clear.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:34:53.022Z"
+    },
+    "cookie-clear.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:34:53.022Z"
+    },
+    "cookie-clear.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:34:53.022Z"
+    },
+    "identity": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T14:34:54.499Z",
+      "doneAt": "2026-12-05T14:42:34.202Z"
+    },
+    "identity.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:42:34.202Z"
+    },
+    "identity.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:42:34.202Z"
+    },
+    "identity.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:42:34.202Z"
+    },
+    "site-display": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T14:42:35.681Z",
+      "doneAt": "2026-12-05T14:48:57.561Z"
+    },
+    "site-display.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:57.561Z"
+    },
+    "site-display.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:57.561Z"
+    },
+    "site-display.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:57.561Z"
+    },
+    "navigation-gate": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T14:48:59.440Z",
+      "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "navigation-gate.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "navigation-gate.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "navigation-gate.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "navigation-gate.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:36:09.959Z"
+    },
+    "permissions": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T15:36:11.378Z",
+      "doneAt": "2026-12-05T15:58:17.304Z"
+    },
+    "permissions.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:58:17.304Z"
+    },
+    "permissions.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:58:17.304Z"
+    },
+    "permissions.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:58:17.304Z"
+    },
+    "permissions.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:58:17.304Z"
+    },
+    "certificates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T15:58:18.931Z",
+      "doneAt": "2026-12-05T16:19:21.130Z"
+    },
+    "certificates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:19:21.130Z"
+    },
+    "certificates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:19:21.130Z"
+    },
+    "certificates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:19:21.130Z"
+    },
+    "certificates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:19:21.130Z"
+    },
+    "profile-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:19:22.586Z",
+      "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "profile-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "profile-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "profile-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "profile-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:32:32.615Z"
+    },
+    "site-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:32:33.986Z",
+      "doneAt": "2026-12-05T16:40:52.352Z"
+    },
+    "site-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:40:52.352Z"
+    },
+    "site-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:40:52.352Z"
+    },
+    "site-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:40:52.352Z"
+    },
+    "site-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:40:52.352Z"
+    },
+    "cli-profiles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:40:53.877Z",
+      "doneAt": "2026-12-05T16:46:12.142Z"
+    },
+    "cli-profiles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:46:12.142Z"
+    },
+    "cli-profiles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:46:12.142Z"
+    },
+    "cli-profiles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:46:12.142Z"
+    },
+    "cli-sites": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:46:13.780Z",
+      "doneAt": "2026-12-05T16:49:59.599Z"
+    },
+    "cli-sites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:49:59.599Z"
+    },
+    "cli-sites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:49:59.599Z"
+    },
+    "cli-sites.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:49:59.599Z"
+    },
+    "settings-profiles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:50:01.061Z",
+      "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-profiles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-profiles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-profiles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-profiles.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:54:54.157Z"
+    },
+    "settings-cookies": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:54:55.542Z",
+      "doneAt": "2026-12-05T16:56:48.978Z"
+    },
+    "settings-cookies.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:56:48.978Z"
+    },
+    "settings-cookies.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:56:48.978Z"
+    },
+    "settings-cookies.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:56:48.978Z"
+    },
+    "settings-sites": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:56:50.287Z",
+      "doneAt": "2026-12-05T16:59:25.211Z"
+    },
+    "settings-sites.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:59:25.211Z"
+    },
+    "settings-sites.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:59:25.211Z"
+    },
+    "settings-sites.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:59:25.211Z"
+    },
+    "live-checkpoints": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T16:59:49.554Z",
+      "doneAt": "2026-12-05T17:01:00.032Z"
+    },
+    "live-checkpoints.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:01:00.032Z"
+    },
+    "live-checkpoints.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:01:00.032Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6044",
+      "claimedAt": "2026-12-05T17:01:01.556Z",
+      "doneAt": "2026-12-05T17:32:12.679Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:32:12.679Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:32:12.679Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:32:12.679Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T17:32:12.679Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T17:40:48Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6044\n\nPull request: https://github.com/eltmon/overdeck/pull/6105 (head `15e840b9`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145763547146/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47548830093/job/145763547146  \n```\nnt:hook-bundles\n> node scripts/check-hook-bundles.mjs\n\n✖ sync-sources/hooks/record-cost-event.js is stale — run 'npm run build:scripts' and commit the result (PAN-5879).\n    first difference at line 20083:\n    committed: //#region ../../packages/contracts/src/browser.ts\n    rebuilt:   //#region ../../packages/contracts/src/browser-profile.ts\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/928ca319-5616-45eb-a9a9-56ba6ebe8db2' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T18:34:03Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6044\n\n# Review — PAN-6044\n## Verdict: CHANGES REQUESTED — clearing all cookies in the Incognito profile never deletes its trusted certificates (FR-12 / AC-7)\n\n## Context\n- Run ID: agent-pan-6044-review-a13eeab9\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6044/.pan/review/agent-pan-6044-review-a13eeab9/context.json\n- Branch / workspace: feature/pan-6044 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6044\n- PR: https://github.com/eltmon/overdeck/pull/6105 (OPEN, MERGEABLE)\n- HEAD reviewed: a13eeab97a3a9f4a0bcd3e980398050a7b918389\n- Base: origin/main e92b66a607e (merge base); prior cycle: none (first review)\n\n## Blocking Findings\n\n### [requirements] Incognito \"clear all cookies\" keeps the profile's trusted certificates — `src/lib/browser/profiles.ts:496`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-12, AC-7, PRD §5.11).\n- Trigger and changed-code connection: a certificate is trusted on an incognito tab (`POST /api/browser/tabs/:tabId/certificate/trust` or `pan browser cert trust <tabId>`; `trustTabCertificate` stores the record under `tab.profileId === 'incognito'`, and nothing refuses trust in incognito). The operator then clears all cookies of Incognito (Settings → Browser → Profiles → Incognito → Clear data, or `pan browser profile clear incognito`). `BrowserProfiles.clearCookies` takes the incognito branch (lines 496–502), which returns `{ removed: 0, reloadedTabs: 0 }` when the context is not live, or restarts the partition and returns, in both cases before `deps.sites.deleteTrustForProfile(profileId)` (line 505), which only the non-incognito path reaches.\n- Expected / observed / impact: FR-12 says \"clearing all also deletes that profile's trust records\", and AC-7 says \"clearing all forgets trust records\", with no incognito exception. PRD §5.11 describes the incognito branch (\"closes the incognito context instead\") and then, for `scope: 'all'`, the trust deletion. Observed: the trust row survives in `overdeck.db`; the next incognito tab that meets that certificate loads it without a failure. The operator believes the reset forgot the trust; it did not.\n- Evidence: static trace of `clearCookies` (`profiles.ts` 494–506) and `trustTabCertificate` (`certificate-trust.ts` 236–262, no profile guard). `cookie-clear.test.ts` covers trust deletion only for a persistent profile (lines 111–140) and covers incognito only for the cookie count (line 142). Not reproduced live.\n- Fix: in the incognito branch for `scope: 'all'`, call `deps.sites.deleteTrustForProfile(INCOGNITO_BROWSER_PROFILE_ID)` on both the live and the not-live paths (closing the context already drops Chromium's cached allowance). Add a `cookie-clear.test.ts` case: trust a record under `incognito`, clear `all`, expect `listTrust('incognito')` to be empty.\n\n## Non-blocking Findings\n\n### [requirements/spec] Incognito site decisions persist across sessions\n- Severity: ? MAY (specification gap; whole_feature_scope)\n- Remembered permission answers, per-site display and trust records for `incognito` are stored in `overdeck.db` like any other profile's, while the changelog says \"`Incognito` keeps nothing after its last tab closes\". Chrome keeps incognito site-setting changes in memory only. P8b (#6071) should decide whether \"Remember\" is offered in incognito, or the stores should treat `incognito` writes as session-only.\n\n### [requirements/spec] FR-9 is met only for navigations the host starts (CP-A (b) partial) — `src/lib/browser/navigation-gate.ts`\n- Severity: ~ SHOULD (documented platform limitation; spec correction needed)\n- FR-9: \"Per-site zoom and appearance are stored per (profile, site) and applied to the main frame before the new document's scripts run.\" The checkpoint found that Chromium holds `Emulation` commands sent during an in-flight navigation until commit, so after a page-initiated link click or redirect to another site a first-script `matchMedia` / `userAgentData` read can see the previous site's value. Host-started navigations (`openTab`, `navigate`, `loadTab`) call `prepare(url)` first and meet FR-9; request headers are always rewritten, so servers see the right identity. PRD §8 gave a fallback only for CP-A (a)/(c); AC-16 asks only that the result be recorded, which `docs/BROWSER-ARCHITECTURE.md` \"P8 checkpoint results\" does.\n- Spec correction: FR-9 should read \"applied before the first script for navigations Overdeck starts, and at commit for page-initiated navigations\", or a follow-up should chase first-script accuracy. See Scope Note.\n\n### [requirements/spec] FR-6's `execution_host_unsupported` answer is unreachable by design\n- Severity: ? MAY (specification contradiction)\n- FR-6: \"Opening a tab on a linked execution host answers 400 `execution_host_unsupported` with the message in §5.5 until P11.\" §5.5: \"Opening a tab with a linked host is not exposed by any route in P8; `BrowserProfiles` has no such parameter.\" The code follows §5.5: `EXECUTION_HOST_UNSUPPORTED_MESSAGE` exists in `partitions.ts` but no route can request a linked host, so no 400 is ever sent. Not an implementation failure; the FR should defer the 400 to P11.\n\n### [security] Certificate trust compares the server-side probe's fingerprint, not the certificate Chromium received — `src/lib/browser/certificate-trust.ts`\n- Severity: ? MAY (spec design limit, hypothesis)\n- `Security.certificateError` carries no certificate, so `decide` re-reads the leaf over a separate Node TLS connection (cached 60 s) and continues when that fingerprint matches the record. An on-path attacker who serves the trusted certificate to the dashboard's probe and a different one to Chromium (or switches within the 60 s cache) would pass. Both connections leave the same host, so the attacker must tell the two TLS clients apart. This is the approved D-8/§5.10 design; later hardening could compare against Chromium's own certificate (for example `Network.responseReceived` `securityDetails`) and skip the cache for decisions.\n\n### [performance] Permission waiters grow without a cap — `src/lib/browser/permission-shim.ts` (`enqueue`)\n- Severity: ? MAY (hypothesis)\n- The binding is visible to page scripts. A page calling it in a loop with fresh ids appends a waiter to the joined queue entry each time; the array is freed only on answer, dismissal, navigation or the 60 s timeout. The queue itself is bounded (one entry per origin × 5 permissions). A per-entry waiter cap would close it. No reachable harm demonstrated.\n\n### [correctness] `closeContext` is not serialized against a concurrent `contextFor` of the same partition — `src/lib/browser/server-browser-contexts.ts`\n- Severity: ? MAY (hypothesis)\n- `closeContext` deletes the cache key before the persistent Chromium has exited. A tab load in that window (for example right after Forget certificate or Clear cookies restarts the partition) launches a second Chromium on the same user-data directory, which can fail on Chromium's profile lock; the tab shows a launch error and a retry works. P1's `clearProfile` avoids this with the `clearing` map; registering the close there would serialize it. Not reproduced.\n\n### Stub-UI scanner flags — false positives\n- `CookiesPanel.tsx:16` `clearing` is set by \"Clear cookies…\" (`setClearing(true)`) and drives `ClearCookiesDialog`.\n- `ProfilesPanel.tsx:89` `adding` is set by \"Add profile\" (`setAdding(true)`) and drives `NewProfileDialog`.\n- Both have real writers and real data.\n\n## Coverage\n\n### Dimensions\n- **Correctness:** host partition semantics (D-3/D-4: `openContext`, `closePartition`, `onContextClosed` engine loss vs partition loss, other partitions closed on engine loss); partition lifecycle (60 s idle with in-flight guard, incognito last-tab close one turn later); popups go through `persistNewTab`, so adopted incognito popups are never stored (FR-5); the restore list loads into the tab manager during `ServerBrowser` construction, before `BrowserProfiles` runs its start-up sweep, so managed profiles with restorable tabs are kept (AC-6); resolution order; delete (tabs → partition → `@` siblings via exact regex → rows incl. bindings and site rows → default reset); settings writer (path-scoped `setIn`, validation, serialized; the main Settings save never touches `browser:`); navigation gate (`continueRequest` in `finally`); permission shim (origin from the top-level URL); certificate handler and `requestfailed` → `LoadFailed`; `host-errors.ts` `isServerBrowserError` includes the three new errors, so `attempt` keeps their 404/409 answers; tab-manager `setSiteState` + `siteState` event (no exhaustive consumers exist).\n- **Security:** all 15 new routes have `admin` rows; every mutation calls `guardedBody` → `rejectUnsafeDashboardMutationRequest` first; `profileId` inputs are checked against the store before any directory use and are `encodeURIComponent`-encoded (`@`, `.`/`..` handled); profile dirs stay 0700; the shim's payload origin is ignored; trust binds to fingerprint + error type; the probe only reaches origins Chromium already connected to.\n- **Performance:** no `execSync`/sync child processes added; TLS probe async with 5 s timeout and 60 s cache; SQLite access follows P1's `tab-store` pattern; cookie counts read only for live contexts; idle partitions close after 60 s; cold partitions pass `assertLaunchHeadroom` (NFR-3).\n- **Requirements/UX:** Settings → Browser is reachable (nav item between Terminal and TTS; section rendered in `SettingsPage`); every panel has loading/error/empty states; destructive confirms for delete and clear; toasts with counts.\n\n### FR / NFR map\n| Req | Status | Evidence |\n|---|---|---|\n| FR-1 profiles, own dirs | Met | `profile-store.ts`, `partitionDirectory`, 24-limit in `create` |\n| FR-2 resolution, explicit id, popups | Met | `profile-resolution.ts`; `openTab` 404 `profile_not_found`; popups keep opener profile |\n| FR-3 CRUD/default/scope/bindings | Met | routes, CLI, Settings |\n| FR-4 managed + GC | Met | `ensureManagedProfile`, `sweepManagedProfiles` |\n| FR-5 incognito | Met | `persistNewTab` early return; last-tab close |\n| FR-6 partitions | Met except the unreachable 400 (spec contradiction above) | `partitions.ts`, sweep |\n| FR-7 reopen | Met | `BrowserProfiles.reopen`, `same_profile` |\n| FR-8 identity | Met | `site-identity.ts`, gate header rewrite |\n| FR-9 per-site display | Partial for page-initiated cross-site navigations (non-blocking, documented) | CP-A results |\n| FR-10 permissions | Met | shim + grants + Settings editing |\n| FR-11 certificates | Met | handler, probe, trust/forget |\n| FR-12 clear cookies | **Unmet for Incognito** (blocking finding) | `profiles.ts:496` |\n| FR-13 Settings sections | Met | four sub-sections |\n| NFR-1 no blocking | Met | async TLS/CDP; no sync child processes |\n| NFR-2 security | Met | admin rows, mutation guard, origin never from payload, fingerprint binding, 0700 |\n| NFR-3 resource bounds | Met | `assertPartitionHeadroom`, 60 s idle close |\n| NFR-4 never paused | Met | `finally` continue; `navigation-gate.test.ts` |\n| NFR-5 clear messages | Met | `reason` strings, `platformNote`, docs |\n| NFR-6 file size | Met | `server-browser.ts` 993 lines; `lint:file-size` passed |\n\n### AC matrix\n| AC | Status | Evidence |\n|---|---|---|\n| AC-1 contracts | Met | `browser-profile.test.ts` (see Verification); snapshot fields optional |\n| AC-2 config | Met | throw text in `config-yaml/browser.ts`; `settings.test.ts`, `browser-config.test.ts` |\n| AC-3 stores | Met | `profile-store.test.ts`, `site-store.test.ts` |\n| AC-4 partitions | Met | `partitions.test.ts` |\n| AC-5 host partitions | Met | `server-browser-partitions.test.ts`; 993 lines |\n| AC-6 resolution / GC | Met | `profile-resolution.test.ts`, `profiles.test.ts`; restore list loaded before the sweep |\n| AC-7 cookie clear | **Unmet for Incognito** | blocking finding |\n| AC-8 identity | Met | `site-identity.test.ts` |\n| AC-9 site display | Met | `site-display.test.ts` |\n| AC-10 gate | Met | `navigation-gate.test.ts` |\n| AC-11 permissions | Met | `permission-shim.test.ts` (forged origin ignored; 60 s timeout with fake timers; `getDisplayMedia` NotAllowedError) |\n| AC-12 certificates | Met | `certificate-trust.test.ts` (injected clock for the probe cache) |\n| AC-13 route rows | Met | 15 `route-scopes.ts` rows; no-loss, telemetry and TELEMETRY.md rows; CI lint/test green |\n| AC-14 CLI | Met | CLI tests; `printFailure`/`usageError` set exit code 1 |\n| AC-15 Settings UI | Met | 5 component test files, listed in `scripts/frontend-test-subset.txt` |\n| AC-16 checkpoints | Met | `docs/BROWSER-ARCHITECTURE.md` \"P8 checkpoint results\" |\n| AC-17 docs | Met | `configuration/browser.mdx` sections + three keys; `cli/core-commands.mdx` (29 `pan browser` mentions); `changelog.d/pan-6044.md` |\n\nNon-goals respected: no in-pane UI, no cookie import, no linked-host tab route, no MCP tools, no Engine/General sections, `features/browser.mdx` not created, file-size allowlist and `infra.ts` untouched.\n\n### Changed-file ledger (94 files)\n- Read in full: `src/lib/browser/{permission-shim,site-permissions,tab-guards,profiles,profile-resolution,partitions,partition-lifecycle,certificate-trust,navigation-gate,site-display,settings}.ts`; all files under `src/dashboard/frontend/src/components/Settings/browser/` (non-test), `sections/BrowserSection.tsx`; `src/dashboard/server/routes/{browser-profiles,browser-sites}.ts`; `src/cli/commands/browser-request.ts`.\n- Read as diffs: `server-browser.ts`, `server-browser-contexts.ts`, `recovery.ts`, `tab-page.ts`, `tab-manager.ts`, `host-types.ts`, `routes/browser.ts`, `route-scopes.ts`, `server.ts`, `config-yaml/browser.ts`, `contracts/src/browser.ts`, `SettingsPage.tsx`, `settingsPageConstants.ts`, `cli/commands/browser.ts`.\n- Read in part (relevant regions): `site-store.ts` (schema, statements), `profile-store.ts` (`deleteProfileRows`), `site-identity.ts` (rule table), `cookie-clear.ts`, `host-errors.ts` (classes, `isServerBrowserError`), CLI `browser-profiles.ts` (registration) and `browser-sites.ts` (identity, permission verbs).\n- Not read line by line, covered by tests and CI: `packages/contracts/src/browser-profile.ts`, `telemetry.ts`, `index.ts`; remaining CLI command bodies; `cli/core-commands.mdx` body (mention count only).\n- Generated / build output: `composer-commands.generated.ts` (regenerated for new verbs), `sync-sources/hooks/record-cost-event.js` (rebuilt because it bundles `@overdeck/contracts`; diff is the new module).\n- Docs: `configuration/browser.mdx`, `docs/BROWSER-ARCHITECTURE.md` (checkpoint section), `changelog.d/pan-6044.md` read; `docs/TELEMETRY.md`, `docs/research/browser/UPSTREAM.md`, `CLAUDE.md` checked by diff.\n- Tests: no `skipIf`/`.only` in any changed test file (grep); fake timers in `permission-shim.test.ts` and `server-browser-partitions.test.ts`; injected clocks in `certificate-trust.test.ts`; real Chromium only in `*.slow.test.ts`.\n- Planning artifacts (`.pan/continues`, `.pan/drafts`, `.pan/specs`), `scripts/upstream-ports.json`, `scripts/frontend-test-subset.txt`, `tests/unit/lib/overdeck/no-loss-matrix.ts`: not runtime code; rows checked.\n\n## Verification\n- CI on PR head a13eeab (`gh pr checks 6105`, re-read before signaling): all jobs pass — build (22), lint, lint-group core/effect/skills/state, test, test-shard 1–4, test-e2e, integrations, clean install + server smoke, bare-host linux/macos, mobile-android, prompt-trailer gate.\n- `npm run lint:effect-diagnostics` (exact HEAD): passed, \"227 known findings; none new\".\n- `npm run lint:file-size`: passed.\n- Focused backend tests (permission-shim, site-permissions, certificate-trust, navigation-gate, profiles, server-browser-partitions, server-browser-contexts, profile-resolution, both route files, both CLI files): 12 files, 123/123 passed. A first run failed only because the review sandbox's TMPDIR sits under the real `~/.overdeck`, which `tests/setup/no-real-home-writes.ts` blocks; rerun with `TMPDIR=/tmp/claude/pan6044` passed.\n- Frontend Settings → Browser tests: 5 files, 20/20 passed.\n- Remaining cited unit tests (contracts browser-profile, settings, browser-config, profile-store, site-store, partitions, cookie-clear, site-identity, site-display): the local run was killed by its 900 s timeout (exit 143, waiting in the shared gate admission queue), so it is unverified locally. The CI `test` / `test-shard 1–4` jobs on this exact HEAD passed and run these files. The blocking finding does not rest on these tests: `cookie-clear.test.ts` was read, and it covers trust deletion only for a persistent profile.\n- Route-registration tests (route-scopes, no-loss-matrix, telemetry-docs): the local run was killed by its 900 s timeout (exit 143; it waited in the shared gate admission queue), so it is unverified locally. The CI `test` and `test-shard` jobs on this exact HEAD passed, and they include these files.\n- Not run: slow Chromium tests (`site-guards.slow.test.ts`; the work agent recorded results in the architecture doc); full suite (CI owns it).\n\n## Scope Note\n- FR-9 needs a spec correction or a follow-up: per-site display and script-visible identity reach the first script only for navigations Overdeck starts. Page-initiated cross-site link clicks and redirects get them at commit (Chromium limitation, CP-A (b)). Decide whether that is acceptable for P8 or file a follow-up.\n- FR-6's 400 `execution_host_unsupported` contradicts §5.5 (no route can request a linked host in P8); move it to P11's requirements.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6044/.pan/review/agent-pan-6044-review-a13eeab9/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6044 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "verification-gate",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T20:16:52Z",
+      "markdownBody": "VERIFICATION FAILED for PAN-6044 (attempt 1/3):\n\nFailed check: sync-target-branch\n\nSync with main FAILED — merge conflicts detected:\n\nMerge conflicts with main:\n  - docs/TELEMETRY.md\n\n## REQUIRED: Resolve merge conflicts BEFORE resubmitting\n\n1. Run: `git fetch origin main && git merge origin/main`\n2. Resolve all conflicts in the listed files\n3. Run the project's build and tests to verify nothing broke\n4. Commit and push ALL changes\n\nAfter fixing:\n1. Run the project's build and tests\n2. Commit and push ALL changes\n3. ONLY THEN resubmit: pan review request PAN-6044 -m \"Fixed sync-target-branch\"\n\nDo NOT resubmit until all repos sync cleanly and tests pass."
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T22:44:05Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6044\n\nPull request: https://github.com/eltmon/overdeck/pull/6105 (head `22a83bcd`)\n\nSource: check_run:lint-group (core)\n\n## Failing checks (1)\n\n### lint-group (core)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145856162868/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47578138516/job/145856162868  \n```\nrgs\":[{\"name\":\"id\",\"required\":true,\"variadic\":false}],\"options\":[{\"flags\":\"-m, --message <text>\",\"description\":\"Message describing the fixes applied\",\"required\":true,\"valueHint\":\"text\"}],\"aliases\":[],\"category\":\"Review\"},\ncomposer-command manifest has drifted from the CLI registry — run 'npm run generate:slash-commands' and commit the result\n##[error]Process completed with exit code 1.\nPost job cleanup.\n[command]/usr/bin/git version\ngit version 2.56.1\nTemporarily overriding HOME='/home/runner/work/_temp/a9ef2b4c-392c-4f63-9582-120570a83bd7' before making global git config changes\nAdding repository directory to the temporary git global config as a safe directory\n[command]/usr/bin/git config --global --add safe.directory /home/runner/work/overdeck/overdeck\n[command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\nhttp.https://github.com/.extraheader\n[command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader\n[command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n[command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n[command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\nCleaning up orphan processes\n##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-node@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

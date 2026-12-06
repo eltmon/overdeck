@@ -65,6 +65,7 @@ CREATE TABLE `conversation_files` (
 );
 --> statement-breakpoint
 CREATE INDEX `conv_files_conv_idx` ON `conversation_files` (`conversation_id`);--> statement-breakpoint
+CREATE INDEX `conv_files_locator_idx` ON `conversation_files` (`locator`);--> statement-breakpoint
 CREATE TABLE `conversation_pull_requests` (
 	`conversation_id` text NOT NULL,
 	`host` text NOT NULL,
@@ -178,6 +179,9 @@ CREATE TABLE `conversations` (
 	`auto_settle_override` text,
 	`idle_reset_at` integer,
 	`started_by_environment_id` text,
+	`stopped_on_purpose_at` integer,
+	`started_by` text,
+	`started_by_conversation_id` text,
 	FOREIGN KEY (`handoff_target_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`cleared_to_conv_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
 	FOREIGN KEY (`parent_conversation_id`) REFERENCES `conversations`(`id`) ON UPDATE no action ON DELETE no action,
@@ -205,7 +209,8 @@ CREATE TABLE `cost_events` (
 	`cost` real,
 	`request_id` text,
 	`source_file` text,
-	`effort` text
+	`effort` text,
+	`account_key` text
 );
 --> statement-breakpoint
 CREATE INDEX `cost_issue_idx` ON `cost_events` (`issue_id`);--> statement-breakpoint

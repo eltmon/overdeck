@@ -1,0 +1,854 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T02:30:57Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5843: Resources page numbers are wrong under Herdr: agent CPU/memory/cost always 0, idle = dashboard uptime, Deacon stats hard-coded 0, load missing",
+    "updated": "2026-12-03T02:39:55.923Z"
+  },
+  "plan": {
+    "id": "pan-5843",
+    "title": "Resources page numbers are wrong under Herdr: agent CPU/memory/cost always 0, idle = dashboard uptime, Deacon stats hard-coded 0, load missing",
+    "status": "running",
+    "uid": "26de9602-33b6-4d20-92e7-f0979b0b01b8",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T02:30:57Z",
+    "updated": "2026-12-03T02:39:55.923Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5843",
+        "label": "PAN-5843",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5879",
+        "label": "PAN-5879 (Claude Code cost ingestion, out of scope)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5843.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "resources",
+      "herdr",
+      "dashboard",
+      "liveness",
+      "costs",
+      "bug"
+    ],
+    "narratives": {
+      "Problem": "On a Herdr host every Resources agent row reads 0% CPU, 0 B and $0.00, idle minutes equal dashboard uptime, the header counts every pane as active, the Deacon and Dashboard rows hard-code CPU 0 (Deacon also memory 0), and load shows only the 1-minute value. Root causes (verified 2026-12-03): agent stats match Herdr pane ids (w2F7:p8) against tmux census session names and against cost agent_ids; idle reads pane.stateSince, and the runtime mirror's boot seed (updatedAtSequence 0) carries the same stateSince; host-vitals counts use hasLiveTmuxSession:true for every row; core-services literals; host-vitals sets load to [1m, null, null]. Host-process CPU was measured correct (17.8% payload vs 19.2% from /proc).",
+      "Proposal": "Resolve a Herdr agent's root pid from pane.process_info shell_pid (cached per pane, concurrency 4, failures yield null) and sum its subtree from the census process table; look cost up by paneAgentKey and carry agentId on each row; add liveness.displayIdleAgeMs that ignores seeded mirror entries and drive the status chip from it with a 15 s memo; report hostVitals.agents as live/working/blocked/idle/finished by isPaneStateLive and pane state; read all three os.loadavg() values; give the Deacon and Dashboard rows their pids' census CPU and RSS; pin the runaway patrol CPU math with a regression test; document every number's source and scope.",
+      "NonGoals": "- Fixing Claude Code cost ingestion into cost_events (#5879); Claude Code rows keep reading $0 until it lands\n- Changing isIdle or idleAgeMs (nudge and runaway patrols keep reading seeded mirror entries as activity)\n- Changing Host-process sampling, its cgroup scope or its exclusions\n- The Support fleet core-service row (never receives supportProcesses)\n- Null CPU/memory vitals while system health is still measuring after a restart (only rendering null as — is in scope)\n- Disk and Docker vitals reading 0 (#5839)\n- Replacing ps lifetime-average CPU on agent rows with a recent sample\n- Changing the agent row id (stays the pane id)\n- Host processes on non-Linux hosts\n- Any contracts package change"
+    },
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5843.md",
+      "sizeJustification": "28+ files across 7 path prefixes, but the code change is concentrated in src/dashboard/server/routes/resources (agents-stats, host-vitals, core-services, snapshot), src/dashboard/frontend/src/components/resources and src/lib (liveness, herdr-pane-shell). The other 'subsystems' are single doc files (features/dashboard-views.mdx, docs/DASHBOARD-ARCHITECTURE.md, changelog.d/pan-5843.md) and the CI frontend-subset list. About half the files are tests that need census/backend mocks. Items serialize on agents-stats.ts, types.ts, snapshot.ts, host-vitals.ts and VitalsStrip.tsx, so sibling issues would put two branches on the same files; the issue itself is one bug report about one page.",
+      "canonicalFilename": "2026-12-03-PAN-5843-resources-page-numbers-are-wrong-under-herdr-agent-cpu-memory-cost-always-0-idle-dashboard-uptime-deacon-stats-hard-coded-0-load-missing.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Herdr agent root pid is the pane's shell_pid from pane.process_info; subtree summed from the census process table",
+        "rationale": "The issue names shell_pid; the shell is the pane root exactly as tmux pane_pid is, so both backends sum the same kind of tree. Verified live: claude (892375) descends from shell 891827."
+      },
+      {
+        "summary": "Backend path chosen by hostTerminalBackendName(); herdr => shell-pid probe, otherwise the unchanged tmux census path",
+        "rationale": "Under a Herdr policy listBackendPanes returns only Herdr panes, so per-pane backend detection is unnecessary; liveness.ts uses the same host policy."
+      },
+      {
+        "summary": "Keep the census ps table as the agent process table (no second sampler); document that pcpu is a lifetime average",
+        "rationale": "One process table shared with the tmux path; the issue compared against ps; adding the patrol's 30 s records as a second source adds complexity outside the issue."
+      },
+      {
+        "summary": "Add liveness.displayIdleAgeMs that ignores seeded mirror entries (updatedAtSequence 0); leave isIdle/idleAgeMs unchanged",
+        "rationale": "Verified the boot seed carries stateSince (agent-min-1161 mirror lastActivity = dashboard start, sequence 0), so reusing idleAgeMs would reproduce the bug; the patrols rely on today's conservative post-restart reading."
+      },
+      {
+        "summary": "Header headline = live agent panes by isPaneStateLive; sub-line = working/blocked/idle(idle+unknown)/finished(done); fields sessions/active/idleOver15m removed",
+        "rationale": "The top bar (useAgentsWorking) counts store agents whose lifecycle status passes isRunningAgentStatus (started and not stopped) plus conversations with isWorking. The Resources payload has no store status, so it answers the same question (is the agent running) from the backend with PAN-5013's single rule isPaneStateLive. The top bar also adds working conversations and skips idle ones, so the two numbers can differ; each label now says what it counts."
+      },
+      {
+        "summary": "Cost lookup by paneAgentKey; ACs are test-level; Claude Code ingestion filed as #5879",
+        "rationale": "cost_events.agent_id holds agent keys; but no Claude Code rows reach the table after 2026-09-19 (JSONL has them), which is a separate pipeline bug."
+      },
+      {
+        "summary": "Deacon and Dashboard CPU/memory read from census processesByPid",
+        "rationale": "The census is the same ps table the issue compared against (2.4% CPU, 224 MB RSS); no new /proc sampler needed."
+      },
+      {
+        "summary": "Host-process CPU: no sampling change, regression test plus docs",
+        "rationale": "Measured correct (17.8% vs 19.2%); the busy host processes are outside the scanned cgroups or excluded by design."
+      },
+      {
+        "summary": "statusChip.idleMinutes becomes number | null; null renders as plain 'idle'",
+        "rationale": "Without any work-activity signal the honest answer is unknown, not 0 or dashboard uptime."
+      },
+      {
+        "summary": "Row status chip follows work activity (idle after 5 min without activity), while the header breakdown follows backend pane state",
+        "rationale": "The issue asks for both: idleness from liveness.ts on rows, and a working/blocked/idle/finished breakdown in the header. A pane that finished 2 minutes ago shows a working chip and counts as finished; the docs explain the difference."
+      }
+    ],
+    "items": [
+      {
+        "id": "herdr-shell-pid",
+        "title": "Export readPaneShellPid from herdr-pane-shell.ts and reuse it in readPaneShellOrigin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/terminal-backends/herdr-pane-shell.ts",
+            "tests/unit/lib/terminal-backends/herdr-pane-shell.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/terminal-backends/herdr-pane-shell.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "herdr-pane-shell.test.ts passes including the new readPaneShellPid describe block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add `export async function readPaneShellPid(paneId, api: Pick<HerdrApiClient,'call'>, timeoutMs = PROBE_TIMEOUT_MS): Promise<number | null>` calling `pane.process_info` with `{ pane_id: paneId }` and `{ timeoutMs }`; return `shell_pid` only when it is a positive integer, else null; return null when the call rejects. Make `readPaneShellOrigin` call it (`if (shellPid === null) return UNKNOWN;`) with its behavior unchanged. Add a `describe('readPaneShellPid')` block to the existing test file."
+        },
+        "items": [
+          {
+            "id": "herdr-shell-pid.ac1",
+            "title": "Given process_info { shell_pid: 891827 }, readPaneShellPid returns 891827 and calls pane.process_info with { pane_id: 'w1:p1' } and { timeoutMs: 2000 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-shell-pid.ac2",
+            "title": "readPaneShellPid returns null for a missing shell_pid, for 0, for -1, for 1.5, and when the api call rejects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "herdr-shell-pid.ac3",
+            "title": "readPaneShellOrigin returns the same results as before: every existing readPaneShellOrigin case in herdr-pane-shell.test.ts still succeeds unchanged after it delegates to readPaneShellPid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-root-pid-herdr",
+        "title": "Resolve Herdr agent rows' root pid from the cached shell pid and sum its process subtree",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "agent-cost-key",
+            "agent-idle-chip"
+          ],
+          "files_scope": [
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "tests/unit/dashboard/routes/resources-agents.test.ts",
+            "tests/unit/dashboard/routes/resources-agent-panes.test.ts",
+            "tests/unit/dashboard/routes/resources-reclaim.test.ts",
+            "tests/unit/dashboard/routes/resources-spawn-gate.test.ts",
+            "tests/unit/dashboard/routes/resources-stacks.test.ts",
+            "tests/unit/dashboard/routes/resources-no-loss.test.ts",
+            "tests/unit/dashboard/routes/resources-snapshot-history.test.ts",
+            "src/dashboard/server/routes/__tests__/resources-docker-stats.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-agents.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts tests/unit/dashboard/routes/resources-reclaim.test.ts tests/unit/dashboard/routes/resources-spawn-gate.test.ts tests/unit/dashboard/routes/resources-stacks.test.ts tests/unit/dashboard/routes/resources-no-loss.test.ts tests/unit/dashboard/routes/resources-snapshot-history.test.ts src/dashboard/server/routes/__tests__/resources-docker-stats.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-agents.test.ts passes including the new 'Herdr agent rows (PAN-5843)' describe block",
+            "resources-agent-panes.test.ts passes without opening a Herdr socket",
+            "typecheck completes without errors",
+            "resources-reclaim, resources-spawn-gate and resources-stacks tests pass with the census and backend-policy mocks"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In agents-stats.ts: add `terminalId?: string` to MinimalAgentState (copied in listAgentPanes); add deps `backendName` (default hostTerminalBackendName from lib/terminal-backends/select.js) and `readShellPid` (default `(paneId) => readPaneShellPid(paneId, getHerdrApiClient())`); add module-level `shellPidCache: Map<paneId, { terminalId, shellPid }>` and exported `resetAgentStatsCachesForTests()`. When backend is 'herdr': read the census process table once, evict cache entries for panes no longer listed, reuse a cached pid only when terminalId matches and the pid is in the table, otherwise probe with Effect.forEach concurrency 4 (rejection or null => no root, snapshot still succeeds), and reuse that same process table for buildAgentStatsSnapshot. Otherwise keep the existing census session loop unchanged. Tests use Herdr-shaped fixtures (id 'w1:p1', terminalId 'term_a', agent key distinct from id). Existing live-agent tests in resources-agents.test.ts pass `backendName: async () => 'tmux'`; resources-agent-panes.test.ts mocks lib/terminal-backends/select.js (or getHerdrApiClient) so no real socket is opened. Every test that builds the whole payload and lacks them gains two mocks: `vi.mock('../../../../src/lib/terminal-backends/select.js', …)` making hostTerminalBackendName resolve 'tmux' (keep other exports via importOriginal) and `vi.mock('../../../../src/lib/runtime-census.js', …)` returning an empty census (available true, empty sessionNames/panesBySession/processesByPid, plus panePidsForSession returning []). Files: resources-reclaim.test.ts, resources-spawn-gate.test.ts, resources-stacks.test.ts (resources-stacks mocks node:child_process, so a real census would break it). Also run resources-no-loss, resources-snapshot-history and resources-docker-stats (they mock the census but not select.js or the backend inventory); if any of them lists a live agent pane, add the same select.js mock so it never reaches the real Herdr socket."
+        },
+        "items": [
+          {
+            "id": "agent-root-pid-herdr.ac1",
+            "title": "Given backendName 'herdr', pane 'w1:p1' with shell pid 500 and process table 500→510→520 (cpu 1.5+20+3, rss 10k+200k+30k) plus unrelated 999, the row returns rootPid 500, processCount 3, cpuPercent 24.5, memoryBytes 240000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-root-pid-herdr.ac2",
+            "title": "Given two consecutive snapshots where pid 500 stays in the process table, readShellPid is called once; when the second table lacks pid 500 it is called twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-root-pid-herdr.ac3",
+            "title": "Given readShellPid resolves null or rejects for one pane, that row returns rootPid null and processCount 0 while another pane's row still resolves its root",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-root-pid-herdr.ac4",
+            "title": "Given backendName 'herdr', listSessionNames is never called; given backendName 'tmux', the existing four-process census test still returns rootPid 100 and cpuPercent 11.5",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-root-pid-herdr.ac5",
+            "title": "resources-reclaim, resources-spawn-gate and resources-stacks tests mock lib/runtime-census.js and lib/terminal-backends/select.js, so building the payload in them spawns no ps or tmux and opens no Herdr socket",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-cost-key",
+        "title": "Look agent cost up by paneAgentKey and render the agent key as the row name",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "tests/unit/dashboard/routes/resources-agents.test.ts",
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-agents.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/Sections.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-agents.test.ts passes with the agent-key cost test",
+            "Sections.test.tsx passes with the agent-key name test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add required `agentKey: string` to MinimalAgentState (listAgentPanes sets paneAgentKey(pane) from @overdeck/contracts) and `agentId: string` to AgentResourceRow (= agentKey). Use agentKey for readCostStats, queryCostEvents, costStatsByAgent.get and costEventsByAgent.get. Keep row id = pane id. Update the test helper agent(id) to set agentKey: id. Frontend: AgentResourceStats gains `agentId?: string`; AgentsSection renders `stats?.agentId ?? agent.id` as the name and its filter also matches agent.resourceStats?.agentId. Add src/components/resources/Sections.test.tsx to scripts/frontend-test-subset.txt in sorted position. Claude Code rows stay $0 until #5879; ACs are test-level. Sections.test.tsx has never run in CI: run the whole file once and fix any pre-existing failure before adding it to the subset."
+        },
+        "items": [
+          {
+            "id": "agent-cost-key.ac1",
+            "title": "Given a Herdr pane id 'w1:p1' with agent key 'agent-pan-1', readCostStats is called with ['agent-pan-1'] and never with 'w1:p1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-key.ac2",
+            "title": "Given readCostStats returns totalUsd 4 for 'agent-pan-1', the row returns { id: 'w1:p1', agentId: 'agent-pan-1', totalUsd: 4 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-key.ac3",
+            "title": "AgentsSection renders 'agent-pan-1' as the row name and does not render 'w1:p1' when resourceStats.agentId is 'agent-pan-1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-cost-key.ac4",
+            "title": "scripts/frontend-test-subset.txt contains src/components/resources/Sections.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "display-idle-age",
+        "title": "Add liveness.displayIdleAgeMs that ignores seeded runtime-mirror entries",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "agent-idle-chip"
+          ],
+          "files_scope": [
+            "src/lib/agents/liveness.ts",
+            "tests/unit/lib/agents/liveness-display-idle.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/agents/liveness-display-idle.test.ts tests/unit/lib/agents/liveness.test.ts",
+            "npm run typecheck",
+            "npm run lint:liveness"
+          ],
+          "expected_outputs": [
+            "liveness-display-idle.test.ts passes all four cases",
+            "liveness.test.ts still passes",
+            "typecheck and lint:liveness complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In src/lib/agents/liveness.ts after idleAgeMs, add `export function displayIdleAgeMs(agentId: string, now = Date.now()): number | null` exactly as the PRD snippet: candidates are the mirror snapshot's lastActivity only when updatedAtSequence > 0, plus getTranscriptHeartbeatMs(agentId); return max(0, now - max(candidates)) or null. Doc comment says why the seed (updatedAtSequence 0, lastActivity = pane.stateSince) is not activity and that isIdle/idleAgeMs are deliberately unchanged. New test file uses the real setAgentRuntimeMirror and registerLivenessHeartbeatLookup, reset in afterEach; do not mock displayIdleAgeMs's inputs away."
+        },
+        "items": [
+          {
+            "id": "display-idle-age.ac1",
+            "title": "Given a seeded mirror entry (lastActivity NOW-1min, updatedAtSequence 0) and heartbeat NOW-120min, displayIdleAgeMs returns 7200000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-idle-age.ac2",
+            "title": "Given an event mirror entry (lastActivity NOW-1min, updatedAtSequence 42) and heartbeat NOW-120min, displayIdleAgeMs returns 60000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-idle-age.ac3",
+            "title": "Given only a seeded mirror entry and no heartbeat lookup, displayIdleAgeMs returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "display-idle-age.ac4",
+            "title": "Given the seeded entry plus heartbeat fixture of ac1, idleAgeMs still returns 60000 (behavior preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-idle-chip",
+        "title": "Drive the agent status chip from displayIdleAgeMs with a 15 s memo instead of pane.stateSince",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/agents-stats.ts",
+            "tests/unit/dashboard/routes/resources-agents.test.ts",
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/resources/AgentsSection.tsx",
+            "src/dashboard/frontend/src/components/resources/Sections.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-agents.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/Sections.test.tsx",
+            "grep -n stateSince src/dashboard/server/routes/resources/agents-stats.ts || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-agents.test.ts passes with the idle chip and memo tests",
+            "Sections.test.tsx passes with the null-minutes chip test",
+            "the stateSince grep prints nothing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In agents-stats.ts remove startedAt/lastActivity from listAgentPanes and delete getIdleMinutes. Add option `idleAgeByAgentKey: Map<string, number | null>` and dep `readIdleAgeMs(agentKey, nowMs)` (default displayIdleAgeMs). Memo per agent key with IDLE_MEMO_TTL_MS = 15_000 (cleared by resetAgentStatsCachesForTests): within TTL return cachedAge + (nowMs - cachedAt) (null stays null). Chip rule: numeric age => idleMinutes floor(age/60000), state idle when idleMinutes > 5 else working; null age => idleMinutes null, state working for pane status working/blocked else idle. AgentResourceRow.statusChip.idleMinutes becomes number | null. Frontend types mirror it; AgentsSection renders 'idle' with '-<n>m' only when idleMinutes is not null. Tests inject nowMs (no real waits) and backendName 'tmux'."
+        },
+        "items": [
+          {
+            "id": "agent-idle-chip.ac1",
+            "title": "Given readIdleAgeMs returns 60000 for a pane whose stateSince is 120 min old, the row chip returns { state: 'working', idleMinutes: 1 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-idle-chip.ac2",
+            "title": "Given readIdleAgeMs returns null, a 'blocked' pane's chip returns { state: 'working', idleMinutes: null } and a 'done' pane's chip returns { state: 'idle', idleMinutes: null }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-idle-chip.ac3",
+            "title": "Given two snapshots 5 s apart readIdleAgeMs is called once and the second row's age is 5 s larger; given snapshots 16 s apart it is called twice",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-idle-chip.ac4",
+            "title": "AgentsSection renders the chip text 'idle' with no '-' suffix when idleMinutes is null, and 'idle-30m' when it is 30",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "core-services-usage",
+        "title": "Give the Deacon and Dashboard core-service rows their pids' census CPU and memory",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/core-services.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "tests/unit/dashboard/routes/resources-core-services.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-core-services.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts tests/unit/dashboard/routes/resources-snapshot-history.test.ts tests/unit/dashboard/routes/resources-reclaim.test.ts tests/unit/dashboard/routes/resources-spawn-gate.test.ts tests/unit/dashboard/routes/resources-stacks.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-core-services.test.ts passes with the new Deacon and Dashboard usage tests",
+            "payload tests still pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "FR-12",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. CoreServicesOptions gains `processesByPid?: ReadonlyMap<number, { cpuPercent: number; rssBytes: number }>`. Deacon row: replace the literal `cpuPercent: 0, memoryBytes: 0` with the census record for deaconStatus.pid (cpu rounded to 1 decimal, rssBytes), 0/0 when pid null or absent. getCurrentProcessInfo takes processesByPid and sets cpuPercent from the record for process.pid (1 decimal, 0 when absent); dashboard memory stays process.memoryUsage().rss. getCoreServicesSnapshot(processesByPid?) passes it through. snapshot.ts awaits getRuntimeCensus() (never rejects) and passes census.processesByPid. Every payload-building test already mocks lib/runtime-census.js after agent-root-pid-herdr; if one does not, add the same empty-census mock rather than letting it spawn ps."
+        },
+        "items": [
+          {
+            "id": "core-services-usage.ac1",
+            "title": "Given Deacon pid 1234 and processesByPid {1234: {cpuPercent 2.44, rssBytes 224000000}}, the deacon row returns cpuPercent 2.4 and memoryBytes 224000000",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-services-usage.ac2",
+            "title": "Given a Deacon pid absent from processesByPid, or pid null, the deacon row returns cpuPercent 0 and memoryBytes 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-services-usage.ac3",
+            "title": "Given processInfo omitted and processesByPid holding process.pid at 12.34, the dashboard row returns cpuPercent 12.3",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-services-usage.ac4",
+            "title": "buildResourcesPayloadEffect passes the census processesByPid to getCoreServicesSnapshot (the deacon literal 'cpuPercent: 0, memoryBytes: 0' no longer appears in core-services.ts)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vitals-agent-counts",
+        "title": "Report live agents with a working/blocked/idle/finished breakdown in host vitals and the Vitals strip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/host-vitals.ts",
+            "src/dashboard/server/routes/resources/snapshot.ts",
+            "tests/unit/dashboard/routes/resources-host-vitals.test.ts",
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.tsx",
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.test.tsx",
+            "src/dashboard/frontend/src/components/ResourcesPanel.test.tsx",
+            "src/dashboard/frontend/tests/pan2464-machine-room.spec.ts",
+            "scripts/frontend-test-subset.txt",
+            "tests/unit/dashboard/routes/resources-forecast.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-host-vitals.test.ts tests/unit/dashboard/routes/resources-agent-panes.test.ts tests/unit/dashboard/routes/resources-forecast.test.ts tests/unit/dashboard/system-health-no-loss.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/VitalsStrip.test.tsx src/components/ResourcesPanel.test.tsx",
+            "grep -rn idleOver15m src tests || true",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-host-vitals.test.ts passes with the state-breakdown test",
+            "VitalsStrip.test.tsx and ResourcesPanel.test.tsx pass",
+            "the idleOver15m grep prints nothing",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. host-vitals.ts: HostVitalsAgent becomes { id, state: BackendPane['state'] }; HostVitalsSnapshot.agents becomes { live, working, blocked, idle, finished, burnUsdPerHour, hypotheticalUsdPerHour, totalUsd } computed with isPaneStateLive from @overdeck/contracts (idle = idle + unknown, finished = done); remove sessions/active/idleOver15m. snapshot.ts passes { id, state } for each agent to buildHostVitalsSnapshot (the reclaim call's hasLiveTmuxSession stays). Frontend types.ts mirrors the shape; VitalsStrip Agents cell value = live, sub = '<w> working · <b> blocked · <i> idle · <f> finished'; emptyHostVitals updated. Update fixtures in ResourcesPanel.test.tsx and tests/pan2464-machine-room.spec.ts. Create VitalsStrip.test.tsx and add src/components/resources/VitalsStrip.test.tsx to scripts/frontend-test-subset.txt in sorted position. Also update the hostVitals.agents fixture in tests/unit/dashboard/routes/resources-forecast.test.ts (line ~101) to the new shape; run tests/unit/dashboard/system-health-no-loss.test.ts, which asserts host-vitals.ts still contains buildHostVitalsSnapshot."
+        },
+        "items": [
+          {
+            "id": "vitals-agent-counts.ac1",
+            "title": "Given agent states working, working, blocked, idle, unknown, done, done, done, exited, buildHostVitalsSnapshot returns agents { live: 8, working: 2, blocked: 1, idle: 2, finished: 3 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitals-agent-counts.ac2",
+            "title": "VitalsStrip renders the Agents value '8' and the sub-line '2 working · 1 blocked · 2 idle · 3 finished' for that snapshot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitals-agent-counts.ac3",
+            "title": "grep -rn idleOver15m over src and tests (including the frontend fixtures and pan2464 spec) prints no matches",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitals-agent-counts.ac4",
+            "title": "scripts/frontend-test-subset.txt contains src/components/resources/VitalsStrip.test.tsx in sorted position",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "vitals-load-format",
+        "title": "Report all three load averages and render null vitals as a dash",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/resources/host-vitals.ts",
+            "tests/unit/dashboard/routes/resources-host-vitals.test.ts",
+            "src/dashboard/frontend/src/types.ts",
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.tsx",
+            "src/dashboard/frontend/src/components/resources/VitalsStrip.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/dashboard/routes/resources-host-vitals.test.ts tests/unit/dashboard/routes/resources-forecast.test.ts tests/unit/dashboard/system-health-no-loss.test.ts",
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/resources/VitalsStrip.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "resources-host-vitals.test.ts passes with the load tests",
+            "VitalsStrip.test.tsx passes with the load and null-percent tests",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. host-vitals.ts: HostVitalsOptions gains `loadAverage?: readonly number[]` (default loadavg() from node:os); cpu.load = three values each rounded to 2 decimals, non-finite or missing => null; metrics.loadAverage1m is no longer read for load. Update the two existing host-vitals tests that expect [1.1, null, null] and [null, null, null] to pass an explicit loadAverage. Frontend types: cpu.percent number | null and load entries number | null. VitalsStrip: CPU value '—' when percent is null; sub 'load ' + entries formatted toFixed(2) or '—' joined by ' / '. Every test that asserts an exact cpu.load passes an explicit loadAverage, because the default os.loadavg() is nondeterministic."
+        },
+        "items": [
+          {
+            "id": "vitals-load-format.ac1",
+            "title": "Given loadAverage [4.031, 9.85, 13.5], buildHostVitalsSnapshot returns cpu.load [4.03, 9.85, 13.5]; given [NaN, 1, 2] it returns [null, 1, 2]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitals-load-format.ac2",
+            "title": "VitalsStrip renders 'load 4.03 / 9.85 / 13.50' for load [4.03, 9.85, 13.5] and 'load 4.03 / — / —' for [4.03, null, null]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "vitals-load-format.ac3",
+            "title": "VitalsStrip renders '—' as the CPU value and never the text 'null%' when cpu.percent is null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "patrol-cpu-regression",
+        "title": "Pin the runaway patrol's per-record CPU delta with a regression test",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/cloister/runaway-process-patrol.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/cloister/runaway-process-patrol.test.ts"
+          ],
+          "expected_outputs": [
+            "runaway-process-patrol.test.ts passes including the new CPU delta test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ],
+          "acJustification": "Test-only item with one observable behavior across two ticks; two ACs cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Using the file's existing deps factory, one pid whose readProcStat returns cpuTicks 1000 at now T and 2500 at T + 30000 (injected now(), no real waits). Assert the snapshot record for that pid has cpuPercent 0 after the first tick and 50 after the second. No source change: host-process sampling was measured correct (17.8% payload vs 19.2% from /proc)."
+        },
+        "items": [
+          {
+            "id": "patrol-cpu-regression.ac1",
+            "title": "After one tick the patrol snapshot record for the pid returns cpuPercent 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "patrol-cpu-regression.ac2",
+            "title": "After a second tick 30 s later with cpuTicks +1500 the record returns cpuPercent 50",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "resources-docs",
+        "title": "Document the source and scope of every Resources page number",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T02:30:57Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5843",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/dashboard-views.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5843.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n '## Resources' features/dashboard-views.mdx",
+            "grep -n 'Resources agent stats (PAN-5843)' docs/DASHBOARD-ARCHITECTURE.md"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "both greps print a matching line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. features/dashboard-views.mdx: new '## Resources' section covering CPU/load (1/5/15-minute, '—' while measuring), the Agents cell (live count plus working/blocked/idle/finished, and why it can differ from the top bar), agent rows (process-tree CPU/memory rooted at the Herdr shell, ps lifetime-average CPU, idle from last hook event or transcript write, cost reads $0 for Claude Code until #5879), Core services (ps for the Dashboard and Deacon pids), Host processes (Overdeck agent cgroups only, excludes dashboard/Deacon/harness/Docker, 30 s window so young processes read 0). docs/DASHBOARD-ARCHITECTURE.md: paragraph 'Resources agent stats (PAN-5843)' under the runaway patrol section naming readPaneShellPid, the shell-pid cache and invalidation, paneAgentKey cost lookup, displayIdleAgeMs with its 15 s memo and why the seeded mirror entry is not activity. changelog.d/pan-5843.md: one '#### Fixed' bullet led by '**Resources page numbers:**' linking #5843; use &#36; for dollar signs. Also state that a row's working/idle chip reflects work activity within the last 5 minutes, while the Agents cell's 'working' counts panes whose backend state is working, so an agent that finished 2 minutes ago shows a working chip and counts as finished."
+        },
+        "items": [
+          {
+            "id": "resources-docs.ac1",
+            "title": "features/dashboard-views.mdx contains a '## Resources' section that states Host processes cover only Overdeck agent cgroups, that agent-row CPU is the ps lifetime average, and that Claude Code cost reads $0 until #5879",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-docs.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the 'Resources agent stats (PAN-5843)' paragraph naming readPaneShellPid, paneAgentKey and displayIdleAgeMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "resources-docs.ac3",
+            "title": "changelog.d/pan-5843.md exists with a single '#### Fixed' heading and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "herdr-shell-pid",
+        "to": "agent-root-pid-herdr",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-root-pid-herdr",
+        "to": "agent-cost-key",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-cost-key",
+        "to": "agent-idle-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "display-idle-age",
+        "to": "agent-idle-chip",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-idle-chip",
+        "to": "vitals-agent-counts",
+        "type": "blocks"
+      },
+      {
+        "from": "core-services-usage",
+        "to": "vitals-agent-counts",
+        "type": "blocks"
+      },
+      {
+        "from": "vitals-agent-counts",
+        "to": "vitals-load-format",
+        "type": "blocks"
+      },
+      {
+        "from": "agent-root-pid-herdr",
+        "to": "core-services-usage",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -31,6 +31,7 @@ import {
   sendFailureDetails,
   type SendFailureDetails,
 } from './composerSend';
+import { attachmentEndpoint } from './attachmentEndpoint';
 import { reconcileComposerEchoes, type SendIdentity } from './composerEchoes';
 import { enqueueConversationSend, resetConversationSendQueues } from './composerSendQueue';
 import { create } from 'zustand';
@@ -123,6 +124,10 @@ const cancelledSendIds = new Set<string>();
 export interface ComposerRestoreTarget {
   isEmpty(): boolean;
   setText(text: string): void;
+  /** PAN-5852: the editor text, one line per paragraph (the inverse of setText). */
+  getText(): string;
+  /** PAN-5852: focus the editor with the cursor at the end. */
+  focusEnd(): void;
 }
 
 const restoreTargets = new Map<string, ComposerRestoreTarget>();
@@ -133,6 +138,11 @@ export function registerComposerRestoreTarget(conversationName: string, target: 
   return () => {
     if (restoreTargets.get(conversationName) === target) restoreTargets.delete(conversationName);
   };
+}
+
+/** PAN-5852: the conversation's mounted composer, if any (Edit from here appends to it). */
+export function getComposerRestoreTarget(conversationName: string): ComposerRestoreTarget | null {
+  return restoreTargets.get(conversationName) ?? null;
 }
 
 /** True once, when the send with this id was cancelled. */
@@ -198,7 +208,7 @@ async function uploadConversationAttachment(conversationName: string, file: File
   formData.append('mimeType', kind === 'image' && file.type ? file.type : inferAttachmentMime(file));
 
   const res = await fetch(
-    `/api/conversations/${encodeURIComponent(conversationName)}/upload-image`,
+    `${attachmentEndpoint(conversationName)}/upload-image`,
     { method: 'POST', body: formData },
   );
   if (!res.ok) {
@@ -225,7 +235,7 @@ async function uploadConversationAttachment(conversationName: string, file: File
 
 async function deleteConversationAttachment(conversationName: string, path: string): Promise<void> {
   const res = await fetch(
-    `/api/conversations/${encodeURIComponent(conversationName)}/delete-image`,
+    `${attachmentEndpoint(conversationName)}/delete-image`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -333,6 +343,9 @@ interface ComposerStore {
    * to the outbox as a 'Not found in transcript' entry (PAN-4247). */
   markNotFoundInTranscript(conversationName: string, id: string): void;
   clearOptimistic(conversationName: string): void;
+
+  /** PAN-5665: a conversation name now names a new run. Drop the old run's echoes and /pan results, and stop its held prompts from auto-sending. */
+  resetForNewRun(conversationName: string): void;
 
   /**
    * PAN-4278: the server refused to paste because a permission prompt is up
@@ -591,6 +604,17 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
       byConversation: mutateSlice(state.byConversation, conversationName, (s) =>
         s.optimistic.length === 0 ? s : { ...s, optimistic: [], optimisticBaseCount: 0 },
       ),
+    })),
+
+  resetForNewRun: (conversationName) =>
+    set((state) => ({
+      byConversation: mutateSlice(state.byConversation, conversationName, (s) => ({
+        ...s,
+        optimistic: [],
+        optimisticBaseCount: 0,
+        commandResults: [],
+        failed: s.failed.map((failed) => failed.heldOffline ? cancelledEntry(failed) : failed),
+      })),
     })),
 
   reconcileEchoes: (conversationName, messages, subagents = []) => {

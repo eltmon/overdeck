@@ -1,0 +1,217 @@
+{
+  "version": "1",
+  "issueId": "PAN-5494",
+  "created": "2026-12-03T15:32:35.144Z",
+  "updated": "2026-12-03T16:16:12.044Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "relay-apply-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:32:35.144Z",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-apply-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:42:33.243Z"
+    },
+    "relay-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:42:49.115Z",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "relay-route.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:53:12.131Z"
+    },
+    "public-switch-applies-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:53:13.460Z",
+      "doneAt": "2026-12-03T15:57:48.391Z"
+    },
+    "public-switch-applies-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:57:48.391Z"
+    },
+    "public-switch-applies-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T15:57:48.391Z"
+    },
+    "relay-settings-panel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T15:57:56.776Z",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "relay-settings-panel.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:02:51.229Z"
+    },
+    "public-panel-refreshes-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:03:05.140Z",
+      "doneAt": "2026-12-03T16:03:54.731Z"
+    },
+    "public-panel-refreshes-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:03:54.731Z"
+    },
+    "public-panel-refreshes-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:03:54.731Z"
+    },
+    "connect-bot-relay-url": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:03:56.080Z",
+      "doneAt": "2026-12-03T16:09:03.605Z"
+    },
+    "connect-bot-relay-url.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:09:03.605Z"
+    },
+    "connect-bot-relay-url.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:09:03.605Z"
+    },
+    "connect-bot-relay-url.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:09:03.605Z"
+    },
+    "relay-loopback-e2e": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:09:05.731Z",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "relay-loopback-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "relay-loopback-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "relay-loopback-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "relay-loopback-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "relay-loopback-e2e.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:13:06.215Z"
+    },
+    "docs-mcp-relay-section": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:13:07.689Z",
+      "doneAt": "2026-12-03T16:14:08.261Z"
+    },
+    "docs-mcp-relay-section.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:14:08.261Z"
+    },
+    "docs-mcp-relay-section.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:14:08.261Z"
+    },
+    "docs-mcp-relay-section.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:14:08.261Z"
+    },
+    "docs-hosted-bot-pages": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:14:09.787Z",
+      "doneAt": "2026-12-03T16:15:10.406Z"
+    },
+    "docs-hosted-bot-pages.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:15:10.406Z"
+    },
+    "docs-hosted-bot-pages.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:15:10.406Z"
+    },
+    "docs-hosted-bot-pages.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:15:10.406Z"
+    },
+    "docs-operator-relay": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5494",
+      "claimedAt": "2026-12-03T16:15:11.791Z",
+      "doneAt": "2026-12-03T16:16:12.043Z"
+    },
+    "docs-operator-relay.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:16:12.043Z"
+    },
+    "docs-operator-relay.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:16:12.043Z"
+    },
+    "docs-operator-relay.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T16:16:12.043Z"
+    }
+  }
+}

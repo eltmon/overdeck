@@ -83,3 +83,38 @@ export function invalidatePullRequestListingOnApproval(entry: { type: string; is
     console.warn(`[issue-pr-refresh] ${entry.issueId}: merge.completed refresh failed:`, error);
   }
 }
+
+/**
+ * PAN-5762: journal entries that open or close a deferred verification's
+ * needs-you (`verificationDeferralNeedsYou`). The derived state is cached and
+ * otherwise refreshed only on tracker or PR events, so without this a stack
+ * that was fixed kept saying needs-you, and a new escalation showed late.
+ */
+const DEFERRAL_ATTENTION_ENTRY_TYPES: ReadonlySet<string> = new Set([
+  'verification.started',
+  'verification.passed',
+  'verification.failed',
+  'verification.deferred',
+  'verification.deferral-escalated',
+  'review.aborted',
+]);
+
+/** Schedule a derived-state refresh for an entry that can change deferral attention. Never throws. */
+export function refreshDerivedStateOnJournalEntry(entry: { type: string; issueId: string }): void {
+  if (!DEFERRAL_ATTENTION_ENTRY_TYPES.has(entry.type) || !entry.issueId) return;
+  try {
+    getSharedIssueService().scheduleDerivedStateRefreshForIssues([{ identifier: entry.issueId.toUpperCase() }]);
+  } catch (error) {
+    console.warn(`[issue-pr-refresh] ${entry.issueId}: ${entry.type} derived-state refresh failed:`, error);
+  }
+}
+
+/**
+ * Every refresh a journaled pipeline entry triggers, for the dashboard's
+ * `pipeline.entry` handler (main.ts). One call there, so a test here pins
+ * both (PAN-5766). Never throws.
+ */
+export function refreshOnPipelineJournalEntry(entry: { type: string; issueId: string; data?: Record<string, unknown> }): void {
+  invalidatePullRequestListingOnApproval(entry);
+  refreshDerivedStateOnJournalEntry(entry);
+}

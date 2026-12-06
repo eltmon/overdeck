@@ -1,0 +1,949 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T23:30:32Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5850: Conversation search hides the operator's own request behind agent traffic",
+    "updated": "2026-12-02T23:53:23.139Z"
+  },
+  "plan": {
+    "id": "pan-5850",
+    "title": "Conversation search hides the operator's own request behind agent traffic",
+    "status": "running",
+    "uid": "83fe3905-f533-46c3-a500-ffa9ba0647d7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T23:30:32Z",
+    "updated": "2026-12-02T23:53:23.139Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5850",
+        "label": "PAN-5850",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5866",
+        "label": "PAN-5866 (sibling: sender ledger)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5867",
+        "label": "PAN-5867 (sibling: more-conversations row)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "conversation-search",
+      "palette",
+      "sqlite-vec",
+      "embeddings",
+      "ranking"
+    ],
+    "narratives": {
+      "Problem": "The palette's conversation search could not find a request the operator typed mid-turn into the Flywheel. Measured on the live index (679,561 chunks, 6.6 GB): the sqlite-vec brute-force vector scan takes 28-57 s against a 4 s deadline, and its serial lane cannot cancel a running scan, so the semantic leg is effectively always dropped; 26% of chunks are copies of api-request-blob records (102,284 system-role chunks plus about 79,000 null-ts user/assistant chunks); queued (mid-turn) messages are written as queued_command attachments that the chunker skips, so their only indexed copy is inside a blob with ts null that cannot be opened at the message; and task notifications, kickoff prompts and subagent prompts rank the same as the operator's prompts.",
+      "Proposal": "Chunk only user, assistant and queued-message records and tag each user payload 'prompt' or 'injected'; store origin in schema v3 with a text-only FTS update trigger; add a binary-quantized vec0 bit table with an is_prompt metadata column and serve the semantic leg as a hamming KNN plus exact L2 rerank, plus a prompt-only vector leg, in one worker job; fuse BM25, vector and prompt legs with RRF and multiply prompt chunks' scores by 2; upgrade existing indexes in the background on the long lane (origin backfill, bit backfill, then per-file queued-message rescan followed by a purge of that file's blob chunks by source-line type); return the semantic status from the search service and the palette route as conversationSemantic, and show a one-line palette notice when the semantic leg is dropped or still being prepared; document all of it.",
+      "NonGoals": "- Telling the operator's words from agent pan tell reports (sibling PAN-5866); the 'prompt' tag must not be described as operator-only\n- The palette 'more conversations' row (sibling PAN-5867)\n- Making the query 'performance' open the Flywheel at the request (measured: the message ranks past 870 of all chunks for that query)\n- A prompt-only BM25 leg, any BM25 speed change, or any change to CHUNK_SCAN_DEADLINE_MS\n- A new app-chrome banner state, or upgrade progress in the Indexing chip\n- Indexing transcripts of harnesses other than Claude Code\n- A full reindex or re-embedding of existing chunks; the upgrade must not call the embedding provider for chunks that already have vectors\n- Deleting any chunk by ts IS NULL alone; only chunks inside api-request-blob lines, after that file's rescan\n- Running any upgrade or write code against the live ~/.panopticon/conversations/embeddings.db from a workspace\n- Changes to title search, match tiers or classifyChunkMatch"
+    },
+    "autoDecisions": [
+      {
+        "summary": "The semantic leg becomes a hamming KNN over a binary-quantized vec0 table (k=300) plus a prompt-filtered KNN (k=50), reranked from int8 vectors in a plain rowid table, in one worker job",
+        "rationale": "Measured: float scan 28-57 s vs a 4 s deadline; float vec0 rerank 1.0-7.2 s because point lookups walk 6 MB blobs; the planned int8 job 415-476 ms; int8 rerank agrees with float on 188 of 200 top-50 positions; bit plus int8 tables cost about 1.2 GB on a disk with 86 GB free."
+      },
+      {
+        "summary": "The 'prompt' origin means a human-turn prompt as Claude Code records it, not operator-typed; the sender ledger is split to PAN-5866",
+        "rationale": "The Flywheel transcript records operator prompts and agent pan tell reports with identical fields (origin.kind human, promptSource typed), and Overdeck's message receipts are in memory only, so no durable sender trace exists; a ledger would be forward-only and spans three delivery entry points."
+      },
+      {
+        "summary": "Boost = a prompt-only vector leg plus a x2 multiplier on prompt chunks, and leading @/attachment-path lines are stripped before embedding; no prompt-only BM25 leg",
+        "rationale": "Simulated on the planned path (hamming coarse, int8 rerank, null-ts rows excluded): 'slow session start' puts the Flywheel 3rd at k=300 (9th at k=200) with the @path line, and 1st with it stripped, opened at the message; BM25 already takes 3.1-3.3 s cold."
+      },
+      {
+        "summary": "The 'performance' half of acceptance criterion 1 is recorded as a measured limit, not planned",
+        "rationale": "The request never says 'performance' and its embedding ranks past 870 of all chunks and past 490 of prompt chunks for that query, so no honest ranking change opens the Flywheel at it; PAN-5867 makes the Flywheel row (about rank 41 newest-first) reachable."
+      },
+      {
+        "summary": "Blob chunks are purged per file by source-line type, only after that file's queued-message rescan",
+        "rationale": "The blob copy is today the only indexed copy of historic queued messages; 12 of 400 sampled null-ts chunks were not verified as blob lines, so ts IS NULL is not a safe criterion."
+      },
+      {
+        "summary": "The 'more conversations' row moves to sibling PAN-5867; the palette notice stays in this issue",
+        "rationale": "The notice is in this issue's acceptance list; the more-row is proposal-only, and keeping it here would push the plan past the 25-file limit."
+      },
+      {
+        "summary": "The upgrade runner starts only via startConversationSearchWatcher({ startUpgrade: true }) from main.ts",
+        "rationale": "main.ts is at 999 of 1,000 lines, so a one-line in-place change is the only safe edit, and existing watcher tests stay free of background upgrade work."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-chunker-origin",
+        "title": "Chunker skips non-message records, indexes queued messages, and tags each payload's origin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/chunker.ts",
+            "src/lib/conversation-search/__tests__/chunker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/conversation-search/__tests__/chunker.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-3a"
+          ],
+          "foundationFor": [
+            "wi2-schema-v3",
+            "wi4-upgrade-steps",
+            "wi5-upgrade-scan",
+            "wi8-ranker"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/conversation-search/chunker.ts: export ChunkOrigin ('prompt'|'injected') and add origin to ConversationChunkRecord; extract the per-line loop body into exported chunkJsonlLine(line, ctx) and export readCompleteJsonlLines and JsonlLine; whitelist record types (user, assistant, and attachment with attachment.type 'queued_command' and commandMode 'prompt'; drop the extractRole fallback to entry.type); read queued-message payloads from attachment.prompt via findPropertyValueStart + collectContentPayloads with ts from the top-level timestamp; add exported classifyUserPayloadOrigin with rules 1-8 and INJECTED_TEXT_PREFIXES exactly as listed in the PRD; classify per payload, all windows share it; assistant payloads get origin null; for user payloads, skip leading lines matching ^@\\/\\S+[ \\t]*$ (attachment references) by extending leadingTrimChars so offsets stay correct, and emit nothing when no text remains (FR-3a). Add the PRD WI-1 tests to chunker.test.ts."
+        },
+        "items": [
+          {
+            "id": "wi1-chunker-origin.ac1",
+            "title": "Given a fixture with a user prompt, an assistant reply, an api-request-blob line, a queue-operation line and a queued_command attachment, when chunkConversationJsonl runs, then it emits exactly three chunks and none has a byteOffset inside the api-request-blob line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-chunker-origin.ac2",
+            "title": "Given a queued_command attachment with commandMode 'prompt', timestamp 2026-12-02T00:25:28.953Z and prompt \"@/tmp/a.png\\nStarting new sessions takes a SUPER long time\", when chunked, then the chunk returns role 'user', ts '2026-12-02T00:25:28.953Z', origin 'prompt', text 'Starting new sessions takes a SUPER long time', and a byteOffset that points at the 'S' of 'Starting' inside the attachment line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-chunker-origin.ac3",
+            "title": "Given a queued_command attachment with commandMode 'task-notification', when chunked, then no chunk is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-chunker-origin.ac4",
+            "title": "classifyUserPayloadOrigin returns 'injected' for each of rules 1-7 (non-null parentSessionId, isMeta, isSidechain, non-human origin.kind, promptSource 'system', an INJECTED_TEXT_PREFIXES text including one wrapped in <pasted_content id=\"…\">, and a 'Please read …/.overdeck/agents/' kickoff) and 'prompt' for a plain typed sentence",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-chunker-origin.ac5",
+            "title": "Given a 1,200-token <task-notification> payload, when chunked, then all three windows carry origin 'injected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-schema-v3",
+        "title": "Embeddings DB schema v3: origin column, text-only FTS trigger, bit table, upgrade state",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "wi3-two-stage-vector",
+            "wi4-upgrade-steps",
+            "wi5-upgrade-scan"
+          ],
+          "parallelSafeReason": "Parallel-safe once wi1 lands: it is the only item touching conversation-embeddings-db.ts until wi3 and wi4, which are ordered after it by blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. In conversation-embeddings-db.ts: SCHEMA_VERSION 3; inside one BEGIN IMMEDIATE transaction that re-reads user_version after taking the lock (worker-thread and main-thread handles open concurrently at boot), migrate v<3 by adding chunks.origin and file_cursors.upgrade_version (INTEGER NOT NULL DEFAULT 0) tolerating duplicate-column errors, dropping and recreating chunks_au as AFTER UPDATE OF text (also in initSchema), creating chunks_vec_bit USING vec0(embedding bit[dims], is_prompt integer) and the plain table chunk_vec_i8(rowid INTEGER PRIMARY KEY, embedding BLOB NOT NULL) when dims % 8 === 0, and seeding db_config upgrade_v3_origin_until/cursor and upgrade_v3_bit_until/cursor with INSERT OR IGNORE; carry origin through ChunkInsert, ChunkRow, DbChunkSearchRow, mapSearchRow, upsertChunk (incl. ON CONFLICT) and searchBm25; setCursor sets upgrade_version 3 only on first insert; upsertEmbedding(rowid, embedding, origin?) also deletes and inserts the bit row with CAST(? AS INTEGER) for rowid and is_prompt and writes INSERT OR REPLACE INTO chunk_vec_i8 with vec_quantize_int8(?, 'unit'); deleteSession also clears bit and int8 rows; add vectorIndexState(). Add the PRD WI-2 tests."
+        },
+        "items": [
+          {
+            "id": "wi2-schema-v3.ac1",
+            "title": "Given a v2 database created with the v2 DDL, when openEmbeddingsDb opens it at 8 dimensions, then user_version is 3, chunks has an origin column, file_cursors has upgrade_version, and both chunks_vec_bit and chunk_vec_i8 exist",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-schema-v3.ac2",
+            "title": "Given a migrated database, when a test runs UPDATE chunks SET origin = 'prompt', then the sqlite_master SQL for chunks_au contains 'UPDATE OF text' and an FTS MATCH on the chunk's text returns the same rowid as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-schema-v3.ac3",
+            "title": "Given upsertEmbedding(rowid, vector, 'prompt'), when the bit and int8 tables are queried, then chunks_vec_bit returns one row for that rowid with is_prompt 1 and chunk_vec_i8 returns one row for that rowid",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-schema-v3.ac4",
+            "title": "Given a fresh database, vectorIndexState() returns kind 'bit-ready'; given a database opened at 12 dimensions, it returns kind 'float-only'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-two-stage-vector",
+        "title": "Two-stage vector search (hamming KNN, exact L2 rerank, prompt leg) behind the vector job",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "chunk-search-jobs.test.ts and conversation-embeddings-db.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "wi6-upgrade-job",
+            "wi9-semantic-status"
+          ],
+          "parallelSafeReason": "Parallel-safe after wi2: its shared files (conversation-embeddings-db.ts, chunk-search-jobs.ts and their tests) are serialized with wi4 and wi6 by blocks edges; it touches no other item's files."
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Add searchVectorTwoStage(embedding, { limit, promptLimit }) to the embeddings DB handle: return building while vectorIndexState is bit-building; coarse hamming KNN on chunks_vec_bit with k = min(limit, VECTOR_COARSE_MAX = 300) plus a second KNN filtered by is_prompt = 1 with k = promptLimit; rerank the union with vec_distance_l2(vec_int8(embedding), vec_int8(vec_quantize_int8(?, 'unit'))) over chunk_vec_i8 using bound placeholders (never the float vec0 table: measured up to 7.2 s); drop candidates without an int8 or chunk row; return rows and promptRows sorted by score. searchConversationVectorJob returns VectorLegJobValue ({state:'ready', rows, promptRows} | {state:'building', progressPercent}) and takes promptLimit; on float-only it calls the existing searchVector and returns promptRows []. Keep VECTOR_COARSE_MAX 300 and promptLimit 50 per the PRD implementation checkpoint (planned job measured 415-476 ms); never lower the coarse step or raise CHUNK_SCAN_DEADLINE_MS. Add the PRD WI-3 tests."
+        },
+        "items": [
+          {
+            "id": "wi3-two-stage-vector.ac1",
+            "title": "Given an 8-dimension test database of 40 chunks with the bit and int8 backfill complete, when searchVectorTwoStage runs, then its first 10 rows return the same rowids as searchVector's exact top 10",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-two-stage-vector.ac2",
+            "title": "Given the same database, promptRows contains only chunks whose origin is 'prompt'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-two-stage-vector.ac3",
+            "title": "Given upgrade_v3_bit_cursor below upgrade_v3_bit_until, when searchVectorTwoStage runs, then it returns state 'building' with progressPercent equal to floor(100 * cursor / until)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-two-stage-vector.ac4",
+            "title": "Given a 12-dimension database, when searchConversationVectorJob runs, then it returns state 'ready' with the exact-scan rows and an empty promptRows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-upgrade-steps",
+        "title": "Index-upgrade batch steps on the DB handle: origin backfill, bit backfill, line-range purge",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/database/conversation-embeddings-db.ts",
+            "src/lib/database/__tests__/conversation-embeddings-db.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/database/__tests__/conversation-embeddings-db.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-embeddings-db.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11",
+            "NFR-2",
+            "NFR-3"
+          ],
+          "parallelSafeReason": "Parallel-safe after wi3: conversation-embeddings-db.ts and its test are serialized by the wi2->wi3->wi4 edges; no other item touches them afterwards."
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add backfillOriginBatch(limit=2000) (classifyUserPayloadOrigin without record fields, continuation-window inheritance via session_id + ts + token_count 512 + 64-token overlap, carried across batches, one transaction per batch), backfillBitBatch(limit=2000) (refuses until origin is done; reads vec_quantize_binary and vec_quantize_int8(embedding,'unit') from chunks_vec by rowid range before opening the write transaction; inserts into chunks_vec_bit with vec_bit and CAST and into chunk_vec_i8 with INSERT OR IGNORE, skipping rows that already exist or lack a chunks row; advances upgrade_v3_bit_cursor), purgeChunksInLineRanges(sessionId, ranges, limit=500) deleting from chunks_vec_bit, chunk_vec_i8, chunks_vec and chunks and logging '[conversation-search] purge batch: <n> rows in <ms> ms' per batch (checkpoint: if a 500-row batch in the 600-row test exceeds 500 ms, default limit becomes 100), listFilesNeedingUpgrade() and markFileUpgraded(filePath). Add the PRD WI-4 tests."
+        },
+        "items": [
+          {
+            "id": "wi4-upgrade-steps.ac1",
+            "title": "Given user chunks with a <task-notification> text, a typed sentence and a non-null parent_session_id, when backfillOriginBatch runs to done, then origins persist as 'injected', 'prompt' and 'injected' and assistant rows keep origin NULL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-upgrade-steps.ac2",
+            "title": "Given a 1,200-token kickoff stored as three windows sharing session_id and ts, when the origin backfill runs with a batch size of 2, then all three windows persist origin 'injected'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-upgrade-steps.ac3",
+            "title": "Given 30 embedded chunks and one bit row already written by upsertEmbedding, when backfillBitBatch runs to done, then chunks_vec_bit and chunk_vec_i8 each hold 30 rows and vectorIndexState() returns 'bit-ready'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-upgrade-steps.ac4",
+            "title": "Given chunks inside and outside two byte ranges of one session, when purgeChunksInLineRanges runs, then only the rows inside the ranges are deleted from chunks, chunks_vec, chunks_vec_bit and chunk_vec_i8",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-upgrade-scan",
+        "title": "Indexer passes origin through and adds the per-file upgrade scan (queued messages plus blob line ranges)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/indexer.ts",
+            "src/lib/conversation-search/__tests__/indexer.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/indexer.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "indexer.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-10",
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In indexer.ts: indexBatch passes chunk.origin to upsertChunk and upsertEmbedding and gains advanceCursor?: boolean (default true) that skips its setCursor(lastBatchOffset) call when false; add scanConversationFileForUpgrade({ filePath, config?, db?, provider?, signal?, now? }) that streams readCompleteJsonlLines from 0 to the file's cursor, records [byteOffset, lineEndOffset] of every line beginning {\"type\":\"api-request-blob\" without parsing it, runs chunkJsonlLine only on lines containing the bytes \"queued_command\", embeds and upserts those chunks through indexBatch({ ..., advanceCursor: false }) in DEFAULT_EMBED_BATCH_SIZE batches so the cursor never rewinds, and returns { blobRanges, queuedChunksIndexed }; ENOENT returns empty results. Add the PRD WI-5 tests."
+        },
+        "items": [
+          {
+            "id": "wi5-upgrade-scan.ac1",
+            "title": "Given a fixture transcript with one api-request-blob line, one queued_command attachment and one user prompt whose cursor is at end of file, when scanConversationFileForUpgrade runs, then blobRanges returns exactly the blob line's [start, end) range",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-upgrade-scan.ac2",
+            "title": "Given the same fixture with the queued message early in the file, the scan persists one queued-message chunk with a non-null ts and origin 'prompt', and getCursor returns the same end-of-file offset as before the scan",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-upgrade-scan.ac3",
+            "title": "Given a file path that does not exist, the scan returns empty blobRanges and queuedChunksIndexed 0 without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-upgrade-job",
+        "title": "upgradeConversationSearchIndex job on the DB worker's long lane",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/chunk-search-jobs.ts",
+            "src/dashboard/server/services/dashboard-db-task.ts",
+            "src/dashboard/server/services/dashboard-db-worker.ts",
+            "src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/chunk-search-jobs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "chunk-search-jobs.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add upgradeConversationSearchIndexJob to chunk-search-jobs.ts with steps origin, bit, purge-file (purgeChunksInLineRanges then markFileUpgraded) and list-files; register 'upgradeConversationSearchIndex' in DashboardDbOperation, route it to the 'long' lane in workerLane, add its inline case in dashboard-db-task.ts and its union member, import and case in dashboard-db-worker.ts. Add the PRD WI-6 tests."
+        },
+        "items": [
+          {
+            "id": "wi6-upgrade-job.ac1",
+            "title": "workerLane('upgradeConversationSearchIndex') returns 'long'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-upgrade-job.ac2",
+            "title": "Given a temp database needing an upgrade, when upgradeConversationSearchIndexJob runs steps origin, then bit, repeatedly, then each step eventually returns done true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-upgrade-job.ac3",
+            "title": "Given a purge-file step for a session and range, when it runs, then the rows in range are deleted and list-files no longer returns that file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-upgrade-runner",
+        "title": "Background upgrade runner, started from the watcher when main.ts asks for it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-upgrade.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-upgrade.test.ts",
+            "src/dashboard/server/services/conversation-search-watcher.ts",
+            "src/dashboard/server/main.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-upgrade.test.ts src/dashboard/server/services/__tests__/conversation-search-watcher.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-search-upgrade.test.ts and conversation-search-watcher.test.ts pass",
+            "typecheck completes without errors",
+            "file-size guard passes with main.ts at 999 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "NFR-3",
+            "NFR-5",
+            "NFR-4"
+          ],
+          "parallelSafeReason": "Parallel-safe after wi5 and wi6: it owns its new service files, conversation-search-watcher.ts and the one main.ts line, which no other item touches."
+        },
+        "narrative": {
+          "Action": "PRD WI-7. New src/dashboard/server/services/conversation-search-upgrade.ts with startConversationSearchUpgrade(config, deps?), stopConversationSearchUpgrade() and getConversationSearchUpgradeProgress(): run origin steps until done, then bit steps until done, then list-files sorted by mtime newest first and, per file, scanConversationFileForUpgrade followed by the purge-file step with sessionIdFromPath; pause UPGRADE_PAUSE_MS=250 between calls; on a job error log and retry the same step after UPGRADE_RETRY_MS=60000; skip and log a file whose scan throws; skip the file phase when the embedding provider is disabled; stop aborts through an AbortController. In conversation-search-watcher.ts add startUpgrade?: boolean (module flag), start the runner from startConversationSearchWatcher only when true, restart it from syncConversationSearchWatcher on a config change when the flag is set, and await stopConversationSearchUpgrade in stopConversationSearchWatcher. In main.ts change the single existing line to startConversationSearchWatcher({ startUpgrade: true }) with no line-count change. Tests use fake timers."
+        },
+        "items": [
+          {
+            "id": "wi7-upgrade-runner.ac1",
+            "title": "Given fake deps, when the runner starts, then runJob receives every origin step before the first bit step and every bit step before the first list-files step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-upgrade-runner.ac2",
+            "title": "Given two files, when the file phase runs, then each file's purge-file call happens after its scanFile promise resolves and carries the ranges that scan returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-upgrade-runner.ac3",
+            "title": "Given a runJob that rejects once, when 60,000 ms of fake time advance, then the runner retries the same step",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-upgrade-runner.ac4",
+            "title": "Given a running runner, when stopConversationSearchUpgrade resolves, then runJob receives no further calls",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-upgrade-runner.ac5",
+            "title": "Given startConversationSearchWatcher called without startUpgrade (asserted in conversation-search-upgrade.test.ts with a spy on startConversationSearchUpgrade), then startConversationSearchUpgrade is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-ranker",
+        "title": "Ranker fuses a prompt vector leg, boosts prompt chunks 2x, reports semantic status, and skips stopwords in excerpts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversation-search/ranker.ts",
+            "src/lib/conversation-search/__tests__/ranker.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/conversation-search/__tests__/ranker.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ranker.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "FR-9",
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. In ranker.ts: RankedChunkRow gains origin; ConversationRankerStore.searchVector returns VectorLegResult (ready with rows and promptRows | building | timed-out); export ConversationSemanticStatus; rankConversationSearch returns { hits, semantic } mapping embed timeout to dropped/timed-out, other embed errors to dropped/embed-failed, store timed-out to dropped/timed-out, building through, ready to ok; fuseRankedRows accepts promptRows and promptBoost (PROMPT_ORIGIN_BOOST = 2) and multiplies the summed RRF score of origin 'prompt' rows; buildMarkedExcerpt drops terms shorter than 3 characters or in PROMPT_KEYWORD_STOPWORDS unless none remain. Add the PRD WI-8 tests."
+        },
+        "items": [
+          {
+            "id": "wi8-ranker.ac1",
+            "title": "Given a prompt row and an assistant row at equal ranks in the BM25 and vector legs, when fuseRankedRows runs, then the prompt row ranks first and its rrfScore equals exactly twice the assistant row's",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-ranker.ac2",
+            "title": "Given a prompt row present only in promptRows, when fused, then it returns among the hits with score 2 / (60 + its prompt-leg rank)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-ranker.ac3",
+            "title": "Given a store returning building, timed-out, or ready, and a provider that times out or throws, then rankConversationSearch returns semantic building, dropped/timed-out, ok, dropped/timed-out and dropped/embed-failed respectively",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-ranker.ac4",
+            "title": "buildMarkedExcerpt('Starting new sessions takes a long time', 'new sessions slow to start') returns an excerpt whose first marked term is 'new', not 'to'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi9-semantic-status",
+        "title": "Search service and palette route return the semantic status as conversationSemantic",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/conversation-search-service.ts",
+            "src/dashboard/server/services/__tests__/conversation-search-service.test.ts",
+            "src/dashboard/server/routes/palette.ts",
+            "src/dashboard/server/routes/__tests__/palette.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/services/__tests__/conversation-search-service.test.ts src/dashboard/server/routes/__tests__/palette.test.ts src/dashboard/server/routes/__tests__/palette-abort.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-search-service.test.ts, palette.test.ts and palette-abort.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. searchConversationChunks returns { hits, semantic }: off when there is no handle, the DB is unavailable or a failure is caught; store.searchVector runs the vector job with promptLimit PROMPT_VECTOR_LIMIT = 50 under CHUNK_SCAN_DEADLINE_MS and maps a deadline to { state: 'timed-out' }; recent-leg append and live filter apply to hits. palette.ts searchConversations returns { rows, semantic } and runPaletteSearch adds conversationSemantic next to conversations, with { state: 'off' } on every early return. Add the PRD WI-9 tests."
+        },
+        "items": [
+          {
+            "id": "wi9-semantic-status.ac1",
+            "title": "Given a vector job that misses its 4,000 ms deadline under fake timers, when searchConversationChunks runs, then it returns the BM25 hits and semantic { state: 'dropped', reason: 'timed-out' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-semantic-status.ac2",
+            "title": "Given a vector job value { state: 'building', progressPercent: 40 }, then searchConversationChunks returns semantic { state: 'building', progressPercent: 40 }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-semantic-status.ac3",
+            "title": "GET /api/palette/search?q=needle returns a JSON body containing conversationSemantic, and GET /api/palette/search?q= returns conversationSemantic { state: 'off' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10-palette-notice",
+        "title": "Palette shows a one-line notice when the semantic leg is dropped or still being prepared",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandPalette.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "CommandPalette.test.tsx passes",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In CommandPalette.tsx: PaletteSearchResponse gains conversationSemantic and fetchPaletteSearch copies it; render a line with role=\"status\" and data-testid=\"palette-semantic-notice\" inside Command.List before the groups when not loading, query length >= 2, scope is all or conversations, and state is dropped or building, using the exact texts from the PRD; keep the file at or under its 1,124-line allowlist cap. Add CommandPalette.test.tsx cases for each state."
+        },
+        "items": [
+          {
+            "id": "wi10-palette-notice.ac1",
+            "title": "Given a search response with conversationSemantic { state: 'dropped', reason: 'timed-out' }, when the palette shows results for a 2+ character query, then it renders 'Keyword and title matches only. Meaning-based search took too long and was skipped.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-palette-notice.ac2",
+            "title": "Given reason 'embed-failed', then it renders 'Keyword and title matches only. Meaning-based search failed for this query.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-palette-notice.ac3",
+            "title": "Given { state: 'building', progressPercent: 42 }, then it renders 'Keyword and title matches only. Meaning-based search is being prepared (42% done).'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-palette-notice.ac4",
+            "title": "Given state 'ok' or 'off', then no element with data-testid palette-semantic-notice renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi11-docs",
+        "title": "Document the prompt boost, the palette notice, the background index upgrade and the two-stage vector search",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:30:32Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5850",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-5850.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11. features/conversations.mdx: a 'Find a conversation' paragraph on typed and mid-turn messages ranking above replies and tool output (injected text gets no boost; agent pan tell still counts as typed until PAN-5866) and mid-turn matches scrolling to the message; a 'When search is not working' bullet quoting the three notice texts; a short 'After updating' subsection on the background upgrade (no reindex, no new embedding cost except mid-turn messages, notice until meaning-based matches return). docs/DASHBOARD-ARCHITECTURE.md: replace the brute-force conversation-vector sentence with the two-stage search and prompt leg, and add the long-lane upgradeConversationSearchIndex job driven by services/conversation-search-upgrade.ts. changelog.d/pan-5850.md: one #### Fixed bullet linking #5850."
+        },
+        "items": [
+          {
+            "id": "wi11-docs.ac1",
+            "title": "features/conversations.mdx 'When search is not working' renders all three palette notice texts verbatim, and 'Find a conversation' states that messages another agent sends with pan tell still rank as typed until PAN-5866",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac2",
+            "title": "features/conversations.mdx contains an 'After updating' subsection that states the upgrade runs in the background without a reindex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac3",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md describes the conversation-vector lane as running a hamming scan over chunks_vec_bit with an int8 rerank, contains no sentence calling it a brute-force scan, and names the long-lane job upgradeConversationSearchIndex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-docs.ac4",
+            "title": "changelog.d/pan-5850.md contains exactly one #### Fixed heading whose bullet links https://github.com/eltmon/overdeck/issues/5850, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-chunker-origin",
+        "to": "wi2-schema-v3",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-chunker-origin",
+        "to": "wi5-upgrade-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-chunker-origin",
+        "to": "wi8-ranker",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-chunker-origin",
+        "to": "wi4-upgrade-steps",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-schema-v3",
+        "to": "wi3-two-stage-vector",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-schema-v3",
+        "to": "wi4-upgrade-steps",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-schema-v3",
+        "to": "wi5-upgrade-scan",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-two-stage-vector",
+        "to": "wi4-upgrade-steps",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-two-stage-vector",
+        "to": "wi6-upgrade-job",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-two-stage-vector",
+        "to": "wi9-semantic-status",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-upgrade-steps",
+        "to": "wi6-upgrade-job",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-upgrade-scan",
+        "to": "wi7-upgrade-runner",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-upgrade-job",
+        "to": "wi7-upgrade-runner",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-ranker",
+        "to": "wi9-semantic-status",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-02-PAN-5850-conversation-search-hides-the-operator-s-own-request-behind-agent-traffic.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

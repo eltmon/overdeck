@@ -5,6 +5,7 @@ export const LAST_TAB_STORAGE_KEY = 'overdeck:last-tab';
 
 export const TAB_PATHS: Record<Tab, string> = {
   home: '/',
+  loop: '/loop',
   pipeline: '/pipeline',
   kanban: '/board',
   'command-deck': '/command-deck',
@@ -17,7 +18,7 @@ export const TAB_PATHS: Record<Tab, string> = {
   autopreso: '/autopreso',
   activity: '/activity',
   metrics: '/metrics',
-  costs: '/costs',
+  usage: '/usage',
   skills: '/skills',
   context: '/context',
   health: '/health',
@@ -48,7 +49,7 @@ export function getLastTab(): Tab | null {
   return null;
 }
 
-function getTabFromPath(): Tab {
+export function getTabFromPath(): Tab {
   const path = window.location.pathname;
   if (path.startsWith('/conv/')) return 'command-deck';
   // PAN-1234: /issues/:id opens the drawer on the user's last surface,
@@ -65,6 +66,16 @@ function getTabFromPath(): Tab {
 }
 
 /** Extract issue id from /issues/:id direct-link routes. */
+/**
+ * PAN-6014 — what /issues/:id opens. Simple mode opens the simple issue page,
+ * except a link to one agent's session (`?agent=`, what a Needs-you permission
+ * row opens): that is the agent's conversation view, the drawer's Conversation
+ * | Terminal session, in either mode — the simple page has no terminal.
+ */
+export function issueRouteSurface(mode: 'simple' | 'advanced', search = window.location.search): 'simple-page' | 'drawer' {
+  return mode === 'simple' && !new URLSearchParams(search).has('agent') ? 'simple-page' : 'drawer';
+}
+
 export function getIssueIdFromPath(path = window.location.pathname): string | null {
   const match = path.match(/^\/issues\/([^/]+)$/);
   if (!match) return null;
@@ -191,9 +202,15 @@ export function normalizeLegacyAwaitingMergeRoute(_path = window.location.pathna
   return null;
 }
 
+/** Retired page paths and where they live now (PAN-6056: the Costs page folded into Usage). */
+export const LEGACY_REDIRECTS: Record<string, string> = {
+  '/costs': '/usage?metric=cost',
+};
+
+/** Rewrites a retired path in place (replaceState), so a bookmark lands on its new home. */
 export function normalizeCurrentRoute() {
-  // No legacy route normalization needed currently — Awaiting Merge is a
-  // first-class page at /awaiting-merge again.
+  const target = LEGACY_REDIRECTS[window.location.pathname];
+  if (target) window.history.replaceState(window.history.state, '', target);
 }
 
 /** Extract conversation route key from /conv/:key path, or null if not matching. */

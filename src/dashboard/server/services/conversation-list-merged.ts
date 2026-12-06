@@ -15,7 +15,7 @@ import { getCachedMessages, peekCachedMessages, resolveSessionFile } from '../..
 import { listConversations } from '../../../lib/overdeck/conversations.js';
 import { listLinkedConversations } from '../../../lib/overdeck/linked-conversations.js';
 import { laneFieldsByRun, type LaneListFields } from '../../../lib/lanes/lane-list-fields.js';
-import { listRemoteLanes } from '../../../lib/lanes/remote-lanes.js';
+import { listRemoteLanes, type RemoteLane } from '../../../lib/lanes/remote-lanes.js';
 import { type LinkPresence, mergeConversationRows, remoteLaneKey, type RemoteLaneEntry } from '../../../lib/overdeck/linked-conversations-merge.js';
 
 const conversationChangesDependencies: ConversationChangesDependencies = {
@@ -54,28 +54,96 @@ export async function getMergedConversationList(limit: number, offset: number, p
   if (offset !== 0 || params?.get('linked') === '0') return rows;
   const linked = listLinkedConversations();
   if (linked.length === 0) return rows;
-  const identity = await readEnvironmentIdentity();
-  // PAN-4638 FR-8: remote lanes nest under the orchestrator that launched them.
-  const unarchived = (await listRemoteLanes({}).catch(() => [])).filter((lane) => lane.archivedAt === null);
-  // PAN-5005 NFR-1: only compute lane list fields when there is a stand-in to stamp them onto.
-  const runs = [...new Set(unarchived.map(({ facts }) => facts.run))];
-  const fields: ReadonlyMap<string, LaneListFields> = runs.length > 0
-    ? await laneFieldsByRun(runs).catch(() => new Map<string, LaneListFields>())
-    : new Map();
-  const remoteLanes = new Map<string, RemoteLaneEntry>();
-  for (const { facts } of unarchived) {
-    remoteLanes.set(remoteLaneKey(facts.environmentId, facts.name), {
-      parentName: facts.parentName, run: facts.run, key: facts.key, role: facts.role, criticOfName: facts.criticOfName, projectKey: facts.projectKey,
-      fields: fields.get(facts.name),
-    });
-  }
+  const { selfEnvironmentId, remoteLanes } = await currentMergeContext();
   return mergeConversationRows({
     local: rows.filter((row) => row.origin !== 'vault'),
     vaultCopies: rows.filter((row) => row.origin === 'vault'),
     linked,
     links: linksSnapshot(),
-    selfEnvironmentId: identity?.environmentId ?? null,
+    selfEnvironmentId,
     presence: presenceOf,
     remoteLanes,
   });
+}
+
+/** What the linked merge reads besides the rows: this machine's id and the remote lane stand-ins. */
+interface MergeContext {
+  selfEnvironmentId: string | null;
+  remoteLanes: ReadonlyMap<string, RemoteLaneEntry>;
+}
+
+/**
+ * PAN-5805: the merge context is served stale-while-revalidate, like the list
+ * snapshot. Building it reads three files per remote lane and every lane's
+ * worker reports; in Node each `readFile` costs about four event-loop turns, so
+ * on a busy dashboard it added 2-6 s to every page-1 GET /api/conversations.
+ * A request answers from the last context (up to 60 s old) and refreshes it in
+ * the background once it is 2 s old, so a change it did not cause shows on the
+ * first request after that refresh finishes. A remote lane launch or reap through
+ * this dashboard drops the context (`invalidateConversationMergeContext`), so
+ * the next request rebuilds it.
+ */
+const MERGE_CONTEXT_REFRESH_MS = 2_000;
+const MERGE_CONTEXT_MAX_AGE_MS = 60_000;
+let mergeContext: { value: MergeContext; at: number } | null = null;
+let mergeContextInFlight: Promise<MergeContext> | null = null;
+let mergeContextGeneration = 0;
+
+/**
+ * PAN-5805: a stand-in the merge shows. A lane archived here, or archived by the
+ * machine that owns it (`mirror.ownerArchived`), is finished: it needs no lane
+ * fields. Its rows leave the linked list at the next link sync, so until then a
+ * just-archived lane's row can show un-nested.
+ */
+export function isListedRemoteLane(lane: RemoteLane): boolean {
+  return lane.archivedAt === null && lane.mirror?.ownerArchived !== true;
+}
+
+async function loadMergeContext(): Promise<MergeContext> {
+  const identity = await readEnvironmentIdentity();
+  // PAN-4638 FR-8: remote lanes nest under the orchestrator that launched them.
+  const listed = (await listRemoteLanes({}).catch(() => [])).filter(isListedRemoteLane);
+  // PAN-5005 NFR-1: only compute lane list fields when there is a stand-in to stamp them onto.
+  const runs = [...new Set(listed.map(({ facts }) => facts.run))];
+  const fields: ReadonlyMap<string, LaneListFields> = runs.length > 0
+    ? await laneFieldsByRun(runs).catch(() => new Map<string, LaneListFields>())
+    : new Map();
+  const remoteLanes = new Map<string, RemoteLaneEntry>();
+  for (const { facts } of listed) {
+    remoteLanes.set(remoteLaneKey(facts.environmentId, facts.name), {
+      parentName: facts.parentName, run: facts.run, key: facts.key, role: facts.role, criticOfName: facts.criticOfName, projectKey: facts.projectKey,
+      fields: fields.get(facts.name),
+    });
+  }
+  return { selfEnvironmentId: identity?.environmentId ?? null, remoteLanes };
+}
+
+function refreshMergeContext(): Promise<MergeContext> {
+  if (mergeContextInFlight) return mergeContextInFlight;
+  const generation = mergeContextGeneration;
+  const inFlight = loadMergeContext().then((value) => {
+    // A refresh that started before an invalidation must not become the context.
+    if (generation === mergeContextGeneration) mergeContext = { value, at: Date.now() };
+    return value;
+  });
+  mergeContextInFlight = inFlight;
+  const clear = () => { if (mergeContextInFlight === inFlight) mergeContextInFlight = null; };
+  inFlight.then(clear, clear);
+  return inFlight;
+}
+
+async function currentMergeContext(): Promise<MergeContext> {
+  const age = mergeContext ? Date.now() - mergeContext.at : Infinity;
+  if (mergeContext && age < MERGE_CONTEXT_MAX_AGE_MS) {
+    if (age >= MERGE_CONTEXT_REFRESH_MS) void refreshMergeContext().catch(() => {});
+    return mergeContext.value;
+  }
+  return refreshMergeContext();
+}
+
+/** Drop the cached merge context; the next request waits for a fresh one. */
+export function invalidateConversationMergeContext(): void {
+  mergeContextGeneration += 1;
+  mergeContext = null;
+  mergeContextInFlight = null;
 }

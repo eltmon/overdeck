@@ -14,9 +14,11 @@ import {
   CONNECT_PROTOCOL_VERSION,
   CONNECTOR_LIMIT,
   CONNECTOR_LIMIT_MESSAGE,
+  planAllowsRelay,
+  wirePlanOf,
 } from '../../../packages/contracts/src/connect.ts';
 import type { ClientPlatform, ClientToDirectoryFrame } from '../../../packages/contracts/src/connect.ts';
-import { errorFrame, onlineClientsOf, toDirectoryMachines } from './directory-state.ts';
+import { errorFrame, onlineClientsOf, registrationRefusal, toDirectoryMachines } from './directory-state.ts';
 import type { ClientRow, DirectoryEffect, DirectoryState, ReduceContext, ReduceResult, SocketIdentity } from './directory-state.ts';
 import { activityRegistrationAnswer, withoutClientReports } from './activity-state.ts';
 import { iceServersAnswer, relayUsageAnswer } from './ice-relay.ts';
@@ -61,7 +63,22 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
     };
   }
 
+  // PAN-5700: a device token registers only the client id it was minted for.
+  const refused = registrationRefusal(identity, clientId);
+  if (refused) {
+    return {
+      state,
+      effects: [
+        { kind: 'send', to: 'self', frame: errorFrame('unauthorized', 'this device token is not registered for this client') },
+        { kind: 'close', to: 'self', code: CONNECT_CLOSE_CODES.unauthorized, reason: 'not this client' },
+        log(frame.type, clientId, refused),
+      ],
+    };
+  }
+
   const effects: DirectoryEffect[] = [];
+  // PAN-5700: an account Worker without environment ids leaves the binding off; say so in the log.
+  if (identity.environmentId == null) effects.push(log(frame.type, clientId, 'legacy_unbound'));
   // D-10: a phone's hello refreshes the plan too, so its relay check sees the current plan.
   const planned: DirectoryState = state.plan === identity.plan ? state : { ...state, plan: identity.plan };
   if (planned !== state) effects.push({ kind: 'put-plan', plan: identity.plan });
@@ -109,8 +126,9 @@ function helloClient(state: DirectoryState, event: Extract<ClientEvent, { kind: 
       frame: {
         type: 'welcome-client',
         protocol: CONNECT_PROTOCOL_VERSION,
-        plan: identity.plan,
-        relayAllowed: identity.plan !== 'free',
+        plan: wirePlanOf(identity.plan),
+        tier: identity.plan,
+        relayAllowed: planAllowsRelay(identity.plan),
         machines: toDirectoryMachines(next.machines, ctx.online),
       },
     },

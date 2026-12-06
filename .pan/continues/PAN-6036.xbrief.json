@@ -1,0 +1,340 @@
+{
+  "version": "1",
+  "issueId": "PAN-6036",
+  "created": "2026-12-05T01:34:04.470Z",
+  "updated": "2026-12-05T02:46:57.334Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T02:46Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-05T02:46:57.334Z"
+    }
+  ],
+  "items": {
+    "mockup-shell": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:34:04.470Z",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "mockup-shell.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:45:48.453Z"
+    },
+    "sample-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:46:14.800Z",
+      "doneAt": "2026-12-05T01:48:17.075Z"
+    },
+    "sample-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:48:17.075Z"
+    },
+    "sample-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:48:17.075Z"
+    },
+    "sample-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:48:17.075Z"
+    },
+    "sample-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:48:17.075Z"
+    },
+    "scene-entry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:48:25.418Z",
+      "doneAt": "2026-12-05T01:50:50.719Z"
+    },
+    "scene-entry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.719Z"
+    },
+    "scene-entry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.719Z"
+    },
+    "scene-entry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.719Z"
+    },
+    "scene-entry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:50:50.719Z"
+    },
+    "scene-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:50:52.442Z",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:55:25.397Z"
+    },
+    "scene-pane-states": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:55:57.732Z",
+      "doneAt": "2026-12-05T01:58:01.519Z"
+    },
+    "scene-pane-states.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:58:01.519Z"
+    },
+    "scene-pane-states.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:58:01.519Z"
+    },
+    "scene-pane-states.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:58:01.519Z"
+    },
+    "scene-pane-states.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:58:01.519Z"
+    },
+    "scene-design-mode": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T01:58:02.633Z",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-design-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-design-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-design-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-design-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-design-mode.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:02:43.834Z"
+    },
+    "scene-send": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:02:44.987Z",
+      "doneAt": "2026-12-05T02:04:32.095Z"
+    },
+    "scene-send.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:04:32.095Z"
+    },
+    "scene-send.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:04:32.095Z"
+    },
+    "scene-send.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:04:32.095Z"
+    },
+    "scene-profiles": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:04:34.902Z",
+      "doneAt": "2026-12-05T02:06:10.382Z"
+    },
+    "scene-profiles.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:06:10.382Z"
+    },
+    "scene-profiles.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:06:10.382Z"
+    },
+    "scene-profiles.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:06:10.382Z"
+    },
+    "scene-cookie-import": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:06:11.935Z",
+      "doneAt": "2026-12-05T02:08:18.737Z"
+    },
+    "scene-cookie-import.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:08:18.737Z"
+    },
+    "scene-cookie-import.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:08:18.737Z"
+    },
+    "scene-cookie-import.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:08:18.737Z"
+    },
+    "scene-cookie-import.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:08:18.737Z"
+    },
+    "scene-settings": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:08:20.132Z",
+      "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "scene-settings.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "scene-settings.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "scene-settings.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "scene-settings.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:10:50.903Z"
+    },
+    "critique-pass": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:10:57.177Z",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "critique-pass.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:13:45.510Z"
+    },
+    "screenshots": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:14:11.814Z",
+      "doneAt": "2026-12-05T02:16:25.083Z"
+    },
+    "screenshots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:16:25.083Z"
+    },
+    "screenshots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:16:25.083Z"
+    },
+    "screenshots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:16:25.083Z"
+    },
+    "screenshots.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:16:25.083Z"
+    },
+    "spec-doc": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:16:26.452Z",
+      "doneAt": "2026-12-05T02:18:22.401Z"
+    },
+    "spec-doc.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:18:22.401Z"
+    },
+    "spec-doc.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:18:22.401Z"
+    },
+    "spec-doc.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:18:22.401Z"
+    },
+    "spec-doc.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:18:22.401Z"
+    },
+    "operator-approval": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6036",
+      "claimedAt": "2026-12-05T02:18:31.250Z",
+      "doneAt": "2026-12-05T02:31:19.803Z"
+    },
+    "operator-approval.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:31:19.803Z"
+    },
+    "operator-approval.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:31:19.803Z"
+    },
+    "operator-approval.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:31:19.803Z"
+    },
+    "operator-approval.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T02:31:19.803Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T02:46:57Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6036 (PR #6060)\n\nCodeRabbit posted 9 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4808592066 · docs/design/browser/app.js:100 [Minor]: Use prototype-free maps for state lookup.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592066\n- Thread 4808592070 · docs/design/browser/scenes/cookie-import.js:198 [Minor]: Configure shows Chrome after a Firefox or JSON selection.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592070\n- Thread 4808592074 · docs/design/browser/scenes/design-mode.js:168 [Minor]: Design Mode overlays do not follow page scrolling.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592074\n- Thread 4808592078 · docs/design/browser/scenes/entry.js:172 [Minor]: Use `browserTarget()` for Open browser.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592078\n- Thread 4808592081 · docs/design/browser/scenes/pane.js:88 [Minor]: Outlined elements can block selection clicks on a cold load of `design.palette`.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592081\n- Thread 4808592095 · docs/design/browser/scenes/settings.js:256 [Minor]: The General settings tab opens the Engine section.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592095\n- Thread 4808592100 · docs/design/browser/scenes/settings.js:282 [Minor]: Use the selected profile in the clear confirmation.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592100\n- Thread 4808592105 · docs/design/browser/tools/shoot.mjs:93 [Minor]: Use actionable clicks to establish state reachability.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592105\n- Thread 4808592111 · docs/design/browser/tools/shoot.mjs:123 [Minor]: Check that both font families exist and are loaded.\n  https://github.com/eltmon/overdeck/pull/6060#discussion_r4808592111\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6060/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6036 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6060 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

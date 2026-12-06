@@ -79,6 +79,8 @@ vi.mock('../../../../../src/lib/tmux.js', () => ({
   listSessions: () => Effect.succeed([]),
   listPaneValuesSync: () => [],
   listPaneValues: async () => [],
+  // PAN-6174: probeTmuxPanes now reads one `list-panes -a` through tmuxExecAsync.
+  tmuxExecAsync: async () => ({ stdout: '', stderr: '' }),
 }));
 
 vi.mock('../../../../../src/lib/workspaces/resolver.js', () => ({

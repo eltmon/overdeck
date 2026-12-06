@@ -11,8 +11,15 @@
  * (PAN-4295, in remote-reap-routine.ts), hands finished Fly remote agents to
  * review. `resumeCrashedWorkAgents` (PAN-5354, in crashed-work-resume.ts)
  * resumes a work agent that `reconcileAgentLiveness` confirmed dead with no
- * recorded stop. Every routine's action lines go to deacon.log. See
- * docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
+ * recorded stop. `settleDeadAgentStates` (PAN-6068, in dead-agent-settle.ts)
+ * records a launch stuck at `starting` as failed, and moves a dead non-work
+ * agent's `running` row to `stopped`. `watchFlywheelLoop` (PAN-5667, in flywheel-watchdog.ts)
+ * wakes a Flywheel loop whose tick timer died and resumes one a host reboot
+ * stopped. Every routine's action lines go to deacon.log. `reapClosedIssueAgents`
+ * (the closed-issue reaper) runs beside the patrol as a single-flight pass,
+ * started by each tick and never awaited — a first pass after a deacon
+ * restart revisits every closed issue and can take tens of minutes (PAN-6066).
+ * See docs/PIPELINE-GATES.md and the PAN-3917 PRD ("The patrol loop",
  * FR-11, D1/D4/D5/D6/D7).
  *
  * No heartbeat file, no patrol-result aggregation, no firing budgets, no
@@ -35,7 +42,11 @@ import { readRecordedAgentStopAt } from '../overdeck/event-reads.js';
 import { listWorkspaces } from '../workspaces/resolver.js';
 import { reconcileClosedIssueAgents } from './closed-issue-reaper.js';
 import { checkApiErrorAgents } from './deacon-api-recovery.js';
-import { appendPipelineEntry, lastPipelineEntry, readPipelineJournal } from './pipeline-journal.js';
+import { appendPipelineEntry, lastPipelineEntry, lastPipelineStep, readPipelineJournal } from './pipeline-journal.js';
+import { isRepeatedPipelineFailure, REVIEW_PIPELINE_FAILURE_SOURCE } from './review-dispatch-failure.js';
+import { deferralRetryRefusals, deferredVerificationRetryReason, openVerificationDeferral } from './deferred-verification.js';
+import { classifyInFlightDeferredRun, escalateVerificationDeferral, surfaceVerificationDeferrals } from './deferred-verification-patrol.js';
+import { surfaceVerificationFailures } from './verification-failure-patrol.js';
 import { retryDeferredHandoffs } from './deferred-handoff.js';
 import { replayDeferredReviewVerdict } from './deferred-verdict-replay.js';
 import { recoverUndispatchedReviews } from './undispatched-review-recovery.js';
@@ -43,9 +54,11 @@ import { recoverSilentReviewers } from './silent-reviewer-recovery.js';
 import { reapFinishedRemoteAgents } from './remote-reap-routine.js';
 import { recoverAdvisoryFollowups } from './advisory-followup-patrol.js';
 import { resumeCrashedWorkAgents } from './crashed-work-resume.js';
+import { settleDeadAgentStates } from './dead-agent-settle.js';
+import { watchFlywheelLoop } from './flywheel-watchdog.js';
 import { logDeaconEvent } from '../persistent-logger.js';
 
-export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents };
+export { checkApiErrorAgents, retryDeferredHandoffs, recoverUndispatchedReviews, recoverSilentReviewers, resumeCrashedWorkAgents, settleDeadAgentStates };
 
 // ============================================================================
 // checkStuckWorkAgents (FR-11): a work agent idle for N minutes whose feature
@@ -143,9 +156,11 @@ export function setAgentStatusChangedNotifier(fn: AgentStatusChangedNotifier | n
 /**
  * PAN-4300: agents this process already accounted for, keyed by id, valued
  * by launch generation: reported dead, or skipped because their stop was
- * already recorded (PAN-5074). Nothing writes a dead agent's state.json off
- * `running` (the supervisor's exit appends `agent.stopped` only), so without
- * this the same death was reported on every 60s tick — ~50k events/day.
+ * already recorded (PAN-5074). This routine writes no state.json (the
+ * supervisor's exit appends `agent.stopped` only, and a work agent keeps
+ * `running` for resumeCrashedWorkAgents), so without this the same death was
+ * reported on every 60s tick — ~50k events/day. `settleDeadAgentStates`
+ * (PAN-6068) later moves a dead non-work agent's row to `stopped`.
  * In memory by design; across a deacon child restart the event log answers
  * instead (`recordedStopAt`).
  */
@@ -285,12 +300,27 @@ export const reapClosedIssueAgents = reconcileClosedIssueAgents;
 //     A `request-review` `verification.passed` tail — a dashboard restart
 //     killed the push-and-dispatch continuation, not an agent owing rework —
 //     is recovered by `recoverUndispatchedReviews` below (PAN-4221).
+//     A `verification.deferred` tail (a gate's container was down, PAN-5760)
+//     IS recovered here: nobody owes rework, so the review is re-requested
+//     through the route, at most `VERIFICATION_DEFERRAL_CAP` deferrals in a
+//     row at one head. A `merge-verify` deferral is not (the merge door
+//     reports it as a failed merge). Each retry the route refuses is
+//     journaled (`verification.retry-refused`, PAN-5762), which is also the
+//     durable cooldown; the `DEFERRAL_RETRY_REFUSAL_CAP`th is escalated
+//     (`verification.deferral-escalated`), and that tail ends it.
 // ============================================================================
 
 const STALLED_REVIEW_MIN_AGE_MS = 15 * 60_000;
 const STALLED_REVIEW_COOLDOWN_MS = 60 * 60_000; // one re-dispatch per issue per hour
 
 const lastReviewRedispatchAt = new Map<string, number>();
+
+/**
+ * PAN-5762: a deferred verification's retry the review route refused (circuit
+ * breaker, dirty workspace, no project). After this many refusals of one
+ * deferral, deacon-lite stops asking and escalates it to the operator.
+ */
+export const DEFERRAL_RETRY_REFUSAL_CAP = 2;
 /** issueId -> pausedAt of the pause already logged, so a hold logs once, not every tick. */
 const loggedPausedSkip = new Map<string, string>();
 
@@ -306,9 +336,18 @@ export function __resetStalledReviewCooldownForTests(): void {
  * The LAST entry overall decides — never the last `review.` one. A
  * `verification.failed` written after `review.requested` means the work agent
  * owes rework, and re-dispatching there would re-run verification every hour
- * forever.
+ * forever. A `verification.deferred` one means the stack was down: that is
+ * retried, a bounded number of times (PAN-5760).
  */
-function stalledReviewReason(type: string): string | null {
+function stalledReviewReason(type: string, workspacePath: string): string | null {
+  if (type === 'review.dispatch-failed') return failedDispatchRetryReason(workspacePath);
+  if (type === 'verification.deferred' || type === 'verification.retry-refused') {
+    // PAN-5762: a refused retry leaves the deferral open; it decides.
+    const entries = readPipelineJournal(workspacePath);
+    const open = openVerificationDeferral(entries);
+    if (!open || open.escalation || deferralRetryRefusals(entries, open.deferral.at).settled) return null;
+    return deferredVerificationRetryReason(entries, open.deferral);
+  }
   if (type === 'review.dispatched' || type === 'review.redispatched') {
     return 'reviewers were dispatched but none is live and no verdict was posted';
   }
@@ -316,6 +355,23 @@ function stalledReviewReason(type: string): string | null {
     return 'the review was requested but the pipeline never dispatched reviewers';
   }
   return null;
+}
+
+/**
+ * PAN-5619: a review-request pipeline that threw is retried ONCE (after the
+ * usual age and cooldown), so a transient failure gets another try. When the
+ * retry fails with the same error at the same head, the failure is
+ * deterministic: it was reported (journal, needs-you), and nothing re-requests
+ * it until someone asks for review again. Other `review.dispatch-failed`
+ * writers (a rejected reviewer kickoff, a conflict nobody can resolve) are
+ * dead ends and are never retried here.
+ */
+function failedDispatchRetryReason(workspacePath: string): string | null {
+  const entries = readPipelineJournal(workspacePath);
+  const last = lastPipelineStep(entries);
+  if (!last || last.source !== REVIEW_PIPELINE_FAILURE_SOURCE) return null;
+  if (isRepeatedPipelineFailure(entries, last)) return null;
+  return `the review pipeline failed (${String(last.data?.['error'] ?? 'unknown error')}); retrying once`;
 }
 
 /**
@@ -442,6 +498,48 @@ async function rerequestHaltedReview(issueId: string, now: number): Promise<stri
   return null;
 }
 
+/**
+ * PAN-5762: the review route refused deacon-lite's retry of a deferred
+ * verification. Without this the deferral stayed the journal's tail and was
+ * re-asked every hour as a no-op, never reaching the cap. Each refusal is
+ * journaled as `verification.retry-refused` (naming the deferral), so the
+ * count and the cooldown survive a deacon restart. A route that says no
+ * review is needed settles the deferral (`settled: true`): it is not asked
+ * again. "Already running" counts as a refusal: the deferral is still the
+ * open entry, so that run has not started. An unreachable dashboard is not a
+ * refusal. The `DEFERRAL_RETRY_REFUSAL_CAP`th refusal escalates instead: the
+ * escalation entry ends the retries, and deacon-lite tells the operator.
+ */
+function refusedDeferralRetry(
+  issueId: string,
+  workspacePath: string,
+  refused: { reason: string; noReviewNeeded?: boolean; unreachable?: boolean },
+): string | null {
+  if (refused.unreachable) return null;
+  const entries = readPipelineJournal(workspacePath);
+  const open = openVerificationDeferral(entries);
+  // The deferral was superseded while the route answered: nothing to record.
+  if (!open || open.escalation) return null;
+  const deferredAt = open.deferral.at;
+  if (refused.noReviewNeeded) {
+    appendPipelineEntry(workspacePath, {
+      type: 'verification.retry-refused', issueId, source: 'deacon-lite',
+      data: { deferredAt, settled: true, refusal: refused.reason },
+    });
+    return null;
+  }
+  const refusals = deferralRetryRefusals(entries, deferredAt).count + 1;
+  if (refusals < DEFERRAL_RETRY_REFUSAL_CAP) {
+    appendPipelineEntry(workspacePath, {
+      type: 'verification.retry-refused', issueId, source: 'deacon-lite',
+      data: { deferredAt, refusals, refusal: refused.reason },
+    });
+    return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused (${refused.reason}); ${refusals}/${DEFERRAL_RETRY_REFUSAL_CAP}`;
+  }
+  escalateVerificationDeferral(workspacePath, issueId, open, 'retry-refused', refused.reason);
+  return `recoverStalledReviews: ${issueId}'s deferred-verification retry was refused ${refusals} times (${refused.reason}) — escalated to the operator`;
+}
+
 export async function recoverStalledReviews(now = Date.now()): Promise<string[]> {
   const actions: string[] = [];
   // An unreadable inventory is indeterminate: re-dispatch nobody rather than
@@ -477,10 +575,13 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
       if (action) actions.push(action);
       continue;
     }
-    const reason = stalledReviewReason(last.type);
+    const reason = stalledReviewReason(last.type, workspace.path);
     if (!reason) continue;
+    const deferralTail = last.type === 'verification.deferred' || last.type === 'verification.retry-refused';
     const at = Date.parse(last.at);
     if (Number.isNaN(at) || now - at < STALLED_REVIEW_MIN_AGE_MS) continue;
+    // PAN-5762: a journaled refusal is the cooldown that survives a restart.
+    if (last.type === 'verification.retry-refused' && now - at < STALLED_REVIEW_COOLDOWN_MS) continue;
 
     // An operator issue pause holds the whole issue, reviewers included
     // (PAN-3911). An unreadable pause is a hold too. getIssuePause never throws.
@@ -518,10 +619,15 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
     let outcome: string;
     let journalData: Record<string, unknown> = { reason };
     try {
+      // PAN-5619: a failed review-request pipeline started no run, so any saved
+      // parent state belongs to an earlier round. Relaunching its lanes would
+      // not review this head: re-request through the door instead. A deferred
+      // verification (PAN-5760) started no run either.
+      const failedPipeline = last.type === 'review.dispatch-failed' || deferralTail;
       const { recoverMissingConvoyReviewers } = await import('./review-convoy.js');
-      const recovery = await recoverMissingConvoyReviewers(issueId, { source: 'deacon-lite' });
-      outcome = recovery.message;
-      if (!recovery.success && /no review parent state|missing workspace\/runId/i.test(recovery.message)) {
+      const recovery = failedPipeline ? null : await recoverMissingConvoyReviewers(issueId, { source: 'deacon-lite' });
+      outcome = recovery?.message ?? reason;
+      if (!recovery || (!recovery.success && /no review parent state|missing workspace\/runId/i.test(recovery.message))) {
         // The cooldown starts BEFORE the request so a refused or unreachable
         // route is not retried every tick.
         lastReviewRedispatchAt.set(issueId, now);
@@ -533,13 +639,47 @@ export async function recoverStalledReviews(now = Date.now()): Promise<string[]>
         if (!requested.requested) {
           if (requested.noReviewNeeded) console.log(`[deacon-lite] ${issueId}: stalled review not re-requested — ${requested.reason}`);
           else console.warn(`[deacon-lite] ${issueId}: could not re-request the stalled review — ${requested.reason}`);
+          if (deferralTail) {
+            const action = refusedDeferralRetry(issueId, workspace.path, requested);
+            if (action) actions.push(action);
+          }
+          continue;
+        }
+        if (deferralTail && requested.alreadyRunning) {
+          // PAN-5762: a run is in flight, yet the deferral is still the open
+          // entry. PAN-5766: when that run is the deferring one, still
+          // rebuilding the stack, it is waited for, not counted. A newer run
+          // that has not started, or a rebuild past its grace, is counted, so
+          // a stuck run cannot keep this asking every hour.
+          const inFlight = classifyInFlightDeferredRun(issueId, workspace.path, now);
+          console.warn(`[deacon-lite] ${issueId}: deferred verification not retried — ${inFlight.reason}`);
+          if (inFlight.kind !== 'rebuilding') {
+            const action = refusedDeferralRetry(issueId, workspace.path, { reason: inFlight.reason });
+            if (action) actions.push(action);
+          }
           continue;
         }
         via = 'request-review';
         outcome = `re-requested review (${reason})`;
+        if (!recovery) {
+          // PAN-5619: journal nothing here. The door already wrote
+          // `review.requested`, and a retry that fails again must leave its
+          // own `review.dispatch-failed` (or `verification.deferred`) as the
+          // tail, in either order, so the repeat check sees it and stops. The
+          // cooldown above is in memory.
+          const after = deferralTail ? 'a deferred verification' : 'a failed review pipeline';
+          actions.push(`recoverStalledReviews: re-requested ${issueId} after ${after} — ${reason}`);
+          continue;
+        }
       } else if (!recovery.success) {
         // Nothing was launched: do not journal a re-dispatch that never happened.
         console.warn(`[deacon-lite] Stalled-review recovery declined for ${issueId}: ${recovery.message}`);
+        continue;
+      } else if (recovery.stale) {
+        // PAN-5519: the saved run reviews an earlier head or already has its
+        // verdict. Relaunch nothing; the review request door opens the next run.
+        lastReviewRedispatchAt.set(issueId, now);
+        console.log(`[deacon-lite] ${issueId}: stalled review not re-dispatched — ${recovery.message}`);
         continue;
       } else if (!recovery.launched) {
         // Nothing to relaunch, so no lane re-dispatch to journal or report
@@ -607,27 +747,60 @@ function logActions(actions: readonly string[]): void {
   for (const action of actions) logDeaconEvent(`[deacon-lite] ${action}`);
 }
 
+let currentRoutine: { name: string; startedAt: number } | null = null;
+
+function elapsedSeconds(startedAt: number): number {
+  return Math.round((Date.now() - startedAt) / 1000);
+}
+
+/** PAN-6066: run one routine, log its lines, and log its duration when it outlasts the interval. */
+async function runRoutine(name: string, run: () => Promise<readonly string[]>): Promise<void> {
+  const startedAt = Date.now();
+  currentRoutine = { name, startedAt };
+  try {
+    logActions(await run());
+  } finally {
+    if (currentRoutine?.startedAt === startedAt && currentRoutine.name === name) currentRoutine = null;
+    if (Date.now() - startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] ${name} took ${elapsedSeconds(startedAt)}s, longer than the ${DEACON_LITE_INTERVAL_MS / 1000}s patrol interval`);
+    }
+  }
+}
+
 export async function runDeaconLite(): Promise<void> {
   // D7 keeps DeaconPauseToggle / pan admin cloister pause — honor it here so
   // a manual "run patrol now" and the interval both respect it. Host hygiene
   // is unaffected (FR-11 runs it outside deacon-lite).
   if (isDeaconGloballyPaused()) return;
-  logActions(await checkStuckWorkAgents());
-  logActions(await checkApiErrorAgents());
-  logActions(await reconcileAgentLiveness());
+  // PAN-5667: first, so slow routines below never delay the Flywheel's wake-up.
+  await runRoutine('watchFlywheelLoop', watchFlywheelLoop);
+  await runRoutine('checkStuckWorkAgents', checkStuckWorkAgents);
+  await runRoutine('checkApiErrorAgents', checkApiErrorAgents);
+  await runRoutine('reconcileAgentLiveness', reconcileAgentLiveness);
   // PAN-5354: resume a work agent the liveness pass above confirmed dead.
-  logActions(await resumeCrashedWorkAgents());
-  logActions(await reapClosedIssueAgents());
-  logActions(await recoverStalledReviews());
-  logActions(await recoverUndispatchedReviews());
+  await runRoutine('resumeCrashedWorkAgents', resumeCrashedWorkAgents);
+  // PAN-6068: after both, so a dead `running` work agent stays the resume routine's.
+  await runRoutine('settleDeadAgentStates', () => settleDeadAgentStates(Date.now(), {
+    notifyStatusChanged: (state, previousStatus) => agentStatusChangedNotifier?.(state, previousStatus, false),
+  }));
+  // PAN-6066: the reaper runs beside the patrol, never in it. A first pass
+  // after a deacon restart revisits every closed issue and took ~40 minutes,
+  // holding every routine below (deferred hand-off retries among them).
+  void runClosedIssueReapPass();
+  await runRoutine('recoverStalledReviews', recoverStalledReviews);
+  // PAN-5762: after the retry pass, so a refusal escalated there is announced this tick.
+  await runRoutine('surfaceVerificationDeferrals', surfaceVerificationDeferrals);
+  // PAN-5766: the verification worker journals failures it cannot announce.
+  await runRoutine('surfaceVerificationFailures', surfaceVerificationFailures);
+  await runRoutine('recoverUndispatchedReviews', recoverUndispatchedReviews);
   // PAN-4433: re-dispatch a reviewer that was dispatched but never produced output.
-  logActions(await recoverSilentReviewers());
+  await runRoutine('recoverSilentReviewers', recoverSilentReviewers);
   // PAN-4155: re-send a planning hand-off a spawn guardrail refused.
-  logActions(await retryDeferredHandoffs());
+  await runRoutine('retryDeferredHandoffs', retryDeferredHandoffs);
   // PAN-4295: hand finished Fly remote agents to review (the PAN-1676 patrol call the Cut dropped).
-  logActions(await reapFinishedRemoteAgents());
+  await runRoutine('reapFinishedRemoteAgents', reapFinishedRemoteAgents);
   // PAN-5218: file advisory follow-ups the post-merge kick missed (restart, or a relay that finished after the merge).
-  logActions(await recoverAdvisoryFollowups());
+  await runRoutine('recoverAdvisoryFollowups', recoverAdvisoryFollowups);
 }
 
 // ============================================================================
@@ -648,10 +821,42 @@ let lastRunAt: string | null = null;
 let lastRunError: string | null = null;
 let patrolRunObserver: ((report: PatrolRunReport) => void) | null = null;
 let patrolInFlight: Promise<void> | null = null;
+let closedIssueReap: { promise: Promise<void>; startedAt: number } | null = null;
 
 /** Registered by the deacon child to relay each completed tick to its parent process (PAN-3922). */
 export function setPatrolRunObserver(fn: ((report: PatrolRunReport) => void) | null): void {
   patrolRunObserver = fn;
+}
+
+/** PAN-6066: start a reaper pass, or join the one already running. */
+export function runClosedIssueReapPass(): Promise<void> {
+  if (closedIssueReap) {
+    if (Date.now() - closedIssueReap.startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] reapClosedIssueAgents still running: ${elapsedSeconds(closedIssueReap.startedAt)}s`);
+    }
+    return closedIssueReap.promise;
+  }
+  const startedAt = Date.now();
+  const promise: Promise<void> = reapClosedIssueAgents()
+    .then(logActions)
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      console.error('[deacon-lite] reapClosedIssueAgents failed:', err);
+      logDeaconEvent(`[deacon-lite] reapClosedIssueAgents failed: ${message}`);
+    })
+    .finally(() => {
+      if (closedIssueReap?.promise === promise) closedIssueReap = null;
+      if (Date.now() - startedAt > DEACON_LITE_INTERVAL_MS) {
+        logDeaconEvent(`[deacon-lite] reapClosedIssueAgents took ${elapsedSeconds(startedAt)}s, longer than the ${DEACON_LITE_INTERVAL_MS / 1000}s patrol interval`);
+      }
+    });
+  closedIssueReap = { promise, startedAt };
+  return promise;
+}
+
+/** Test seam: forget an in-flight reaper pass between test cases. */
+export function __resetClosedIssueReapForTests(): void {
+  closedIssueReap = null;
 }
 
 /**
@@ -661,12 +866,16 @@ export function setPatrolRunObserver(fn: ((report: PatrolRunReport) => void) | n
  * same tracker reads.
  */
 export function runDeaconLitePatrol(): Promise<void> {
-  if (!patrolInFlight) {
-    const patrol: Promise<void> = runDeaconLitePatrolOnce().finally(() => {
-      if (patrolInFlight === patrol) patrolInFlight = null;
-    });
-    patrolInFlight = patrol;
+  if (patrolInFlight) {
+    if (currentRoutine && Date.now() - currentRoutine.startedAt > DEACON_LITE_INTERVAL_MS) {
+      logDeaconEvent(`[deacon-lite] patrol still running: ${currentRoutine.name} has run ${elapsedSeconds(currentRoutine.startedAt)}s`);
+    }
+    return patrolInFlight;
   }
+  const patrol: Promise<void> = runDeaconLitePatrolOnce().finally(() => {
+    if (patrolInFlight === patrol) patrolInFlight = null;
+  });
+  patrolInFlight = patrol;
   return patrolInFlight;
 }
 
@@ -703,6 +912,8 @@ export function stopDeaconLite(): void {
   deaconLiteInterval = null;
   // A restarted loop must not join a patrol left over from the stopped one.
   patrolInFlight = null;
+  // PAN-6066 D10: nor a reaper pass left over from the stopped one.
+  closedIssueReap = null;
 }
 
 export function isDeaconLiteRunning(): boolean {

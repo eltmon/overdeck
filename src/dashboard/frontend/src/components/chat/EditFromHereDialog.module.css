@@ -1,0 +1,29 @@
+/* PAN-5852: Edit from here dialog. "Revert files too" is a destructive outline action. */
+.revertFiles {
+  color: var(--destructive);
+  border-color: var(--destructive);
+}
+
+.revertFilesGroup {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: 260px;
+}
+
+.reason {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+  text-align: right;
+}
+
+.footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}

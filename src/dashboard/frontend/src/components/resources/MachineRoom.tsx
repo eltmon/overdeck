@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Agent, ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
-import { AgentsSection } from './AgentsSection';
+import type { ResourceActionRequestItem } from '@overdeck/contracts';
+import type { ContainerStats, ResourceStack, ResourcesSnapshot } from '../../types';
+import { AgentGroupsSection, heldAgentMatchesFilter, unmanagedPaneMatchesFilter } from './AgentGroupsSection';
 import { CoreServicesSection } from './CoreServicesSection';
+import { DiskBreakdownSection } from './DiskBreakdownSection';
+import { HeldByIssueSection, heldIssueMatchesFilter } from './HeldByIssueSection';
 import { HistorySection } from './HistorySection';
 import { HostProcessesSection } from './HostProcessesSection';
 import { MachineRoomTopbar, type MachineRoomGroupBy } from './MachineRoomTopbar';
-import { ReclaimAdvisor } from './ReclaimAdvisor';
+import { PaidResourcesSection } from './PaidResourcesSection';
+import { ResourceActionDialog } from './ResourceActionDialog';
 import { StacksSection } from './StacksSection';
 import { serviceBusyKey, stackBusyKey } from './StackCard';
 import type { ServiceAction, StackAction } from './StackActions';
@@ -13,8 +17,7 @@ import { TeardownModal } from './TeardownModal';
 import { VitalsStrip } from './VitalsStrip';
 
 type MachineRoomRow =
-  | { id: string; kind: 'container'; label: string; issue: string; status: string; container: ContainerStats }
-  | { id: string; kind: 'agent'; label: string; issue: string; status: string; agent: Agent };
+  { id: string; kind: 'container'; label: string; issue: string; status: string; container: ContainerStats };
 
 interface MachineRoomProps {
   snapshot: ResourcesSnapshot;
@@ -38,15 +41,15 @@ export function MachineRoom({
   const [filter, setFilter] = useState('');
   const [groupBy, setGroupBy] = useState<MachineRoomGroupBy>('workspace');
   const [focusedRowId, setFocusedRowId] = useState<string | null>(null);
-  const [highlightedTarget, setHighlightedTarget] = useState<string | null>(null);
   const [busyKeys, setBusyKeys] = useState<Set<string>>(() => new Set());
   const [logsPanel, setLogsPanel] = useState<{ title: string; logs: string } | null>(null);
   const [teardownStack, setTeardownStack] = useState<ResourceStack | null>(null);
+  // PAN-5845: the request items of the open resource action dialog.
+  const [actionItems, setActionItems] = useState<ResourceActionRequestItem[] | null>(null);
   const filterRef = useRef<HTMLInputElement | null>(null);
   const rows = useMemo(() => buildRows(snapshot), [snapshot]);
   const filteredRows = rows.filter((row) => matchesFilter(row, filter));
   const focusedRow = filteredRows.find((row) => row.id === focusedRowId) ?? null;
-  const rowById = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -56,6 +59,8 @@ export function MachineRoom({
         filterRef.current?.focus();
         return;
       }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (target instanceof HTMLElement && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)) return;
       if (!focusedRow) return;
       const key = event.key.toLowerCase();
       if (key === 's') handleRowStop(focusedRow);
@@ -125,7 +130,7 @@ export function MachineRoom({
   const groups = groupRows(filteredRows, groupBy);
 
   return (
-    <div className="flex h-full flex-col overflow-hidden bg-background font-['DM_Sans']">
+    <div className="flex h-full flex-col overflow-hidden bg-background">
       <MachineRoomTopbar
         filter={filter}
         filterRef={filterRef}
@@ -135,23 +140,18 @@ export function MachineRoom({
         onFilterChange={setFilter}
         onGroupByChange={setGroupBy}
       />
-      <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
       <div className="flex-1 overflow-auto px-6 py-5">
-        <AgentsSection
-          agents={snapshot.agents}
-          filter={filter}
-          highlightedTarget={highlightedTarget}
-          onFocusRow={setFocusedRowId}
-          onOpenTerminal={(agent) => onNavigateToAgents?.(agent.id)}
-          onPause={(agent) => {
-            const row = rowById.get(`agent:${agent.id}`);
-            if (row) onPause?.(row);
-          }}
-        />
-        <ReclaimAdvisor
-          candidates={snapshot.reclaimCandidates}
-          totals={snapshot.reclaimTotals}
-          thresholdBytes={snapshot.reclaimThresholdBytes}
+        <PaidResourcesSection paid={snapshot.paid} />
+        <VitalsStrip hostVitals={snapshot.hostVitals} spawnGate={snapshot.spawnGate} />
+        <HistorySection forecast={snapshot.forecast} held={snapshot.held} hostProcesses={snapshot.hostProcesses ?? []} />
+        <HeldByIssueSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
+        <AgentGroupsSection held={snapshot.held} filter={filter} onOpenTerminal={(paneId) => onNavigateToAgents?.(paneId)} onAction={setActionItems} />
+        <DiskBreakdownSection
+          breakdown={snapshot.diskBreakdown ?? null}
+          stackCandidates={(snapshot.reclaimCandidates ?? []).filter((candidate) => candidate.kind === 'stack')}
+          stacks={snapshot.stacks ?? []}
+          onAction={setActionItems}
+          onTeardown={setTeardownStack}
         />
         <StacksSection
           stacks={snapshot.stacks ?? []}
@@ -167,18 +167,17 @@ export function MachineRoom({
         {logsPanel && (
           <section className="mb-6 border border-border bg-background" aria-label="Container logs">
             <div className="flex items-center justify-between border-b border-border px-4 py-3">
-              <h2 className="font-['Space_Grotesk'] text-lg font-semibold text-foreground">Logs · {logsPanel.title}</h2>
+              <h2 className="font-display text-lg font-semibold text-foreground">Logs · {logsPanel.title}</h2>
               <button type="button" className="border border-border px-2 py-1 text-xs uppercase" onClick={() => setLogsPanel(null)}>Close</button>
             </div>
-            <pre className="max-h-64 overflow-auto p-4 font-['DM_Mono'] text-xs text-foreground">{logsPanel.logs}</pre>
+            <pre className="max-h-64 overflow-auto p-4 font-mono text-xs text-foreground">{logsPanel.logs}</pre>
           </section>
         )}
-        <HistorySection forecast={snapshot.forecast} onHighlightTarget={setHighlightedTarget} />
         <CoreServicesSection services={snapshot.coreServices ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         <HostProcessesSection processes={snapshot.hostProcesses ?? []} filter={filter} onFocusRow={setFocusedRowId} />
         {groups.map((group) => (
           <section key={group.key} className="mb-6">
-            <h2 className="mb-2 font-['DM_Mono'] text-xs uppercase text-muted-foreground">
+            <h2 className="mb-2 text-xs uppercase text-muted-foreground">
               {group.label} · {group.rows.length}
             </h2>
             <div className="divide-y divide-border border border-border">
@@ -188,18 +187,17 @@ export function MachineRoom({
                   type="button"
                   className="grid w-full grid-cols-[120px_1fr_140px_120px] items-center gap-3 bg-background px-4 py-3 text-left text-sm hover:bg-muted/40 focus:bg-muted focus:outline-none"
                   onFocus={() => setFocusedRowId(row.id)}
-                  onDoubleClick={() => row.kind === 'agent' && onNavigateToAgents?.(row.agent.id)}
                 >
-                  <span className="font-['DM_Mono'] text-xs uppercase text-muted-foreground">{row.kind}</span>
+                  <span className="text-xs uppercase text-muted-foreground">{row.kind}</span>
                   <span className="truncate font-medium text-foreground">{row.label}</span>
-                  <span className="font-['DM_Mono'] text-xs text-muted-foreground">{row.issue}</span>
+                  <span className="font-mono-ui text-xs text-muted-foreground">{row.issue}</span>
                   <span className="text-xs text-muted-foreground">{row.status}</span>
                 </button>
               ))}
             </div>
           </section>
         ))}
-        {filteredRows.length === 0 && (
+        {filter.trim() !== '' && filteredRows.length === 0 && !heldMatchesFilter(snapshot, filter) && (
           <div className="border border-border p-8 text-sm text-muted-foreground">No resources match the filter.</div>
         )}
       </div>
@@ -210,29 +208,32 @@ export function MachineRoom({
           onComplete={onRefresh}
         />
       )}
+      {actionItems && (
+        <ResourceActionDialog items={actionItems} onClose={() => setActionItems(null)} onDone={onRefresh} />
+      )}
     </div>
   );
 }
 
+/** PAN-5840: any Held by issue, conversation, finished or no-agent pane row that matches. */
+function heldMatchesFilter(snapshot: ResourcesSnapshot, filter: string): boolean {
+  const held = snapshot.held;
+  if (!held) return false;
+  return held.issues.some((row) => heldIssueMatchesFilter(row, filter))
+    || held.conversations.some((agent) => heldAgentMatchesFilter(agent, filter))
+    || held.finished.some((agent) => heldAgentMatchesFilter(agent, filter))
+    || held.unmanagedPanes.some((pane) => unmanagedPaneMatchesFilter(pane, filter));
+}
+
 function buildRows(snapshot: ResourcesSnapshot): MachineRoomRow[] {
-  return [
-    ...snapshot.containers.map((container): MachineRoomRow => ({
-      id: `container:${container.id}`,
-      kind: 'container',
-      label: container.name,
-      issue: issueFromContainer(container.name),
-      status: container.status,
-      container,
-    })),
-    ...snapshot.agents.map((agent): MachineRoomRow => ({
-      id: `agent:${agent.id}`,
-      kind: 'agent',
-      label: agent.id,
-      issue: agent.issueId ?? 'unassigned',
-      status: agent.status,
-      agent,
-    })),
-  ];
+  return snapshot.containers.map((container): MachineRoomRow => ({
+    id: `container:${container.id}`,
+    kind: 'container',
+    label: container.name,
+    issue: issueFromContainer(container.name),
+    status: container.status,
+    container,
+  }));
 }
 
 function groupRows(rows: MachineRoomRow[], groupBy: MachineRoomGroupBy) {

@@ -23,9 +23,12 @@ import { ConversationsSection } from './ConversationsSection';
 import { IssuesSection } from './IssuesSection';
 import { WorkspacesSection } from './WorkspacesSection';
 import { LeftColumnFooter } from './LeftColumnFooter';
+import { PlanUsageWidget } from '../plan-usage/PlanUsageWidget';
+import { useUsageLimitToasts } from '../plan-usage/useUsageLimitToasts';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { DeckDataHost } from './deck/DeckDataHost';
 import { DeckDialogsHost } from './deck/DeckDialogsHost';
+import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 
 export const LEFT_COLUMN_WIDTH_KEY = 'overdeck.ui.leftColumnWidth';
 export const LEFT_COLUMN_COLLAPSED_KEY = 'overdeck.ui.leftColumnCollapsed';
@@ -80,7 +83,7 @@ export interface LeftColumnProps {
 export function LeftColumn({
   activeTab, selectedProject, onTabChange, onNewProject, onNewWorkspace, onOpenUpdater, onSelectWorkspace, onOpenShortcuts,
 }: LeftColumnProps) {
-  const { selectProject } = useDeckNavigation();
+  const { selectProject, openInDeck } = useDeckNavigation();
   const [width, setWidth] = useState(readWidth);
   const [collapsedPref, setCollapsedPref] = useState(readCollapsed);
   const isDrawer = useMediaQuery(LEFT_COLUMN_DRAWER_QUERY);
@@ -108,6 +111,7 @@ export function LeftColumn({
 
   // Any navigation closes the drawer: a route, project or selection change.
   const selectedConversation = useCommandDeckSelection((s) => s.selectedConversation);
+  useUsageLimitToasts(); // PAN-6057: one toast per newly held session
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   useEffect(() => {
     setDrawerOpen(false);
@@ -167,6 +171,7 @@ export function LeftColumn({
             selectedProject={selectedProject}
             onTabChange={onTabChange}
             onOpenProjectHome={() => selectProject(selectedProject)}
+            onOpenProjectDeck={() => { if (selectedProject) openInDeck({ projectKey: selectedProject }); }}
             collapsed={collapsed}
           />
           <NewConversationButton selectedProject={selectedProject} collapsed={collapsed} />
@@ -178,13 +183,19 @@ export function LeftColumn({
             ) : (
               <>
                 <ConversationsSection selectedProject={selectedProject} />
-                <IssuesSection selectedProject={selectedProject} />
-                <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
+                {/* PAN-5343 H-D4: issues and workspaces belong to one project, so the All projects deck hides them. */}
+                {selectedProject !== ALL_PROJECTS_KEY && (
+                  <>
+                    <IssuesSection selectedProject={selectedProject} />
+                    <WorkspacesSection selectedProject={selectedProject} onSelectWorkspace={onSelectWorkspace} onNewWorkspace={onNewWorkspace} />
+                  </>
+                )}
               </>
             )}
           </div>
         )}
         {collapsed && <div className="flex-1" />}
+        <PlanUsageWidget collapsed={collapsed} drawer={isDrawer} />
         <LeftColumnFooter
           activeTab={activeTab}
           onTabChange={onTabChange}

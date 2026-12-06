@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { ProjectSettingsDisclosure } from '../ProjectSettingsDisclosure';
 import { installStrictFetchMock } from '../../../test-utils/strictFetchMock';
+
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn() },
+}));
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 let autoMergeValue: 'auto' | 'hold' | null;
@@ -32,12 +37,41 @@ let versionSyncValidationErrors: string[] | null;
 let versionSyncLoadFails: boolean;
 /** The server-computed effective flag on the aggregate payloads. */
 let mergeTrainAggregateEnabled: boolean;
+/** PAN-5363: makes the merge-train POST answer 500 without writing. */
+let mergeTrainPostFails: boolean;
+/** PAN-4594: per-project Semgrep gate override state. */
+let sastValue: 'off' | 'advisory' | 'blocking' | null;
+let sastSemgrepEnabled: boolean;
+let sastGetFails: boolean;
+/** PAN-5688: holds the auto-merge POST / GET until the test releases it. */
+let autoMergePostGate: Promise<void> | null;
+let autoMergeGetGate: Promise<void> | null;
+/** PAN-5688: makes the auto-merge POST answer 500 without writing. */
+let autoMergePostFails: boolean;
+/** PAN-5688: holds the swarm-policy POST until the test releases it. */
+let swarmPostGate: Promise<void> | null;
+/** PAN-5688: makes the swarm-policy POST answer 500 without writing. */
+let swarmPostFails: boolean;
+/** PAN-5688: holds the merge-train POST until the test releases it. */
+let mergeTrainPostGate: Promise<void> | null;
+/** PAN-5688: makes the merge-train settings GET answer 500. */
+let mergeTrainGetFails: boolean;
+
+/** A promise the test resolves by hand, to hold a mocked response. */
+function deferredGate(): { gate: Promise<void>; release: () => void } {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  return { gate, release };
+}
 
 function renderDisclosure() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return rtlRender(<ProjectSettingsDisclosure projectKey="overdeck" />, {
-    wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
-  });
+  return {
+    ...rtlRender(<ProjectSettingsDisclosure projectKey="overdeck" />, {
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    }),
+    client,
+  };
 }
 
 describe('ProjectSettingsDisclosure', () => {
@@ -53,29 +87,70 @@ describe('ProjectSettingsDisclosure', () => {
     versionSyncValidationErrors = null;
     versionSyncLoadFails = false;
     mergeTrainAggregateEnabled = true;
+    mergeTrainPostFails = false;
+    sastValue = null;
+    sastSemgrepEnabled = true;
+    sastGetFails = false;
+    autoMergePostGate = null;
+    autoMergeGetGate = null;
+    autoMergePostFails = false;
+    swarmPostGate = null;
+    swarmPostFails = false;
+    mergeTrainPostGate = null;
+    mergeTrainGetFails = false;
+    vi.mocked(toast.error).mockClear();
+    const sastEffective = (): { effective: 'off' | 'advisory' | 'blocking'; reason: string } => {
+      if (!sastSemgrepEnabled) return { effective: 'off', reason: 'security.semgrep.enabled is false' };
+      if (sastValue) return { effective: sastValue, reason: `verification.sast: ${sastValue} in projects.yaml` };
+      return { effective: 'advisory', reason: 'security.semgrep.gate: advisory' };
+    };
     fetchControl = installStrictFetchMock(({ method, url, init }) => {
+      if (method === 'GET' && url === '/api/projects/overdeck/sast') {
+        if (sastGetFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
+        return Response.json({ value: sastValue, semgrepEnabled: sastSemgrepEnabled, ...sastEffective() });
+      }
+      if (method === 'POST' && url === '/api/projects/overdeck/sast') {
+        sastValue = (JSON.parse(String(init?.body)) as { value: 'off' | 'advisory' | 'blocking' | null }).value;
+        return Response.json({ value: sastValue, semgrepEnabled: sastSemgrepEnabled, ...sastEffective() });
+      }
       if (method === 'GET' && url === '/api/projects/overdeck/auto-merge-default') {
-        return Response.json({ value: autoMergeValue });
+        return (async () => {
+          if (autoMergeGetGate) await autoMergeGetGate;
+          return Response.json({ value: autoMergeValue });
+        })();
       }
       if (method === 'POST' && url === '/api/projects/overdeck/auto-merge-default') {
-        autoMergeValue = (JSON.parse(String(init?.body)) as { value: 'auto' | 'hold' | null }).value;
-        return Response.json({ value: autoMergeValue });
+        return (async () => {
+          if (autoMergePostGate) await autoMergePostGate;
+          if (autoMergePostFails) return Response.json({ error: 'disk full' }, { status: 500 });
+          autoMergeValue = (JSON.parse(String(init?.body)) as { value: 'auto' | 'hold' | null }).value;
+          return Response.json({ value: autoMergeValue });
+        })();
       }
       if (method === 'GET' && url === '/api/projects/overdeck/swarm-policy') {
         return Response.json({ configured: swarmMode ? { mode: swarmMode } : null });
       }
       if (method === 'POST' && url === '/api/projects/overdeck/swarm-policy') {
-        const value = (JSON.parse(String(init?.body)) as { value: { mode: 'off' | 'auto' | 'always' } | null }).value;
-        swarmMode = value?.mode ?? null;
-        return Response.json({ configured: value });
+        return (async () => {
+          if (swarmPostGate) await swarmPostGate;
+          if (swarmPostFails) return Response.json({ error: 'policy store locked' }, { status: 500 });
+          const value = (JSON.parse(String(init?.body)) as { value: { mode: 'off' | 'auto' | 'always' } | null }).value;
+          swarmMode = value?.mode ?? null;
+          return Response.json({ configured: value });
+        })();
       }
       // PAN-1696: per-project merge-train override.
       if (method === 'GET' && url === '/api/projects/overdeck/merge-train') {
+        if (mergeTrainGetFails) return Response.json({ error: 'registry unavailable' }, { status: 500 });
         return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
       }
       if (method === 'POST' && url === '/api/projects/overdeck/merge-train') {
-        mergeTrainValue = (JSON.parse(String(init?.body)) as { value: 'enabled' | 'disabled' | null }).value;
-        return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
+        return (async () => {
+          if (mergeTrainPostGate) await mergeTrainPostGate;
+          if (mergeTrainPostFails) return Response.json({ error: 'Failed to save merge-train setting' }, { status: 500 });
+          mergeTrainValue = (JSON.parse(String(init?.body)) as { value: 'enabled' | 'disabled' | null }).value;
+          return Response.json({ value: mergeTrainValue, effective: mergeTrainValue === null ? mergeTrainEffective : mergeTrainValue !== 'disabled' });
+        })();
       }
       if (method === 'GET' && url === '/api/projects/overdeck/version-sync') {
         if (versionSyncLoadFails) return Response.json({ error: 'registry unavailable' }, { status: 503 });
@@ -189,6 +264,87 @@ describe('ProjectSettingsDisclosure', () => {
     expect(screen.queryByTestId('merge-train-effective')).not.toBeInTheDocument();
   });
 
+  function boardGetCount(): number {
+    return fetchControl.fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/merge-train/board')).length;
+  }
+
+  function mergeTrainGetCount(): number {
+    return fetchControl.fetchMock.mock.calls.filter(([input, init]) =>
+      String(input) === '/api/projects/overdeck/merge-train' && (init?.method ?? 'GET') === 'GET').length;
+  }
+
+  async function waitForMergeTrainLoaded(): Promise<void> {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Merge train: Disabled' })).toBeEnabled());
+  }
+
+  it('the Merge train control refreshes the merge train board (PAN-5363)', async () => {
+    const { client } = renderDisclosure();
+    await screen.findByRole('button', { name: 'Merge train: Disabled' });
+    await waitForMergeTrainLoaded();
+    const before = boardGetCount();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
+
+    await waitFor(() => {
+      expect(boardGetCount()).toBeGreaterThan(before);
+      expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: 'disabled' });
+    });
+  });
+
+  it('a failed Merge train write leaves the board alone (PAN-5363)', async () => {
+    mergeTrainPostFails = true;
+    const { client } = renderDisclosure();
+    await screen.findByRole('button', { name: 'Merge train: Disabled' });
+    await waitForMergeTrainLoaded();
+    const before = boardGetCount();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
+
+    await waitFor(() => expect(fetchControl.fetchMock.mock.calls.some(([input, init]) =>
+      String(input) === '/api/projects/overdeck/merge-train' && (init?.method ?? 'GET') === 'POST')).toBe(true));
+    // The optimistic 'disabled' stays until the 500 settles, then reverts.
+    await waitFor(() => expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: null }));
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the merge train setting: Failed to save merge-train setting');
+    expect(boardGetCount()).toBe(before);
+  });
+
+  it('shows the clicked Merge train option before the save finishes (PAN-5688)', async () => {
+    mergeTrainValue = 'enabled';
+    renderDisclosure();
+    await waitForMergeTrainLoaded();
+    expect(screen.queryByTestId('merge-train-effective')).not.toBeInTheDocument();
+    const { gate, release } = deferredGate();
+    mergeTrainPostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Global default' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Merge train: Global default' }))
+      .toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('merge-train-saving')).toHaveTextContent('Saving…');
+    expect(screen.queryByTestId('merge-train-effective')).not.toBeInTheDocument();
+
+    release();
+
+    expect(await screen.findByTestId('merge-train-effective')).toBeInTheDocument();
+    expect(screen.queryByTestId('merge-train-saving')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Merge train: Global default' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('a confirmed Merge train write survives a failing settings GET (PAN-5688)', async () => {
+    const { client } = renderDisclosure();
+    await waitForMergeTrainLoaded();
+    mergeTrainGetFails = true;
+    const getsBefore = mergeTrainGetCount();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Merge train: Disabled' }));
+
+    await waitFor(() => expect(mergeTrainValue).toBe('disabled'));
+    await waitFor(() => expect(screen.queryByTestId('merge-train-saving')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Merge train: Disabled' })).toHaveAttribute('aria-pressed', 'true');
+    expect(client.getQueryData(['project-merge-train', 'overdeck'])).toMatchObject({ value: 'disabled' });
+    expect(mergeTrainGetCount()).toBe(getsBefore);
+  });
+
   // PAN-1696 fe-cockpit-toggle ac3.
   it('carries count, batch name, STATUS and the Merge train link while COLLAPSED (ac3)', async () => {
     mergeTrainQueue = [{ issueId: 'PAN-1' }, { issueId: 'PAN-2' }];
@@ -276,6 +432,7 @@ describe('ProjectSettingsDisclosure', () => {
   it('posts the selected auto-merge value', async () => {
     renderDisclosure();
     await screen.findByTestId('project-settings-collapsed-summary');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: ⚡ Auto' })).toBeEnabled());
 
     fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: ⚡ Auto' }));
 
@@ -288,6 +445,156 @@ describe('ProjectSettingsDisclosure', () => {
         }),
       );
     });
+  });
+
+  function autoMergeGetCount(): number {
+    return fetchControl.fetchMock.mock.calls.filter(([input, init]) =>
+      String(input) === '/api/projects/overdeck/auto-merge-default' && (init?.method ?? 'GET') === 'GET').length;
+  }
+
+  async function waitForAutoMergeLoaded(): Promise<void> {
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toBeEnabled());
+  }
+
+  it('shows the clicked auto-merge option before the save finishes (PAN-5688)', async () => {
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+    const getsBefore = autoMergeGetCount();
+    const { gate, release } = deferredGate();
+    autoMergePostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }))
+      .toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('auto-merge-default-saving')).toHaveTextContent('Saving…');
+    expect(autoMergeValue).toBeNull();
+
+    release();
+
+    await waitFor(() => expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument());
+    expect(autoMergeValue).toBe('hold');
+    expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toHaveAttribute('aria-pressed', 'true');
+    // The confirmed value comes from the POST response; no GET refetch follows.
+    expect(autoMergeGetCount()).toBe(getsBefore);
+  });
+
+  it('reverts the auto-merge option and toasts when the save fails (PAN-5688)', async () => {
+    autoMergePostFails = true;
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Auto-merge default: Global default' })).toHaveAttribute('aria-pressed', 'true');
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the auto-merge default: disk full');
+    });
+    expect(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument();
+  });
+
+  it('the collapsed summary shows the pending auto-merge value (PAN-5688)', async () => {
+    renderDisclosure();
+    await screen.findByTestId('project-settings-collapsed-summary');
+    await waitForAutoMergeLoaded();
+    const { gate, release } = deferredGate();
+    autoMergePostGate = gate;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(screen.getByTestId('project-settings-collapsed-summary').textContent)
+      .toContain('🔒 Hold for UAT'));
+    expect(screen.getByTestId('auto-merge-default-saving')).toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(screen.queryByTestId('auto-merge-default-saving')).not.toBeInTheDocument());
+  });
+
+  it('sends the dashboard CSRF token with the auto-merge POST (PAN-5688)', async () => {
+    renderDisclosure();
+    await waitForAutoMergeLoaded();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/auto-merge-default',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'test-csrf-token' }),
+      }),
+    ));
+  });
+
+  it('keeps the auto-merge buttons disabled until the setting loads (PAN-5688)', async () => {
+    const { gate, release } = deferredGate();
+    autoMergeGetGate = gate;
+    renderDisclosure();
+
+    const buttons = await screen.findAllByRole('button', { name: /^Auto-merge default:/ });
+    expect(buttons).toHaveLength(3);
+    for (const button of buttons) expect(button).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-merge default: 🔒 Hold for UAT' }));
+    expect(fetchControl.fetchMock.mock.calls.some(([input, init]) =>
+      String(input) === '/api/projects/overdeck/auto-merge-default' && init?.method === 'POST')).toBe(false);
+
+    release();
+    await waitForAutoMergeLoaded();
+  });
+
+  async function waitForSwarmLoaded(): Promise<HTMLSelectElement> {
+    await waitFor(() => expect(screen.getByLabelText('Project swarm policy')).toBeEnabled());
+    return screen.getByLabelText('Project swarm policy');
+  }
+
+  it('shows the selected swarm mode before the save finishes (PAN-5688)', async () => {
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+    const { gate, release } = deferredGate();
+    swarmPostGate = gate;
+
+    fireEvent.change(select, { target: { value: 'always' } });
+
+    await waitFor(() => expect(screen.getByLabelText('Project swarm policy')).toHaveValue('always'));
+    expect(screen.getByTestId('swarm-policy-saving')).toHaveTextContent('Saving…');
+    expect(swarmMode).toBeNull();
+
+    release();
+
+    await waitFor(() => expect(screen.queryByTestId('swarm-policy-saving')).not.toBeInTheDocument());
+    expect(swarmMode).toBe('always');
+    expect(screen.getByLabelText('Project swarm policy')).toHaveValue('always');
+  });
+
+  it('reverts the swarm mode and toasts when the save fails (PAN-5688)', async () => {
+    swarmPostFails = true;
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+
+    fireEvent.change(select, { target: { value: 'always' } });
+
+    await waitFor(() => {
+      expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Failed to save the swarm policy: policy store locked');
+      expect(screen.getByLabelText('Project swarm policy')).toHaveValue('');
+    });
+    expect(screen.queryByTestId('swarm-policy-saving')).not.toBeInTheDocument();
+  });
+
+  it('sends the dashboard CSRF token with the swarm-policy POST (PAN-5688)', async () => {
+    renderDisclosure();
+    const select = await waitForSwarmLoaded();
+
+    fireEvent.change(select, { target: { value: 'auto' } });
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/swarm-policy',
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ value: { mode: 'auto' } }),
+        headers: expect.objectContaining({ 'x-overdeck-csrf-token': 'test-csrf-token' }),
+      }),
+    ));
   });
 
   it('shows the explicit ship skip posture when version_sync is absent', async () => {
@@ -397,6 +704,61 @@ describe('ProjectSettingsDisclosure', () => {
     expect(await screen.findByText('Partial propagation — these paths do not report 48.8.0:')).toBeInTheDocument();
     expect(screen.getByText('apps/desktop/package.json')).toBeInTheDocument();
     expect(screen.getByText('packages/contracts/package.json')).toBeInTheDocument();
+  });
+
+  it('shows the global default and posts an override', async () => {
+    renderDisclosure();
+
+    expect((await screen.findByTestId('sast-gate-effective')).textContent)
+      .toBe('Effective: advisory (security.semgrep.gate: advisory)');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Semgrep gate: Blocking' }));
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/sast',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ value: 'blocking' }) }),
+    ));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Semgrep gate: Blocking' }))
+      .toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByTestId('sast-gate-effective').textContent)
+      .toBe('Effective: blocking (verification.sast: blocking in projects.yaml)');
+  });
+
+  it('Global default posts null', async () => {
+    sastValue = 'off';
+    renderDisclosure();
+    await screen.findByRole('button', { name: 'Semgrep gate: Off' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Semgrep gate: Global default' }));
+
+    await waitFor(() => expect(fetchControl.fetchMock).toHaveBeenCalledWith(
+      '/api/projects/overdeck/sast',
+      expect.objectContaining({ method: 'POST', body: JSON.stringify({ value: null }) }),
+    ));
+  });
+
+  it('says when Semgrep is off everywhere', async () => {
+    sastSemgrepEnabled = false;
+    renderDisclosure();
+
+    expect((await screen.findByTestId('sast-gate-effective')).textContent)
+      .toBe('Semgrep is off for every project (Settings → Security)');
+  });
+
+  it('shows a distinct load error instead of a false off-everywhere message, with a retry', async () => {
+    sastGetFails = true;
+    renderDisclosure();
+
+    expect((await screen.findByTestId('sast-gate-load-error')).textContent)
+      .toBe('Failed to load the Semgrep gate (HTTP 503)');
+    expect(screen.queryByTestId('sast-gate-effective')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Semgrep gate:/ })).not.toBeInTheDocument();
+
+    sastGetFails = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => expect(screen.getByTestId('sast-gate-effective')).toBeInTheDocument());
+    expect(screen.queryByTestId('sast-gate-load-error')).not.toBeInTheDocument();
   });
 
   it('removes version_sync and returns to the explicit skip state', async () => {

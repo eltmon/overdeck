@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   emitActivityEntry: vi.fn(),
   requestReviewThroughRoute: vi.fn(),
   replayDeferredReviewVerdict: vi.fn(),
+  readVerificationWorkerState: vi.fn(),
+  isVerificationWorkerActive: vi.fn(),
 }));
 
 vi.mock('../../terminal-backends/inventory.js', () => ({ liveAgentInventory: mocks.liveAgentInventory }));
@@ -42,9 +44,14 @@ vi.mock('../../agents/liveness.js', async (importOriginal) => ({
 vi.mock('../review-synthesis-recovery.js', () => ({ redispatchReviewSynthesis: mocks.redispatchReviewSynthesis }));
 vi.mock('../../activity-logger.js', () => ({ emitActivityEntry: mocks.emitActivityEntry }));
 vi.mock('../deferred-verdict-replay.js', () => ({ replayDeferredReviewVerdict: mocks.replayDeferredReviewVerdict }));
+vi.mock('../verification-worker-supervisor.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../verification-worker-supervisor.js')>()),
+  readVerificationWorkerState: mocks.readVerificationWorkerState,
+  isVerificationWorkerActive: mocks.isVerificationWorkerActive,
+}));
 
 const { appendPipelineEntry, readPipelineJournal } = await import('../pipeline-journal.js');
-const { recoverStalledReviews, __resetStalledReviewCooldownForTests } = await import('../deacon-lite.js');
+const { DEFERRAL_RETRY_REFUSAL_CAP, recoverStalledReviews, __resetStalledReviewCooldownForTests } = await import('../deacon-lite.js');
 const { getRequestReviewStarter } = await import('../request-review-pipeline.js');
 
 const NOW = Date.parse('2026-09-19T12:00:00.000Z');
@@ -82,6 +89,8 @@ beforeEach(() => {
     success: true, message: 'Synthesis recovery for PAN-3705 (deacon-lite): resumed agent-pan-3705-review for run r1',
   });
   mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true });
+  mocks.readVerificationWorkerState.mockReturnValue(null);
+  mocks.isVerificationWorkerActive.mockReturnValue(true);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -136,8 +145,8 @@ describe('recoverStalledReviews', () => {
   });
 
   // PAN-4506: a rejected kickoff never started a reviewer, so there is
-  // nothing to re-dispatch — stalledReviewReason has no case for this tail
-  // type, so the routine already skips it without any code change.
+  // nothing to re-dispatch. Only a review-request pipeline failure
+  // (source `request-review`, PAN-5619) is retried; this one has no source.
   it('re-requests nothing when a review.dispatch-failed entry tails a review.requested', async () => {
     journal([
       { type: 'review.requested', minutesAgo: 60 },
@@ -146,6 +155,378 @@ describe('recoverStalledReviews', () => {
 
     expect(await recoverStalledReviews(NOW)).toEqual([]);
     expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+  });
+
+  describe('review-request pipeline failures (PAN-5619)', () => {
+    function pipelineFailure(minutesAgo: number, error: string, head = 'abcd1234', source = 'request-review'): void {
+      vi.setSystemTime(NOW - minutesAgo * MINUTE);
+      appendPipelineEntry(workspace, {
+        type: 'review.dispatch-failed', issueId: 'PAN-3705', source, data: { reviewer: 'review', error, head },
+      });
+      vi.setSystemTime(NOW);
+    }
+
+    it('re-requests a first pipeline failure once through the door, never by relaunching an earlier run', async () => {
+      // The file default: saved parent state from an earlier round, whose lanes recovery would relaunch.
+      journal([{ type: 'review.requested', minutesAgo: 90 }]);
+      pipelineFailure(80, 'Command failed: git push origin feature/pan-3705');
+
+      const actions = await recoverStalledReviews(NOW);
+
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledWith('PAN-3705', expect.objectContaining({
+        source: 'deacon-lite',
+        message: expect.stringContaining('retrying once'),
+      }));
+      expect(actions).toHaveLength(1);
+    });
+
+    it('still retries a first pipeline failure followed by a stack.reclaimed housekeeping entry (PAN-5623)', async () => {
+      journal([{ type: 'review.requested', minutesAgo: 90 }]);
+      pipelineFailure(80, 'Command failed: git push origin feature/pan-3705');
+      journal([{ type: 'stack.reclaimed', minutesAgo: 70 }]);
+
+      const actions = await recoverStalledReviews(NOW);
+
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledWith('PAN-3705', expect.objectContaining({
+        source: 'deacon-lite',
+        message: expect.stringContaining('retrying once'),
+      }));
+      expect(actions).toHaveLength(1);
+    });
+
+    it('stops when the retry fails with the same error at the same head', async () => {
+      const error = 'The required xBRIEF checklist for PAN-3705 is missing or unreadable. Run planning before spawning a work agent.';
+      journal([{ type: 'review.requested', minutesAgo: 200 }]);
+      pipelineFailure(190, error);
+      journal([{ type: 'review.requested', minutesAgo: 100 }]);
+      pipelineFailure(90, error);
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    });
+
+    it('the production sequence: retries once, journals no redispatch of its own, then stops on the identical failure', async () => {
+      const error = 'The required xBRIEF checklist for PAN-3705 is missing or unreadable. Run planning before spawning a work agent.';
+      journal([{ type: 'review.requested', minutesAgo: 90 }]);
+      pipelineFailure(80, error);
+
+      // Tick 1: the first failure is retried through the door.
+      expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+      expect(readPipelineJournal(workspace).some((entry) => entry.type === 'review.redispatched')).toBe(false);
+
+      // The door journals its request; the retried pipeline fails the same way.
+      const later = NOW + 62 * MINUTE;
+      vi.setSystemTime(NOW);
+      appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-3705', source: 'deacon-lite' });
+      vi.setSystemTime(NOW + MINUTE);
+      appendPipelineEntry(workspace, {
+        type: 'review.dispatch-failed', issueId: 'PAN-3705', source: 'request-review', data: { reviewer: 'review', error, head: 'abcd1234' },
+      });
+      vi.setSystemTime(later);
+
+      // Tick 2, past the cooldown: the identical failure is not re-requested.
+      expect(await recoverStalledReviews(later)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    });
+
+    it('retries again when the failure changed (a new head or a new error)', async () => {
+      journal([{ type: 'review.requested', minutesAgo: 200 }]);
+      pipelineFailure(190, 'Command failed: git push', 'abcd1234');
+      journal([{ type: 'review.requested', minutesAgo: 100 }]);
+      pipelineFailure(90, 'Command failed: git push', 'ef015678');
+
+      await recoverStalledReviews(NOW);
+
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+    });
+
+    it('never retries a conflict that no work agent can resolve', async () => {
+      journal([{ type: 'review.requested', minutesAgo: 90 }]);
+      pipelineFailure(80, 'no conflict resolver: PAN-3705 has no xBRIEF', 'abcd1234', 'conflict-gate');
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('deferred verifications: the stack was down (PAN-5760)', () => {
+    /** One round as production journals it: the request, the run, the deferral, the reclaim. */
+    function deferredRound(minutesAgo: number, head = 'abcd1234', source = 'request-review'): void {
+      const at = (offset: number) => vi.setSystemTime(NOW - (minutesAgo + offset) * MINUTE);
+      at(2);
+      appendPipelineEntry(workspace, { type: 'review.requested', issueId: 'PAN-3705', source: 'deacon-lite' });
+      appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3705', source, data: { head } });
+      at(0);
+      appendPipelineEntry(workspace, {
+        type: 'verification.deferred', issueId: 'PAN-3705', source,
+        data: { failedCheck: 'api-build', reason: 'container myn-api-1 is not running', head },
+      });
+      at(-1);
+      appendPipelineEntry(workspace, { type: 'stack.reclaimed', issueId: 'PAN-3705', source: 'stack-idle-stop', data: { containers: ['myn-api-1'], reason: 'idle' } });
+      vi.setSystemTime(NOW);
+    }
+
+    it('re-requests a stale deferral through the door, never by relaunching an earlier run, and journals nothing itself', async () => {
+      deferredRound(40);
+      const before = readPipelineJournal(workspace).length;
+
+      const actions = await recoverStalledReviews(NOW);
+
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledWith('PAN-3705', expect.objectContaining({
+        source: 'deacon-lite',
+        message: expect.stringContaining('verification could not run'),
+      }));
+      expect(actions).toEqual([expect.stringContaining('re-requested PAN-3705 after a deferred verification')]);
+      expect(readPipelineJournal(workspace)).toHaveLength(before);
+    });
+
+    it('waits out the usual age before retrying', async () => {
+      deferredRound(5);
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    });
+
+    it('still never retries a real verification failure', async () => {
+      journal([
+        { type: 'review.requested', minutesAgo: 120 },
+        { type: 'verification.started', minutesAgo: 119 },
+        { type: 'verification.failed', minutesAgo: 118 },
+      ]);
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+      expect(mocks.recoverMissingConvoyReviewers).not.toHaveBeenCalled();
+    });
+
+    it('retries once per cooldown, then again after it, until the third deferral at the head stops it', async () => {
+      deferredRound(200);
+
+      // Tick 1: the first deferral is retried.
+      expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+      // Tick 2, inside the cooldown: nothing.
+      vi.setSystemTime(NOW + 30 * MINUTE);
+      expect(await recoverStalledReviews(NOW + 30 * MINUTE)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+
+      // The retry deferred again; past the cooldown it is retried once more.
+      deferredRound(-40);
+      const second = NOW + 61 * MINUTE;
+      vi.setSystemTime(second);
+      expect(await recoverStalledReviews(second)).toHaveLength(1);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+
+      // The third consecutive deferral at the same head is the cap: no more retries.
+      deferredRound(-100);
+      const third = NOW + 180 * MINUTE;
+      vi.setSystemTime(third);
+      expect(await recoverStalledReviews(third)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries again after a new head', async () => {
+      deferredRound(300);
+      deferredRound(200);
+      deferredRound(100, 'ef015678');
+
+      expect(await recoverStalledReviews(NOW)).toHaveLength(1);
+    });
+
+    it('never retries a merge-door deferral', async () => {
+      deferredRound(40, 'abcd1234', 'merge-verify');
+
+      expect(await recoverStalledReviews(NOW)).toEqual([]);
+      expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    });
+
+    describe('a retry the review route refuses (PAN-5762)', () => {
+      const escalations = () => readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferral-escalated');
+      /** One tick past the cooldown after the previous one. */
+      async function tick(hour: number): Promise<string[]> {
+        const at = NOW + hour * 61 * MINUTE;
+        vi.setSystemTime(at);
+        return recoverStalledReviews(at);
+      }
+
+      it('escalates after DEFERRAL_RETRY_REFUSAL_CAP refusals, and the escalation ends the hourly re-asks', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'Circuit breaker triggered' });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([expect.stringContaining('retry was refused (Circuit breaker triggered); 1/2')]);
+        expect(escalations()).toHaveLength(0);
+        expect(readPipelineJournal(workspace).at(-1)).toMatchObject({
+          type: 'verification.retry-refused', source: 'deacon-lite', data: { refusals: 1, refusal: 'Circuit breaker triggered' },
+        });
+        const actions = await tick(1);
+        expect(actions).toEqual([expect.stringContaining("retry was refused 2 times (Circuit breaker triggered) — escalated")]);
+        expect(escalations()).toEqual([expect.objectContaining({
+          source: 'deacon-lite',
+          data: expect.objectContaining({ cause: 'retry-refused', deferrals: 1, refusal: 'Circuit breaker triggered', head: 'abcd1234' }),
+        })]);
+
+        // The escalation is the tail: no more re-asks, however long it waits.
+        await tick(2);
+        await tick(3);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(DEFERRAL_RETRY_REFUSAL_CAP);
+        expect(escalations()).toHaveLength(1);
+      });
+
+      it('keeps the count and the cooldown across a deacon restart: both are in the journal', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'workspace has uncommitted changes' });
+        deferredRound(40);
+        await tick(0);
+
+        // The deacon child restarts (a reload): every in-memory map is gone.
+        __resetStalledReviewCooldownForTests();
+        const soon = NOW + 30 * MINUTE;
+        vi.setSystemTime(soon);
+        expect(await recoverStalledReviews(soon)).toEqual([]);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+
+        __resetStalledReviewCooldownForTests();
+        await tick(1);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+        expect(escalations()).toHaveLength(1);
+      });
+
+      it('counts "already running" when no run has started since the deferral', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true, alreadyRunning: true, message: 'Verification already running for PAN-3705' });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([expect.stringContaining('no run has started since the deferral); 1/2')]);
+        await tick(1);
+
+        expect(escalations()).toEqual([expect.objectContaining({
+          data: expect.objectContaining({ cause: 'retry-refused', refusal: 'verification is reported running, but no run has started since the deferral' }),
+        })]);
+        await tick(2);
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(2);
+      });
+
+      describe('"already running" is the run that deferred, still rebuilding the stack (PAN-5766)', () => {
+        const deferredAt = () => Date.parse(readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!.at);
+        const refusals = () => readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused');
+
+        beforeEach(() => {
+          mocks.requestReviewThroughRoute.mockResolvedValue({ requested: true, alreadyRunning: true, message: 'Verification already running for PAN-3705' });
+        });
+
+        it('waits for it without counting a refusal, and never says it did not start', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+
+          expect(await tick(0)).toEqual([]);
+
+          expect(refusals()).toEqual([]);
+          expect(escalations()).toEqual([]);
+          const warned = vi.mocked(console.warn).mock.calls.map((call) => String(call[0]));
+          expect(warned).toContainEqual(expect.stringContaining('the run that deferred is still rebuilding the stack (40 min since the deferral)'));
+          expect(warned.join('\n')).not.toMatch(/never started|has not started|no run has started/);
+        });
+
+        it('counts it once the rebuild is past its grace, so a hung rebuild still escalates', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+
+          await tick(0);
+          expect(await tick(1)).toEqual([expect.stringContaining('the run that deferred has been rebuilding the stack for 101 minutes); 1/2')]);
+          await tick(2);
+
+          expect(escalations()).toEqual([expect.objectContaining({
+            data: expect.objectContaining({ cause: 'retry-refused', refusal: 'the run that deferred has been rebuilding the stack for 162 minutes' }),
+          })]);
+        });
+
+        it('does not take a finished worker\'s leftover state for a rebuild in progress', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(deferredAt() - 2 * MINUTE).toISOString(), phase: 'running' });
+          mocks.isVerificationWorkerActive.mockReturnValue(false);
+
+          expect(await tick(0)).toEqual([expect.stringContaining('no run has started since the deferral); 1/2')]);
+        });
+
+        it('counts a newer run that is still queued for CPU admission', async () => {
+          deferredRound(40);
+          mocks.readVerificationWorkerState.mockReturnValue({ startedAt: new Date(NOW - 5 * MINUTE).toISOString(), phase: 'queued' });
+
+          expect(await tick(0)).toEqual([expect.stringContaining('a newer verification run is queued for CPU admission and has not started); 1/2')]);
+        });
+      });
+
+      it('records nothing when the deferral was escalated while the route answered', async () => {
+        mocks.requestReviewThroughRoute.mockImplementation(async () => {
+          const deferral = readPipelineJournal(workspace).filter((e) => e.type === 'verification.deferred').at(-1)!;
+          appendPipelineEntry(workspace, {
+            type: 'verification.deferral-escalated', issueId: 'PAN-3705', source: 'deacon-lite',
+            data: { cause: 'cap', deferrals: 3, deferredAt: deferral.at, failedCheck: 'api-build' },
+          });
+          return { requested: false, reason: 'Circuit breaker triggered' };
+        });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([]);
+
+        expect(readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused')).toEqual([]);
+        expect(escalations()).toHaveLength(1);
+      });
+
+      it('records nothing when a new run superseded the deferral while the route answered', async () => {
+        mocks.requestReviewThroughRoute.mockImplementation(async () => {
+          appendPipelineEntry(workspace, { type: 'verification.started', issueId: 'PAN-3705', source: 'request-review', data: { head: 'abcd1234' } });
+          return { requested: false, reason: 'Circuit breaker triggered' };
+        });
+        deferredRound(40);
+
+        expect(await tick(0)).toEqual([]);
+
+        expect(readPipelineJournal(workspace).filter((e) => e.type === 'verification.retry-refused')).toEqual([]);
+        expect(escalations()).toEqual([]);
+      });
+
+      it('does not count an unreachable dashboard as a refusal', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, unreachable: true, reason: 'dashboard unreachable (ECONNREFUSED)' });
+        deferredRound(40);
+
+        for (let hour = 0; hour < 4; hour += 1) await tick(hour);
+
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(4);
+        expect(escalations()).toHaveLength(0);
+      });
+
+      it('stops asking, without escalating, when the route says no review is needed', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, noReviewNeeded: true, reason: 'Review already passed for PAN-3705' });
+        deferredRound(40);
+
+        await tick(0);
+        // Settled in the journal, so a deacon restart does not ask again either.
+        __resetStalledReviewCooldownForTests();
+        await tick(1);
+        await tick(2);
+
+        expect(mocks.requestReviewThroughRoute).toHaveBeenCalledTimes(1);
+        expect(escalations()).toHaveLength(0);
+        expect(readPipelineJournal(workspace).at(-1)).toMatchObject({ type: 'verification.retry-refused', data: { settled: true } });
+      });
+
+      it('counts refusals per deferral: a new deferral starts over', async () => {
+        mocks.requestReviewThroughRoute.mockResolvedValue({ requested: false, reason: 'workspace has uncommitted changes' });
+        deferredRound(40);
+        await tick(0);
+        // A manual request ran and deferred again at a new head.
+        deferredRound(-30, 'ef015678');
+        await tick(1);
+
+        expect(escalations()).toHaveLength(0);
+        await tick(2);
+        expect(escalations()).toHaveLength(1);
+      });
+    });
   });
 
   it('leaves a fresh request alone', async () => {
@@ -226,6 +607,30 @@ describe('recoverStalledReviews', () => {
     expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.dispatched']);
 
     // Nor does it re-probe the convoy on every tick.
+    expect(await recoverStalledReviews(NOW + 30 * MINUTE)).toEqual([]);
+    expect(mocks.recoverMissingConvoyReviewers).toHaveBeenCalledTimes(1);
+  });
+
+  // PAN-5519: a request on a new head, while its verification still runs, left
+  // the parent pointing at an approved run for an earlier head. Recovery found
+  // that run stale; deacon-lite must neither journal a re-dispatch, ask the
+  // route for a review, nor warn about a dead synthesis parent.
+  it('dispatches nothing for a stale saved run and cools down', async () => {
+    journal([{ type: 'review.requested', minutesAgo: 16 }]);
+    mocks.recoverMissingConvoyReviewers.mockResolvedValue({
+      success: true,
+      stale: true,
+      message: 'Review run agent-pan-3705-review-a7a87747 for PAN-3705 is stale (it reviews an earlier head, and the workspace head is now 00f3bd9b): no reviewers relaunched',
+    });
+    mocks.isAlive.mockResolvedValue({ alive: false, reason: 'no-session' });
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    expect(await recoverStalledReviews(NOW)).toEqual([]);
+    expect(readPipelineJournal(workspace).map((entry) => entry.type)).toEqual(['review.requested']);
+    expect(mocks.requestReviewThroughRoute).not.toHaveBeenCalled();
+    expect(mocks.isAlive).not.toHaveBeenCalled();
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('PAN-3705: stalled review not re-dispatched'));
+
     expect(await recoverStalledReviews(NOW + 30 * MINUTE)).toEqual([]);
     expect(mocks.recoverMissingConvoyReviewers).toHaveBeenCalledTimes(1);
   });

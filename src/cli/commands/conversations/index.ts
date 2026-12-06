@@ -26,6 +26,7 @@ import { healAction } from './heal.js';
 import { pendingAction } from './pending.js';
 import { pullAction, reclaimAction } from './pull.js';
 import { resumeAction } from './resume.js';
+import { archiveAction, unarchiveAction } from './archive.js';
 
 function collectRepeatable(value: string, previous: string[] = []): string[] {
   return [...previous, value];
@@ -125,6 +126,18 @@ export function registerConversationsCommands(program: Command): void {
     .description('Resume a stopped conversation (@<machine>/<name> for one on a linked machine); reattaches if it still runs')
     .option('--json', 'Print the resumed conversation as JSON')
     .action((name: string, opts: { json?: boolean }) => resumeAction(name, opts));
+
+  // ── archive / unarchive (PAN-5853) ──────────────────────────────────────────
+  conversations
+    .command('archive <name>')
+    .description('Archive a conversation: stop its session and hide it from the list (@<machine>/<name> for a linked machine)')
+    .option('--json', 'Print the route answer as JSON')
+    .action((name: string, opts: { json?: boolean }) => archiveAction(name, opts));
+  conversations
+    .command('unarchive <name>')
+    .description('Restore an archived conversation to the list; it is not restarted')
+    .option('--json', 'Print the route answer as JSON')
+    .action((name: string, opts: { json?: boolean }) => unarchiveAction(name, opts));
 
   // ── pull / reclaim (PAN-4650) ───────────────────────────────────────────────
   conversations

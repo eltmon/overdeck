@@ -40,7 +40,8 @@ vi.mock('../../../../src/lib/projects.js', () => ({
 }));
 
 const mockWriteFeedbackFile = vi.fn();
-const mockEscalate = vi.fn(async () => undefined);
+const mockEscalate = vi.fn(async (): Promise<string | null> => 'needs-you: verification stuck after 3/3 attempts (test)');
+const mockAnnounce = vi.fn();
 /** Resolves the door's delivery outcome: true = the agent accepted the message. */
 const mockDeliverVerificationFeedback = vi.fn(async (): Promise<boolean> => true);
 const mockLiftStuckPause = vi.fn(async (): Promise<boolean> => false);
@@ -48,7 +49,7 @@ const mockLiftStuckPause = vi.fn(async (): Promise<boolean> => false);
 // PAN-3965: the attempt rule (verification-cycles) is the real one; only the
 // side effects — pause, delivery, activity announcement — are observed.
 vi.mock('../../../../src/lib/cloister/verification-escalation.js', () => ({
-  announceVerificationFailure: vi.fn(),
+  announceVerificationFailure: (...args: unknown[]) => mockAnnounce(...(args as [])),
   escalateVerificationStuck: (...args: unknown[]) => mockEscalate(...(args as [])),
   deliverVerificationFeedback: (...args: unknown[]) => mockDeliverVerificationFeedback(...(args as [])),
   liftVerificationStuckPause: (...args: unknown[]) => mockLiftStuckPause(...(args as [])),
@@ -549,6 +550,15 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     expect(existsSync(verificationArtifactPath(workspacePath))).toBe(false);
   });
 
+  it('keeps the CI test gate and adds no Semgrep guidance to a red test job (PAN-4592)', async () => {
+    const result = await redHead('abc123def456');
+
+    expect(result).toMatchObject({ testGateFailed: true });
+    const markdownBody = mockWriteFeedbackFile.mock.calls[0][0].markdownBody as string;
+    expect(markdownBody).toContain('Failed check: test');
+    expect(markdownBody).not.toContain('nosemgrep');
+  });
+
   it('names a failing commit-status test check with its link and a Dagger rerun command (PAN-4589)', async () => {
     (execFile as unknown as ReturnType<typeof vi.fn>).mockImplementation(makeExecFileMock([
       { cmd: 'gh', args: ['run', 'list', '--repo', 'test-owner/test-repo', '--branch', 'main', '--status', 'failure'], stdout: '[]' },
@@ -619,14 +629,67 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
     expect(third).toMatchObject({ cycleCount: 3, escalated: true });
     expect(mockEscalate).toHaveBeenCalledTimes(1);
-    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, expect.any(String), 'ci-failure-feedback');
+    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
+    // PAN-5766: a stuck notice that is not delivered folds into the one announcement.
     expect(mockDeliverVerificationFeedback).toHaveBeenLastCalledWith(
       'PAN-1801',
       expect.stringContaining('VERIFICATION STUCK for PAN-1801'),
       expect.objectContaining({ failedCheck: 'test' }),
       'ci-failure-feedback',
+      expect.any(Function),
     );
     expect(failedEntries().map((entry) => entry.data?.cycleCount)).toEqual([1, 2, 3]);
+    // PAN-5766: one announcement per red head; the stuck one carries the pause reason.
+    expect(mockAnnounce).toHaveBeenCalledTimes(3);
+    expect(mockAnnounce).toHaveBeenLastCalledWith(
+      'PAN-1801',
+      'test',
+      expect.stringMatching(/^needs-you: verification stuck after 3\/3 attempts \(test\)\n\nCI test job failed on PR head cccccccc/),
+    );
+    expect(failedEntries().every((entry) => entry.data?.via === 'ci')).toBe(true);
+  });
+
+  describe('a stuck failure whose notice is not delivered (PAN-5766, CodeRabbit 4747876236)', () => {
+    /** Two counted red heads, then the third (the stuck one) with `armDelivery` set for it. */
+    async function stuckRedHead(surfaceNeedsYou: () => Promise<void>, armDelivery: () => void) {
+      await redHead('aaaaaaaa1111');
+      await redHead('bbbbbbbb2222');
+      mockAnnounce.mockClear();
+      armDelivery();
+      tick();
+      makeGhMocksForHead('cccccccc3333');
+      const readPrFacts = vi.fn(async () => facts({ headSha: 'cccccccc3333', checks: 'red', testChecks: 'red' }));
+      return relayCiFailureFeedback({ ...relayOpts, headSha: 'cccccccc3333' }, { readPrFacts, surfaceNeedsYou });
+    }
+
+    it('folds a refused delivery into the one announcement', async () => {
+      const surfaceNeedsYou = vi.fn(async () => undefined);
+      const third = await stuckRedHead(surfaceNeedsYou, () => {
+        mockDeliverVerificationFeedback.mockImplementationOnce((async (...args: unknown[]) => {
+          const surface = args[4] as (issueId: string, reason: string, details: Record<string, unknown>) => Promise<void>;
+          await surface('PAN-1801', 'Verification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail', {});
+          return false;
+        }) as never);
+      });
+
+      expect(third).toMatchObject({ escalated: true, agentMessageSent: false });
+      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
+      expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringMatching(
+        /^needs-you: verification stuck[^\n]*\n\nVerification stuck: agent-pan-1801 is paused; the stuck notice is queued to its mail\n\nCI test job failed/,
+      ));
+    });
+
+    it('folds a delivery that throws into the one announcement', async () => {
+      const surfaceNeedsYou = vi.fn(async () => undefined);
+      await stuckRedHead(surfaceNeedsYou, () => {
+        mockDeliverVerificationFeedback.mockRejectedValueOnce(new Error('forge unreachable'));
+      });
+
+      expect(surfaceNeedsYou).not.toHaveBeenCalled();
+      expect(mockAnnounce).toHaveBeenCalledTimes(1);
+      expect(mockAnnounce).toHaveBeenCalledWith('PAN-1801', 'test', expect.stringContaining('was not delivered: forge unreachable'));
+    });
   });
 
   it('a green CI test job on a head resets the count', async () => {
@@ -674,7 +737,7 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     const result = await redHead('abc123def456');
 
     expect(result).toMatchObject({ cycleCount: 3, escalated: true });
-    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, expect.any(String), 'ci-failure-feedback');
+    expect(mockEscalate).toHaveBeenCalledWith('PAN-1801', 'test', 3, 'ci-failure-feedback');
   });
 
   it('counts and delivers a head once however many webhooks report its red test job', async () => {
@@ -916,6 +979,8 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
     expect(result).toMatchObject({ testGateFailed: true, agentMessageSent: false });
     expect(surfaceNeedsYou).toHaveBeenCalledWith('PAN-1801', expect.stringContaining('was not delivered: forge unreachable'), expect.anything());
+    // Not stuck: the needs-you is its own entry, and the failure is still announced once.
+    expect(mockAnnounce).toHaveBeenCalledTimes(1);
   });
 
   it('counts a test failure the default branch does not share (review of #3993, M3)', async () => {
@@ -1201,5 +1266,42 @@ describe('PAN-4534: failures come from the head\'s check runs, with the failing 
     expect(body).toContain('Check: https://github.com/test-owner/test-repo/actions/runs/900/job/452');
     expect(body).toContain(`Check: ${SHARD_URL}`);
     expect(body).toContain('*(No log excerpt available.)*');
+  });
+  describe('PAN-4592: a failing Semgrep check gets fix and suppression instructions', () => {
+    const SEMGREP_LOG = [
+      '2026-11-16T10:00:00.0000000Z │ 1 Code Finding │',
+      '2026-11-16T10:00:00.0000000Z     new.py',
+      '2026-11-16T10:00:00.0000000Z    ❯❯❱ no-eval',
+      '2026-11-16T10:00:00.0000000Z             1┆ eval("2")',
+      '2026-11-16T10:00:00.0000000Z Ran 1 rule on 1 file: 1 finding.',
+    ].join('\n');
+    const section = (body: string, name: string) => {
+      const start = body.indexOf(`### ${name}\n`);
+      const next = body.slice(start + 1).search(/\n##+ /);
+      return next < 0 ? body.slice(start) : body.slice(start, start + 1 + next);
+    };
+
+    it('adds the guidance to the semgrep section only', async () => {
+      mockGh([shard('semgrep', 470), shard('lint', 471)], ([, path]) => ({ stdout: path!.includes('/470/') ? SEMGREP_LOG : 'eslint: 1 error' }));
+
+      const body = (await relay())!;
+
+      const semgrep = section(body, 'semgrep');
+      expect(semgrep).toContain('│ 1 Code Finding │');
+      expect(semgrep).toContain('Ran 1 rule on 1 file: 1 finding.');
+      expect(semgrep).toContain('`nosemgrep: <rule-id> -- <reason>`');
+      expect(section(body, 'lint')).toContain('eslint: 1 error');
+      expect(section(body, 'lint')).not.toContain('nosemgrep');
+    });
+
+    it('adds the guidance to a Semgrep OSS check', async () => {
+      mockGh([shard('Semgrep OSS', 472)], () => ({ stdout: SEMGREP_LOG }));
+
+      const body = (await relay())!;
+
+      expect(section(body, 'Semgrep OSS')).toContain('This is the Semgrep check from `.github/workflows/semgrep.yml`.');
+      expect(section(body, 'Semgrep OSS')).toContain('nosemgrep: <rule-id> -- <reason>');
+      expect(section(body, 'Semgrep OSS')).toContain('the scan itself failed rather than finding anything');
+    });
   });
 });

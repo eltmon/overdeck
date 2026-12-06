@@ -59,4 +59,23 @@ describe('scrubAgentIdentityFromDashboardEnv (PAN-2989)', () => {
     expect(env.OVERDECK_ISSUE_ID).toBeUndefined();
     expect(env.OVERDECK_SESSION_TYPE).toBeUndefined();
   });
+
+  it('drops the restart-invocation markers a watchdog restart carries (PAN-5729)', () => {
+    const env: NodeJS.ProcessEnv = {
+      OVERDECK_SKIP_SUPERVISOR_CYCLE: '1',
+      OVERDECK_RESTART_LOCK_HELD: '1',
+      OVERDECK_RESTART_INITIATOR: 'supervisor-watchdog',
+      OVERDECK_RESTART_GATE_CLAIMED: '1',
+      OVERDECK_TRUSTED_ORIGINS: 'https://deck.example.com',
+      PATH: '/usr/bin',
+    };
+
+    scrubAgentIdentityFromDashboardEnv(env);
+
+    expect(env.OVERDECK_SKIP_SUPERVISOR_CYCLE).toBeUndefined();
+    expect(env.OVERDECK_RESTART_LOCK_HELD).toBeUndefined();
+    expect(env.OVERDECK_RESTART_INITIATOR).toBeUndefined();
+    expect(env.OVERDECK_RESTART_GATE_CLAIMED).toBeUndefined();
+    expect(env.OVERDECK_TRUSTED_ORIGINS).toBe('https://deck.example.com');
+  });
 });

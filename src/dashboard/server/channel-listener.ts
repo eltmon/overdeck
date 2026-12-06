@@ -20,6 +20,12 @@
  * Sockets taken by the dispatcher are not tracked by `net.Server`, so
  * `server.close()` does not close them; `closeAllChannels` runs on the server's
  * `close` event. Installed only on primary dashboards (NFR-7).
+ *
+ * Delivery door (PAN-5492 W-9): `deliverHttpSocket` hands an already-decrypted
+ * MCP relay socket straight to the same original HTTP `connection` listeners,
+ * skipping the first-byte dispatcher (a relay socket is never a secure channel).
+ * The caller tags it with `markRelaySocket` first, and the relay service tracks
+ * and destroys it, because `net.Server` does not.
  */
 import type { IncomingMessage, Server as HttpServer } from 'node:http';
 import type { Socket } from 'node:net';
@@ -55,6 +61,11 @@ export interface ChannelListenerDeps {
   takeApproval?: (requestId: string) => boolean;
   /** Approval mode: the accepted channel, so the requester can show its SAS. */
   onApprovalChannel?: (channel: ChannelSocket) => void;
+  /**
+   * Connector-request mode (PAN-5686): accept a channel for a live access request, or when there
+   * is room for a new one. Offered only to channels from the directory's WebRTC transport.
+   */
+  takeConnectorRequest?: (requestId: string) => boolean;
   maxPending?: number;
   log?: (message: string) => void;
   /** `closed` and `timeout` refusals, which aborted probe channels cause routinely (PAN-5018 D-3). Default {@link anywhereDebug}. */
@@ -92,25 +103,44 @@ export function closeAllChannels(): number {
 }
 
 /** The installed listener's `accept`, kept so WebRTC data channels (PAN-2356 WI-11) reach it too. */
-let acceptRaw: ((raw: Duplex) => Promise<void>) | null = null;
+let acceptRaw: ((raw: Duplex, viaDirectory: boolean) => Promise<void>) | null = null;
+/** The installed listener's door to Node's original HTTP `connection` listeners (PAN-5492). */
+let deliverHttp: ((socket: Duplex) => void) | null = null;
+
+/**
+ * Hand a socket to the HTTP server's original `connection` listeners, as if it
+ * were a new TCP connection. False when no listener is installed (before
+ * install, after the server closed, or on a non-primary dashboard).
+ */
+export function deliverHttpSocket(socket: Duplex): boolean {
+  if (!deliverHttp) return false;
+  deliverHttp(socket);
+  return true;
+}
+
+export interface AcceptRawChannelOptions {
+  /** The transport came from the directory's WebRTC data channel: only then is connector-request mode admitted (PAN-5686 FR-4). */
+  viaDirectory?: boolean;
+}
 
 /**
  * Run the responder handshake on a raw transport that arrived some other way (a `direct` or
  * `relay` WebRTC data channel) and hand the channel to HTTP. Without an installed listener (a peer
  * dashboard), the transport is destroyed.
  */
-export function acceptRawChannel(raw: Duplex): Promise<void> {
+export function acceptRawChannel(raw: Duplex, opts: AcceptRawChannelOptions = {}): Promise<void> {
   if (!acceptRaw) {
     raw.destroy();
     return Promise.resolve();
   }
-  return acceptRaw(raw);
+  return acceptRaw(raw, opts.viaDirectory === true);
 }
 
 export function _resetChannelListenerForTests(): void {
   closeAllChannels();
   pending = 0;
   acceptRaw = null;
+  deliverHttp = null;
 }
 
 export function installChannelListener(nodeServer: HttpServer, deps: ChannelListenerDeps): void {
@@ -135,9 +165,13 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
   const toHttp = (socket: Socket | ChannelSocket): void => {
     for (const listener of httpListeners) listener.call(nodeServer, socket as Socket);
   };
+  deliverHttp = (socket) => toHttp(socket as Socket);
 
-  /** Run the handshake on a raw duplex (TCP or `/ws/link`) and hand the channel to HTTP. */
-  const accept = async (raw: Duplex, resume: () => void): Promise<void> => {
+  /**
+   * Run the handshake on a raw duplex (TCP, `/ws/link` or a WebRTC data channel) and hand the
+   * channel to HTTP. Only `viaDirectory` channels may open connector-request mode.
+   */
+  const accept = async (raw: Duplex, resume: () => void, viaDirectory = false): Promise<void> => {
     if (pending >= maxPending) {
       refuseChannel(raw, { code: REFUSAL_CODES.busy });
       resume();
@@ -152,6 +186,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
         takePairing: deps.takePairing,
         onPairingFailure: deps.onPairingFailure,
         takeApproval: deps.takeApproval,
+        takeConnectorRequest: viaDirectory ? deps.takeConnectorRequest : undefined,
         serverVersion,
       });
       resume();
@@ -163,17 +198,28 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
       const code = (error as { code?: string }).code ?? 'error';
       const mode = (error as { mode?: string | null }).mode ?? 'unknown';
       const line = `channel refused (${code}, ${mode}): ${(error as Error).message}`;
-      if (code === 'closed' || code === 'timeout') debug(line);
-      else log(line);
+      if (code === 'closed' || code === 'timeout') {
+        // PAN-6156 FR-5: an RtcDuplex carries the signalling session id; name it so a bare close on
+        // WebRTC is not invisible in the machine log (PAN-5018 D-3's probe-noise rule stays for everything else).
+        const session = (raw as { session?: unknown }).session;
+        if (typeof session === 'string') {
+          const remoteAddress = (raw as { remoteAddress?: unknown }).remoteAddress;
+          log(`${line} (rtc ${typeof remoteAddress === 'string' ? remoteAddress : 'unknown'}, session ${session.slice(0, 8)})`);
+        } else {
+          debug(line);
+        }
+      } else {
+        log(line);
+      }
       if (!raw.destroyed) raw.destroy();
     } finally {
       pending -= 1;
     }
   };
 
-  acceptRaw = (raw) => {
+  acceptRaw = (raw, viaDirectory) => {
     raw.pause();
-    return accept(raw, () => raw.resume());
+    return accept(raw, () => raw.resume(), viaDirectory);
   };
 
   nodeServer.on('connection', (socket: Socket) => {
@@ -221,6 +267,7 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
     closeAllChannels();
     wss.close();
     acceptRaw = null;
+    deliverHttp = null;
   });
 }
 

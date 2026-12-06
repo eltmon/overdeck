@@ -10,8 +10,11 @@
  * - `indeterminate` (the socket did not answer) reads as alive, the rule
  *   `isAlive` applies to agents: a Herdr outage must never end every
  *   conversation at once.
- * - `absent` falls back to tmux. A conversation launched before the host moved
- *   to Herdr still runs in its tmux session, which Herdr knows nothing about.
+ * - `absent` falls back to tmux through the shared 2 s session-name snapshot
+ *   (`tmux-session-snapshot.ts`, PAN-5812). A conversation launched before the
+ *   host moved to Herdr still runs in its tmux session, which Herdr knows
+ *   nothing about. Herdr hosts never launch new tmux sessions, so a 2 s-old
+ *   list cannot hide a new one.
  * - `exited` is dead: the pane is back at its shell, the harness is gone.
  *
  * On tmux every read asks tmux first, and then Herdr when its socket answers
@@ -25,6 +28,7 @@ import { Effect } from 'effect';
 
 import { noteHostToolSpawnFailed, resolveHostTool } from '../host-tools.js';
 import { isHarnessProcessAlive, listSessionNames, sessionExists } from '../tmux.js';
+import { tmuxSessionNameSnapshot } from '../tmux-session-snapshot.js';
 import { hostTerminalBackendName } from '../terminal-backends/select.js';
 import type { HerdrLivenessProbe } from '../terminal-backends/herdr.js';
 import type { AgentState, TerminalBackendName } from '../terminal-backends/types.js';
@@ -46,9 +50,14 @@ async function backendOf(deps: ConversationLivenessDeps): Promise<TerminalBacken
   return deps.backend ?? (await hostTerminalBackendName());
 }
 
-function tmuxSessionExists(name: string, deps: ConversationLivenessDeps): Promise<boolean> {
+/**
+ * `viaSnapshot` (Herdr host only, PAN-5812 FR-7): answer the legacy tmux check
+ * from the shared 2 s session-name snapshot instead of one `has-session` each.
+ */
+function tmuxSessionExists(name: string, deps: ConversationLivenessDeps, viaSnapshot = false): Promise<boolean> {
   if (deps.sessionExists) return deps.sessionExists(name);
   if (resolveHostTool('tmux') === null) return Promise.resolve(false); // PAN-5168: no tmux, no tmux session
+  if (viaSnapshot) return tmuxSessionNameSnapshot().then((names) => names.has(name));
   return Effect.runPromise(sessionExists(name)).catch((error) => {
     noteHostToolSpawnFailed('tmux', error);
     return false;
@@ -99,7 +108,7 @@ export async function conversationSessionAlive(name: string, deps: ConversationL
     return (await tmuxSessionExists(name, deps)) || (await herdrReportsAlive(name, deps));
   }
   const probe = await probeHerdr(name, deps);
-  if (probe.kind === 'absent') return tmuxSessionExists(name, deps);
+  if (probe.kind === 'absent') return tmuxSessionExists(name, deps, true);
   return probe.kind !== 'exited';
 }
 
@@ -110,7 +119,7 @@ export async function conversationHarnessAlive(name: string, deps: ConversationL
   }
   const probe = await probeHerdr(name, deps);
   if (probe.kind !== 'absent') return probe.kind !== 'exited';
-  return (await tmuxSessionExists(name, deps)) && (await tmuxHarnessAlive(name, deps));
+  return (await tmuxSessionExists(name, deps, true)) && (await tmuxHarnessAlive(name, deps));
 }
 
 /**
@@ -137,7 +146,7 @@ export async function listLiveConversationSessions(
     return null;
   }
   const names = new Set(agents.filter((agent) => agent.state !== 'exited').map((agent) => agent.agentId));
-  for (const name of await tmuxSessionNames(deps)) names.add(name);
+  for (const name of deps.listSessionNames ? await deps.listSessionNames() : await tmuxSessionNameSnapshot()) names.add(name);
   return names;
 }
 

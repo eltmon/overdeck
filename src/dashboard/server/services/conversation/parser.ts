@@ -5,6 +5,7 @@ import { calculateCost, getPricing } from '../../../../lib/cost.js';
 import { summarizeToolInputForWorkLog } from '../format-tool-input.js';
 import { findLastCompactBoundary } from './compact-boundary.js';
 import { renderableUserText } from './message-filters.js';
+import { isBuiltInSlashCommandRecord } from '../../../../lib/transcript-slash-commands.js';
 import { providerFromModel } from './provider.js';
 import {
   MAX_FALLBACK_BYTES,
@@ -226,7 +227,7 @@ export async function parseConversationMessages(
 
       // Content can be a string (plain text) or array of content blocks
       if (typeof rawContent === 'string' && rawContent.trim()) {
-        const text = renderableUserText(rawContent);
+        const text = renderableUserText(rawContent, { slashCommands: entry.scheduledTaskId === undefined });
         if (text !== null) {
           const ts = entry.timestamp ?? new Date().toISOString();
           messages.push({
@@ -235,6 +236,7 @@ export async function parseConversationMessages(
             text,
             createdAt: ts,
             sequence: lineSequence,
+            ...(isBuiltInSlashCommandRecord(rawContent) ? { localCommand: true } : {}),
           });
         }
       } else if (Array.isArray(rawContent)) {
@@ -284,10 +286,14 @@ export async function parseConversationMessages(
 
         // Collect all text blocks, joining with newlines to preserve multiline input
         const textBlocks: string[] = [];
+        let hasBuiltInSlashCommand = false;
         for (const block of rawContent as ContentBlock[]) {
           if (block.type === 'text' && block.text) {
-            const text = renderableUserText(block.text);
-            if (text !== null) textBlocks.push(text);
+            const text = renderableUserText(block.text, { slashCommands: entry.scheduledTaskId === undefined });
+            if (text !== null) {
+              textBlocks.push(text);
+              if (isBuiltInSlashCommandRecord(block.text)) hasBuiltInSlashCommand = true;
+            }
           }
         }
         if (textBlocks.length > 0) {
@@ -297,6 +303,7 @@ export async function parseConversationMessages(
             role: 'user',
             text: textBlocks.join('\n'),
             createdAt: ts,
+            ...(hasBuiltInSlashCommand ? { localCommand: true } : {}),
             sequence: lineSequence,
           });
         }
@@ -657,7 +664,9 @@ export async function parseConversationMessages(
   const fileRecent = Date.now() - fileStats.mtimeMs < 5000;
   if (assistantIncomplete && fileRecent) {
     streaming = true;
-  } else if (lastMsg?.role === 'user' && fileRecent) {
+  } else if (lastMsg?.role === 'user' && !lastMsg.localCommand && fileRecent) {
+    // PAN-5690 review: a rendered built-in/local command starts no model turn,
+    // so it must not read as an about-to-respond prompt either.
     streaming = true;
   }
 
@@ -704,12 +713,38 @@ export async function parseEntireConversation(
   sessionFile: string,
   options: { flushPendingToolUse?: boolean } = {},
 ): Promise<ParseResult> {
-  let offset = 0;
-  let priorState: ParseState = {
+  const last = await parseChunksToEnd(sessionFile, 0, {
     pendingToolUse: new Map(),
     unresolvedResults: new Map(),
     lastSequence: 0,
-  };
+  });
+
+  if (!last) return parseConversationMessages(sessionFile, 0);
+
+  if (options.flushPendingToolUse ?? true) {
+    for (const [id, entry] of last.pendingToolUse) {
+      if (!last.planToolUseIds?.has(id)) {
+        last.workLog.push(entry);
+      }
+    }
+    last.pendingToolUse.clear();
+  }
+
+  return last;
+}
+
+/**
+ * Loop `parseConversationMessages` in bounded chunks from `offset` to the end of
+ * the file, threading ParseState so tool_use/tool_result pairs can span chunk
+ * boundaries. Per-chunk totals are safe to sum because `countedUsageIds` is
+ * threaded, so a response split across a read boundary is counted once.
+ * Terminal state (byteOffset, boundary offsets, pending maps, mtime, …) comes
+ * from the final chunk; messages, workLog, boundaries and totals accumulate.
+ * Null when no chunk was parsed.
+ */
+async function parseChunksToEnd(sessionFile: string, startOffset: number, initialState: ParseState): Promise<ParseResult | null> {
+  let offset = startOffset;
+  let priorState = initialState;
   const messages: ChatMessage[] = [];
   const workLog: WorkLogEntry[] = [];
   const compactBoundaries: CompactBoundary[] = [];
@@ -748,26 +783,20 @@ export async function parseEntireConversation(
     };
   }
 
-  if (!last) return parseConversationMessages(sessionFile, 0);
-
-  if (options.flushPendingToolUse ?? true) {
-    for (const [id, entry] of last.pendingToolUse) {
-      if (!last.planToolUseIds?.has(id)) {
-        workLog.push(entry);
-      }
-    }
-    last.pendingToolUse.clear();
-  }
-
-  // Take terminal state (byteOffset, boundary offsets, pending maps, mtime, …)
-  // from the final chunk; replace the accumulating fields with the full totals.
-  return { ...last, messages, workLog, compactBoundaries, totalCost, totalTokens };
+  return last ? { ...last, messages, workLog, compactBoundaries, totalCost, totalTokens } : null;
 }
 
+/**
+ * Parse from the last compaction boundary to the end of the file. PAN-5853: a
+ * single call read at most MAX_READ_BYTES past the boundary, so a transcript
+ * with more than 10 MB after its last compaction was summarized from a stale
+ * prefix; the chunks now run to EOF. Pending tools are not flushed.
+ */
 export async function parseFromLastCompactBoundary(
   sessionFile: string,
-  priorState?: ParseState,
+  priorState: ParseState = { pendingToolUse: new Map(), unresolvedResults: new Map(), lastSequence: 0 },
 ): Promise<ParseResult> {
   const boundaryOffset = await findLastCompactBoundary(sessionFile);
-  return parseConversationMessages(sessionFile, boundaryOffset, priorState);
+  return (await parseChunksToEnd(sessionFile, boundaryOffset, priorState))
+    ?? parseConversationMessages(sessionFile, boundaryOffset, priorState);
 }

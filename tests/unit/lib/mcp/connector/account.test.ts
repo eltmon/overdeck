@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { runConnectorLogin, runConnectorStatus, type ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
+import { CONNECTOR_ACCESS_DENIED_MESSAGE, runConnectorLogin, runConnectorStatus, type ConnectorIo } from '../../../../../src/lib/mcp/connector/account.js';
 import { ensureLocalToken, readAccount, readIdentity, writeAccount, writePairing } from '../../../../../src/lib/mcp/connector/home.js';
 
 const DEVICE_TOKEN = `odd_${'1'.repeat(64)}`;
@@ -104,6 +104,36 @@ describe('runConnectorLogin', () => {
     expect(io.lines.join('\n')).not.toContain('odd_');
   });
 
+  it('signing in again sends the stored token as current_token only for the same account service', async () => {
+    const HELD = `odd_${'2'.repeat(64)}`;
+    const env = { OVERDECK_ACCOUNT_URL: 'https://account.example', OVERDECK_CONNECTOR_DIRECTORY_URL: 'https://connect.example' };
+    const sentToken = async (stored: string | null): Promise<string | null> => {
+      await rm(home, { recursive: true, force: true });
+      if (stored !== null) {
+        await writeAccount(home, {
+          v: 1,
+          baseUrl: stored,
+          directoryUrl: 'https://connect.example',
+          accessToken: HELD,
+          deviceId: 'dev-0',
+          label: 'old',
+          githubLogin: 'octo',
+          signedInAt: new Date(0).toISOString(),
+        });
+      }
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const calls: Recorded[] = [];
+      const fetchImpl = accountFetch(() => json(200, { access_token: DEVICE_TOKEN, device_id: 'dev-1', label: 'brave-otter' }), calls);
+      expect(await settle(runConnectorLogin({ home, env }, recordingIo(), { fetch: fetchImpl }))).toBe(0);
+      vi.useRealTimers();
+      const tokenCall = calls.find((call) => call.url === 'https://account.example/oauth/token');
+      return new URLSearchParams(tokenCall?.body).get('current_token');
+    };
+    expect(await sentToken('https://account.example')).toBe(HELD);
+    expect(await sentToken('https://other.example')).toBe('');
+    expect(await sentToken(null)).toBe('');
+  });
+
   it('signs in after one transient device-code network failure (PAN-5068)', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const calls: Recorded[] = [];
@@ -153,6 +183,7 @@ describe('runConnectorLogin', () => {
     expect(await settle(done)).toBe(1);
     expect(existsSync(join(home, 'account.json'))).toBe(false);
     expect(io.lines.join('\n')).toContain('pan mcp connector login');
+    expect(io.lines.join('\n')).toContain(CONNECTOR_ACCESS_DENIED_MESSAGE);
   });
 });
 

@@ -5,10 +5,12 @@ import { rmSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { _resetAccessTokensForTests, _settleAccessTokenWritesForTests, createAccessToken } from '../../../../lib/access-tokens.js';
 import { _resetInternalTokenCacheForTests, INTERNAL_TOKEN_HEADER } from '../../../../lib/internal-token.js';
 import { getOverdeckHome } from '../../../../lib/paths.js';
+import { markRelaySocket } from '../../public-ingress.js';
 import type { NetworkInterfaceInfo } from 'node:os';
 
 import {
@@ -16,11 +18,9 @@ import {
   _resetDashboardSessionTokenForTests,
   dashboardCsrfToken,
   dashboardSessionCookieHeader,
-  forwardedClientIsLocal,
   hasDashboardAuthHeaders,
-  isTailscaleFunnelRequest,
-  peerIsHostLocalDockerBridge,
   peerIsLocalContainerNetwork,
+  peerIsManagedTraefikForLocalClient,
   rejectUnauthorizedDashboardRequest,
   rejectUnauthorizedDashboardSessionMintRequest,
   resolveDashboardCredential,
@@ -168,80 +168,58 @@ describe('dashboard session mint auth gate', () => {
   it('refuses a loopback mint that Tailscale Funnel proxied from the internet (PAN-4648)', () => {
     const funneled = fakeRequest({ remoteAddress: '127.0.0.1', headers: { 'tailscale-funnel-request': '?1' } });
     expect(rejectUnauthorizedDashboardSessionMintRequest(funneled)?.status).toBe(401);
-    expect(isTailscaleFunnelRequest({ 'tailscale-funnel-request': '?1' })).toBe(true);
-    expect(isTailscaleFunnelRequest({ 'x-forwarded-for': '203.0.113.9' })).toBe(false);
+  });
+
+  it('refuses a loopback mint that arrived through the overdeck.ai relay (PAN-5492)', () => {
+    const socket = new PassThrough();
+    markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    const relayed = fakeRequest({ remoteAddress: '127.0.0.1' }) as unknown as { source: unknown };
+    relayed.source = { socket };
+    expect(rejectUnauthorizedDashboardSessionMintRequest(relayed as unknown as Parameters<typeof rejectUnauthorizedDashboardSessionMintRequest>[0])?.status).toBe(401);
   });
 });
 
-describe('peerIsHostLocalDockerBridge — host-local Traefik trust', () => {
-  // Mirrors the real host: the overdeck Docker network's host-side bridge.
-  const interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = {
-    lo: [ipv4('127.0.0.1', '255.0.0.0')],
-    eth0: [ipv4('192.168.1.10', '255.255.255.0')],
-    'br-849257118e6e': [ipv4('172.18.0.1', '255.255.0.0')],
-    docker0: [ipv4('172.17.0.1', '255.255.0.0')],
-  };
-
-  it('trusts a container peer inside a host Docker bridge subnet (the Traefik case)', () => {
-    // overdeck-traefik reaches the host server from 172.18.0.2 — inside br-* /16.
-    expect(peerIsHostLocalDockerBridge('172.18.0.2', interfaces)).toBe(true);
-    expect(peerIsHostLocalDockerBridge('172.17.0.9', interfaces)).toBe(true);
-  });
-
-  it('rejects a LAN peer that is not inside any Docker bridge subnet', () => {
-    // Same subnet as eth0, but eth0 is not a Docker bridge — must not be trusted.
-    expect(peerIsHostLocalDockerBridge('192.168.1.50', interfaces)).toBe(false);
-  });
-
-  it('rejects a private IP outside every host bridge subnet', () => {
-    expect(peerIsHostLocalDockerBridge('172.30.0.5', interfaces)).toBe(false);
-    expect(peerIsHostLocalDockerBridge('10.1.2.3', interfaces)).toBe(false);
-  });
-
-  it('rejects a public IP and malformed input', () => {
-    expect(peerIsHostLocalDockerBridge('8.8.8.8', interfaces)).toBe(false);
-    expect(peerIsHostLocalDockerBridge('not-an-ip', interfaces)).toBe(false);
-    expect(peerIsHostLocalDockerBridge('', interfaces)).toBe(false);
-  });
-
-  it('refuses to trust a non-RFC1918 br-* subnet (misconfig guard)', () => {
-    const publicBridge: NodeJS.Dict<NetworkInterfaceInfo[]> = {
-      'br-rogue': [ipv4('8.8.0.1', '255.255.0.0')],
-    };
-    expect(peerIsHostLocalDockerBridge('8.8.0.2', publicBridge)).toBe(false);
-  });
-});
-
-describe('forwardedClientIsLocal — PAN-4299', () => {
-  const interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = {
-    lo: [ipv4('127.0.0.1', '255.0.0.0')],
-    eth0: [ipv4('192.168.1.10', '255.255.255.0')],
-    'br-849257118e6e': [ipv4('172.18.0.1', '255.255.0.0')],
+describe('peerIsManagedTraefikForLocalClient — PAN-5697', () => {
+  // Mirrors the real host: Traefik joins the overdeck network and a workspace
+  // devnet; its default route is the devnet, so the dashboard sees 172.23.0.2.
+  const identity = {
+    addresses: new Set(['192.168.48.2', '172.23.0.2']),
+    gateways: new Set(['192.168.48.1', '172.23.0.1']),
   };
   const xff = (value: string) => ({ 'x-forwarded-for': value });
 
-  it('trusts a request with no X-Forwarded-For (host-local container calling directly)', () => {
-    expect(forwardedClientIsLocal({}, interfaces)).toBe(true);
+  it('trusts Traefik forwarding a local browser (a gateway of its networks) or loopback', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('172.23.0.1'), identity)).toBe(true);
+    expect(peerIsManagedTraefikForLocalClient('::ffff:192.168.48.2', xff('192.168.48.1'), identity)).toBe(true);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('127.0.0.1'), identity)).toBe(true);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('::1'), identity)).toBe(true);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('::ffff:172.23.0.1'), identity)).toBe(true);
   });
 
-  it('trusts a loopback or host Docker-bridge forwarded client', () => {
-    expect(forwardedClientIsLocal(xff('172.18.0.1'), interfaces)).toBe(true);
-    expect(forwardedClientIsLocal(xff('127.0.0.1'), interfaces)).toBe(true);
-    expect(forwardedClientIsLocal(xff('::1'), interfaces)).toBe(true);
-    expect(forwardedClientIsLocal(xff('::ffff:172.18.0.1'), interfaces)).toBe(true);
+  it('refuses any other container on the same bridge, whatever it forges', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.5', {}, identity)).toBe(false);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.5', xff('172.23.0.1'), identity)).toBe(false);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.5', xff('127.0.0.1'), identity)).toBe(false);
   });
 
-  it('rejects a LAN forwarded client', () => {
-    expect(forwardedClientIsLocal(xff('192.168.1.50'), interfaces)).toBe(false);
+  it('refuses Traefik with no X-Forwarded-For (Traefik always sets it)', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', {}, identity)).toBe(false);
   });
 
-  it('reads only the rightmost entry, so a spoofed prefix cannot launder a LAN client', () => {
-    expect(forwardedClientIsLocal(xff('127.0.0.1, 192.168.1.50'), interfaces)).toBe(false);
-    expect(forwardedClientIsLocal(xff('192.168.1.50, 172.18.0.1'), interfaces)).toBe(true);
+  it('refuses Traefik forwarding another container (inside a bridge subnet but no gateway)', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('172.23.0.5'), identity)).toBe(false);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('192.168.48.9'), identity)).toBe(false);
   });
 
-  it('rejects a malformed forwarded client', () => {
-    expect(forwardedClientIsLocal(xff('garbage'), interfaces)).toBe(false);
+  it('refuses Traefik forwarding a LAN client, and reads only the rightmost entry', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('192.168.1.50'), identity)).toBe(false);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('127.0.0.1, 192.168.1.50'), identity)).toBe(false);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('192.168.1.50, 172.23.0.1'), identity)).toBe(true);
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('garbage'), identity)).toBe(false);
+  });
+
+  it('trusts nobody when the Traefik identity is unavailable', () => {
+    expect(peerIsManagedTraefikForLocalClient('172.23.0.2', xff('172.23.0.1'), null)).toBe(false);
   });
 });
 

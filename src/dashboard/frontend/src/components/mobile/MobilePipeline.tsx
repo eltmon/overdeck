@@ -7,7 +7,10 @@
  * and one sort. A row is marked `Needs you` per D-4661-6. Before a snapshot
  * has loaded it shows `Loading pipeline…`; with a snapshot and no active
  * issue, `No active issues.` (D-4661-8). Rows show the project and age and
- * use the shared phone row classes (PAN-5208 D-16).
+ * use the shared phone row classes (PAN-5208 D-16). An empty phase list
+ * before a live snapshot has applied on this page renders a skeleton, never
+ * `No active issues.`: the cache may have been stripped by the storage quota
+ * (PAN-6156 D-5).
  */
 import { useMemo } from 'react';
 
@@ -43,15 +46,18 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
   const agents = useDashboardStore(selectAgents) as unknown as Agent[];
   const hasSnapshot = useConnectionState((s) => s.hasSnapshot);
+  const liveSnapshot = useConnectionState((s) => s.liveSnapshot);
 
   const groups = useMemo(() => groupPipelineIssues(issues, derivedByIssueId), [issues, derivedByIssueId]);
   const agentByIssueId = useMemo(() => firstAgentByIssueId(agents), [agents]);
+  const nonEmptyPhases = PIPELINE_BOARD_PHASES.filter((phase) => groups[phase].length > 0);
 
-  if (!hasSnapshot) {
-    return <p className="px-4 py-6 text-sm text-muted-foreground">Loading pipeline…</p>;
+  // PAN-6156 D-5: an empty list before a live snapshot may be a cache the storage quota stripped,
+  // not a genuinely empty pipeline — show the skeleton instead of "No active issues.".
+  if (!hasSnapshot || (nonEmptyPhases.length === 0 && !liveSnapshot)) {
+    return <MobilePipelineSkeleton />;
   }
 
-  const nonEmptyPhases = PIPELINE_BOARD_PHASES.filter((phase) => groups[phase].length > 0);
   if (nonEmptyPhases.length === 0) {
     return <MobileEmptyState title="No active issues." detail="Issues being planned, worked or reviewed show up here." />;
   }
@@ -91,6 +97,22 @@ export function MobilePipeline({ onOpen }: { onOpen: (issueId: string) => void }
             })}
           </ul>
         </section>
+      ))}
+    </section>
+  );
+}
+
+function MobilePipelineSkeleton() {
+  return (
+    <section aria-label="Pipeline" aria-busy="true" data-component="mobile-pipeline-skeleton">
+      <span className="sr-only">Loading pipeline…</span>
+      {[0, 1].map((group) => (
+        <div key={group} className="space-y-2 px-4 py-3">
+          <div className="h-3 w-20 animate-pulse rounded-sm bg-muted" />
+          {[0, 1, 2].map((row) => (
+            <div key={row} className="h-11 animate-pulse rounded-sm bg-muted" />
+          ))}
+        </div>
       ))}
     </section>
   );

@@ -94,6 +94,14 @@ export interface Comment {
   issueId: string;
   body: string;
   author: string;
+  /**
+   * The author's standing on the tracker, in GitHub's vocabulary (`OWNER`,
+   * `MEMBER`, `COLLABORATOR`, `NONE`, ...). Only `OWNER`, `MEMBER` and
+   * `COLLABORATOR` comments reach agent prompts; missing means untrusted
+   * (PAN-5696, `src/lib/tracker/untrusted-text.ts`). Adapters for trackers
+   * without this field map their own membership signal onto it.
+   */
+  authorAssociation?: string;
   createdAt: string;
   updatedAt: string;
 }

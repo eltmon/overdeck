@@ -18,6 +18,7 @@ import type {
 } from '@overdeck/contracts';
 
 import { formatAge, formatDuration } from '../../lib/flywheelApi';
+import { Money } from '../shared/Money';
 import { StatusBadge } from './primitives';
 
 export type BoardLane = FlywheelStage | 'deploy' | 'done';
@@ -106,7 +107,7 @@ export function FlywheelIssueCard({ row, nowMs, onNavigateIssue }: {
         <span className="font-mono text-foreground">{row.issueId}</span>
         <span className="flex flex-wrap items-baseline gap-x-1.5">
           {inStage && <span data-testid={`flywheel-since-${row.issueId}`}>{inStage} in stage</span>}
-          {typeof row.cost === 'number' && <span data-testid={`flywheel-cost-${row.issueId}`}>· ${row.cost.toFixed(2)}</span>}
+          {typeof row.cost === 'number' && <span data-testid={`flywheel-cost-${row.issueId}`}>· <Money usd={row.cost} /></span>}
           {row.pr && <span className="font-mono">· PR #{row.pr.number}</span>}
           {owner && (
             <span title={owner.title} data-testid={`flywheel-owner-${row.issueId}`} className="border border-border px-1 text-[10px]">

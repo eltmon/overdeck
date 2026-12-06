@@ -237,8 +237,9 @@ describe('ProjectHome', () => {
     render(<ProjectHome projectName="No project" api={api({ deckKey: '__no-project__' })} />)
 
     expect(screen.queryByRole('button', { name: /^Files/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^More/ }))
-    expect(screen.getByRole('menuitem', { name: 'Web page' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Browser' })).toBeNull()
   })
 
   it('opens the main checkout of a registered project through More ▾', () => {
@@ -297,7 +298,7 @@ describe('ProjectHome', () => {
 
   it('renders the Pipeline with needs-you tags from the shared list when issues are loaded', () => {
     mocks.useNeedsYouItems.mockReturnValue([
-      { key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2 title', ask: 'Approve the plan', open: vi.fn() },
+      { key: 'issue:PAN-2', kind: 'issue', title: 'PAN-2 title', ask: 'Approve the plan', open: vi.fn(), issueId: 'PAN-2' },
     ] satisfies NeedsYouItem[])
     render(
       <ProjectHome
@@ -315,5 +316,41 @@ describe('ProjectHome', () => {
     expect(row).toHaveAttribute('data-needs-you', 'true')
     const inReview = screen.getByRole('button', { name: /^In review/ })
     expect(inReview.querySelector('[data-fact-value]')).toHaveTextContent('1')
+  })
+
+  it("tags a feature's pipeline row needs-you from a Flywheel item's issueId (PAN-5684)", () => {
+    mocks.useNeedsYouItems.mockReturnValue([
+      { key: 'flywheel:decide-pan-1', kind: 'flywheel', title: 'PAN-1', ask: 'decide the merge order', open: vi.fn(), issueId: 'PAN-1' },
+    ] satisfies NeedsYouItem[])
+    render(
+      <ProjectHome
+        projectName="Overdeck"
+        projectKey="overdeck"
+        features={[feature('PAN-1', { agentStatus: 'running' }), feature('PAN-2', { stateLabel: 'In Review' })]}
+        onSelectFeature={vi.fn()}
+        api={api()}
+      />,
+    )
+
+    const rows = screen.getAllByTestId('pipeline-row')
+    expect(rows.find((el) => el.getAttribute('data-issue-id') === 'PAN-1')).toHaveAttribute('data-needs-you', 'true')
+    expect(rows.find((el) => el.getAttribute('data-issue-id') === 'PAN-2')).toHaveAttribute('data-needs-you', 'false')
+  })
+
+  it('does not tag any pipeline row needs-you for an item without an issueId (PAN-5684)', () => {
+    mocks.useNeedsYouItems.mockReturnValue([
+      { key: 'flywheel:approve-the-restart', kind: 'flywheel', title: 'Flywheel', ask: 'approve the restart', open: vi.fn() },
+    ] satisfies NeedsYouItem[])
+    render(
+      <ProjectHome
+        projectName="Overdeck"
+        projectKey="overdeck"
+        features={[feature('PAN-1', { agentStatus: 'running' })]}
+        onSelectFeature={vi.fn()}
+        api={api()}
+      />,
+    )
+
+    expect(screen.getAllByTestId('pipeline-row').find((el) => el.getAttribute('data-issue-id') === 'PAN-1')).toHaveAttribute('data-needs-you', 'false')
   })
 })

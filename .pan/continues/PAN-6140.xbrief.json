@@ -1,0 +1,305 @@
+{
+  "version": "1",
+  "issueId": "PAN-6140",
+  "created": "2026-12-06T00:01:55.843Z",
+  "updated": "2026-12-06T01:36:31.139Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contract-frames": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:01:55.843Z",
+      "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "contract-frames.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "contract-frames.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "contract-frames.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "contract-frames.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "env-config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:08:25.976Z",
+      "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "env-config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "env-config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "env-config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "env-config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "token-crypto": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:17:00.240Z",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "token-crypto.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:18:56.857Z"
+    },
+    "linear-api": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:19:03.057Z",
+      "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "linear-api.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "linear-api.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "linear-api.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "linear-api.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:26:19.803Z"
+    },
+    "install-do-core": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:26:27.847Z",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-core.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-core.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-core.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-core.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-core.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:41:51.091Z"
+    },
+    "install-do-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:41:59.988Z",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "install-do-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "install-do-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "install-do-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "install-do-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "install-do-events.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:48.497Z"
+    },
+    "account-control-frames": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:54:56.171Z",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-control-frames.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-control-frames.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-control-frames.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-control-frames.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-control-frames.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:11:53.128Z"
+    },
+    "account-held-events": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:12:02.244Z",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "account-held-events.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "account-held-events.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "account-held-events.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "account-held-events.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "account-held-events.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:21:52.512Z"
+    },
+    "oauth-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:22:04.651Z",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "oauth-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "oauth-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "oauth-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "oauth-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "oauth-routes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:29:39.344Z"
+    },
+    "webhook-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:29:44.912Z",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "webhook-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "webhook-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "webhook-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "webhook-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "webhook-route.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:32:01.447Z"
+    },
+    "miniflare-e2e": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:32:08.280Z",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "miniflare-e2e.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:34:35.304Z"
+    },
+    "docs-connect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T01:34:42.570Z",
+      "doneAt": "2026-12-06T01:36:31.139Z"
+    },
+    "docs-connect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:36:31.139Z"
+    },
+    "docs-connect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:36:31.139Z"
+    },
+    "docs-connect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:36:31.139Z"
+    },
+    "docs-connect.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:36:31.139Z"
+    }
+  }
+}

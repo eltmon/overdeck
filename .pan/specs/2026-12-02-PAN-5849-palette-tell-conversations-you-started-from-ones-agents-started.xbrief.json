@@ -1,0 +1,824 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-02T23:11:40Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5849: Palette: tell conversations you started from ones agents started",
+    "updated": "2026-12-02T23:49:17.971Z"
+  },
+  "plan": {
+    "id": "pan-5849",
+    "title": "Palette: tell conversations you started from ones agents started",
+    "status": "running",
+    "uid": "abdb85fa-de9b-420a-ae6e-1bc247911b0c",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-02T23:11:40Z",
+    "updated": "2026-12-02T23:49:17.971Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5849",
+        "label": "PAN-5849",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5862",
+        "label": "PAN-5862 (sibling: remaining creation paths)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5849.md",
+        "label": "PRD",
+        "type": "document"
+      }
+    ],
+    "tags": [
+      "palette",
+      "conversations",
+      "provenance",
+      "schema",
+      "frontend"
+    ],
+    "metadata": {
+      "sizeJustification": "One vertical slice: the palette label and filter need the column, the write door, the request classifier, the CLI header, the read API and the UI; 11 of the 29 files are test files and each source edit is a few lines. The independently shippable remainder (five further creation doors) is already split out as PAN-5862. Subsystems stay at 6.",
+      "canonicalFilename": "2026-12-02-PAN-5849-palette-tell-conversations-you-started-from-ones-agents-started.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The command palette shows conversations the operator started mixed with ones agents and the pipeline started (handoffs, Flywheel investigations, agent-* reviewers, subagent transcripts, unregistered sessions), and today's data cannot say who started a conversation: name prefixes, parent links and fork requests each cover only part of it.",
+      "Proposal": "Record started_by (operator | agent | pipeline | unknown) and the starter row id once when createConversation inserts a row: request doors classify the caller from its credential, the CLI's x-overdeck-sender header and the browser-only Sec-Fetch-Site header; code-driven doors use a name/lane default. Backfill old rows without ever writing operator. Return startedBy and startedFrom on PaletteConversationHit (subagent and unregistered hits are agent), filter server-side with origin=mine|agents|all before the limit, label each palette row You / Agent · from <title> / Pipeline, and add a persisted Mine / Agents / All footer filter that also applies to linked-machine rows.",
+      "NonGoals": "- Changing verdictCallerFromEnv, the fork body's callerKind, actorForSender, tokenLinkActor or fleetCaller\n- Attribution on the machine work door, retrospective, trigger hooks, Session Vault continue or post-/clear sibling rows (PAN-5862)\n- Labels or filters outside the command palette (conversation list, sidebar, God View, MCP tool formatting)\n- Writing operator for any pre-existing row, or inferring the starter of a raw curl from an agent shell (it records unknown)\n- Search ranking changes (PAN-5850)\n- Forwarding origin= to linked machines' search (the browser filters their rows)\n- A foreign key on started_by_conversation_id\n- Raising any file-size allowlist cap"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Mine shows operator plus unknown rows; Agents shows agent plus pipeline rows.",
+        "rationale": "The backfill never writes operator, so an operator-only Mine would hide all of the operator's history; operator+unknown still hides every agent-* reviewer, subagent hit and unregistered session, which is what the acceptance requires."
+      },
+      {
+        "summary": "The filter defaults to All and is persisted per browser at overdeck.ui.paletteConversationsOrigin; the control is always visible in the footer.",
+        "rationale": "Keeps today's results unchanged until the operator opts in and mirrors the Newest first toggle; an always-visible control never hides an active filter."
+      },
+      {
+        "summary": "A credential-less request with no x-overdeck-sender header records operator only when it carries Sec-Fetch-Site (a browser); otherwise unknown.",
+        "rationale": "The local browser may hold no session credential, and a raw curl from an agent shell looks the same on the wire; the browser-only Sec-Fetch-Site header separates them without guessing operator for scripts."
+      },
+      {
+        "summary": "A command from any managed pane, including a conversation (conv-*) or the Flywheel, records agent with that pane's conversation as the starter; the existing callerKind, actorForSender, tokenLinkActor and fleetCaller stay unchanged.",
+        "rationale": "The issue's own examples are Flywheel handoffs that must read Agent; the existing classifiers treat conv-* as the operator for permission gates and must keep doing so."
+      },
+      {
+        "summary": "Root sessions, paired devices, phones, connectors and plain or OAuth odk_ tokens record operator.",
+        "rationale": "Matches the existing tokenLinkActor/fleetCaller convention that these credentials act for the operator; only per-agent tokens name an agent."
+      },
+      {
+        "summary": "The backfill also counts a fork_request naming parentConversationName as a parent link (agent) and specialist-* names as pipeline.",
+        "rationale": "Fresh handoffs such as 'PAN-5729 handoff' have no parent_conversation_id but their fork_request names the source; specialist-* rows are pipeline rows the title search already excludes. Neither writes operator."
+      },
+      {
+        "summary": "started_by_conversation_id has no REFERENCES clause.",
+        "rationale": "vacateConversationName deletes same-name rows with foreign_keys ON; a foreign key would make those deletes fail when the row once started another conversation."
+      },
+      {
+        "summary": "The palette filter is a server query parameter named origin=mine|agents|all applied before the limit; linked-machine rows are filtered in the browser.",
+        "rationale": "groupConversationHits slices to the 15-row limit, so a client-only filter could return an empty Mine; older linked machines omit startedBy and read as unknown."
+      },
+      {
+        "summary": "The Flywheel row records operator through the createConversation default rule (name conv-flywheel); pipeline names and lanes are also stamped by that rule.",
+        "rationale": "Issue proposal 5 says the operator-started Flywheel counts as You; a default inside createConversation covers code-driven doors without touching spawn.ts, lanes or flywheel/actions.ts."
+      },
+      {
+        "summary": "The doors the issue does not name (machine work door, retrospective, trigger hooks, Session Vault continue, post-/clear siblings) moved to sibling issue PAN-5862.",
+        "rationale": "Keeps this plan one vertical slice for the palette feature; until PAN-5862 lands those rows read unknown, which shows no label rather than a wrong one."
+      }
+    ],
+    "items": [
+      {
+        "id": "started-by-schema",
+        "title": "Add started_by columns, backfill and the started-by leaf module",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/overdeck/conversation-started-by.ts",
+            "src/lib/overdeck/infra.ts",
+            "drizzle/overdeck/0000_overdeck_init.sql",
+            "src/lib/overdeck/__tests__/conversation-started-by.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-started-by.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "conversation-started-by.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passes with infra.ts at or under 1000 lines",
+            "no new circular dependency reported"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "create-stamp",
+            "request-classifier",
+            "palette-api"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-1, decisions D2, D3, D7. Create src/lib/overdeck/conversation-started-by.ts exporting ConversationStartedBy, CONVERSATION_STARTED_BY_VALUES, ConversationStartOrigin, PIPELINE_CONVERSATION_NAME, isConversationStartedBy, defaultConversationStartOrigin, startOriginForSender, resolveStarterConversationId(db, callerName) and CONVERSATION_STARTED_BY_BACKFILL_SQL exactly as the PRD specifies; it imports only the SqliteDatabase type and FLYWHEEL_CONVERSATION_SESSION and never infra.js. In infra.ts, after the stopped_on_purpose_at top-up, add runSchemaTopUp for ALTER TABLE conversations ADD COLUMN started_by text, ADD COLUMN started_by_conversation_id text (no REFERENCES), then the backfill SQL; keep infra.ts at or under 1000 lines. Mirror both columns in drizzle/overdeck/0000_overdeck_init.sql after stopped_on_purpose_at. Write the WI-1 tests with a temp OVERDECK_HOME as conversation-critic-link.test.ts does."
+        },
+        "items": [
+          {
+            "id": "started-by-schema.ac1",
+            "title": "Given a fresh test OVERDECK_HOME, when getOverdeckDatabase opens it, then PRAGMA table_info(conversations) returns rows named started_by and started_by_conversation_id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "started-by-schema.ac2",
+            "title": "Given rows named agent-pan-1, planning-pan-2, a lane row, a parent-only row, a row whose fork_request JSON names parentConversationName, a row with fork_request 'not json' and a plain row, all with started_by NULL, when CONVERSATION_STARTED_BY_BACKFILL_SQL runs, then they store pipeline, pipeline, agent, agent, agent, unknown and unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "started-by-schema.ac3",
+            "title": "When the backfill SQL runs over any rows, then SELECT count(*) FROM conversations WHERE started_by = 'operator' returns 0, and a second run preserves a value already set by hand",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "started-by-schema.ac4",
+            "title": "Given sender values undefined, conv-operator-123, conv-flywheel and 'bad id!', when startOriginForSender runs, then it returns null, operator, agent with callerName conv-flywheel, and unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "started-by-schema.ac5",
+            "title": "When resolveStarterConversationId receives an existing name or that row's tmux session conv-<name>, then it returns the row id, and for 'nope' it returns null without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "create-stamp",
+        "title": "Stamp the start origin inside createConversation",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversations.ts",
+            "src/lib/overdeck/__tests__/conversation-started-by.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-started-by.test.ts src/lib/overdeck/__tests__/conversation-critic-link.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-2. Add the optional startOrigin?: ConversationStartOrigin field to createConversation's opts in src/lib/overdeck/conversations.ts. Before the transaction compute origin = opts.startOrigin ?? defaultConversationStartOrigin({ name, lane: Boolean(opts.lane || opts.remoteLaunch), parentName }) and starterId = agent ? resolveStarterConversationId(db, origin.callerName) : null, and add started_by and started_by_conversation_id to the INSERT column list and values. Do not change reactivateConversationForSpawn. Keep conversations.ts at or under 1110 lines. Append the WI-2 cases to conversation-started-by.test.ts."
+        },
+        "items": [
+          {
+            "id": "create-stamp.ac1",
+            "title": "Given createConversation with names agent-pan-7, conv-flywheel and plain-2 and no startOrigin, then the rows store pipeline, operator and unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-stamp.ac2",
+            "title": "Given a lane created under parent root, when it is inserted, then it stores started_by agent and started_by_conversation_id equal to root's id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-stamp.ac3",
+            "title": "Given startOrigin {startedBy: 'agent', callerName: 'conv-root'}, then the row stores root's id; given callerName 'missing', then it stores NULL and createConversation returns the row without throwing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "create-stamp.ac4",
+            "title": "Given startOrigin {startedBy: 'operator'} on a name agent-x, then the explicit origin wins and the row stores operator",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "request-classifier",
+        "title": "Classify who starts a conversation from the request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/conversation-start-origin.ts",
+            "src/dashboard/server/__tests__/conversation-start-origin.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/conversation-start-origin.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "conversation-start-origin.test.ts passes",
+            "typecheck completes without errors",
+            "no new circular dependency reported"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "foundationFor": [
+            "dashboard-routes",
+            "fleet-mcp-door"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-3 and decision D1 (five ordered steps) and D11. Create src/dashboard/server/conversation-start-origin.ts with the pure conversationStartOrigin(credential, { sender, secFetchSite }) and conversationStartOriginForRequest(request), which reads SENDER_HEADER (x-overdeck-sender) and sec-fetch-site from the request headers (first element of an array) and resolveRequestCredential(request). A conversation pane (conv-*) and a conversation-kind agent token count as agent, unlike actorForSender and tokenLinkActor, which stay unchanged. Write the table test listed in WI-3."
+        },
+        "items": [
+          {
+            "id": "request-classifier.ac1",
+            "title": "Given an agent token with agentKind conversation and agentId 20261202-ab12, then conversationStartOrigin returns agent with callerName 20261202-ab12",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-classifier.ac2",
+            "title": "Given root-session, device, phone, connector or a plain token without agentId, then it returns operator; given a machine credential, then it returns operator for actor 'operator' and agent for an {agentId} actor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-classifier.ac3",
+            "title": "Given a null or internal-token credential with sender conv-flywheel, then it returns agent with callerName conv-flywheel; with sender conv-operator-77, then operator; with sender 'bad id!', then unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "request-classifier.ac4",
+            "title": "Given a null credential and no sender, then it returns operator when Sec-Fetch-Site is present and unknown when it is absent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "dashboard-routes",
+        "title": "Pass the start origin from the dashboard create and fork routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/conversations.ts",
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/conversation-forks.ts",
+            "src/lib/overdeck/__tests__/conversation-create-started-by.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-create-started-by.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-create-started-by.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-4. handleConversationCreate's deps gain startOrigin?: ConversationStartOrigin and spread it into the createConversation call; handleConversationSummaryFork gains a third parameter startOrigin?: ConversationStartOrigin spread into its createConversation call at conversation-forks.ts:874; in routes/conversations.ts the POST /api/conversations and POST /api/conversations/:name/summary-fork handlers pass conversationStartOriginForRequest(request). Keep routes/conversations.ts at or under 1060 lines and conversation-runtime.ts at or under 1230. Write the new test by copying the mock setup of tests/unit/lib/overdeck/conversation-runtime-empty-model.test.ts with paths relative to src/lib/overdeck/__tests__/. UAT uses an isolated Playwright profile, never another agent's browser session."
+        },
+        "items": [
+          {
+            "id": "dashboard-routes.ac1",
+            "title": "Given deps.startOrigin {startedBy: 'operator'}, when handleConversationCreate runs, then the mocked createConversation receives an object containing startOrigin {startedBy: 'operator'}; without deps.startOrigin the argument contains no startOrigin key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-routes.ac2",
+            "title": "Given the dashboard under test built from this branch with its own OVERDECK_HOME and an isolated browser profile, when the operator creates a conversation with New conversation, then sqlite3 on that home's overdeck.db prints started_by operator for the new row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "dashboard-routes.ac3",
+            "title": "Given the dashboard under test, when a POST to /api/conversations/<source>/summary-fork carries x-overdeck-sender conv-<source> and body {forkMode: handoff, fresh: true, hold: true, focus: probe}, then the new row stores started_by agent and started_by_conversation_id equal to the source row's id although parent_conversation_id is NULL (archive the probe row afterwards)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "cli-sender-header",
+        "title": "Send x-overdeck-sender on the CLI fork and handoff request",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/fork-client.ts",
+            "src/cli/commands/__tests__/fork-client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/cli/commands/__tests__/fork-client.test.ts tests/unit/cli/fork-client.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both fork-client test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-5. In forkConversationViaServer (src/cli/commands/fork-client.ts:158-165) add 'x-overdeck-sender': senderFromEnv().id to the summary-fork fetch headers, importing senderFromEnv statically from ../../lib/terminal-backends/prompt-guard.js. Leave the callerKind body field unchanged. Add two tests that stub OVERDECK_AGENT_ID with vi.stubEnv and unstub in afterEach."
+        },
+        "items": [
+          {
+            "id": "cli-sender-header.ac1",
+            "title": "Given OVERDECK_AGENT_ID=conv-flywheel, when forkConversationViaServer posts summary-fork, then the request headers contain x-overdeck-sender conv-flywheel",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "cli-sender-header.ac2",
+            "title": "Given OVERDECK_AGENT_ID empty, when forkConversationViaServer posts summary-fork, then x-overdeck-sender starts with conv-operator- and the body still contains callerKind",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fleet-mcp-door",
+        "title": "Record the start origin for MCP start_conversation on /api/fleet/conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/fleet-work.ts",
+            "src/dashboard/server/__tests__/fleet-conversations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/fleet-conversations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "fleet-conversations.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-6. FleetCaller gains startOrigin?: ConversationStartOrigin; FleetSpawnDeps.createLocal and defaultCreateLocal take it as a second argument and pass it to handleConversationCreate's deps; handleFleetConversation calls deps.createLocal(body, caller.startOrigin); the POST /api/fleet/conversations route reads the request and passes { ...caller, startOrigin: conversationStartOriginForRequest(request) }. Do not change fleetCaller() or remote placement. Update the existing one-argument createLocal assertion at fleet-conversations.test.ts:39 to the two-argument form."
+        },
+        "items": [
+          {
+            "id": "fleet-mcp-door.ac1",
+            "title": "Given a caller with startOrigin {startedBy: 'agent', callerName: 'c1'} and a local target, when handleFleetConversation runs, then createLocal receives that origin as its second argument",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fleet-mcp-door.ac2",
+            "title": "Given a caller without startOrigin, when handleFleetConversation runs locally, then createLocal receives the body and undefined and the existing route answer stays 201 with the conversation name",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-api",
+        "title": "Return startedBy and startedFrom on palette hits and filter by origin",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5849",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-batch-lookup.ts",
+            "src/lib/overdeck/conversation-title-search.ts",
+            "src/dashboard/server/routes/palette.ts",
+            "src/lib/overdeck/__tests__/conversation-batch-lookup.test.ts",
+            "src/lib/overdeck/__tests__/conversation-title-search.test.ts",
+            "src/dashboard/server/routes/__tests__/palette.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-batch-lookup.test.ts src/lib/overdeck/__tests__/conversation-title-search.test.ts src/dashboard/server/routes/__tests__/palette.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-7",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "palette-origin-chip",
+            "palette-origin-filter"
+          ],
+          "parallelSafeReason": "Touches only the palette read path (batch lookup, title search, palette route and their tests); no other item edits these files, and its inputs (the columns and createConversation startOrigin) land first through its blocks edges."
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-7, decisions D4, D6, D8, D9. Extend the batched lookup and the title query with one LEFT JOIN conversations s ON s.id = COALESCE(c.started_by_conversation_id, c.parent_conversation_id, c.critic_of_conversation_id), selecting c.started_by and COALESCE(s.title, s.name); map NULL or invalid started_by to unknown and keep startedFrom only for agent rows. Export TitleSearchMatch from conversation-title-search.ts; do not change group-hits.ts. In palette.ts add startedBy and startedFrom to PaletteConversationHit, PaletteConversationOrigin and matchesConversationOrigin, an origins map keyed by conversation name, subagent and no-row hits as agent, the origin parameter on searchConversations and runPaletteSearch (default all), and a filterByOrigin helper that drops chunk hits (a subagent chunk is agent, else its root row, else agent) and title matches the filter rejects BEFORE groupConversationHits, so an operator conversation whose best chunk is a subagent chunk still appears under Mine through its own chunks; the origin=mine|agents|all query parameter on the route, and the header comment line. Update the exact toEqual row assertions at conversation-batch-lookup.test.ts:49-50 to include startedBy unknown and startedFrom null."
+        },
+        "items": [
+          {
+            "id": "palette-api.ac1",
+            "title": "Given the palette route test, when runPaletteSearch returns hits, then an operator root returns startedBy operator, an agent-pan-3655-review-performance row returns pipeline, a root with no conversation row returns agent and a subagent hit returns agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-api.ac2",
+            "title": "Given origin 'mine' and the query performance, when runPaletteSearch runs, then it returns no pipeline, agent, subagent or unregistered rows and the remaining rows carry ranks 1..n",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-api.ac3",
+            "title": "Given an operator conversation whose subagent chunk ranks above its own chunk, when runPaletteSearch runs with origin mine, then the row returns subagentId null and startedBy operator; with no origin the same row returns a subagentId and startedBy agent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-api.ac4",
+            "title": "Given origin 'agents', then runPaletteSearch returns only agent and pipeline rows; given no origin, then it returns all four rows as before",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-api.ac5",
+            "title": "Given an agent row started from a titled conversation, when the batched lookup or the title search reads it, then startedFrom returns that title; an operator row with a parent returns startedFrom null and a NULL started_by returns unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-origin-chip",
+        "title": "Show You, Agent or Pipeline on each palette conversation row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/palette-conversation-hits.ts",
+            "src/dashboard/frontend/src/components/palette-conversation-hits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/palette-conversation-hits.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "palette-conversation-hits.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-8, decision D10. Add optional startedBy and startedFrom to the frontend PaletteConversationHit; export ConversationOriginFilter, CONVERSATION_ORIGIN_FILTERS, CONVERSATION_ORIGIN_FILTER_LABELS, matchesConversationOriginFilter (a missing startedBy counts as unknown) and conversationOriginLabel; add the 'origin' chip kind and push the label as the first chip in describeConversationHit. Use the plain chip style; no colored badge."
+        },
+        "items": [
+          {
+            "id": "palette-origin-chip.ac1",
+            "title": "Given startedBy operator, agent with startedFrom Flywheel, agent with startedFrom null, and pipeline, when describeConversationHit runs, then its first chip text returns You, Agent · from Flywheel, Agent and Pipeline",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-origin-chip.ac2",
+            "title": "Given a 60-character startedFrom, then the label contains its first 40 characters followed by …; given startedBy unknown or missing, then chips contain no origin chip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-origin-chip.ac3",
+            "title": "Given matchesConversationOriginFilter, then mine accepts operator, unknown and undefined, agents accepts agent and pipeline, and all accepts every value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "palette-origin-filter",
+        "title": "Add the Mine / Agents / All filter to the palette footer",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/CommandPalette.tsx",
+            "src/dashboard/frontend/src/components/CommandPalette.test.tsx",
+            "src/dashboard/frontend/src/components/palette-fleet-hits.tsx",
+            "src/dashboard/frontend/src/components/__tests__/palette-fleet-hits.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/CommandPalette.test.tsx src/components/__tests__/palette-fleet-hits.test.tsx",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors",
+            "file-size guard passes with CommandPalette.tsx at or under 1100 lines"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-9, decisions D5 and D6. In CommandPalette.tsx add PALETTE_CONVERSATIONS_ORIGIN_KEY, the conversationsOrigin state read from localStorage (mine or agents, else all), a chooseConversationsOrigin callback that persists it, the origin argument on fetchPaletteSearch appended as &origin=, the state in the search effect deps, the filter passed to useFleetSearchActions, and a footer role=group of three aria-pressed buttons Mine, Agents, All left of Newest first sharing one footerToggleClass helper. In palette-fleet-hits.tsx filter hits with matchesConversationOriginFilter and put the origin label in the description. Keep CommandPalette.tsx at or under 1100 lines."
+        },
+        "items": [
+          {
+            "id": "palette-origin-filter.ac1",
+            "title": "Given a fresh palette, when the operator types a query, then the /api/palette/search request URL contains origin=all",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-origin-filter.ac2",
+            "title": "When the operator clicks the Mine button, then the palette sends a new request containing origin=mine, the button renders aria-pressed true and localStorage stores mine under overdeck.ui.paletteConversationsOrigin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-origin-filter.ac3",
+            "title": "Given agents stored under the key before the palette opens, then the first search request contains origin=agents",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "palette-origin-filter.ac4",
+            "title": "Given linked-machine hits, when fleetHitActions runs with filter mine, then it drops the agent hit and keeps the operator hit and the hit without startedBy; with filter agents it keeps only the agent hit; the operator hit's description contains You",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Document the palette labels and filter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-02T23:11:40Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5849",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "changelog.d/pan-5849.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/pan-5849.md WI-10. In features/conversations.mdx, section Find a conversation, after the paragraph listing the row chips, add the two paragraphs the PRD gives: who-started labels You, Agent (with from <conversation>) and Pipeline, unlabelled rows, and the Mine, Agents and All footer buttons with their semantics, the All default, the remembered choice and linked-machine rows. Create changelog.d/pan-5849.md with one #### New bullet linking #5849, in the changelog.d/README.md format. Use short active STE sentences."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "Given features/conversations.mdx, when grep -n 'Mine' runs on it, then it prints the Find a conversation paragraph that names the Mine, Agents and All buttons and says All is the default",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "Given features/conversations.mdx, then the Find a conversation section contains the labels You, Agent and Pipeline and the text from <conversation>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "Given changelog.d/pan-5849.md, when npm run lint:docs runs, then it exits 0 and the file contains one #### New bullet linking https://github.com/eltmon/overdeck/issues/5849",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "started-by-schema",
+        "to": "create-stamp",
+        "type": "blocks"
+      },
+      {
+        "from": "started-by-schema",
+        "to": "request-classifier",
+        "type": "blocks"
+      },
+      {
+        "from": "started-by-schema",
+        "to": "palette-api",
+        "type": "blocks"
+      },
+      {
+        "from": "create-stamp",
+        "to": "dashboard-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "request-classifier",
+        "to": "dashboard-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "dashboard-routes",
+        "to": "fleet-mcp-door",
+        "type": "blocks"
+      },
+      {
+        "from": "request-classifier",
+        "to": "fleet-mcp-door",
+        "type": "blocks"
+      },
+      {
+        "from": "create-stamp",
+        "to": "palette-api",
+        "type": "blocks"
+      },
+      {
+        "from": "palette-origin-chip",
+        "to": "palette-origin-filter",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

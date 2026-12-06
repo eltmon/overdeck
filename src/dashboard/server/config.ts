@@ -11,6 +11,7 @@
 
 import { homedir } from 'node:os';
 import { Effect, Layer, Context } from 'effect';
+import { resolveDashboardBindHost } from '../../lib/dashboard-bind-host.js';
 import { loadOverdeckEnv } from '../../lib/env-loader.js';
 import {
   getDashboardIdentity,
@@ -24,7 +25,7 @@ import {
 export interface ServerConfigShape {
   /** HTTP port for the dashboard API (API_PORT || PORT, default 3011) */
   readonly port: number;
-  /** Dashboard host (HOST, default '0.0.0.0' so the overdeck-traefik docker container can reach the host process; set HOST=127.0.0.1 to lock down to loopback) */
+  /** Dashboard host (HOST; default 127.0.0.1 for the desktop app's embedded server, 0.0.0.0 otherwise so overdeck-traefik can reach the host process) */
   readonly host: string;
   /** Optional Linear API key (null if not set) */
   readonly linearApiKey: string | null;
@@ -120,12 +121,12 @@ export const ServerConfigLayer = Layer.effect(
       throw new ServerConfigError('API_PORT', msg);
     }
 
-    // Default to 0.0.0.0 so the overdeck-traefik docker container can reach the
-    // dashboard via host-gateway routing. Binding to 127.0.0.1 leaves Traefik
-    // returning 502 because it sees the host as 172.17.0.1 (docker bridge gateway)
-    // which won't hit a loopback-only listener. Operators who need to lock the
-    // dashboard down to loopback explicitly should set HOST=127.0.0.1.
-    const host = process.env['HOST'] ?? '0.0.0.0';
+    // HOST wins. Otherwise the desktop app's embedded server binds 127.0.0.1 (PAN-5758:
+    // Traefik and the wake router target dashboard.api_port, never the desktop's port),
+    // and every other dashboard binds 0.0.0.0 so the overdeck-traefik container can reach
+    // it through the Docker host gateway (a loopback-only listener leaves Traefik
+    // returning 502). See src/lib/dashboard-bind-host.ts.
+    const host = resolveDashboardBindHost(process.env);
     const linearApiKey = process.env['LINEAR_API_KEY'] || null;
     const anthropicApiKey = process.env['ANTHROPIC_API_KEY'] || null;
     const dashboardUrl = process.env['DASHBOARD_URL'] ?? `http://localhost:${port}`;

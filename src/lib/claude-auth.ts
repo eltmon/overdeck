@@ -16,6 +16,7 @@
  */
 
 import { existsSync } from 'fs';
+import { readFile, stat } from 'fs/promises';
 import { homedir } from 'os';
 import { join } from 'path';
 import { platform } from 'process';
@@ -155,4 +156,84 @@ export function getClaudeAuthStatus(): Effect.Effect<ClaudeAuthStatus, never> {
     Effect.scoped,
     Effect.provide(NodeServicesLayer),
   );
+}
+
+/** The native Claude Code OAuth login, token included. Server-side only (PAN-6054). */
+export interface ClaudeOAuthToken {
+  accessToken: string;
+  subscriptionType: string | null;
+  rateLimitTier: string | null;
+  expiresAt: number | null;
+}
+
+/** Null when the payload carries no access token or is not JSON. An expired token is still returned. */
+function parseOAuthToken(raw: string): ClaudeOAuthToken | null {
+  try {
+    const creds = JSON.parse(raw) as Record<string, unknown>;
+    const oauth = (creds.claudeAiOauth ?? {}) as Record<string, unknown>;
+    if (typeof oauth.accessToken !== 'string' || oauth.accessToken === '') return null;
+    return {
+      accessToken: oauth.accessToken,
+      subscriptionType: typeof oauth.subscriptionType === 'string' ? oauth.subscriptionType : null,
+      rateLimitTier: typeof oauth.rateLimitTier === 'string' ? oauth.rateLimitTier : null,
+      expiresAt: typeof oauth.expiresAt === 'number' ? oauth.expiresAt : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+const readClaudeOAuthTokenImpl = (useKeychain: boolean): Effect.Effect<
+  ClaudeOAuthToken | null,
+  never,
+  FileSystem.FileSystem | ChildProcessSpawner
+> => Effect.gen(function* () {
+  // Same order as getClaudeAuthStatusImpl: the flat file, then the macOS keychain.
+  const credPath = join(homedir(), '.claude', '.credentials.json');
+  const fs = yield* FileSystem.FileSystem;
+  const fileRaw = yield* fs.readFileString(credPath, 'utf-8').pipe(Effect.orElseSucceed(() => null));
+  const fromFile = fileRaw === null ? null : parseOAuthToken(fileRaw);
+  if (fromFile || !useKeychain) return fromFile;
+  const keychainRaw = yield* readKeychainCredentials;
+  return keychainRaw === null ? null : parseOAuthToken(keychainRaw);
+});
+
+/**
+ * PAN-6054: the native Claude Code OAuth token for the plan-usage reader.
+ * Returns the token even when `expiresAt` has passed (the provider then
+ * answers 401, which the service reports as "Sign-in expired"); null only
+ * when no login exists. Never refreshes the token and never writes the file.
+ */
+export function readClaudeOAuthToken(
+  options: { keychain?: boolean } = {},
+): Effect.Effect<ClaudeOAuthToken | null, never> {
+  // `keychain: false` reads only the file (tests on macOS must never reach the real keychain).
+  return readClaudeOAuthTokenImpl(options.keychain ?? true).pipe(
+    Effect.scoped,
+    Effect.provide(NodeServicesLayer),
+  );
+}
+
+/** The last `~/.claude.json` email read, reused while the file's mtime is unchanged. */
+let accountEmailCache: { path: string; mtimeMs: number; email: string | null } | null = null;
+
+/**
+ * PAN-6054: the Claude Code account email from `~/.claude.json`
+ * `oauthAccount.emailAddress`; null on any error. The file can be several MB,
+ * so it is parsed again only when its mtime changes.
+ */
+export async function readClaudeAccountEmail(): Promise<string | null> {
+  const path = join(homedir(), '.claude.json');
+  try {
+    const { mtimeMs } = await stat(path);
+    if (accountEmailCache && accountEmailCache.path === path && accountEmailCache.mtimeMs === mtimeMs) return accountEmailCache.email;
+    const parsed = JSON.parse(await readFile(path, 'utf-8')) as Record<string, unknown>;
+    const account = parsed.oauthAccount;
+    const raw = account !== null && typeof account === 'object' ? (account as Record<string, unknown>).emailAddress : null;
+    const email = typeof raw === 'string' && raw !== '' ? raw : null;
+    accountEmailCache = { path, mtimeMs, email };
+    return email;
+  } catch {
+    return null;
+  }
 }

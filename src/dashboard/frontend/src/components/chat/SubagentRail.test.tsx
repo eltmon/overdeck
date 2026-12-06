@@ -67,6 +67,8 @@ const subagents: SubagentSummary[] = [
 describe('SubagentRail', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/conv/42');
+    // PAN-5295 D2-15: the rail starts collapsed unless 'false' is stored.
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
   });
 
   it('renders nothing when no subagents exist', () => {
@@ -129,7 +131,15 @@ describe('SubagentRail', () => {
 describe('SubagentRail collapse (Awareness-rail pattern)', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/conv/42');
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+  });
+
+  it('starts collapsed when nothing is stored (PAN-5295)', () => {
     localStorage.removeItem('overdeck.ui.agentsRailCollapsed');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} />);
+
+    expect(screen.getByRole('button', { name: 'Show agents rail' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Conversation agents' })).not.toBeInTheDocument();
   });
 
   it('collapses to a slim vertical tab and expands back', async () => {
@@ -276,14 +286,14 @@ describe('SubagentRail narrow pane (PAN-5329)', () => {
 describe('SubagentRail toggleSignal (PAN-5291 ⋯ → Subagents)', () => {
   beforeEach(() => {
     window.history.replaceState({}, '', '/conv/42');
-    localStorage.removeItem('overdeck.ui.agentsRailCollapsed');
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
   });
 
   it('never toggles on the mount value', () => {
     render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} toggleSignal={5} />);
 
     expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toBeInTheDocument();
-    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBeNull();
+    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBe('false');
   });
 
   it('collapses an open rail on 0 → 1 and opens it again on 1 → 2, storing each state', () => {
@@ -308,7 +318,7 @@ describe('SubagentRail toggleSignal (PAN-5291 ⋯ → Subagents)', () => {
 
     rerender(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} defaultCollapsed toggleSignal={1} />);
     expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toBeInTheDocument();
-    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBeNull();
+    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBe('false');
   });
 
   it('flips only the pane-local state on a narrow pane', () => {
@@ -320,7 +330,82 @@ describe('SubagentRail toggleSignal (PAN-5291 ⋯ → Subagents)', () => {
 
     rerender(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} toggleSignal={1} />);
     expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toBeInTheDocument();
-    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBeNull();
+    expect(localStorage.getItem('overdeck.ui.agentsRailCollapsed')).toBe('false');
     vi.unstubAllGlobals();
+  });
+});
+
+describe('SubagentRail narrow overlay (PAN-5585)', () => {
+  beforeEach(() => {
+    window.history.replaceState({}, '', '/conv/42');
+    resizeCallbacks = [];
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('opens as an overlay over the pane and keeps the strip in flow', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} />);
+    resize(NARROW_PANE_PX - 1);
+
+    await user.click(screen.getByRole('button', { name: 'Show agents rail' }));
+
+    expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toHaveAttribute('data-mode', 'overlay');
+    expect(screen.getByRole('button', { name: 'Show agents rail' })).toBeInTheDocument();
+    expect(screen.getByTestId('agents-rail-scrim')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close agents rail' })).toBeInTheDocument();
+  });
+
+  it('closes the overlay when the scrim is tapped', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} />);
+    resize(NARROW_PANE_PX - 1);
+    await user.click(screen.getByRole('button', { name: 'Show agents rail' }));
+
+    await user.click(screen.getByTestId('agents-rail-scrim'));
+
+    expect(screen.queryByRole('complementary', { name: 'Conversation agents' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show agents rail' })).toBeInTheDocument();
+  });
+
+  it('selects a subagent and closes the overlay', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} />);
+    resize(NARROW_PANE_PX - 1);
+    await user.click(screen.getByRole('button', { name: 'Show agents rail' }));
+
+    await user.click(screen.getByRole('button', { name: /Explore/ }));
+
+    expect(new URLSearchParams(window.location.search).get('subagent')).toBe('alpha');
+    expect(screen.queryByRole('complementary', { name: 'Conversation agents' })).not.toBeInTheDocument();
+  });
+
+  it('selects the main agent and closes the overlay', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/conv/42?subagent=alpha');
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId="alpha" />);
+    resize(NARROW_PANE_PX - 1);
+    await user.click(screen.getByRole('button', { name: 'Show agents rail' }));
+
+    await user.click(screen.getByRole('button', { name: /Main agent/ }));
+
+    expect(new URLSearchParams(window.location.search).has('subagent')).toBe(false);
+    expect(screen.queryByRole('complementary', { name: 'Conversation agents' })).not.toBeInTheDocument();
+  });
+
+  it('renders the inline rail with no scrim on a wide pane', () => {
+    localStorage.setItem('overdeck.ui.agentsRailCollapsed', 'false');
+    render(<SubagentRail conversation={conversation} subagents={subagents} selectedAgentId={null} />);
+    resize(1000);
+
+    expect(screen.getByRole('complementary', { name: 'Conversation agents' })).toHaveAttribute('data-mode', 'inline');
+    expect(screen.queryByRole('button', { name: 'Close agents rail' })).not.toBeInTheDocument();
   });
 });

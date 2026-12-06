@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-5834",
+  "created": "2026-12-02T06:55:22.734Z",
+  "updated": "2026-12-02T22:18:11.988Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "merge-run-helper": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T06:55:22.734Z",
+      "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "merge-run-helper.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "merge-run-helper.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "merge-run-helper.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "merge-run-helper.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T07:01:28.632Z"
+    },
+    "idle-stop-merge-reason": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T07:01:36.507Z",
+      "doneAt": "2026-12-02T22:15:29.679Z"
+    },
+    "idle-stop-merge-reason.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:15:29.679Z"
+    },
+    "idle-stop-merge-reason.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:15:29.679Z"
+    },
+    "idle-stop-merge-reason.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:15:29.679Z"
+    },
+    "idle-stop-merge-reason.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:15:29.679Z"
+    },
+    "reclaim-skips-merging": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T22:15:37.533Z",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "reclaim-skips-merging.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:16:14.906Z"
+    },
+    "docs-changelog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5834",
+      "claimedAt": "2026-12-02T22:16:22.956Z",
+      "doneAt": "2026-12-02T22:18:11.987Z"
+    },
+    "docs-changelog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:18:11.987Z"
+    },
+    "docs-changelog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:18:11.987Z"
+    },
+    "docs-changelog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T22:18:11.987Z"
+    }
+  }
+}

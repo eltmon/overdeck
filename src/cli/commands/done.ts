@@ -43,6 +43,7 @@ import { commitPendingIssueArtifacts, commitPlanArtifacts, planArtifactCommitMes
 
 export { commitPendingIssueArtifacts };
 import { linkCreatedPullRequestToIssueConversations } from '../../lib/overdeck/conversation-pull-requests.js';
+import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../lib/review-artifact-title.js';
 import { refuseIfJiraIssueClosed, updateJiraToInReview } from './done-jira.js';
 
 const execAsync = promisify(exec);
@@ -230,13 +231,14 @@ export async function openOrUpdatePullRequests(issueId: string, workspacePath: s
   const roots = computeWorkspaceRepoRoots(repos, issueId, workspacePath);
   const forgeByKey = new Map((repos ?? []).map((repo) => [repo.repoKey, repo.forge]));
   const body = await buildPrBody(issueId, workspacePath);
+  const title = formatReviewArtifactTitle(issueId, await readPlanIssueTitle(workspacePath));
   const opened: OpenedPr[] = [];
 
   for (const root of roots) {
     if (!(await repoHasChanges(root.dir, root.targetBranch))) continue;
     const adapter = getForgeAdapter(forgeByKey.get(root.repoKey) ?? 'github');
     const artifact = await adapter.createReviewArtifact({
-      title: issueId,
+      title,
       body,
       sourceBranch: root.sourceBranch,
       targetBranch: root.targetBranch,

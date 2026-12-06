@@ -1,0 +1,138 @@
+{
+  "version": "1",
+  "issueId": "PAN-5836",
+  "created": "2026-12-02T22:50:32.629Z",
+  "updated": "2026-12-03T01:16:43.531Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-03T01:16Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-03T01:16:43.531Z"
+    }
+  ],
+  "items": {
+    "bh-linux-budget": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T22:50:32.629Z",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-linux-budget.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-linux-budget.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-linux-budget.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-linux-budget.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-linux-budget.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:24:44.937Z"
+    },
+    "bh-budget-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T23:24:53.363Z",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "bh-budget-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T23:27:15.025Z"
+    },
+    "rr-admit-switch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-02T23:27:23.431Z",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-admit-switch.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:51:58.319Z"
+    },
+    "rr-e2e-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-03T00:52:15.124Z",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-e2e-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T00:59:34.557Z"
+    },
+    "rr-switch-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5836",
+      "claimedAt": "2026-12-03T00:59:43.645Z",
+      "doneAt": "2026-12-03T01:01:31.132Z"
+    },
+    "rr-switch-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:31.132Z"
+    },
+    "rr-switch-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:31.132Z"
+    },
+    "rr-switch-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-03T01:01:31.132Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-03T01:16:43Z",
+      "markdownBody": "# CodeRabbit findings for PAN-5836 (PR #5871)\n\nCodeRabbit posted 2 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4778525129 · .pan/drafts/PAN-5836.md:235 [Minor]: Resolve the failed-run warning requirement.\n  https://github.com/eltmon/overdeck/pull/5871#discussion_r4778525129\n- Thread 4778525136 · docs/TESTING.md:287 [Minor]: Include the peer recovery startup switch.\n  https://github.com/eltmon/overdeck/pull/5871#discussion_r4778525136\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/5871/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-5836 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #5871 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

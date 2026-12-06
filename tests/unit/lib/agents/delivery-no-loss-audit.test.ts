@@ -52,6 +52,14 @@ const KNOWN_CALL_SITES = new Set([
   'dashboard/server/routes/workspaces.ts|await messageAgent(agentId, message);',
   'dashboard/server/routes/workspaces/merge-strike.ts|assertDelivered(agentId, await messageAgent(agentId, rebaseMsg));',
   'dashboard/server/services/agent-spawner.ts|await messageAgent(agentId, msg);',
+  // PAN-5342: Resume all on the shutdown offer resumes each agent the drain
+  // stopped; a refused or failed resume stays listed as failed in the offer.
+  // PAN-5803: agents offered after a backend or unclean restart resume with cause system.
+  'dashboard/server/services/backend-restart-recovery.ts|resumeAgent: async (agentId, message, opts) => (await import(\'../../../lib/agents/resume.js\')).resumeAgent(agentId, message, opts),',
+  'dashboard/server/services/backend-restart-recovery.ts|const result = await deps.resumeAgent(agentId, undefined, { resumeCause: current.cause === \'shutdown\' ? \'operator\' : \'system\' });',
+  // PAN-5856: the continue message after the usage-limit menu is answered; success only
+  // when delivered, and only a refusal before typing is retried (never a possible duplicate).
+  'dashboard/server/services/usage-limit-hold.ts|const outcome = await messageAgent(agentId, text, \'usage-limit-resume\');',
   // PAN-3965: the generic CI-failure message reads the delivery outcome; a CI
   // test-gate failure goes through the verification door (verification-escalation).
   'lib/cloister/ci-failure-feedback.ts|const outcome = await messageAgent(agentId, message, \'internal\', {});',
@@ -61,6 +69,10 @@ const KNOWN_CALL_SITES = new Set([
   'lib/cloister/crashed-work-resume.ts|result = await deps.resumeAgent(agent.id);',
   'lib/cloister/deacon-api-recovery.ts|await deliverAgentMessage(pane.agentId, CONTINUE_MSG, \'deacon-lite:checkApiErrorAgents\');',
   'lib/cloister/deacon-lite.ts|await deliverAgentMessage(',
+  // PAN-5667: the Flywheel watchdog nudges a stalled loop with /pan-flywheel. A
+  // failed delivery is logged to the activity feed and deacon.log, and the same
+  // stall is nudged again 20 minutes later.
+  'lib/cloister/flywheel-watchdog.ts|const delivery = await deliverAgentMessage(FLYWHEEL_CONVERSATION_SESSION, FLYWHEEL_SKILL_COMMAND, CALLER);',
   'lib/cloister/deacon-swarm-completion.ts|await messageAgent(',
   'lib/cloister/deacon-swarm.ts|sendStallEvent: (agentId, message) => messageAgent(agentId, message, \'deacon:swarm-stall\'),',
   'lib/cloister/feedback-target.ts|const result = await resumeAgent(agentId);',

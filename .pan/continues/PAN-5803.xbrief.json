@@ -1,0 +1,338 @@
+{
+  "version": "1",
+  "issueId": "PAN-5803",
+  "created": "2026-12-02T02:24:19.535Z",
+  "updated": "2026-12-02T05:32:23.377Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-02T05:05Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-02T05:05:54.296Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-02T05:32Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-02T05:32:23.377Z"
+    }
+  ],
+  "items": {
+    "contracts": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T02:24:19.535Z",
+      "doneAt": "2026-12-02T03:12:59.789Z"
+    },
+    "contracts.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:12:59.789Z"
+    },
+    "contracts.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:12:59.789Z"
+    },
+    "run-marker": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:13:18.104Z",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "run-marker.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "run-marker.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "run-marker.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "run-marker.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "run-marker.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:18:25.864Z"
+    },
+    "candidates": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:18:31.554Z",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "candidates.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "candidates.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "candidates.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "candidates.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "candidates.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:24:57.647Z"
+    },
+    "offer-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:24:59.275Z",
+      "doneAt": "2026-12-02T03:26:36.852Z"
+    },
+    "offer-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:26:36.852Z"
+    },
+    "offer-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:26:36.852Z"
+    },
+    "offer-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:26:36.852Z"
+    },
+    "service-subset-stop": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:26:45.761Z",
+      "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-subset-stop.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-subset-stop.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-subset-stop.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-subset-stop.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:32:43.273Z"
+    },
+    "service-persist": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:32:58.987Z",
+      "doneAt": "2026-12-02T03:34:28.415Z"
+    },
+    "service-persist.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:34:28.415Z"
+    },
+    "service-persist.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:34:28.415Z"
+    },
+    "service-persist.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:34:28.415Z"
+    },
+    "service-persist.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:34:28.415Z"
+    },
+    "service-reboot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:35:19.285Z",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-reboot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-reboot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-reboot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-reboot.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-reboot.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:37:01.219Z"
+    },
+    "service-herdr-agents": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:37:23.220Z",
+      "doneAt": "2026-12-02T03:39:00.972Z"
+    },
+    "service-herdr-agents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:39:00.972Z"
+    },
+    "service-herdr-agents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:39:00.972Z"
+    },
+    "service-herdr-agents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:39:00.972Z"
+    },
+    "service-herdr-agents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:39:00.972Z"
+    },
+    "routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:39:02.360Z",
+      "doneAt": "2026-12-02T03:41:13.924Z"
+    },
+    "routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:41:13.924Z"
+    },
+    "routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:41:13.924Z"
+    },
+    "routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:41:13.924Z"
+    },
+    "routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:41:13.924Z"
+    },
+    "fe-client-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:41:28.700Z",
+      "doneAt": "2026-12-02T03:45:34.140Z"
+    },
+    "fe-client-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:45:34.140Z"
+    },
+    "fe-client-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:45:34.140Z"
+    },
+    "fe-client-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:45:34.140Z"
+    },
+    "fe-dialog": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T03:55:17.062Z"
+    },
+    "fe-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T03:55:18.678Z",
+      "doneAt": "2026-12-02T04:00:53.656Z"
+    },
+    "fe-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:00:53.656Z"
+    },
+    "fe-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:00:53.656Z"
+    },
+    "fe-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:00:53.656Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T04:00:55.671Z",
+      "doneAt": "2026-12-02T04:02:30.221Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:02:30.221Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:02:30.221Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:02:30.221Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:02:30.221Z"
+    },
+    "acceptance": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5803",
+      "claimedAt": "2026-12-02T04:02:32.296Z",
+      "doneAt": "2026-12-02T04:35:28.966Z"
+    },
+    "acceptance.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:35:28.966Z"
+    },
+    "acceptance.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:35:28.966Z"
+    },
+    "acceptance.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:35:28.966Z"
+    },
+    "acceptance.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-02T04:35:28.966Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-02T05:05:54Z",
+      "markdownBody": "# CI Failure Feedback for PAN-5803\n\nPull request: https://github.com/eltmon/overdeck/pull/5829 (head `a3ce8b72`)\n\nSource: check_run:test-shard (4/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (4/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/143228598105/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/46813287710/job/143228598105  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/issue-tree.spec.ts\u001b[2m > \u001b[22mthe issue tree is the issue workspace\u001b[2m > \u001b[22mrenders a Herdr-spawned reviewer as the Review row with its model tag\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/e2e/issue-tree.spec.ts\u001b[2m > \u001b[22mthe issue tree is the issue workspace\u001b[2m > \u001b[22mrenders a Herdr-spawned reviewer as the Review row with its model tag\n\u001b[31m\u001b[1mError\u001b[22m: The Stage issue view never rendered its Details tab.\n\nFailed requests (0):\n  none\n\nPage errors (0):\n  none\n\nVite log, last 40 lines (2):\ninfo  [optimizer] scanning dependencies...\ninfo  [optimizer] bundling dependencies...\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m239:11\u001b[22m\u001b[39m\n    \u001b[90m237|\u001b[39m   } \u001b[35mcatch\u001b[39m (error) {\n    \u001b[90m238|\u001b[39m     const section = (title: string, lines: string[]) => `${title} (${l…\n    \u001b[90m239|\u001b[39m     \u001b[35mthrow\u001b[39m \u001b[35mnew\u001b[39m \u001b[33mError\u001b[39m([\n    \u001b[90m   |\u001b[39m           \u001b[31m^\u001b[39m\n    \u001b[90m240|\u001b[39m       \u001b[32m'The Stage issue view never rendered its Details tab.'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m241|\u001b[39m       \u001b[34msection\u001b[39m(\u001b[32m'Failed requests'\u001b[39m\u001b[33m,\u001b[39m failures)\u001b[33m,\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/issue-tree.spec.ts:\u001b[2m339:7\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[1mCaused by: AssertionError\u001b[22m: expected +0 to be 1 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 1\u001b[39m\n\u001b[31m+ 0\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m236:61\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/issue-tree.spec.ts:\u001b[2m339:13\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[1mCaused by: Error\u001b[22m: Matcher did not succeed in time.\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m waitForDetailsTab tests/e2e/issue-tree.spec.ts:\u001b[2m236:5\u001b[22m\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/e2e/issue-tree.spec.ts:\u001b[2m339:7\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/24]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m3 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m736 passed\u001b[39m\u001b[22m\u001b[90m (739)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-02T05:32:23Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-5803\n\n# Review — PAN-5803\n## Verdict: CHANGES REQUESTED — the new RestartRecoveryDialogHost crashes the whole app on a `{}` snapshot, turning main-green e2e tests red (test-shard 4/4: 12 tests in 3 files), and the PR's own clean-stamp e2e fails in test-e2e\n\n## Context\n- Run ID: agent-pan-5803-review-a3ce8b72\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/review/agent-pan-5803-review-a3ce8b72/context.json\n- Branch / workspace: feature/pan-5803 · /home/eltmon/Projects/overdeck/workspaces/feature-pan-5803 · PR #5829\n- HEAD reviewed: a3ce8b72a28db3aad5d9cf4ac9cb308b984645c3 (PR head matches)\n- Base / prior cycle SHA: merge-base 69431a6be6b1c092ae4b944b84f0341a9bb7faa3; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] The dialog host throws on a snapshot without `conversations`, and the root error boundary blanks the whole app — `src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx:531`\n- Severity: ! MUST\n- Classification / requirement scope: implementation defect (missing shape guard); in_pr_scope\n- Trigger and changed-code connection: `RestartRecoveryDialogHost` is new and mounted globally in `main.tsx` inside `RootErrorBoundary`, on every page. It reads `data.conversations.length` whenever `data` is truthy. The existing consumer of the same query, `backendRestartDecisions` (`useDecisions.ts`), deliberately guards `!Array.isArray(snapshot.conversations)` (\"An older server sends no agents or cause\"); the new host does not.\n- Expected / observed / impact: the demonstrated failure is a CI regression. On this HEAD, **test-shard (4/4)** fails 12 tests in 3 e2e files that are green on main: `tests/e2e/issue-tree.spec.ts` (2), `tests/e2e/merge-train.spec.ts` (2) and `tests/e2e/styleguide-conformance.spec.ts` (8); the shard summary is `Test Files 3 failed | 736 passed (739)`. Each failure is a page element that never renders (for example merge-train line 334/355: `expected +0 to be 1`, \"Matcher did not succeed in time\"). All three specs answer every route they do not stub with `json({})` (styleguide: `json(search ? { search } : {})`), and none stubs `/api/backend-restart-recovery`. So the new host gets `data = {}` and `data.conversations.length` throws a TypeError during render; `RootErrorBoundary` then replaces the whole app, which explains why no route renders. Inference, not observed: no `pageerror` appears in the log, which fits React's error boundary catching the throw. Product reachability: the real GET route always sends `conversations`, so a production trigger is not shown; the app-blanking is a robustness gap, while the red main-green tests are the blocker.\n- Evidence: `gh run view --job 143228598105 --log` (FAIL list, assertion text, shard summary). Job history over the last 25 runs of the workflow: test-shard (4/4) passes on main (5/5) and on feature/pan-5805, 5813, 5804, 5698 and 5697; it fails on this branch (and in one unrelated pan-5686 run). Static trace: `RestartRecoveryDialog.tsx` line 531 `const itemCount = data ? data.conversations.length + (data.agents?.length ?? 0) : 0;`, mounted in `main.tsx` inside `<RootErrorBoundary>`; e2e catch-alls at `merge-train.spec.ts` line 235, `issue-tree.spec.ts` line 214 and `styleguide-conformance.spec.ts` line 346. A local re-run of `merge-train.spec.ts` did not complete (see Verification).\n- Fix: guard the shape the way `backendRestartDecisions` does (for example `const conversations = Array.isArray(data?.conversations) ? data.conversations : []`, and the same for `agents`), or validate the shape in `fetchBackendRestartRecovery` and throw on a non-snapshot body. Consider giving the host its own small error boundary so a recovery-offer bug cannot blank the dashboard. Re-run test-shard 4/4. Do not \"fix\" this by adding the route to the e2e mocks alone: the guard is the product fix.\n\n### [requirements] The PR's own end-to-end acceptance test fails in CI: a clean stop left `cleanExitAt` null — `src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts:240`\n- Severity: ! MUST (AC-WI-14 \"The Playwright spec passes\"; FR-4's clean stamp is the mechanism that keeps every `pan reload` from reading as an unclean restart)\n- Classification / requirement scope: failed explicit acceptance criterion; the root cause is most likely a narrow implementation gap (hypothesis below); in_pr_scope\n- Trigger and changed-code connection: test-e2e on this HEAD: `✘ PAN-5803 unclean restart, end to end › a clean stop stamps the run marker, and the next boot offers nothing` with `expect(readMarker().cleanExitAt).not.toBeNull()` failing at line 240 (1.2 s); the following end-to-end test was skipped. The five stubbed dialog tests in the same spec passed.\n- Expected / observed / impact: after `server.stop()` (SIGTERM) the marker should carry `cleanExitAt`; in CI it stayed null, so the spec that proves FR-4 end to end is red and AC-WI-14 is unmet. The hypothesis below covers only a SIGTERM shortly after boot. I have no evidence that a `pan reload` of a long-running dashboard misses the stamp; the unit tests and the implementer's earlier local end-to-end run suggest it does not.\n- Evidence and hypothesis (unconfirmed): the test stops the server as soon as `dashboard-run.json` exists. The marker is written by the background boot started at `main.ts` line 224, before the HTTP bind (line 237 `await whenDashboardListening()`), but the SIGTERM/SIGINT/SIGHUP handler that calls `stampDashboardRunCleanExit` is registered only at `main.ts` lines 825-827, after further top-level awaits (for example line 545 `await refreshTtsRuntimeConfig()`). A SIGTERM in that window exits without the stamp. The implementer's own commit c5dd9d35 says that without the stamp \"every pan reload would read as an unclean restart\". I did not run the spec locally (it needs a fresh `npm run build`).\n- Fix (if the hypothesis holds): register the clean-stamp listener when the marker is written, not at the end of main.ts (for example `process.once('SIGTERM'|'SIGINT'|'SIGHUP', stampDashboardRunCleanExit)` inside `startDashboardRunMarker`, keeping the main.ts call as an idempotent second stamp), so the stamp covers the whole run. Then make the test wait for the server's full boot (or rely on the earlier listener) and confirm test-e2e is green.\n\n## Non-blocking Findings\n\n1. **~ In-flight heartbeat can still overwrite the clean stamp** — `src/dashboard/server/services/restart-recovery/run-marker.ts:206-221`. This was critique-2's unresolved \"blocks-the-design\" item. The synchronous stamp fixed the main problem, and a late heartbeat no longer updates `ownedMarker`. But if `beat()` has already called `writeFileAtomic` (async `writeFile(tmp)` then `rename`) when the signal arrives, its `rename` can land after the synchronous stamp and restore `cleanExitAt: null` on disk. The window is a few ms per 60 s, so a false `no-clean-exit` is rare. Fix: check `stopped` synchronously between the temp write and the rename, or re-stamp after a heartbeat write that finishes once `stopped` is set.\n2. **~ Shutdown offers still include non-work agents (pre-existing, spec concern).** `seedShutdownOffer` takes every `kind === 'agent'` the drain recorded (`drain-service.ts` labels them `${issueId} ${role} agent`). This predates the PR (PAN-5342), and D-6 limits \"work agents only\" to the reboot and backend-restart causes, so the code follows the spec. But the glossary and non-goal 3 say review/test/planning sessions are never offered. Critique-2 flagged it and it stayed unresolved. The dialog's shutdown copy says \"every work agent\", and an agent whose issue is not in the store renders the title \"work agent\" even when its role is review. Spec correction plus a role filter in `seedShutdownOffer` (or in the drain record) belongs in a follow-up.\n3. **? bare-host-linux idle budget failed only on this branch** (`rule=pid-net value=32 budget=30`, job 143230570628); it passes on main and every other recent branch. The log shows no `[backend-restart-recovery]` or `[run-marker]` line, so no unclean verdict or boot retry loop ran on that fresh host (first boot reads `no-marker`). The traced dashboard calls are the usual set (25 ps, 11 npm, 11 bash, 10 getconf, 8 docker, 4 herdr, …), and the smoke itself says the excess is \"not accounted for by the dashboard probes … likely elsewhere on the host\". So I found no link to this PR. It is unconfirmed either way: re-run it after the fixes and investigate if it stays red.\n4. **? Unbounded state-file reads in the scan.** `listAgentStatesAsync` reads every `agents/*/state.json` in one `Promise.all` (about 2,700 here); the 8-way limit applies only to activity reads (critique-2 framing item). The conversation scan also reads a 64 KiB tail for every `active` row, and PAN-5804 leaves about 2,500 stale ones. It runs once per unclean boot and once per Herdr loss (agents only), in the background, so it is advisory. A cheap short-circuit: skip the tail read when the index mtime is already after `windowEndMs`.\n5. **? Pressure line wording.** \"pressure low · admitting\" is derived from MemAvailable alone, while the run waits on `assessMemoryPressure` (PSI and CPU too). The tooltip names all three. Critique-2 framing item; advisory.\n6. **≉ The Playwright spec writes a tracked file on every run** (`page.screenshot({ path: docs/screenshots/pan-5803/restart-recovery-dialog.png })`), which dirties a local checkout each time it runs. Write test screenshots to `test-results/` and commit the doc image separately.\n7. **Stub-UI scanner hit is a false positive:** `RestartRecoveryDialog.tsx:215` `const [sending, setSending] = useState(false)` is set by `post()` (lines 261, 265) and gates every action button.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| `.pan/continues/PAN-5803.xbrief.json`, `.pan/specs/…xbrief.json`, `.pan/drafts/pan-5803*.md` | Not applicable (plan artifacts); PRD and critiques read for requirements |\n| `changelog.d/pan-5803.md` | Reviewed |\n| `configuration/memory-governor.mdx`, `docs/DASHBOARD-AUTH.md`, `docs/FLYWHEEL.md`, `docs/TELEMETRY.md`, `docs/TERMINAL-BACKENDS.md`, `reference/troubleshooting.mdx` | Reviewed (accurate to the code) |\n| `docs/screenshots/pan-5803/restart-recovery-dialog.png` | Not applicable (binary image; see advisory 6) |\n| `packages/contracts/src/backend-restart-recovery.ts` | Reviewed (all new fields optional) |\n| `packages/contracts/src/telemetry.ts` | Reviewed |\n| `scripts/frontend-test-subset.txt`, `src/dashboard/frontend/package.json` | Reviewed (both new tests and the spec are wired in) |\n| `src/dashboard/frontend/src/components/BackendRestartCard.tsx` | Reviewed |\n| `src/dashboard/frontend/src/components/RestartRecoveryDialog.tsx` and its CSS module | Reviewed — **blocker 1** |\n| `src/dashboard/frontend/src/lib/backendRestartRecovery.ts`, `restartRecoveryCopy.ts`, `restartRecoveryDialogStore.ts` | Reviewed |\n| `src/dashboard/frontend/src/lib/selectors/needsYou.ts`, `useDecisions.ts` | Reviewed |\n| `src/dashboard/frontend/src/main.tsx` | Reviewed (mount point of blocker 1) |\n| `src/dashboard/frontend/tests/pan-5803-restart-recovery-dialog.spec.ts` | Reviewed — **blocker 2** |\n| `src/dashboard/server/main.ts` | Reviewed (999 lines; stamp is the line after `shuttingDown = true;`; signal-handler timing in blocker 2) |\n| `src/dashboard/server/route-scopes.ts`, `routes/backend-restart-recovery.ts` | Reviewed |\n| `src/dashboard/server/services/backend-restart-recovery.ts` | Reviewed |\n| `src/dashboard/server/services/restart-recovery/candidates.ts`, `offer-store.ts`, `run-marker.ts` | Reviewed (advisories 1, 4) |\n| Their tests and the service, route, card, store, useDecisions and needsYou test files | Executed (all pass), not read line by line |\n| `tests/unit/lib/agents/delivery-no-loss-audit.test.ts`, `tests/unit/lib/overdeck/no-loss-matrix.ts` | Reviewed |\n\n### Dimensions\n- **Correctness:** blockers 1 and 2; advisory 1. The run-marker verdicts, D-5 shutdown-wins ordering (record read synchronously before `startShutdownServices`), boot-generation guards, live filtering with the 12×5 s retry, subset selection, stop, persistence, the `agentScanPending` lifecycle and the resume cause (`system` vs `operator`) all trace correctly.\n- **Security:** the new `POST …/stop` has the origin check and an `operate` scope row; the resume-all body is parsed defensively (400 `invalid-selection`) and only intersects ids already in the offer, so it cannot name an arbitrary session. `OVERDECK_RESTART_RECOVERY_IN_PEER` is an operator/test environment opt-in, not a request input. No findings.\n- **Performance:** advisory 4. Boot never waits on the scan (`void bootRestartRecovery()`); the GET adds one `/proc/meminfo` read per 5 s poll. Synchronous fs in the signal handler is deliberate and outside request paths; no `execSync`.\n- **Requirements/UX:** blocker 2 (AC-WI-14). The dialog matches FR-10/FR-11 and the card FR-12; the CSS uses theme tokens, square badges and blue for running (NFR-5).\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-WI-1 contract | Met | Contract diff; CI build (22) and lint groups green |\n| AC-WI-2 run marker | Met in unit tests; the end-to-end stamp is unmet in CI | `run-marker.test.ts` passed locally; main.ts 999 lines; stamp line placement verified; blocker 2 |\n| AC-WI-3 candidates | Met | `candidates.test.ts` passed locally |\n| AC-WI-4 offer store | Met | `offer-store.test.ts` passed locally |\n| AC-WI-5 subset/stop/snapshot | Met | service test passed locally |\n| AC-WI-6 persistence | Met | service test passed locally |\n| AC-WI-7 reboot seeding | Met | service test passed locally |\n| AC-WI-8 Herdr agents / cause | Met | service test and `delivery-no-loss-audit.test.ts` passed locally |\n| AC-WI-9 routes | Met | routes test passed locally; route-scopes, telemetry and no-loss rows present |\n| AC-WI-10 store | Met | `restartRecoveryDialogStore.test.ts` passed locally |\n| AC-WI-11 dialog | Met in unit tests | `RestartRecoveryDialog.test.tsx` passed locally; blocker 1 is a robustness gap these tests do not cover |\n| AC-WI-12 card | Met | `BackendRestartCard.test.tsx`, `useDecisions.test.ts` passed locally |\n| AC-WI-13 docs | Met | TERMINAL-BACKENDS step 5 names both files; changelog present; lint groups green |\n| AC-WI-14 Playwright spec | **Unmet** | test-e2e: 5 dialog tests pass, the clean-stamp end-to-end test fails, the last test is skipped |\n| AC-UAT | Unverified | Test role's job; the e2e failure above suggests it will hit the same stamp gap |\n\n## Verification\n- CI on the exact HEAD (`gh pr checks 5829`): build (22), lint, lint-group core/effect/skills/state (effect runs `lint:effect-diagnostics`), test-shard 1/4, 2/4, 3/4, bare-host-macos, mobile-android, clean install smoke: **pass**. **test-shard (4/4): fail** (blocker 1). **test-e2e: fail** (blocker 2). **bare-host-linux: fail** (advisory 3). overdeck/verification gate: passed (typecheck + lint; tests on CI).\n- Local focused runs (gate-admitted):\n  - `npx vitest run src/dashboard/server/services/restart-recovery src/dashboard/server/services/__tests__/backend-restart-recovery.test.ts src/dashboard/server/routes/__tests__/backend-restart-recovery-routes.test.ts tests/unit/lib/agents/delivery-no-loss-audit.test.ts` → 6 files, 111 tests passed.\n  - frontend `npx vitest run` on the dialog, card, store, useDecisions and needsYou tests → 5 files, 100 tests passed.\n  - `npx vitest run tests/e2e/merge-train.spec.ts` (local reproduction of blocker 1): **not completed**. It was killed by its own 900 s `timeout` (exit 143) while queued behind other gates; no result. Blocker 1 rests on the CI differential and the static trace.\n- Not run: full suite (per role); the Playwright spec locally (needs a fresh dist build).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-5803/.pan/review/agent-pan-5803-review-a3ce8b72/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-5803 -m \"Fixed review issues\"`"
+    }
+  ]
+}

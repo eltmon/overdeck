@@ -1,22 +1,28 @@
 /**
  * PAN-3113 — the pane-choice answer endpoint contract: stale-signature
  * refusal, menu-gone refusal, keystroke mapping, and post-delivery
- * confirmation. Deps (capture/sendKey/sleep/sessionExists) are injected so
- * no real tmux is involved.
+ * confirmation. Deps (capture/sendKey/sleep) are injected, and the pane
+ * resolves to a mocked tmux pane (PAN-5681: the answer goes through
+ * resolveAgentPaneIo), so no real terminal backend is involved.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { Effect } from 'effect'
 
 vi.mock('../../../../src/lib/overdeck/conversations.js', () => ({
   getConversationById: vi.fn(),
   getConversationByName: vi.fn(),
 }))
-vi.mock('../../../../src/lib/overdeck/conversation-runtime.js', () => ({
-  tmuxSessionExists: vi.fn(),
+vi.mock('../../../../src/lib/terminal-backends/agent-pane-io.js', () => ({
+  resolveAgentPaneIo: vi.fn(async () => ({ backend: 'tmux', read: async () => '', sendKey: async () => {} })),
+}))
+vi.mock('../../../../src/lib/tmux.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/lib/tmux.js')>()),
+  sessionExists: vi.fn(),
 }))
 
 import { handleConversationPaneChoiceAnswer } from '../../../../src/lib/overdeck/conversation-pane-choice.js'
 import { getConversationById, getConversationByName } from '../../../../src/lib/overdeck/conversations.js'
-import { tmuxSessionExists } from '../../../../src/lib/overdeck/conversation-runtime.js'
+import { sessionExists } from '../../../../src/lib/tmux.js'
 
 const MENU = [
   'This session is 4h 5m old and 146.9k tokens.',
@@ -44,7 +50,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   vi.mocked(getConversationByName).mockReturnValue(CONV as never)
   vi.mocked(getConversationById).mockReturnValue(CONV as never)
-  vi.mocked(tmuxSessionExists).mockResolvedValue(true)
+  vi.mocked(sessionExists).mockReturnValue(Effect.succeed(true) as never)
 })
 
 describe('handleConversationPaneChoiceAnswer — validation', () => {
@@ -65,10 +71,8 @@ describe('handleConversationPaneChoiceAnswer — validation', () => {
   })
 
   it('409s when the tmux session is not running', async () => {
-    vi.mocked(tmuxSessionExists).mockResolvedValue(false)
-    const res = await handleConversationPaneChoiceAnswer('abc', { selectedIndex: 0, signature: SIGNATURE }, {
-      sessionExists: async () => false,
-    })
+    vi.mocked(sessionExists).mockReturnValue(Effect.succeed(false) as never)
+    const res = await handleConversationPaneChoiceAnswer('abc', { selectedIndex: 0, signature: SIGNATURE })
     expect(jsonOf(res).error).toMatch(/not running/i)
   })
 })

@@ -2,37 +2,49 @@
   {
     "id": "2026-07-19-test-uat-book-pan-2377",
     "name": "Test UAT Book PAN-2377",
-    "status": "draft",
-    "updatedAt": "2026-07-28T18:11:25.752Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:36:08.062Z"
   },
   {
     "id": "2026-07-28-refactor-p3-remainder",
     "name": "Refactor P3 remainder",
-    "status": "draft",
-    "updatedAt": "2026-07-28T18:06:23.597Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:36:33.757Z"
   },
   {
     "id": "2026-07-30-hardening-20260729",
     "name": "hardening-20260729",
-    "status": "ready",
-    "updatedAt": "2026-08-10T02:27:27.939Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:36:57.659Z"
   },
   {
     "id": "2026-08-08-overdeck-anywhere",
     "name": "Overdeck Anywhere",
-    "status": "draft",
-    "updatedAt": "2026-11-01T05:39:48.780Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:37:21.818Z"
   },
   {
     "id": "2026-11-13-file-explorer-pan-5183",
     "name": "File explorer (PAN-5183)",
-    "status": "ready",
-    "updatedAt": "2026-11-13T17:52:15.746Z"
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:33:51.493Z"
   },
   {
     "id": "2026-11-14-workflow-redesign-pan-5284",
     "name": "Workflow redesign (PAN-5284)",
     "status": "ready",
-    "updatedAt": "2026-11-15T15:53:50.789Z"
+    "updatedAt": "2026-11-16T15:44:57.641Z"
+  },
+  {
+    "id": "2026-11-17-docs-overhaul-pan-5467",
+    "name": "Docs overhaul (PAN-5467)",
+    "status": "complete",
+    "updatedAt": "2026-12-02T22:33:46.359Z"
+  },
+  {
+    "id": "2026-12-02-resources-page-overhaul-pan-5848",
+    "name": "Resources page overhaul (PAN-5848)",
+    "status": "complete",
+    "updatedAt": "2026-12-03T17:15:25.971Z"
   }
 ]

@@ -35,6 +35,8 @@ export interface GitHubComment {
   readonly id: number;
   readonly body: string;
   readonly user: string;
+  /** GitHub's `author_association` (`OWNER`, `MEMBER`, `COLLABORATOR`, `NONE`, ...); PAN-5696. */
+  readonly authorAssociation?: string;
   readonly createdAt: string;
 }
 
@@ -339,6 +341,7 @@ function makeGitHubClientImpl(token: string): GitHubClientShape {
             id: c.id as number,
             body: c.body as string,
             user: c.user?.login ?? 'unknown',
+            authorAssociation: c.author_association as string | undefined,
             createdAt: c.created_at as string,
           })) satisfies GitHubComment[];
         },

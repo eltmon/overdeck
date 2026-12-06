@@ -5,7 +5,7 @@
  * `overdeck` command belongs to the @overdeck/core engine, not this GUI shell.
  *
  * Responsibilities:
- *   1. Verify Node 22+ is running (Electron bundles Node 22).
+ *   1. Verify Node 22+ is running.
  *   2. Verify the dashboard server bundle exists inside the package.
  *   3. Locate the electron binary installed alongside this package.
  *   4. Spawn Electron with dist-electron/main.js as the entry point.
@@ -57,9 +57,26 @@ function resolveElectron() {
   try {
     // The `electron` package exports its binary path as its module value.
     return require("electron");
-  } catch {
-    console.error("[overdeck] electron package not found.");
-    console.error("  Try reinstalling: npm install -g @overdeck/desktop");
+  } catch (error) {
+    // Since Electron 42 the first require downloads the binary, so this is
+    // usually a network or permission failure, not a missing package (PAN-5702).
+    if (error?.code === "MODULE_NOT_FOUND") {
+      console.error("[overdeck] electron package not found.");
+      console.error("  Try reinstalling: npm install -g @overdeck/desktop");
+    } else {
+      const electronDir = (() => {
+        try {
+          return dirname(require.resolve("electron/package.json"));
+        } catch {
+          return null;
+        }
+      })();
+      console.error(`[overdeck] Could not get the Electron binary: ${error?.message ?? error}`);
+      console.error("  Electron downloads its binary the first time it runs. Check your network connection,");
+      console.error(electronDir
+        ? `  then download it as the user who installed @overdeck/desktop: cd "${electronDir}" && npx install-electron --no`
+        : "  then reinstall: npm install -g @overdeck/desktop");
+    }
     process.exit(1);
   }
 }

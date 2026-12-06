@@ -10,6 +10,7 @@ import { StatusDot, type StatusDotStatus } from '../StatusDot';
 import { ChatMarkdown } from '../../chat/ChatMarkdown';
 import { RoundCard } from '../RoundCard';
 import type { RoundData } from '../RoundCard';
+import { useMoneyFormat } from '../../../lib/displayCurrency';
 import styles from '../styles/command-deck.module.css';
 
 const ROLE_META: Record<string, { icon: typeof ShieldCheck; label: string; color: string }> = {
@@ -56,11 +57,6 @@ function fmtDuration(seconds: number | null | undefined): string {
   return `${Math.round(seconds / 3600)}h`;
 }
 
-function fmtCost(cost: number | null | undefined): string {
-  if (cost == null) return '';
-  return `$${cost.toFixed(2)}`;
-}
-
 interface ReviewSummaryProps {
   session: SessionNodeType;
   reviewers: readonly SessionNodeType[];
@@ -70,6 +66,8 @@ interface ReviewSummaryProps {
 }
 
 export function ReviewSummary({ session, reviewers, roundData, cwd }: ReviewSummaryProps) {
+  const { formatCost } = useMoneyFormat();
+  const fmtCost = (cost: number | null | undefined): string => (cost == null ? '' : formatCost(cost));
   const totalFindings = useMemo(() => {
     let sum = 0;
     const latestSynthesis = session.roundMetadata?.history[session.roundMetadata.history.length - 1];

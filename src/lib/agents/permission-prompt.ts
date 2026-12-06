@@ -73,7 +73,9 @@ const OPTION_LINE = /^\s*([❯›])?\s*(\d)[.)]\s+(\S.*)$/;
 const SEPARATOR_LINE = /^\s*[─━═]{6,}\s*$/;
 const BARE_PROMPT_LINE = /^\s*[❯›]\s*$/;
 const REASON_BAR = /^│\s*/;
-const REASON_TEXT = /^(?:Dangerous|Warning|This command|.*cannot be auto-allowed)/i;
+// PAN-6014: Claude Code 2.1.336's unparsed-command safety check reads "Claude Code can't be sure it
+// read this command the way the shell will, so it can't rule out a dangerous removal. …".
+const REASON_TEXT = /^(?:Dangerous|Warning|This command|Claude Code can't|.*cannot be auto-allowed|.*can't rule out)/i;
 const QUESTION_LINE = /^do you want to\b/i;
 const CANCEL_HINT = /\besc to cancel\b/i;
 const PERMISSION_TEXT = /permission|allow(?:\s+this)?|tool use|bash command|mcp tool|do you want to proceed|do you want to continue/i;

@@ -4,6 +4,7 @@ import { EMPTY_DIRECTORY } from '../../../../services/connect/src/directory-stat
 import type { DirectoryState, MachineRow } from '../../../../services/connect/src/directory-state.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import { INBOX_SCHEMA } from '../../../../services/connect/src/inbox.ts';
+import { INTEGRATION_SCHEMA } from '../../../../services/connect/src/integrations/account-store.ts';
 
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0);
 const CAP = 1_000;
@@ -26,8 +27,9 @@ function machine(n: number, lastSeenAt: number): MachineRow {
 const TWO: DirectoryState = { ...EMPTY_DIRECTORY, machines: [machine(1, Date.UTC(2026, 10, 1)), machine(2, Date.UTC(2026, 10, 2, 8, 30))] };
 
 describe('account view (PAN-4959 WI-1)', () => {
-  it('names the three internal DO paths', () => {
-    expect(ACCOUNT_PATHS).toEqual({ view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account' });
+  it('names the four internal DO paths', () => {
+    // PAN-5701: /revoke-device closes a revoked device's open sockets.
+    expect(ACCOUNT_PATHS).toEqual({ view: '/account-view', removeMachine: '/remove-machine', deleteAccount: '/delete-account', revokeDevice: '/revoke-device' });
   });
 
   it('lists both machines oldest first, online only for the one with an open socket', () => {
@@ -55,8 +57,9 @@ describe('account view (PAN-4959 WI-1)', () => {
     });
   });
 
-  it('lists every table the Directory DO creates, so /delete-account empties all of them (WI-3)', () => {
-    const created = [...SCHEMA, ...INBOX_SCHEMA].flatMap((sql) => /CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
+  it('lists every table the Directory DO creates, so /delete-account empties all of them (WI-3, PAN-6140)', () => {
+    const created = [...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA].flatMap((sql) => /CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
     expect([...ACCOUNT_TABLES].sort()).toEqual([...created].sort());
+    expect(ACCOUNT_TABLES).toEqual(expect.arrayContaining(['integration_installs', 'integration_states', 'integration_events']));
   });
 });

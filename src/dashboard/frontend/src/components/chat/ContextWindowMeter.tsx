@@ -21,11 +21,20 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ContextWindowSnapshot } from '../../lib/contextWindow';
-import { formatContextWindowTokens } from '../../lib/contextWindow';
+import { autoCompactThresholdTokens, formatContextWindowTokens } from '../../lib/contextWindow';
 import styles from './ContextWindowMeter.module.css';
 
 interface ContextWindowMeterProps {
   usage: ContextWindowSnapshot | null;
+  /** PAN-6057: the conversation's harness, for the auto-compact tick. */
+  harness?: string | null;
+}
+
+/** PAN-6057 WI-30: the popover's compaction line. */
+export function autoCompactText(threshold: number | null): string {
+  return threshold === null
+    ? 'Context compacts automatically when needed.'
+    : `Compacts automatically at about ${formatContextWindowTokens(threshold)} tokens.`;
 }
 
 type UsageTone = 'low' | 'medium' | 'high';
@@ -54,7 +63,14 @@ function formatTimestamp(value: string | null | undefined): string | null {
 const RADIUS = 9.75;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
-export function ContextWindowMeter({ usage }: ContextWindowMeterProps) {
+export function ContextWindowMeter({ usage, harness }: ContextWindowMeterProps) {
+  // PAN-6057 WI-30: where the harness compacts on its own, as a dot on the ring; none when unknown.
+  const threshold = usage ? autoCompactThresholdTokens(usage.maxTokens, harness) : null;
+  const tickFraction = threshold !== null && usage?.maxTokens ? Math.min(1, threshold / usage.maxTokens) : null;
+  const tick = tickFraction === null ? null : {
+    x: 12 + RADIUS * Math.cos(2 * Math.PI * tickFraction - Math.PI / 2),
+    y: 12 + RADIUS * Math.sin(2 * Math.PI * tickFraction - Math.PI / 2),
+  };
   const [popoverOpen, setPopoverOpen] = useState(false);
   const wrapperRef = useRef<HTMLSpanElement>(null);
 
@@ -154,6 +170,9 @@ export function ContextWindowMeter({ usage }: ContextWindowMeterProps) {
               strokeDashoffset={dashOffset}
               data-testid="context-window-meter-progress"
             />
+            {tick && (
+              <circle cx={tick.x} cy={tick.y} r="1.4" fill="var(--foreground)" data-testid="context-window-meter-autocompact-tick" />
+            )}
           </svg>
           <span className={styles.ringInner} data-testid="context-window-meter-label">
             {innerLabel}
@@ -235,6 +254,7 @@ export function ContextWindowMeter({ usage }: ContextWindowMeterProps) {
             </div>
           )}
 
+          <p className={styles.popoverNote} data-testid="context-window-meter-autocompact">{autoCompactText(threshold)}</p>
           <p className={styles.popoverNote}>
             Sourced from the last assistant turn's <code>usage</code> in the JSONL — matches Claude Code's terminal indicator.
           </p>

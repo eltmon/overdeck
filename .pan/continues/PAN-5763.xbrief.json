@@ -1,0 +1,93 @@
+{
+  "version": "1",
+  "issueId": "PAN-5763",
+  "created": "2026-11-30T22:41:03.270Z",
+  "updated": "2026-11-30T22:56:50.315Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-starvation-precheck": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5763",
+      "claimedAt": "2026-11-30T22:41:03.270Z",
+      "doneAt": "2026-11-30T22:45:56.247Z"
+    },
+    "wi1-starvation-precheck.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:45:56.247Z"
+    },
+    "wi1-starvation-precheck.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:45:56.247Z"
+    },
+    "wi1-starvation-precheck.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:45:56.247Z"
+    },
+    "wi2-poll-skips-idle-memory-read": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5763",
+      "claimedAt": "2026-11-30T22:46:07.487Z",
+      "doneAt": "2026-11-30T22:50:18.088Z"
+    },
+    "wi2-poll-skips-idle-memory-read.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:50:18.088Z"
+    },
+    "wi2-poll-skips-idle-memory-read.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:50:18.088Z"
+    },
+    "wi2-poll-skips-idle-memory-read.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:50:18.088Z"
+    },
+    "wi2-poll-skips-idle-memory-read.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:50:18.088Z"
+    },
+    "wi3-smoke-ms-window": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5763",
+      "claimedAt": "2026-11-30T22:50:27.506Z",
+      "doneAt": "2026-11-30T22:54:31.897Z"
+    },
+    "wi3-smoke-ms-window.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:54:31.897Z"
+    },
+    "wi3-smoke-ms-window.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:54:31.897Z"
+    },
+    "wi3-smoke-ms-window.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:54:31.897Z"
+    },
+    "wi3-smoke-ms-window.ac4": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:54:31.897Z"
+    },
+    "wi4-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-5763",
+      "claimedAt": "2026-11-30T22:54:52.339Z",
+      "doneAt": "2026-11-30T22:56:50.315Z"
+    },
+    "wi4-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:56:50.315Z"
+    },
+    "wi4-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:56:50.315Z"
+    },
+    "wi4-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-11-30T22:56:50.315Z"
+    }
+  }
+}

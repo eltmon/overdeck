@@ -9,12 +9,16 @@ const mocks = vi.hoisted(() => ({
   abortFlywheel: vi.fn(),
   resumeFlywheel: vi.fn(),
   requestFlywheelReport: vi.fn(),
+  sendOrderBookToFlywheel: vi.fn(),
+  resolveProjectKeyForCwdAsync: vi.fn(),
   deriveFlywheelStatus: vi.fn(),
   readFlywheelRun: vi.fn(),
   resolveFlywheelProjectRoot: vi.fn(),
   readFlywheelReportFile: vi.fn(),
   computeSubstrateStats: vi.fn(),
+  cliHeadroomWarnings: vi.fn(async (): Promise<string[]> => []),
 }));
+vi.mock('../../../../src/lib/plan-usage/headroom.js', () => ({ cliHeadroomWarnings: mocks.cliHeadroomWarnings }));
 
 vi.mock('../../../../src/lib/flywheel/actions.js', () => ({
   startFlywheel: mocks.startFlywheel,
@@ -23,7 +27,9 @@ vi.mock('../../../../src/lib/flywheel/actions.js', () => ({
   abortFlywheel: mocks.abortFlywheel,
   resumeFlywheel: mocks.resumeFlywheel,
   requestFlywheelReport: mocks.requestFlywheelReport,
+  sendOrderBookToFlywheel: mocks.sendOrderBookToFlywheel,
 }));
+vi.mock('../../../../src/lib/projects.js', () => ({ resolveProjectKeyForCwdAsync: mocks.resolveProjectKeyForCwdAsync }));
 vi.mock('../../../../src/lib/flywheel/derive-status.js', () => ({
   deriveFlywheelStatus: mocks.deriveFlywheelStatus,
   readFlywheelRun: mocks.readFlywheelRun,
@@ -95,6 +101,26 @@ describe('pan flywheel verbs (PAN-3964 FR-6)', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  // PAN-6057 preflight-flywheel.ac3
+  it('start prints each headroom line in yellow after the start confirmation', async () => {
+    const line = 'Headroom: Claude weekly limit at 84% (resets Sat 4:00 PM). The run starts anyway.';
+    mocks.cliHeadroomWarnings.mockResolvedValueOnce([line]);
+    mocks.startFlywheel.mockResolvedValue({ session: 'conv-flywheel', harness: 'claude-code', model: 'm', prompt: '/pan-flywheel', cwd: '/r' });
+    const logged: string[] = [];
+    const spy = vi.spyOn(console, 'log').mockImplementation((text: unknown) => void logged.push(String(text)));
+    try {
+      await run('start');
+    } finally {
+      spy.mockRestore();
+    }
+    const started = logged.findIndex((text) => text.includes('Flywheel started'));
+    const warned = logged.findIndex((text) => text.includes(line));
+    expect(started).toBeGreaterThanOrEqual(0);
+    expect(warned).toBeGreaterThan(started);
+    expect(mocks.cliHeadroomWarnings).toHaveBeenCalledWith('flywheel');
+    expect(process.exitCode).toBeUndefined();
+  });
+
   it('start on a paused flywheel exits 1 with the D5 message', async () => {
     mocks.startFlywheel.mockRejectedValue(new FlywheelPausedExists());
     await run('start');
@@ -148,6 +174,24 @@ describe('pan flywheel verbs (PAN-3964 FR-6)', () => {
     expect(out).toContain('running · tick 3');
     expect(out).toContain('decide');
     expect(out).toContain('PAN-1');
+  });
+
+  it('status prints the previous run and its needs-you before this run ticks (PAN-5666)', async () => {
+    mocks.deriveFlywheelStatus.mockResolvedValue({
+      ...status,
+      lastTick: null,
+      freshness: null,
+      previousRun: {
+        conversation: { name: 'conv-flywheel~aaaaaaaa', id: 41, createdAt: '2026-09-22T08:00:00.000Z', endedAt: null },
+        lastTick: { tick: 131, pick: null, phase: 'watch', inFlight: ['PAN-5649', 'MIN-1145'], needsYou: 'rotate the leaked secrets', at: '2026-09-23T09:00:00.000Z' },
+        stoppedCleanly: false,
+      },
+    } satisfies FlywheelDerivedStatus);
+    await run('status');
+    const out = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(out).toContain('previous   conv-flywheel~aaaaaaaa · tick 131 · watch');
+    expect(out).toContain('no clean stop · in-flight PAN-5649,MIN-1145');
+    expect(out).toContain('needs you  rotate the leaked secrets (from the previous run)');
   });
 
   it('status names the no-agent row, its title, and the loop in-flight count (PAN-4199 ac1)', async () => {
@@ -219,8 +263,53 @@ describe('pan flywheel verbs (PAN-3964 FR-6)', () => {
     expect(JSON.parse(log.mock.calls[0]![0] as string)).toEqual({ window: { days: 7 } });
   });
 
-  it('startFlywheelRun treats an already-running flywheel as started', async () => {
+  // PAN-5601: a book started against a running flywheel is sent to it, never dropped.
+  it('startFlywheelRun sends the book to an already-running flywheel conversation', async () => {
     mocks.startFlywheel.mockRejectedValue(new FlywheelAlreadyRunning());
-    await expect(startFlywheelRun({ orders: 'b1' })).resolves.toEqual({ runId: 'conv-flywheel' });
+    mocks.resolveProjectKeyForCwdAsync.mockResolvedValue('myn');
+    mocks.sendOrderBookToFlywheel.mockResolvedValue({ session: 'conv-flywheel', prompt: '/pan-flywheel b1 --project myn' });
+    await expect(startFlywheelRun({ cwd: '/repos/myn', orders: 'b1' }))
+      .resolves.toEqual({ runId: 'conv-flywheel', delivered: 'running-conversation' });
+    expect(mocks.resolveProjectKeyForCwdAsync).toHaveBeenCalledWith('/repos/myn');
+    expect(mocks.sendOrderBookToFlywheel).toHaveBeenCalledWith('b1', 'myn');
+  });
+
+  // CodeRabbit 4664060873: an issue_routing cwd outside the project root still finds the selected project.
+  it('startFlywheelRun resolves the project key from projectPath, not a routed cwd', async () => {
+    mocks.startFlywheel.mockRejectedValue(new FlywheelAlreadyRunning());
+    mocks.resolveProjectKeyForCwdAsync.mockImplementation(async (path: string) => (path === '/repos/myn' ? 'myn' : null));
+    mocks.sendOrderBookToFlywheel.mockResolvedValue({ session: 'conv-flywheel', prompt: '/pan-flywheel b1 --project myn' });
+    await expect(startFlywheelRun({ cwd: '/routed/myn-frontend', orders: 'b1', projectPath: '/repos/myn' }))
+      .resolves.toEqual({ runId: 'conv-flywheel', delivered: 'running-conversation' });
+    expect(mocks.startFlywheel).toHaveBeenCalledWith({ cwd: '/routed/myn-frontend', orders: 'b1' });
+    expect(mocks.sendOrderBookToFlywheel).toHaveBeenCalledWith('b1', 'myn');
+  });
+
+  it('startFlywheelRun fails loudly when the book cannot be delivered', async () => {
+    mocks.startFlywheel.mockRejectedValue(new FlywheelAlreadyRunning());
+    mocks.resolveProjectKeyForCwdAsync.mockResolvedValue('myn');
+    mocks.sendOrderBookToFlywheel.mockRejectedValue(new Error('Flywheel message not delivered (pan orders start): pane gone'));
+    await expect(startFlywheelRun({ cwd: '/repos/myn', orders: 'b1' })).rejects.toThrow('pane gone');
+  });
+
+  it('startFlywheelRun fails loudly when no project contains the cwd', async () => {
+    mocks.startFlywheel.mockRejectedValue(new FlywheelAlreadyRunning());
+    mocks.resolveProjectKeyForCwdAsync.mockResolvedValue(null);
+    await expect(startFlywheelRun({ cwd: '/elsewhere', orders: 'b1' })).rejects.toThrow('order book b1 was not sent');
+    expect(mocks.sendOrderBookToFlywheel).not.toHaveBeenCalled();
+  });
+
+  it('startFlywheelRun starts a new flywheel without touching delivery when none is running', async () => {
+    mocks.startFlywheel.mockResolvedValue({ session: 'conv-flywheel' });
+    await expect(startFlywheelRun({ cwd: '/repos/myn', orders: 'b1' }))
+      .resolves.toEqual({ runId: 'conv-flywheel', delivered: 'started' });
+    expect(mocks.startFlywheel).toHaveBeenCalledWith({ cwd: '/repos/myn', orders: 'b1' });
+    expect(mocks.sendOrderBookToFlywheel).not.toHaveBeenCalled();
+  });
+
+  it('startFlywheelRun without a book leaves a running flywheel alone', async () => {
+    mocks.startFlywheel.mockRejectedValue(new FlywheelAlreadyRunning());
+    await expect(startFlywheelRun({})).resolves.toEqual({ runId: 'conv-flywheel' });
+    expect(mocks.sendOrderBookToFlywheel).not.toHaveBeenCalled();
   });
 });

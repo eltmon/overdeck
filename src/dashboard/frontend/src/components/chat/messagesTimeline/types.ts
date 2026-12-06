@@ -1,8 +1,10 @@
 import type { WorkingPhase } from '../../../lib/workingPhase';
-import type { ChatMessage, CompactBoundary, ProposedPlan, SubagentSummary, TurnDiffSummary, WorkLogEntry } from '../chat-types';
+import type { ChatMessage, CompactBoundary, ProposedPlan, SubagentSummary, WorkLogEntry } from '../chat-types';
+import type { TurnChanges } from './turnChanges';
 import type { FailedMessage } from '../ConversationPanel';
 import type { RoundVerdict } from '../../CommandDeck/RoundCard';
 import type { AnsweredPaneChoice, PendingPaneChoice } from '../../../lib/paneChoice';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
 
 /**
  * Visual divider injected into the timeline between review rounds.
@@ -33,6 +35,8 @@ export interface MessagesTimelineProps {
   proposedPlan?: ProposedPlan;
   /** PAN-3113 — live blocking choice menu parsed from this conversation's pane. */
   paneChoice?: PendingPaneChoice | null;
+  /** PAN-6057 — a transcript or pane-text usage-limit hold of this session (pane-menu holds use paneChoice). */
+  usageLimitEntry?: UsageLimitHoldEntry | null;
   /** PAN-3113 — choices the operator answered from the dashboard this mount. */
   answeredPaneChoices?: ReadonlyArray<AnsweredPaneChoice>;
   /** PAN-3113 — record a dashboard-answered pane choice (signature + label). */
@@ -49,9 +53,8 @@ export interface MessagesTimelineProps {
   agentId?: string;
   subagentByToolUseId?: ReadonlyMap<string, SubagentSummary>;
   onOpenSubagent?: (toolUseId: string) => void;
-  turnDiffSummaryByAssistantMessageId?: Map<string, TurnDiffSummary>;
-  onOpenTurnDiff?: (turnId: string, filePath?: string) => void;
-  resolvedTheme?: 'light' | 'dark';
+  /** PAN-5295: turn cards keyed by each user turn's last assistant message id. */
+  turnChangesByAssistantMessageId?: ReadonlyMap<string, TurnChanges>;
   /** When true, pure tool-call work groups are collapsed to a single muted line. */
   hideToolCalls?: boolean;
   /** Current working phase — drives the working indicator icon. */
@@ -66,6 +69,10 @@ export interface MessagesTimelineProps {
   bookmarksEnabled?: boolean;
   /** PAN-4642 — main timeline only: selected message text can be cited into the composer. */
   citationsEnabled?: boolean;
+  /** PAN-5852 — main timeline only: user rows offer Edit from here. */
+  editFromHereEnabled?: boolean;
+  /** PAN-5852 — main timeline only: finished turns offer Fork from this response. */
+  forkFromHereEnabled?: boolean;
   /** PAN-4558 — older history state: more rows exist before the first loaded row. */
   history?: { hasOlder: boolean; loadingOlder: boolean; loadedOlder?: boolean; bounded?: boolean };
   /** PAN-4558 — load the next older page (scroll near the top). */

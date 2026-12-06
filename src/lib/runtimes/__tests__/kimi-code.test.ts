@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { readdir as readdirAsync } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -310,6 +310,9 @@ describe('KimiCodeRuntimeSync', () => {
       return token;
     });
     agentStateMocks.getAgentState.mockReturnValue({ id: 'agent-kimi-spawn', workspace });
+    // PAN-5720: a launcher written before the owner-only change is world-readable; the spawn replaces it.
+    mkdirSync(join(overdeckHome, 'agents', 'agent-kimi-spawn'), { recursive: true });
+    writeFileSync(join(overdeckHome, 'agents', 'agent-kimi-spawn', 'launcher.sh'), '#!/bin/bash\n', { mode: 0o755 });
 
     const deliverMessage = vi.fn(async () => ({ ok: true }));
     const runtime = new KimiCodeRuntimeSync({
@@ -354,6 +357,7 @@ describe('KimiCodeRuntimeSync', () => {
       tokens: { harness: 'kimi-code', model: 'k3', role: 'work' },
     });
     expect(existsSync(launcherScript)).toBe(true);
+    expect(statSync(launcherScript).mode & 0o077).toBe(0);
     const launcherContent = readFileSync(launcherScript, 'utf-8');
     // The launcher chokepoint translates the stored model id to what the kimi
     // CLI's -m flag accepts: KIMI_LEGACY_MODEL_TO_NATIVE_ALIAS maps k3 →

@@ -14,7 +14,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { jsonResponse } from '../../../../../src/dashboard/server/http-helpers.js';
-import { triggerHooksRouteLayer } from '../../../../../src/dashboard/server/routes/trigger-hooks.js';
+import { triggerDeliveryDependencies, triggerHooksRouteLayer } from '../../../../../src/dashboard/server/routes/trigger-hooks.js';
+import { sharedSignedReplayGuard } from '../../../../../src/lib/signed-delivery-replay.js';
 import { _resetTriggerRateLimitsForTests } from '../../../../../src/lib/triggers/deliver.js';
 import { createTrigger } from '../../../../../src/lib/triggers/store.js';
 
@@ -196,5 +197,12 @@ describe('POST /hooks/:id/:secret (PAN-4648)', () => {
     const response = await post(`/hooks/trg_ffffffffffff/${'0'.repeat(64)}`, body);
     expect(response).toMatchObject({ status: 404, body: { error: 'not found' } });
     expect(pulled).toBeLessThanOrEqual(1);
+  });
+});
+
+describe('trigger replay scope (PAN-5701)', () => {
+  it('uses the triggers replay guard, never the GitHub webhook route\'s', () => {
+    expect(triggerDeliveryDependencies.replayGuard).toBe(sharedSignedReplayGuard('triggers'));
+    expect(triggerDeliveryDependencies.replayGuard).not.toBe(sharedSignedReplayGuard('githubWebhook'));
   });
 });

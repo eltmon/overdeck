@@ -11,12 +11,20 @@ import { callTool, connectClient, fakeApi, resultJson, resultText } from './harn
 const SCOPES = ['read:state', 'read:conversations', 'operate'];
 
 describe('MCP read tools (PAN-4649 W-5)', () => {
-  it('the read tools are exactly the four FR-5 read rows, listed first by tools/list', async () => {
-    expect(READ_TOOLS.map((tool) => tool.name)).toEqual(['list_machines', 'list_conversations', 'search_conversations', 'read_conversation']);
+  it('the read tools are the four FR-5 read rows plus get_plan_usage, listed first by tools/list', async () => {
+    expect(READ_TOOLS.map((tool) => tool.name)).toEqual(['list_machines', 'list_conversations', 'search_conversations', 'read_conversation', 'get_plan_usage']);
     const client = await connectClient(fakeApi({}), [...SCOPES, 'approve']);
     const { tools } = await client.listTools();
     expect(tools.map((tool) => tool.name)).toEqual(ALL_TOOLS.filter((tool) => tool.audience === 'any').map((tool) => tool.name));
     expect(tools.slice(0, READ_TOOLS.length).map((tool) => tool.name)).toEqual(READ_TOOLS.map((tool) => tool.name));
+  });
+
+  it('PAN-6054: get_plan_usage proxies GET /api/plan-usage and returns its body', async () => {
+    const snapshot = { generatedAt: '2026-12-05T12:00:00.000Z', refreshMinutes: 5, claudePolling: true, providers: [] };
+    const api = fakeApi({ 'GET /api/plan-usage': { status: 200, json: snapshot } });
+    const client = await connectClient(api, ['read:state']);
+    expect(resultJson(await callTool(client, 'get_plan_usage'))).toEqual(snapshot);
+    expect(api.calls).toEqual([{ method: 'GET', path: '/api/plan-usage' }]);
   });
 
   it('PAN-4651 ac29: list_machines returns this machine and a linked one with its state', async () => {

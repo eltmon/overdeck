@@ -7,6 +7,10 @@
  * contract into the label/chips/openRequest shape `CommandPalette.tsx` renders,
  * kept out of that file so it stays testable without React and doesn't grow
  * `CommandPalette.tsx` past its file-size allowlist cap.
+ *
+ * Each row's first chip says who started the conversation — You, Agent (with
+ * the conversation that started it) or Pipeline (PAN-5849) — and the
+ * Mine / Agents / All filter helpers live here too.
  */
 
 export interface PaletteConversationHit {
@@ -31,12 +35,42 @@ export interface PaletteConversationHit {
   hitCount: number;
   role: string;
   ts: string | null;
+  /** Newest matching activity (PAN-5677); older linked machines may omit it, so callers fall back to `ts`. */
+  lastMatchAt?: string | null;
   /** Byte offset of the best chunk; null for title-only rows (open without a message target). */
   byteOffset: number | null;
   displayContent: string;
   excerpt: string;
   excerptSegments: Array<{ text: string; match: boolean }>;
   rank: number;
+  /** PAN-5849; older linked machines omit it (read as unknown). */
+  startedBy?: 'operator' | 'agent' | 'pipeline' | 'unknown';
+  /** PAN-5849: the starting conversation's title (else name), for agent rows. */
+  startedFrom?: string | null;
+}
+
+export type ConversationOriginFilter = 'mine' | 'agents' | 'all';
+export const CONVERSATION_ORIGIN_FILTERS: readonly ConversationOriginFilter[] = ['mine', 'agents', 'all'];
+export const CONVERSATION_ORIGIN_FILTER_LABELS: Record<ConversationOriginFilter, string> = { mine: 'Mine', agents: 'Agents', all: 'All' };
+
+/** Mine = operator + unknown; Agents = agent + pipeline (PAN-5849 D4). A missing startedBy is unknown. */
+export function matchesConversationOriginFilter(startedBy: PaletteConversationHit['startedBy'], filter: ConversationOriginFilter): boolean {
+  const origin = startedBy ?? 'unknown';
+  if (filter === 'mine') return origin === 'operator' || origin === 'unknown';
+  if (filter === 'agents') return origin === 'agent' || origin === 'pipeline';
+  return true;
+}
+
+const ORIGIN_FROM_MAX = 40;
+
+/** "You", "Agent", "Agent · from <title>" (title cut to 40 chars + "…"), "Pipeline", or null. */
+export function conversationOriginLabel(hit: Pick<PaletteConversationHit, 'startedBy' | 'startedFrom'>): string | null {
+  if (hit.startedBy === 'operator') return 'You';
+  if (hit.startedBy === 'pipeline') return 'Pipeline';
+  if (hit.startedBy !== 'agent') return null;
+  const from = hit.startedFrom?.trim();
+  if (!from) return 'Agent';
+  return `Agent · from ${from.length > ORIGIN_FROM_MAX ? `${from.slice(0, ORIGIN_FROM_MAX)}…` : from}`;
 }
 
 export interface ConversationPaletteOpenRequest {
@@ -55,7 +89,7 @@ export interface ConversationPaletteOpenRequest {
 
 export interface ConversationHitChip {
   text: string;
-  kind: 'project' | 'issue' | 'source' | 'date' | 'role' | 'hits' | 'archived';
+  kind: 'origin' | 'project' | 'issue' | 'source' | 'date' | 'role' | 'hits' | 'archived';
 }
 
 export interface ConversationHitDescription {
@@ -138,9 +172,11 @@ export function describeConversationHit(hit: PaletteConversationHit): Conversati
     : `Claude session ${rootSessionId.slice(0, 8)}`;
   const sourceLabel = subagentId ? `Subagent of ${rootLabel}` : rootLabel;
 
-  const date = formatHitDate(hit.ts);
+  const date = formatHitDate(hit.lastMatchAt ?? hit.ts);
 
   const chips: ConversationHitChip[] = [];
+  const origin = conversationOriginLabel(hit);
+  if (origin) chips.push({ kind: 'origin', text: origin });
   if (project) chips.push({ kind: 'project', text: project });
   if (issueId) chips.push({ kind: 'issue', text: issueId });
   chips.push({ kind: 'source', text: sourceLabel });

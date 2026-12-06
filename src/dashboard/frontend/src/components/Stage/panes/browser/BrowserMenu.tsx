@@ -1,0 +1,117 @@
+/**
+ * The ⋯ toolbar menu (PAN-6039 WI-22, FR-10, SPEC pane.menu): every pane action in one place, so
+ * nothing is lost when the toolbar is narrow. Each item runs one chrome action and closes the
+ * menu, except the zoom and appearance controls, which stay open to be pressed again. Open
+ * DevTools is shown disabled until P13.
+ */
+import type { BrowserAppearance } from '@overdeck/contracts'
+import { Minus, MoreHorizontal, Plus } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+
+import { MenuItemButton, MenuSeparator, MenuSurface } from '../../../shared/ContextMenu'
+import { useBrowserChromeContext } from './browserChromeContext'
+import styles from './BrowserMenu.module.css'
+import paneStyles from './BrowserPane.module.css'
+import { MUTE_NOTE } from './BrowserTabStrip'
+
+const APPEARANCES: ReadonlyArray<{ readonly value: BrowserAppearance; readonly label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+]
+
+export const DEVTOOLS_NOTE = 'Coming with P13'
+
+/** Closes the menu on an outside press. */
+function useOutsideClose(open: boolean, root: React.RefObject<HTMLElement | null>, close: () => void) {
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) close()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [open, root, close])
+}
+
+export function BrowserMenu() {
+  const { snapshot, tabId, actions } = useBrowserChromeContext()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const buttonRef = useRef<HTMLButtonElement | null>(null)
+  const close = () => setOpen(false)
+  useOutsideClose(open, rootRef, close)
+  const run = (action: () => void) => () => {
+    action()
+    close()
+  }
+  const zoom = snapshot?.zoomPercent ?? 100
+  const appearance = snapshot?.appearance ?? 'system'
+  const muted = snapshot?.muted === true
+  return (
+    <div ref={rootRef} className={styles.root}>
+      <button
+        ref={buttonRef}
+        type="button"
+        className={paneStyles.iconButton}
+        aria-label="Browser menu"
+        title="Browser menu"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <MoreHorizontal size={15} aria-hidden="true" />
+      </button>
+      {open ? (
+        <MenuSurface className={styles.menu} onClose={close} returnFocusRef={buttonRef} aria-label="Browser menu">
+          <MenuItemButton onClick={run(() => actions.openPanel('find'))}>Find on page</MenuItemButton>
+          <MenuItemButton onClick={run(() => actions.openPanel('history'))}>History</MenuItemButton>
+          <div className={styles.row} role="group" aria-label="Zoom">
+            <span className={styles.rowLabel}>Zoom</span>
+            <button type="button" role="menuitem" className={styles.step} aria-label="Zoom out" onClick={() => actions.zoom('out')}>
+              <Minus size={13} aria-hidden="true" />
+            </button>
+            <span className={styles.value}>{zoom}%</span>
+            <button type="button" role="menuitem" className={styles.step} aria-label="Zoom in" onClick={() => actions.zoom('in')}>
+              <Plus size={13} aria-hidden="true" />
+            </button>
+            <button type="button" role="menuitem" className={styles.reset} onClick={() => actions.zoom('reset')}>
+              Reset
+            </button>
+          </div>
+          <div className={styles.row} role="group" aria-label="Appearance">
+            <span className={styles.rowLabel}>Appearance</span>
+            {APPEARANCES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={appearance === option.value}
+                className={appearance === option.value ? `${styles.choice} ${styles.chosen}` : styles.choice}
+                onClick={() => actions.setAppearance(option.value)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <MenuItemButton onClick={run(() => actions.openPanel('device'))}>Viewport size…</MenuItemButton>
+          <MenuItemButton onClick={run(actions.toggleDownloads)}>Downloads</MenuItemButton>
+          <MenuSeparator />
+          <MenuItemButton title={MUTE_NOTE} onClick={run(() => tabId && actions.setMuted(tabId, !muted))}>
+            {muted ? 'Unmute tab' : 'Mute tab'}
+          </MenuItemButton>
+          <MenuItemButton onClick={run(actions.pictureInPicture)}>Picture in picture</MenuItemButton>
+          <MenuItemButton onClick={run(actions.floatTab)}>Float over the Stage</MenuItemButton>
+          <MenuItemButton onClick={run(actions.toggleDictation)}>Dictate into page</MenuItemButton>
+          <MenuSeparator />
+          <MenuItemButton onClick={run(() => actions.reload(true))}>Hard reload</MenuItemButton>
+          <MenuItemButton onClick={run(() => actions.openInSystemBrowser())}>Open in system browser</MenuItemButton>
+          <MenuItemButton disabled title={DEVTOOLS_NOTE}>
+            Open DevTools
+          </MenuItemButton>
+          <MenuItemButton onClick={run(actions.openBrowserSettings)}>Browser settings…</MenuItemButton>
+        </MenuSurface>
+      ) : null}
+    </div>
+  )
+}

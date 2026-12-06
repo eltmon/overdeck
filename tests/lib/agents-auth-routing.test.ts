@@ -269,8 +269,8 @@ describe('agents auth routing', () => {
 
     const result = await getProviderExportsForModel('gpt-5.4');
     expect(result).toContain('unset ANTHROPIC_API_KEY');
-    expect(result).toContain('export ANTHROPIC_BASE_URL="http://127.0.0.1:8317"');
-    expect(result).toContain('export ANTHROPIC_AUTH_TOKEN="overdeck-local-cliproxy-key"');
+    expect(result).toContain("export ANTHROPIC_BASE_URL='http://127.0.0.1:8317'");
+    expect(result).toContain("export ANTHROPIC_AUTH_TOKEN='overdeck-local-cliproxy-key'");
   });
 
   // PAN-3388: bare ids pin to the 272K billing tier; [372k] variants opt into

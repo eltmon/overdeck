@@ -12,11 +12,32 @@ import {
   ChannelOpenError,
   type InitiatorDone,
   type InitiatorOptions,
+  RESPONDER_CLOSED_CAUSE,
   runInitiatorHandshake,
   withDeadline,
 } from '../initiator.js';
-import { ikResponder, pairingSecrets, prologueFor, type StaticKeyPair, xxPskResponder } from '../noise.js';
-import { encodeFrame, encodeRefusal, FrameReader, PAIRING_ID_LENGTH, PREAMBLE_LENGTH, REFUSAL_CODES, type Refusal } from '../wire.js';
+import {
+  approvalCommitment,
+  approvalNonce,
+  approvalSas,
+  ikResponder,
+  pairingSecrets,
+  prologueFor,
+  type StaticKeyPair,
+  xxPskResponder,
+  xxResponder,
+} from '../noise.js';
+import {
+  encodeFrame,
+  encodePreamble,
+  encodeRefusal,
+  FrameReader,
+  PAIRING_ID_LENGTH,
+  parsePreambleHead,
+  PREAMBLE_LENGTH,
+  REFUSAL_CODES,
+  type Refusal,
+} from '../wire.js';
 
 const _require = createRequire(import.meta.url);
 const dh = _require('noise-handshake/dh') as { generateKeyPair(): StaticKeyPair };
@@ -127,6 +148,51 @@ describe('runInitiatorHandshake', () => {
     expect(done.leftover.byteLength).toBe(0);
   });
 
+  it('a link responder that closes before message 2 rejects with identity-refused and cause responder-closed', async () => {
+    const [initiator, responder] = pair();
+    const remoteKeyHex = toHex(dh.generateKeyPair().publicKey);
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      await reader.readFrame();
+      reader.detach();
+      // end() reaches the initiator as 'end'; destroy() on a duplexPair end does not.
+      responder.end();
+    })();
+
+    const error = await open(initiator, { mode: 'link', localKey: dh.generateKeyPair(), remoteKeyHex }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('identity-refused');
+    expect((error as ChannelOpenError).detail.cause).toBe(RESPONDER_CLOSED_CAUSE);
+  });
+
+  it('a message 2 that does not decrypt rejects with identity-refused and no cause', async () => {
+    const [initiator, responder] = pair();
+    const localKey = dh.generateKeyPair();
+    const responderKey = dh.generateKeyPair();
+    const remoteKeyHex = toHex(responderKey.publicKey);
+
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      const handshake = ikResponder(responderKey, prologueFor('link', null));
+      const message1 = await reader.readFrame();
+      if (message1.kind !== 'message') throw new Error('expected message 1');
+      handshake.recv(message1.payload);
+      reader.detach();
+      // A genuine message 2, with its last byte flipped so the initiator's AEAD check fails
+      // (readFrame still succeeds: this is not a close).
+      const message2 = handshake.send();
+      message2[message2.length - 1] = (message2[message2.length - 1]! ^ 0xff) & 0xff;
+      responder.write(encodeFrame(message2));
+    })();
+
+    const error = await open(initiator, { mode: 'link', localKey, remoteKeyHex }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('identity-refused');
+    expect((error as ChannelOpenError).detail.cause).toBeUndefined();
+  });
+
   it.each<[Refusal, string]>([
     [{ code: REFUSAL_CODES.unknownPeer }, 'unknown-peer'],
     [{ code: REFUSAL_CODES.unsupported, linkProtocol: 2, serverVersion: '9.9.9' }, 'unsupported'],
@@ -167,5 +233,111 @@ describe('runInitiatorHandshake', () => {
     const error = await result;
     expect((error as ChannelOpenError).code).toBe('aborted');
     expect(initiator.destroyed).toBe(true);
+  });
+});
+
+describe('connector-request mode (PAN-5686)', () => {
+  const requestId = 'c0ffee'.repeat(5) + '01';
+
+  it('round-trips a mode-04 preamble with its request id', () => {
+    const bytes = encodePreamble({ linkProtocol: 1, mode: 'connector-request', pairingId: requestId });
+    expect(bytes[PREAMBLE_LENGTH - 1]).toBe(0x04);
+    expect(parsePreambleHead(bytes.subarray(0, PREAMBLE_LENGTH))).toEqual({ linkProtocol: 1, mode: 'connector-request' });
+    expect(toHex(bytes.subarray(PREAMBLE_LENGTH, PREAMBLE_LENGTH + PAIRING_ID_LENGTH))).toBe(requestId);
+  });
+
+  it('maps refusal 03 to pairing-refused with the connector-request message', async () => {
+    const [initiator, responder] = pair();
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH + PAIRING_ID_LENGTH);
+      reader.detach();
+      responder.write(encodeRefusal({ code: REFUSAL_CODES.pairingRefused }));
+    })();
+
+    const error = await open(initiator, { mode: 'connector-request', localKey: dh.generateKeyPair(), requestId }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('pairing-refused');
+    expect((error as ChannelOpenError).message).toBe(
+      'The machine refused the connector request (it has too many pending requests, or the request expired)',
+    );
+  });
+
+  it('maps a close right after the preamble to unsupported (an older machine)', async () => {
+    const [initiator, responder] = pair();
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH);
+      reader.detach();
+      // end() reaches the initiator as 'end'; destroy() on a duplexPair end does not.
+      responder.end();
+    })();
+
+    const error = await open(initiator, { mode: 'connector-request', localKey: dh.generateKeyPair(), requestId }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('unsupported');
+  });
+
+  it('maps a close after message 2 to pairing-refused', async () => {
+    const [initiator, responder] = pair();
+    const responderKey = dh.generateKeyPair();
+    void (async () => {
+      const reader = new FrameReader(responder);
+      await reader.readBytes(PREAMBLE_LENGTH + PAIRING_ID_LENGTH);
+      const handshake = xxResponder(responderKey, prologueFor('connector-request', requestId));
+      const message1 = await reader.readFrame();
+      if (message1.kind !== 'message') throw new Error('expected message 1');
+      handshake.recv(message1.payload);
+      responder.write(encodeFrame(handshake.send()));
+      await reader.readFrame();
+      reader.detach();
+      // end() reaches the initiator as 'end'; destroy() on a duplexPair end does not.
+      responder.end();
+    })();
+
+    const error = await open(initiator, { mode: 'connector-request', localKey: dh.generateKeyPair(), requestId }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ChannelOpenError);
+    expect((error as ChannelOpenError).code).toBe('pairing-refused');
+  });
+
+  it('completes against a responder and hands finish the connector-request marker with the SAS', async () => {
+    const [initiator, responder] = pair();
+    const localKey = dh.generateKeyPair();
+    const responderKey = dh.generateKeyPair();
+
+    const responderSas = (async () => {
+      const reader = new FrameReader(responder);
+      const preamble = await reader.readBytes(PREAMBLE_LENGTH);
+      expect(parsePreambleHead(preamble).mode).toBe('connector-request');
+      expect(toHex(await reader.readBytes(PAIRING_ID_LENGTH))).toBe(requestId);
+      const handshake = xxResponder(responderKey, prologueFor('connector-request', requestId));
+      const message1 = await reader.readFrame();
+      if (message1.kind !== 'message') throw new Error('expected message 1');
+      handshake.recv(message1.payload);
+      responder.write(encodeFrame(handshake.send()));
+      const message3 = await reader.readFrame();
+      if (message3.kind !== 'message') throw new Error('expected message 3');
+      handshake.recv(message3.payload);
+      const hash = handshake.result().hash;
+      const commitment = await reader.readFrame();
+      if (commitment.kind !== 'message') throw new Error('expected commitment');
+      const nonce = approvalNonce(nodeCrypto);
+      responder.write(encodeFrame(nonce));
+      const initiatorNonce = await reader.readFrame();
+      if (initiatorNonce.kind !== 'message') throw new Error('expected nonce');
+      reader.detach();
+      expect(toHex(approvalCommitment(nodeCrypto, hash, initiatorNonce.payload))).toBe(toHex(commitment.payload));
+      return approvalSas(nodeCrypto, hash, initiatorNonce.payload, nonce);
+    })();
+
+    const done = await open(initiator, { mode: 'connector-request', localKey, requestId });
+    const sas = await responderSas;
+    expect(done.channel).toEqual({
+      mode: 'connector-request',
+      remoteKeyHex: toHex(responderKey.publicKey),
+      pairingId: null,
+      requestId,
+      approvalSas: sas,
+    });
   });
 });

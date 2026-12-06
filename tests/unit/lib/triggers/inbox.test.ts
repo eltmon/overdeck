@@ -16,6 +16,7 @@ import type { MachineKeyPair } from '../../../../src/lib/anywhere/machine-key.js
 import { _resetTriggerRateLimitsForTests, type TriggerDeliveryDeps } from '../../../../src/lib/triggers/deliver.js';
 import { handleInboxEvent, InboxDedupe, type InboxEventFrame } from '../../../../src/lib/triggers/inbox.js';
 import type { TriggerRecord } from '../../../../src/lib/triggers/store.js';
+import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
 
 interface Sodium {
   crypto_box_seed_keypair(pk: Buffer, sk: Buffer, seed: Buffer): void;
@@ -70,6 +71,7 @@ function deps(record: TriggerRecord = trigger()) {
     },
     startConversation: async () => ({ status: 201, body: {} }),
     log: () => undefined,
+    replayGuard: new SignedReplayGuard(REPLAY_SCOPES.triggers, () => join(home, 'webhook-replays.json')),
   };
   return { keyPair: async () => keys, delivery, dedupe: new InboxDedupe(() => join(home, 'inbox-delivered.json')) };
 }
@@ -120,6 +122,14 @@ describe('inbox delivery (PAN-2356 WI-19)', () => {
     expect(sent).toHaveLength(1);
     // The dedupe survives a restart: a fresh store reads the file.
     expect(await handleInboxEvent(frame, { ...d, dedupe: new InboxDedupe(() => join(home, 'inbox-delivered.json')) })).toEqual({ kind: 'ack' });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('acknowledges a replay of a delivered signed body under a new event id without delivering it (PAN-5701)', async () => {
+    const d = deps();
+    expect(await handleInboxEvent(githubEvent('00000000-0000-4000-8000-000000000010'), d)).toEqual({ kind: 'ack' });
+    // A replayed POST to the inbox URL gets a fresh directory event id and receivedAt.
+    expect(await handleInboxEvent(githubEvent('00000000-0000-4000-8000-000000000011', NOW - 1_000), d)).toEqual({ kind: 'ack' });
     expect(sent).toHaveLength(1);
   });
 

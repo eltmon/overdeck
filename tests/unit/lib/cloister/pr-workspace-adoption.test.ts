@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../../../../src/lib/pipeline-notifier.js', () => ({ notifyPipeline: vi.fn() }));
 
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
+import { restorePreWorktreeMetadata, stagePreWorktreeMetadata } from '../../../../src/lib/workspace-manager/worktree-ops.js';
+import { workspaceNeedsSetup } from '../../../../src/lib/workspace-manager/setup-marker.js';
 import {
   adoptionRefusalFix,
   adoptPrWorkspace,
@@ -80,8 +82,12 @@ describe('adoptPrWorkspace (PAN-4605)', () => {
     git(primary, 'config', 'user.email', 'test@example.com');
     git(primary, 'config', 'user.name', 'Test User');
 
+    // Like the real createWorkspace: a metadata-only canonical dir (a refusal's
+    // journal, PAN-5932) is staged around the new worktree and merged back.
     createWorkspace = vi.fn<AdoptionDeps['createWorkspace']>(async () => {
+      const staged = stagePreWorktreeMetadata(canonical);
       git(primary, 'worktree', 'add', canonical, BRANCH);
+      restorePreWorktreeMetadata(staged, canonical);
       return { success: true, workspacePath: canonical, errors: [] };
     });
   });
@@ -110,6 +116,55 @@ describe('adoptPrWorkspace (PAN-4605)', () => {
     expect(outcome).toMatchObject({ adopted: false, reason: 'checked-out-elsewhere', worktreePath: hoff });
     expect(outcome.adopted === false && outcome.fix).toContain(`git -C ${hoff} switch --detach`);
     expect(createWorkspace).not.toHaveBeenCalled();
+  });
+
+  // PAN-5932: a refused adoption journals `workspace.adoption-failed` at the moment of the
+  // refusal, in a metadata-only canonical dir that the next workspace creation stages.
+  it('journals a checked-out-elsewhere refusal, and a later adoption keeps the entry', async () => {
+    const hoff = join(tempDir, 'hoff-journal');
+    git(primary, 'worktree', 'add', hoff, BRANCH);
+
+    await adoptPrWorkspace(pr(), deps());
+
+    const refused = readPipelineJournal(canonical);
+    expect(refused).toHaveLength(1);
+    expect(refused[0]).toMatchObject({
+      type: 'workspace.adoption-failed', issueId: 'PAN-1', source: 'pr-adoption',
+      data: { prNumber: 7, reason: 'checked-out-elsewhere' },
+    });
+    expect(workspaceNeedsSetup(canonical)).toBe(true);
+
+    git(primary, 'worktree', 'remove', hoff);
+    await expect(adoptPrWorkspace(pr(), deps())).resolves.toEqual({ adopted: true, workspacePath: canonical });
+    expect(readPipelineJournal(canonical).map((entry) => entry.type)).toEqual(['workspace.adoption-failed', 'workspace.adopted']);
+  });
+
+  it('journals refusals after preflight (head-moved, local-branch-diverged) in the canonical dir', async () => {
+    await adoptPrWorkspace(pr({ headSha: mainSha }), deps());
+    git(primary, 'checkout', '-b', BRANCH, mainSha);
+    commit(primary, 'local.txt', 'unpushed local work');
+    git(primary, 'checkout', 'main');
+    await adoptPrWorkspace(pr(), deps());
+
+    expect(readPipelineJournal(canonical).map((entry) => entry.data?.['reason'])).toEqual(['head-moved', 'local-branch-diverged']);
+  });
+
+  it('journals create-failed when createWorkspace fails before any worktree exists', async () => {
+    createWorkspace.mockImplementation(async () => ({ success: false, workspacePath: canonical, errors: ['worktree add failed'] }));
+
+    await expect(adoptPrWorkspace(pr(), deps())).resolves.toMatchObject({ adopted: false, reason: 'create-failed' });
+    expect(readPipelineJournal(canonical).at(-1)).toMatchObject({
+      type: 'workspace.adoption-failed', data: { reason: 'create-failed', detail: 'worktree add failed' },
+    });
+  });
+
+  it('journals an unexpected createWorkspace error before rejecting', async () => {
+    createWorkspace.mockRejectedValue(new Error('disk full'));
+
+    await expect(adoptPrWorkspace(pr(), deps())).rejects.toThrow('disk full');
+    expect(readPipelineJournal(canonical).at(-1)).toMatchObject({
+      type: 'workspace.adoption-failed', data: { reason: 'create-failed', detail: 'disk full' },
+    });
   });
 
   // PAN-4785: the worktree refusal needs no network, so it comes before any fetch.
@@ -212,8 +267,19 @@ describe('adoptPrWorkspace (PAN-4605)', () => {
 describe('preflightPrAdoption (PAN-4785)', () => {
   const HEAD = 'c'.repeat(40);
   const PR = { issueId: 'PAN-1', number: 7, headRef: 'feature/pan-1', headSha: HEAD, repo: 'acme/demo' };
-  const project = { projectPath: '/repo', projectName: 'demo', polyrepo: false };
-  const porcelain = (extra = '') => `worktree /repo\nHEAD ${'d'.repeat(40)}\nbranch refs/heads/main\n${extra}`;
+  // A real directory: refusals journal into `<projectPath>/workspaces/feature-pan-1` (PAN-5932).
+  let repo: string;
+  let project: { projectPath: string; projectName: string; polyrepo: boolean };
+  const porcelain = (extra = '') => `worktree ${repo}\nHEAD ${'d'.repeat(40)}\nbranch refs/heads/main\n${extra}`;
+
+  beforeEach(() => {
+    repo = mkdtempSync(join(tmpdir(), 'pan-4785-preflight-'));
+    project = { projectPath: repo, projectName: 'demo', polyrepo: false };
+  });
+
+  afterEach(() => {
+    rmSync(repo, { recursive: true, force: true });
+  });
 
   function fakeGit(listing: string) {
     return vi.fn<AdoptionDeps['git']>(async (args) => (args[1] === 'list' ? listing : ''));
@@ -222,7 +288,7 @@ describe('preflightPrAdoption (PAN-4785)', () => {
   it('passes a pipeline PR whose branch no other worktree holds, running only worktree prune and list', async () => {
     const git = fakeGit(porcelain());
     await expect(preflightPrAdoption(PR, { git, resolveProject: () => project })).resolves.toEqual({
-      ok: true, headSha: HEAD, project, canonical: join('/repo', 'workspaces', 'feature-pan-1'),
+      ok: true, headSha: HEAD, project, canonical: join(repo, 'workspaces', 'feature-pan-1'),
     });
     expect(git.mock.calls.map(([args]) => args.slice(0, 2))).toEqual([['worktree', 'prune'], ['worktree', 'list']]);
   });
@@ -232,6 +298,30 @@ describe('preflightPrAdoption (PAN-4785)', () => {
     const answer = await preflightPrAdoption(PR, { git, resolveProject: () => project });
     expect(answer).toMatchObject({ ok: false, refusal: { reason: 'checked-out-elsewhere', worktreePath: '/home/me/hoff' } });
     expect(!answer.ok && answer.refusal.fix).toContain('git -C /home/me/hoff switch --detach');
+    // PAN-5932: journaled at the moment of the refusal (PAN-5814 was refused here and journaled nothing).
+    expect(readPipelineJournal(join(repo, 'workspaces', 'feature-pan-1'))).toEqual([
+      expect.objectContaining({ type: 'workspace.adoption-failed', data: expect.objectContaining({ reason: 'checked-out-elsewhere' }) }),
+    ]);
+  });
+
+  it('journals a failing git worktree list, then rejects', async () => {
+    const git = vi.fn<AdoptionDeps['git']>(async (args) => {
+      if (args[1] === 'list') throw new Error('fatal: not a git repository');
+      return '';
+    });
+
+    await expect(preflightPrAdoption(PR, { git, resolveProject: () => project })).rejects.toThrow('not a git repository');
+    expect(readPipelineJournal(join(repo, 'workspaces', 'feature-pan-1'))).toEqual([
+      expect.objectContaining({
+        type: 'workspace.adoption-failed',
+        data: expect.objectContaining({ reason: 'worktree-list-failed', detail: 'fatal: not a git repository', fix: expect.stringContaining(`git -C ${repo} worktree list`) }),
+      }),
+    ]);
+  });
+
+  it('journals nothing for a passing preflight', async () => {
+    await preflightPrAdoption(PR, { git: fakeGit(porcelain()), resolveProject: () => project });
+    expect(existsSync(join(repo, 'workspaces'))).toBe(false);
   });
 
   it('refuses the other network-free reasons without touching git', async () => {

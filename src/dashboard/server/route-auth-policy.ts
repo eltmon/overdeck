@@ -1,0 +1,87 @@
+/**
+ * The declared auth policy of every dashboard HTTP route and raw Node
+ * listener (PAN-5687).
+ *
+ * Every route under `/api/` or `/events/` is guarded by the remote request
+ * gate (`remote-request-gate.ts`), a global middleware in `makeRoutesLayer`:
+ * a credential judged by the route-scope table, or an uncredentialed local
+ * caller whose `Origin` and `Host` name this machine. Its unauthenticated
+ * exceptions are declared, with reasons, in `REMOTE_GATE_ALLOWLIST` and
+ * `CROSS_SITE_ALLOWLIST` there.
+ *
+ * A route outside those prefixes never passes through the gate, so it is
+ * declared in `UNGATED_ROUTE_POLICIES` with the guard its handler applies, or
+ * as public with a reason. The raw Node listeners `installRawNodeHandlers`
+ * (`server.ts`) installs see requests before the router at all, so each is
+ * declared in `RAW_NODE_HANDLERS` with the listeners it adds.
+ *
+ * `__tests__/route-auth-policy.test.ts` serves `makeRoutesLayer` itself and
+ * fails on an undeclared or stale route, on any gated route the gate does not
+ * refuse to a cross-site page, a DNS-rebinding page or a LAN peer, on the gate
+ * missing from the served layer, and on a raw listener the declarations do
+ * not account for.
+ */
+
+export interface UngatedRoutePolicy {
+  /** `METHOD path` exactly as the route registers it. */
+  surface: string;
+  /** `route`: the handler checks the caller itself. `public`: reachable by anyone on purpose. */
+  guard: 'route' | 'public';
+  reason: string;
+}
+
+export const UNGATED_ROUTE_POLICIES: ReadonlyArray<UngatedRoutePolicy> = [
+  { surface: 'GET *', guard: 'public', reason: 'static SPA shell and assets; remote plain-HTTP browsers get "Use HTTPS" (plain-http-guard.ts)' },
+  { surface: 'GET /ws/rpc', guard: 'route', reason: 'authorizeRpcUpgrade: trusted Origin, then a credential with a read scope' },
+  { surface: 'GET /ws/browser', guard: 'route', reason: 'authorizeDashboardUpgrade: trusted Origin, then a credential with the admin scope' },
+  {
+    surface: 'GET /oauth/account/callback',
+    guard: 'route',
+    reason: 'account sign-in redirect_uri: answers only an isLoopbackPeer caller (loopback, or the managed Traefik forwarding a local browser) with no forwarding headers and no Funnel marker, then consumes its PKCE sign-in slot',
+  },
+  { surface: 'GET /knowledge-viewer/*', guard: 'route', reason: 'rejectUnauthorizedDashboardRequest, then the per-project viewer access token' },
+  {
+    surface: 'GET /a/:slug',
+    guard: 'public',
+    reason: 'raw artifact page: answers only on the artifact raw-origin host (isArtifactHost) for a valid 8-character slug, serves only the published snapshot under a restrictive CSP, and an unshared artifact answers 410',
+  },
+  { surface: 'POST /mcp', guard: 'route', reason: 'an untrusted Origin is refused, then an odk_ bearer token whose scopes the MCP tools enforce' },
+  { surface: 'GET /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },
+  { surface: 'DELETE /mcp', guard: 'public', reason: 'answers 405 method_not_allowed and nothing else' },
+  { surface: 'POST /hooks/:id/:secret', guard: 'public', reason: 'trigger delivery; the unguessable secret in the path is the credential (trigger-hooks.ts)' },
+  { surface: 'POST /oauth/mcp/register', guard: 'public', reason: 'OAuth dynamic client registration for MCP clients (RFC 7591)' },
+  { surface: 'GET /oauth/mcp/authorize', guard: 'public', reason: 'OAuth authorize step; the operator approves each sign-in in the dashboard' },
+  { surface: 'GET /oauth/mcp/authorize/status', guard: 'public', reason: 'polls one pending OAuth authorization by its unguessable id' },
+  { surface: 'POST /oauth/mcp/token', guard: 'public', reason: 'OAuth token endpoint; needs a code and PKCE verifier from an approved sign-in' },
+  { surface: 'POST /oauth/mcp/revoke', guard: 'public', reason: 'OAuth token revocation (RFC 7009); revoking needs the token itself' },
+  { surface: 'GET /.well-known/oauth-protected-resource', guard: 'public', reason: 'OAuth protected-resource metadata (RFC 9728)' },
+  { surface: 'GET /.well-known/oauth-protected-resource/mcp', guard: 'public', reason: 'OAuth protected-resource metadata for /mcp (RFC 9728)' },
+  { surface: 'GET /.well-known/oauth-authorization-server', guard: 'public', reason: 'OAuth authorization-server metadata (RFC 8414)' },
+];
+
+export interface RawNodeHandlerPolicy {
+  /** The setup function `installRawNodeHandlers` calls. */
+  name: string;
+  /** Listeners it adds directly to the server, by event. */
+  listeners: Readonly<Record<string, number>>;
+  /** True when it replaces `server.on` to intercept the listeners registered after it. */
+  wrapsOn: boolean;
+  guard: string;
+}
+
+export const RAW_NODE_HANDLERS: ReadonlyArray<RawNodeHandlerPolicy> = [
+  { name: 'setupRelayIngressGuard', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'refuses every WebSocket upgrade on an MCP relay socket with 403; every upgrade listener registered after it is skipped for relay sockets (PAN-5492)' },
+  { name: 'setupWorkspaceWakeHost', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'answers only wake-router requests (Traefik marker header) from a trusted local caller (isTrustedLocalNodeRequest); mutations go through rejectUnsafeDashboardMutationRequest' },
+  { name: 'setupTerminalWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/terminal: authorizeDashboardUpgrade (trusted Origin, credential, operate scope)' },
+  { name: 'setupLinkedWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/linked/<environmentId>/terminal: authorizeDashboardUpgrade, admin scope' },
+  { name: 'setupForwardWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/forward: authorizeDashboardUpgrade with the forward scope, secure channel only' },
+  { name: 'setupKnowledgeViewerProxy', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'knowledge viewer HTTP and WebSocket proxy: the per-project viewer access token, then an Origin check' },
+  { name: 'setupVoiceWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/voice: authorizeDashboardUpgrade, admin scope' },
+  { name: 'setupAutoPresoWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/autopreso: authorizeDashboardUpgrade, admin scope' },
+  {
+    name: 'installChannelListener',
+    listeners: { upgrade: 1, close: 1 },
+    wrapsOn: true,
+    guard: 'secure channels: Noise handshake against a pinned machine, phone or connector key, or a live pairing or approval credential; /ws/link the same; channel requests then face the gate as channel credentials only',
+  },
+];

@@ -15,6 +15,10 @@ const mocks = vi.hoisted(() => ({
   reapIssueResidue: vi.fn(),
   resolveProjectForIssue: vi.fn(),
   stopAgent: vi.fn(),
+  collectClosedIssueResidueSnapshot: vi.fn(),
+  issueDockerResidue: vi.fn(),
+  createBranchRefIndex: vi.fn(),
+  hasClosedIssueResidue: vi.fn(),
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -63,6 +67,13 @@ vi.mock('../reap-issue-residue.js', () => ({
   reapIssueResidue: mocks.reapIssueResidue,
 }));
 
+vi.mock('../closed-issue-residue.js', () => ({
+  collectClosedIssueResidueSnapshot: mocks.collectClosedIssueResidueSnapshot,
+  issueDockerResidue: mocks.issueDockerResidue,
+  createBranchRefIndex: mocks.createBranchRefIndex,
+  hasClosedIssueResidue: mocks.hasClosedIssueResidue,
+}));
+
 // PAN-3917: "did this issue's PR merge?" is the forge's answer now.
 vi.mock('../pr-facts.js', () => ({
   getPrFacts: mocks.getPrFacts,
@@ -91,6 +102,12 @@ describe('reconcileClosedIssueAgents', () => {
     mocks.resolveProjectForIssue.mockReturnValue(null);
     mocks.stopAgent.mockReturnValue(Effect.succeed(undefined));
     mocks.isIssueClosed.mockResolvedValue(false);
+    mocks.collectClosedIssueResidueSnapshot.mockResolvedValue({ docker: null, sessionNames: new Set<string>() });
+    mocks.issueDockerResidue.mockReturnValue(null);
+    mocks.createBranchRefIndex.mockReturnValue(async () => false);
+    // PAN-6066: default true so every pre-existing test (which predates the
+    // residue gate) keeps reaching the tracker read it already asserts on.
+    mocks.hasClosedIssueResidue.mockResolvedValue(true);
     mocks.exec.mockImplementation((_command: string, opts: unknown, callback?: (error: Error | null, result: { stdout: string; stderr: string }) => void) => {
       const cb = typeof opts === 'function' ? opts : callback;
       cb?.(null, { stdout: '', stderr: '' });
@@ -234,7 +251,7 @@ describe('reconcileClosedIssueAgents', () => {
     await expect(reconcileClosedIssueAgents()).resolves.toEqual(['removed residue PAN-5555']);
 
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
-    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5555');
+    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5555', expect.objectContaining({ silentWhenNothingDone: true }));
     rmSync(projectPath, { recursive: true, force: true });
   });
 
@@ -248,7 +265,7 @@ describe('reconcileClosedIssueAgents', () => {
     await expect(reconcileClosedIssueAgents()).resolves.toEqual(['removed agent residue PAN-5556']);
 
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
-    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5556');
+    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5556', expect.objectContaining({ silentWhenNothingDone: true }));
     rmSync(projectPath, { recursive: true, force: true });
   });
 
@@ -272,7 +289,7 @@ describe('reconcileClosedIssueAgents', () => {
 
     expect(mocks.isIssueClosed).toHaveBeenCalledWith('MIN-729');
     expect(mocks.reapIssueResidue).toHaveBeenCalledTimes(1);
-    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5558');
+    expect(mocks.reapIssueResidue).toHaveBeenCalledWith(projectPath, 'PAN-5558', expect.objectContaining({ silentWhenNothingDone: true }));
     rmSync(projectPath, { recursive: true, force: true });
   });
 
@@ -360,7 +377,7 @@ describe('reconcileClosedIssueAgents', () => {
       rmSync(projectPath, { recursive: true, force: true });
     });
 
-    it('remembers a closed agent dir whose issue resolves to no project', async () => {
+    it('never asks the tracker about a closed agent dir whose issue resolves to no project (PAN-6066 D8)', async () => {
       mkdirSync(join(overdeckHome, 'agents', 'agent-pan-7006'), { recursive: true });
       mocks.resolveProjectForIssue.mockReturnValue(null);
       mocks.isIssueClosed.mockResolvedValue(true);
@@ -368,7 +385,7 @@ describe('reconcileClosedIssueAgents', () => {
       await reconcileClosedIssueAgents();
       await reconcileClosedIssueAgents();
 
-      expect(mocks.isIssueClosed).toHaveBeenCalledTimes(1);
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
       expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
     });
 
@@ -406,6 +423,46 @@ describe('reconcileClosedIssueAgents', () => {
         'Reaped agent-pan-7005 — parent issue PAN-7005 is closed',
       );
       expect(mocks.stopAgent).toHaveBeenCalledWith('agent-pan-7005');
+      rmSync(projectPath, { recursive: true, force: true });
+    });
+  });
+
+  describe('residue gate on the agent-dir scan (PAN-6066)', () => {
+    it('skips an agent dir without residue without asking the tracker', async () => {
+      const projectPath = mkdtempSync(join(tmpdir(), 'closed-project-'));
+      mkdirSync(join(overdeckHome, 'agents', 'agent-pan-8001'), { recursive: true });
+      mocks.resolveProjectForIssue.mockReturnValue({ name: 'Overdeck', path: projectPath });
+      mocks.hasClosedIssueResidue.mockResolvedValue(false);
+
+      await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);
+
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+      expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+      rmSync(projectPath, { recursive: true, force: true });
+    });
+
+    it('skips an agent dir whose issue resolves to no project without asking the tracker', async () => {
+      mkdirSync(join(overdeckHome, 'agents', 'agent-pan-8002'), { recursive: true });
+      mocks.resolveProjectForIssue.mockReturnValue(null);
+
+      await expect(reconcileClosedIssueAgents()).resolves.toEqual([]);
+
+      expect(mocks.isIssueClosed).not.toHaveBeenCalled();
+      expect(mocks.reapIssueResidue).not.toHaveBeenCalled();
+    });
+
+    it('builds one residue snapshot per pass across many agent dirs', async () => {
+      const projectPath = mkdtempSync(join(tmpdir(), 'closed-project-'));
+      for (let i = 0; i < 50; i += 1) {
+        mkdirSync(join(overdeckHome, 'agents', `agent-pan-${8100 + i}`), { recursive: true });
+      }
+      mocks.resolveProjectForIssue.mockReturnValue({ name: 'Overdeck', path: projectPath });
+      mocks.isIssueClosed.mockResolvedValue(true);
+      mocks.reapIssueResidue.mockResolvedValue([]);
+
+      await reconcileClosedIssueAgents();
+
+      expect(mocks.collectClosedIssueResidueSnapshot).toHaveBeenCalledTimes(1);
       rmSync(projectPath, { recursive: true, force: true });
     });
   });

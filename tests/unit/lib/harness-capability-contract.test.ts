@@ -173,6 +173,55 @@ describe('composer skill commands (PAN-5347)', () => {
   });
 });
 
+describe('composer skill mentions (PAN-5662)', () => {
+  it('claude-code mentions as slash, codex as dollar, every other harness has none', () => {
+    const value = (harness: string) => contracts.getRuntimeBehavior(harness as never).capabilities.skillMention;
+    expect(value('claude-code')).toBe('slash');
+    expect(value('codex')).toBe('dollar');
+    for (const harness of ['pi', 'ohmypi', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok', 'antigravity']) {
+      expect(value(harness), harness).toBeNull();
+    }
+  });
+
+  it('skillSlashCommands is true exactly when skillMention is slash', () => {
+    const runtimes = getGlobalRegistry().getAll();
+    expect(runtimes.length).toBeGreaterThan(0);
+    for (const runtime of runtimes) {
+      const capabilities = contracts.getRuntimeBehavior(runtime.name).capabilities;
+      expect(capabilities.skillSlashCommands, runtime.name).toBe(capabilities.skillMention === 'slash');
+    }
+  });
+});
+
+describe('conversation skill apply (PAN-5465)', () => {
+  it('claude-code hot-reloads, codex restarts, and every other harness gets no conversation packs', () => {
+    const value = (harness: string) => contracts.getRuntimeBehavior(harness as never).capabilities.conversationSkillApply;
+    expect(value('claude-code')).toBe('hot-reload');
+    expect(value('codex')).toBe('restart');
+    for (const harness of ['pi', 'ohmypi', 'acp', 'kimi-code', 'opencode', 'muse', 'prime-agent', 'grok']) {
+      expect(value(harness), harness).toBeNull();
+    }
+  });
+});
+
+describe('conversation rewind tier (PAN-5852 D-1)', () => {
+  it.each([
+    ['claude-code', 'transcript-copy'],
+    ['pi', 'transcript-copy'],
+    ['codex', 'none'],
+    ['acp', 'fresh-replay'],
+    ['opencode', 'fresh-replay'],
+    ['grok', 'fresh-replay'],
+    ['antigravity', 'fresh-replay'],
+    ['kimi-code', 'none'],
+    ['ohmypi', 'none'],
+    ['muse', 'none'],
+    ['prime-agent', 'none'],
+  ] as const)('%s declares conversationRewind=%s', (harness, tier) => {
+    expect(contracts.getRuntimeBehavior(harness as never).capabilities.conversationRewind).toBe(tier);
+  });
+});
+
 describe('harness update data (PAN-4654 D-6)', () => {
   it('update data: claude, codex, kimi and opencode declare an update argv; muse, prime-agent and ohmypi declare none', () => {
     const update = (harness: string) => {

@@ -81,6 +81,26 @@ describe('project-repos', () => {
     expect(repos[2].forge).toBe('github');
   });
 
+  it('does not classify symlink members as writable repo roots', () => {
+    const projectConfig: ProjectConfig = {
+      name: 'Mind Your Now',
+      path: '/tmp/myn',
+      gitlab_repo: 'eltmon/mind-your-now',
+      workspace: {
+        type: 'polyrepo',
+        repos: [
+          { name: 'api', path: 'api' },
+          { name: 'docs', path: 'docs', link_type: 'symlink' },
+        ],
+      },
+    };
+
+    const repos = resolveConfiguredRepos('mind-your-now', '/tmp/myn', projectConfig, 'MIN-632');
+
+    expect(repos[0].required).toBe(true);
+    expect(repos[1].required).toBe(false);
+  });
+
   it('resolves a monorepo project as a single repo target', () => {
     const projectConfig: ProjectConfig = {
       name: 'Overdeck',
@@ -131,6 +151,42 @@ describe('project-repos', () => {
       repoPath: '/tmp/myn/api',
       forge: 'gitlab',
     });
+  });
+});
+
+describe('ci: none (PAN-5637)', () => {
+  it('sets ciNone on a repo that declares ci: none', () => {
+    const projectConfig: ProjectConfig = {
+      name: 'Mind Your Now',
+      path: '/tmp/myn',
+      gitlab_repo: 'eltmon/mind-your-now',
+      workspace: {
+        type: 'polyrepo',
+        repos: [{ name: 'infra', path: 'infra', ci: 'none' }],
+      },
+    };
+
+    const repos = resolveConfiguredRepos('mind-your-now', '/tmp/myn', projectConfig, 'MIN-632');
+    expect(repos[0].ciNone).toBe(true);
+  });
+
+  it('leaves ciNone off a repo without the field or with another value', () => {
+    const projectConfig: ProjectConfig = {
+      name: 'Mind Your Now',
+      path: '/tmp/myn',
+      gitlab_repo: 'eltmon/mind-your-now',
+      workspace: {
+        type: 'polyrepo',
+        repos: [
+          { name: 'api', path: 'api' },
+          { name: 'x', path: 'x', ci: 'gitlab' as never },
+        ],
+      },
+    };
+
+    const repos = resolveConfiguredRepos('mind-your-now', '/tmp/myn', projectConfig, 'MIN-632');
+    expect('ciNone' in repos[0]).toBe(false);
+    expect('ciNone' in repos[1]).toBe(false);
   });
 });
 

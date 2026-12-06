@@ -3,23 +3,11 @@ import type { ProjectChanges, ProjectCommit } from '@overdeck/contracts'
 import { cn } from '../../../lib/utils'
 import type { AgentsWorking, WorkingRole } from '../../../lib/selectors/agentsWorking'
 import type { NeedsYouItem } from '../../../lib/selectors/needsYou'
+import { Money } from '../../shared/Money'
 
 /** The API returns at most this many commits (MAX_PROJECT_COMMITS). */
 const COMMIT_CAP = 500
 const VIA_PR = /\(#\d+\)$/
-
-export function formatCost(cost: number): string {
-  if (cost >= 100) return `$${cost.toFixed(0)}`;
-  if (cost >= 10) return `$${cost.toFixed(1)}`;
-  if (cost >= 0.01) return `$${cost.toFixed(2)}`;
-  if (cost > 0) return `$${cost.toFixed(4)}`;
-  return '$0';
-}
-
-/** The Spend subline's today value: whole dollars from $10 up (mockup screen 2: "$43 today"). */
-function formatTodayCost(cost: number): string {
-  return cost >= 10 ? `$${Math.round(cost)}` : formatCost(cost)
-}
 
 export function landedSummary(commits: readonly ProjectCommit[]): { count: number; viaPrs: number; capped: boolean } {
   return {
@@ -58,6 +46,8 @@ export interface HomeFactsProps {
   spend: { week: number; today: number } | null
   /** No issue prefix is known, so spend cannot be scoped to the project. */
   spendUnavailable: boolean
+  /** The spend read failed or timed out (PAN-5370): show "—" / "unavailable", as Landed does. */
+  spendError: boolean
   onAgents: () => void
   onNeedsYou: () => void
   onInReview: () => void
@@ -68,7 +58,7 @@ export interface HomeFactsProps {
 function Fact({ label, value, sub, dotClass, valueClass, onClick }: {
   label: string
   value: ReactNode
-  sub: string
+  sub: ReactNode
   dotClass?: string
   valueClass?: string
   onClick: () => void
@@ -104,6 +94,7 @@ export function HomeFacts({
   changes,
   spend,
   spendUnavailable,
+  spendError,
   onAgents,
   onNeedsYou,
   onInReview,
@@ -137,9 +128,9 @@ export function HomeFacts({
       <Fact label="Landed this week" value={landedValue} sub={landedSub} onClick={onLanded} />
       <Fact
         label="Spend this week"
-        value={spendUnavailable ? '—' : spend ? formatCost(spend.week) : '…'}
-        sub={spendUnavailable ? 'needs an issue prefix' : spend ? `${formatTodayCost(spend.today)} today` : '…'}
-        valueClass={spendUnavailable ? undefined : 'text-signal-cost-foreground'}
+        value={spendUnavailable || spendError ? '—' : spend ? <Money usd={spend.week} mode="compact" /> : '…'}
+        sub={spendUnavailable ? 'needs an issue prefix' : spendError ? 'unavailable' : spend ? <><Money usd={spend.today} mode="compact" /> today</> : '…'}
+        valueClass={spendUnavailable || spendError ? undefined : 'text-signal-cost-foreground'}
         onClick={onSpend}
       />
     </div>

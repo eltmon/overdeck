@@ -1,0 +1,124 @@
+{
+  "version": "1",
+  "issueId": "PAN-6134",
+  "created": "2026-12-06T10:15:22.011Z",
+  "updated": "2026-12-06T11:05:49.452Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T11:03Z] review-agent → CHANGES-REQUESTED — seq 1",
+      "timestamp": "2026-12-06T11:03:03.655Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T11:05Z] coderabbit → FINDINGS — seq 2",
+      "timestamp": "2026-12-06T11:05:49.452Z"
+    }
+  ],
+  "items": {
+    "create-feature-upstream": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:15:22.011Z",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "create-feature-upstream.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "create-feature-upstream.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "create-feature-upstream.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "create-feature-upstream.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "create-feature-upstream.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:30:15.917Z"
+    },
+    "repair-upstream-on-launch": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:30:26.467Z",
+      "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "repair-upstream-on-launch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "repair-upstream-on-launch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "repair-upstream-on-launch.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "repair-upstream-on-launch.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:36:23.791Z"
+    },
+    "guard-unborn-upstream-delegation": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:36:33.226Z",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "guard-unborn-upstream-delegation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:40:21.129Z"
+    },
+    "document-feature-upstream-invariant": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6134",
+      "claimedAt": "2026-12-06T10:40:22.802Z",
+      "doneAt": "2026-12-06T10:42:06.394Z"
+    },
+    "document-feature-upstream-invariant.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:42:06.394Z"
+    },
+    "document-feature-upstream-invariant.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:42:06.394Z"
+    },
+    "document-feature-upstream-invariant.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T10:42:06.394Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T11:03:03Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6134\n\n# Review — PAN-6134\n## Verdict: CHANGES REQUESTED — delegation push check now refuses every branch with no upstream (real `git config --get-all` exits 1), reversing the baseline note-and-pass behavior WI-3 said to keep\n\n## Context\n- Run ID: agent-pan-6134-review-21b52b26\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6134/.pan/review/agent-pan-6134-review-21b52b26/context.json\n- Branch / workspace: feature/pan-6134 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6134\n- PR: https://github.com/eltmon/overdeck/pull/6191\n- HEAD reviewed: 21b52b26eacd757b9b8ce5524d585df338acd74f\n- Base / prior cycle SHA: merge-base 1059d7daf49d941f37bc6c56b2012082a59b458f; no prior review cycle\n\n## Blocking Findings\n\n### [correctness] Unconfigured branches now fail the delegation push check instead of passing with a note — `src/cli/commands/delegation-push-check.ts:46`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect; in_pr_scope. It fails the xBRIEF item `guard-unborn-upstream-delegation` narrative (\"A truly unconfigured or detached branch keeps an explicit no-upstream note\"), PRD WI-3 step 4, and the module docstring (lines 9-11). No numbered `.acN` covers this case, so the failure is against the item narrative.\n- Trigger and changed-code connection: `pan worker run --machine <m>` → `startRemoteWorker` (`worker-remote.ts:121`). It passes `input.cwd` to `deps.pushCheck`, then to `checkUnpushedCommits` (`worker-remote.ts:48`), with no earlier filter for branches without an upstream. A `!check.ok` result becomes the command's error. When `@{u}..HEAD` fails and the current branch is not detached, the new fallback runs `git config --get-all branch.<b>.merge`. Real Git exits **1** when that key is absent, `runGit` rejects on any non-zero exit, and the outer `catch (error)` converts it into `{ ok: false, message: \"Could not check commits absent from origin…\" }`. The `if (!merge)` \"no upstream\" branch is unreachable with real Git: it fires only when the mocked runner returns empty stdout with success.\n- Expected / observed / impact:\n  - Expected (WI-3 step 4; docstring \"A truly unconfigured branch counts as zero, with a one-line note\"): `{ ok: true, note: \"This branch has no upstream; desk starts from origin's default branch state.\" }`, which is the baseline behavior.\n  - Observed: `{\"ok\":false,\"message\":\"Could not check commits absent from origin, so nothing was started on desk: Command failed: git config --get-all branch.localonly.merge\"}`. This holds even for a branch with zero commits beyond `origin/main` (`base-ok` in the probe).\n  - Impact: remote delegation from any branch without an upstream is refused, and the message does not mention the `--ignore-unpushed` remedy. Affected branches include workspaces made by `pan workspace create` through `src/lib/worktree.ts` (which sets no upstream), ordinary local branches in a conversation cwd, and legacy checkouts. This is a regression against the baseline.\n- Evidence: an isolated real-Git probe (`GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1`, bare origin plus clone, `git checkout -b localonly` from `main`) called the branch's `checkUnpushedCommits` and the merge-base version (`git show 1059d7daf49d:src/cli/commands/delegation-push-check.ts`) through tsx:\n  - branch: `{\"ok\":false,\"message\":\"Could not check commits absent from origin, … git config --get-all branch.localonly.merge\"}`\n  - baseline: `{\"ok\":true,\"note\":\"This branch has no upstream; desk starts from origin's default branch state.\"}`\n  - `git config --get-all branch.localonly.merge; echo $?` → `exit=1`\n  \n  The unit test `keeps an explicit no-upstream note for detached and unconfigured branches` (`tests/unit/cli/delegation-push-check.test.ts`) passes only because its mock answers `config` with `{ stdout: '\\n' }` instead of throwing as real Git does. Round-2 plan critique flagged this exact exit-1 semantic for the launch repair, and `feature-branch-upstream.ts` handles it correctly (`isMissingConfigValue`); the delegation check does not.\n- Fix: treat a `git config --get-all` rejection with exit code 1 as \"no merge configured\" and return the existing no-upstream note. Any other failure should keep the fail-closed message, and that message should name `--ignore-unpushed`. Change the test mock so the unconfigured case throws an error with `code: 1`, matching real Git, or add a real-Git case. Either way, the test must fail against the current code.\n\n## Non-blocking Findings\n- ~ **Lock-retry budget is small** (`feature-branch-upstream.ts:6-7`, 3 attempts × 25 ms). It is bounded and covered by fake-timer tests, so it meets NFR-6/AC-4a. The plan critique suggested about 5 tries over 50–200 ms. Under a real collision with another issue's two config writes, about 50 ms of total wait could still abort a launch (FR-7). Consider a slightly wider bound.\n- ? **Synchronous project resolution on the launch path.** `repairWorkspaceFeatureBranchUpstreams` calls the existing synchronous `resolveWorkspaceRepoRoots` (projects.yaml read plus `existsSync`) once per issue launch. The cost is bounded and the helper is already used on server paths, so this is not a defect. Revisit it only if launch latency shows the cost.\n- **Known non-coverage, accepted by the plan:** `pan spawn` item panes bypass `launchAgentPane`. A polyrepo launch whose cwd is a sub-repo resolves to a degraded root and is skipped. Lane and strike worktrees still track their base. Round-2 critique documents all of these, and they are not regressions.\n- **Expected behavior change, not a defect:** after launch repair, a legacy unpushed workspace's `pan task done` reports \"no upstream — push it\" until the first plain push. Round-2 critique accepted this.\n\n## Coverage\nChanged-file ledger:\n| File | Status |\n| --- | --- |\n| src/lib/workspaces/feature-branch-upstream.ts | reviewed: argv-only async git, `--get-all`/`--replace-all`, exit-1 = absent, lock-only bounded retry with re-read, repo identity in error; live probe confirms missing-key repair |\n| src/lib/workspace-manager/worktree-ops.ts | reviewed: `--no-track` only on the new-branch path; config applied on both paths before hooks; all three callers (create.ts, repos.ts, rebuild-bind-mounts.ts) pass feature branches |\n| src/lib/terminal-backends/launch.ts | reviewed: repair after workspace accept, before trust/env/startAgent; issue-only; idempotent across the `place()` retry |\n| src/cli/commands/delegation-push-check.ts | reviewed: **blocking finding** above |\n| src/lib/overdeck/feature-branch-push.ts | reviewed: comment only, explicit-refspec push unchanged |\n| src/lib/overdeck/planning-promotion.ts | reviewed: comment only |\n| docs/WORKSPACE-DEPENDENCIES.md, docs/XBRIEF.md | reviewed: base-ref vs upstream, first-push, explicit-refspec rationale |\n| .overdeck/context/codebase/concerns.md | reviewed: new invariant, one `last-verified: 2026-11-04` line kept |\n| changelog.d/pan-6134.md | reviewed |\n| tests (6 files) | reviewed: the delegation and worker-remote diffs in full; the mock setup of feature-branch-upstream.test.ts and launch-feature-upstream.test.ts (the launch test mocks the repair module, and its real-Git half covers the repair); test names and assertions of the real-Git suites, which isolate global/system config and restore env; fake timers used for retry. Missing-key repair, which the mocks do not exercise against real Git, was confirmed by a live probe. The delegation mock does not model Git's exit 1 (see blocker) |\n| .pan/drafts/*, .pan/specs/*, .pan/continues/* | reviewed as requirement sources; not code |\n\nDimensions:\n- Correctness: one blocker (above). The creation and launch repair paths are correct, including missing, wrong and multi-valued keys, detached heads, non-matching branches, degraded roots and missing roots.\n- Security: no shell strings; every value is an argv element. Config keys and values are fixed or derived from the issue and project config. The git exec guard env is inherited, so hooks and fsmonitor stay disabled for dashboard-run git. Under the documented trusted-agent model, nothing new is exposed.\n- Performance: at most 5 local git calls per writable root per issue launch, plus one existing synchronous config resolve. Bounded.\n- Requirements/UX: see the matrix below.\n\nAC matrix:\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 | met | create-worktree-fetch test `cuts a branch absent on origin…` (SHA = main, remote/merge set); mocked argv `--no-track` |\n| AC-2 | met | same test: `@{upstream}` throws before push, plain `git push` then resolves `origin/feature/pan-2` |\n| AC-3 | met | `checks out an unfetched remote feature branch at its origin SHA…` + config assertions |\n| AC-4 | met | tests/lib/workspace-manager.test.ts polyrepo fe/api config, no config call for symlink `docs` |\n| AC-4a | met | fake-timer retry, re-read-correct, exhausted and non-lock tests |\n| AC-5 | met | launch-feature-upstream `repairs an issue workspace before startAgent`; real-Git monorepo repair test |\n| AC-6 | met | real-Git polyrepo prefixed-branch repair test |\n| AC-7 | met | skip test (correct/detached/non-matching/degraded/missing/non-repo); conversation launch test |\n| AC-8 | met | `rejects before startAgent…`; `identifies the repository…` |\n| AC-9 | met | unborn + 1 commit refuses with `--push-first`/`--ignore-unpushed` text (unit and worker-remote) |\n| AC-10 | met | zero-count pass; `--push-first` pushes |\n| AC-11 | met | docs/concerns/comments/changelog diff |\n| AC-12 | met | targeted suites green; verification gate typecheck+lint green; no execSync or shell git added |\n| xBRIEF item ACs (create-feature-upstream.ac1-5, repair-upstream-on-launch.ac1-4, guard-unborn-upstream-delegation.ac1-3, document-feature-upstream-invariant.ac1-3) | met | they map 1:1 onto the PRD's AC-1 to AC-11 rows above |\n| guard-unborn-upstream-delegation narrative / WI-3 step 4 (unconfigured branch keeps the note) | **unmet** | real-Git probe above |\n\n## Verification\n- `npx vitest run` on the 6 changed or new suites: 48/48 passed.\n- `npx vitest run tests/unit/lib/terminal-backends/ src/lib/workspace-manager/__tests__/worktree-ops.test.ts`: 26 files, 256 tests passed (every existing launch-* suite re-run).\n- `npm run lint:effect-diagnostics`: passed (227 known, none new).\n- `overdeck/verification` status on this HEAD: passed (typecheck+lint).\n- CI test shards, build, lint-group core/effect/skills and e2e on PR #6191 at this HEAD: **pending**, so unverified, not green.\n- Real-Git probes (scratchpad, isolated config): delegation check on an unconfigured branch (branch vs baseline), and launch repair on a matching branch with no upstream keys (writes `origin` / `refs/heads/feature/zzz-1`, as expected).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6134/.pan/review/agent-pan-6134-review-21b52b26/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6134 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 2,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-06T11:05:49Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6134 (PR #6191)\n\nCodeRabbit posted 5 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4816449051 · src/cli/commands/delegation-push-check.ts:46 [Major]: Handle a missing merge setting as an unconfigured branch.\n  https://github.com/eltmon/overdeck/pull/6191#discussion_r4816449051\n- Thread 4816449055 · src/cli/commands/delegation-push-check.ts:49 [Minor]: A branch with `merge` but no `remote` can be refused instead of getting the no-upstream note.\n  https://github.com/eltmon/overdeck/pull/6191#discussion_r4816449055\n- Thread 4816449058 · src/lib/workspace-manager/worktree-ops.ts:164 [Major]: A failed upstream step leaves a worktree that blocks the retry.\n  https://github.com/eltmon/overdeck/pull/6191#discussion_r4816449058\n- Thread 4816449060 · src/lib/workspaces/feature-branch-upstream.ts:41 [Minor]: Preserve empty config values during normalization.\n  https://github.com/eltmon/overdeck/pull/6191#discussion_r4816449060\n- Thread 4816449062 · src/lib/workspaces/feature-branch-upstream.ts:130 [Minor]: Exclude symlink members from launch repair.\n  https://github.com/eltmon/overdeck/pull/6191#discussion_r4816449062\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6191/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6134 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6191 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    }
+  ]
+}

@@ -6,7 +6,13 @@
  *   all run.
  * - `POST /api/backend-restart-recovery/resume-all` (`operate`): resume them
  *   one at a time in the background; 202, or 409 while a run is in progress or
- *   when there is nothing to resume.
+ *   when there is nothing to resume. An optional JSON body
+ *   `{ "conversations"?: string[], "agents"?: string[] }` resumes only the
+ *   offered items it names (PAN-5803); a malformed body is 400
+ *   `invalid-selection`.
+ * - `POST /api/backend-restart-recovery/stop` (`operate`, PAN-5803): stop a
+ *   running Resume all before its next resume and keep the offer; 200, or 409
+ *   `not-running`.
  * - `POST /api/backend-restart-recovery/dismiss` (`operate`): drop the offer.
  *   A running Resume all stops before its next resume.
  *
@@ -20,6 +26,8 @@ import {
   dismissBackendRestartRecovery,
   getBackendRestartRecoverySnapshot,
   startBackendRestartResumeAll,
+  stopBackendRestartResumeAll,
+  type ResumeSelection,
 } from '../services/backend-restart-recovery.js';
 import { httpHandler } from './http-handler.js';
 import { validateOrigin } from './origin-validation.js';
@@ -30,6 +38,28 @@ const getRecoveryRoute = HttpRouter.add(
   httpHandler(Effect.promise(async () => jsonResponse(await getBackendRestartRecoverySnapshot()))),
 );
 
+const isStringArray = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((item) => typeof item === 'string');
+
+/** The selection in a resume-all body: undefined for an empty body, null when malformed. */
+export function parseResumeSelection(text: string): ResumeSelection | undefined | null {
+  if (!text.trim()) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const { conversations, agents } = parsed as Record<string, unknown>;
+  if (conversations !== undefined && !isStringArray(conversations)) return null;
+  if (agents !== undefined && !isStringArray(agents)) return null;
+  return {
+    ...(conversations !== undefined ? { conversations } : {}),
+    ...(agents !== undefined ? { agents } : {}),
+  };
+}
+
 const resumeAllRoute = HttpRouter.add(
   'POST',
   '/api/backend-restart-recovery/resume-all',
@@ -37,12 +67,31 @@ const resumeAllRoute = HttpRouter.add(
     const request = yield* HttpServerRequest.HttpServerRequest;
     const originCheck = validateOrigin(request);
     if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
-    const result = yield* Effect.promise(() => startBackendRestartResumeAll());
+    const selection = parseResumeSelection(yield* request.text.pipe(Effect.orElseSucceed(() => '')));
+    if (selection === null) {
+      return jsonResponse(
+        { error: 'Selection must be { conversations?: string[], agents?: string[] }', code: 'invalid-selection' },
+        { status: 400 },
+      );
+    }
+    const result = yield* Effect.promise(() => startBackendRestartResumeAll(selection));
     if (result.started) return jsonResponse(result, { status: 202 });
     const error = result.reason === 'running'
       ? 'Resume all is already running'
-      : 'No conversations are waiting to be resumed after a terminal-backend restart';
+      : 'No sessions are waiting to be resumed after a restart or shutdown';
     return jsonResponse({ error, code: result.reason }, { status: 409 });
+  })),
+);
+
+const stopRoute = HttpRouter.add(
+  'POST',
+  '/api/backend-restart-recovery/stop',
+  httpHandler(Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const originCheck = validateOrigin(request);
+    if (!originCheck.ok) return jsonResponse({ error: originCheck.error }, { status: 403 });
+    if (stopBackendRestartResumeAll()) return jsonResponse({ stopping: true });
+    return jsonResponse({ error: 'No Resume all run is in progress', code: 'not-running' }, { status: 409 });
   })),
 );
 
@@ -58,4 +107,4 @@ const dismissRoute = HttpRouter.add(
   })),
 );
 
-export const backendRestartRecoveryRouteLayer = Layer.mergeAll(getRecoveryRoute, resumeAllRoute, dismissRoute);
+export const backendRestartRecoveryRouteLayer = Layer.mergeAll(getRecoveryRoute, resumeAllRoute, stopRoute, dismissRoute);

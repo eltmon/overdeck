@@ -1,0 +1,810 @@
+{
+  "version": "1",
+  "issueId": "PAN-6057",
+  "created": "2026-12-05T11:10:14.428Z",
+  "updated": "2026-12-05T18:59:22.793Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:29Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-05T17:29:04.748Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T17:38:34.967Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:40Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-05T17:40:21.341Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T17:42Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-05T17:42:18.973Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T18:51:53.705Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T18:55Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-05T18:55:01.489Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T18:59:22.793Z"
+    }
+  ],
+  "items": {
+    "config": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:10:14.428Z",
+      "doneAt": "2026-12-05T11:15:34.768Z"
+    },
+    "config.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:15:34.768Z"
+    },
+    "config.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:15:34.768Z"
+    },
+    "config.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:15:34.768Z"
+    },
+    "config.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:15:34.768Z"
+    },
+    "contracts-limits": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:15:43.594Z",
+      "doneAt": "2026-12-05T11:17:35.030Z"
+    },
+    "contracts-limits.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:17:35.030Z"
+    },
+    "contracts-limits.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:17:35.030Z"
+    },
+    "contracts-limits.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:17:35.030Z"
+    },
+    "contracts-limits.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:17:35.030Z"
+    },
+    "reset-text": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:17:36.482Z",
+      "doneAt": "2026-12-05T11:20:29.581Z"
+    },
+    "reset-text.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:20:29.581Z"
+    },
+    "reset-text.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:20:29.581Z"
+    },
+    "reset-text.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:20:29.581Z"
+    },
+    "claude-403": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:20:31.157Z",
+      "doneAt": "2026-12-05T11:25:45.332Z"
+    },
+    "claude-403.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:25:45.332Z"
+    },
+    "claude-403.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:25:45.332Z"
+    },
+    "claude-403.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:25:45.332Z"
+    },
+    "codex-detect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:25:55.799Z",
+      "doneAt": "2026-12-05T11:30:25.715Z"
+    },
+    "codex-detect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:25.715Z"
+    },
+    "codex-detect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:25.715Z"
+    },
+    "codex-detect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:25.715Z"
+    },
+    "codex-detect.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:30:25.715Z"
+    },
+    "acp-detect": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:30:27.911Z",
+      "doneAt": "2026-12-05T11:34:08.752Z"
+    },
+    "acp-detect.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:08.752Z"
+    },
+    "acp-detect.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:08.752Z"
+    },
+    "acp-detect.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:34:08.752Z"
+    },
+    "kimi-pane": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:34:10.336Z",
+      "doneAt": "2026-12-05T11:36:33.592Z"
+    },
+    "kimi-pane.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:36:33.592Z"
+    },
+    "kimi-pane.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:36:33.592Z"
+    },
+    "kimi-pane.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:36:33.592Z"
+    },
+    "reader-registry": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:36:35.010Z",
+      "doneAt": "2026-12-05T11:38:54.627Z"
+    },
+    "reader-registry.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:38:54.627Z"
+    },
+    "reader-registry.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:38:54.627Z"
+    },
+    "reader-registry.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:38:54.627Z"
+    },
+    "reader-registry.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:38:54.627Z"
+    },
+    "hold-reset": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:38:56.144Z",
+      "doneAt": "2026-12-05T11:41:11.385Z"
+    },
+    "hold-reset.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:41:11.385Z"
+    },
+    "hold-reset.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:41:11.385Z"
+    },
+    "hold-reset.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T11:41:11.385Z"
+    },
+    "hold-sources": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T11:41:19.405Z",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-sources.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-sources.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-sources.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-sources.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-sources.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:05:35.458Z"
+    },
+    "hold-auto-continue": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:05:37.395Z",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-auto-continue.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-auto-continue.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-auto-continue.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-auto-continue.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-auto-continue.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:15:04.509Z"
+    },
+    "hold-notify": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:15:20.190Z",
+      "doneAt": "2026-12-05T12:27:47.765Z"
+    },
+    "hold-notify.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:27:47.765Z"
+    },
+    "hold-notify.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:27:47.765Z"
+    },
+    "hold-notify.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:27:47.765Z"
+    },
+    "near-limit-server": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:28:00.193Z",
+      "doneAt": "2026-12-05T12:30:15.367Z"
+    },
+    "near-limit-server.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:15.367Z"
+    },
+    "near-limit-server.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:15.367Z"
+    },
+    "near-limit-server.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:15.367Z"
+    },
+    "near-limit-server.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:30:15.367Z"
+    },
+    "cost-alert": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:30:17.075Z",
+      "doneAt": "2026-12-05T12:32:57.702Z"
+    },
+    "cost-alert.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:57.702Z"
+    },
+    "cost-alert.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:57.702Z"
+    },
+    "cost-alert.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:32:57.702Z"
+    },
+    "headroom-lib": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:32:59.390Z",
+      "doneAt": "2026-12-05T12:35:28.072Z"
+    },
+    "headroom-lib.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:35:28.072Z"
+    },
+    "headroom-lib.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:35:28.072Z"
+    },
+    "headroom-lib.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:35:28.072Z"
+    },
+    "preflight-swarm": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:35:29.813Z",
+      "doneAt": "2026-12-05T12:37:13.370Z"
+    },
+    "preflight-swarm.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:13.370Z"
+    },
+    "preflight-swarm.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:13.370Z"
+    },
+    "preflight-swarm.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:37:13.370Z"
+    },
+    "preflight-flywheel": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:37:15.123Z",
+      "doneAt": "2026-12-05T12:39:18.099Z"
+    },
+    "preflight-flywheel.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:39:18.099Z"
+    },
+    "preflight-flywheel.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:39:18.099Z"
+    },
+    "preflight-flywheel.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:39:18.099Z"
+    },
+    "preflight-orders": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:39:20.020Z",
+      "doneAt": "2026-12-05T12:56:00.981Z"
+    },
+    "preflight-orders.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:56:00.981Z"
+    },
+    "preflight-orders.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:56:00.981Z"
+    },
+    "preflight-orders.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T12:56:00.981Z"
+    },
+    "issue-daily-limit": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T12:56:08.533Z",
+      "doneAt": "2026-12-05T13:01:38.884Z"
+    },
+    "issue-daily-limit.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:38.884Z"
+    },
+    "issue-daily-limit.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:38.884Z"
+    },
+    "issue-daily-limit.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:01:38.884Z"
+    },
+    "compact-send-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T13:01:40.368Z",
+      "doneAt": "2026-12-05T13:08:34.428Z"
+    },
+    "compact-send-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:08:34.428Z"
+    },
+    "compact-send-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:08:34.428Z"
+    },
+    "compact-send-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:08:34.428Z"
+    },
+    "compact-send-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:08:34.428Z"
+    },
+    "idle-compaction-patrol": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T13:08:43.147Z",
+      "doneAt": "2026-12-05T13:11:29.234Z"
+    },
+    "idle-compaction-patrol.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:29.234Z"
+    },
+    "idle-compaction-patrol.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:29.234Z"
+    },
+    "idle-compaction-patrol.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:29.234Z"
+    },
+    "idle-compaction-patrol.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T13:11:29.234Z"
+    },
+    "fallback-resolve": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T13:11:48.746Z",
+      "doneAt": "2026-12-05T14:26:35.852Z"
+    },
+    "fallback-resolve.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:26:35.852Z"
+    },
+    "fallback-resolve.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:26:35.852Z"
+    },
+    "fallback-resolve.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:26:35.852Z"
+    },
+    "fallback-resolve.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:26:35.852Z"
+    },
+    "limit-card": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:27:10.579Z"
+    },
+    "limit-card-handoff": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:27:54.882Z",
+      "doneAt": "2026-12-05T14:35:44.768Z"
+    },
+    "limit-card-handoff.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:44.768Z"
+    },
+    "limit-card-handoff.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:44.768Z"
+    },
+    "limit-card-handoff.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:35:44.768Z"
+    },
+    "limit-card-chatgpt": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:35:46.663Z",
+      "doneAt": "2026-12-05T14:38:01.726Z"
+    },
+    "limit-card-chatgpt.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:38:01.726Z"
+    },
+    "limit-card-chatgpt.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:38:01.726Z"
+    },
+    "limit-card-chatgpt.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:38:01.726Z"
+    },
+    "limited-marks": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:38:12.226Z",
+      "doneAt": "2026-12-05T14:43:27.950Z"
+    },
+    "limited-marks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:43:27.950Z"
+    },
+    "limited-marks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:43:27.950Z"
+    },
+    "limited-marks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:43:27.950Z"
+    },
+    "limited-marks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:43:27.950Z"
+    },
+    "limit-toast": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:43:29.412Z",
+      "doneAt": "2026-12-05T14:48:45.917Z"
+    },
+    "limit-toast.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:45.917Z"
+    },
+    "limit-toast.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:45.917Z"
+    },
+    "limit-toast.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:48:45.917Z"
+    },
+    "fallback-notice": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:48:57.154Z",
+      "doneAt": "2026-12-05T14:52:12.337Z"
+    },
+    "fallback-notice.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:52:12.337Z"
+    },
+    "fallback-notice.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:52:12.337Z"
+    },
+    "fallback-notice.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:52:12.337Z"
+    },
+    "autocompact-tick": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:52:21.310Z",
+      "doneAt": "2026-12-05T14:59:30.804Z"
+    },
+    "autocompact-tick.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:59:30.804Z"
+    },
+    "autocompact-tick.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:59:30.804Z"
+    },
+    "autocompact-tick.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T14:59:30.804Z"
+    },
+    "composer-readout": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T14:59:41.350Z",
+      "doneAt": "2026-12-05T15:11:48.513Z"
+    },
+    "composer-readout.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:11:48.513Z"
+    },
+    "composer-readout.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:11:48.513Z"
+    },
+    "composer-readout.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:11:48.513Z"
+    },
+    "composer-readout.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:11:48.513Z"
+    },
+    "usage-limits-command": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:11:56.024Z",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "usage-limits-command.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:18:54.041Z"
+    },
+    "near-limit-needs-you": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:19:06.051Z",
+      "doneAt": "2026-12-05T15:29:14.386Z"
+    },
+    "near-limit-needs-you.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:29:14.386Z"
+    },
+    "near-limit-needs-you.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:29:14.386Z"
+    },
+    "near-limit-needs-you.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:29:14.386Z"
+    },
+    "near-limit-needs-you.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:29:14.386Z"
+    },
+    "compact-send-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:29:15.834Z",
+      "doneAt": "2026-12-05T15:35:17.464Z"
+    },
+    "compact-send-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:35:17.464Z"
+    },
+    "compact-send-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:35:17.464Z"
+    },
+    "compact-send-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:35:17.464Z"
+    },
+    "compact-send-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:35:17.464Z"
+    },
+    "settings-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:35:19.034Z",
+      "doneAt": "2026-12-05T15:39:37.640Z"
+    },
+    "settings-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:39:37.640Z"
+    },
+    "settings-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:39:37.640Z"
+    },
+    "settings-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:39:37.640Z"
+    },
+    "settings-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:39:37.640Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:39:45.267Z",
+      "doneAt": "2026-12-05T15:41:39.761Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:39.761Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:39.761Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:39.761Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T15:41:39.761Z"
+    },
+    "uat-evidence": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6057",
+      "claimedAt": "2026-12-05T15:41:41.317Z",
+      "doneAt": "2026-12-05T16:08:26.722Z"
+    },
+    "uat-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:08:26.722Z"
+    },
+    "uat-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:08:26.722Z"
+    },
+    "uat-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T16:08:26.722Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T17:29:04Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6057\n\nPull request: https://github.com/eltmon/overdeck/pull/6104 (head `8098df49`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145758604721/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47547227984/job/145758604721  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/flywheel/no-loss.test.ts\u001b[2m [ tests/unit/flywheel/no-loss.test.ts ]\u001b[22m\n\u001b[31m\u001b[1mError\u001b[22m: Hook timed out in 5000ms.\nIf this is a long-running hook, pass a timeout value as the last argument or configure it globally with \"hookTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/flywheel/no-loss.test.ts:\u001b[2m109:1\u001b[22m\u001b[39m\n    \u001b[90m107|\u001b[39m \u001b[35mlet\u001b[39m flywheelCommand\u001b[33m:\u001b[39m \u001b[33mCommand\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m108|\u001b[39m\n    \u001b[90m109|\u001b[39m \u001b[34mbeforeAll\u001b[39m(\u001b[35masync\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m   |\u001b[39m \u001b[31m^\u001b[39m\n    \u001b[90m110|\u001b[39m   ({ flywheelRouteLayer } = await import('../../../src/dashboard/serve…\n    \u001b[90m111|\u001b[39m   const { registerFlywheelCommands } = await import('../../../src/cli/…\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m804 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (807)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-05T17:40:21Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6057\n\n# Review — PAN-6057\n## Verdict: CHANGES REQUESTED — the new per-entry hold routes bypass the isolated-agent fence (CI fails `isolated-agent-fence.test.ts`), ComposerFooter raises the React Compiler skip baseline (CI fails `test-e2e`), and quick-create sends the fallback model with the default model's harness\n\n## Context\n- Run ID: agent-pan-6057-review-9f4a0b037\n- Manifest: .pan/review/agent-pan-6057-review-9f4a0b037/context.json\n- Branch / workspace: feature/pan-6057 · workspaces/feature-pan-6057\n- PR: #6104\n- HEAD reviewed: 9f4a0b0372e2db1ff1bd24bf20a3b12ade90c634\n- Base: d27a5f4bb5f (merge-base with origin/main). Prior cycle: the review of 8098df49 (run agent-pan-6057-review-8098df49) was never signalled. The head moved during it. The delta 8098df49..9f4a0b03 is d0ba8b768a0, which makes the flywheel route load the plan-usage modules lazily, plus an xBRIEF chore. I reviewed that delta, and it is correct.\n\n## Blocking Findings\n\n### [security] New per-entry hold routes are not fenced for isolated agent tokens — `src/dashboard/server/isolated-agent-fence.ts:218`\n- Severity: ! (fails CI on an explicit, in-scope gate)\n- Classification / requirement scope: implementation defect; in_pr_scope (PAN-5754 isolation boundary; PRD NFR-5 route checklist)\n- Trigger and changed-code connection: the PR adds `POST /api/usage-limit-hold/:id/auto-continue` and `POST /api/usage-limit-hold/:id/resume` with scope `operate` (`route-scopes.ts`). Work and worker agent tokens carry `operate` (`src/lib/mcp/agent-token.ts:39-45`). `FENCED_ROUTES` fences the sibling `resume-all` and `stop` routes but not the new routes. The new routes also do not match `CONVERSATION_PREFIX` or `AGENT_TARGET_PATH`, so `isolatedAgentFence` returns null for them.\n- Expected / observed / impact: an isolated work agent can resume or flip auto-continue on any held session, including another issue's agents and the operator's conversations. That is the same reach PAN-5754 deliberately removed from `resume-all`. The message text is fixed, so the harm is bounded, but the isolation boundary regresses.\n- Evidence: CI run 47547227984 (head 8098df49), job test-shard (2/4): `isolated-agent-fence.test.ts` has 2 failures: `POST /api/usage-limit-hold/:id/auto-continue: expected null to be 'isolated-fenced'` and the classification test `expected [ …(3) ] to deeply equal []`. The 3 unclassified rows are the two hold routes and `POST /api/conversations/:name/compact-and-send`. 9f4a0b03 does not touch the fence or its test, so the failure persists (the run for 9f4a0b03 was still in progress when I wrote this).\n- Fix: fence the per-entry hold writes, for example by adding `'/api/usage-limit-hold/'` to `FENCED_WRITE_PREFIXES` (GETs return earlier, so the snapshot read stays open). Then classify the three rows in `ISOLATED_ROUTE_CLASS`: the two hold routes `fenced`, and `compact-and-send` `target` (it is already covered by the `/api/conversations/<name>` target rule).\n\n### [requirements] ComposerFooter raises the React Compiler skip count from 5 to 7 — `src/dashboard/frontend/src/components/chat/ComposerFooter.tsx`\n- Severity: ! (red mandatory CI job caused by this PR)\n- Classification / requirement scope: implementation defect; in_pr_scope\n- Trigger and changed-code connection: this PR's ComposerFooter edits (the `/usage-limits` intercept, the compact-and-send branch in `handleSubmit`, and the new hooks) push the file past its baseline row (`scripts/react-compiler-skip-baseline.txt:79`, `5 …ComposerFooter.tsx`). The reported skip reason is `(BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause`.\n- Expected / observed / impact: `src/__tests__/reactCompilerCoverage.test.ts` fails with `raised: [\"src/dashboard/frontend/src/components/chat/ComposerFooter.tsx\"]`. Main (6aaf26be) is green on this test.\n- Evidence: CI run 47547227984, job test-e2e (\"Frontend test subset\"): `ComposerFooter.tsx: 7 skip(s), baseline 5`. 9f4a0b03 does not change ComposerFooter or the baseline. I could not re-run the check locally because the sandbox refused tsx's IPC pipe (EPERM on listen).\n- Fix: restructure the new code so that no new function hits the compiler's try/finally bail-out. For example, move the compact-and-send and `/usage-limits` branches out of `handleSubmit` into a helper without try/finally, or move the async send into `useCompactAndSend`. Do not raise the baseline row; agents are told to fix the component instead.\n\n### [correctness] Quick-create sends the fallback model with the default model's harness — `src/dashboard/frontend/src/components/frame/deck/useCreateConversation.ts:52-68`\n- Severity: ! (FR-11's main path launches the wrong harness)\n- Classification / requirement scope: implementation defect, plus a spec gap: AC-4 and the WI-25 test assert only `model`. in_pr_scope (FR-11, NonGoal 4 \"no change to agent model routing\").\n- Trigger and changed-code connection: `create()` resolves `model` through `resolveNewConversationModel`, but it still posts `harness = harnessOverride ?? defaultHarness` (`loadStoredHarness()`, the harness paired with the default model). The server honours an explicit harness (`resolveAllowedHarness` → `resolveHarness({ explicit })`, `src/lib/harness-resolve.ts:93`). Exhaustion is per provider, so in practice the fallback always belongs to another provider, and the payload is always a cross-provider pair. `fallbackModel.ts` states the intended behaviour itself: \"The fallback runs on its own provider's harness\".\n- Expected / observed / impact: the conversation should start on the fallback model with that model's provider harness.\n  - Claude default (`claude-code`) with a `gpt-5.6` fallback: GPT launches on Claude Code through CLIProxy instead of the configured `openai → codex` harness. It works only when CLIProxy is up, and it bypasses provider-harness routing.\n  - GPT default (`codex`) with a Claude fallback: `canUseHarness('codex', claude-…)` passes the policy check (only the version floor applies, `harness-policy.ts:158-174`). So a Codex CLI session is launched with a Claude model id, which the ChatGPT backend does not serve.\n  - `NewConversationDialog` has the same gap: `FallbackModelNotice` calls `chooseModel`, which does not touch the dialog's `harness` state. The Harness field is visible there, so the operator can see the mismatch. `HomeComposer` is fine because the `ModelPicker` `followProviderDefault` effect re-syncs the harness.\n- Evidence: static trace of the create path and the server's harness resolution. `useCreateConversation.test.tsx` asserts `{ model: 'gpt-5.6' }` and does not check the harness. Evidence limit: I did not launch a Codex conversation with a Claude model. The failure of that pair is inferred from Codex CLI serving OpenAI models only.\n- Fix: when `fallbackFrom` is set, omit `harness` from the payload so the server resolves the fallback's provider default, or resolve the harness through the same provider-harness map the picker uses. In `NewConversationDialog`, set the harness to the fallback's provider default when the notice applies the fallback. Assert the harness in the WI-25 test.\n\n## Non-blocking Findings\n\n- `~` [correctness] **Compact-and-send can drop the operator's message silently.** `src/lib/overdeck/conversation-compact-send.ts`, the `runCompactAndSend` tail: `await deps.sendMessage(conv.name, message).catch(() => undefined)` ignores a returned `{ ok: false }` (the door's 409 `permission-pending` or `input-target-not-main`, or a 502 `not-delivered`). The composer has already been cleared and has shown \"your message is sent when it finishes\". Fix: when the final send fails, record an activity entry that includes the message text (or keep the draft).\n- `~` [correctness] **A held `message-owed` entry can still send the continue message after the session moved on.** In `usage-limit-hold.ts` `scanUsageLimitHolds`, a null detection deletes `blocked` entries only. A transcript or pane-text entry in `message-owed` (after a 409 refusal) is retried after 60 s even when the operator's own message already cleared the limit record. This pattern existed for pane-menu entries, but transcript entries can be re-checked cheaply. Suggest dropping non-menu `message-owed` entries whose detection became null.\n- `?` [spec] **The stale guard can be defeated by the snapshot precedence.** FR-2 puts `snapshotResetsAt` above the message text. Suppose an old, idle limit record has only text and its provider is exhausted now for an unrelated reason. That entry gets a future reset, so it is not stale, and it would auto-continue after a reload. Impact needs a real repro (Codex or Claude text-only records with a currently exhausted provider). Consider skipping the snapshot for records older than the snapshot window's start.\n- `?` **Snooze state is local to the card.** `UsageLimitActions` `snoozed` starts false. A conversation that `usage.snooze_limited` snoozed automatically therefore shows \"Snooze until reset\" rather than \"Wake now\". The button is cosmetic and still works.\n- Note: the changelog says the headroom warning prints \"before a run\". The `flywheel` and `orders` CLIs print it after the start; the feature docs correctly say \"after the start\".\n- Note: `useDecisions` reads `['settings']` cache-only (`enabled: false`). Until another surface has fetched the settings, Needs-you rows use warn 80. Other always-mounted surfaces (`CloisterStatusBar`, `LowCostModePill`) do fetch it, so the window is short.\n\n## Coverage\n\n**Changed-file ledger** (reviewed unless noted):\n- Server hold: `services/usage-limit-hold.ts` (read in full, 850 lines, at the budget), `usage-limit-hold-sources.ts`, `usage-limit-hold-store.ts`, `routes/usage-limit-hold.ts`. Reviewed: the scan/key/resumedKeys logic, the stale guard, the auto cap, the cancel persistence and fixture mode.\n- `src/lib/usage-limit-hold.ts`: reset precedence, `holdResumeMode`, `isStaleHoldEntry`.\n- Detection libs: `conversation-usage-limit.ts`, `conversation-provider-error.ts` (403 form), `acp-usage-limit.ts`, `kimi-pane-usage-limit.ts` (CP-1 fallback noted in the header), `codex-thread-status.ts`, `codex-provider-error.ts`, `limit-reset-text.ts`, `conversation-list.ts`, `conversation-scheduled-messages.ts`. Scheduled messages stay Claude-only: `scheduleConversationMessage` and `LimitResetNotice` are gated by `conversationSupportsScheduledMessages`.\n- Contracts: `plan-usage-limits.ts`, `usage-limit-hold.ts`, `telemetry.ts`, `index.ts`.\n- Alerts, patrols and doors: `plan-usage-alerts.ts`, `idle-compaction.ts` (`lastTurnAt` is returned by `context-usage.ts:105`), `conversation-compact-send.ts` (lib and route), `issue-daily-limit.ts`, `routes/issues.ts`, `service-health.ts` (cost alert), `main.ts` (+2, at 993), `server.ts`, `route-scopes.ts`, `no-loss-matrix.ts`, `docs/TELEMETRY.md`.\n- Pre-flight: `lib/plan-usage/headroom.ts`, `cli/commands/swarm.ts`, `flywheel.ts`, `orders.ts`, `orders-shared.ts`, `routes/flywheel.ts` (including the lazy-import delta), `routes/orders.ts`, `lib/orders/types.ts`.\n- Config: `lib/plan-usage/config.ts`, `settings-api-usage.ts`, `Settings/types.ts`, `UsageSection.tsx`.\n- Frontend: `UsageLimitActions`, `UsageLimitReachedCard`, `useUsageLimitHoldEntry`, `usageLimitHold.ts`, `useDecisions.ts`, `selectors/needsYou.ts`, `DecisionsPanel`, `MobileNeedsYou`, `planUsageAlerts.ts`, `fallbackModel.ts`, `FallbackModelNotice`, `useCreateConversation`, `HomeComposer`, `NewConversationDialog`, `DeckDialogsHost`, `ForkModal`, `ComposerFooter`, `ComposerToolbar`, `useCompactAndSend`, `UsageLimitsBanner`, `LimitsReadout`, `PlanUsageWidget`, `contextWindow.ts` (CP-3 fallback: null threshold), `ConversationRow`, `conversationMeta`, `AgentStepRow`, `UsageLimitMark`, `useUsageLimitToasts`, `MessagesTimeline`/`.logic`/`TimelineRowRenderer`/`PaneChoiceCard`/`ConversationPanel`, `IssueHeaderFacts`.\n- Skimmed (low risk; their diffs are small wiring or display): `ProviderLimitRows`, `PlanUsageAlertCard`, `PlanUsagePopover`, `ContextWindowMeter`, `BookHeader`, `FlywheelConversationPane`, `LeftColumn`, `slashCommands`, `chat-types`, `pendingInput`, `queries.ts`, `usePlanUsagePrefs`, `useUsageSettings`.\n- Docs (`features/*.mdx`, `reference/settings.mdx`, `configuration/order-books.mdx`, `docs/DASHBOARD-ARCHITECTURE.md`, `.overdeck/context/codebase/architecture.md`, changelog), the plan artifacts, the UAT PNGs and the spec: reviewed for claims. The flywheel and swarm headroom text matches the code.\n- Tests: read the AC-bearing tests (`usage-limit-hold-auto-continue`, `-sources`, `plan-usage-alerts`, `swarm-headroom`, `useCreateConversation`). I did not read the remaining test files line by line; CI covers them.\n\n**Stub UI flags (9)** — none is a stub; each has a real writer:\n- `FallbackModelNotice` 46/48/51: `decided`/`closed`/`defaultsSettled` (writers: decide-once block, Use/Dismiss, `ensureDefaultConversationModel` effect).\n- `UsageLimitActions` 146/148/149: `busy`/`snoozed`/`copied` (writers: `run`, triage callbacks, `copyError`).\n- `UsageLimitsBanner` 23: `revealed` (email click).\n- `UsageLimitReachedCard` 25: `copied` (admin copy).\n- `LimitsReadout` 49: `open` (button toggle, outside-click, Escape).\n\n**Dimensions:**\n- Correctness: three findings above (one blocking).\n- Security: fence bypass (blocking). Origin and scope checks are present on all new routes; `compact-and-send` is target-fenced through the conversation prefix. No injection or secret exposure found.\n- Performance: the hold now reads a 64 KB transcript tail per live session every 30 s, 4 at a time. That is bounded and acceptable. The idle-compaction patrol (opt-in only) runs `computeContextUsage` per live Claude conversation per minute and uses the cached boundary offsets.\n- Requirements: see the matrix below.\n\n**Acceptance criteria (PRD §7; the manifest list is empty):**\n- AC-1 met: `usage-limit-hold-sources.test.ts` (Codex rollout fixture, transcript entry with the rollout reset) and `usage-limit-hold-auto-continue.test.ts` (fake timers; resume at reset + 60 s).\n- AC-2 met: `plan-usage-alerts.test.ts` (appended → duplicate) and `planUsageAlerts.test.ts` (one row per window).\n- AC-3 met: `swarm-headroom.test.ts` (prints the line, then calls `ensureSwarmForeman`; failure prints nothing).\n- AC-4 met as written (model only, no fallback ⇒ default; `useCreateConversation.test.tsx`), but FR-11's harness is wrong: blocker 3.\n- AC-5 met: `conversation-provider-error`, `acp-usage-limit` and `kimi-pane-usage-limit` tests.\n- AC-6 unmet: the route rows exist (scopes, telemetry, `TELEMETRY.md`, no-loss), but the isolated-route classification and fence are missing, so CI is red. `main.ts` is at 993 and no file is over 1000.\n- AC-DOCS met (lint:docs is in CI lint groups; no docs failure reported).\n- NonGoals: none of the 8 is violated, except NonGoal 4 by implication through blocker 3's harness routing.\n\n## Verification\n- CI for 8098df49 (run 47547227984): test-shard (1/4) failed because `flywheel/no-loss.test.ts` hook timed out at 5 s; d0ba8b768a0 fixes it. test-shard (2/4) failed on `isolated-agent-fence.test.ts` (2 tests; blocker 1). test-e2e failed on `reactCompilerCoverage.test.ts` (blocker 2). These passed: lint-group (core, effect, state, skills), build, smoke and shards 3 and 4. `lint:effect-diagnostics` ran in lint-group (effect), which passed for 8098df49; the delta adds only dynamic imports.\n- CI for 9f4a0b03 (run 47548670031): in progress at review time, so unverified. Neither failing test's inputs changed in the delta, so both failures are expected to recur.\n- `overdeck/verification`: passed (typecheck + lint).\n- Local: `reactCompilerCoverage.ts --check` could not run here (the sandbox returned EPERM on tsx's IPC pipe). I ran no other tests; the CI results above cover the gaps.\n\n## Scope Note\nThe branch head moved during the previous review run, so that run was never signalled. This report supersedes it.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6057/.pan/review/agent-pan-6057-review-9f4a0b037/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6057 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T17:42:18Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6057\n\nPull request: https://github.com/eltmon/overdeck/pull/6104 (head `9f4a0b03`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145763164487/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47548670031/job/145763164487  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/isolated-agent-fence.test.ts\u001b[2m > \u001b[22mevery write an agent token can reach is classified for isolated tokens (PAN-5754)\u001b[2m > \u001b[22mhas a class for each row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ …(3) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/usage-limit-hold/:id/auto-continue\",\u001b[39m\n\u001b[31m+   \"POST /api/usage-limit-hold/:id/resume\",\u001b[39m\n\u001b[31m+   \"POST /api/conversations/:name/compact-and-send\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/isolated-agent-fence.test.ts:\u001b[2m257:108\u001b[22m\u001b[39m\n    \u001b[90m255|\u001b[39m\n\n    \u001b[90m256|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has a class for each row'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n    \u001b[90m257|\u001b[39m     expect(rows.map((row) => `${row.method} ${row.path}`).filter((key)…\n    \u001b[90m   |\u001b[39m                                                                                                            \u001b[31m^\u001b[39m\n    \u001b[90m258|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m259|\u001b[39m\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m805 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (807)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T18:55:01Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6057\n\nPull request: https://github.com/eltmon/overdeck/pull/6104 (head `1d83692a`)\n\nSource: check_run:test-shard (1/4)\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145787803486/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47556431081/job/145787803486  \n```\n2026-12-05T18:54:50.1608652Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {0277240d-b1d2-47c8-abb1-e1d46cb429f6}\nRegion: westus3\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145787792023/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47556431081/job/145787792023  \n```\n2026-12-05T18:54:48.5589302Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {f3bf9a4c-6b84-47ed-a7da-361a094c0c6d}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

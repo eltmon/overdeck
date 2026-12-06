@@ -18,7 +18,7 @@ import {
 } from './defaultConversationModel';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { CostWarningBadge, costWarningLevel } from '../shared/costWarning';
-import { HARNESS_OPTIONS, canUsePickerHarness, expandHarnessRows, type HarnessPolicyDecisions } from '../shared/ModelPicker';
+import { HARNESS_OPTIONS, canUsePickerHarness, expandHarnessRows, formatCost, type HarnessPolicyDecisions } from '../shared/ModelPicker';
 import type { Harness } from '../shared/ModelPicker';
 import { HarnessLogo, ProviderIcon, ProviderDot } from '../shared/branding';
 import styles from '../CommandDeck/styles/command-deck.module.css';
@@ -102,38 +102,40 @@ const FALLBACK_GROUPS: ModelGroup[] = [
     provider: 'anthropic',
     label: 'Anthropic',
     models: [
-      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: '$24/1M', costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: '$30/1M', costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-fable-5', label: 'Claude Fable 5 (1M context)', provider: 'anthropic', costDisplay: '$30/1M', costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: '$12/1M', costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-opus-4-8', label: 'Claude Opus 4.8 (1M context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-opus-4-7', label: 'Claude Opus 4.7 (1M context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: '$6/1M', costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: '$6/1M', costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: '$9/1M', costPer1MTokens: 9, effortLevels: EFFORT_WITHOUT_XHIGH },
-      { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: '$15/1M', costPer1MTokens: 15, effortLevels: EFFORT_WITHOUT_XHIGH },
-      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (1M context)', provider: 'anthropic', costDisplay: '$0.3/1M', costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
-      { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (200K context)', provider: 'anthropic', costDisplay: '$3/1M', costPer1MTokens: 3, effortLevels: [] },
+      { id: 'claude-fable-5-2', label: 'Claude Fable 5.2 (1M context)', provider: 'anthropic', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-fable-5-1', label: 'Claude Fable 5.1 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-fable-5', label: 'Claude Fable 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-opus-5-5', label: 'Claude Opus 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-opus-5', label: 'Claude Opus 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-opus-4-8', label: 'Claude Opus 4.8 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-opus-4-7', label: 'Claude Opus 4.7 (1M context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-sonnet-5', label: 'Claude Sonnet 5 (1M context)', provider: 'anthropic', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(9), costPer1MTokens: 9, effortLevels: EFFORT_WITHOUT_XHIGH },
+      { id: 'claude-opus-4-6', label: 'Claude Opus 4.6 (200K context)', provider: 'anthropic', costDisplay: formatCost(15), costPer1MTokens: 15, effortLevels: EFFORT_WITHOUT_XHIGH },
+      { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (1M context)', provider: 'anthropic', costDisplay: formatCost(0.3), costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
+      { id: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5 (200K context)', provider: 'anthropic', costDisplay: formatCost(3), costPer1MTokens: 3, effortLevels: [] },
     ],
   },
   {
     provider: 'openai',
     label: 'OpenAI',
     models: [
-      { id: 'gpt-6-astra', label: 'GPT-6 Astra (272K context)', provider: 'openai', costDisplay: '$30/1M', costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol (272K context)', provider: 'openai', costDisplay: '$6/1M', costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (272K context)', provider: 'openai', costDisplay: '$3/1M', costPer1MTokens: 3, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6-sol', label: 'GPT-6 Sol (272K context)', provider: 'openai', costDisplay: '$6/1M', costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6-luna', label: 'GPT-6 Luna (272K context)', provider: 'openai', costDisplay: '$0.3/1M', costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6-astra-law', label: 'GPT-6 Astra for Law (272K context)', provider: 'openai', costDisplay: '$30/1M', costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-6-rosalind', label: 'GPT-6 Rosalind (272K context)', provider: 'openai', costDisplay: '$45/1M', costPer1MTokens: 45, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (272K context)', provider: 'openai', costDisplay: '$12/1M', costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol (372K context)', provider: 'openai', costDisplay: '$12/1M', costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra (272K context)', provider: 'openai', costDisplay: '$7/1M', costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra (372K context)', provider: 'openai', costDisplay: '$7/1M', costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna (272K context)', provider: 'openai', costDisplay: '$0.7/1M', costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
-      { id: 'gpt-5.6-luna[372k]', label: 'GPT-5.6 Luna (372K context)', provider: 'openai', costDisplay: '$0.7/1M', costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra (272K context)', provider: 'openai', costDisplay: formatCost(24), costPer1MTokens: 24, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6.2-sol', label: 'GPT-6.2 Sol (272K context)', provider: 'openai', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6-astra', label: 'GPT-6 Astra (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol (272K context)', provider: 'openai', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra (272K context)', provider: 'openai', costDisplay: formatCost(3), costPer1MTokens: 3, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6-sol', label: 'GPT-6 Sol (272K context)', provider: 'openai', costDisplay: formatCost(6), costPer1MTokens: 6, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6-luna', label: 'GPT-6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.3), costPer1MTokens: 0.3, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6-astra-law', label: 'GPT-6 Astra for Law (272K context)', provider: 'openai', costDisplay: formatCost(30), costPer1MTokens: 30, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-6-rosalind', label: 'GPT-6 Rosalind (272K context)', provider: 'openai', costDisplay: formatCost(45), costPer1MTokens: 45, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol', label: 'GPT-5.6 Sol (272K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-sol[372k]', label: 'GPT-5.6 Sol (372K context)', provider: 'openai', costDisplay: formatCost(12), costPer1MTokens: 12, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra', label: 'GPT-5.6 Terra (272K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-terra[372k]', label: 'GPT-5.6 Terra (372K context)', provider: 'openai', costDisplay: formatCost(7), costPer1MTokens: 7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-luna', label: 'GPT-5.6 Luna (272K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
+      { id: 'gpt-5.6-luna[372k]', label: 'GPT-5.6 Luna (372K context)', provider: 'openai', costDisplay: formatCost(0.7), costPer1MTokens: 0.7, effortLevels: EFFORT_LEVELS },
     ],
   },
 ];
@@ -196,22 +198,16 @@ export function saveStoredHarness(harness: Harness): void {
   try { localStorage.setItem(HARNESS_STORAGE_KEY, harness); } catch { /* ignore */ }
 }
 
-function formatCost(costPer1M: number | null, provider?: string): string {
-  if (costPer1M === null) return 'Pricing unavailable';
-  if (costPer1M === 0) return provider === 'dashscope' ? 'See pricing' : 'FREE';
-  if (costPer1M < 1) return `$${costPer1M.toFixed(2)}/1M`;
-  return `$${Math.round(costPer1M)}/1M`;
-}
-
 /** Harnesses the picker button marks with an indicator chip (PAN-5212 added pi). */
 const HARNESS_INDICATOR_LABELS: Partial<Record<Harness, string>> = {
   pi: 'Pi',
   ohmypi: 'oh-my-pi',
   codex: 'Codex',
+  antigravity: 'Antigravity',
 };
 
 function isHarness(value: unknown): value is Harness {
-  return value === 'claude-code' || value === 'pi' || value === 'ohmypi' || value === 'codex' || value === 'acp' || value === 'kimi-code' || value === 'opencode' || value === 'muse' || value === 'prime-agent' || value === 'grok';
+  return value === 'claude-code' || value === 'pi' || value === 'ohmypi' || value === 'codex' || value === 'acp' || value === 'kimi-code' || value === 'opencode' || value === 'muse' || value === 'prime-agent' || value === 'grok' || value === 'antigravity';
 }
 
 function providerDefaultHarness(provider: string, providerHarnesses: ProviderHarnesses): Harness {
@@ -237,9 +233,11 @@ interface ModelPickerProps {
   liveConversation?: boolean;
   /** Keep a pre-launch picker aligned with the selected model provider's configured harness. */
   followProviderDefault?: boolean;
+  /** PAN-5295 D2-13: the model cannot change; the trigger stays enabled and its menu shows only this reason. */
+  lockedReason?: string;
 }
 
-export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false }: ModelPickerProps) {
+export function ModelPicker({ value, onChange, disabled = false, harness, onHarnessChange, onComboChange, liveConversation = false, followProviderDefault = false, lockedReason }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState<ModelGroup[]>(FALLBACK_GROUPS);
   const [harnessPolicy, setHarnessPolicy] = useState<HarnessPolicyDecisions>({});
@@ -318,15 +316,22 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
           // spawns — see expandHarnessRows. baseName is the clean display
           // name; a stale server that still suffixes native names gets
           // stripped here so we never double-suffix.
-          const mapped = models.map((m) => ({
-            id: m.id,
-            label: m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''),
-            provider: prov,
-            costDisplay: formatCost(m.costPer1MTokens, prov),
-            costPer1MTokens: m.costPer1MTokens,
-            effortLevels: m.effortLevels ?? STATIC_EFFORT_LEVELS[m.id] ?? [],
-            baseName: m.baseName,
-          }));
+          // A non-Kimi row the server labels with a harness suffix (e.g. "Gemini 4 Argon — Antigravity")
+          // is a second launch route for the same model id: keep its harness and label so selecting it
+          // launches that route (PAN-5587 D13). Kimi rows are expanded by expandHarnessRows instead.
+          const mapped = models.map((m) => {
+            const routeHarness = prov !== 'kimi' && m.baseName && m.name !== m.baseName && isHarness(m.harness) ? m.harness : undefined;
+            return {
+              id: m.id,
+              label: routeHarness ? m.name : m.baseName ?? m.name.replace(/ — Kimi Code CLI$/, ''),
+              provider: prov,
+              costDisplay: formatCost(m.costPer1MTokens, prov),
+              costPer1MTokens: m.costPer1MTokens,
+              effortLevels: m.effortLevels ?? STATIC_EFFORT_LEVELS[m.id] ?? [],
+              baseName: m.baseName,
+              ...(routeHarness ? { harness: routeHarness } : {}),
+            };
+          });
           newGroups.push({
             provider: prov,
             label: PROVIDER_LABELS[prov] ?? prov,
@@ -403,8 +408,11 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
   const allModels = groups.flatMap((g) => g.models);
   // Harness-labeled rows share a model id — prefer the row whose harness
   // matches the current one so the trigger label states the actual route.
+  // An exact harness match wins over a harness-less row, so a Google model running on
+  // Antigravity shows its "— Antigravity" row, not the plain Google row (PAN-5587).
   const selectedModel =
-    allModels.find((m) => m.id === value && (m.harness === undefined || m.harness === harness))
+    allModels.find((m) => m.id === value && m.harness !== undefined && m.harness === harness)
+    ?? allModels.find((m) => m.id === value && m.harness === undefined)
     ?? allModels.find((m) => m.id === value);
   const selectedProviderHarness = selectedModel
     ? providerDefaultHarness(selectedModel.provider, providerHarnesses)
@@ -461,6 +469,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
+        title={label}
         type="button"
       >
         {selectedModel && (
@@ -483,8 +492,18 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         <ChevronDown size={11} />
       </button>
 
+      {/* ── Locked: the reason, and no model rows (D2-13) ── */}
+      {open && lockedReason && createPortal(
+        <div ref={dropdownRef} data-testid="model-picker-dropdown" className={styles.pickerDropdown} style={dropdownStyle}>
+          <p data-testid="model-picker-locked-reason" className="max-w-xs px-3 py-2 text-xs text-muted-foreground">
+            {lockedReason}
+          </p>
+        </div>,
+        document.body,
+      )}
+
       {/* ── Dropdown ── */}
-      {open && createPortal(
+      {open && !lockedReason && createPortal(
         <div
           ref={dropdownRef}
           data-testid="model-picker-dropdown"

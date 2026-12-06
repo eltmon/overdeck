@@ -23,6 +23,7 @@ import { randomBytes } from 'node:crypto';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
+import { emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import {
   authorizationServerMetadata,
   authorizePageCsp,
@@ -33,26 +34,55 @@ import {
   resolveIssuer,
 } from '../../../lib/mcp/oauth-flow.js';
 import { mcpOAuthService, type McpOAuthService } from '../../../lib/mcp/oauth-service.js';
+import { publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { triggerFunnelBaseUrl } from '../../../lib/triggers/setup.js';
 import { jsonResponse } from '../http-helpers.js';
-import { isTailscaleFunnelRequest } from './dashboard-auth.js';
+import { publicIngressOf } from '../public-ingress.js';
 import { httpHandler } from './http-handler.js';
 import { getHeaderFromMap, getTrustedOrigins, type HeaderMap } from './origin-validation.js';
 
 export interface McpOAuthRouteDeps {
   service: McpOAuthService;
   issuerFor(request: HttpServerRequest.HttpServerRequest): string | null;
+  /** Writes the activity entry for a refused registration; defaults to `emitActivityEntry`. */
+  audit?: (entry: EmitActivityOptions) => void;
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 const MAX_REGISTRATION_BYTES = 16 * 1024;
+const MAX_AUDITED_REDIRECT_URIS = 5;
 
-/** The issuer for this request (D-2), or null when its host is not a trusted origin. */
+/**
+ * The `scheme://host` of the first redirect URIs in a registration body, for
+ * the refusal audit entry. A path, query or fragment never appears; an entry
+ * that is not a parseable URL becomes `<invalid>`, and a body without a
+ * `redirect_uris` array gives `[]`.
+ */
+export function redirectOriginsOf(body: unknown): string[] {
+  if (typeof body !== 'object' || body === null) return [];
+  const uris = (body as { redirect_uris?: unknown }).redirect_uris;
+  if (!Array.isArray(uris)) return [];
+  return uris.slice(0, MAX_AUDITED_REDIRECT_URIS).map((uri) => {
+    if (typeof uri !== 'string') return '<invalid>';
+    try {
+      const url = new URL(uri);
+      return `${url.protocol}//${url.host}`;
+    } catch {
+      return '<invalid>';
+    }
+  });
+}
+
+/** The issuer for this request (D-2): Funnel base, configured relay base (PAN-5492), or a trusted origin matching Host; else null. */
 export function issuerFor(request: HttpServerRequest.HttpServerRequest): string | null {
   const headers = request.headers as HeaderMap;
   const trustedOrigins = getTrustedOrigins();
+  const ingress = publicIngressOf(request);
+  const relayHostname = publicMcpRelayHostname();
   return resolveIssuer({
-    funnel: isTailscaleFunnelRequest(headers),
+    funnel: ingress === 'funnel',
+    relay: ingress === 'relay',
+    relayBase: relayHostname ? `https://${relayHostname}` : null,
     hostHeaders: [getHeaderFromMap(headers, 'host'), getHeaderFromMap(headers, 'x-forwarded-host')],
     trustedOrigins,
     funnelBase: triggerFunnelBaseUrl(trustedOrigins),
@@ -80,6 +110,7 @@ function unknownHost() {
 }
 
 export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
+  const audit = deps.audit ?? emitActivityEntry;
   const metadataHandler = (body: (issuer: string) => Record<string, unknown>) =>
     httpHandler(Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
@@ -89,8 +120,18 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
 
   const registerRoute = HttpRouter.add('POST', '/oauth/mcp/register', httpHandler(Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const invalid = (description: string) =>
-      jsonResponse(oauthErrorBody('invalid_client_metadata', description), { status: 400, headers: NO_STORE });
+    // Every refusal writes exactly one activity entry (PAN-5058 W-1); `body` is
+    // undefined when the request was refused before its body was parsed.
+    const refuse = (status: number, errorBody: { error: string; error_description?: string }, body?: unknown) => {
+      audit({
+        source: 'dashboard',
+        level: 'warn',
+        message: 'MCP client registration refused',
+        details: JSON.stringify({ error: errorBody.error, redirectOrigins: redirectOriginsOf(body) }),
+      });
+      return jsonResponse(errorBody, { status, headers: NO_STORE });
+    };
+    const invalid = (description: string) => refuse(400, oauthErrorBody('invalid_client_metadata', description));
     if (!hasMediaType(request, 'application/json')) return invalid('the body must be application/json');
     const text = yield* request.text;
     if (Buffer.byteLength(text) > MAX_REGISTRATION_BYTES) return invalid('the body must be at most 16 KiB');
@@ -103,7 +144,7 @@ export function makeMcpOAuthRouteLayer(deps: McpOAuthRouteDeps) {
     const result = yield* Effect.promise(() => deps.service.registerClient(body));
     return result.ok
       ? jsonResponse(result.body, { status: 201, headers: NO_STORE })
-      : jsonResponse(result.body, { status: result.status, headers: NO_STORE });
+      : refuse(result.status, result.body, body);
   })));
 
   const authorizeRoute = HttpRouter.add('GET', '/oauth/mcp/authorize', httpHandler(Effect.gen(function* () {

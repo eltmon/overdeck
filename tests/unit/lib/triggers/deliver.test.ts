@@ -4,7 +4,9 @@
  * rate limit, and the CPU hold. Every dependency is faked and `now` is
  * injected, so no real timers run.
  */
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +16,7 @@ import {
   type TriggerDeliveryDeps,
 } from '../../../../src/lib/triggers/deliver.js';
 import { hashUrlSecret, type TriggerRecord } from '../../../../src/lib/triggers/store.js';
+import { REPLAY_SCOPES, SignedReplayGuard } from '../../../../src/lib/signed-delivery-replay.js';
 
 const URL_SECRET = 'a'.repeat(64);
 const HOUR = 3_600_000;
@@ -45,6 +48,8 @@ function deps(triggers: TriggerRecord[], overrides: Partial<TriggerDeliveryDeps>
     sendMessage: vi.fn(async () => ({ status: 200, body: { success: true } })),
     startConversation: vi.fn(async () => ({ status: 201, body: { name: '20261101-0042', id: 42 } })),
     log: vi.fn(),
+    // PAN-5701: a fresh replay guard per deps, in its own temp file.
+    replayGuard: new SignedReplayGuard(REPLAY_SCOPES.triggers, () => join(tmpdir(), `pan-5701-replay-${randomUUID()}.json`)),
     ...overrides,
   };
   return { deps: fake, advance: (ms: number) => (clock += ms) };
@@ -90,6 +95,75 @@ describe('deliverTriggerEvent (PAN-4648)', () => {
     );
     expect(result).toEqual({ status: 202, body: { delivered: true, conversation: '20261101-0001' } });
     expect(d.sendMessage.mock.calls[0][1]).toContain('source=github event=ping delivery=abc-123');
+  });
+
+  it('answers a replayed signed GitHub body 200 without delivering it again, even with new unsigned headers (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":7}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })]);
+    const first = await deliverTriggerEvent(event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request', 'x-github-delivery': 'd-1' } }), d);
+    expect(first.status).toBe(202);
+    const replay = await deliverTriggerEvent(event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'issues', 'x-github-delivery': 'd-2' } }), d);
+    expect(replay).toEqual({ status: 200, body: { duplicate: true } });
+    expect(d.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a genuine retry after a refused first attempt (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":8}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    let saturated = true;
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { cpuPressure: vi.fn(async () => ({ saturated })) });
+    const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
+    expect((await deliverTriggerEvent(input, d)).status).toBe(503);
+    saturated = false;
+    expect((await deliverTriggerEvent(input, d)).status).toBe(202);
+    expect(d.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('releases the key when delivery throws, so a retry runs (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":9}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    const sendMessage = vi.fn()
+      .mockRejectedValueOnce(new Error('door crashed'))
+      .mockResolvedValue({ status: 200, body: { success: true } });
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { sendMessage });
+    const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
+    await expect(deliverTriggerEvent(input, d)).rejects.toThrow('door crashed');
+    expect((await deliverTriggerEvent(input, d)).status).toBe(202);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+  });
+
+  it('answers 503 to a copy that arrives while the first is still being delivered (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":10}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    let finish: () => void = () => {};
+    const sendMessage = vi.fn(() => new Promise<{ status: number; body: unknown }>((resolve) => { finish = () => resolve({ status: 200, body: {} }); }));
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })], { sendMessage });
+    const input = event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } });
+    const first = deliverTriggerEvent(input, d);
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    const second = await deliverTriggerEvent(input, d);
+    expect(second.status).toBe(503);
+    expect(second.retryAfterSeconds).toBeGreaterThan(0);
+    finish();
+    expect((await first).status).toBe(202);
+    expect(await deliverTriggerEvent(input, d)).toEqual({ status: 200, body: { duplicate: true } });
+  });
+
+  it('records a delivered key under its trigger, for the per-trigger cap (PAN-5701)', async () => {
+    const rawBody = Buffer.from('{"action":"opened","number":11}');
+    const signature = `sha256=${createHmac('sha256', 'gh-secret-value').update(rawBody).digest('hex')}`;
+    const { deps: d } = deps([record({ verify: 'github', signingSecret: 'gh-secret-value' })]);
+    const confirm = vi.spyOn(d.replayGuard, 'confirm');
+    await deliverTriggerEvent(event({ rawBody, headers: { 'x-hub-signature-256': signature, 'x-github-event': 'pull_request' } }), d);
+    expect(confirm).toHaveBeenCalledWith(expect.any(String), expect.any(Number), 'trg_000000000001');
+  });
+
+  it('does not deduplicate an unsigned trigger (PAN-5701)', async () => {
+    const { deps: d } = deps([record()]);
+    await deliverTriggerEvent(event(), d);
+    await deliverTriggerEvent(event(), d);
+    expect(d.sendMessage).toHaveBeenCalledTimes(2);
   });
 
   it('refuses a Stripe trigger without a signing secret with 503', async () => {

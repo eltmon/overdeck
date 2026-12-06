@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MachineRoom } from './MachineRoom';
 import { installStrictFetchMock } from '../../test-utils/strictFetchMock';
-import type { ResourceStack, ResourcesSnapshot } from '../../types';
+import type { HeldAgent, HeldResources, PaidResourcesSnapshot, ResourceStack, ResourcesSnapshot } from '../../types';
 
 let fetchControl: ReturnType<typeof installStrictFetchMock>;
 
@@ -43,14 +43,38 @@ describe('MachineRoom shell', () => {
   it('renders six vitals cells from hostVitals including sparkline and pressure bars', () => {
     render(<MachineRoom snapshot={fixtureSnapshot()} />);
 
-    expect(screen.getByText('Machine Room')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toBeTruthy();
+    expect(screen.queryByText('Machine Room')).toBeNull();
     expect(screen.getByText('CPU')).toBeTruthy();
     expect(screen.getByText('Memory')).toBeTruthy();
-    expect(screen.getByText('Disk')).toBeTruthy();
+    // The Disk breakdown section's eyebrow also reads "Disk" (PAN-5846); the vitals cell is the one outside it.
+    expect(screen.getAllByText('Disk').filter((el) => !el.closest('#disk'))).toHaveLength(1);
     expect(screen.getByText('Docker')).toBeTruthy();
-    expect(screen.getByText('Agents')).toBeTruthy();
+    // Held by issue also has an "Agents" column header; the vitals cell is the other one.
+    expect(screen.getAllByText('Agents').filter((el) => el.tagName !== 'TH')).toHaveLength(1);
     expect(screen.getByText('Spawn gate')).toBeTruthy();
     expect(screen.getByLabelText('CPU sparkline')).toBeTruthy();
+  });
+
+  it('renders the title and vitals values in the theme display font, with no hardcoded family (PAN-5929)', () => {
+    const { container } = render(<MachineRoom snapshot={fixtureSnapshot()} />);
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Resources' })).toHaveClass('font-display');
+    expect(screen.getByText('Spawn gate').nextElementSibling).toHaveClass('font-display');
+    expect((container.firstElementChild as HTMLElement).className).not.toContain('DM_Sans');
+    const hardcodedFontToken = 'font-' + "['";
+    expect(container.innerHTML).not.toContain(hardcodedFontToken);
+  });
+
+  it('renders vitals captions, the shortcut hint and action buttons in the body sans face (PAN-5929)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ stacks: [stack('PAN-2464')] })} />);
+
+    expect(screen.getByText('Spawn gate')).not.toHaveClass('font-mono-ui');
+    // The Disk breakdown section's eyebrow also reads "Disk" (PAN-5846); the vitals caption is the one outside it.
+    const [vitalsDiskCaption] = screen.getAllByText('Disk').filter((el) => !el.closest('#disk'));
+    expect(vitalsDiskCaption).not.toHaveClass('font-mono-ui');
+    expect(screen.getByText(/\/ filter · S stop/)).not.toHaveClass('font-mono-ui');
+    expect(screen.getAllByRole('button', { name: 'Stop' })[0]).not.toHaveClass('font-mono-ui');
   });
 
   it("focuses filter on '/' and filters rows by issue/container/process substring", () => {
@@ -81,6 +105,56 @@ describe('MachineRoom shell', () => {
     expect(onLogs).toHaveBeenCalledTimes(1);
   });
 
+  it('ignores S/P/L typed into the filter box and with modifier keys (PAN-5844)', () => {
+    const onStop = vi.fn();
+    const onPause = vi.fn();
+    const onLogs = vi.fn();
+    render(<MachineRoom snapshot={fixtureSnapshot()} onStop={onStop} onPause={onPause} onLogs={onLogs} />);
+
+    const row = screen.getByText('feature-pan-2464-api').closest('button');
+    fireEvent.focus(row!);
+
+    fireEvent.keyDown(screen.getByLabelText('Filter resources'), { key: 's' });
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    expect(onStop).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(window, { key: 'S' });
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows each issue and conversation once, in Held by issue and its groups (PAN-5840)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ containers: [] })} />);
+
+    expect(screen.getAllByText('PAN-2464')).toHaveLength(1);
+    expect(screen.getAllByText('Fix login')).toHaveLength(1);
+    expect(screen.queryByText('agent-pan-2464')).toBeNull();
+    expect(screen.queryByText('w1:p1')).toBeNull();
+  });
+
+  it("puts What you're paying for above the vitals strip, and omits it when paid is null (PAN-5840)", () => {
+    const { unmount } = render(<MachineRoom snapshot={fixtureSnapshot({ paid: paidFixture() })} />);
+
+    const heading = screen.getByRole('heading', { name: "What you're paying for" });
+    const vitals = screen.getByRole('img', { name: 'CPU sparkline' });
+    expect(heading.compareDocumentPosition(vitals) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    unmount();
+
+    render(<MachineRoom snapshot={fixtureSnapshot({ paid: null })} />);
+    expect(screen.queryByRole('heading', { name: "What you're paying for" })).toBeNull();
+  });
+
+  it('shows the no-match message only for a filter that matches nothing (PAN-5844)', () => {
+    render(<MachineRoom snapshot={fixtureSnapshot({ containers: [] })} />);
+
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'PAN-2464' } });
+    expect(screen.queryByText('No resources match the filter.')).toBeNull();
+
+    fireEvent.change(screen.getByLabelText('Filter resources'), { target: { value: 'zzz-nothing' } });
+    expect(screen.getByText('No resources match the filter.')).toBeTruthy();
+  });
+
   it("renders a stale badge when the snapshot is stale", () => {
     render(<MachineRoom snapshot={{ ...fixtureSnapshot(), stale: true }} />);
 
@@ -93,7 +167,8 @@ describe('MachineRoom shell', () => {
     expandStack('PAN-2464');
     const serviceRow = within(screen.getByTestId('stack-card')).getByText('feature-pan-2464-api').closest('div')!;
     fireEvent.click(within(serviceRow).getByText('Stop'));
-    fireEvent.click(screen.getAllByText('Stop')[0]!);
+    // Scoped to the stack card: conversation rows have their own Stop (PAN-5845).
+    fireEvent.click(within(screen.getByTestId('stack-card')).getAllByText('Stop')[0]!);
 
     await waitFor(() => expect(destructiveCalls(fetchControl.fetchMock)).toHaveLength(2));
     expect(destructiveCalls(fetchControl.fetchMock)).toEqual([
@@ -170,9 +245,80 @@ function fixtureSnapshot(overrides: Partial<ResourcesSnapshot> = {}): ResourcesS
       mem: { usedBytes: 6 * 1024 ** 3, availableBytes: 2 * 1024 ** 3, swapUsedBytes: 1, swapTotalBytes: 2 },
       disk: { usedBytes: 70, freeBytes: 30, reclaimableBytes: 0 },
       docker: { containers: 2, running: 1, stacks: 2, networks: 4, networkPool: { used: 4, total: 31 }, stale: false },
-      agents: { sessions: 1, active: 1, idleOver15m: 0, burnUsdPerHour: 1, hypotheticalUsdPerHour: 0, totalUsd: 2 },
+      agents: { live: 1, working: 1, blocked: 0, idle: 0, finished: 0, burnUsdPerHour: 1, hypotheticalUsdPerHour: 0, totalUsd: 2 },
     },
+    held: heldFixture(),
     ...overrides,
+  };
+}
+
+function heldAgent(overrides: Partial<HeldAgent> & { paneId: string }): HeldAgent {
+  return {
+    agentId: 'agent-pan-2464',
+    issueId: 'PAN-2464',
+    role: 'work',
+    state: 'working',
+    model: 'codex-test',
+    harness: 'codex',
+    workspace: null,
+    lastActivity: null,
+    memoryBytes: null,
+    conversation: null,
+    ...overrides,
+  };
+}
+
+function heldFixture(): HeldResources {
+  return {
+    issues: [{
+      issueId: 'PAN-2464',
+      title: null,
+      liveAgents: [heldAgent({ paneId: 'w1:p1' })],
+      finishedCount: 0,
+      finishedMemoryBytes: 0,
+      paneCount: 0,
+      stack: null,
+      flyMachine: null,
+      workspacePath: null,
+      remoteAgents: [],
+      memoryBytes: 0,
+      usdPerHour: null,
+    }],
+    conversations: [heldAgent({
+      paneId: 'w2:p1',
+      agentId: 'conv-fix-login',
+      issueId: null,
+      role: 'conversation',
+      conversation: { id: 7, name: 'fix-login', title: 'Fix login' },
+    })],
+    finished: [],
+    unmanagedPanes: [],
+    liveAgentCount: 2,
+  };
+}
+
+function paidFixture(): PaidResourcesSnapshot {
+  return {
+    machines: [{
+      provider: 'fly-machine',
+      id: 'm1',
+      name: 'pan-2464-vm',
+      appName: 'pan-workspaces',
+      state: 'started',
+      size: 'shared-cpu-2x',
+      memoryMb: 2048,
+      region: 'iad',
+      createdAt: null,
+      owner: { kind: 'linked-machine', id: 'fly-m1' },
+      remoteAgentLive: false,
+      ownerHasLiveAgent: false,
+      usdPerHour: null,
+      usdMonthToDate: null,
+    }],
+    priceSource: null,
+    error: null,
+    refreshedAt: null,
+    remoteAgents: [],
   };
 }
 

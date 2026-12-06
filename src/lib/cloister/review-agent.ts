@@ -36,12 +36,9 @@
  *                                     (pan down), on tmux and Herdr
  */
 
-import { exec } from 'child_process';
-import { createHash } from 'node:crypto';
 import { existsSync } from 'fs';
 import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join } from 'path';
-import { promisify } from 'util';
 import { Effect } from 'effect';
 import { listSessionNames } from '../tmux.js';
 import { isAlive, isConfirmedDead, type LivenessVerdict } from '../agents/liveness.js';
@@ -69,8 +66,11 @@ import type { RuntimeName } from '../runtimes/types.js';
 import { withReviewLifecycleGuard } from '../review-lifecycle-guard.js';
 import { isKickoffRejection } from '../agents/kickoff-rejection.js';
 import { recordReviewDispatchFailure } from './review-dispatch-failure.js';
+import { deriveReviewRunHead8 } from './review-run-head.js';
+import { recordReviewDispatch } from './reviewed-heads-record.js';
 
-const execAsync = promisify(exec);
+export { deriveReviewRunHead8 };
+
 // PAN-1531: review-temp stash helpers removed.
 
 // PAN-2584: liveness budget for the review PARENT (discovery + convoy + synthesis).
@@ -83,33 +83,6 @@ export const PARENT_REVIEW_TIMEOUT_MS = 45 * 60 * 1000;
 
 const reviewSynthesisPath = (reviewDir: string): string => join(reviewDir, 'synthesis.md');
 const selfReviewReportPath = (reviewDir: string): string => join(reviewDir, 'review.md');
-
-export async function deriveReviewRunHead8(issueId: string, workspace: string): Promise<string> {
-  try {
-    const { resolvePrimaryWorkspaceRepoDir, resolveWorkspaceRepoRoots } = await import('../project-repos.js');
-    const roots = resolveWorkspaceRepoRoots(issueId, workspace);
-    if (roots.some(root => root.isPolyrepo)) {
-      const { snapshotWorkspaceHeads } = await import('../git-utils.js');
-      const anchor = await snapshotWorkspaceHeads(issueId, workspace);
-      return anchor
-        ? createHash('sha1').update(anchor).digest('hex').substring(0, 8)
-        : 'unknown';
-    }
-
-    // PAN-3037: the primary code repo is resolved through the shared helper —
-    // the polyrepo wrapper's HEAD never moves, so a wrapper-derived runId would
-    // mismatch every live run and kill a healthy convoy on each dispatch.
-    const probeDir = resolvePrimaryWorkspaceRepoDir(issueId, workspace);
-    const { stdout } = await execAsync(['git', 'rev-parse', '--short=8', 'HEAD'].join(' '), {
-      cwd: probeDir,
-      encoding: 'utf-8',
-      timeout: 10_000,
-    });
-    return stdout.trim() || 'unknown';
-  } catch {
-    return 'unknown';
-  }
-}
 
 export function buildReviewRolePrompt(opts: {
   issueId: string;
@@ -277,9 +250,16 @@ function buildSelfReviewPrompt(opts: {
   console.log(`[review-agent] Self-review prompt for ${opts.issueId}: ${sizeBytes} bytes`);
   return prompt;
 }
+/**
+ * What a review dispatch did. `skippedAsMerged` (PAN-5851) marks a dispatch the
+ * merged-PR guard refused: nothing will review this head, so a caller that owes
+ * the dispatch records the skip once instead of retrying it.
+ */
+export type ReviewDispatchResult = { success: boolean; message: string; error?: string; gated?: boolean; skippedAsMerged?: boolean };
+
 async function spawnReviewRoleForIssueBody(
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
-): Promise<{ success: boolean; message: string; error?: string; gated?: boolean }> {
+): Promise<ReviewDispatchResult> {
   const dispatchStartedAtMs = Date.now();
   const reviewSessionName = `agent-${opts.issueId.toLowerCase()}-review`;
   // A mode chosen for this request (the dashboard's Full/Quick/None menu) wins
@@ -294,7 +274,7 @@ async function spawnReviewRoleForIssueBody(
     const message = `[review-agent] Skipping review dispatch for ${opts.issueId} — ${mergedGuard.reason}`;
     console.log(message);
     emitActivityEntry({ source: 'cloister', level: 'info', message, issueId: opts.issueId });
-    return { success: false, message };
+    return { success: false, message, skippedAsMerged: true };
   }
 
   // PAN-1862 (FR-14): review mode 'none' — skip the AI review entirely. This sits at
@@ -555,6 +535,9 @@ async function spawnReviewRoleForIssueBody(
     if (canResumeReview) {
       console.log(`[review-agent] Resuming saved review session for ${opts.issueId} — model/harness unchanged, preserving context (PAN-1862)`);
       const resumeDispatchedAt = new Date().toISOString();
+      // PAN-5786: the server's record of the run, which a polyrepo approval is
+      // proven against. Written before the reviewer can post a verdict.
+      await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
       const resumeResult = await resumeAgent(reviewAgentId, prompt);
       if (resumeResult.success && resumeResult.messageDelivered !== false) {
         try {
@@ -579,6 +562,7 @@ async function spawnReviewRoleForIssueBody(
             // siblings stay intact and the synthesis parent can proceed immediately.
             const recovery = await recoverMissingConvoyReviewers(opts.issueId, {
               source: 'same-run parent resume',
+              reopenedByRequest: true,
               ...(opts.model ? { model: opts.model } : {}),
               ...(opts.harness ? { harness: opts.harness } : {}),
             });
@@ -623,6 +607,7 @@ async function spawnReviewRoleForIssueBody(
       console.warn(`[review-agent] ${reviewEffort.warning}`);
     }
     const dispatchedAt = new Date().toISOString();
+    await recordReviewDispatch({ issueId: opts.issueId, workspace: opts.workspace, runId, mode: reviewMode });
     const run = await spawnRun(opts.issueId, 'review', {
       workspace: opts.workspace,
       prompt,
@@ -914,11 +899,11 @@ export async function killAllReviewSessions(): Promise<{ killed: string[]; faile
 // takes the PAN-1862 resume path against a parent that is still booting, and
 // kills it with the synthesis kickoff undelivered. Coalesce per issue: a
 // concurrent caller awaits the in-flight dispatch's result instead of re-entering.
-const reviewDispatchCoalescer = createPromiseCoalescer<{ success: boolean; message: string; error?: string; gated?: boolean }>();
+const reviewDispatchCoalescer = createPromiseCoalescer<ReviewDispatchResult>();
 
 export const spawnReviewRoleForIssue = (
   opts: { issueId: string; workspace: string; branch: string; prUrl?: string; model?: string; harness?: RuntimeName; force?: boolean; allowHost?: boolean; reviewMode?: ReviewMode; operatorRequested?: boolean; reviewKind?: 'feature' | 'strike' },
-): Effect.Effect<{ success: boolean; message: string; error?: string; gated?: boolean }> =>
+): Effect.Effect<ReviewDispatchResult> =>
   Effect.promise(() => {
     const key = opts.issueId.toUpperCase();
     if (reviewDispatchCoalescer.isInFlight(key)) {

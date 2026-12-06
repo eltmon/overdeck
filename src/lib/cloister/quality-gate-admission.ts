@@ -1,12 +1,24 @@
-import { link, mkdir, open, readFile, readdir, rename, stat, unlink } from 'node:fs/promises'
+import { mkdir, readdir } from 'node:fs/promises'
 import { cpus, loadavg } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { join } from 'node:path'
 
 import { getOverdeckHome } from '../paths.js'
 import { readCpuPsi, type CpuPsi } from '../system-health/cpu-psi.js'
 import { readProcessTreeRssBytes } from '../system-health/process-tree-rss.js'
+import { fileAgeMs, isErrnoException, publishExclusive, readJson, replaceFile, unlinkIfExists } from './quality-gate-admission-files.js'
+import { currentPidNamespace, recordLiveness, type RecordLiveness } from './quality-gate-admission-pidns.js'
+import {
+  clearQueueCpuBlock,
+  DEFAULT_QUALITY_GATE_PSI_START_AVG10,
+  isQualityGateCpuPressured,
+  markQueueCpuBlocked,
+  readQueueCpuBlockedSince,
+  resolveQualityGateCpuSettings,
+  type QualityGateCpuSettings,
+} from './quality-gate-cpu.js'
 import {
   evaluateMemoryHeadroom,
+  fitsAloneAboveHardReserve,
   ownerReservationBytes,
   readGateFootprintEstimate,
   recordGateFootprintPeak,
@@ -33,17 +45,24 @@ import {
  * and the head is admitted alone. The estimate and the reserves are re-read on
  * every poll, and each waiter writes its current wait reason into its ticket
  * for status readers.
+ *
+ * PAN-5520: CPU waits are bounded too. The head records its first CPU block
+ * (`cpuBlockedSince`, cleared only by admission so a flapping sample cannot
+ * restart it); past `resources.quality_gate_cpu_bypass_minutes` it starts
+ * alone once the slots are empty, skipping both CPU samples. PAN-5588: the
+ * bound is per queue, not per head. The first head to block writes
+ * `cpu-blocked-since.json`; a head that has sampled pressure itself counts from
+ * the earlier of its own clock and that marker, so under sustained pressure the
+ * queue runs one gate at a time back to back. Only an unpressured admission
+ * of the head deletes the marker. The PSI start
+ * threshold is `resources.quality_gate_psi_start_avg10`.
+ *
+ * PAN-5589: PSI alone is not pressure. Workloads pinned to a few cores raise
+ * system-wide PSI and load while other cores sit idle, so contention counts
+ * only from 50 % utilization; 75 % is pressure on its own.
  * Admitted parents set OVERDECK_GATE_ADMITTED=1 for child-process reentrancy.
  */
 
-const QUALITY_GATE_CPU_START_THRESHOLD = 0.75
-const QUALITY_GATE_LOAD_PER_CORE_START_THRESHOLD = 1
-/**
- * PAN-4311 D10: with CPU PSI available, start heavy runs only once `some avg10`
- * is below the governor's default recovery level. Load per core counts IO
- * wait, so it is the fallback only when PSI is unavailable.
- */
-const QUALITY_GATE_PSI_SOME_AVG10_START_THRESHOLD = 25
 const QUALITY_GATE_ADMISSION_POLL_MS = 1_000
 const QUALITY_GATE_ADMISSION_SETTLE_MS = 1_500
 const QUALITY_GATE_ADMISSION_STALE_MS = 25 * 60 * 1_000
@@ -73,6 +92,8 @@ const ADMISSION_TICKET_VERSION = 2
 /** PAN-5285: a changed wait reason is reported at most this often, so a flapping queue does not flood the log. */
 const QUALITY_GATE_WAIT_REPORT_MS = 60 * 1_000
 export const DEFAULT_QUALITY_GATE_SLOTS = 2
+/** PAN-5621: when a gate was last admitted, for the starvation module's episode rule. */
+export const QUALITY_GATE_LAST_ADMITTED_FILE = 'last-admitted.json'
 
 export interface QualityGatePressureSample {
   cpuUtilization: number
@@ -129,6 +150,8 @@ export interface QualityGateAdmissionHandle {
   footprintBytes: number
   /** PAN-5285: admitted alone past the bypass bound, below the soft reserve but above the hard reserve. */
   admittedAlone: boolean
+  /** PAN-5520: admitted alone past the CPU bypass bound, without waiting for CPU pressure to clear. */
+  cpuBypassed: boolean
   /** Record the gate's peak RSS under its footprint key (D12); no-op without a key, never throws. */
   recordPeak(peakBytes: number): Promise<void>
   release(): Promise<void>
@@ -137,6 +160,8 @@ export interface QualityGateAdmissionHandle {
 interface AdmissionTicket extends QualityGateAdmissionRequest {
   ticketId: string
   pid: number
+  /** PAN-5754 D-17: the writer's PID namespace; absent on tickets from older checkouts. */
+  pidNs?: string
   createdAt: number
   footprintBytes?: number
   /** PAN-5285: absent on tickets from older checkouts. */
@@ -145,6 +170,8 @@ interface AdmissionTicket extends QualityGateAdmissionRequest {
   wait?: { since: number; reason: QualityGateWaitReason }
   /** PAN-5285: when this waiter, as head, first failed the memory rule; cleared once it fits. */
   memoryBlockedSince?: number
+  /** PAN-5520: when this waiter, as head, first sampled CPU pressure; cleared only by admission. */
+  cpuBlockedSince?: number
 }
 
 interface AdmissionOwner extends AdmissionTicket {
@@ -153,11 +180,14 @@ interface AdmissionOwner extends AdmissionTicket {
   rssBaselineBytes?: number
   /** PAN-5285: admitted alone past the bypass bound. */
   admittedAlone?: boolean
+  /** PAN-5520: admitted alone past the CPU bypass bound. */
+  cpuBypassed?: boolean
 }
 
 interface AdmissionBreaker {
   pid: number
   acquiredAt: number
+  pidNs?: string
 }
 
 export interface QualityGateAdmissionDeps {
@@ -166,7 +196,10 @@ export interface QualityGateAdmissionDeps {
   sleep?: (ms: number) => Promise<void>
   pid?: number
   isProcessAlive?: (pid: number) => boolean
-  samplePressure?: () => Promise<QualityGatePressureSample>
+  /** PAN-5754 D-17: this process's PID namespace; defaults to /proc/self/ns/pid. */
+  pidNs?: string
+  /** Called with the configured PSI start threshold. */
+  samplePressure?: (psiStartAvg10: number) => Promise<QualityGatePressureSample>
   pollMs?: number
   settleMs?: number
   staleMs?: number
@@ -180,6 +213,9 @@ export interface QualityGateAdmissionDeps {
   hardReserveBytes?: number
   /** PAN-5285: how long later waiters may pass a memory-blocked head. */
   headBypassMs?: number
+  /** PAN-5520: PSI start threshold and CPU bypass bound; default to `resources.quality_gate_*`. */
+  psiStartAvg10?: number
+  cpuBypassMs?: number
   readFootprintEstimate?: (key: string) => Promise<number>
   onWaiting?: (reason: QualityGateWaitReason) => void
 }
@@ -200,11 +236,6 @@ export class QualityGateAdmissionTimeoutError extends Error {
 }
 
 let ticketSequence = 0
-let tempSequence = 0
-
-function isErrnoException(error: unknown): error is NodeJS.ErrnoException {
-  return error instanceof Error && 'code' in error
-}
 
 function processIsAlive(pid: number): boolean {
   try {
@@ -233,6 +264,7 @@ function cpuTotals() {
 export async function sampleQualityGatePressure(
   sleep: (ms: number) => Promise<void> = delay,
   readPsi: () => Promise<CpuPsi> = readCpuPsi,
+  psiStartAvg10: number = DEFAULT_QUALITY_GATE_PSI_START_AVG10,
 ): Promise<QualityGatePressureSample> {
   const before = cpuTotals()
   await sleep(250)
@@ -242,14 +274,11 @@ export async function sampleQualityGatePressure(
   const cpuUtilization = totalDelta > 0 ? (totalDelta - idleDelta) / totalDelta : 0
   const loadPerCore = loadavg()[0] / after.cores
   const psiSomeAvg10 = (await readPsi()).someAvg10
-  const contended = psiSomeAvg10 != null
-    ? psiSomeAvg10 >= QUALITY_GATE_PSI_SOME_AVG10_START_THRESHOLD
-    : loadPerCore >= QUALITY_GATE_LOAD_PER_CORE_START_THRESHOLD
   return {
     cpuUtilization,
     loadPerCore,
     psiSomeAvg10,
-    pressured: cpuUtilization >= QUALITY_GATE_CPU_START_THRESHOLD || contended,
+    pressured: isQualityGateCpuPressured({ cpuUtilization, loadPerCore, psiSomeAvg10 }, psiStartAvg10),
   }
 }
 
@@ -283,58 +312,6 @@ function ticketPath(root: string, ticketId: string): string {
   return join(root, `waiter-${ticketId}.json`)
 }
 
-/**
- * Publish `value` at `path` atomically; throws EEXIST when `path` exists (PAN-4610).
- * Hard link rather than rename: a rename would replace an existing owner or
- * breaker file and break the exclusion every caller relies on (D13).
- */
-async function publishExclusive(path: string, value: unknown): Promise<void> {
-  const temp = join(dirname(path), `.tmp-${process.pid}-${tempSequence++}-${basename(path)}`)
-  const file = await open(temp, 'wx', 0o600)
-  try {
-    await file.writeFile(`${JSON.stringify(value)}\n`, 'utf8')
-  } finally {
-    await file.close()
-  }
-  try {
-    await link(temp, path)
-  } finally {
-    await unlinkIfExists(temp)
-  }
-}
-
-/** PAN-5285: overwrite our own ticket atomically (temp file, then rename). */
-async function replaceFile(path: string, value: unknown): Promise<void> {
-  const temp = join(dirname(path), `.tmp-${process.pid}-${tempSequence++}-${basename(path)}`)
-  try {
-    const file = await open(temp, 'wx', 0o600)
-    try {
-      await file.writeFile(`${JSON.stringify(value)}\n`, 'utf8')
-    } finally {
-      await file.close()
-    }
-    await rename(temp, path)
-  } finally {
-    await unlinkIfExists(temp)
-  }
-}
-
-async function readJson<T>(path: string): Promise<T | null> {
-  try {
-    return JSON.parse(await readFile(path, 'utf8')) as T
-  } catch {
-    return null
-  }
-}
-
-async function unlinkIfExists(path: string): Promise<void> {
-  try {
-    await unlink(path)
-  } catch (error) {
-    if (!isErrnoException(error) || error.code !== 'ENOENT') throw error
-  }
-}
-
 function sameOwner(left: AdmissionOwner | null, right: AdmissionOwner): boolean {
   return left?.ticketId === right.ticketId
     && left.pid === right.pid
@@ -345,9 +322,9 @@ function ownerIsStale(
   owner: AdmissionOwner,
   now: number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): boolean {
-  return now - owner.acquiredAt > staleMs || !isProcessAlive(owner.pid)
+  return now - owner.acquiredAt > staleMs || !isProcessAlive(owner.pid, owner.pidNs)
 }
 
 async function acquireBreaker(
@@ -355,12 +332,12 @@ async function acquireBreaker(
   slot: number,
   now: () => number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): Promise<boolean> {
   const path = slotBreakerPath(root, slot)
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      await publishExclusive(path, { pid: process.pid, acquiredAt: now() })
+      await publishExclusive(path, { pid: process.pid, acquiredAt: now(), pidNs: currentPidNamespace() })
       return true
     } catch (error) {
       if (!isErrnoException(error) || error.code !== 'EEXIST') throw error
@@ -368,7 +345,7 @@ async function acquireBreaker(
       if (
         existing
         && now() - existing.acquiredAt <= staleMs
-        && isProcessAlive(existing.pid)
+        && isProcessAlive(existing.pid, existing.pidNs)
       ) return false
       await unlinkIfExists(path)
     }
@@ -382,7 +359,7 @@ async function clearStaleOwner(
   observed: AdmissionOwner | null,
   now: () => number,
   staleMs: number,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
 ): Promise<void> {
   if (!await acquireBreaker(root, slot, now, staleMs, isProcessAlive)) return
   const path = slotOwnerPath(root, slot)
@@ -400,20 +377,9 @@ async function clearStaleOwner(
   }
 }
 
-/** Milliseconds since `path` was last modified, or null when it no longer exists. */
-async function fileAgeMs(path: string): Promise<number | null> {
-  try {
-    // Wall clock on purpose: mtime is wall-clock, and fake timers fake Date too.
-    return Date.now() - (await stat(path)).mtimeMs
-  } catch (error) {
-    if (isErrnoException(error) && error.code === 'ENOENT') return null
-    throw error
-  }
-}
-
 async function listLiveTickets(
   root: string,
-  isProcessAlive: (pid: number) => boolean,
+  isProcessAlive: RecordLiveness,
   tornGraceMs: number,
 ): Promise<AdmissionTicket[]> {
   const entries = await readdir(root)
@@ -433,7 +399,7 @@ async function listLiveTickets(
       if (ageMs != null && ageMs > tornGraceMs) await unlinkIfExists(path)
       continue
     }
-    if (!isProcessAlive(ticket.pid)) {
+    if (!isProcessAlive(ticket.pid, ticket.pidNs, ticket.createdAt)) {
       await unlinkIfExists(path)
       continue
     }
@@ -517,12 +483,21 @@ export interface QualityGateQueueEntry {
   acquiredAt?: number
   /** PAN-5285: set on waiters only; the reason the waiter last reported and when it began. */
   wait?: { since: number; reason: QualityGateWaitReason }
+  /** PAN-5621: identifies this entry's ticket, for the starvation module to track across polls. */
+  ticketId?: string
+  footprintKey?: string
+  /** PAN-5285: when this entry, as head, first failed the memory rule. */
+  memoryBlockedSince?: number
 }
 
 export interface QualityGateQueueSnapshot {
   slots: number
   owners: QualityGateQueueEntry[]
   waiters: QualityGateQueueEntry[]
+  /** PAN-5621: the admission root could not be read for a reason other than being absent. */
+  readError?: string
+  /** PAN-5621: from last-admitted.json; when the queue last admitted a gate. */
+  lastAdmittedAt?: number
 }
 
 function queueEntry(ticket: AdmissionTicket | AdmissionOwner): QualityGateQueueEntry {
@@ -535,6 +510,9 @@ function queueEntry(ticket: AdmissionTicket | AdmissionOwner): QualityGateQueueE
   if (typeof ticket.footprintBytes === 'number') entry.footprintBytes = ticket.footprintBytes
   if ('acquiredAt' in ticket && Number.isFinite(ticket.acquiredAt)) entry.acquiredAt = ticket.acquiredAt
   if (ticket.wait && Number.isFinite(ticket.wait.since)) entry.wait = ticket.wait
+  if (ticket.ticketId) entry.ticketId = ticket.ticketId
+  if (ticket.footprintKey) entry.footprintKey = ticket.footprintKey
+  if (Number.isFinite(ticket.memoryBlockedSince)) entry.memoryBlockedSince = ticket.memoryBlockedSince
   return entry
 }
 
@@ -561,9 +539,9 @@ export async function readQualityGateQueue(deps: {
 } = {}): Promise<QualityGateQueueSnapshot> {
   const slots = deps.slots ?? await resolveQualityGateSlots()
   const empty: QualityGateQueueSnapshot = { slots, owners: [], waiters: [] }
-  const isProcessAlive = deps.isProcessAlive ?? processIsAlive
   const now = deps.now ?? Date.now
   const staleMs = deps.staleMs ?? QUALITY_GATE_ADMISSION_STALE_MS
+  const isProcessAlive = recordLiveness(deps.isProcessAlive ?? processIsAlive, currentPidNamespace(), now, staleMs)
   const root = admissionRoot(deps.rootDir)
   try {
     const owners: QualityGateQueueEntry[] = []
@@ -577,14 +555,22 @@ export async function readQualityGateQueue(deps: {
     for (const entry of await readdir(root)) {
       if (!entry.startsWith('waiter-') || !entry.endsWith('.json')) continue
       const ticket = await readJson<AdmissionTicket>(join(root, entry))
-      if (!isTicketShape(ticket) || !isProcessAlive(ticket.pid)) continue
+      if (!isTicketShape(ticket) || !isProcessAlive(ticket.pid, ticket.pidNs, ticket.createdAt)) continue
       waiters.push(ticket)
     }
     waiters.sort((left, right) => left.createdAt - right.createdAt
       || String(left.ticketId).localeCompare(String(right.ticketId)))
-    return { slots, owners, waiters: waiters.map(queueEntry) }
-  } catch {
-    return empty
+    const lastAdmitted = await readJson<{ at?: number }>(join(root, QUALITY_GATE_LAST_ADMITTED_FILE))
+    const lastAdmittedAt = Number.isFinite(lastAdmitted?.at) ? lastAdmitted!.at : undefined
+    return {
+      slots,
+      owners,
+      waiters: waiters.map(queueEntry),
+      ...(lastAdmittedAt !== undefined ? { lastAdmittedAt } : {}),
+    }
+  } catch (error) {
+    if (isErrnoException(error) && error.code === 'ENOENT') return empty
+    return { ...empty, readError: error instanceof Error ? error.message : String(error) }
   }
 }
 
@@ -617,11 +603,12 @@ export async function acquireQualityGateAdmission(
   const now = deps.now ?? Date.now
   const sleep = deps.sleep ?? delay
   const pid = deps.pid ?? process.pid
-  const isProcessAlive = deps.isProcessAlive ?? processIsAlive
-  const samplePressure = deps.samplePressure ?? (() => sampleQualityGatePressure(sleep))
+  const samplePressure = deps.samplePressure ?? ((psi: number) => sampleQualityGatePressure(sleep, readCpuPsi, psi))
   const pollMs = deps.pollMs ?? QUALITY_GATE_ADMISSION_POLL_MS
   const settleMs = deps.settleMs ?? QUALITY_GATE_ADMISSION_SETTLE_MS
   const staleMs = deps.staleMs ?? QUALITY_GATE_ADMISSION_STALE_MS
+  const pidNs = 'pidNs' in deps ? deps.pidNs : currentPidNamespace() // PAN-5754 D-17
+  const isProcessAlive = recordLiveness(deps.isProcessAlive ?? processIsAlive, pidNs, now, staleMs)
   const tornGraceMs = deps.tornGraceMs ?? QUALITY_GATE_ADMISSION_TORN_GRACE_MS
   const headBypassMs = deps.headBypassMs ?? QUALITY_GATE_HEAD_BYPASS_MS
   const slots = Number.isInteger(deps.slots) && deps.slots! >= 1 ? deps.slots! : await resolveQualityGateSlots()
@@ -638,6 +625,7 @@ export async function acquireQualityGateAdmission(
     ...request,
     ticketId,
     pid,
+    ...(pidNs !== undefined ? { pidNs } : {}),
     createdAt,
     admissionVersion: ADMISSION_TICKET_VERSION,
     ...(footprintKey ? { footprintBytes: await readFootprintEstimate(footprintKey) } : {}),
@@ -671,6 +659,21 @@ export async function acquireQualityGateAdmission(
       ticketDirty = true
     }
     if (ticketDirty) await persistTicket()
+  }
+  /** PAN-5520: read per poll like the reserves, so a changed setting reaches waiters already queued. */
+  const resolveCpu = async (): Promise<QualityGateCpuSettings> => {
+    if (deps.psiStartAvg10 != null && deps.cpuBypassMs != null) return { psiStartAvg10: deps.psiStartAvg10, bypassMs: deps.cpuBypassMs }
+    const resolved = await resolveQualityGateCpuSettings()
+    return { psiStartAvg10: deps.psiStartAvg10 ?? resolved.psiStartAvg10, bypassMs: deps.cpuBypassMs ?? resolved.bypassMs }
+  }
+  /** PAN-5520: start our CPU-block clock as head; PAN-5588: and the queue's, if it has none. */
+  const markCpuBlocked = async (): Promise<void> => {
+    if (ticket.cpuBlockedSince == null) {
+      ticket.cpuBlockedSince = now()
+      ticketDirty = true
+    }
+    if (ticketDirty) await persistTicket()
+    await markQueueCpuBlocked(root, ticket.cpuBlockedSince)
   }
   /** Older-version peers first seen "fitting" with a slot free, by ticket id (PAN-5285). */
   const legacyFitSince = new Map<string, number>()
@@ -729,10 +732,12 @@ export async function acquireQualityGateAdmission(
    * clamped to what the host could give it above the hard reserve, not the
    * soft reserve, so a large estimate is never under-counted.
    */
-  const fitsAlone = (poll: PollMemory, estimateBytes: number): boolean => {
-    const footprintBytes = Math.min(estimateBytes, Math.max(0, poll.memory.memTotalBytes - poll.hardReserveBytes))
-    return poll.memory.memAvailableBytes - footprintBytes >= poll.hardReserveBytes
-  }
+  const fitsAlone = (poll: PollMemory, estimateBytes: number): boolean => fitsAloneAboveHardReserve({
+    memAvailableBytes: poll.memory.memAvailableBytes,
+    memTotalBytes: poll.memory.memTotalBytes,
+    hardReserveBytes: poll.hardReserveBytes,
+    estimateBytes,
+  }).ok
   /**
    * Why we must keep our place behind `ahead`, or null when we may pass all of
    * them: each is blocked on memory and the head is not due to run alone. A
@@ -858,8 +863,18 @@ export async function acquireQualityGateAdmission(
         }
       }
 
-      const pressure = await samplePressure()
-      if (pressure.pressured) {
+      // PAN-5520: a head blocked on CPU for longer than the bound starts alone once the slots
+      // are empty, without sampling again, so a flapping sample cannot hold it either.
+      // PAN-5588: the block belongs to the queue. A head that has sampled pressure itself
+      // counts from the queue's marker, so the next head does not wait the bound again.
+      const cpu = await resolveCpu()
+      const ownSince = ticket.cpuBlockedSince
+      const queueSince = position === 0 && ownSince != null ? await readQueueCpuBlockedSince(root) : null
+      const cpuSince = ownSince == null ? undefined : Math.min(ownSince, queueSince ?? Infinity)
+      const cpuAlone = position === 0 && taken.size === 0 && cpuSince != null && now() - cpuSince > cpu.bypassMs
+      const pressure = cpuAlone ? null : await samplePressure(cpu.psiStartAvg10)
+      if (pressure?.pressured) {
+        if (position === 0) await markCpuBlocked()
         await notifyWaiting({ kind: 'cpu', sample: pressure })
         await sleep(pollMs)
         continue
@@ -874,9 +889,11 @@ export async function acquireQualityGateAdmission(
         ...ticket,
         wait: undefined,
         memoryBlockedSince: undefined,
+        cpuBlockedSince: undefined,
         acquiredAt: now(),
         ...(baseline != null ? { rssBaselineBytes: baseline } : {}),
         ...(alone ? { admittedAlone: true } : {}),
+        ...(cpuAlone ? { cpuBypassed: true } : {}),
       }
       try {
         await publishExclusive(path, owner)
@@ -892,8 +909,9 @@ export async function acquireQualityGateAdmission(
       }
 
       await sleep(settleMs)
-      const settledPressure = await samplePressure()
-      if (settledPressure.pressured) {
+      const settledPressure = cpuAlone ? null : await samplePressure(cpu.psiStartAvg10)
+      if (settledPressure?.pressured) {
+        if (position === 0) await markCpuBlocked()
         await notifyWaiting({ kind: 'cpu', sample: settledPressure })
         if (sameOwner(await readJson<AdmissionOwner>(path), owner)) {
           await unlinkIfExists(path)
@@ -927,6 +945,11 @@ export async function acquireQualityGateAdmission(
       }
 
       await unlinkIfExists(ownTicketPath)
+      // PAN-5621: best-effort; the starvation module's episode rule tolerates a missing or stale marker.
+      await replaceFile(join(root, QUALITY_GATE_LAST_ADMITTED_FILE), { at: owner.acquiredAt }).catch(() => undefined)
+      // PAN-5588: the head's two CPU samples were low, so the pressure cleared and the queue's block ends.
+      // A waiter that passed a memory-blocked head leaves it: that head may still bypass on its own clock.
+      if (!cpuAlone && position === 0) await clearQueueCpuBlock(root)
       let released = false
       return {
         admittedAt: new Date(owner.acquiredAt).toISOString(),
@@ -934,6 +957,7 @@ export async function acquireQualityGateAdmission(
         slots,
         footprintBytes: owner.footprintBytes ?? 0,
         admittedAlone: alone,
+        cpuBypassed: cpuAlone,
         async recordPeak(peakBytes: number) {
           if (!footprintKey) return
           try {

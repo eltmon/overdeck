@@ -1,0 +1,364 @@
+{
+  "version": "1",
+  "issueId": "PAN-6032",
+  "created": "2026-12-05T00:53:53.002Z",
+  "updated": "2026-12-05T01:58:32.255Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:42Z] coderabbit → FINDINGS — seq 1",
+      "timestamp": "2026-12-05T01:42:26.386Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:46Z] ci-monitor → FAILED — seq 2",
+      "timestamp": "2026-12-05T01:46:52.234Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:47Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-05T01:47:09.871Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-05T01:50:12.424Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:50Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-05T01:50:41.495Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-05T01:58Z] ci-monitor → FAILED — seq 5",
+      "timestamp": "2026-12-05T01:58:32.254Z"
+    }
+  ],
+  "items": {
+    "editor-props": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T00:53:53.002Z",
+      "doneAt": "2026-12-05T00:55:27.916Z"
+    },
+    "editor-props.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:55:27.916Z"
+    },
+    "editor-props.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:55:27.916Z"
+    },
+    "editor-props.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:55:27.916Z"
+    },
+    "editor-props.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:55:27.916Z"
+    },
+    "type-to-focus": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T00:55:34.989Z",
+      "doneAt": "2026-12-05T00:56:46.178Z"
+    },
+    "type-to-focus.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:56:46.178Z"
+    },
+    "type-to-focus.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:56:46.178Z"
+    },
+    "type-to-focus.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:56:46.178Z"
+    },
+    "type-to-focus.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:56:46.178Z"
+    },
+    "voice-optional": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T00:56:47.444Z",
+      "doneAt": "2026-12-05T00:58:02.760Z"
+    },
+    "send-routes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T00:57:35.639Z",
+      "doneAt": "2026-12-05T00:59:06.849Z"
+    },
+    "voice-optional.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:58:02.760Z"
+    },
+    "voice-optional.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:58:02.760Z"
+    },
+    "voice-optional.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:58:02.760Z"
+    },
+    "send-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:59:06.849Z"
+    },
+    "send-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:59:06.849Z"
+    },
+    "send-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:59:06.849Z"
+    },
+    "send-routes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T00:59:06.849Z"
+    },
+    "send-button": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T00:59:11.592Z",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "send-button.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "send-button.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "send-button.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "send-button.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "send-button.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:01:05.374Z"
+    },
+    "project-chip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:01:06.579Z",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "project-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "project-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "project-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "project-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "project-chip.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:03:07.271Z"
+    },
+    "composer-card": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:03:12.982Z",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "composer-card.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "composer-card.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "composer-card.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "composer-card.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "composer-card.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:08:10.952Z"
+    },
+    "hint-line": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:08:16.690Z",
+      "doneAt": "2026-12-05T01:09:21.686Z"
+    },
+    "hint-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:09:21.686Z"
+    },
+    "hint-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:09:21.686Z"
+    },
+    "hint-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:09:21.686Z"
+    },
+    "hint-line.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:09:21.686Z"
+    },
+    "home-mic": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:09:28.391Z",
+      "doneAt": "2026-12-05T01:10:32.158Z"
+    },
+    "home-mic.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:32.158Z"
+    },
+    "home-mic.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:32.158Z"
+    },
+    "home-mic.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:10:32.158Z"
+    },
+    "remove-unused": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:10:33.489Z",
+      "doneAt": "2026-12-05T01:12:36.500Z"
+    },
+    "remove-unused.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:12:36.500Z"
+    },
+    "remove-unused.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:12:36.500Z"
+    },
+    "remove-unused.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:12:36.500Z"
+    },
+    "narrow-widths": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:12:43.930Z",
+      "doneAt": "2026-12-05T01:17:47.435Z"
+    },
+    "narrow-widths.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:17:47.435Z"
+    },
+    "narrow-widths.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:17:47.435Z"
+    },
+    "narrow-widths.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:17:47.435Z"
+    },
+    "browser-specs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:17:52.396Z",
+      "doneAt": "2026-12-05T01:22:45.723Z"
+    },
+    "browser-specs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:22:45.723Z"
+    },
+    "browser-specs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:22:45.723Z"
+    },
+    "browser-specs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:22:45.723Z"
+    },
+    "browser-specs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:22:45.723Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6032",
+      "claimedAt": "2026-12-05T01:22:51.298Z",
+      "doneAt": "2026-12-05T01:23:46.520Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:23:46.520Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:23:46.520Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:23:46.520Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T01:23:46.520Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "coderabbit",
+      "outcome": "findings",
+      "timestamp": "2026-12-05T01:42:26Z",
+      "markdownBody": "# CodeRabbit findings for PAN-6032 (PR #6053)\n\nCodeRabbit posted 6 inline finding(s). CodeRabbit is advisory: nothing waits for these,\nbut each one gets an answer, either a fix or a reply with your reason.\n\n- Thread 4808232508 · docs/design/home-redesign/dir-c-spotlight.html:40 [Minor]: Remove or implement the advertised number shortcuts.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232508\n- Thread 4808232513 · docs/design/home-redesign/shared.css:240 [Minor]: Restore the project search input's focus indicator.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232513\n- Thread 4808232516 · docs/design/home-redesign/shared.js:225 [Minor]: Update the project-dependent menus after selection.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232516\n- Thread 4808232525 · src/dashboard/frontend/src/components/home/HomeComposer.tsx:187 [Minor]: Preserve the draft when the terminal hand-off fails.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232525\n- Thread 4808232531 · src/dashboard/frontend/src/components/home/HomeComposerProjectChip.tsx:155 [Minor]: Keep the active count visible for the selected project.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232531\n- Thread 4808232534 · src/dashboard/frontend/src/components/home/HomeSendButton.tsx:37 [Minor]: Return focus to the trigger when Escape closes the menu.\n  https://github.com/eltmon/overdeck/pull/6053#discussion_r4808232534\n\n## What to do\n\n1. Read each thread (open its link, or the code at the path and line).\n2. If you agree with a finding, fix it.\n3. If you reject a finding, reply on its thread with your reason:\n   `gh api repos/eltmon/overdeck/pulls/6053/comments/<thread id>/replies -f body=\"<reason>\"`\n4. If you changed code: run the quality gates on what you touched, commit, push, then run `pan review request PAN-6032 -m \"CodeRabbit <thread ids>: <what you changed>\"`.\n   If you only replied, you are done.\n5. If PR #6053 has already merged when you read this, stop: after the merge Overdeck files a follow-up issue\n   for every thread with no reply, no later commit to its file, and no re-review request naming its thread id."
+    },
+    {
+      "seq": 2,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T01:46:52Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6032\n\nPull request: https://github.com/eltmon/overdeck/pull/6053 (head `6ff72e2e`)\n\nSource: check_run:bare-host-linux\n\n## Failing checks (1)\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145494523325/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47463415147/job/145494523325  \n```\n2026-12-05T01:46:46.0436879Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {0d82a4cb-4731-429c-9ac9-b76da82996f7}\nRegion: centralus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T01:47:09Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6032\n\nPull request: https://github.com/eltmon/overdeck/pull/6053 (head `6ff72e2e`)\n\nSource: check_run:lint-group (effect)\n\nThis file names only checks that failed after earlier feedback for this head. Still failing from that earlier feedback: lint.\n\n## Failing checks (1)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145494523418/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47463415147/job/145494523418  \n```\n2026-12-05T01:46:46.6057328Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {2c1b962e-0535-4b0a-a412-a9bfc2f4aa38}\nRegion: westus3\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: cancelled\"\u001b[0m\n\u001b[36;1mecho \"integrations:   cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: cancelled\nintegrations:   cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T01:50:41Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6032\n\nPull request: https://github.com/eltmon/overdeck/pull/6053 (head `c814eb48`)\n\nSource: check_run:integrations\n\n## Failing checks (2)\n\n### test\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145495785808/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47463480961/job/145495785808  \n```\n2026-12-05T01:50:29.5348179Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {9e03a9ba-1fb1-44c3-ba78-a1cb3cd89b4e}\nRegion: eastus2\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: test\n##[group]Run echo \"test-shard:     cancelled\"\n\u001b[36;1mecho \"test-shard:     cancelled\"\u001b[0m\n\u001b[36;1mecho \"test-e2e:       cancelled\"\u001b[0m\n\u001b[36;1mecho \"mobile-android: success\"\u001b[0m\n\u001b[36;1mecho \"integrations:   success\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\n\u001b[36;1mtest \"success\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\ntest-shard:     cancelled\ntest-e2e:       cancelled\nmobile-android: success\nintegrations:   success\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n### lint\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145495775817/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47463480961/job/145495775817  \n```\n2026-12-05T01:50:27.9655116Z Current runner version: '2.338.2'\n##[group]Runner Image Provisioner\nHosted Compute Agent\nVersion: 20261111.635\nCommit: b8a594ea514ff44cadb5342986c68b1eac6e22ed\nBuild Date: 2026-11-11T01:49:01Z\nWorker ID: {2d65b203-f0d6-4397-b88f-678748cf05bf}\nRegion: eastus\nCloud: Azure\n##[endgroup]\n##[group]Operating System\nUbuntu\n26.04.1\nLTS\n##[endgroup]\n##[group]Runner Image\nImage: ubuntu-26.04\nVersion: 20261129.15.1\nIncluded Software: https://github.com/actions/runner-images/blob/ubuntu26/20261129.15/images/ubuntu/Ubuntu2604-Readme.md\nImage Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261129.15\n##[endgroup]\n##[group]GITHUB_TOKEN Permissions\nContents: read\nMetadata: read\nPackages: read\n##[endgroup]\nSecret source: Actions\nCache mode: write\nPrepare workflow directory\nPrepare all required actions\nComplete job name: lint\n##[group]Run echo \"lint-group: cancelled\"\n\u001b[36;1mecho \"lint-group: cancelled\"\u001b[0m\n\u001b[36;1mtest \"cancelled\" = success\u001b[0m\nshell: /usr/bin/bash -e {0}\nenv:\n  SKIP_DOCS_INDEX: 1\n  OVERDECK_TELEMETRY: 0\n##[endgroup]\nlint-group: cancelled\n##[error]Process completed with exit code 1.\nCleaning up orphan processes\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 5,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-05T01:58:32Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6032\n\nPull request: https://github.com/eltmon/overdeck/pull/6053 (head `daeee4ad`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145495811467/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47463862973/job/145495811467  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/__tests__/agent-state-role.test.ts\u001b[2m > \u001b[22mAgentState role persistence\u001b[2m > \u001b[22mallows explicit host override when the workspace stack is unhealthy\n\u001b[31m\u001b[1mError\u001b[22m: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/agent-state-role.test.ts:\u001b[2m442:3\u001b[22m\u001b[39m\n    \u001b[90m440|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m441|\u001b[39m\n    \u001b[90m442|\u001b[39m   it('allows explicit host override when the workspace stack is unheal…\n    \u001b[90m   |\u001b[39m   \u001b[31m^\u001b[39m\n    \u001b[90m443|\u001b[39m     \u001b[34mensurePtySupervisorArtifact\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m444|\u001b[39m     \u001b[35mconst\u001b[39m workspace \u001b[33m=\u001b[39m \u001b[34mmkdtempSync\u001b[39m(\u001b[34mjoin\u001b[39m(\u001b[34mtmpdir\u001b[39m()\u001b[33m,\u001b[39m \u001b[32m'pan-stack-host-'\u001b[39m))\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/lib/__tests__/agent-state-role.test.ts\u001b[2m > \u001b[22mAgentState role persistence\u001b[2m > \u001b[22mallows explicit host override when the workspace stack is unhealthy\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected \"warn\" to be called with arguments: [ StringContaining{…} ]\u001b[90m\n\nNumber of calls: \u001b[1m0\u001b[22m\n\u001b[31m\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m src/lib/__tests__/agent-state-role.test.ts:\u001b[2m514:21\u001b[22m\u001b[39m\n    \u001b[90m512|\u001b[39m     // PAN-1556: host-override is logged via console.warn, not the act…\n    \u001b[90m513|\u001b[39m     // (it was per-spawn feed spam). The spawn proceeding + the warn i…\n    \u001b[90m514|\u001b[39m     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('retr…\n    \u001b[90m   |\u001b[39m                     \u001b[31m^\u001b[39m\n    \u001b[90m515|\u001b[39m     warnSpy\u001b[33m.\u001b[39m\u001b[34mmockRestore\u001b[39m()\u001b[33m;\u001b[39m\n    \u001b[90m516|\u001b[39m     \u001b[34mrmSync\u001b[39m(workspace\u001b[33m,\u001b[39m { recursive\u001b[33m:\u001b[\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m774 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (777)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

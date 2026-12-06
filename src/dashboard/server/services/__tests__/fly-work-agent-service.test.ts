@@ -47,6 +47,7 @@ function fakes(overrides: Partial<FlyWorkAgentDeps> = {}) {
     readHomeFile: vi.fn((): string | null => null),
     withConsent: vi.fn(),
     refreshLinked: vi.fn(async () => { calls.push('refreshLinked'); }),
+    assignOwner: vi.fn(async () => {}),
     now: () => NOW,
     log: vi.fn(),
     ...overrides,
@@ -82,6 +83,24 @@ describe('startFlyWorkAgent (PAN-4734 WI-7)', () => {
       linked: true, environmentId: ENV, linkId: 'link-1', flyMachineId: 'm1', conversationName: '20261102-1234',
       tmuxSession: 'conv-20261102-1234', tmuxSocket: 'overdeck', projectKey: 'overdeck', workdir: WORKDIR,
     });
+  });
+
+  it('records the issue as the compute owner of the new machine (PAN-5841)', async () => {
+    const { deps } = fakes();
+
+    await startFlyWorkAgent(operatorInput, deps);
+
+    expect(deps.assignOwner).toHaveBeenCalledTimes(1);
+    expect(deps.assignOwner).toHaveBeenCalledWith({ appName: 'overdeck-ws', machineId: 'm1', issueId: 'PAN-4734' });
+  });
+
+  it('logs a failed owner record and still reaches running (PAN-5841)', async () => {
+    const { deps, saved } = fakes({ assignOwner: vi.fn(async () => { throw new Error('disk full'); }) });
+
+    await startFlyWorkAgent(operatorInput, deps);
+
+    expect(saved.at(-1)?.status).toBe('running');
+    expect(deps.log).toHaveBeenCalledWith(expect.stringContaining('Could not record the compute owner'));
   });
 
   it('starts the conversation in the worktree, under the issue, with Claude Code and the rendered prompt', async () => {

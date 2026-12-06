@@ -22,6 +22,8 @@ export interface VerificationGateRecord {
   /** Complete gate stdout+stderr for failed gates. */
   output?: string;
   error?: string;
+  /** PAN-4590: the gate checked nothing; `error` says why. Never a failure. */
+  skipped?: boolean;
 }
 
 export interface VerificationArtifact {
@@ -95,6 +97,8 @@ export function writeVerificationArtifact(
     via?: 'ci';
     /** Per-run writes only: false leaves verification-latest.json untouched. */
     updateLatest?: boolean;
+    /** PAN-5760: the run reached no verdict (a gate's container was down). Latest-only, outcome 'skipped'. */
+    skipReason?: string;
   },
 ): VerificationArtifact {
   const failed = gateResults.find((r) => !r.passed && r.required !== false);
@@ -102,24 +106,29 @@ export function writeVerificationArtifact(
   // PR #3872 finding 5: a terminal write MUST produce the immutable per-run file
   // even when head8 is unavailable — otherwise a later run overwrites the only
   // record of this one. 'unknown-head' keeps the name unique via ranAt.
-  const running = options !== undefined && options.ranAt === undefined;
+  const skipReason = options?.skipReason;
+  const running = options !== undefined && options.ranAt === undefined && skipReason === undefined;
   const isRunWrite = !running && Boolean(options?.ranAt);
   const artifact: VerificationArtifact = {
     issueId,
     ranAt: options?.ranAt ?? new Date().toISOString(),
-    outcome: running ? 'running' : failed ? 'failed' : 'passed',
+    outcome: running ? 'running' : skipReason !== undefined ? 'skipped' : failed ? 'failed' : 'passed',
+    ...(skipReason !== undefined ? { skipReason } : {}),
     ...(running && options?.currentGate ? { currentGate: options.currentGate } : {}),
     ...(running && options?.currentGateOutput ? { currentGateOutput: options.currentGateOutput } : {}),
-    ...(!running && failed ? { failedCheck: failed.name } : {}),
+    ...(!running && skipReason === undefined && failed ? { failedCheck: failed.name } : {}),
     gates: gateResults.map((r) => ({
       name: r.name,
       passed: r.passed,
       required: r.required !== false,
       durationMs: r.durationMs,
-      // Keep full output only where it matters: failures. Passing gates get a
-      // clean record without megabytes of build noise.
-      ...(r.passed ? {} : { output: r.output }),
+      // Keep full output only where it matters: failures, skipped gates and
+      // passing gates that ask for it (PAN-4590), so a skip or a listed
+      // suppression stays visible. Other passing gates get a clean record
+      // without megabytes of build noise.
+      ...(r.passed && !r.skipped && !r.keepOutput ? {} : { output: r.output }),
       ...(r.error ? { error: r.error } : {}),
+      ...(r.skipped ? { skipped: true } : {}),
     })),
     ...(options?.deferredToCi && options.deferredToCi.length > 0 ? { deferredToCi: [...options.deferredToCi] } : {}),
     ...(options?.testsMode ? { testsMode: { ...options.testsMode } } : {}),

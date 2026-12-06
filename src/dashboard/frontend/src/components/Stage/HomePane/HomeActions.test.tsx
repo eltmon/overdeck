@@ -29,7 +29,7 @@ function handlers() {
     onFiles: vi.fn(),
     onChanges: vi.fn(),
     onTerminal: vi.fn(),
-    onWebPage: vi.fn(),
+    onBrowser: vi.fn(),
     onStartIssue: vi.fn(),
   }
 }
@@ -64,21 +64,30 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Files/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Changes on main' }))
     fireEvent.click(screen.getByRole('button', { name: /^Terminal/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Browser' }))
     fireEvent.click(screen.getByRole('button', { name: 'Start an issue…' }))
-    openMore()
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Web page' }))
 
     expect(h.onNewConversation).toHaveBeenCalledTimes(1)
     expect(h.onFiles).toHaveBeenCalledTimes(1)
     expect(h.onChanges).toHaveBeenCalledTimes(1)
     expect(h.onTerminal).toHaveBeenCalledTimes(1)
     expect(h.onStartIssue).toHaveBeenCalledTimes(1)
-    expect(h.onWebPage).toHaveBeenCalledTimes(1)
+    expect(h.onBrowser).toHaveBeenCalledTimes(1)
   })
 
   it('shows the N keycap on New conversation', () => {
     renderActions()
     expect(screen.getByRole('button', { name: 'New conversation' })).toHaveTextContent('N')
+  })
+
+  it('uses the tightened spacing that keeps the row on one line at 1920 px (PAN-5370)', () => {
+    renderActions()
+    const toolbar = screen.getByRole('toolbar', { name: 'Project actions' })
+    expect(toolbar).toHaveClass('flex-wrap')
+    expect(toolbar).toHaveClass('gap-1.5')
+    const terminal = screen.getByRole('button', { name: /^Terminal/ })
+    expect(terminal.className).toContain('px-2.5')
+    expect(terminal.className).not.toContain('px-3')
   })
 
   it('lists Claude Code, Codex and New conversation with options… under the caret', () => {
@@ -118,8 +127,8 @@ describe('HomeActions (PAN-5294 G-D4)', () => {
     expect(screen.queryByRole('button', { name: /^Files/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Changes on main' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Terminal/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Browser' })).toBeInTheDocument()
     openMore()
-    expect(screen.getByRole('menuitem', { name: 'Web page' })).toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'Main checkout' })).not.toBeInTheDocument()
     expect(screen.queryByRole('menuitem', { name: 'New workspace' })).not.toBeInTheDocument()
   })

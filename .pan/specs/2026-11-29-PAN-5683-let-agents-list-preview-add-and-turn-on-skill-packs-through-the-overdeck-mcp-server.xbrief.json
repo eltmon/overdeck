@@ -1,0 +1,641 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-29T23:44:58Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5683: Let agents list, preview, add and turn on skill packs through the Overdeck MCP server",
+    "updated": "2026-11-30T00:45:10.463Z"
+  },
+  "plan": {
+    "id": "pan-5683",
+    "title": "Let agents list, preview, add and turn on skill packs through the Overdeck MCP server",
+    "status": "running",
+    "uid": "3407eaf9-86b3-49df-b264-711d22200f1b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-29T23:44:58Z",
+    "updated": "2026-11-30T00:45:10.463Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5683",
+        "label": "PAN-5683",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5683.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "skill-packs",
+      "route-scopes",
+      "agents"
+    ],
+    "metadata": {
+      "sizeJustification": "One feature: four MCP tools that share one new tool file, the route-scope table, the telemetry tool and route lists, and one exact-list test set, plus the PUT group branch set_skill_pack needs. The subsystem count exceeds 6 only because the linter counts each top-level doc file (configuration/mcp.mdx, features/skill-packs.mdx, docs/TELEMETRY.md, docs/SKILL-PACKS.md, changelog.d, sync-sources/skills) as its own subsystem; the code spans src/lib, src/dashboard, tests/unit and packages/contracts. 21 files total.",
+      "canonicalFilename": "2026-11-29-PAN-5683-let-agents-list-preview-add-and-turn-on-skill-packs-through-the-overdeck-mcp-server.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "An Overdeck agent cannot add a skill pack through the Overdeck MCP server: add_skills loads only packs already registered, and the list/preview/add/toggle routes have no ROUTE_SCOPES rows, so they need admin, which no agent token holds. PUT /api/skills/overrides also accepts only one skill or pack, so pack groups can be toggled only from the CLI.",
+      "Proposal": "Add four tools in a new src/lib/mcp/tools-skill-packs.ts (list_skill_packs read:state, preview_skill_pack, add_skill_pack and set_skill_pack operate), each proxying one existing route; add the four ROUTE_SCOPES rows; teach PUT /api/skills/overrides a group key that expands with resolvePackGroup and writes nothing unless every member is added; keep route error codes in tool errors; document the tools. Full detail: .pan/drafts/PAN-5683.md.",
+      "NonGoals": "- No change to pan skills set --group or any other CLI command\n- No ROUTE_SCOPES row for GET /api/skills/overrides; it stays admin\n- No MCP tool for native-skill toggles, pack update/sync/remove, or conversation-level toggles\n- No group add in one tool call; members are previewed and added one at a time\n- No url, ref or adapter arguments, and no adding packs that are not dashboard-addable\n- No job/wait machinery around preview or add\n- No change to add_skills or the /skills routes (#5497 owns groups there)\n- No change to the shared routeErrorResult helper in src/lib/mcp/tool.ts\n- No dashboard UI change"
+    },
+    "autoDecisions": [
+      {
+        "summary": "list_skill_packs uses read:state, not read:settings",
+        "rationale": "Agent tokens never hold read:settings (AGENT_TOKEN_SCOPES) and connectors cannot be given it, so read:settings would hide the tool from every agent; the listing carries the same class of data as other read:state reads."
+      },
+      {
+        "summary": "Pack group expansion for set_skill_pack happens server-side in PUT /api/skills/overrides",
+        "rationale": "Keeps one tool -> one route, keeps the route the authority, and applies PAN-5464 D-11 (write nothing unless every member is added) atomically before any write; the issue names this route for the group write."
+      },
+      {
+        "summary": "The CLI's pan skills set --group is not refactored onto the new helper",
+        "rationale": "Both paths share resolvePackGroup and setSkillOverride; rewiring working CLI code adds test churn outside the issue's scope (surgical changes)."
+      },
+      {
+        "summary": "Tests go in tests/unit/lib/mcp/tools-skill-packs.test.ts, not src/lib/mcp/__tests__/",
+        "rationale": "Every existing MCP tool test and the fake-API harness live in tests/unit/lib/mcp/; src/lib/mcp/__tests__/ holds only a semgrep test."
+      },
+      {
+        "summary": "No dependency on #5497",
+        "rationale": "#5497 is open with no spec; resolvePackGroup already exists in src/lib/skill-packs/groups.ts, which both issues use, so neither adds a second resolver."
+      },
+      {
+        "summary": "The operate row on PUT /api/skills/overrides is accepted although it also opens native-skill toggles",
+        "rationale": "The issue mandates operate for this route; core skills stay refused with 409 and no MCP tool exposes native-skill toggles. Recorded as hazard H-1 for review."
+      }
+    ],
+    "items": [
+      {
+        "id": "pack-group-put",
+        "title": "PUT /api/skills/overrides accepts a pack group",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/pack-group-override.ts",
+            "src/lib/skill-overrides/store.ts",
+            "src/dashboard/server/routes/misc/skill-overrides.ts",
+            "src/lib/skill-overrides/__tests__/pack-group-override.test.ts",
+            "src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/pack-group-override.test.ts src/dashboard/server/routes/__tests__/skill-overrides-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass including the new group cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1 (.pan/drafts/PAN-5683.md). Add 'unknown-group' | 'group-not-added' to SkillOverrideErrorCode in store.ts. Create src/lib/skill-overrides/pack-group-override.ts with parsePackGroupOverrideUpdate (refuses skill or pack beside group; reuses parseSkillOverrideUpdate with pack: group for level/enabled/project/issue validation) and setPackGroupOverride (resolvePackGroup from skill-packs/groups.js, PackGroupError -> SkillOverrideError('unknown-group'); listPacks from skill-packs/sources.js; any unregistered member -> SkillOverrideError('group-not-added', 'pack group <g> has packs that are not added: <ids>; add them first (add_skill_pack, or pan skills pack add --group <g>)') with zero writes; then setSkillOverride per member in group order; a SkillOverrideError after >=1 success re-thrown with same code and message suffix ' (already set: <ids>)'). In routes/misc/skill-overrides.ts add STATUS_BY_CODE 'unknown-group': 404, 'group-not-added': 409, update the header, and branch the PUT handler on 'group' in body to answer { ok: true, group, results, ...list }. Do NOT change the CLI (D-4). Add the tests listed in PRD WI-1 step 4."
+        },
+        "items": [
+          {
+            "id": "pack-group-put.ac1",
+            "title": "Given registered packs remotion and hyperframes in group video, when PUT /api/skills/overrides receives { level: 'project', group: 'video', enabled: true, projectKey: 'tst' }, then it returns 200 with group 'video' and results listing each member pack in group order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-group-put.ac2",
+            "title": "Given a group with one member that is not registered, when setPackGroupOverride runs, then it rejects with code group-not-added naming that pack and setSkillOverride is called zero times; the route returns 409 { error, code: 'group-not-added' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-group-put.ac3",
+            "title": "Given an unknown group name, when the PUT runs, then it returns 404 with code unknown-group",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-group-put.ac4",
+            "title": "Given the second member write throws SkillOverrideError('unknown-pack'), when setPackGroupOverride runs, then the rejected error keeps code unknown-pack and its message ends with ' (already set: <first member>)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-group-put.ac5",
+            "title": "Given a body with group and pack together, when the PUT runs, then it returns 400 'provide exactly one of skill, pack or group'; a body with none of skill, pack or group still returns 400 'provide exactly one of skill or pack'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "route-scope-rows",
+        "title": "Route-scope rows for the four skill-pack routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-5683",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/route-scopes.ts",
+            "src/dashboard/server/routes/misc/skill-packs.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "src/dashboard/server/__tests__/route-scopes-skill-packs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-scopes-skill-packs.test.ts src/dashboard/server/__tests__/route-scopes.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "list-skill-packs-tool",
+            "preview-skill-pack-tool",
+            "add-skill-pack-tool",
+            "set-skill-pack-tool"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Insert four ROUTE_SCOPES rows after the PAN-5598 order-book rows (before the PAN-5321 closing comment): GET /api/skills/packs/available read:state, POST /api/skills/packs/preview operate, POST /api/skills/packs operate, PUT /api/skills/overrides operate, with the PAN-5683 comment from the PRD. Do NOT add a row for GET /api/skills/overrides. Replace the 'no ROUTE_SCOPES row' sentence in the skill-packs.ts header. Add the four paths to TELEMETRY_CLIENT_ROUTES in LC_ALL=C order (after /api/shutdown/preview, before /api/telemetry/client-config) and to the client_route row of docs/TELEMETRY.md. New test route-scopes-skill-packs.test.ts copying route-scopes-orders.test.ts setup: scope mapping, admin for GET /api/skills/overrides, mutation gate admits a token with AGENT_TOKEN_SCOPES.work and 403s one with AGENT_TOKEN_SCOPES.review (missingScope operate)."
+        },
+        "items": [
+          {
+            "id": "route-scope-rows.ac1",
+            "title": "Given the route-scope table, when requiredScopeFor is called, then it returns read:state for GET /api/skills/packs/available and operate for POST /api/skills/packs/preview, POST /api/skills/packs and PUT /api/skills/overrides",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-scope-rows.ac2",
+            "title": "Given the route-scope table, when requiredScopeFor('GET', '/api/skills/overrides') is called, then it returns admin",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-scope-rows.ac3",
+            "title": "Given a JSON request with a token created with AGENT_TOKEN_SCOPES.work, when rejectUnsafeDashboardMutationRequest judges each of the three mutations, then it returns null; with AGENT_TOKEN_SCOPES.review it returns 403 { error: 'insufficient_scope', missingScope: 'operate' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "route-scope-rows.ac4",
+            "title": "Given the four new rows, when route-scopes.test.ts and telemetry-docs.test.ts run, then each row's path resolves in TELEMETRY_CLIENT_ROUTES, docs/TELEMETRY.md and the no-loss matrix and both files report zero failures",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-skill-packs-tool",
+        "title": "list_skill_packs tool and the skill-pack tool module",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5683",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-skill-packs.ts",
+            "src/lib/mcp/server.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts",
+            "tests/unit/lib/mcp/visibility.test.ts",
+            "tests/unit/lib/mcp/tools-lanes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-lanes.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/telemetry/mcp-domains.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed MCP and telemetry test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-7",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "preview-skill-pack-tool",
+            "add-skill-pack-tool",
+            "set-skill-pack-tool"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Create src/lib/mcp/tools-skill-packs.ts importing only ./tool.js, with skillPackRouteResult(response, project?) exactly per PRD D-10 (2xx -> jsonResult(project(json)); else routeErrorResult text + ' (code: <code>)' when body.code is a string, + hint ' Call preview_skill_pack again and pass its new commit.' for commit-changed and ' The pack is already added; turn it on with set_skill_pack.' for exists), and list_skill_packs (scope read:state, audience any, no args, GET /api/skills/packs/available, description from the PRD). Export SKILL_PACK_TOOLS and append it last in ALL_TOOLS in server.ts. Add 'list_skill_packs' to TELEMETRY_MCP_TOOLS (between list_scheduled and list_workers) and the mcp_tool row of docs/TELEMETRY.md. Update the read:state-only expected lists in visibility.test.ts and tools-lanes.test.ts to end with 'list_skill_packs'. Add SKILL_PACK_TOOLS to the audience-any loop and list_skill_packs to SINGLE_ROUTE_PATHS in tool-annotations.test.ts. New tests per PRD WI-3 step 4."
+        },
+        "items": [
+          {
+            "id": "list-skill-packs-tool.ac1",
+            "title": "Given a read:state-only token, when tools/list runs, then the names are list_machines, list_order_books, get_order_book, list_order_book_candidates, preview_order_book_brief, list_skill_packs in that order",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-tool.ac2",
+            "title": "Given the fake API answers GET /api/skills/packs/available with { packs, groups }, when list_skill_packs is called, then it returns that JSON and records exactly one GET with no body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-tool.ac3",
+            "title": "Given the route answers 500 { error: 'boom', code: 'internal' }, when list_skill_packs is called, then the tool result isError with text 'HTTP 500: boom (code: internal)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-tool.ac4",
+            "title": "Given tool-annotations.test.ts and mcp-domains.test.ts, when they run, then list_skill_packs's scope equals requiredScopeFor('GET', '/api/skills/packs/available') and TELEMETRY_MCP_TOOLS equals the sorted ALL_TOOLS names",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "preview-skill-pack-tool",
+        "title": "preview_skill_pack tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-skill-packs.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-lanes.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/telemetry/mcp-domains.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed MCP and telemetry test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add preview_skill_pack to SKILL_PACK_TOOLS: scope operate, audience any, required id, description from the PRD. run: requiredString(args,'id') then POST /api/skills/packs/preview with body exactly { id } (never copy url, ref or adapter), result through skillPackRouteResult. Add 'preview_skill_pack' after 'preview_order_book_brief' in TELEMETRY_MCP_TOOLS and docs/TELEMETRY.md; add the SINGLE_ROUTE_PATHS row; add tests per PRD WI-4 step 4."
+        },
+        "items": [
+          {
+            "id": "preview-skill-pack-tool.ac1",
+            "title": "Given args { id: 'remotion', url: 'https://x', ref: 'main' }, when preview_skill_pack is called, then the fake API records POST /api/skills/packs/preview with body exactly { id: 'remotion' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-skill-pack-tool.ac2",
+            "title": "Given no id argument, when preview_skill_pack is called, then it returns the error 'id is required and must be a non-empty string' and records no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-skill-pack-tool.ac3",
+            "title": "Given the route answers 409 { error, code: 'exists' }, when preview_skill_pack is called, then the error text ends with '(code: exists) The pack is already added; turn it on with set_skill_pack.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "preview-skill-pack-tool.ac4",
+            "title": "Given tool-annotations.test.ts, when it runs, then preview_skill_pack's scope equals requiredScopeFor('POST', '/api/skills/packs/preview')",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-skill-pack-tool",
+        "title": "add_skill_pack tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-skill-packs.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-lanes.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/telemetry/mcp-domains.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed MCP and telemetry test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-7",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Add add_skill_pack: scope operate, audience any, required id and commit, description 'Add a known skill pack at the commit preview_skill_pack returned. Adding trusts that commit and turns nothing on; use set_skill_pack or add_skills next.' run: requiredString both; a commit not matching /^[0-9a-f]{40}$/ -> error 'commit must be the 40-hex commit preview_skill_pack returned' with no request; POST /api/skills/packs with exactly { id, commit } through skillPackRouteResult. Add 'add_skill_pack' between 'add_order_book_issues' and 'add_skills' in TELEMETRY_MCP_TOOLS and docs/TELEMETRY.md; SINGLE_ROUTE_PATHS row; tests per PRD WI-5."
+        },
+        "items": [
+          {
+            "id": "add-skill-pack-tool.ac1",
+            "title": "Given a 40-hex commit, when add_skill_pack is called with extra url and adapter args, then the fake API records POST /api/skills/packs with body exactly { id, commit } and the result returns the route's { added: true, preview }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skill-pack-tool.ac2",
+            "title": "Given commit 'abc123', when add_skill_pack is called, then it returns the error 'commit must be the 40-hex commit preview_skill_pack returned' and records no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skill-pack-tool.ac3",
+            "title": "Given the route answers 409 { error, code: 'commit-changed' }, when add_skill_pack is called, then the error text contains '(code: commit-changed) Call preview_skill_pack again and pass its new commit.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skill-pack-tool.ac4",
+            "title": "Given the tool list, when add_skill_pack's description is read, then it contains 'trusts that commit' and 'turns nothing on'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "set-skill-pack-tool",
+        "title": "set_skill_pack tool",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tools-skill-packs.ts",
+            "packages/contracts/src/telemetry.ts",
+            "docs/TELEMETRY.md",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-lanes.test.ts tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/telemetry/mcp-domains.test.ts tests/unit/telemetry-docs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed MCP and telemetry test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Add set_skill_pack: scope operate, audience any; properties pack, group, state (enum on/off/inherit), project, issue; required ['state']; description from the PRD. Validation order, each with no request: exactly one of pack/group ('provide exactly one of pack or group'); state ('state must be on, off or inherit'); project with issue ('use either project or issue, not both'); string types via optionalString. Body { level, pack|group, enabled } where enabled = { on: true, off: false, inherit: null }[state], level 'project' + projectKey, 'issue' + issueId, else 'global'. PUT /api/skills/overrides through skillPackRouteResult with a projection that drops 'skills' and 'overriddenBelow' from an object result. Add 'set_skill_pack' between 'send_message' and 'start_conversation' in TELEMETRY_MCP_TOOLS and docs/TELEMETRY.md; SINGLE_ROUTE_PATHS row; tests per PRD WI-6."
+        },
+        "items": [
+          {
+            "id": "set-skill-pack-tool.ac1",
+            "title": "Given { group: 'video', state: 'on' }, when set_skill_pack is called, then the fake API records PUT /api/skills/overrides with body { level: 'global', group: 'video', enabled: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "set-skill-pack-tool.ac2",
+            "title": "Given { pack: 'remotion', state: 'inherit', project: 'myapp' } and { pack: 'remotion', state: 'off', issue: 'PAN-1' }, when set_skill_pack is called, then the bodies are { level: 'project', pack: 'remotion', enabled: null, projectKey: 'myapp' } and { level: 'issue', pack: 'remotion', enabled: false, issueId: 'PAN-1' }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "set-skill-pack-tool.ac3",
+            "title": "Given both pack and group, or state 'yes', or both project and issue, when set_skill_pack is called, then it returns the matching validation error and records no request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "set-skill-pack-tool.ac4",
+            "title": "Given the route answers 200 with skills, overriddenBelow and packs, when set_skill_pack is called, then the result JSON omits skills and overriddenBelow and keeps packs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "set-skill-pack-tool.ac5",
+            "title": "Given the route answers 409 { error, code: 'group-not-added' }, when set_skill_pack is called, then the error text contains '(code: group-not-added)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-agent-pack-tools",
+        "title": "Document the agent skill-pack tools",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-29T23:44:58Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5683",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "features/skill-packs.mdx",
+            "docs/SKILL-PACKS.md",
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "changelog.d/pan-5683.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. configuration/mcp.mdx: four rows after the add_skills row in the Tools table (text and scopes from the PRD). features/skill-packs.mdx: a closing paragraph in 'Adding packs from the dashboard' naming the four tools and that adding at the previewed commit turns nothing on; a line in 'Pack groups' that set_skill_pack with group writes nothing and answers group-not-added when a member is not added. docs/SKILL-PACKS.md: a pack-group-override.ts row in the skill-overrides module table and a short 'Agent pack tools (PAN-5683)' section with routes, scopes and the read:state reason. sync-sources/skills/pan-skills/SKILL.md line 68: the sentence naming the four tools. changelog.d/pan-5683.md under #### New per the PRD. Do not edit the add_skills row (#5497 overlap). The docs ACs are checked by review reading the files, never by a new test that reads .md/.mdx source (lint:source-introspection rejects source-reading tests)."
+        },
+        "items": [
+          {
+            "id": "docs-agent-pack-tools.ac1",
+            "title": "Given configuration/mcp.mdx, when the Tools table is read, then it has rows for list_skill_packs (read:state), preview_skill_pack (operate), add_skill_pack (operate) and set_skill_pack (operate), and the add_skill_pack row says adding trusts the commit and turns nothing on",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-agent-pack-tools.ac2",
+            "title": "Given features/skill-packs.mdx, when it is read, then it names list_skill_packs, preview_skill_pack, add_skill_pack and set_skill_pack and says set_skill_pack with group answers group-not-added when a member is not added",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-agent-pack-tools.ac3",
+            "title": "Given docs/SKILL-PACKS.md, when it is read, then it lists pack-group-override.ts and states that list_skill_packs needs read:state because agent tokens never hold read:settings",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-agent-pack-tools.ac4",
+            "title": "Given changelog.d/pan-5683.md, when npm run lint:docs runs, then it accepts the file with one #### New bullet linking #5683",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "route-scope-rows",
+        "to": "list-skill-packs-tool",
+        "type": "blocks"
+      },
+      {
+        "from": "list-skill-packs-tool",
+        "to": "preview-skill-pack-tool",
+        "type": "blocks"
+      },
+      {
+        "from": "preview-skill-pack-tool",
+        "to": "add-skill-pack-tool",
+        "type": "blocks"
+      },
+      {
+        "from": "add-skill-pack-tool",
+        "to": "set-skill-pack-tool",
+        "type": "blocks"
+      },
+      {
+        "from": "set-skill-pack-tool",
+        "to": "docs-agent-pack-tools",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-group-put",
+        "to": "docs-agent-pack-tools",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

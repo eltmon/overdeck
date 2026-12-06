@@ -1,4 +1,6 @@
-import type { Agent, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
+import { isActiveReviewerPane, presenceForPaneState } from '@overdeck/contracts';
+
+import type { Agent, BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../types';
 
 /**
  * Pipeline lanes. PAN-3917: every lane is now fed by one derived issue state —
@@ -160,4 +162,108 @@ export function groupPipelineIssues(
   }
   for (const phase of PIPELINE_BOARD_PHASES) groups[phase].sort(comparePipelineIssues);
   return groups;
+}
+
+/** PAN-5934: upper-cased ids of issues with a running review, test or UAT pane. */
+export function issueIdsWithLiveReviewer(panes: Iterable<BackendPane>): Set<string> {
+  const ids = new Set<string>();
+  for (const pane of panes) {
+    if (pane.issue && isActiveReviewerPane(pane)) ids.add(pane.issue.toUpperCase());
+  }
+  return ids;
+}
+
+export type ReviewPhaseVerb = 'REVIEW RUNNING' | 'CHANGES REQUESTED' | 'DRAFT PR' | 'PR OUTSIDE PIPELINE' | 'AWAITING REVIEW';
+
+/** PAN-5934: what a review-lane row truthfully says (FR-3 steps 2-6). */
+export function reviewPhaseVerb(derived: DerivedIssueState | undefined, reviewerLive: boolean): ReviewPhaseVerb {
+  if (reviewerLive) return 'REVIEW RUNNING';
+  if (derived?.state === 'changes-requested') return 'CHANGES REQUESTED';
+  if (derived?.pr?.isDraft === true) return 'DRAFT PR';
+  if (derived?.prOutsidePipeline) return 'PR OUTSIDE PIPELINE';
+  return 'AWAITING REVIEW';
+}
+
+/** PAN-6067: pane roles that implement an issue. */
+const WORK_PANE_ROLES: ReadonlySet<string> = new Set(['work', 'worker', 'strike']);
+/** PAN-6067: agent-record roles that prove a work agent was launched (D-4: `worker` excluded). */
+const WORK_AGENT_ROLES: ReadonlySet<string> = new Set(['work', 'strike']);
+/** PAN-6067 D-10: how long a `starting` work record with no pane counts as a launch in progress. */
+export const WORK_LAUNCH_GRACE_MS = 5 * 60_000;
+
+/** PAN-6067: what the pane inventory says about an issue's work and plan agents. */
+export interface IssueAgentActivity {
+  /** A work, worker or strike pane is working or blocked. */
+  workActive: boolean;
+  /** A plan pane is working or blocked. */
+  planActive: boolean;
+  /** A work, worker, strike or plan pane is alive but neither working nor blocked. */
+  idle: boolean;
+}
+
+/** PAN-6067 FR-1: per-issue agent activity, keyed by upper-cased issue id. Exited panes are ignored. */
+export function agentActivityByIssue(panes: Iterable<BackendPane>): Map<string, IssueAgentActivity> {
+  const byIssue = new Map<string, IssueAgentActivity>();
+  for (const pane of panes) {
+    if (!pane.issue || pane.role === undefined) continue;
+    const isWork = WORK_PANE_ROLES.has(pane.role);
+    if (!isWork && pane.role !== 'plan') continue;
+    const presence = presenceForPaneState(pane.state);
+    if (presence === 'ended') continue;
+    const key = pane.issue.toUpperCase();
+    const activity = byIssue.get(key) ?? { workActive: false, planActive: false, idle: false };
+    if (presence === 'active') {
+      if (isWork) activity.workActive = true;
+      else activity.planActive = true;
+    } else {
+      activity.idle = true;
+    }
+    byIssue.set(key, activity);
+  }
+  return byIssue;
+}
+
+/** PAN-6067: what the agent records say about an issue's work agent. */
+export type WorkAgentRecord = 'launching' | 'ran';
+
+/** PAN-6067 FR-2: work/strike agent records per upper-cased issue id; a young `starting` record is a launch in progress. */
+export function workAgentByIssue(agents: readonly Agent[], nowMs: number): Map<string, WorkAgentRecord> {
+  const byIssue = new Map<string, WorkAgentRecord>();
+  for (const agent of agents) {
+    if (!agent.issueId || !agent.role || !WORK_AGENT_ROLES.has(agent.role)) continue;
+    const key = agent.issueId.toUpperCase();
+    const startedMs = agent.startedAt ? Date.parse(agent.startedAt) : Number.NaN;
+    const launching = agent.status === 'starting' && Number.isFinite(startedMs) && nowMs - startedMs < WORK_LAUNCH_GRACE_MS;
+    if (launching) byIssue.set(key, 'launching');
+    else if (!byIssue.has(key)) byIssue.set(key, 'ran');
+  }
+  return byIssue;
+}
+
+/** PAN-6067 FR-3: the operator released the plan for pickup (PAN-2059 `released` label). */
+export function hasReleasedLabel(issue: Pick<Issue, 'labels'>): boolean {
+  return (issue.labels ?? []).some((label) => label.toLowerCase() === 'released');
+}
+
+export type AgentPhaseVerb = 'WORK RUNNING' | 'PLANNING' | 'AGENT IDLE' | 'WORK STARTING' | 'WORK STOPPED' | 'PLAN RELEASED' | 'PLAN READY' | 'NO AGENT';
+
+export interface AgentPhaseFacts {
+  activity?: IssueAgentActivity;
+  /** `workAgentByIssue(...).get(issueId)`: undefined when no work or strike record exists. */
+  workAgent?: WorkAgentRecord;
+  /** `issue.planningComplete === true`. */
+  planComplete: boolean;
+  /** `hasReleasedLabel(issue)`. */
+  released: boolean;
+}
+
+/** PAN-6067 FR-4: what a Work- or Plan-lane row truthfully says. */
+export function agentPhaseVerb(phase: 'work' | 'plan', facts: AgentPhaseFacts): AgentPhaseVerb {
+  if (facts.activity?.workActive) return 'WORK RUNNING';
+  if (facts.activity?.planActive) return 'PLANNING';
+  if (facts.activity?.idle) return 'AGENT IDLE';
+  if (facts.workAgent === 'launching') return 'WORK STARTING';
+  if (phase === 'work' && facts.workAgent === 'ran') return 'WORK STOPPED';
+  if (phase === 'plan' || facts.planComplete) return facts.released ? 'PLAN RELEASED' : 'PLAN READY';
+  return 'NO AGENT';
 }

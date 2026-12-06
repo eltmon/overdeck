@@ -10,6 +10,7 @@ import { agentDisplayName } from '../../lib/agentConversation';
 const useQueryMock = vi.fn(() => ({ data: null }));
 vi.mock('@tanstack/react-query', () => ({
   useQuery: (...args: unknown[]) => useQueryMock(...args),
+  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }));
 
 vi.mock('../chat/ConversationPanel', () => ({
@@ -212,6 +213,46 @@ describe('DrawerAgentSession view selector', () => {
     expect(screen.getByRole('tab', { name: 'Conversation' })).toBeEnabled();
   });
 
+  it('shows "Nothing here yet" in the toolbar layout when the issue has no agent and no PR (PAN-5934)', () => {
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Nothing here yet — no agent has started on this issue.')).toBeInTheDocument();
+  });
+
+  it('shows the PR notice instead of "Nothing here yet" for a draft PR with no agent (PAN-5934)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1',
+          state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/9', number: 9, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('PR #9 is a draft')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open PR #9' })).toHaveAttribute('href', 'https://github.com/o/r/pull/9');
+    expect(screen.queryByText('Nothing here yet — no agent has started on this issue.')).not.toBeInTheDocument();
+  });
+
   it('emits view changes without changing the selected agent', () => {
     const agents = [
       agent({ id: 'agent-work', role: 'work' }),
@@ -270,7 +311,7 @@ describe('DrawerAgentSession view selector', () => {
 
 describe('DrawerAgentSession conversation-header layout', () => {
   afterEach(() => {
-    useDashboardStore.setState({ agentsById: {} } as Parameters<typeof useDashboardStore.setState>[0]);
+    useDashboardStore.setState({ agentsById: {}, derivedIssueStateByIssueId: {} } as Parameters<typeof useDashboardStore.setState>[0]);
     useQueryMock.mockReturnValue({ data: null });
   });
 
@@ -360,6 +401,33 @@ describe('DrawerAgentSession conversation-header layout', () => {
     const surface = screen.getByTestId('drawer-start-surface');
     expect(surface).toHaveAttribute('data-section', 'StartAgentCta');
     expect(within(surface).getByRole('button', { name: 'Start agent' })).toBeInTheDocument();
+  });
+
+  it('shows the PR notice instead of the start surface for a draft PR with no agent (PAN-5934)', () => {
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: {
+        'PAN-1': {
+          issueId: 'PAN-1',
+          state: 'in-review',
+          pr: { url: 'https://github.com/o/r/pull/9', number: 9, reviewState: 'none', checks: 'green', mergeable: true, isDraft: true },
+        },
+      },
+    } as Parameters<typeof useDashboardStore.setState>[0]);
+
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        layout="conversation-header"
+        agents={[]}
+        agentId={null}
+        issueId="PAN-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('PR #9 is a draft')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open PR #9' })).toHaveAttribute('href', 'https://github.com/o/r/pull/9');
+    expect(screen.queryByText('No agent has run on this issue yet')).not.toBeInTheDocument();
   });
 
   it('shows the start or resume row under the meta row for an ended agent', () => {
@@ -498,5 +566,62 @@ describe('DrawerAgentSession conversation-header layout', () => {
 
     expect(screen.getByTestId('drawer-agent-branch-chip')).toBeInTheDocument();
     expect(screen.queryByTestId('drawer-agent-branch-copy')).toBeNull();
+  });
+});
+
+describe('DrawerAgentSession pinned agent-request card (PAN-5541 WI-6b)', () => {
+  const secretRow = {
+    id: 'req-1',
+    kind: 'secret' as const,
+    agentId: 'agent-pan-1',
+    agentKind: 'agent' as const,
+    issueId: 'PAN-1',
+    label: 'agent-pan-1 · PAN-1',
+    name: 'OPENAI_API_KEY',
+    prompt: 'The key for the eval run',
+    createdAt: '2026-11-04T00:00:00.000Z',
+    expiresAt: '2026-11-04T00:10:00.000Z',
+  };
+
+  afterEach(() => {
+    useQueryMock.mockReturnValue({ data: null });
+  });
+
+  function seedPendingRequest() {
+    useQueryMock.mockImplementation((opts: { queryKey?: readonly unknown[] }) => {
+      const key = opts?.queryKey?.[0];
+      if (key === 'anywhere-status') {
+        return { data: { machine: { environmentId: 'env-1', label: 'desk' }, viewer: { kind: 'root-session' } } };
+      }
+      if (key === 'agent-requests') return { data: [secretRow], isFetched: true };
+      return { data: null };
+    });
+  }
+
+  it('renders the password input in the terminal view (AC1)', () => {
+    seedPendingRequest();
+    render(
+      <DrawerAgentSession
+        view="terminal"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId('xterminal')).toBeInTheDocument();
+    expect(screen.getByLabelText('Value for OPENAI_API_KEY')).toHaveAttribute('type', 'password');
+  });
+
+  it('renders the pinned card exactly once in the conversation view', () => {
+    seedPendingRequest();
+    render(
+      <DrawerAgentSession
+        view="conversation"
+        agents={[agent({ id: 'agent-pan-1', role: 'work' })]}
+        agentId="agent-pan-1"
+        onSelectAgent={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByTestId('pinned-agent-requests')).toHaveLength(1);
   });
 });

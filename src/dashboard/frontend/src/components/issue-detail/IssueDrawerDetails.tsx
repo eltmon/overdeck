@@ -19,6 +19,7 @@ import { PHASES, phaseLabel, type Phase, type PhaseStepState } from '../../lib/s
 import { isEndedAgent } from '../../lib/agentConversation';
 import { useAgentSessionOutcome } from '../../lib/useSessionOutcome';
 import { SESSION_ENDED_FALLBACK } from '../../lib/sessionOutcome';
+import { Money } from '../shared/Money';
 import { isClosedIssue } from '../../lib/pipeline-state';
 import { useBackendPanes } from '../../lib/store';
 import { useSharedTick } from '../../lib/useSharedTick';
@@ -41,7 +42,8 @@ import { deriveShip } from '../issue-view/derivations';
 import { ShipProgress } from '../issue-view/ShipProgress';
 import { StackDrawer } from '../issue-view/StackDrawer';
 import { ROLE_TO_PHASE, pickPhaseAgent } from './IssuePhaseRail';
-import { agentsToReviewerSessions, deriveSpecialistChips } from './deriveSpecialists';
+import { deriveSpecialistChips } from './deriveSpecialists';
+import { useReviewSessions } from './useReviewSessions';
 import { PickupSection, ResourcesFacet, WorkspaceSection, useDrawerWorkspace } from './IssueDetailSections';
 
 export interface IssueDrawerDetailsProps {
@@ -95,7 +97,7 @@ function formatDuration(seconds: number | null): string | null {
 
 /** The first pane for `phase`, preferring one that is still active (D-13). */
 function pickPhasePane(panes: readonly BackendPane[], phase: Phase): BackendPane | undefined {
-  const candidates = panes.filter((pane) => ROLE_TO_PHASE[pane.role] === phase && presenceForPaneState(pane.state) !== 'ended');
+  const candidates = panes.filter((pane) => pane.role !== undefined && ROLE_TO_PHASE[pane.role] === phase && presenceForPaneState(pane.state) !== 'ended');
   return candidates.find((pane) => presenceForPaneState(pane.state) === 'active') ?? candidates[0];
 }
 
@@ -155,7 +157,7 @@ function PipelineRow({ phase, state, agent, pane, now, cost, onOpenAgentConversa
       </td>
       <td className="py-[7px] pr-[12px] text-muted-foreground">{outcomeText}</td>
       <td data-testid={`drawer-details-cost-${phase}`} className="py-[7px] pr-[12px] text-right font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground">
-        {cost > 0 ? `$${cost.toFixed(2)}` : ''}
+        {cost > 0 ? <Money usd={cost} /> : ''}
       </td>
       <td className="py-[7px] text-right">
         {agent ? (
@@ -188,8 +190,16 @@ export function IssueDrawerDetails({
   const { data: workspace } = useDrawerWorkspace(issueId);
   const panes = useBackendPanes(issueId);
   const now = useSharedTick();
-  const chips = deriveSpecialistChips(agentsToReviewerSessions(agents), derived);
+  const chips = deriveSpecialistChips(useReviewSessions(issueId));
   const reviewStarted = chips.some((chip) => chip.status !== 'queued');
+  // No convoy lanes: the review is the one `agent-<issue>-review` agent (quick
+  // mode), or, once that agent is gone, only the PR's own verdict is left.
+  const singleReviewer = chips.length === 0
+    ? agents.find((candidate) => candidate.role === 'review' && /-review$/i.test(candidate.id)) ?? null
+    : null;
+  const prReviewVerdict = derived?.pr?.reviewState === 'approved'
+    ? 'Review approved.'
+    : derived?.pr?.reviewState === 'changes-requested' ? 'Review requested changes.' : null;
   const hasPlan = useIssueActions(issueId).state.hasPlan;
   // `StatusNarrative` is Stage-owned and used unedited (D-14/D-15), so a
   // pane-only work phase (D-13: a live backend pane with no agent record)
@@ -252,7 +262,7 @@ export function IssueDrawerDetails({
                     title="Whole issue, including agents not listed above"
                     className="py-[7px] pr-[12px] text-right font-mono-ui text-[12px] tabular-nums text-signal-cost-foreground"
                   >
-                    ${totalCost.toFixed(2)}
+                    <Money usd={totalCost} />
                   </td>
                   <td />
                 </tr>
@@ -275,7 +285,25 @@ export function IssueDrawerDetails({
 
         <section data-section="DrawerReviewSpecialists" data-testid="drawer-details-review">
           <h3 className={HEADING_CLASS}>Review</h3>
-          {!reviewStarted ? (
+          {singleReviewer ? (
+            <div
+              data-reviewer="review"
+              className="flex items-center gap-[10px] border-t border-border py-[7px] text-[13px]"
+            >
+              <span className="font-mono-ui text-[12px]">review</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{prReviewVerdict ?? 'one review agent'}</span>
+              <button
+                type="button"
+                data-testid="drawer-details-open-reviewer-review"
+                className={OPEN_BUTTON_CLASS}
+                onClick={() => onOpenAgentConversation(singleReviewer.id)}
+              >
+                Open conversation
+              </button>
+            </div>
+          ) : !reviewStarted && prReviewVerdict ? (
+            <p className="text-[12px] text-muted-foreground">{prReviewVerdict}</p>
+          ) : !reviewStarted ? (
             <p className="text-[12px] text-muted-foreground">Review has not started.</p>
           ) : (
             chips.map((chip) => {

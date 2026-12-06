@@ -17,7 +17,7 @@ import { createConversation, getConversationByName, reactivateConversationForSpa
 import { startWork } from '../cv.js';
 import { generateFixedPointPrompt, checkHook, initHook } from '../hooks.js';
 import { generateLauncherScript } from '../launcher-generator.js';
-import { prepareClaudeOverdeckMcp, prepareCodexOverdeckMcp } from '../mcp/agent-injection.js';
+import { prepareCodexOverdeckMcp, prepareAgentLaunchAccess } from '../mcp/agent-injection.js';
 import { getProviderForModel, setupCredentialFileAuth, clearCredentialFileAuth } from '../providers.js';
 import { resolveHarness } from '../harness-resolve.js';
 import { prepareHarnessLaunch } from '../harness-binary.js';
@@ -27,7 +27,7 @@ import type { RuntimeName } from '../runtimes/types.js';
 import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { hostDisplayName, hostTransportFor } from '../runtimes/host-transport.js';
 import { writeBridgeToken } from '../bridge-token.js';
-import { exactPaneTarget, sessionExists, setOption } from '../tmux.js';
+import { exactPaneTarget, setOption } from '../tmux.js';
 import { agentPaneExists, closeBackendPane, launchAgentPane, resolveLaunchBackend } from '../terminal-backends/launch.js';
 import { AgentNameTakenError } from '../terminal-backends/types.js';
 import { AgentAlreadyRunningError, claimAgentStart, type StartClaim } from './start-claim.js';
@@ -212,8 +212,8 @@ async function spawnRunWithoutConsentClaim(
   const harnessBehavior = getHarnessBehavior(resolvedHarness);
   const isAcp = harnessBehavior.launchCommandKind === 'acp-host';
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
-  // PAN-2285: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  assertCodexNativeAuthForSpawn(resolvedHarness, listAgentStates());
+  // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   if (
     getProviderForModel(selectedModel).name === 'openai'
@@ -240,7 +240,6 @@ async function spawnRunWithoutConsentClaim(
     ...spawnEffortFields(options.effort, options.effortSource),
     status: 'starting',
     startedAt: new Date().toISOString(),
-    ...(resolvedHarness === 'codex' ? {} : { costSoFar: 0 }),
     hostOverride: options.allowHost || undefined,
     slotIndex: options.slotIndex,
     slotItemId: options.slotItemId,
@@ -323,7 +322,7 @@ async function spawnRunWithoutConsentClaim(
     ? await getOhmypiLauncherFields(agentId, selectedModel, options.effort, resolvedHarness)
     : {};
   const codexLauncherFields = resolvedHarness === 'codex'
-    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId }))
+    ? getCodexLauncherFields(agentId, selectedModel, workspace, role, options.effort, await prepareCodexOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole }))
     : {};
   const acpLauncherFields = isAcp
     ? await getAcpLauncherFields(
@@ -332,7 +331,7 @@ async function spawnRunWithoutConsentClaim(
         workspace,
         harnessLaunch.binaryPath,
         role,
-        options.effort,
+        options.effort, resolvedHarness,
       )
     : {};
   const museSavedSession = resolvedHarness === 'muse' && options.resumeSessionId
@@ -433,7 +432,7 @@ async function spawnRunWithoutConsentClaim(
     ...kimiCodeLauncherFields,
     ...museLauncherFields,
     ...(primeLaunch?.fields ?? {}),
-    ...(await prepareClaudeOverdeckMcp({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId })),
+    ...(await prepareAgentLaunchAccess({ agentId, agentKind: 'agent', role, harness: resolvedHarness, cwd: workspace, issueId, subRole: options.subRole })), // PAN-5754
   });
 
   const launcherScript = join(getAgentDir(agentId), 'launcher.sh');
@@ -708,8 +707,8 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
   });
   const promptHostTransport = hostTransportFor(resolvedHarness);
   const harnessLaunch = await prepareHarnessLaunch(resolvedHarness, { model: selectedModel });
-  // PAN-2285: reject fresh Codex launches when native auth would wedge in a 401 loop.
-  assertCodexNativeAuthForSpawn(resolvedHarness, listAgentStates());
+  // PAN-2285/PAN-5633: reject fresh Codex launches when native auth would wedge in a 401 loop.
+  await assertCodexNativeAuthForSpawn(resolvedHarness, () => import('../codex/auth-failure-scan.js').then((scan) => scan.scanCodexAuthFailures()));
   await ensureLifecycleHooksBeforeLaunch(agentId, resolvedHarness);
   const startedBy = resolveAgentStartedBy(options.startedBy);
   const state: AgentState = {
@@ -723,7 +722,6 @@ async function spawnClaimedAgent(options: SpawnOptions, role: 'work' | 'strike' 
     ...spawnEffortFields(launchEffort.effort, launchEffort.effortSource),
     status: 'starting',
     startedAt: new Date().toISOString(),
-    ...(resolvedHarness === 'codex' ? {} : { costSoFar: 0 }),
     hostOverride: options.allowHost || undefined,
     sessionId: createFreshSessionIdentity(agentId, resolvedHarness, selectedModel, launchEffort.effort),
     startedBy,

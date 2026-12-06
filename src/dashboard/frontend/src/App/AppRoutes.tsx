@@ -5,10 +5,11 @@ import { SkillsList } from '../components/SkillsList';
 import { ActivityPanel } from '../components/ActivityPanel';
 import { MetricsSummaryRow } from '../components/MetricsSummaryRow';
 import { MetricsPage } from '../components/MetricsPage';
-import { CostsPage } from '../components/CostsPage';
+import { UsagePage } from '../components/usage/UsagePage';
 import { SettingsPage } from '../components/Settings/SettingsPage';
 import { CommandDeck } from '../components/CommandDeck';
 import { PipelineView } from '../components/Pipeline/PipelineView';
+import { LoopPage } from '../components/loop/LoopPage';
 import { AwaitingMergePage } from '../components/AwaitingMergePage';
 import { ResourcesPanel } from '../components/ResourcesPanel';
 import { GodViewPage } from '../components/GodView';
@@ -60,7 +61,6 @@ interface AppRoutesProps {
   onWorkspaceCreated: (workspaceId: string) => void;
   onProjectCreated: (project: { key: string; name: string; path: string }) => void;
   initialSessionKey: string | null;
-  onOpenWorkspaceHome: (issueId: string) => void;
   onNewProject: () => void;
   onSelectProject: SelectProjectHandler;
   onOpenSettings: () => void;
@@ -93,7 +93,6 @@ export function AppRoutes({
   onWorkspaceCreated,
   onProjectCreated,
   initialSessionKey,
-  onOpenWorkspaceHome,
   onNewProject,
   onSelectProject,
   onOpenSettings,
@@ -116,7 +115,7 @@ export function AppRoutes({
       {activeTab === 'home' && (
         <div className="w-full h-full overflow-hidden">
           <HomeSwitch
-            advanced={<HomePage onOpenWorkspaceHome={onOpenWorkspaceHome} onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
+            advanced={<HomePage onNewProject={onNewProject} onSelectProject={onSelectProject} onOpenSettings={onOpenSettings} />}
           />
         </div>
       )}
@@ -161,6 +160,13 @@ export function AppRoutes({
           <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
       )}
+      {activeTab === 'loop' && (
+        <BootstrapGate fallback={<PipelineSkeleton />}>
+          <div className="w-full h-full overflow-hidden">
+            <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
+          </div>
+        </BootstrapGate>
+      )}
       {activeTab === 'pipeline' && (
         <BootstrapGate fallback={<PipelineSkeleton />}>
           <div className="w-full h-full overflow-hidden">
@@ -170,7 +176,7 @@ export function AppRoutes({
       )}
       {activeTab === 'awaiting-merge' && (
         <div className="w-full h-full overflow-auto">
-          <AwaitingMergePage />
+          <AwaitingMergePage onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'kanban' && (
@@ -241,9 +247,9 @@ export function AppRoutes({
           <MetricsPage />
         </div>
       )}
-      {activeTab === 'costs' && (
+      {activeTab === 'usage' && (
         <div className="w-full overflow-auto">
-          <CostsPage />
+          <UsagePage />
         </div>
       )}
       {activeTab === 'autopreso' && (
@@ -253,7 +259,7 @@ export function AppRoutes({
       )}
       {activeTab === 'flywheel' && (
         <div className="w-full h-full overflow-hidden">
-          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenConversationMessage={onOpenConversationMessage} />
+          <FlywheelPage onOpenSettings={onOpenSettings} onNavigateIssue={onOpenIssue} onOpenConversationMessage={onOpenConversationMessage} onOpenProject={onSelectProject} />
         </div>
       )}
       {activeTab === 'orders' && (

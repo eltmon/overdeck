@@ -3,7 +3,8 @@
  *
  *   GET /api/skills/overrides?project=<key>&issue=<id>[&checkUpdates=1]
  *   GET /api/skills/overrides?conversation=<name>[&cwd=<path>][&issue=<id>] (PAN-5347)
- *   PUT /api/skills/overrides  { level, skill | pack, enabled: true|false|null, projectKey?, issueId? }
+ *   PUT /api/skills/overrides  { level, skill | pack | group, enabled: true|false|null, projectKey?, issueId? }
+ *   A `group` expands to its member packs (PAN-5683) and writes nothing unless every member is added.
  *
  * Both return `{ project, issue, skills, packs }`: the effective state of
  * every catalog skill and every registered pack for the context. The global
@@ -21,6 +22,7 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
 import { listConversationSkillStates } from '../../../../lib/skill-overrides/conversation-scope.js';
+import { parsePackGroupOverrideUpdate, setPackGroupOverride } from '../../../../lib/skill-overrides/pack-group-override.js';
 import {
   listLowerLevelOverrides,
   listLowerLevelPackOverrides,
@@ -43,6 +45,8 @@ const STATUS_BY_CODE: Record<SkillOverrideErrorCode, number> = {
   'unknown-issue': 404,
   'unknown-conversation': 404,
   'bad-request': 400,
+  'unknown-group': 404,
+  'group-not-added': 409,
 };
 
 function errorResponse(error: unknown) {
@@ -99,6 +103,12 @@ const putSkillOverridesRoute = HttpRouter.add(
     const body = yield* readJsonBody;
     return yield* Effect.promise(async () => {
       try {
+        if (body && typeof body === 'object' && !Array.isArray(body) && 'group' in body) {
+          const update = parsePackGroupOverrideUpdate(body);
+          const result = await setPackGroupOverride(update);
+          const list = await skillStatesResponseBody({ projectKey: update.projectKey, issueId: update.issueId });
+          return jsonResponse({ ok: true, ...result, ...list });
+        }
         const update = parseSkillOverrideUpdate(body);
         const result = await setSkillOverride(update);
         const list = await skillStatesResponseBody({ projectKey: update.projectKey, issueId: update.issueId });

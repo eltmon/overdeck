@@ -19,7 +19,6 @@ import { promisify } from 'node:util';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { syncMainIntoWorkspace } from '../../../../lib/cloister/merge-agent.js';
-import { MainDivergedError, gitPush } from '../../../../lib/git/operations.js';
 import { listGitOperations } from '../../../../lib/git-activity.js';
 import { extractPrefix, parseIssueId } from '../../../../lib/issue-id.js';
 import { enqueueMerge, getCurrentMerge, markMergeProcessing, dequeueMerge, getAllActiveQueues } from '../../../../lib/overdeck/merge.js';
@@ -29,24 +28,33 @@ import { findProjectByTeam } from '../../../../lib/projects.js';
 import { isOverdeckOwnedOnlyStatus } from '../../../../lib/state-plane.js';
 import { isIntegrationPermissionError, verifyAppCanMerge, type GitHubPullRequestState } from '../../../../lib/github-app.js';
 import { resolveGitHubIssue } from '../../../../lib/tracker-utils.js';
-import { sessionExists } from '../../../../lib/tmux.js';
+import { isAlive } from '../../../../lib/agents/liveness.js';
 import { resolveIssueWorkspaceSyncTarget } from '../../../../lib/workspaces/resolver.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { reviewedHeadsForMerge } from '../../../../lib/cloister/reviewed-heads-record.js';
 import { getIssueWorkspacePath } from '../../../../lib/overdeck/issue-projects.js';
 import { toFeatureIdent } from '../../../../lib/workspace-config.js';
 import { loadWorkspaceEnvForProject } from '../../../../lib/workspace-env.js';
+import { restoreReclaimedStack } from '../../../../lib/workspace/stack-restore.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { EventStoreService } from '../../services/domain-services.js';
-import { clearMergeRun, getMergeRun, listMergeRuns, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
+import { clearManualQueueRun, clearMergeRun, getMergeRun, listMergeRuns, mergeRunInFlight, setMergeRun, setMergeQueueAdvanceHandler, type MergeRunPatch } from '../../services/merge-queue-service.js';
 import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { httpHandler } from '../http-handler.js';
+import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
+import { INTERNAL_TOKEN_HEADER, ensureInternalToken } from '../../../../lib/internal-token.js';
 import { _serverManagedMerges } from '../specialists.js';
 import { completePendingOperation, getPendingOperation, getProjectPath, getWorkspaceInfoForIssue, readJsonBody, setPendingOperation } from '../workspaces.js';
 import { ensurePRExists } from './ensure-pr.js';
 import { buildLocalMainRecoveryError } from './git-recovery-advice.js';
+import { isBranchAlreadyRebased, pushApproveMain } from './merge-branch-git.js';
 import { freshMergeArtifact } from './merge-artifact.js';
+import { bringMembersUpToDate, DOOR_GIT_ENV, DOOR_GIT_MAX_BUFFER, DOOR_PUSH_TIMEOUT_MS, doorMergeChainRefusal, memberConflictMessage, type MemberToUpdate } from './polyrepo-member-update.js';
+import { awaitPolyrepoMergeReady, disarmPolyrepoMembers, disarmPolyrepoMembersOutcome, type PolyrepoMember } from './polyrepo-merge-readiness.js';
+import { mergeSetHead, mergeSetHeadChanged, resolveMergeSetMembers, unknownReviewedRepos } from './polyrepo-merge-members.js';
 import { postInternalPipelineNotifyRoute } from './internal-pipeline-notify.js';
-import { activeStrikeMerge, advanceMergeQueue, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, prepareWorkAgentForRebase, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
+import { dirtyTreeRefusal, guardedHeadPin, manualMergeStart, polyrepoHeadMoved, polyrepoMergeHeads, polyrepoMergeStart, readRepoHeads, readWorkspaceHead, resolveMergeTarget, verifiedHeadMoved, verifiedTreeRefusal, type GitRun } from './merge-target.js';
+import { activeStrikeMerge, advanceMergeQueue, ensureAgentReadyForMerge, automaticMergeHead, automaticMergeStartRefusal, busyMergeRefusal, forgeMergeGate, journalQueueDrop, manualMergeHeadMoved, mergeHeadPin, mergeTargetRefusal, mergeVerificationOptions, normalMergeEligibility, rebaseWithAgentFallback, validateStrikeMergeRequest, type TriggerMergeRequest, type TriggerMergeResult } from './merge-strike.js';
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 
@@ -75,38 +83,6 @@ const gitIn = async (args: string[], cwd: string): Promise<string> =>
   (await execFileAsync('git', args, { cwd, encoding: 'utf-8' })).stdout.trim();
 export const shouldBlockApproveForDirtyStatus = (status: string): boolean =>
   status.trim() !== '' && !isOverdeckOwnedOnlyStatus(status);
-
-/**
- * Check whether origin/branchName already contains origin/targetBranch.
- * If true, no rebase is needed — the branch is already up to date with target.
- */
-export async function isBranchAlreadyRebased(
-  workspacePath: string,
-  branchName: string,
-  targetBranch: string,
-): Promise<{ alreadyRebased: boolean; currentHead?: string }> {
-  try {
-    await Promise.all([
-      execFileAsync('git', ['fetch', 'origin', targetBranch], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-      execFileAsync('git', ['fetch', 'origin', branchName], { cwd: workspacePath, encoding: 'utf-8', timeout: 15000 }),
-    ]);
-    await execFileAsync(
-      'git',
-      ['merge-base', '--is-ancestor', `origin/${targetBranch}`, `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    const { stdout: currentHead } = await execFileAsync(
-      'git',
-      ['rev-parse', `origin/${branchName}`],
-      { cwd: workspacePath, encoding: 'utf-8', timeout: 5000 }
-    );
-    return { alreadyRebased: true, currentHead: currentHead.trim() };
-  } catch (error) {
-    console.warn(`[merge] Could not determine whether ${branchName} contains origin/${targetBranch}: ${error instanceof Error ? error.message : String(error)}`);
-    return { alreadyRebased: false };
-  }
-}
-
 
 function parseGitHubPullRequestUrl(url?: string | null): { owner: string; repo: string; number: number } | null {
   if (!url) return null;
@@ -146,36 +122,6 @@ export async function reconcileGitHubMergeStatus(issueId: string, prUrl: string 
 
 
 export { buildRichPRBody, ensurePRExists } from './ensure-pr.js';
-
-export interface ApprovePushResult {
-  pushed: boolean;
-  httpStatus?: number;
-  error?: string;
-}
-
-export async function pushApproveMain(
-  issueId: string,
-  projectPath: string,
-): Promise<ApprovePushResult> {
-  try {
-    await gitPush(projectPath, 'origin', 'main', { issueId });
-    return { pushed: true };
-  } catch (pushErr: unknown) {
-    if (pushErr instanceof MainDivergedError) {
-      // Do NOT hard-reset local main here: that is a destructive operation that
-      // must be explicit/user-confirmed, not a silent side-effect of a failed push.
-      // PAN-3917: the old `markWorkspaceStuck` record flag is gone. The 409 below
-      // IS the signal — a diverged main leaves the merge run failed with the
-      // recovery instructions, and the next attempt re-reads git, so nothing has
-      // to remember that this happened.
-      const error = `Push aborted: origin/main has advanced past your local ancestor (remote: ${pushErr.remoteSha?.slice(0, 7)}, local: ${pushErr.localSha?.slice(0, 7)}). A hotfix may have landed. To recover, preserve local commits: cd ${projectPath} && git fetch origin main && git merge origin/main, resolve any conflicts, then push main and retry.`;
-      return { pushed: false, httpStatus: 409, error };
-    }
-    const message = pushErr instanceof Error ? pushErr.message : String(pushErr);
-    const error = `Merge succeeded but push failed! Your work is safe locally.\nPlease push manually: cd ${projectPath} && git push origin main\nError: ${message}`;
-    return { pushed: false, httpStatus: 400, error };
-  }
-}
 
 // ─── Route: POST /api/issues/:issueId/sync-main ──────────────────────────
 
@@ -256,6 +202,7 @@ function dequeueNextMerge(projectKey: string, completedIssueId?: string): void {
     dequeue: dequeueMerge,
     getDerivedState: (issueId) => getDerivedIssueState(issueId),
     triggerMerge: (issueId) => triggerMerge(issueId),
+    dropped: (issueId, reason, merged) => { clearManualQueueRun(issueId); journalQueueDrop(issueId, reason, merged); },
     log: (message) => console.log(message),
     warn: (message) => console.warn(message),
   }, projectKey, completedIssueId).catch((err: unknown) =>
@@ -274,7 +221,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     const projectPath = getProjectPath(undefined, extractPrefix(issueId) ?? issueId.split('-')[0]);
     const strikeError = await validateStrikeMergeRequest(issueId, request, { projectPath, git: gitIn });
     if (strikeError) {
-      setStatus(issueId, { notes: strikeError });
+      if (mergeRunInFlight(getMergeRun(issueId))) setStatus(issueId, { notes: strikeError });
       return { success: false, statusCode: 409, error: strikeError };
     }
   } else {
@@ -284,9 +231,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     // call; deferred lets an automatic merge retry instead of failing its head.
     if (ineligible) return ineligible.outcome === 'merging' ? { ...ineligible, deferred: true } : ineligible;
   }
-  const gate = await forgeMergeGate(issueId, request);
-  if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
   const approvedHead = automaticMergeHead(request);
+  // PAN-6070: an automatic polyrepo merge is gated on its whole merge set, pinned to the merge-set head it was scheduled at.
+  const gate = request.kind === 'normal' && approvedHead && findProjectByTeam(extractPrefix(issueId) ?? issueId.split('-')[0])?.workspace?.type === 'polyrepo'
+    ? { refusal: (await (await import('../../services/merge-set-gate.js')).mergeSetDoorGate(issueId, approvedHead)).refusal, facts: undefined }
+    : await forgeMergeGate(issueId, request);
+  if (gate.refusal) return { ...gate.refusal, state: derived.state, refused: true };
 
   if (run?.phase === 'merging') {
     const pendingOp = getPendingOperation(issueId);
@@ -432,61 +382,34 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (!existsSync(workspacePath)) {
       const error = 'Workspace does not exist';
       const retryable = request.kind === 'normal' && !workspaceInfo.isRemote && !isPolyrepo;
-      if (retryable) setStatus(issueId, { phase: 'queued', notes: error });
+      setStatus(issueId, { phase: retryable && approvedHead ? 'queued' : 'failed', notes: error });
       completePendingOperation(issueId, error);
       return { success: false, statusCode: retryable ? 500 : 400, error, ...(retryable ? { retryable: true } : {}) };
     }
-    // #4066 review: the gate judged one PR; a polyrepo merge lands several, unpinned.
-    if (isPolyrepo && projectConfig?.workspace?.repos && approvedHead) return refuseMerge('Cannot merge automatically: a polyrepo merge set lands more than the one PR the merge gate judged; merge it by hand');
     if (isPolyrepo && projectConfig?.workspace?.repos) {
       console.log(`[merge] Polyrepo detected for ${issueId}, coordinating merge set...`);
-      const { getMergeSet, ensureMergeSetForIssue, upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
+      const { upsertMergeSet, withRepoState } = await import('../../../../lib/merge-set.js');
       const { runQualityGates } = await import('../../../../lib/cloister/validation.js');
-      const { assessRepoMergeCompleteness } = await import('../../../../lib/cloister/merge-completeness.js');
       const { getForgeAdapter } = await import('../../../../lib/forge.js');
       const { messageAgent } = await import('../../../../lib/agents.js');
-      let mergeSet = getMergeSet(issueId) || ensureMergeSetForIssue(issueId);
-      if (!mergeSet) {
-        const error = `No merge set found for ${issueId}`;
-        setStatus(issueId, { phase: 'failed', notes: error });
-        completePendingOperation(issueId, error);
-        return { success: false, statusCode: 400, error };
+      // PAN-3917: which repos still need merging is asked of the forge and git HERE, on every attempt (PAN-6070: shared with the merge-set gate).
+      const preflight = await resolveMergeSetMembers(issueId);
+      if ('missing' in preflight) {
+        setStatus(issueId, { phase: 'failed', notes: preflight.missing });
+        completePendingOperation(issueId, preflight.missing);
+        return { success: false, statusCode: 400, error: preflight.missing };
       }
+      let mergeSet = preflight.mergeSet;
+      // PAN-5963 backstop: a reviewed repo outside the set would be skipped and the set called merged.
+      const reviewedForSet = await reviewedHeadsForMerge(issueId);
+      const unknownRepos = unknownReviewedRepos(reviewedForSet, mergeSet);
+      if (unknownRepos.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownRepos.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
+      // PAN-6070 review: on the preflight this merge acts on, a skipped member whose reviewed change its target lacks holds an automatic merge.
+      const vanished = approvedHead && 'heads' in reviewedForSet ? await (await import('../../services/merge-set-gate.js')).vanishedReviewedChange(preflight, reviewedForSet.heads) : null;
+      if (vanished) return { ...refuseMerge(`Cannot merge: ${vanished}`), refused: true };
 
-      // PAN-3917: which repos still need merging is asked of the forge and git
-      // HERE, on every attempt — nothing writes a verdict for a later pass to
-      // read back. Only a required repo with no review artifact can block the
-      // set; one that HAS an artifact is simply not merged yet, which is what
-      // this run is for.
-      const blockers: string[] = [];
-      const alreadyLanded = new Set<string>();
-      for (const repo of mergeSet.repos.filter(candidate => candidate.required)) {
-        if (!repo.artifactUrl) {
-          let discovered: { url?: string; id?: string } | null = null;
-          try {
-            discovered = await getForgeAdapter(repo.forge).discoverArtifact({ sourceBranch: repo.sourceBranch, cwd: repo.repoPath });
-          } catch (discoverErr: any) {
-            blockers.push(`${repo.repoKey} artifact discovery is unverifiable: ${discoverErr?.message ?? String(discoverErr)}`);
-            continue;
-          }
-          if (discovered?.url) {
-            mergeSet = withRepoState(mergeSet, repo.repoKey, { artifactUrl: discovered.url, artifactId: discovered.id });
-            continue;
-          }
-        }
-        const assessed = await assessRepoMergeCompleteness(repo);
-        if (assessed.state === 'merged' || assessed.state === 'no-changes') {
-          alreadyLanded.add(repo.repoKey);
-          mergeSet = withRepoState(mergeSet, repo.repoKey, assessed.state === 'merged'
-            ? { repoMerge: 'merged', ...(assessed.artifactUrl ? { artifactUrl: assessed.artifactUrl, artifactId: assessed.artifactId } : {}) }
-            : { repoMerge: 'skipped' });
-        } else if (!repo.artifactUrl) {
-          blockers.push(assessed.reason);
-        }
-      }
-
-      if (blockers.length > 0) {
-        const error = blockers.join('; ');
+      if (preflight.blockers.length > 0) {
+        const error = preflight.blockers.join('; ');
         mergeSet = { ...mergeSet, status: 'failed', updatedAt: new Date().toISOString() };
         upsertMergeSet(mergeSet);
         setStatus(issueId, { phase: 'failed', notes: error });
@@ -494,10 +417,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 409, error };
       }
       upsertMergeSet(mergeSet);
-
-      const activeRepos = mergeSet.repos
-        .filter(repo => !alreadyLanded.has(repo.repoKey) && !!repo.artifactUrl)
-        .sort((a, b) => a.mergeOrder - b.mergeOrder);
+      const activeRepos = preflight.activeRepos;
 
       if (activeRepos.length === 0) {
         mergeSet = { ...mergeSet, status: 'merged', updatedAt: new Date().toISOString() };
@@ -515,6 +435,14 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         };
       }
 
+      // PAN-5782, PAN-5786: each repo merges only the head the server recorded for its approval (or its checked rebase).
+      const reviewed = await reviewedHeadsForMerge(issueId);
+      // PAN-6070 (D6): an automatic merge whose approval is gone or changed is refused (its row blocks), not failed.
+      if ('refusal' in reviewed) return approvedHead ? { ...refuseMerge(reviewed.refusal), refused: true } : refuseMerge(reviewed.refusal);
+      if (approvedHead && mergeSetHead(reviewed.anchor) !== approvedHead) return { ...refuseMerge(mergeSetHeadChanged(mergeSetHead(reviewed.anchor), approvedHead)), refused: true };
+      // PAN-5963: check membership again on the read the merge acts on; an approval can land between the reads.
+      const unknownAfterReview = unknownReviewedRepos(reviewed, mergeSet);
+      if (unknownAfterReview.length > 0) return refuseMerge(`Cannot merge: the review approved ${unknownAfterReview.join(', ')}, which the merge set for ${issueId} does not include, so the merge would skip it`);
       const agentId = `agent-${issueId.toLowerCase()}`;
 
       mergeSet = {
@@ -530,12 +458,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         message: string;
         testsStatus?: string;
       }> = [];
-      const repoHeadsBefore = new Map<string, string>();
-      // PAN-2461: repos whose source branch already contains the target branch need no
-      // rebase round-trip — a retry after the work agent already rebased+pushed must not
-      // wait 30 minutes for a push that will never come (mirrors the monorepo
-      // "already contains origin/main" skip).
-      const alreadyRebased = new Set<string>();
+      // PAN-5815: the door's push runs the repo's pre-push hook, which may take minutes. PAN-5814: no replace refs.
+      const repoGit = (repoKey: string) => (args: string) => execAsync(`git ${args}`, { cwd: join(workspacePath, repoKey), encoding: 'utf-8', timeout: args.startsWith('push ') ? DOOR_PUSH_TIMEOUT_MS : 30000, env: { ...process.env, ...DOOR_GIT_ENV }, maxBuffer: DOOR_GIT_MAX_BUFFER });
+      // PAN-5815: the head each repo's review approval recorded; every check of what merges compares with it.
+      const reviewedHeads = new Map<string, string>();
+      const doorMembers: MemberToUpdate[] = [];
 
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
@@ -545,29 +472,12 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
-        const { stdout: headBefore } = await execAsync(
-          `git rev-parse origin/${repo.sourceBranch} 2>/dev/null || echo NONE`,
-          { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 10000 }
-        );
-        repoHeadsBefore.set(repo.repoKey, headBefore.trim());
-        try {
-          await execAsync(`git fetch origin ${repo.targetBranch} ${repo.sourceBranch}`, {
-            cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 30000,
-          });
-          await execAsync(
-            `git merge-base --is-ancestor origin/${repo.targetBranch} origin/${repo.sourceBranch}`,
-            { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 10000 }
-          );
-          alreadyRebased.add(repo.repoKey);
-          mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
-          console.log(`[merge] ${repo.repoKey} feature branch already contains origin/${repo.targetBranch} — skipping rebase request for ${issueId}`);
-          continue;
-        } catch {
-          // Not an ancestor (or fetch failed) — a rebase is genuinely required.
-        }
-        mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'requested' });
+        // PAN-5780, PAN-5782, PAN-5815, PAN-5814: every repo must be at its recorded reviewed head, or that head plus clean merges of the target and bookkeeping-only commits.
+        const start = await polyrepoMergeStart(repoGit(repo.repoKey), repo, issueId, reviewed.heads);
+        if ('refusal' in start) return refuseMerge(`${repo.repoKey}: ${start.refusal}`);
+        reviewedHeads.set(repo.repoKey, start.reviewedHead);
+        doorMembers.push({ repoKey: repo.repoKey, sourceBranch: repo.sourceBranch, targetBranch: repo.targetBranch, reviewedHead: start.reviewedHead, pushedHead: start.head, workspaceHead: start.workspace, unpushed: start.unpushed });
       }
-      upsertMergeSet(mergeSet);
 
       if (mergeResults.some(result => !result.success)) {
         const failedDetails = mergeResults.filter(r => !r.success).map(r => `${r.repo}: ${r.message}`).join('; ');
@@ -577,73 +487,37 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         return { success: false, statusCode: 400, error, repos: mergeResults };
       }
 
-      const reposNeedingRebase = activeRepos.filter(repo => !alreadyRebased.has(repo.repoKey));
-
-      if (reposNeedingRebase.length > 0) {
-        const rebaseInstructions = reposNeedingRebase.map((repo, index) => (
-          `${index + 1}. cd ${repo.repoKey}\n   git fetch origin ${repo.targetBranch}\n   git rebase origin/${repo.targetBranch}\n   git push --force-with-lease`
-        )).join('\n');
-        const rebaseMsg = `MERGE REQUESTED: The human has clicked MERGE for ${issueId}. Rebase and push every affected repo in this merge set:\n\n${rebaseInstructions}\n\nResolve any conflicts in the workspaces above, complete every rebase, and push all affected branches. Do NOT merge PRs/MRs yourself.`;
-
-        // PAN-3120: a polyrepo merge needs the work agent to rebase every repo,
-        // and the scheduler routinely yields idle work agents to free slots — so
-        // refusing here made a system-chosen pause look like an operator dead
-        // end. Resume it (same recovery the single-repo path uses) and say so.
-        const prep = await prepareWorkAgentForRebase({ issueId, workspacePath, agentId, rebaseMsg, scopeNote: `${reposNeedingRebase.length} repo(s)`, setStatus: u => setStatus(issueId, u) });
-        if (!prep.ok) {
-          completePendingOperation(issueId, prep.error);
-          return { success: false, statusCode: 400, error: prep.error };
-        }
-      }
-
-      const REBASE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes — complex polyrepo rebases need time for conflict resolution
-      const POLL_INTERVAL_MS = 5000;
-      const pushedRepos = new Set<string>(alreadyRebased);
-      const rebaseStart = Date.now();
-
-      while (Date.now() - rebaseStart < REBASE_TIMEOUT_MS && pushedRepos.size < activeRepos.length) {
-        await new Promise(resolve => setTimeout(resolve, POLL_INTERVAL_MS));
-
-        for (const repo of activeRepos) {
-          if (pushedRepos.has(repo.repoKey)) continue;
-
-          const repoWorkspacePath = join(workspacePath, repo.repoKey);
-          try {
-            await execAsync('git fetch origin', { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 15000 });
-            const { stdout: headNow } = await execAsync(
-              `git rev-parse origin/${repo.sourceBranch}`,
-              { cwd: repoWorkspacePath, encoding: 'utf-8', timeout: 5000 }
-            );
-            if (headNow.trim() !== repoHeadsBefore.get(repo.repoKey)) {
-              pushedRepos.add(repo.repoKey);
-              mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
-              upsertMergeSet(mergeSet);
-            }
-          } catch {
-            // Retry until timeout or agent exit.
-          }
-        }
-
-        if (!await Effect.runPromise(sessionExists(agentId))) break;
-      }
-
-      if (pushedRepos.size !== activeRepos.length) {
-        const remaining = activeRepos
-          .filter(repo => !pushedRepos.has(repo.repoKey))
-          .map(repo => repo.repoKey);
-        const agentRunning = await Effect.runPromise(sessionExists(agentId));
-        const error = !agentRunning
-          ? `Work agent ${agentId} stopped before completing polyrepo rebases for ${remaining.join(', ')}`
-          : `Work agent did not push rebased branches for ${remaining.join(', ')} within ${REBASE_TIMEOUT_MS / 60000} minutes`;
-        for (const repoKey of remaining) {
-          mergeSet = withRepoState(mergeSet, repoKey, { rebaseStatus: 'failed' });
-        }
+      // PAN-5815: the door merges the target into every repo that is behind, itself; the work agent is never asked to rebase.
+      setStatus(issueId, { step: 'rebasing', notes: 'Bringing every repo up to date with its target branch…' });
+      const update = await bringMembersUpToDate(doorMembers, repoGit, repoKey => dirtyTreeRefusal(repoGit(repoKey), `${repoKey}'s workspace`));
+      if ('refusal' in update) return refuseMerge(update.refusal);
+      if ('conflicts' in update) {
+        for (const { repoKey } of update.conflicts) mergeSet = withRepoState(mergeSet, repoKey, { rebaseStatus: 'failed' });
         upsertMergeSet(mergeSet);
-        setStatus(issueId, { phase: 'failed', notes: error });
-        completePendingOperation(issueId, error);
-        return { success: false, statusCode: 500, error };
+        const conflicted = update.conflicts.map(({ repoKey, files }) => `${repoKey} (${files.slice(0, 5).join(', ') || 'unnamed paths'})`).join(', ');
+        let told: string;
+        try {
+          told = (await ensureAgentReadyForMerge(issueId, workspacePath, memberConflictMessage(issueId, update.conflicts), { agentId })).detail;
+        } catch (agentErr) {
+          told = `The work agent could not be told (${agentErr instanceof Error ? agentErr.message : String(agentErr)}).`;
+        }
+        return refuseMerge(`Cannot merge: merging the target branch conflicts in ${conflicted}; no repo was changed. `
+          + `Resolve it with \`pan sync-main ${issueId}\`, push, and re-request review. ${told}`);
       }
+      for (const repo of activeRepos) mergeSet = withRepoState(mergeSet, repo.repoKey, { rebaseStatus: 'passed' });
+      upsertMergeSet(mergeSet);
+      if (update.merged.length > 0) console.log(`[merge] ${issueId}: merged the target branch into ${update.merged.join(', ')} and pushed`);
 
+      // PAN-5773: each repo merges, pinned, the workspace HEAD its gates verify (re-checked after them).
+      const polyHeads = await polyrepoMergeHeads(activeRepos, repo => readRepoHeads(repoGit(repo.repoKey), repo.sourceBranch, `${repo.repoKey}'s workspace`));
+      if ('refusal' in polyHeads) return refuseMerge(polyHeads.refusal);
+      // PAN-5815: every head that merges is checked again, after the last push, against its reviewed head.
+      for (const repo of activeRepos) {
+        const refusal = await doorMergeChainRefusal(repoGit(repo.repoKey), {
+          repoKey: repo.repoKey, reviewedHead: reviewedHeads.get(repo.repoKey)!, head: polyHeads.heads.get(repo.repoKey)!, targetBranch: repo.targetBranch,
+        });
+        if (refusal) return refuseMerge(refusal);
+      }
       setStatus(issueId, { phase: 'verifying', notes: null });
       // PAN-2461: gates must run with rendered placeholders and the workspace ROOT.
       // The previous call passed the repo subdir (doubling gate.path → <ws>/fe/fe)
@@ -683,25 +557,49 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           continue;
         }
 
+        await restoreReclaimedStack({ issueId, workspacePath, trigger: 'verification' }); // PAN-5250: container gates exec into the stack
         const gateResults = await runQualityGates(gates, workspacePath, 'pre_push', {
           placeholders: { ...gatePlaceholders, CHANGED_BASE: `origin/${repo.targetBranch}` },
           workspaceEnv: loadWorkspaceEnvForProject(projectConfig, workspacePath),
         });
         const failedGate = gateResults.find(result => !result.passed && result.required !== false);
         if (failedGate) {
-          const error = `Polyrepo post-rebase verification failed for ${repo.repoKey} at ${failedGate.name}`;
+          // PAN-5809: name an infra-unavailable gate's reason (e.g. its workspace container is not running).
+          const error = `Polyrepo post-rebase verification failed for ${repo.repoKey} at ${failedGate.name}${failedGate.infraUnavailable && failedGate.error ? `: ${failedGate.error}` : ''}`;
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoVerification: 'failed' });
           upsertMergeSet(mergeSet);
-          setStatus(issueId, { phase: 'failed', notes: error });
+          // PAN-6070 (D6): infrastructure that is down (a stopped container) is retried by an automatic merge.
+          const retryable = !!approvedHead && !!failedGate.infraUnavailable;
+          setStatus(issueId, { phase: retryable ? 'queued' : 'failed', notes: error });
           completePendingOperation(issueId, error);
-          return { success: false, statusCode: 500, error };
+          return { success: false, statusCode: 500, error, ...(retryable ? { retryable: true } : {}) };
         }
 
         mergeSet = withRepoState(mergeSet, repo.repoKey, { repoVerification: 'passed' });
         upsertMergeSet(mergeSet);
       }
 
+      const polyMoved = await polyrepoHeadMoved(polyHeads.heads, repoKey => readWorkspaceHead(repoGit(repoKey)));
+      if (polyMoved) return refuseMerge(polyMoved);
       setStatus(issueId, { phase: 'merging' });
+      // PAN-5826: merge no member until every member can merge now; on a failure, disarm and report.
+      // PAN-6070: an automatic merge needs a pipeline that ran, except on a member that declares `ci: none`, as the gate allows.
+      const strictPipeline = (repoKey: string) => !!approvedHead && projectConfig?.workspace?.repos?.find(configRepo => configRepo.name === repoKey)?.ci !== 'none';
+      const members: PolyrepoMember[] = activeRepos.map(repo => ({
+        repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId,
+        cwd: join(workspacePath, repo.repoKey), head: polyHeads.heads.get(repo.repoKey), ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
+      }));
+      // PAN-6070 review: an automatic attempt checks once, unless it just pushed a target merge, which it must land in this attempt (D9).
+      const notReady = await awaitPolyrepoMergeReady(members, getForgeAdapter, approvedHead && update.merged.length === 0 ? { timeoutMs: 0 } : {});
+      if (notReady) {
+        const disarmed = await disarmPolyrepoMembersOutcome(members, new Set(), getForgeAdapter);
+        const error = `${notReady} (${disarmed.report})`;
+        // PAN-6070 (D6): members still pending when the wait ran out defer an automatic merge, unless one landed (or is unknown): a half-landed set fails.
+        if (!approvedHead || !notReady.startsWith('Cannot merge: after ') || disarmed.merged.length + disarmed.unknown.length > 0) return refuseMerge(error);
+        setStatus(issueId, { phase: 'queued', notes: error });
+        completePendingOperation(issueId, error);
+        return { success: false, statusCode: 409, error, deferred: true, outcome: 'queued' };
+      }
       for (const repo of activeRepos) {
         const repoWorkspacePath = join(workspacePath, repo.repoKey);
         try {
@@ -713,6 +611,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             id: repo.artifactId,
             cwd: repoWorkspacePath,
             method: 'squash',
+            matchHeadCommit: polyHeads.heads.get(repo.repoKey),
+            ...(strictPipeline(repo.repoKey) ? { requirePipelineRun: true } : {}),
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
           upsertMergeSet(mergeSet);
@@ -733,9 +633,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       const failedRepos = mergeResults.filter(r => !r.success);
 
       if (failedRepos.length > 0) {
+        const landed = new Set(mergeResults.filter(r => r.success).map(r => r.repo));
         const error = `Polyrepo merge failed for: ${failedRepos
           .map(r => `${r.repo} (${r.message})`)
-          .join(', ')}`;
+          .join(', ')}. ${await disarmPolyrepoMembers(members, landed, getForgeAdapter)}`;
         mergeSet = {
           ...mergeSet,
           status: 'failed',
@@ -867,6 +768,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     let rebaseResult: { success: boolean; reason?: string; conflictFiles?: string[]; newHead?: string; retryable?: boolean } | undefined;
     const canMergeCleanPrDirectly = preMergePrState?.mergeable === true && preMergePrState.mergeableState === 'clean' && !preMergePrState.checksFailed && !preMergePrState.checksPending && !preMergePrState.draft && !preMergePrState.merged;
 
+    const wsGit: GitRun = args => execAsync(`git ${args}`, { cwd: workspacePath, encoding: 'utf-8', timeout: 30000 });
+    const manualStart = approvedHead ? null : await manualMergeStart(wsGit, branchName, gate.facts?.headSha);
+    if (manualStart && 'refusal' in manualStart) return refuseMerge(manualStart.refusal);
     const startRefusal = approvedHead
       ? await automaticMergeStartRefusal(approvedHead, canMergeCleanPrDirectly ? preMergePrState!.headSha : null, workspacePath, branchName)
       : null;
@@ -884,7 +788,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         : `MERGE REQUESTED: The human has clicked MERGE for ${issueId}. Please rebase onto ${targetBranch} and push:\n\n1. git fetch origin ${targetBranch}\n2. git rebase origin/${targetBranch}\n3. If conflicts: resolve them, git add, git rebase --continue\n4. git push --force-with-lease\n\nAfter pushing, the server will handle verification and merge automatically. Do NOT run gh pr merge yourself.`;
 
       setStatus(issueId, { step: 'rebasing' });
-      console.log(`[merge] Rebasing ${branchName} onto ${targetBranch} for ${issueId} (agent=${await Effect.runPromise(sessionExists(agentId)) ? 'running' : 'stopped'})...`);
+      console.log(`[merge] Rebasing ${branchName} onto ${targetBranch} for ${issueId} (agent=${(await isAlive(agentId)).alive ? 'running' : 'not confirmed running'})...`);
       beginShipLog(issueId);
       appendShipLog(issueId, `Ship started: rebasing ${branchName} onto ${targetBranch}…`, 'rebasing');
 
@@ -904,6 +808,9 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         console.log(`[merge] ${branchName} already contains origin/${targetBranch} — skipping rebase request for ${issueId}`);
         rebaseResult = { success: true, newHead: currentHead };
       } else {
+        // PAN-5780: local verification refuses a dirty tree; refuse it before the rebase pushes a head that needs a new review.
+        const dirty = manualStart ? await dirtyTreeRefusal(wsGit) : null;
+        if (dirty) return refuseMerge(dirty);
         rebaseResult = await rebaseWithAgentFallback({
           issueId,
           workspacePath,
@@ -913,7 +820,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
           rebaseMsg,
           allowFreshStart: request.kind !== 'strike',
           liveAgentOnly: request.kind === 'strike',
-          ...(approvedHead ? { expectedHead: approvedHead } : {}),
+          ...(approvedHead ? { expectedHead: approvedHead } : manualStart ? { reviewedHead: manualStart.head } : {}),
           setStatus: update => setStatus(issueId, update),
         });
       }
@@ -923,7 +830,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     if (!rebaseResult.success) {
       const error = rebaseResult.reason || 'Rebase failed';
       if (rebaseResult.retryable) {
-        setStatus(issueId, { phase: 'queued', notes: error });
+        setStatus(issueId, { phase: approvedHead ? 'queued' : 'failed', notes: error });
         completePendingOperation(issueId, error);
         return { success: false, statusCode: 500, error, retryable: true };
       }
@@ -949,8 +856,6 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       return { success: false, statusCode: 500, error };
     }
 
-    if (approvedHead && !rebaseResult.newHead) return refuseMerge('Cannot merge automatically: the server could not name the commit it verified');
-
     setStatus(issueId, { step: 'stripping-planning' });
     // Strip .planning/ artifacts before merge — these are workspace-local
     // scratch files (STATE.md, feedback/) that must never land on main (#888).
@@ -962,6 +867,10 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // #4066 review: stripping pushes a new head, which an automatic merge's pin refuses.
       if (hasPlanning.trim() && approvedHead) return refuseMerge(`Cannot merge automatically: ${branchName} tracks .planning/ files, which only a manual merge strips`);
       if (hasPlanning.trim()) {
+        // PAN-5780: the strip commit takes the whole index, so nothing else may be staged, Overdeck's own files included.
+        const staged = (await wsGit('diff --cached --name-only')).stdout.trim().split('\n').filter(Boolean);
+        const dirty = staged.length ? `Cannot merge: the workspace has staged changes (${staged.slice(0, 5).join(', ')}), which the .planning/ strip commit would land unreviewed; unstage them, then merge again` : await dirtyTreeRefusal(wsGit);
+        if (dirty) return refuseMerge(dirty);
         console.log(`[merge] Stripping .planning/ artifacts from ${branchName} before merge...`);
         await execAsync('git rm -r --cached .planning/', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 });
         await execAsync(
@@ -981,6 +890,11 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       // Non-fatal: proceed to verification. The no-planning-on-main guardrail
       // will catch any .planning/ files that slip through.
     }
+    // PAN-5773: one SHA is CI-checked, verified, stamped and pinned (merge-target.ts).
+    const workspaceHead = () => readWorkspaceHead(wsGit);
+    const target = resolveMergeTarget(approvedHead !== null, rebaseResult.newHead, approvedHead ? null : await workspaceHead());
+    if ('refusal' in target) return refuseMerge(target.refusal);
+    const targetSha = target.sha;
 
     // Step 3: Post-rebase verification gate ensures the rebase remains valid before merging.
     setStatus(issueId, { phase: 'verifying', step: 'verifying', notes: null });
@@ -1000,9 +914,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         if (isGitHubAppConfigured()) {
           const ref = parsePullRequestRef({ url: artifactUrl });
           if (ref && await appCoversRepo(ref.owner, ref.repo)) {
-            const tipSha = approvedHead
-              ? rebaseResult.newHead!
-              : (await execAsync('git rev-parse HEAD', { cwd: workspacePath, encoding: 'utf-8', timeout: 10000 })).stdout.trim();
+            const tipSha = targetSha;
             const ci = await getCiCheckRunsState(ref.owner, ref.repo, tipSha);
             if (ci.green && ci.total > 0) {
               skipLocalVerification = true;
@@ -1018,6 +930,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
     if (skipLocalVerification) appendShipLog(issueId, '✓ Local verification skipped — CI already green on this exact commit', 'verifying');
+    const treeRefusal = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'start') ?? await dirtyTreeRefusal(wsGit, undefined, ['.planning/']); // PAN-5780: the strip leaves .planning/ untracked; it never merges
+    if (treeRefusal) return refuseMerge(treeRefusal);
     const verifyResult = skipLocalVerification
       ? { outcome: 'passed' as const }
       : await (async () => {
@@ -1030,20 +944,18 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       })();
     // Inlined from lib/cloister/merge-verification.ts: that helper's whole body
     // was a review-status record write (PAN-3917).
-    const verificationDeferral = verifyResult.outcome === 'deferred'
-      ? (() => {
-        const message = `Post-rebase verification deferred: ${verifyResult.reason} — merge retries after the deploy.`;
-        appendShipLog(issueId, message, 'verifying');
-        setStatus(issueId, { phase: 'queued', step: 'queued', notes: message });
-        completePendingOperation(issueId, message);
-        return { success: false as const, statusCode: 409, error: message, deferred: true, outcome: 'queued' as const };
-      })()
-      : null;
-    if (verificationDeferral) {
-      markMergeProcessing(projectKey, normalizedId, false);
+    if (verifyResult.outcome === 'deferred') {
+      // PAN-5774: the executor retries an automatic merge and the queue replays a manual
+      // feature merge; a manual strike ends failed (a replay would land it as a feature, PAN-4750).
+      const replayed = request.kind === 'normal' && !approvedHead;
+      const message = `Post-rebase verification deferred: ${verifyResult.reason} — ${approvedHead || replayed ? 'the merge is retried' : 'merge the strike again'}.`;
+      appendShipLog(issueId, message, 'verifying');
+      setStatus(issueId, approvedHead ? { phase: 'queued', notes: message } : replayed ? { phase: 'queued', step: 'queued', notes: message } : { phase: 'failed', notes: message });
+      completePendingOperation(issueId, message);
+      if (replayed) markMergeProcessing(projectKey, normalizedId, false);
       _serverManagedMerges.delete(normalizedMergeId);
-      preserveQueue = true;
-      return verificationDeferral;
+      preserveQueue = replayed;
+      return { success: false, statusCode: 409, error: message, ...(approvedHead || replayed ? { deferred: true, outcome: 'queued' as const } : {}) };
     }
     if (verifyResult.outcome === 'failed') {
       const error = `Post-rebase verification failed at ${verifyResult.failedCheck}`;
@@ -1066,18 +978,62 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
       return { success: false, statusCode: 500, error };
     }
-    console.log(`[merge] Post-rebase verification ${verifyResult.outcome} for ${issueId}`);
+    // Step 5 (below): mark merged and dequeue next BEFORE the post-merge lifecycle.
+    // postMergeLifecycle spawns a deploy script that may kill this server process,
+    // so queue processing must happen before that point.
+    const finishMerged = async (message: string): Promise<TriggerMergeResult> => {
+      appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
+      setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
+      completePendingOperation(issueId, null);
+      // Dequeue next merge before lifecycle (which may kill the process)
+      advanceQueue();
+      // Post-merge lifecycle runs last — may spawn deploy script that kills this server
+      await postMergeLifecycle(issueId, projectPath, branchName);
+      return { success: true, statusCode: 200, message, outcome: 'merged', prUrl: prResult.prUrl };
+    };
+    // PAN-5771: the PR merged while verification ran (`skipMergedVerification`
+    // sets `merged`). The merge happened, so finish it as one, with no stamps
+    // and no second merge.
+    if (verifyResult.outcome === 'skipped' && verifyResult.merged === true) {
+      console.log(`[merge] PR for ${issueId} merged during post-rebase verification — running post-merge lifecycle`);
+      return finishMerged(`PR for ${issueId} was already merged`);
+    }
+    // PAN-5771: only an explicit `passed` merges. `error` (the worker died, timed
+    // out or never started), the circuit breaker's `skipped` and any outcome this
+    // code does not know verified nothing, so the merge stops before it stamps a
+    // success status. For an automatic merge (`approvedHead`), `error` is
+    // retryable and leaves the run `queued`: the auto-merge executor retries it
+    // FAILED_MERGE_MAX_RETRIES times, and once its row ends the run ends too
+    // (endQueuedMergeRun). Nothing retries a manual merge (the Merge
+    // button, merge-train merge-next, queue advance), so it fails now. A breaker
+    // trip or an unknown outcome repeats on retry, so it always fails outright.
+    if (verifyResult.outcome !== 'passed') {
+      const unverified = verifyResult as { outcome: unknown; message?: string; reason?: string };
+      const reason = unverified.message ?? unverified.reason ?? `unknown verification outcome ${JSON.stringify(unverified.outcome)}`;
+      const error = `Merge verification could not run: ${reason}`;
+      const retryable = unverified.outcome === 'error' && approvedHead !== null;
+      console.log(`[merge] ${error} (${issueId})`);
+      appendShipLog(issueId, `✗ ${error}`, 'verifying');
+      setStatus(issueId, { phase: retryable ? 'queued' : 'failed', notes: error });
+      completePendingOperation(issueId, error);
+      return { success: false, statusCode: 503, error, ...(retryable ? { retryable: true } : {}) };
+    }
+    const movedDuringVerify = skipLocalVerification ? null : verifiedTreeRefusal(targetSha, await workspaceHead(), 'end');
+    if (movedDuringVerify) return refuseMerge(movedDuringVerify);
+    console.log(`[merge] Post-rebase verification passed for ${issueId}`);
 
-    // Step 4a: Report commit statuses on post-rebase HEAD (branch protection requires them).
-    // Must happen AFTER rebase because rebase changes the HEAD SHA.
+    // Step 4a: Report commit statuses on the verified target (branch protection requires them).
     setStatus(issueId, { step: 'reporting-statuses' });
+    let headMoved: string | null = null;
     try {
       const { getPullRequestState, reportCommitStatus } = await import('../../../../lib/github-app.js');
       const { appCoversRepo } = await import('../../../../lib/github-app-installations.js');
       if (githubPrRef && await appCoversRepo(githubPrRef.owner, githubPrRef.repo)) {
         const prState = await getPullRequestState(githubPrRef.owner, githubPrRef.repo, githubPrRef.number);
-        // An automatic merge stamps the commit it verified, never a later push.
-        const sha = approvedHead ? rebaseResult.newHead! : prState.headSha.trim();
+        // PAN-5773: stamp the verified target only while it is the PR head. An
+        // unknown live head stamps nothing; the merge is pinned to the target.
+        headMoved = verifiedHeadMoved(targetSha, prState.headSha);
+        const sha = headMoved || !prState.headSha.trim() ? '' : targetSha;
         if (sha) {
           await reportCommitStatus(githubPrRef.owner, githubPrRef.repo, sha, 'success', 'overdeck/review', 'Review passed');
           // PAN-3847: the description states what backed the stamp — the merge
@@ -1089,6 +1045,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
     } catch (statusErr: any) {
       console.warn(`[merge] Failed to report commit statuses: ${statusErr.message}`);
     }
+    if (headMoved) return refuseMerge(headMoved);
 
     // Step 4b: Merge the review artifact via the configured forge.
     setStatus(issueId, { step: 'squash-merging' });
@@ -1102,7 +1059,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
         id: artifactId,
         cwd: workspacePath,
         method: 'squash',
-        ...mergeHeadPin(request, rebaseResult.newHead),
+        ...mergeHeadPin(request, targetSha),
       });
       artifactMerged = true;
     } catch (prMergeErr: any) {
@@ -1152,7 +1109,7 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
             artifactMerged = true;
             console.log(`[merge] Reconciliation confirmed PR merged for ${issueId} after transient error; proceeding to success path`);
           } else {
-            setStatus(issueId, { phase: 'verifying', notes: error });
+            setStatus(issueId, { phase: 'failed', notes: error });
             completePendingOperation(issueId, error);
             return { success: false, statusCode: 500, error };
           }
@@ -1166,26 +1123,8 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
       }
     }
 
-    // Step 5: Mark merged and dequeue next BEFORE post-merge lifecycle.
-    // postMergeLifecycle spawns a deploy script that may kill this server process,
-    // so queue processing must happen before that point.
-    appendShipLog(issueId, `✓ MERGED — running post-merge cleanup (labels, docker teardown, verify-on-main)`, 'post-merge-cleanup');
-    setStatus(issueId, { phase: 'merged', step: 'post-merge-cleanup', notes: null });
-    completePendingOperation(issueId, null);
-
-    // Dequeue next merge before lifecycle (which may kill the process)
-    advanceQueue();
-
-    // Post-merge lifecycle runs last — may spawn deploy script that kills this server
-    await postMergeLifecycle(issueId, projectPath, branchName);
-
-    return {
-      success: true,
-      statusCode: 200,
-      message: `Successfully merged ${primaryForge} review artifact for ${issueId}`,
-      outcome: 'merged',
-      prUrl: prResult.prUrl,
-    };
+    // Step 5: finish the merge (finishMerged, above).
+    return finishMerged(`Successfully merged ${primaryForge} review artifact for ${issueId}`);
   } catch (error: any) {
     const mergeErrorMessage = `Merge pipeline error: ${error.message}`;
     console.error(`[merge] Error for ${issueId}:`, error);
@@ -1199,11 +1138,29 @@ export async function triggerMerge(issueId: string, request: TriggerMergeRequest
 
 setMergeQueueAdvanceHandler((projectKey) => dequeueNextMerge(projectKey));
 
+/**
+ * PAN-5771/PAN-5774: the auto-merge executor's row ended (blocked, failed,
+ * cancelled or gone) while a retryable stop or a deferral left the run
+ * `queued`. `failed` journals `merge.failed` (and its one push); `cleared` (a
+ * cancel) drops it. Any other phase, or step `queued` (the manual merge queue),
+ * is not the executor's to end. Every other exit ends its own run (PAN-5774,
+ * docs/MERGE-WORKFLOW.md "Ending a merge run"). Returns whether it ended it.
+ */
+export function endQueuedMergeRun(issueId: string, end: { failed: string } | { cleared: true }): boolean {
+  const run = getMergeRun(issueId);
+  if (run?.phase !== 'queued' || run.step === 'queued') return false;
+  if ('failed' in end) setStatus(issueId, { phase: 'failed', notes: end.failed });
+  else clearMergeRun(issueId);
+  return true;
+}
+
 // ─── Route: POST /api/issues/:issueId/merge ───────────────────────────────
 const postWorkspaceMergeRoute = HttpRouter.add(
   'POST',
   '/api/issues/:issueId/merge',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) {
@@ -1366,26 +1323,39 @@ const postForgeMergeRoute = HttpRouter.add(
       if (!guard.ok) return jsonResponse({ error: `Cannot merge: ${guard.reason}`, refused: true }, { status: 409 });
 
       const results: Array<{ repoKey: string; merged: boolean; error?: string }> = [];
+      const isPolyrepoSet = mergeSet.workspaceType === 'polyrepo', projectPathForSet = mergeSet.projectPath;
+      const repoCwd = (repo: { repoKey: string; repoPath: string }): string => {
+        const workspacePath = isPolyrepoSet
+          ? join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
+          : join(projectPathForSet, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        return existsSync(workspacePath) ? workspacePath : repo.repoPath;
+      };
+      // PAN-5826: stop at the first repo that does not merge, so no later repo lands without it.
+      const members: PolyrepoMember[] = [];
+      let stoppedAt: { repoKey: string; error: string } | null = null;
       for (const repo of mergeSet.repos) {
         if (repo.repoMerge === 'merged' || repo.repoMerge === 'skipped') {
           results.push({ repoKey: repo.repoKey, merged: true });
+          if (repo.repoMerge === 'merged') members.push({ repoKey: repo.repoKey, forge: repo.forge, cwd: repo.repoPath });
+          continue;
+        }
+        if (stoppedAt) {
+          results.push({ repoKey: repo.repoKey, merged: false, error: `not attempted: ${stoppedAt.repoKey} did not merge` });
+          if (repo.artifactUrl || repo.artifactId) {
+            members.push({ repoKey: repo.repoKey, forge: repo.forge, artifactUrl: repo.artifactUrl, artifactId: repo.artifactId, cwd: repoCwd(repo) });
+          }
           continue;
         }
 
         const adapter = getForgeAdapter(repo.forge);
-        const workspacePath = mergeSet.workspaceType === 'polyrepo'
-          ? join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`, repo.repoKey)
-          : join(mergeSet.projectPath, 'workspaces', `feature-${issueId.toLowerCase()}`);
+        const cwd = repoCwd(repo);
 
         let artifactUrl = repo.artifactUrl;
         let artifactId = repo.artifactId;
 
         if (!artifactUrl && !artifactId) {
           try {
-            const discovered = await adapter.discoverArtifact({
-              sourceBranch: repo.sourceBranch,
-              cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
-            });
+            const discovered = await adapter.discoverArtifact({ sourceBranch: repo.sourceBranch, cwd });
             artifactUrl = discovered?.url;
             artifactId = discovered?.id;
           } catch {
@@ -1407,30 +1377,34 @@ const postForgeMergeRoute = HttpRouter.add(
             } else {
               mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'blocked' });
               results.push({ repoKey: repo.repoKey, merged: false, error: classification.reason });
+              stoppedAt = { repoKey: repo.repoKey, error: classification.reason };
             }
             upsertMergeSet(mergeSet);
             continue;
           }
         }
 
+        members.push({ repoKey: repo.repoKey, forge: repo.forge, artifactUrl, artifactId, cwd });
         try {
           await adapter.mergeReviewArtifact({
             forge: repo.forge,
             url: artifactUrl,
             id: artifactId,
             method: 'squash',
-            cwd: existsSync(workspacePath) ? workspacePath : repo.repoPath,
+            cwd,
+            ...guardedHeadPin(prFacts, artifactUrl), // PAN-5773: land the head the guards checked
           });
           mergeSet = withRepoState(mergeSet, repo.repoKey, { repoMerge: 'merged' });
           upsertMergeSet(mergeSet);
           results.push({ repoKey: repo.repoKey, merged: true });
         } catch (err: any) {
           results.push({ repoKey: repo.repoKey, merged: false, error: err.message });
+          stoppedAt = { repoKey: repo.repoKey, error: err.message };
         }
       }
 
       const mergedCount = results.filter(r => r.merged).length;
-      if (mergedCount > 0) {
+      if (mergedCount > 0 && !stoppedAt) {
         const { emitActivityEntry, emitActivityTts } = await import('../../../../lib/activity-logger.js');
         emitActivityEntry({
           source: 'dashboard',
@@ -1447,11 +1421,13 @@ const postForgeMergeRoute = HttpRouter.add(
         });
       }
 
-      const allMerged = results.every(r => r.merged);
-      return jsonResponse(
-        { success: allMerged, results },
-        { status: allMerged ? 200 : 207 }
-      );
+      if (stoppedAt) {
+        const landed = new Set(results.filter(r => r.merged).map(r => r.repoKey));
+        const report = await disarmPolyrepoMembers(members, landed, getForgeAdapter);
+        const error = `Forge merge stopped at ${stoppedAt.repoKey} (${stoppedAt.error}). ${report}`;
+        return jsonResponse({ success: false, error, results }, { status: 500 });
+      }
+      return jsonResponse({ success: true, results }, { status: 200 });
     });
   }))
 );
@@ -1462,6 +1438,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
   'POST',
   '/api/issues/:issueId/approve',
   httpHandler(Effect.gen(function* () {
+    const refused = rejectUnsafeDashboardMutationRequest(yield* HttpServerRequest.HttpServerRequest);
+    if (refused) return refused;
     const params = yield* HttpRouter.params;
     const issueId = params['issueId'] ?? '';
     if (!parseIssueId(issueId)) {
@@ -1478,7 +1456,8 @@ const postWorkspaceApproveRoute = HttpRouter.add(
       try {
         const mergeRes = yield* Effect.promise(() => fetch(
           `http://localhost:${apiPort}/api/issues/${issueId}/merge`,
-          { method: 'POST', headers: { 'Content-Type': 'application/json' } }
+          // The merge route requires a credential (PAN-5717); this caller passed the same guard above.
+          { method: 'POST', headers: { 'Content-Type': 'application/json', [INTERNAL_TOKEN_HEADER]: ensureInternalToken() } }
         ));
         const mergeData = (yield* Effect.promise(() => mergeRes.json())) as any;
         return jsonResponse(mergeData, { status: mergeRes.status });

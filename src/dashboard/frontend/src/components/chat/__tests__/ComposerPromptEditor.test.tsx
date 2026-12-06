@@ -76,10 +76,14 @@ vi.mock('@lexical/react/LexicalPlainTextPlugin', () => ({
   ),
 }));
 
+// Records each ContentEditable's props so PAN-6032 can check data-testid pass-through.
+const contentEditableProps = vi.hoisted(() => vi.fn());
+
 vi.mock('@lexical/react/LexicalContentEditable', () => ({
-  ContentEditable: ({ className, 'aria-placeholder': ariaPlaceholder }: any) => (
+  ContentEditable: ({ className, 'aria-placeholder': ariaPlaceholder, ...rest }: any) => (
+    contentEditableProps(rest),
     <div
-      data-testid="contenteditable"
+      data-testid={rest['data-testid'] ?? 'contenteditable'}
       className={className}
       contentEditable
       aria-placeholder={ariaPlaceholder}
@@ -115,6 +119,9 @@ vi.mock('lexical', () => ({
     append: () => {},
   }),
   $createTextNode: (text: string) => ({ text }),
+  $getSelection: () => null,
+  $isRangeSelection: () => false,
+  $isTextNode: () => false,
   KEY_ENTER_COMMAND: 'enter',
   COMMAND_PRIORITY_HIGH: 1,
   LexicalEditor: class {},
@@ -813,5 +820,50 @@ describe('ComposerPromptEditor Enter keys (PAN-4292)', () => {
   it('leaves Shift+Enter to insert a newline', () => {
     expect(enterHandler()(keyEvent({ shiftKey: true }))).toBe(false);
     expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('calls onShiftCommandEnter on Ctrl+Shift+Enter and Cmd+Shift+Enter (PAN-6032)', () => {
+    const onShiftCommandEnter = vi.fn();
+    render(
+      <ComposerPromptEditor
+        conversationName="test-conversation"
+        onCommandKeyDown={onCommandKeyDown}
+        onShiftCommandEnter={onShiftCommandEnter}
+      />,
+    );
+    const calls = mockEditor.registerCommand.mock.calls as unknown as Array<[string, (event: Partial<KeyboardEvent> | null) => boolean]>;
+    const handler = calls.filter(([command]) => command === 'enter').at(-1)?.[1];
+    if (!handler) throw new Error('no Enter command registered');
+    const ctrl = keyEvent({ shiftKey: true, ctrlKey: true });
+    const meta = keyEvent({ shiftKey: true, metaKey: true });
+    expect(handler(ctrl)).toBe(true);
+    expect(handler(meta)).toBe(true);
+    expect(onShiftCommandEnter).toHaveBeenCalledTimes(2);
+    expect(ctrl.preventDefault).toHaveBeenCalled();
+    expect(meta.preventDefault).toHaveBeenCalled();
+    expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+
+  it('leaves Ctrl+Shift+Enter to insert a newline without onShiftCommandEnter (PAN-6032)', () => {
+    expect(enterHandler()(keyEvent({ shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(onCommandKeyDown).not.toHaveBeenCalled();
+  });
+});
+
+describe('ComposerPromptEditor contentEditableTestId (PAN-6032)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorageMock.getItem.mockReturnValue(null);
+  });
+
+  it('renders data-testid on the content-editable element when given', () => {
+    render(<ComposerPromptEditor conversationName="test-conversation" onCommandKeyDown={vi.fn()} contentEditableTestId="x" />);
+    expect(screen.getByTestId('x')).toHaveAttribute('contenteditable');
+    expect(contentEditableProps).toHaveBeenLastCalledWith(expect.objectContaining({ 'data-testid': 'x' }));
+  });
+
+  it('passes no data-testid when the prop is absent', () => {
+    render(<ComposerPromptEditor conversationName="test-conversation" onCommandKeyDown={vi.fn()} />);
+    expect(contentEditableProps.mock.lastCall?.[0]['data-testid']).toBeUndefined();
   });
 });

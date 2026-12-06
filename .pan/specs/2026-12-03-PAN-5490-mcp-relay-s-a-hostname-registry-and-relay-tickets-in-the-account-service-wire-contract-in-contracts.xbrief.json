@@ -1,0 +1,777 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-03T05:10:52Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5490: MCP relay (S-A): hostname registry and relay tickets in the account service, wire contract in contracts",
+    "updated": "2026-12-03T05:41:39.783Z"
+  },
+  "plan": {
+    "id": "pan-5490",
+    "title": "MCP relay (S-A): hostname registry and relay tickets in the account service, wire contract in contracts",
+    "status": "running",
+    "uid": "4a3f1637-eaff-470c-8c1f-014930746635",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-03T05:10:52Z",
+    "updated": "2026-12-03T05:41:39.783Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5490",
+        "label": "PAN-5490",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5490.md",
+        "label": "PRD PAN-5490",
+        "type": "prd"
+      },
+      {
+        "uri": ".pan/drafts/PAN-5058.md",
+        "label": "Parent PRD PAN-5058 (Sibling S-A)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp-relay",
+      "account-service",
+      "contracts",
+      "d1",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "Hosted bots need a public HTTPS MCP URL without Tailscale. PAN-5058 designs a TLS passthrough relay at <label>.mcp.overdeck.ai. The relay and the machine need a hostname registry, short-lived signed relay tickets (so the device token never reaches the relay), and one shared wire contract. None of that exists yet.",
+      "Proposal": "Add packages/contracts/src/mcp-relay.ts (hostname rules, HMAC-SHA256 ticket codec on Web Crypto, control-frame types and decoder, runtime-import-free, exported from the index). In services/account add D1 migration 0009_mcp_hostnames.sql, a data layer mcp-hostnames.ts (random label allocation, atomic 5-per-account limit, release statements), handlers in mcp-relay-api.ts for POST/DELETE /v1/mcp-hostname and POST /v1/mcp-relay/ticket behind one guard (auth, per-device 30/min rate limit, relay add-on entitlement), the optional MCP_RELAY_TICKET_KEY secret with a mcpRelay /healthz field, and release of hostnames on every device-revoke path. Add three tagged-result client functions to src/lib/account/client.ts and document everything in docs/ACCOUNT-SERVICE.md. PAN-5490.md supersedes PAN-5058 'Sibling S-A' where they differ.",
+      "NonGoals": "- The relay service (S-B #5491), the tunnel client, TLS listener or public-ingress seam (S-C #5492), ACME certificates (S-D), the Settings switch and user docs (S-E), the GTS fallback (S-F), the CT watch (S-G)\n- Any deploy, remote D1 migration or wrangler secret put (operator-only)\n- Editing .pan/drafts/PAN-5058.md\n- A changelog.d entry (nothing user-visible until S-E)\n- Restricting hostname claims by device platform or environment_bound\n- Deleting mcp_hostnames rows in maintenance or on account deletion\n- A control-frame encoder or any socket code\n- Metering relay traffic\n- Importing @overdeck/contracts or any package into src/lib/account/client.ts"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Migration file is 0009_mcp_hostnames.sql, not 0005 as PAN-5058 says.",
+        "rationale": "Migrations 0005 to 0008 landed on main after PAN-5058 was written; 0009 is the next free number."
+      },
+      {
+        "summary": "The mcp-relay rate limit (30/min) is counted inside the handlers after authentication, keyed on sha256('device:' + deviceId), with a JSON 429; it is not a ROUTES bucket.",
+        "rationale": "Route buckets run before auth, key on the client IP and answer an HTML page outside /oauth/; PAN-5058 asks for a per-device limit."
+      },
+      {
+        "summary": "Handlers live in services/account/src/mcp-relay-api.ts and the data layer in services/account/src/mcp-hostnames.ts.",
+        "rationale": "devices.ts, grants.ts and deletion.ts must import the release statements, and the handlers import devices.ts; one module would create an import cycle."
+      },
+      {
+        "summary": "Hostnames are also released by blockAccount (operator revoke and admin block) and revokeAllForUser, not only by revokeDevice and deletion.",
+        "rationale": "Those paths revoke devices with their own SQL; PAN-5058 says a revoked device loses its hostname."
+      },
+      {
+        "summary": "Guard order: authenticate (401 / 403 grant_expired), then per-device rate limit (429), then relay entitlement (403 relay_addon_required), then route work; the ticket route then checks the key (503 relay_not_configured) and the active hostname (404 no_hostname).",
+        "rationale": "An unauthenticated caller learns nothing; the entitled-user message is shown before configuration errors."
+      },
+      {
+        "summary": "DELETE /v1/mcp-hostname also requires the relay add-on.",
+        "rationale": "PAN-5058 D-14 and the issue say all three routes refuse without entitlement.relay; a lapsed account's hostname is released on device revoke."
+      },
+      {
+        "summary": "Claim answers 201 {hostname} when newly allocated, 200 {hostname} when already active, 409 {error: 'hostname_limit', message} at 5 active; DELETE answers 204 even when nothing was active.",
+        "rationale": "Idempotent, observable answers; the issue only says 'claim or return'."
+      },
+      {
+        "summary": "Released rows are kept forever (user_id and device_id included), so a label is never reallocated.",
+        "rationale": "PAN-5058 D-2 says a released label is never reassigned; after account deletion those columns are random UUIDs that resolve to nothing."
+      },
+      {
+        "summary": "Any authenticated device may claim; no platform or environment_bound restriction.",
+        "rationale": "Only a dashboard calls these routes and the 5-per-account limit bounds abuse; adding a restriction is an unrequested policy."
+      },
+      {
+        "summary": "The contracts module adds wire constants the siblings need (tunnel and stream paths, hostname and stream-id regexes, grace, frame and ticket size limits, key length, close code 4011, the two user messages) and helpers decodeRelayTicketKey, isAllocatableRelayLabel, relayHostnameFor, relayLabelOf.",
+        "rationale": "PAN-5058 D-5 puts the whole wire contract in this module; S-B and S-C must not redefine these values."
+      },
+      {
+        "summary": "decodeControlFrame drops unknown keys instead of refusing the frame.",
+        "rationale": "PAN-5058 says 'known keys only'; dropping keeps the result clean and lets a newer peer add fields."
+      },
+      {
+        "summary": "Ticket expiry tests pass nowMs explicitly instead of using fake timers.",
+        "rationale": "verifyRelayTicket reads no clock, so an explicit time is deterministic and needs no timer; account tests use the harness clock."
+      },
+      {
+        "summary": "No changelog.d entry in this issue.",
+        "rationale": "Nothing user-visible changes until S-E (#5494) adds the Settings switch; S-E writes the entry."
+      },
+      {
+        "summary": "src/lib/account/client.ts does not import contracts; it passes the server's error and message through.",
+        "rationale": "Its header requires Node built-ins only so the standalone pan account CLI loads it."
+      }
+    ],
+    "metadata": {
+      "prd": ".pan/drafts/PAN-5490.md",
+      "sizeJustification": "Exactly at the limits (21 files, 6 subsystems: packages/contracts, services/account, tests/unit, tests/integration, src/lib, docs). This issue is already one slice (S-A) of PAN-5058's eight-issue decomposition; the contracts module, the account routes and the machine client form one wire contract that S-B and S-C both build on.",
+      "canonicalFilename": "2026-12-03-PAN-5490-mcp-relay-s-a-hostname-registry-and-relay-tickets-in-the-account-service-wire-contract-in-contracts.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "contracts-relay-module",
+        "title": "Add the MCP relay wire contract to packages/contracts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-5490",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "hostname-store",
+            "claim-route",
+            "ticket-route"
+          ],
+          "files_scope": [
+            "packages/contracts/src/mcp-relay.ts",
+            "packages/contracts/src/index.ts",
+            "packages/contracts/src/__tests__/mcp-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/mcp-relay.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay.test.ts passes",
+            "npm run typecheck completes without errors in every lane (contracts, account, frontend, mobile, anywhere-channel)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2",
+            "NFR-3",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-1 exactly. Create packages/contracts/src/mcp-relay.ts (double quotes, no semicolons, no imports) with the constants listed in W-1 step 2, the hostname helpers (step 3), private base64url helpers (step 4), decodeRelayTicketKey (step 5), signRelayTicket/verifyRelayTicket with the D-10 check order on crypto.subtle HMAC-SHA256 (step 6, including the typing rule: every buffer handed to crypto.subtle is created inside the module), and the frame types plus overloaded decodeControlFrame(text, role) where role names the receiver (step 7, D-11 drops unknown keys). Add `export * from \"./mcp-relay\"` after `export * from \"./connect\"` in packages/contracts/src/index.ts. Write packages/contracts/src/__tests__/mcp-relay.test.ts importing from \"../index\" with the W-1 test list; build every key at runtime with Buffer.alloc(32, n).toString(\"base64\")."
+        },
+        "items": [
+          {
+            "id": "contracts-relay-module.ac1",
+            "title": "Given a 32-byte key and a valid payload, when signRelayTicket output is passed to verifyRelayTicket with nowMs = iat, then it returns { ok: true, payload } deep-equal to the input and the ticket matches ^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-relay-module.ac2",
+            "title": "verifyRelayTicket returns bad_signature when the first character of the payload part or of the signature part is replaced or another key is used, returns malformed for 'abc', 'a.b.c', 'a+b.c', a 2,049-character string and a signed payload with v: 2, and returns expired when nowMs equals exp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-relay-module.ac3",
+            "title": "decodeControlFrame returns each of hello, refresh, ready, open and error for its receiving role with an unknown key dropped, and returns null for the other role, a 4,097-byte frame, a 31-hex streamId, clientPort 70000, code 'nope', hello with v: 2, '[]' and 'not json'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-relay-module.ac4",
+            "title": "decodeRelayTicketKey returns 32 bytes for a 32-byte base64 string and null for 31 bytes, '!!' and undefined; isAllocatableRelayLabel returns false for every RESERVED_RELAY_LABELS entry and true for 'abcdefghijk2'; relayLabelOf lowercases 'ABCDEFGHIJK2.MCP.OVERDECK.AI' to 'abcdefghijk2' and returns null for RELAY_CONTROL_HOST",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-relay-module.ac5",
+            "title": "npm run typecheck exits 0 with mcp-relay.ts exported from packages/contracts/src/index.ts, and mcp-relay.ts contains no value import",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hostnames-migration",
+        "title": "Add D1 migration 0009_mcp_hostnames.sql",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/migrations/0009_mcp_hostnames.sql",
+            "tests/unit/services/account/schema.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/schema.test.ts"
+          ],
+          "expected_outputs": [
+            "schema.test.ts passes, including the new 0009 test"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-2. Create services/account/migrations/0009_mcp_hostnames.sql with the exact SQL in W-2 step 1 (table mcp_hostnames; unique partial index mcp_hostnames_active_device on device_id WHERE released_at IS NULL; index mcp_hostnames_user on user_id). No semicolon inside any comment. In tests/unit/services/account/schema.test.ts append '0009_mcp_hostnames.sql' to the expected file list, add 'mcp_hostnames' to TABLES in sorted position, update the table-count test title, and add the test '0009 allows one active hostname per device but any number of released ones'. Before committing, run `ls services/account/migrations`; if 0009 is already taken on main, use the next free number everywhere."
+        },
+        "items": [
+          {
+            "id": "hostnames-migration.ac1",
+            "title": "Applying every migration on an empty database produces the file list ending in '0009_mcp_hostnames.sql' and a table list that includes 'mcp_hostnames'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hostnames-migration.ac2",
+            "title": "Inserting a second row with released_at NULL for the same device_id throws /UNIQUE/, while a released row and an active row for the same device_id both insert",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "hostname-store",
+        "title": "Add the hostname data layer services/account/src/mcp-hostnames.ts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5490",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "claim-route",
+            "release-route",
+            "ticket-route",
+            "release-on-revoke"
+          ],
+          "files_scope": [
+            "services/account/src/mcp-hostnames.ts",
+            "tests/unit/services/account/mcp-hostnames.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-hostnames.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "mcp-hostnames.test.ts passes",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-10",
+            "NFR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-3. Create services/account/src/mcp-hostnames.ts exporting exactly HostnameContext, ActiveHostname, LabelSource, ClaimResult, labelFromBytes (D-7 rejection sampling), randomRelayLabel, findActiveHostname, claimHostname (W-3 algorithm: return existing; up to 5 attempts; one-statement INSERT ... SELECT ... WHERE active count < MAX_ACTIVE_RELAY_HOSTNAMES; changes 0 => hostname_limit; /UNIQUE/i failure => re-read the device's active row, else next label; throw after 5), and the three release statement builders (device, user, GitHub id) using rc.deps.now(). Import only '../../../packages/contracts/src/mcp-relay.ts' and the env.ts types; never devices.ts, grants.ts or deletion.ts. Write tests/unit/services/account/mcp-hostnames.test.ts with the W-3 test list using makeEnv/makeDeps/makeRc."
+        },
+        "items": [
+          {
+            "id": "hostname-store.ac1",
+            "title": "labelFromBytes returns 'aaaaaaaaaaaa' for twelve zero bytes, skips a leading byte 250, returns null for 5 bytes, and 500 randomRelayLabel() results all match RELAY_LABEL_RE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hostname-store.ac2",
+            "title": "Two claimHostname calls for one device return the same label with created true then false, and a label source returning a taken label, a released label or 'relay' first falls back to the next fresh label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hostname-store.ac3",
+            "title": "Given five devices of one user with active hostnames, when a sixth device claims, then claimHostname returns { ok: false, error: 'hostname_limit' }; after one release the sixth claim succeeds and another user's claim is unaffected",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hostname-store.ac4",
+            "title": "A label source that always returns the same taken label makes claimHostname throw 'claimHostname: no free label after 5 attempts'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claim-route",
+        "title": "Serve POST /v1/mcp-hostname behind the relay guard",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/mcp-relay-api.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/rate-limit.ts",
+            "tests/unit/services/account/mcp-relay-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-relay-api.test.ts tests/unit/services/account/rate-limit.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "mcp-relay-api.test.ts and rate-limit.test.ts pass",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-8",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-4. Add 'mcp-relay': { limit: 30, windowMs: 60_000 } to LIMITS in rate-limit.ts with the W-4 comment. Create services/account/src/mcp-relay-api.ts with the private relayGuard exactly as in W-4 step 2 (authenticateRequest, then hit(rc, 'mcp-relay', sha256Hex('device:' + deviceId)) with a JSON 429 and Retry-After, then 403 relay_addon_required with RELAY_ADDON_REQUIRED_MESSAGE) and claimHostnameHandler (201 new, 200 existing, 409 hostname_limit with RELAY_HOSTNAME_LIMIT_MESSAGE). Add the ROUTES row { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler } after the DELETE /v1/account row, with no bucket. Write tests/unit/services/account/mcp-relay-api.test.ts with a setup() modelled on api.test.ts plus a free account u-carol (GitHub id 300, grants row entitlement 'free', granted_via 'open-signup' inserted by SQL), covering the W-4 test list."
+        },
+        "items": [
+          {
+            "id": "claim-route.ac1",
+            "title": "Given a tester device, the first POST /v1/mcp-hostname returns 201 { hostname } matching RELAY_HOSTNAME_RE and a second POST returns 200 with the same hostname",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-route.ac2",
+            "title": "Given a free account, POST /v1/mcp-hostname returns 403 { error: 'relay_addon_required', message: RELAY_ADDON_REQUIRED_MESSAGE } and persists no mcp_hostnames row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-route.ac3",
+            "title": "The 31st request from one device within 60 s returns 429 JSON { error: 'rate_limited' } with a numeric Retry-After, while another device of the same user is still accepted and the first device is accepted again after the clock advances 60 s",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claim-route.ac4",
+            "title": "With five active hostnames on the account, a sixth device's POST returns 409 { error: 'hostname_limit', message: RELAY_HOSTNAME_LIMIT_MESSAGE }; a missing token returns 401 and an expired grant returns 403 grant_expired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-route",
+        "title": "Serve DELETE /v1/mcp-hostname",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "api",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/mcp-relay-api.ts",
+            "services/account/src/routes.ts",
+            "tests/unit/services/account/mcp-relay-api.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-relay-api.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "mcp-relay-api.test.ts passes including the DELETE cases",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-5. In mcp-relay-api.ts add releaseHostnameHandler: relayGuard, then await releaseHostnamesForDevice(rc, auth.deviceId).run(), then noContent() from http.ts. Add the ROUTES row { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler } right after the POST row. Add the W-5 tests to mcp-relay-api.test.ts."
+        },
+        "items": [
+          {
+            "id": "release-route.ac1",
+            "title": "After a claim, DELETE /v1/mcp-hostname returns 204 and the device's row persists with released_at set; a DELETE with no active row also returns 204",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-route.ac2",
+            "title": "A POST /v1/mcp-hostname after DELETE returns 201 with a hostname different from the released one, and device B's hostname stays active when device A deletes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-route.ac3",
+            "title": "A free account's DELETE /v1/mcp-hostname returns 403 { error: 'relay_addon_required' } with RELAY_ADDON_REQUIRED_MESSAGE",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ticket-route",
+        "title": "Serve POST /v1/mcp-relay/ticket with the MCP_RELAY_TICKET_KEY secret and /healthz mcpRelay",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/env.ts",
+            "services/account/src/routes.ts",
+            "services/account/src/mcp-relay-api.ts",
+            "tests/unit/services/account/mcp-relay-api.test.ts",
+            "tests/unit/services/account/routes.test.ts",
+            "tests/integration/services/account/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-relay-api.test.ts tests/unit/services/account/routes.test.ts tests/integration/services/account/miniflare.test.ts",
+            "npm run typecheck:account",
+            "npm --prefix services/account run build:dry"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck:account completes without errors",
+            "build:dry exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-11",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-6. Add the optional MCP_RELAY_TICKET_KEY?: string secret to Env in env.ts after SIGNUP_MODE (REQUIRED unchanged). Change healthz in routes.ts to return { ok: true, configured, mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null }. Add issueTicketHandler to mcp-relay-api.ts: relayGuard; key null => 503 { error: 'relay_not_configured' }; no active hostname => 404 { error: 'no_hostname' }; otherwise sign { v: 1, hostname, userId, deviceId, iat: rc.deps.now(), exp: iat + TICKET_TTL_MS } and return 200 { ticket, hostname, expiresAt: exp }. Add the ROUTES row for POST /v1/mcp-relay/ticket after the DELETE row. Update routes.test.ts lines 17 and 23 to expect mcpRelay: false and add a key-present test; update miniflare.test.ts line 169 to expect mcpRelay: false. Add the W-6 ticket tests to mcp-relay-api.test.ts with a runtime-built key."
+        },
+        "items": [
+          {
+            "id": "ticket-route.ac1",
+            "title": "Given a claimed hostname and a configured key, POST /v1/mcp-relay/ticket returns 200 { ticket, hostname, expiresAt } and verifyRelayTicket(key, ticket, now) returns ok with payload { v: 1, hostname, userId, deviceId, iat: now, exp: now + 600000 } where exp equals expiresAt",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-route.ac2",
+            "title": "The ticket route returns 404 { error: 'no_hostname' } without a claim, 503 { error: 'relay_not_configured' } without MCP_RELAY_TICKET_KEY, 403 relay_addon_required for a free account and 401 for a revoked device, and no ticket response body contains 'odd_'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-route.ac3",
+            "title": "GET /healthz returns { ok: true, configured: true, mcpRelay: false } without the key or with a 16-byte key, and mcpRelay: true with a 32-byte base64 key; the Miniflare integration test expects mcpRelay: false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ticket-route.ac4",
+            "title": "npm --prefix services/account run build:dry exits 0 with the contracts import bundled into the Worker",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "release-on-revoke",
+        "title": "Release relay hostnames on every device-revoke path",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "services/account/src/devices.ts",
+            "services/account/src/grants.ts",
+            "services/account/src/deletion.ts",
+            "tests/unit/services/account/mcp-hostname-release.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/account/mcp-hostname-release.test.ts tests/unit/services/account/devices.test.ts tests/unit/services/account/grants.test.ts tests/unit/services/account/deletion.test.ts",
+            "npm run typecheck:account"
+          ],
+          "expected_outputs": [
+            "the four test files pass",
+            "typecheck:account completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-7. In devices.ts revokeDevice add `if (revoked) await releaseHostnamesForDevice(rc, deviceId).run();` before the pushDeviceRevocation line; in revokeAllForUser run `await releaseHostnamesForUser(rc, userId).run();` after the revoke statement. In grants.ts blockAccount add releaseHostnamesForGithubId(rc, githubId) to the batch right after the operator devices UPDATE (results[block.length] must stay the grants DELETE). In deletion.ts requestDeletion add releaseHostnamesForUser(rc, userId) to the batch right after the account-deletion devices UPDATE. Import from './mcp-hostnames.ts'. Write tests/unit/services/account/mcp-hostname-release.test.ts with the W-7 test list."
+        },
+        "items": [
+          {
+            "id": "release-on-revoke.ac1",
+            "title": "Given two claimed devices, DELETE /v1/devices/:id for one device persists released_at on that device's row and leaves the other device's row active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-on-revoke.ac2",
+            "title": "When revokeAllForUser, revokeGrant (block) or DELETE /v1/account runs, it persists released_at on every active mcp_hostnames row of that account and preserves another account's rows as active",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "release-on-revoke.ac3",
+            "title": "After a hostname is released by a device revoke, a new device of the same user claims successfully and receives a different label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "machine-client",
+        "title": "Add claimMcpHostname, releaseMcpHostname and getMcpRelayTicket to src/lib/account/client.ts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/account/client.ts",
+            "tests/unit/lib/account/client.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/account/client.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "client.test.ts passes",
+            "npm run typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-8. Add the McpRelayFailure, McpHostnameResult, McpReleaseResult and McpRelayTicketResult types and the three exported functions with the exact signatures in W-8, sharing one private relayCall helper that sends Authorization: Bearer <token> with redirect: 'error'. Apply the W-8 mapping exactly: throw => unreachable with describeError(error, [token]); 2xx with wrong field types => unreachable 'invalid response'; 401 => unauthorized; error 'relay_addon_required' => relay_addon_required with body.message; another string error => refused { status, error, message }; no string error => unreachable 'HTTP <status>'. Import no package (header rule). Add the W-8 tests to tests/unit/lib/account/client.test.ts with a fake fetch."
+        },
+        "items": [
+          {
+            "id": "machine-client.ac1",
+            "title": "claimMcpHostname returns { ok: true, hostname } for 201 and 200 responses, and getMcpRelayTicket returns { ok: true, ticket, hostname, expiresAt } for a 200 response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-client.ac2",
+            "title": "A 403 relay_addon_required body returns { kind: 'relay_addon_required', message } with the server message; 409 hostname_limit, 404 no_hostname and 503 relay_not_configured return kind 'refused' with status, error and message; 401 returns kind 'unauthorized'; a 502 without a JSON error returns kind 'unreachable' with detail 'HTTP 502'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-client.ac3",
+            "title": "A fetch that throws an error containing the token produces an unreachable detail without the token, and every request is sent with the expected method, path, Bearer header and redirect: 'error'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "machine-client.ac4",
+            "title": "releaseMcpHostname returns { ok: true } for a 204 response",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-docs",
+        "title": "Document the relay routes, bucket, secret and migration in docs/ACCOUNT-SERVICE.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-03T05:10:52Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-5490",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/ACCOUNT-SERVICE.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -c 'mcp-relay\\|MCP_RELAY_TICKET_KEY\\|mcp-hostname' docs/ACCOUNT-SERVICE.md",
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "grep prints 8 or more",
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD W-9 steps 1-7 in docs/ACCOUNT-SERVICE.md, editing by section anchor: the mcp-relay row in '## Rate limits' plus the changed '/v1/* ... not rate limited' sentence; the /healthz row and three new rows in '## API'; a new section '## MCP relay hostnames and tickets (PAN-5490)' before '## Account deletion'; the MCP_RELAY_TICKET_KEY row in '## Configuration'; the 0009 sentence in Deploy step 4 (apply it before the Worker, because the Worker built from this change writes mcp_hostnames on sign-out, device revoke, Remove machine, operator revoke or block and account deletion, which answer 500 without the table) and a new step for `openssl rand -base64 32 | npx wrangler secret put MCP_RELAY_TICKET_KEY`; the release sentence in '## Account deletion'; the client bullet in '## Client'. State the exact relay_addon_required and hostname_limit messages from packages/contracts/src/mcp-relay.ts."
+        },
+        "items": [
+          {
+            "id": "account-docs.ac1",
+            "title": "docs/ACCOUNT-SERVICE.md '## API' lists POST /v1/mcp-hostname, DELETE /v1/mcp-hostname and POST /v1/mcp-relay/ticket with their status codes, and the /healthz row shows the mcpRelay field",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-docs.ac2",
+            "title": "docs/ACCOUNT-SERVICE.md '## Rate limits' table contains an mcp-relay row (30 per 1 min, per device, JSON 429) and the '## Configuration' table contains an MCP_RELAY_TICKET_KEY row naming the 32-byte base64 format and the 503 relay_not_configured answer",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-docs.ac3",
+            "title": "docs/ACCOUNT-SERVICE.md contains a '## MCP relay hostnames and tickets (PAN-5490)' section that shows the label pattern, one sticky hostname per device, the 5-per-account limit, every release trigger, the ticket payload fields and 10-minute lifetime, and both user messages verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-docs.ac4",
+            "title": "The Deploy section shows 0009_mcp_hostnames.sql applied before the Worker deploy (with the reason that sign-out, revoke, block and deletion write the table) and the wrangler secret put MCP_RELAY_TICKET_KEY step, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-relay-module",
+        "to": "hostname-store",
+        "type": "blocks"
+      },
+      {
+        "from": "hostnames-migration",
+        "to": "hostname-store",
+        "type": "blocks"
+      },
+      {
+        "from": "hostname-store",
+        "to": "claim-route",
+        "type": "blocks"
+      },
+      {
+        "from": "claim-route",
+        "to": "release-route",
+        "type": "blocks"
+      },
+      {
+        "from": "release-route",
+        "to": "ticket-route",
+        "type": "blocks"
+      },
+      {
+        "from": "hostname-store",
+        "to": "release-on-revoke",
+        "type": "blocks"
+      },
+      {
+        "from": "ticket-route",
+        "to": "account-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "release-on-revoke",
+        "to": "account-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "machine-client",
+        "to": "account-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

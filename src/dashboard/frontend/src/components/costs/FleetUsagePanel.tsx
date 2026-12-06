@@ -5,8 +5,10 @@
  * two machines once. Machine labels are plain text; no colour encodes state.
  */
 import { useQuery } from '@tanstack/react-query';
+import type { DisplayCurrency } from '@overdeck/contracts';
 
 import { formatRelativeTime } from '../../lib/dashboard-utils';
+import { formatCost, useMoneyFormat } from '../../lib/displayCurrency';
 
 interface UsageWindow { totalCost: number; totalTokens: number; entryCount: number }
 
@@ -34,9 +36,10 @@ export async function fetchFleetUsage(): Promise<FleetUsageResponse> {
   return res.json() as Promise<FleetUsageResponse>;
 }
 
-const money = (window: UsageWindow | null): string => (window ? `$${window.totalCost.toFixed(2)}` : '—');
+const money = (window: UsageWindow | null, display: DisplayCurrency): string => (window ? formatCost(window.totalCost, undefined, display) : '—');
 
 export function FleetUsagePanel() {
+  const { display } = useMoneyFormat();
   const { data, error, isLoading } = useQuery({ queryKey: ['fleet-usage'], queryFn: fetchFleetUsage, refetchInterval: 60_000 });
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading machines…</p>;
   if (error || !data) return <p className="text-sm text-destructive">Could not load fleet usage: {(error as Error | null)?.message ?? 'no answer'}</p>;
@@ -60,24 +63,24 @@ export function FleetUsagePanel() {
                 {row.cached && row.fetchedAt && <span className="block text-xs text-muted-foreground">cached {formatRelativeTime(row.fetchedAt)}</span>}
                 {!row.self && !row.cached && !row.month && <span className="block text-xs text-muted-foreground">{row.state}, no numbers yet</span>}
               </td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.today)}</td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.week)}</td>
-              <td className="px-4 py-2 text-right font-mono">{money(row.month)}</td>
+              <td className="px-4 py-2 text-right font-mono">{money(row.today, display)}</td>
+              <td className="px-4 py-2 text-right font-mono">{money(row.week, display)}</td>
+              <td className="px-4 py-2 text-right font-mono">{money(row.month, display)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
           <tr className="font-medium">
             <td className="px-4 py-2 text-foreground">All machines</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.today)}</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.week)}</td>
-            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.month)}</td>
+            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.today, display)}</td>
+            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.week, display)}</td>
+            <td className="px-4 py-2 text-right font-mono">{money(data.allMachines.month, display)}</td>
           </tr>
         </tfoot>
       </table>
       {duplicateCost > 0 && (
         <p className="px-4 py-2 text-xs text-muted-foreground">
-          All machines counts {data.duplicates.month.entryCount} request{data.duplicates.month.entryCount === 1 ? '' : 's'} recorded on two machines once (${duplicateCost.toFixed(2)} this month).
+          All machines counts {data.duplicates.month.entryCount} request{data.duplicates.month.entryCount === 1 ? '' : 's'} recorded on two machines once ({formatCost(duplicateCost, undefined, display)} this month).
         </p>
       )}
     </div>

@@ -9,6 +9,7 @@
  * eventually consistent (the T3Code pattern).
  */
 
+import type { ConversationSearchActivitySnapshot } from './conversation-search-activity'
 import type {
   AgentRuntimeSnapshot,
   AgentSnapshot,
@@ -22,11 +23,13 @@ import type {
   RestartGateSnapshot,
   ProjectDeploySnapshot,
   ScanProgressSnapshot,
+  ShutdownSnapshot,
   TurnDiffSummary,
 } from './types'
 import { defaultRuntimeSnapshot, mergeSnapshotRuntimeById } from './agent-runtime-merge'
 import type { DerivedIssueState } from './derived-issue-state'
 import type { GitHubQuotaSnapshot } from './github-quota'
+import type { PlanUsageSnapshot } from './plan-usage'
 import type { BackendPane } from './backend-pane'
 import type {
   MemoryObservation,
@@ -128,8 +131,14 @@ export interface ReadModelState {
   restartGate: RestartGateSnapshot | null
   /** PAN-4264 — GitHub API quota view; null until the publisher first reports. */
   githubQuota: GitHubQuotaSnapshot | null
+  /** PAN-6054 — subscription plan usage; null until the plan-usage service first reports. */
+  planUsage: PlanUsageSnapshot | null
   /** PAN-3751 — in-flight deploys keyed by project key; derived, never stored. */
   deployByProjectKey: Record<string, ProjectDeploySnapshot>
+  /** PAN-5342 — the safe-shutdown drain; derived, never stored; null when none runs. */
+  shutdown: ShutdownSnapshot | null
+  /** PAN-5609 — conversation-search indexing; derived, never stored; null until the tracker first reports. */
+  conversationSearchActivity: ConversationSearchActivitySnapshot | null
   /** sessionId (from agent snapshot or runtime claudeSessionId) → agentId index */
   agentIdBySessionId: Record<string, string>
 }
@@ -178,7 +187,10 @@ export const INITIAL_READ_MODEL_STATE: ReadModelState = {
   ciByProjectKey: {},
   restartGate: null,
   githubQuota: null,
+  planUsage: null,
   deployByProjectKey: {},
+  shutdown: null,
+  conversationSearchActivity: null,
   agentIdBySessionId: {},
   dashboardLifecycle: {
     active: false,
@@ -332,7 +344,11 @@ export function syncSnapshot(state: ReadModelState, snapshot: DashboardSnapshot)
     ciByProjectKey: snapshot.ciByProjectKey ?? state.ciByProjectKey,
     restartGate: snapshot.restartGate ?? state.restartGate,
     githubQuota: snapshot.githubQuota ?? state.githubQuota,
+    planUsage: snapshot.planUsage ?? state.planUsage,
     deployByProjectKey: snapshot.deployByProjectKey ?? state.deployByProjectKey,
+    // PAN-5342: never fall back to the old state; a fresh boot has no drain.
+    shutdown: snapshot.shutdown ?? null,
+    conversationSearchActivity: snapshot.conversationSearchActivity ?? null,
     agentIdBySessionId,
   }
 }
@@ -415,6 +431,43 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       }
     }
 
+    case 'agent.live_figures_changed': {
+      const agent = state.agentsById[event.payload.agentId]
+      if (!agent) return { ...state, sequence: Math.max(state.sequence, event.sequence) }
+      const nextAgent = { ...agent }
+      if ('costSoFar' in event.payload) {
+        if (event.payload.costSoFar === null || event.payload.costSoFar === undefined) {
+          delete nextAgent.costSoFar
+        } else {
+          nextAgent.costSoFar = event.payload.costSoFar
+        }
+      }
+      if ('lastActivity' in event.payload) {
+        const incomingActivity = event.payload.lastActivity
+        if (incomingActivity === null || incomingActivity === undefined) {
+          delete nextAgent.lastActivity
+        } else {
+          // A delayed emission (the publisher's read raced a later
+          // agent.stopped) must not move a newer stored lastActivity
+          // backward — only accept it with no stored value, or one that
+          // doesn't parse, or one it doesn't precede.
+          const storedAt = nextAgent.lastActivity ? Date.parse(nextAgent.lastActivity) : NaN
+          const incomingAt = Date.parse(incomingActivity)
+          if (!Number.isFinite(storedAt) || !Number.isFinite(incomingAt) || incomingAt >= storedAt) {
+            nextAgent.lastActivity = incomingActivity
+          }
+        }
+      }
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        agentsById: {
+          ...state.agentsById,
+          [event.payload.agentId]: nextAgent,
+        },
+      }
+    }
+
     case 'agent.stopped': {
       const stoppedAgent = state.agentsById[event.payload.agentId]
       const nextAgentsById = stoppedAgent
@@ -442,6 +495,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
               ...prevRuntime,
               activity: 'stopped' as const,
               currentTool: undefined,
+              toolStartedAt: undefined,
               currentToolDescription: undefined,
               thinking: undefined,
               waiting: undefined,
@@ -585,6 +639,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
               ...prevRuntime,
               activity: 'stopped' as const,
               currentTool: undefined,
+              toolStartedAt: undefined,
               currentToolDescription: undefined,
               thinking: undefined,
               waiting: undefined,
@@ -773,6 +828,14 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         githubQuota: event.payload,
       }
 
+    // PAN-6054: the complete plan-usage snapshot, plain replace — like the GitHub quota.
+    case 'plan_usage.changed':
+      return {
+        ...state,
+        sequence: Math.max(state.sequence, event.sequence),
+        planUsage: event.payload,
+      }
+
     // PAN-3751: complete projection, plain replace — like the restart gate.
     case 'project.deploy_changed':
       return {
@@ -780,6 +843,13 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         sequence: Math.max(state.sequence, event.sequence),
         deployByProjectKey: event.payload.deploys,
       }
+
+    case 'system.shutdown_changed':
+      return { ...state, sequence: Math.max(state.sequence, event.sequence), shutdown: event.payload.shutdown }
+
+    // PAN-5609: complete activity snapshot, plain replace — like the shutdown drain.
+    case 'conversation_search.activity_changed':
+      return { ...state, sequence: Math.max(state.sequence, event.sequence), conversationSearchActivity: event.payload.activity }
 
     case 'resources.updated':
       return {
@@ -1052,7 +1122,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
       return { ...state, sequence: Math.max(state.sequence, event.sequence) }
 
     case 'agent.activity_changed': {
-      const { agentId, activity, currentTool, toolDescription } = event.payload
+      const { agentId, activity, currentTool, toolDescription, hookName } = event.payload
       const prev = state.agentRuntimeById[agentId]
         ?? defaultRuntimeSnapshot(agentId, event.timestamp, event.sequence)
       const next: AgentRuntimeSnapshot = {
@@ -1060,6 +1130,11 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         activity,
         currentTool: activity === 'working' ? currentTool : undefined,
         currentToolDescription: activity === 'working' ? toolDescription : undefined,
+        // PAN-5342: the age of the tool in flight, for the shutdown banner.
+        toolStartedAt: activity !== 'working' ? undefined
+          : hookName === 'PreToolUse' ? event.timestamp
+          : hookName === 'PostToolUse' ? undefined
+          : prev.toolStartedAt,
         // Clear thinking/waiting on transitions away from those activities.
         thinking: activity === 'thinking' ? prev.thinking : undefined,
         waiting: activity === 'waiting' ? prev.waiting : undefined,
@@ -1082,6 +1157,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ...prev,
         activity: 'thinking',
         currentTool: undefined,
+        toolStartedAt: undefined,
         currentToolDescription: undefined,
         thinking: { since: event.timestamp, lastToolAt },
         waiting: undefined,
@@ -1123,6 +1199,7 @@ export function applyEvent(state: ReadModelState, event: DomainEvent): ReadModel
         ...prev,
         activity: 'waiting',
         currentTool: undefined,
+        toolStartedAt: undefined,
         currentToolDescription: undefined,
         thinking: undefined,
         waiting: {

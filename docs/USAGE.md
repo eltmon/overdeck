@@ -73,6 +73,8 @@ npm link   # or: node dist/cli/index.js install, then export PATH="$HOME/.overde
 
 `npm link` is the usual path once the build exists. Without it, `node dist/cli/index.js install` (or `pan sync`) writes a `pan`/`overdeck` shim to `~/.overdeck/cli-bin`; add that directory to your shell profile's PATH to get `pan` in operator shells too. Agents launched by Overdeck get `pan` from `~/.overdeck/cli-bin` automatically — every non-remote launcher writes this shim at spawn time (PAN-2630), so this step is only for your own shell.
 
+`bun install` in the primary checkout also copies the hook scripts into `~/.overdeck/bin`; in a feature workspace or other linked worktree not on `main` it leaves them unchanged. See `docs/BUILD.md` for the full list of writers.
+
 ---
 
 ## Requirements
@@ -178,10 +180,13 @@ Overdeck supports multiple AI model providers through direct Anthropic-compatibl
 
 **Google (Gemini)**
 - `gemini-4-argon` - Flagship model
+- `gemini-4-neon` - Opus tier (default for Google opus-tier work); thinks up to xhigh
+- `gemini-4-carbon` - Sonnet tier; Google's strongest reasoning model
+- `gemini-4-hydrogen` - Haiku tier; fast and cost-efficient; thinks up to xhigh
 - `gemini-3.8-flash` - Fast tier
 - `gemini-3.6-flash` - Fast tier
 - `gemini-3.5-flash-lite` - Budget tier
-- `gemini-3.1-pro-preview` - Flagship tier
+- `gemini-3.1-pro-preview` - Previous flagship
 - `gemini-3-flash-preview` - Fast tier; supports `thinking_level: minimal|low|medium|high`
 - `gemini-3.1-flash-lite` - Budget tier
 
@@ -285,8 +290,14 @@ pan up
 # Start server + open in system browser (no Electron)
 npx overdeck serve
 
-# Stop dashboard
+# Stop dashboard (agents keep running)
 pan down
+
+# Drain every agent at a tool boundary, stop everything, report "Safe to reboot."
+pan shutdown
+
+# The same, then reboot the machine (Linux)
+pan shutdown --reboot
 
 # Restart dashboard
 pan restart
@@ -413,13 +424,17 @@ pan skills set <skill> on|off|inherit [--project <key> | --issue <id>]
 pan skills set --pack <id> on|off|inherit [--project <key> | --issue <id>]
 pan skills set <pack>/<skill> on|off|inherit [--project <key> | --issue <id>]
 
+# Load pack skills into a running conversation (self = this one); Claude Code loads them in place
+pan skills add <conversation> [--pack <id>]... [--skill <pack>/<skill>]... [--off <pack>/<skill>]... [--restart]
+
 # Register, update, inspect, and cache skill packs pinned to a commit
-pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, sageox and atlassian also default the ref
+pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]   # known packs default the url; pstack, sageox, atlassian and the four video packs also default the ref
 pan skills pack add gstack --ref main   # gstack runtime pack (needs bun)
 pan skills pack add gstack --ref main --browser   # plus the browser runtime (asks twice)
+pan skills pack add --group video   # every pack of a group (video: remotion, hyperframes, openmontage, video-use)
 pan skills pack browser <id> [on|off] [--yes]   # build or remove gstack's browser, design and PDF runtime
 pan skills pack update <id> [--ref <ref>] [--yes]
-pan skills pack list [--json] [--offline]
+pan skills pack list [--json] [--offline]   # also prints known packs not added and the command that adds each
 pan skills pack remove <id>
 pan skills pack sync [id]
 pan skills pack gc [--max-age-days <n>]
@@ -780,7 +795,12 @@ its title, with the best-matching excerpt and a hit count. Ranking is title matc
 first, then conversations matching in message text, then conversations matching
 only inside file paths, code blocks, or tool output. Archived conversations are
 included and marked **archived**. Title matching works even when conversation
-search indexing is off. See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
+search indexing is off. Keyword and title matches still return when semantic search
+is slow or the embedding provider fails, and the palette shows
+"Search timed out after 10 s. Try again." if no answer arrives within 10 seconds.
+**Newest first** (on by default) asks the server for the most recently matching
+conversations (`sort=recent`); with it off, results rank by match strength.
+See [DESKTOP-APP.md#cmdk-command-palette](DESKTOP-APP.md#cmdk-command-palette).
 
 ### `pan up` Electron Detection
 

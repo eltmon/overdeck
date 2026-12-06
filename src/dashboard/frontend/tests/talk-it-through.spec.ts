@@ -3,8 +3,8 @@ import { test, expect } from '@playwright/test';
 const BASE = process.env.OVERDECK_DASHBOARD_URL ?? 'http://127.0.0.1:3011';
 
 // PAN-3834: exercise the real long model label and badges. No agent is launched.
-// PAN-4280: the composer is now HomeComposer — no dedicated submit button;
-// typing then choosing "Talk it through first:" in the Launcher dropdown
+// PAN-4280 / PAN-6032: the composer is HomeComposer's prompt editor; typing
+// then clicking Simple Home's "Not sure yet? Talk it through first" link
 // submits the discuss-first flow.
 for (const width of [1280, 785, 390, 320]) {
   test(`Talk it through controls do not overlap at ${width}px`, async ({ page }) => {
@@ -36,8 +36,11 @@ for (const width of [1280, 785, 390, 320]) {
     const home = page.locator('[data-component="simple-home-page"]');
     const input = home.getByTestId('home-composer-input');
     const chip = home.getByTestId('home-composer-project');
-    const picker = home.getByRole('button', { name: /GPT-6 Astra/ });
+    // PAN-6032: at 640 px and below the model picker hides its label, so find it
+    // through its toolbar slot and check the model name only where the label shows.
+    const picker = home.getByTestId('home-composer-model').locator('[class*="pickerBtn"]');
     await expect(picker).toBeVisible({ timeout: 15_000 });
+    if (width > 640) await expect(picker).toContainText('GPT-6 Astra');
     await expect(chip).toBeVisible();
     await input.fill('Discuss the weekly digest');
     await page.screenshot({ path: `/tmp/talk-it-through-${width}.png` });
@@ -54,10 +57,12 @@ for (const width of [1280, 785, 390, 320]) {
       }
     }
     await picker.click();
-    await expect(home.getByPlaceholder('Search models…')).toBeVisible();
+    // The model menu is portaled to <body> (PAN-4266), outside the Home element.
+    await expect(page.getByPlaceholder('Search models…')).toBeVisible();
     await input.click();
-    await home.getByRole('option', { name: /Talk it through first:/ }).click();
+    // PAN-6032: Simple Home's hint-line link sends on the talk route.
+    await home.getByRole('button', { name: 'Not sure yet? Talk it through first' }).click();
     await expect(home.getByRole('alert')).toContainText('Conversation service unavailable');
-    await expect(input).toHaveValue('Discuss the weekly digest');
+    await expect(input).toHaveText('Discuss the weekly digest');
   });
 }

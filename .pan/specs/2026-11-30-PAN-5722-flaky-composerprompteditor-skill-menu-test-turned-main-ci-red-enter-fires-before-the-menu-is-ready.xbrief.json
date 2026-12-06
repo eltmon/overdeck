@@ -1,0 +1,254 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-11-30T05:33:02Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-5722: Flaky ComposerPromptEditor skill-menu test turned main CI red (Enter fires before the menu is ready)",
+    "updated": "2026-11-30T05:42:52.769Z"
+  },
+  "plan": {
+    "id": "pan-5722",
+    "title": "Flaky ComposerPromptEditor skill-menu test turned main CI red (Enter fires before the menu is ready)",
+    "status": "running",
+    "uid": "afbf952f-14f0-4813-99b0-82f6e626737f",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-11-30T05:33:02Z",
+    "updated": "2026-11-30T05:42:52.769Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/5722",
+        "label": "PAN-5722",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-5722.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "flaky-test",
+      "frontend",
+      "composer",
+      "ci"
+    ],
+    "narratives": {
+      "Problem": "useTriggerMenuKeys (src/dashboard/frontend/src/components/chat/TriggerMenu.tsx) adds its document keydown listener in a passive useEffect. When a fetch (not a keystroke) opens the $ Skills or / menu, React commits the menu DOM, aria-selected option included, but flushes the passive effect later. An Enter in that gap is not claimed by the menu: in production it reaches Lexical's Enter handler and submits the prompt, and in the claude-code skillMentions test (line 153) findByRole can return inside the gap on a loaded CI runner, so the Enter is dropped and spliceText is never called (main CI run 46355986831).",
+      "Proposal": "Register the key hook's listener with useLayoutEffect so it exists in the same commit that renders the menu, proven by a deterministic regression test in TriggerMenu.test.tsx that dispatches Enter from a later layout effect (fails on the useEffect version, passes on the fix). Harden the claude-code skillMentions test with an aria-selected readiness assertion while keeping its synchronous spliceText assertion, record a 50-run loop result in the PR description, and add a changelog.d entry. Full detail in .pan/drafts/pan-5722.md.",
+      "NonGoals": "- No refactor of useTriggerMenuKeys callbacks (refs, memoization) and no dependency-array change\n- No change to TriggerMenu's click-outside or scroll-into-view useEffect calls\n- No change to ComposerPromptEditor.tsx, skillSlashCommands.ts, or the Lexical Enter handler\n- No wrapping of the spliceText assertion in waitFor\n- No edits to sibling test files judged safe in the PRD audit table (files, skills, ComposerPromptEditor, existing TriggerMenu tests)\n- No change to when the $ menu appears (an Enter before skills load still submits, as designed in PAN-5662)\n- No edit to scripts/frontend-test-subset.txt; no committed { repeats: N } test option"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the component (useLayoutEffect in useTriggerMenuKeys), not only the test.",
+        "rationale": "The issue says to fix the component if it can drop an early Enter. It can: a menu opened by a fetch is on screen before the passive effect adds its listener, and a planning probe showed the useEffect hook deterministically misses an Enter dispatched in that commit while a useLayoutEffect copy catches it."
+      },
+      {
+        "summary": "Reject the issue's 'wrap spliceText in waitFor' option; keep the aria-selected wait only as an extra synchronous assertion.",
+        "rationale": "aria-selected renders in the same commit as the option, so waiting on it alone does not close the race, and waitFor cannot recover an Enter that was already dropped. The aria-selected assertion is kept because it is true and matches the issue's wording."
+      },
+      {
+        "summary": "Use a 50-iteration shell loop for the 50-run evidence, run in the background inside item skill-test-active-option, recorded in its commit body and later the PR description.",
+        "rationale": "Vitest 4.1.11 has no --repeat CLI flag (only --retry). Each run waits in the gate-admission queue (~25 s), so the loop is long-running; a committed { repeats } option risks landing in the tree."
+      },
+      {
+        "summary": "Satisfy the docs gate with changelog.d/pan-5722.md plus the hook's JSDoc.",
+        "rationale": "The fix changes behavior that users can notice (Enter on a freshly loaded menu could send the prompt), and no docs/ or Mintlify page describes trigger-menu key handling."
+      }
+    ],
+    "items": [
+      {
+        "id": "hook-layout-effect",
+        "title": "Register the trigger-menu key listener in a layout effect, proven by a deterministic regression test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-11-30T05:33:02Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-5722",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/TriggerMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/TriggerMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/TriggerMenu.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "TriggerMenu.test.tsx passes, including 'captures an Enter dispatched in the commit that opens the menu'",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 in order. (1) In TriggerMenu.test.tsx add `import { useLayoutEffect } from 'react';` and the test 'captures an Enter dispatched in the commit that opens the menu' exactly as written in the PRD, inside describe('useTriggerMenuKeys'): a named component OpenThenEnter calls useTriggerMenuKeys({ open, rowCount: 1, selectedIndex: 0, ... }) and then a useLayoutEffect that runs document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) when open is true; render with open=false, rerender with open, expect onSelectIndex toHaveBeenCalledWith(0). Run it and confirm it FAILS on the unchanged hook; paste that failure line into this item's commit message body. (2) In TriggerMenu.tsx change the import to `import { useEffect, useLayoutEffect, useRef } from 'react';`, change the hook's `useEffect(() => {\\n    if (!open) return;` to `useLayoutEffect(`, and replace the hook's JSDoc with the PRD's text (adds the PAN-5722 sentence about the commit gap). Leave the dependency array, capture flag, isComposing guard, key branches, and TriggerMenu's other two useEffect calls untouched. (3) Re-run the test file; all pass.",
+          "Hazards": "Do not use fireEvent in the new test (it wraps in act and flushes effects first). Keep both hooks at the top level of a named component so react-hooks/rules-of-hooks passes in CI lint."
+        },
+        "items": [
+          {
+            "id": "hook-layout-effect.ac1",
+            "title": "Given the unchanged useEffect hook, when the new test 'captures an Enter dispatched in the commit that opens the menu' runs, then it fails with onSelectIndex not called, and the item's commit message body records that failing output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-layout-effect.ac2",
+            "title": "Given the fix, when a component dispatches a keydown Enter on document from a layout effect in the commit that flips open to true, then useTriggerMenuKeys calls onSelectIndex(0) and TriggerMenu.test.tsx passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-layout-effect.ac3",
+            "title": "When TriggerMenu.tsx is read after the change, then the keydown listener effect is a useLayoutEffect that preserves the dependency array [open, rowCount, selectedIndex, setSelectedIndex, onSelectIndex, onClose, tabSelects] and the capture flag true, while the click-outside and scroll-into-view effects remain useEffect",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "hook-layout-effect.ac4",
+            "title": "When the useTriggerMenuKeys JSDoc is read, then it contains the sentence that the listener is added in a layout effect in the same commit that puts the menu on screen, citing PAN-5722",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-test-active-option",
+        "title": "Assert the active option before Enter in the claude-code skill-mention test and record a 50-run loop of the file",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-11-30T05:33:02Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-5722",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx"
+          ],
+          "expected_outputs": [
+            "ComposerPromptEditor.skillMentions.test.tsx reports 5 of 5 tests green"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Per PRD WI-2, in the test 'claude-code lists skills as /<name> and inserts /pan-flywheel on Enter' (line 153), insert `expect(option).toHaveAttribute('aria-selected', 'true');` with the comment `// Enter selects the active row; the key listener registers in the same commit (PAN-5722).` after `expect(option).toBeInTheDocument();` and before `fireEvent.keyDown(document, { key: 'Enter' })`. Keep the spliceText assertion synchronous (no waitFor). Change no other test in the file or in any sibling file; the PRD audit table records why each is safe. Then, with the hook-layout-effect commit already in the tree, run the PRD WI-3 loop in the background (run_in_background: true or detached; about 20+ minutes because each run waits in the gate-admission queue): cd src/dashboard/frontend && for i in $(seq 1 50); do npx vitest run --configLoader runner src/components/chat/__tests__/ComposerPromptEditor.skillMentions.test.tsx >/dev/null 2>&1 || { echo \"FAIL on run $i\"; exit 1; }; done; echo \"50/50 runs passed\" . Vitest 4.1.11 has no --repeat flag; never commit a { repeats: N } option. Put the loop command and its final line '50/50 runs passed' in this item's commit message body. After pan done opens the PR, add the same two lines to the PR description with gh pr edit. If any run fails, stop and report with pan tell; do not widen the fix.",
+          "Hazards": "The unfixed test also passes on an idle machine, so the 50-run loop is the issue's required evidence, not proof of the fix; the proof is hook-layout-effect.ac1/ac2. Never run the loop as a foreground Bash call with a timeout."
+        },
+        "items": [
+          {
+            "id": "skill-test-active-option.ac1",
+            "title": "When the claude-code test runs, then it asserts aria-selected='true' on the /pan-flywheel option before it fires keyDown Enter on document, and the synchronous spliceText(0, 1, '/pan-flywheel ', true) assertion that follows passes without waitFor",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-test-active-option.ac2",
+            "title": "Given both fixes in the tree, when the 50-iteration loop runs, then it prints '50/50 runs passed' and exits 0, and the item's commit message body contains the loop command and that line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-test-active-option.ac3",
+            "title": "When git diff origin/main --stat runs, then it shows no changes to ComposerPromptEditor.files.test.tsx, ComposerPromptEditor.skills.test.tsx or ComposerPromptEditor.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changelog-entry",
+        "title": "Add the changelog.d entry for the composer-menu Enter fix",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-11-30T05:33:02Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-5722",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "changelog.d/pan-5722.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Create changelog.d/pan-5722.md with exactly the text in PRD WI-4: one `#### Fixed` heading and one bullet led by `**Composer menus catch Enter as soon as they appear:**`, which says that pressing Enter right as the &#36; Skills or / command menu finished loading could send the prompt instead of inserting the highlighted entry, and ends with ([#5722](https://github.com/eltmon/overdeck/issues/5722)). Write the dollar sign as &#36; (changelog.d/README.md rule). Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "changelog-entry.ac1",
+            "title": "When changelog.d/pan-5722.md is read, then it contains exactly one '#### Fixed' heading and one bullet that names the &#36; Skills and / command menus and links https://github.com/eltmon/overdeck/issues/5722",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changelog-entry.ac2",
+            "title": "Given the new file, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "hook-layout-effect",
+        "to": "skill-test-active-option",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-11-30-PAN-5722-flaky-composerprompteditor-skill-menu-test-turned-main-ci-red-enter-fires-before-the-menu-is-ready.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

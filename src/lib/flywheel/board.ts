@@ -26,6 +26,7 @@ import type {
 
 import { isFlywheelStartedBy } from '../agents/provenance.js';
 import type { PipelineJournalEntry, PipelineJournalEntryType } from '../cloister/pipeline-journal.js';
+import { MERGE_VERIFY_SOURCE, openVerificationDeferral, VERIFICATION_DEFERRAL_CAP, verificationDeferralNeedsYou } from '../cloister/deferred-verification.js';
 import type { QualityGateQueueEntry, QualityGateQueueSnapshot } from '../cloister/quality-gate-admission.js';
 
 // ─── journal labels ──────────────────────────────────────────────────────────
@@ -35,6 +36,10 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'verification.started': 'checks started',
   'verification.passed': 'checks passed',
   'verification.failed': 'checks failed',
+  'verification.deferred': 'checks could not run',
+  'verification.deferral-escalated': 'checks could not run: needs you',
+  'verification.retry-refused': 'checks retry refused',
+  'verification.refused': 'checks refused: not a worktree',
   'review.requested': 'review requested',
   'review.dispatched': 'review started',
   'review.redispatched': 'review restarted',
@@ -49,6 +54,7 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'review.stall-escalated': 'review stall escalated',
   'review.dispatch-failed': 'review could not start',
   'review.resume-declined': 'review resume declined',
+  'review.skipped-merged': 'review skipped: PR already merged',
   'review.approval-carried': 'approval carried to new commits',
   'review.stale-approval-rerequested': 'stale approval re-requested',
   'uat.verdict': 'acceptance check verdict posted',
@@ -65,9 +71,11 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'conflict.repair-escalated': 'conflict repair escalated',
   'blocked.declared': 'agent declared a blocker',
   'blocked.woken': 'blocker cleared, agent woken',
+  'handoff.requested': 'handoff requested',
   'handoff.deferred': 'handoff deferred',
   'handoff.retried': 'handoff retried',
   'handoff.started': 'handoff started',
+  'planning.finalized': 'plan finalized',
   'handoff.abandoned': 'handoff abandoned',
   'workspace.adopted': 'workspace adopted',
   'workspace.adoption-failed': 'workspace adoption failed',
@@ -75,6 +83,8 @@ export const JOURNAL_ACTIVITY_LABELS: Record<PipelineJournalEntryType, string> =
   'operator.decision-requested': 'asked you a question',
   'operator.decision-answered': 'your answer received',
   'operator.decision-withdrawn': 'question withdrawn',
+  'stack.reclaimed': 'stack stopped to free memory',
+  'stack.restored': 'stack started again',
 };
 
 /** The journal entry as a plain-text activity; an unknown type is de-dotted, never shown raw. */
@@ -111,11 +121,12 @@ function gb(bytes: number): string {
 
 // ─── gate queue (D9, D10) ────────────────────────────────────────────────────
 
-/** `vitest` → `tests`; `tsc:tsconfig.json` → `typecheck`; `gate:<name>:…` → `<name>`. */
+/** `vitest` → `tests`; `tsc:tsconfig.json` → `typecheck`; `chain:<script>` → `<script>`; `gate:<name>:…` → `<name>`. */
 export function gateLabel(gateName: string): string {
   if (gateName === 'vitest') return 'tests';
   if (gateName === 'tsc:tsconfig.json') return 'typecheck';
   if (gateName.startsWith('tsc:')) return `typecheck (${gateName.slice(4)})`;
+  if (gateName.startsWith('chain:')) return gateName.slice('chain:'.length);
   const gate = /^gate:([^:]+)/.exec(gateName);
   if (gate?.[1]) return gate[1];
   return gateName;
@@ -217,6 +228,8 @@ export interface BoardFacts {
   issueId: string;
   state: IssueState;
   attention?: IssueAttention;
+  /** PAN-5762: an open `pan ask` decision, so a needs-you is told apart from a stuck stack. */
+  operatorDecisionOpen?: boolean;
   pr?: DerivedPrState;
   workStart?: DerivedWorkStart;
   prOutsidePipeline?: DerivedPrOutsidePipeline;
@@ -259,8 +272,13 @@ function newestIso(...values: readonly (string | null | undefined)[]): string | 
   return best?.iso ?? null;
 }
 
+/** PAN-5760: a deferral ends a run as surely as a verdict does. */
+const VERIFICATION_ENTRIES: readonly PipelineJournalEntryType[] = [
+  'verification.started', 'verification.passed', 'verification.failed', 'verification.deferred',
+];
+
 function verificationInFlight(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
-  const latest = newest(journal, ['verification.started', 'verification.passed', 'verification.failed']);
+  const latest = newest(journal, VERIFICATION_ENTRIES);
   return latest?.type === 'verification.started' ? latest : null;
 }
 
@@ -311,7 +329,12 @@ export function deriveOwner(facts: BoardFacts): FlywheelOwner {
 
 // ─── agent (D4) ──────────────────────────────────────────────────────────────
 
-const PANE_ROLE_ORDER: readonly BackendPane['role'][] = ['work', 'worker', 'review', 'test', 'uat', 'strike', 'plan', 'conversation'];
+const PANE_ROLE_ORDER: readonly NonNullable<BackendPane['role']>[] = ['work', 'worker', 'review', 'test', 'uat', 'strike', 'plan', 'conversation'];
+
+/** A pane's place in PANE_ROLE_ORDER; a pane with no role token sorts last. */
+function paneRoleRank(role: BackendPane['role']): number {
+  return role === undefined ? PANE_ROLE_ORDER.length : PANE_ROLE_ORDER.indexOf(role);
+}
 
 function cardState(state: BackendPane['state'] | undefined): FlywheelCardAgent['state'] {
   switch (state) {
@@ -337,11 +360,11 @@ export function deriveCardAgent(facts: BoardFacts): FlywheelCardAgent | null {
   const waiting = facts.gateWaiters.length > 0;
   const pane = [...facts.panes]
     .filter((candidate) => candidate.state !== 'exited')
-    .sort((a, b) => PANE_ROLE_ORDER.indexOf(a.role) - PANE_ROLE_ORDER.indexOf(b.role))[0];
+    .sort((a, b) => paneRoleRank(a.role) - paneRoleRank(b.role))[0];
   if (pane) {
     const handoff = pane.role === 'conversation';
     return {
-      role: handoff ? 'handoff' : pane.role,
+      role: handoff ? 'handoff' : pane.role ?? 'terminal',
       model: pane.model || null,
       harness: pane.harness || null,
       state: waiting ? 'waiting' : cardState(pane.state),
@@ -375,8 +398,14 @@ function dataString(entry: PipelineJournalEntry, key: string): string | null {
 }
 
 function failedVerification(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
-  const latest = newest(journal, ['verification.started', 'verification.passed', 'verification.failed']);
+  const latest = newest(journal, VERIFICATION_ENTRIES);
   return latest?.type === 'verification.failed' ? latest : null;
+}
+
+/** A deferral nothing has superseded; a later operator abort ends its retries (deacon-lite never recovers an aborted review). */
+function deferredVerification(journal: readonly PipelineJournalEntry[]): PipelineJournalEntry | null {
+  const latest = newest(journal, [...VERIFICATION_ENTRIES, 'review.aborted']);
+  return latest?.type === 'verification.deferred' ? latest : null;
 }
 
 /** The one sentence on why the card is not moving (D11), first match wins; null when nothing holds it. */
@@ -398,6 +427,11 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
   // 2–6. Attention the derived state already raised.
   switch (facts.attention) {
     case 'needs-you':
+      // PAN-5762: a deferred verification also derives needs-you; step 7b says
+      // why. An agent question (an open `pan ask`, or a blocked pane) wins:
+      // it is the one with an answer action.
+      if (verificationDeferralNeedsYou(facts.journal) && !facts.operatorDecisionOpen
+        && !facts.panes.some((pane) => pane.state === 'blocked')) break;
       return { kind: 'agent-question', severity: 'needs-you', text: 'agent is waiting for your answer', action: 'answer-agent' };
     case 'api-error':
       return { kind: 'agent-error', severity: 'stuck', text: 'agent hit a provider error (rate limit or outage)' };
@@ -437,6 +471,24 @@ export function deriveBlocker(facts: BoardFacts): FlywheelBlocker | null {
       severity: 'stuck',
       text: `${failedCheck ?? 'a'} check failed${round ? ` (round ${round})` : ''}${suffix}`,
     };
+  }
+  // 7b. PAN-5760: verification could not run because the stack was down.
+  // deacon-lite retries it; past the cap the stack needs the operator.
+  const deferred = deferredVerification(facts.journal);
+  if (deferred) {
+    const check = dataString(deferred, 'failedCheck') ?? 'a check';
+    if (deferred.source === MERGE_VERIFY_SOURCE) {
+      return { kind: 'verification-deferred', severity: 'stuck', text: `${check} could not run (stack down), merge stopped` };
+    }
+    if (verificationDeferralNeedsYou(facts.journal)) {
+      const escalation = openVerificationDeferral(facts.journal)?.escalation;
+      if (escalation?.data?.['cause'] === 'retry-refused') {
+        const refusal = dataString(escalation, 'refusal');
+        return { kind: 'verification-deferred', severity: 'needs-you', text: `${check} could not run and its retry was refused${refusal ? `: ${refusal}` : ''}` };
+      }
+      return { kind: 'verification-deferred', severity: 'needs-you', text: `the stack will not start: ${check} could not run ${VERIFICATION_DEFERRAL_CAP} times` };
+    }
+    return { kind: 'verification-deferred', severity: 'waiting', text: `${check} could not run (stack down), retrying` };
   }
   // 8–9. The newest journal entry says delivery or merge failed.
   if (latest?.type === 'feedback.undelivered') {

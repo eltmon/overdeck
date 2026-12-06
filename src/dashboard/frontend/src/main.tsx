@@ -16,8 +16,12 @@ import { ContinueOnDeviceDialogHost } from './components/chat/continueOnDevice/C
 import { NewConversationDialogHost } from './components/newConversation/NewConversationDialog';
 import { ShareDialogHost } from './components/chat/sharing/ShareDialog';
 import { AnywhereDialogHost } from './components/Settings/anywhere/AnywhereDialogHost';
+import { AgentRequestDialogHost } from './components/AgentRequestDialogHost';
+import { RestartRecoveryDialogHost } from './components/RestartRecoveryDialog';
 import { ImageLightboxHost } from './components/chat/ImageLightbox';
+import { DisplayCurrencyBootstrap } from './components/DisplayCurrencyBootstrap';
 import { startBootRequests } from './lib/bootRequests';
+import { normalizeCurrentRoute } from './App/routes';
 import './index.css';
 
 installRequestFailureObserver({ client: 'desktop' });
@@ -80,12 +84,16 @@ installQueryRecovery(queryClient);
 // component's request, so they never wait behind the tab-open burst.
 startBootRequests(queryClient);
 
+// PAN-6056: rewrite a retired path (/costs) before App computes its first tab.
+normalizeCurrentRoute();
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <RootErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <DialogProvider>
           <App />
+          <DisplayCurrencyBootstrap />
           <LinkPullRequestDialogHost />
           <ConversationScheduleDialogHost />
           <PullHereDialogHost />
@@ -93,6 +101,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <NewConversationDialogHost />
           <ShareDialogHost />
           <AnywhereDialogHost />
+          <AgentRequestDialogHost />
+          <RestartRecoveryDialogHost />
           <ImageLightboxHost />
         </DialogProvider>
       </QueryClientProvider>

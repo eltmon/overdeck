@@ -11,11 +11,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { AgentSnapshot } from '@overdeck/contracts';
 import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { ChannelPermissionDialog } from '../components/ChannelPermissionDialog';
-import { TerminalPermissionDialog } from '../components/TerminalPermissionDialog';
 import { AskUserQuestionDialog } from '../components/AskUserQuestionDialog';
 import { PlanApprovalDialog } from '../components/PlanApprovalDialog';
 import { isRunningAgentStatus } from '../components/AgentPillPopoverRow';
 import { useDashboardStore } from '../lib/store';
+import { useLoopPopupHold } from '../lib/loop/loopPopupHold';
 import { usePendingInputDialogs } from './hooks/usePendingInputDialogs';
 import { useDesktopActivityNotifications } from './hooks/useDesktopActivityNotifications';
 
@@ -60,7 +60,6 @@ export function AppLiveStoreHost() {
     isChannelPermissionSubmitting,
     handleAllowChannelPermission,
     handleDenyChannelPermission,
-    terminalPermissionDialog,
     currentAskUserQuestionSubject,
     isAskUserQuestionSubmitting,
     handleSubmitAskUserQuestion,
@@ -77,24 +76,25 @@ export function AppLiveStoreHost() {
   } = usePendingInputDialogs();
   useDesktopActivityNotifications();
   useRebuildStackInvalidation();
+  // PAN-6143 (FR-21): the Loop page answers these three in its Queue column.
+  const loopActive = useLoopPopupHold((s) => s.active);
 
   return (
     <>
       <ChannelPermissionDialog
         request={currentChannelPermissionRequest}
         issueId={currentChannelPermissionIssueId}
-        isOpen={!!currentChannelPermissionRequest}
+        isOpen={!!currentChannelPermissionRequest && !loopActive}
         isSubmitting={isChannelPermissionSubmitting}
         onAllow={handleAllowChannelPermission}
         onDeny={handleDenyChannelPermission}
       />
-      <TerminalPermissionDialog {...terminalPermissionDialog} />
 
       {/* PAN-1520 — AskUserQuestion interactive dialog (covers both work
           agents and conversation sessions — same modal, same code path). */}
       <AskUserQuestionDialog
         subject={currentAskUserQuestionSubject}
-        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest}
+        isOpen={!!currentAskUserQuestionSubject && !currentChannelPermissionRequest && !loopActive}
         isSubmitting={isAskUserQuestionSubmitting}
         onSubmit={handleSubmitAskUserQuestion}
         onDismiss={handleDismissAskUserQuestion}
@@ -104,7 +104,7 @@ export function AppLiveStoreHost() {
           modal > AUQ dialog > plan dialog (extends the existing exclusion). */}
       <PlanApprovalDialog
         subject={currentPlanApprovalSubject}
-        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject}
+        isOpen={!!currentPlanApprovalSubject && !currentChannelPermissionRequest && !currentAskUserQuestionSubject && !loopActive}
         isSubmitting={isPlanActionSubmitting}
         onApprove={handleApprovePlan}
         onRequestChanges={handleRequestPlanChanges}

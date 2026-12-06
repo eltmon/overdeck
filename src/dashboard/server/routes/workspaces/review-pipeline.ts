@@ -40,8 +40,10 @@ import { getDerivedIssueState } from '../../services/derived-issue-state.js';
 import { getReleaseSet } from '../../../../lib/release-set.js';
 import { getCachedConflictGateMergeability } from '../../../../lib/cloister/conflict-gate.js';
 import { readApprovalStandsAtHead } from '../../../../lib/cloister/merge-gate.js';
+import { shouldSkipDispatchAsMerged } from '../../../../lib/cloister/merge-verification.js';
 import { transitionIssueToInReview } from '../../../../lib/agents.js';
 import { runVerificationForIssue } from '../../../../lib/cloister/verification-runner.js';
+import { isMetadataOnlyWorkspaceDir, worktreeDoorRefusal } from '../../../../lib/cloister/workspace-worktree-check.js';
 import { pushLocalReviewBranches } from '../../../../lib/cloister/review-branch-push.js';
 import {
   registerGuardedReviewRequester,
@@ -53,14 +55,25 @@ import {
   type StartRequestReviewOutcome,
 } from '../../../../lib/cloister/request-review-pipeline.js';
 import { clearVerificationDispatchOwed } from '../../../../lib/cloister/verification-worker-supervisor.js';
+import { recordReviewSkippedAsMerged } from '../../../../lib/cloister/review-merged-skip.js';
 import { confirmResumedDispatch } from '../../../../lib/cloister/verification-resume-dispatch.js';
 import { parseRequestedReviewMode } from './review-mode-param.js';
+import {
+  getDirtyWorkspaceErrorForReviewRequest,
+  getResumeDispatchTreeReason,
+  readLocalTreeStatus,
+  TREE_STATUS_CMD,
+  type TreeStatusReader,
+} from './review-dirty-check.js';
 import { appendPipelineEntry } from '../../../../lib/cloister/pipeline-journal.js';
+import { recordReviewPipelineFailure } from '../../../../lib/cloister/review-dispatch-failure.js';
 import { isDeftPipelineIssue } from '../../../../lib/deft/issue-pipeline.js';
 import { refreshIssuePullRequestStateNow } from '../../services/issue-pr-refresh.js';
 import { jsonResponse } from '../../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from '../dashboard-auth.js';
+import { hasInternalToken, type HeaderMap } from '../origin-validation.js';
 import { httpHandler } from '../http-handler.js';
+import { postReviewVerdictRecordRoute } from './review-verdict-record.js';
 import {
   getProjectPath,
   readJsonBody,
@@ -109,6 +122,16 @@ export function _resetAutoRequeueCountsForTests(): void {
 /** Safe `.message` read for caught values of unknown shape. */
 const errorMessage = (e: unknown): string | undefined => e instanceof Error ? e.message : undefined;
 
+/** PAN-5881: the dirty check's per-member `git status`, over fly ssh for a remote workspace. */
+function treeStatusReader(info: WorkspaceInfo): TreeStatusReader {
+  const vmName = info.isRemote ? info.vmName : undefined;
+  if (!vmName) return readLocalTreeStatus;
+  return async (dir) => (await execAsync(
+    flyExecCmd(vmName, `cd ${dir} && ${TREE_STATUS_CMD}`),
+    { encoding: 'utf-8', timeout: 30000 },
+  )).stdout;
+}
+
 /**
  * Push the feature branch of every repo in the workspace (PAN-2948).
  *
@@ -135,41 +158,6 @@ export function shouldTreatAsRerun(derived: DerivedIssueState): boolean {
     || derived.pr?.reviewState === 'approved';
 }
 
-export function getDirtyWorkspaceErrorForReviewRequestStatus(
-  status: string,
-  workspacePath: string,
-): string | null {
-  // PAN-3917: there is no state plane in the workspace any more — `.pan/` is
-  // tracked repo content the agent commits itself (FR-2). So any dirt is the
-  // agent's uncommitted work, and reviewers only ever see committed HEAD.
-  if (!status.trim()) {
-    return null;
-  }
-
-  return `Workspace has uncommitted changes. Commit the changes, explicitly discard them, or surface them to the operator before requesting review:\ncd ${workspacePath}\ngit status`;
-}
-
-/** `failClosed` (PAN-4622): an unreadable tree is an error, not a clean tree. */
-async function getDirtyWorkspaceErrorForReviewRequest(
-  workspacePath: string,
-  workspaceInfo: WorkspaceInfo,
-  failClosed = false,
-): Promise<string | null> {
-  try {
-    const statusCmd = 'git status --porcelain -uno';
-    const status = workspaceInfo.isRemote && workspaceInfo.vmName
-      ? (await execAsync(
-          flyExecCmd(workspaceInfo.vmName, `cd ${workspacePath} && ${statusCmd}`),
-          { encoding: 'utf-8', timeout: 30000 },
-        )).stdout
-      : (await execAsync(statusCmd, { cwd: workspacePath, encoding: 'utf-8' })).stdout;
-
-    return getDirtyWorkspaceErrorForReviewRequestStatus(status, workspacePath);
-  } catch (err) {
-    return failClosed ? `Could not read the working tree: ${errorMessage(err) ?? String(err)}` : null;
-  }
-}
-
 /**
  * PAN-3847 (FR-16), re-pointed for PAN-3917: a re-review request is refused
  * when the working tree is dirty (reviewers only see committed HEAD), or when
@@ -183,7 +171,7 @@ export async function reReviewGuardError(
   workspaceInfo: WorkspaceInfo,
   derived: DerivedIssueState | null | undefined,
 ): Promise<{ error: string; hint: string } | null> {
-  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(workspacePath, workspaceInfo);
+  const dirtyError = await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo));
   if (dirtyError) {
     return {
       error: 'working tree is dirty',
@@ -227,10 +215,12 @@ export async function startRequestReviewPipeline(
     ? workspaceInfo.remotePath!
     : workspaceInfo.localPath || join(projectPath, 'workspaces', `feature-${issueLower}`);
 
-  if (!workspaceInfo.exists) return { started: false, reason: 'no-workspace' };
+  // PAN-5932: a metadata-only dir is no workspace; adoption or `pan workspace create` stages it.
+  if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) return { started: false, reason: 'no-workspace' };
 
   // PAN-4622: a resumed request was accepted already; its tree is checked at dispatch.
-  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(workspacePath, workspaceInfo);
+  // PAN-5925: Overdeck's own request skips only the issue's continue file.
+  const dirtyWorkspaceError = options.resume ? null : await getDirtyWorkspaceErrorForReviewRequest(issueId, workspacePath, treeStatusReader(workspaceInfo), { ignoreContinueFile: options.overdeckInitiated === true });
   if (dirtyWorkspaceError) return { started: false, reason: 'dirty-workspace', error: dirtyWorkspaceError };
 
   if (requestReviewPipeline.isInFlight(canonicalIssueId)) {
@@ -286,7 +276,7 @@ export async function startRequestReviewPipeline(
       completePendingOperation(issueId, outcome.reason);
     },
     confirmDispatch: options.resume
-      ? () => confirmResumedDispatch(issueId, workspacePath, () => getDirtyWorkspaceErrorForReviewRequest(workspacePath, workspaceInfo, true))
+      ? () => confirmResumedDispatch(issueId, workspacePath, () => getResumeDispatchTreeReason(issueId, workspacePath, treeStatusReader(workspaceInfo)))
       : undefined,
     pushBranch: async () => {
       await pushReviewBranch(issueId, workspacePath, workspaceInfo, branchName);
@@ -317,8 +307,9 @@ export async function startRequestReviewPipeline(
         return;
       }
 
-      if (result.gated) {
-        console.log(`[request-review] Review deferred for ${issueId}: ${result.message}`);
+      if (result.gated || result.skippedAsMerged) {
+        console.log(`[request-review] Review ${result.gated ? 'deferred' : 'skipped'} for ${issueId}: ${result.message}`);
+        if (result.skippedAsMerged) recordReviewSkippedAsMerged(issueId, workspacePath, result.message); // PAN-5851
         completePendingOperation(issueId, result.message);
         return;
       }
@@ -327,10 +318,8 @@ export async function startRequestReviewPipeline(
       console.warn(`[request-review] Dispatch failed for ${issueId}: ${dispatchError}`);
       completePendingOperation(issueId, `Dispatch failed: ${dispatchError}`);
     },
-    onError: (error) => {
-      const detail = errorMessage(error) || String(error);
-      console.error(`[request-review] Background pipeline failed for ${issueId}: ${detail}`);
-      completePendingOperation(issueId, `Review pipeline error: ${detail}`);
+    onError: (error) => { // PAN-5619: journalled, so `pan show` and deacon-lite see it
+      completePendingOperation(issueId, `Review pipeline error: ${recordReviewPipelineFailure(issueId, workspacePath, error)}`);
     },
   });
 
@@ -423,9 +412,14 @@ const postWorkspaceReviewRoute = HttpRouter.add(
       });
     }
 
-    if (!workspaceInfo.exists) {
-      return jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
+    // PAN-5932: a metadata-only dir is no workspace (git there reads the primary checkout); adopt as /request does.
+    if (!workspaceInfo.exists || isMetadataOnlyWorkspaceDir(workspaceInfo.localPath)) {
+      const { answerMissingWorkspace } = yield* Effect.promise(() => import('../../../../lib/cloister/pr-adoption-review.js'));
+      const missing = yield* Effect.promise(() => answerMissingWorkspace(issueId.toUpperCase(), 'api', { derivedState: derived.state, workspaceExists: false }));
+      return missing ? jsonResponse(missing.body, { status: missing.status }) : jsonResponse({ error: 'Workspace does not exist' }, { status: 400 });
     }
+    const notWorktree = yield* Effect.promise(() => worktreeDoorRefusal(issueId, workspacePath));
+    if (notWorktree) return jsonResponse(notWorktree.body, { status: notWorktree.status });
 
     // PAN-3847 (FR-16): refuse a re-review on a dirty tree or an unchanged,
     // already-approved HEAD — before any status reset or pending operation.
@@ -511,6 +505,9 @@ const postWorkspaceReviewRoute = HttpRouter.add(
               workspaceInfo,
               'review'
             ));
+            // PAN-5766: this door announces neither outcome. deacon-lite
+            // announces the runner's journaled failure, and the supervisor an
+            // infrastructure error, once for every door.
             if (verifyOutcome.outcome === 'failed') {
               // FR-8: the failure is already in `verification-latest.json` and
               // its check run. The operator sees it through the pending
@@ -519,13 +516,6 @@ const postWorkspaceReviewRoute = HttpRouter.add(
                 issueId,
                 `Verification failed at ${verifyOutcome.failedCheck}`
               );
-              try {
-                (await Effect.runPromise(eventStore.append({
-                  type: 'pipeline.verification-failed',
-                  timestamp: new Date().toISOString(),
-                  payload: { issueId, failedCheck: verifyOutcome.failedCheck },
-                })));
-              } catch { /* non-fatal */ }
               return;
             }
             if (verifyOutcome.outcome === 'error') {
@@ -533,13 +523,6 @@ const postWorkspaceReviewRoute = HttpRouter.add(
                 issueId,
                 `Verification infrastructure error: ${verifyOutcome.message}`
               );
-              try {
-                (await Effect.runPromise(eventStore.append({
-                  type: 'pipeline.verification-failed',
-                  timestamp: new Date().toISOString(),
-                  payload: { issueId, message: verifyOutcome.message },
-                })));
-              } catch { /* non-fatal */ }
               return;
             }
             if (verifyOutcome.outcome === 'deferred') {
@@ -611,7 +594,8 @@ const postWorkspaceReviewRoute = HttpRouter.add(
  * The guarded review request: what `POST /api/review/:issueId/request` does
  * without `force` or `nudge`, and what every re-request that is not an
  * operator override goes through (PAN-3911: the dashboard Unpause). It refuses
- * a merged issue, never re-reviews a head whose approval stands (it re-queues
+ * a merged issue unless the forge reports an open follow-up PR on its branch
+ * (PAN-5851), never re-reviews a head whose approval stands (it re-queues
  * the tests when the approved PR's checks are not green, and is a no-op
  * otherwise; a stale approval — the head moved since the approving review — is
  * re-reviewed, PAN-4384), and
@@ -625,23 +609,29 @@ export async function requestReviewGuarded(
     source: RequestReviewSource;
     derived?: DerivedIssueState;
     approvalStandsAtHead?: (issueId: string) => Promise<boolean | undefined>;
+    /** PAN-5925: see `RequestReviewStartOptions.overdeckInitiated`. */
+    overdeckInitiated?: boolean;
   },
 ): Promise<GuardedReviewRequestOutcome> {
   const canonicalIssueId = issueId.toUpperCase();
   const derived = options.derived ?? await getDerivedIssueState(canonicalIssueId);
 
-  if (derived.state === 'merged') {
+  // PAN-5851: the cached listing can predate a follow-up PR on the branch, so only a follow-up the
+  // forge positively reports lifts the refusal; the merged PR's approval says nothing about it.
+  const merged = derived.state === 'merged';
+  if (merged && (await shouldSkipDispatchAsMerged(canonicalIssueId)).followUpPr === undefined) {
     console.log(`[request-review] Rejecting ${issueId}: already merged`);
     return { kind: 'already-merged' };
   }
+  const pr = merged ? undefined : derived.pr;
 
   // PAN-4384: GitHub does not dismiss an approval on push here, so a stale
   // approval must not short-circuit a re-request for a new head.
-  if (derived.pr?.reviewState === 'approved'
+  if (pr?.reviewState === 'approved'
     && await (options.approvalStandsAtHead ?? readApprovalStandsAtHead)(canonicalIssueId) !== false) {
-    if (derived.pr?.checks !== 'green') {
+    if (pr.checks !== 'green') {
       console.log(
-        `[request-review] ${issueId}: PR approved but checks ${derived.pr?.checks ?? 'unknown'} — dispatching test role`
+        `[request-review] ${issueId}: PR approved but checks ${pr.checks ?? 'unknown'} — dispatching test role`
       );
 
       try {
@@ -712,6 +702,7 @@ export async function requestReviewGuarded(
     note: requestNote,
     source: options.source,
     onReviewSpawned: () => autoRequeueCounts.set(canonicalIssueId, newCount),
+    ...(options.overdeckInitiated ? { overdeckInitiated: true } : {}),
   });
 
   if (!outcome.started) {
@@ -775,9 +766,10 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
     if (adopting) return jsonResponse(adopting.body, { status: adopting.status });
     // PAN-4605: no workspace ⇒ adopt the open pipeline-branch PR before the
     // approved-head, nudge and circuit-breaker shortcuts below can answer.
+    const requestedWorkspace = getWorkspaceInfoForIssue(canonicalIssueId);
     const missingWorkspace = yield* Effect.promise(() => answerMissingWorkspace(canonicalIssueId, requestSource, {
       derivedState: derived.state,
-      workspaceExists: getWorkspaceInfoForIssue(canonicalIssueId).exists,
+      workspaceExists: requestedWorkspace.exists && !isMetadataOnlyWorkspaceDir(requestedWorkspace.localPath),
     }));
     if (missingWorkspace) return jsonResponse(missingWorkspace.body, { status: missingWorkspace.status });
 
@@ -826,8 +818,11 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
           }, { status: 409 });
         }
         const workspacePathRerun = wsInfoRerun.localPath || join(projectPathRerun, 'workspaces', `feature-${issueLowerRerun}`);
+        // PAN-5932: this path dispatches review with no verification, so it checks the worktree itself.
+        const rerunNotWorktree = yield* Effect.promise(() => worktreeDoorRefusal(canonicalIssueId, workspacePathRerun));
+        if (rerunNotWorktree) return jsonResponse(rerunNotWorktree.body, { status: rerunNotWorktree.status });
 
-        const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(workspacePathRerun, wsInfoRerun));
+        const dirtyError = yield* Effect.promise(() => getDirtyWorkspaceErrorForReviewRequest(canonicalIssueId, workspacePathRerun, treeStatusReader(wsInfoRerun)));
         if (dirtyError) {
           console.log(`[request-review] Rejecting ${issueId}: dirty workspace on rerun path`);
           return jsonResponse({ success: false, error: dirtyError }, { status: 400 });
@@ -898,10 +893,13 @@ const postWorkspaceRequestReviewRoute = HttpRouter.add(
       }
     }
 
+    // PAN-5925: only a deacon-lite request with the internal token is Overdeck's own.
+    const overdeckInitiated = requestSource === 'deacon-lite' && hasInternalToken(request.headers as HeaderMap);
     const guarded = yield* Effect.promise(() => requestReviewGuarded(issueId, {
       source: requestSource,
       derived,
       ...(message ? { message } : {}),
+      ...(overdeckInitiated ? { overdeckInitiated: true } : {}),
     }));
 
     switch (guarded.kind) {
@@ -993,6 +991,7 @@ const getReleaseSetRoute = HttpRouter.add(
 export const reviewPipelineRouteLayer = Layer.mergeAll(
   postWorkspaceReviewRoute,
   postWorkspaceRequestReviewRoute,
+  postReviewVerdictRecordRoute,
   getReleaseSetRoute,
 );
 

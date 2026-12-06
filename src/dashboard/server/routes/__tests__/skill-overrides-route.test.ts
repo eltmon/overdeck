@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   listLowerLevelOverrides: vi.fn(),
   listLowerLevelPackOverrides: vi.fn(),
   listConversationSkillStates: vi.fn(),
+  setPackGroupOverride: vi.fn(),
 }));
 
 vi.mock('../../../../lib/skill-overrides/store.js', async importOriginal => ({
@@ -23,6 +24,10 @@ vi.mock('../../../../lib/skill-overrides/store.js', async importOriginal => ({
 }));
 vi.mock('../../../../lib/skill-overrides/conversation-scope.js', () => ({
   listConversationSkillStates: mocks.listConversationSkillStates,
+}));
+vi.mock('../../../../lib/skill-overrides/pack-group-override.js', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../../../lib/skill-overrides/pack-group-override.js')>()),
+  setPackGroupOverride: mocks.setPackGroupOverride,
 }));
 
 import { SkillOverrideError } from '../../../../lib/skill-overrides/store.js';
@@ -191,5 +196,59 @@ describe('PUT /api/skills/overrides', () => {
     const result = await put({ level: 'project', skill: 'grilling', enabled: false });
     expect(result.status).toBe(400);
     expect(mocks.setSkillOverride).not.toHaveBeenCalled();
+  });
+
+  describe('pack groups (PAN-5683)', () => {
+    it('writes a group toggle and returns the group, results and the refreshed list', async () => {
+      mocks.setPackGroupOverride.mockResolvedValue({
+        group: 'video',
+        results: [{ pack: 'remotion', committed: true }, { pack: 'hyperframes', committed: true }],
+      });
+      const pack = { id: 'remotion', project: true, enabled: true, source: 'project', skills: [] };
+      mocks.listSkillStates.mockResolvedValue({ project: 'tst', issue: null, skills: [grilling], packs: [pack] });
+
+      const result = await put({ level: 'project', group: 'video', enabled: true, projectKey: 'tst' });
+
+      expect(mocks.setPackGroupOverride).toHaveBeenCalledWith({ level: 'project', group: 'video', enabled: true, projectKey: 'tst' });
+      expect(mocks.setSkillOverride).not.toHaveBeenCalled();
+      expect(mocks.listSkillStates).toHaveBeenCalledWith({ projectKey: 'tst', issueId: undefined });
+      expect(result).toEqual({
+        status: 200,
+        body: {
+          ok: true,
+          group: 'video',
+          results: [{ pack: 'remotion', committed: true }, { pack: 'hyperframes', committed: true }],
+          project: 'tst', issue: null, skills: [grilling], packs: [pack],
+        },
+      });
+    });
+
+    it('maps group-not-added to 409', async () => {
+      mocks.setPackGroupOverride.mockRejectedValue(
+        new SkillOverrideError('group-not-added', 'pack group video has packs that are not added: hyperframes; add them first (add_skill_pack, or pan skills pack add --group video)'),
+      );
+      const result = await put({ level: 'global', group: 'video', enabled: true });
+      expect(result).toEqual({
+        status: 409,
+        body: {
+          error: 'pack group video has packs that are not added: hyperframes; add them first (add_skill_pack, or pan skills pack add --group video)',
+          code: 'group-not-added',
+        },
+      });
+    });
+
+    it('maps unknown-group to 404', async () => {
+      mocks.setPackGroupOverride.mockRejectedValue(new SkillOverrideError('unknown-group', 'unknown pack group: nope (known: video)'));
+      const result = await put({ level: 'global', group: 'nope', enabled: true });
+      expect(result).toEqual({ status: 404, body: { error: 'unknown pack group: nope (known: video)', code: 'unknown-group' } });
+    });
+
+    it('still answers 400 for a body with neither skill, pack nor group', async () => {
+      const result = await put({ level: 'global', enabled: true });
+      expect(result.status).toBe(400);
+      expect(result.body.error).toBe('provide exactly one of skill or pack');
+      expect(mocks.setPackGroupOverride).not.toHaveBeenCalled();
+      expect(mocks.setSkillOverride).not.toHaveBeenCalled();
+    });
   });
 });

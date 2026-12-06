@@ -1,0 +1,463 @@
+---
+title: "Dashboard views: Home, Board, Pipeline and the Experimental switch"
+sidebarTitle: "Dashboard views"
+description: "Every Overdeck dashboard view, how to reach it from the left nav, and which views the Experimental features setting reveals."
+---
+
+import { ThemedImage } from "/snippets/themed-image.mdx";
+
+The Overdeck dashboard runs at `https://overdeck.localhost` (or `http://localhost:3011` on a plain
+install). This page lists every view, where it lives in the navigation, and what it shows.
+
+## Find a view
+
+The left column holds five always-visible entries: **Project home** (shown only when a project is
+selected), **Flywheel** (shows "running" while a run is active), **Order books**, **Usage**, and **More**, a
+dropdown labeled "More views" with every other view in four groups:
+
+- **Operations**: Backlog, Board, Pipeline, Awaiting Merge, Agents, AutoPreso
+- **Infrastructure**: Resources
+- **Observability**: Activity, Sessions, Metrics, Health, Deacon
+- **System**: Knowledge, Skills, Context, Settings, God View
+
+The Overdeck brand in the top bar always opens Home. A few views also have a `G` keyboard shortcut
+(press `G`, let go, then the second key); see [Keyboard shortcuts](/features/keyboard-shortcuts) for
+the full list.
+
+Views marked **Experimental** below only appear in the More menu, and only resolve by direct URL,
+once [Experimental features](#experimental-features) is turned on.
+
+| View | Path | Purpose |
+| --- | --- | --- |
+| Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
+| Loop | `/loop` | Issues, the Needs-you queue and pull requests across every project, on one screen. |
+| Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
+| Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
+| Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
+| Backlog | `/backlog` | The [backlog sequencer](/features/flywheel): the ranked open backlog, its dependency graph and pickup forecast. |
+| Board | `/board` | The kanban view: Backlog, Plan, Work, Review, Done. |
+| Pipeline | `/pipeline` | Every issue by lifecycle phase, across projects. |
+| Awaiting Merge | `/awaiting-merge` | Issues that are approved, green and ready to merge. |
+| Agents | `/agents` | Experimental. Running agents, what needs you, and the pipeline queue. |
+| AutoPreso | `/autopreso` | Experimental. A voice-driven drawing canvas with a live transcript. |
+| Resources | `/resources` | Experimental. Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
+| Activity | `/activity` | A live feed of agent and system activity. |
+| Sessions | `/sessions` | Experimental. A searchable index of past harness sessions. |
+| Metrics | `/metrics` | Experimental. The metrics dashboard. |
+| [Usage](/features/usage) | `/usage` | Plan limits, cost and tokens. `/costs` redirects here. |
+| Health | `/health` | Experimental. Host health and agent health. |
+| Deacon | `/deacon` | The patrol process that watches and resumes agents. |
+| Knowledge | `/knowledge` | The project's OKF knowledge bundle, read-only. |
+| Skills | `/skills` | Turn skills on or off for every agent. |
+| Context | `/context` | Edit the machine, project and workspace context layers. |
+| Settings | `/settings` | Every configuration section, autosaving. |
+| God View | `/god-view` | Experimental. A live activity river across agents. |
+
+## Home
+
+Home has two modes, **Simple** and **Advanced**, picked with a two-button switch in the Home header
+in either mode. A fresh browser profile opens in Simple; a browser that has used the dashboard before
+(it already has a last-viewed tab) opens in Advanced. The choice is stored per browser and is not a
+server setting.
+
+Both modes are one sheet. The heading "How can I help you?" sits above a status line of counts;
+click a count to scroll to its section. The composer comes next, then one list ordered by what each
+item needs from you: what needs you first, then work waiting for your go-ahead, then what is running,
+then what finished. Each row has at most one action.
+
+**Simple Home** has four sections: **Needs you** (every item the top bar counts, so the two numbers
+always agree), **Ready when you are** (subgroups Ready to merge, Plan is written and Just filed),
+**Working now** (work in motion, rows that hit a problem with a button to nudge them, and agents you
+paused, with **Resume**) and **Finished this week**. Long groups show two rows and a **Show more**
+button. A Needs-you row for a single permission request offers **Allow once**; other permission
+prompts open the conversation view to answer there. Simple Home never merges on its own; you click
+**Merge to main** yourself. Before any work exists, Simple Home shows an "Add your first project"
+card (when no project is registered), "Things to try" starters that fill in the composer, and a line
+that says where work will appear.
+
+**Advanced Home** is the same sheet, made denser. Its status line also shows paused agents, today's
+cost and free memory. A memory-extraction failure shows as an alert at the top. Then come **Needs
+you** (a table with the agent and how long it has waited), **Ready for a go-ahead** (Ready to merge
+with **Diff** and **Merge**, Planned, not started, and Just filed), **Working now** (one row per
+running agent or conversation; expand a row to read its workspace's memory status and latest
+observations, or open its **Terminal**; then Paused, then the status of other workspaces) and
+**Finished this week**. **Projects** (busiest first) and **Memory activity** (the latest actionable
+memory observations) sit side by side at the bottom. The summary tiles, the Activity Feed and the
+Workspaces cards are gone: their numbers are in the status line and the Working now heading, and
+their content is in Memory activity and Working now. The Feature registry moved to the
+[Knowledge](#knowledge) page; Memory activity shows its size and links there.
+
+Home is the global landing page at `/`. It is not the same thing as **Project home**, which is one
+project's pane inside the Command Deck.
+
+**The Home composer** starts work directly from typed text. It looks like the composer under a
+conversation, and typing anywhere on the page focuses it. Press **Enter** to start a conversation,
+**Ctrl+Enter** (⌘↵ on macOS) to run the text in a terminal in the project's Command Deck, and
+**Ctrl+Shift+Enter** (⌘⇧↵) to ask Codex when Codex is installed. **Shift+Enter** adds a new line.
+The arrow beside the send button opens a **When you send** menu that lists every route with its
+shortcut, including **Talk it through first**, which discusses the task before filing anything. A
+hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
+Talk it through first** link. The project chip picks where the work runs: pick a project from the
+owner-grouped list (the same rows as the project switcher, each showing
+`<n> working`, else `<n> in review`, else `idle`), filter it by name or key
+once there are more than 8, choose **Not in a project** to run in your home
+folder, or **Add a project…**. Model and Thinking pickers sit in the same toolbar, and
+the mic button dictates into the composer. The send button always stays at the right end of that
+toolbar. When the window is narrow, the Send-mode and Thinking pickers shorten to an icon and one
+word, and a long model name is cut short; hover it to see the full name. What you type is kept if
+you reload, and cleared once it is sent.
+
+Home's composer does everything a conversation's composer does: `@ files` (inside a project),
+`$ skills`, `/ commands`, attachments, voice input, the model and Thinking pickers, and the Send
+mode. Only the features that act on a conversation that already exists are left out, because on
+Home none exists yet: `/handoff`, `/pan handoff` and `/pan fork`, the "interrupt now" and "after
+this turn" send modes, and the context ring. Each appears as soon as the new conversation opens.
+
+- **Skills** follow the project chip: the `$` and `/` menus list the skills turned on for the chosen
+  project, or the skills turned on everywhere when no project is chosen, with your recently used
+  skills first and your personal skills marked "yours". A skill you pick is sent in the form the
+  conversation's harness reads, so **Ask Codex** sends `/bug-fix` as `$bug-fix`. If a picked skill
+  is turned off, a warning says the agent gets it as plain text and offers **Turn it on**.
+- **Attachments** (the **+** button, paste or drag and drop) upload at once, before the conversation
+  exists, and the new conversation receives them with your first message. A terminal can't read
+  attachments, so the terminal route leaves them out. Attachments you never send are deleted
+  automatically 24 hours after the last one was added.
+- **`/pan` commands** start the new conversation and run there as soon as its session is ready, so
+  their results and confirmations appear in the conversation, just as if you had typed them there.
+- **Send: when the limit resets** (for Claude Code) starts the conversation now and holds your first
+  message until your plan's usage limit resets, using the reset time of any session already stopped
+  at the limit.
+
+**The Get set up card** is titled "Get set up" with the subtitle "A few things make Overdeck work
+best. Nothing here stops you from starting." Its rows cover signing in to Claude, connecting GitHub,
+getting agents ready (shown only when the terminal backend is not tmux), installing a terminal
+helper, and Docker (optional). On Linux, while agent isolation is on, it also has a row each for
+bubblewrap and socat, the agent sandbox's tools, with the exact command to install each; Advanced mode adds a row for reaching the machine remotely when no
+machine is linked and Tailscale is not ready yet. A memory line warns that new agents may wait when free memory is low. **Set up**
+expands a row to the command that fixes it (the card itself runs nothing; `pan install` installs the tools Overdeck needs), and
+**Re-check** re-runs the checks. The card shows at the top of Home while a required check fails.
+Once every required check passes it shrinks to one line at the bottom of Home, with **Re-check**,
+**Set up Anywhere** while no machine is linked, and the name of a missing optional tool (such as
+Docker) with a **Set up** button that brings the full card back. There is no Hide button. On every
+other view, a top banner offers the same checklist whenever a required tool is missing.
+
+## Loop
+
+The **Loop** page at `/loop` shows Overdeck's basic loop for every connected project on one screen:
+issues go in, agents ask you things, and pull requests come out. Open it from the **Loop** item in
+the left column (it shows the Needs-you count), from **Open the loop** under the Home heading, from
+the command palette's **Open Loop**, or with `G` then `L`. A project select in the page header
+narrows all three columns to one project; it starts at **All projects** and is not saved. Below
+1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
+
+**Issues** lists every open issue in four groups. An issue that something in the Queue is about is
+in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
+from planning to ready to merge, is in **In progress**. An issue with a written plan, or one marked
+ready (a `ready` label, or a Linear Todo issue), is in **Todo**. Everything else is in **Backlog**,
+most important first (priority, then the newest update), the same order as the Pipeline. Closed,
+merged and canceled issues are left out. Todo shows ten rows and Backlog fifty, each with a **Show
+more** button, and Backlog has a filter that matches the ID, the title or a label.
+
+**Start** on a Todo or Backlog row (or `S`) starts the issue. An issue with a plan starts work at
+once, as Home's Start does. An issue without a plan starts planning on its own and then starts work
+by itself when the plan is done; the Loop never opens a planning interview, which stays on the
+issue's own Plan action. **Answer** on a Needs-you row selects its item in the Queue, and **PR** on
+an In-progress row selects its pull request.
+
+**Queue** lists everything the top bar's Needs-you count counts, oldest first, so the two numbers
+always agree. A question shows its options numbered 1 to 9 and a box for your own answer; **Send**
+delivers it the same way the question popup does. A plan approval offers **Approve**, **Read the
+plan** (the existing plan dialog) and a box to ask for changes. A single permission request offers
+**Allow once** and **Deny**. Everything else, such as a permission prompt in a terminal, a secret
+request or a Flywheel item, shows **Open**, which goes where it is answered today. While the Loop
+page is open, the question, plan and permission popups stay closed so they do not cover the Queue;
+leaving the page, or opening an issue over it, lets them open again. Nothing is dismissed.
+
+**PRs** lists one row per issue with a pull request, in six groups: **Ready to merge**, **Needs
+fixes** (checks failed or changes requested), **In review**, **Being built**, **Outside the
+pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
+the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
+opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
+as the issue page; no key merges.
+
+The keys work when you are not typing and no dialog is open:
+
+| Key | What it does |
+| --- | --- |
+| `←` `→` or `H` `L` | Move between columns. `→` on a Needs-you issue selects its Queue item. |
+| `↑` `↓` or `K` `J` | Move the selected row. |
+| `↵` | Open the selected issue or pull request. In the Queue, send a question whose answer is complete, else open the item. |
+| `S` | Start the selected Todo or Backlog issue. |
+| `1`–`9` | Pick an option of the selected question. |
+| `R` | Type a reply to the selected question or plan. |
+| `A` | Approve the selected plan, or allow the selected permission request once. |
+| `Esc` | Leave the text box you are typing in. |
+
+## Board
+
+The Board (`/board`) shows five columns, in order: **Backlog**, **Plan**, **Work**, **Review**,
+**Done**. Plan holds backlog issues that are being planned or already have a plan; Done shows the 12
+most recent issues with a "show all" toggle. A **Needs you** strip sits above the columns, with item
+kinds Question, Plan ready, Problems found and Stuck.
+
+Each card shows the issue ID, a status badge, the title, labels, task progress, the agent and model,
+runtime and cost, and the same action menu used everywhere else (click, or right-click). Clicking a
+card opens the issue drawer; `j`/`k` move between cards and `Enter` opens one. The filter bar offers a
+`Cycle:` selector (Current, All, Backlog, Canceled), an `Include closed-out` toggle, a force-refresh
+button, and project chips when more than one project is active.
+
+You can drag a card to reorder it inside its column. The order is not saved, and dropping a card on
+another column does nothing. To move an issue forward, use its action menu instead.
+
+## Pipeline
+
+The Pipeline (`/pipeline`) has a `List` / `Board` / `Analytics` switch (Board opens the Board view,
+Analytics opens Metrics, which is experimental, so with [Experimental features](#experimental-features) off it lands on Home) and five metric tiles: Active issues, Work running, Review running, Ship,
+and Spend (24h). Spend is the total recorded model spend of the last 24 hours (a rolling window,
+every project and conversation), refreshed a few seconds after new spend is recorded, at least once
+a minute while the page is visible, and when you return to the tab. It shows a dash when the total
+cannot be read. Rows are grouped into five lanes, in order: **Ship**, **Review**, **Work**, **Plan**,
+**Ready**. Raw backlog issues are not shown; a backlog issue appears under Ready once it carries the
+`ready` label or the tracker marks it unstarted.
+
+Filters include phase chips (All, Ship, Review, Work, Plan, Ready), project chips, `Blocked` (red
+checks, or a PR that cannot merge), and `No PR`. Filters live in the URL, so a filtered Pipeline view
+can be bookmarked. A row shows priority, issue ID, title, status badge, an auto-merge badge (`auto`,
+`hold` or `default`), project, labels, agent and model, runtime and cost; click or `Enter` opens the
+drawer, right-click opens the action menu, and clicking the auto-merge badge switches it between auto
+and hold.
+
+## Awaiting Merge
+
+Awaiting Merge (`/awaiting-merge`) lists issues that are approved, have green checks and can merge,
+with the empty state "Nothing awaiting merge." At the top sit a **Merge train** switch (see
+[Merge batches](/features/merge-batches)) and a collapsible **Merge policy** summary.
+
+Each row shows the issue ID and title, **View PR**, a **UAT** link that opens the workspace's running
+app (or **Rebuild to UAT** when the stack is down), an Auto/Hold toggle (see
+[Auto-merge](/configuration/auto-merge)), a **Merge** button, and an expandable panel with what to
+test and the expected changes. **Blocked from Merge** lists PRs with failing checks or merge
+conflicts, read only. A collapsed **Pipeline Override** section lists open PRs that are not ready,
+with **Force Approve** and **Force Merge** buttons; both ask for confirmation, and both bypass review
+and checks.
+
+## Resources
+
+Resources (`/resources`, Experimental) shows, top to bottom: what you're paying for, host vitals,
+the history chart, what each issue holds, the Conversations, Finished and Terminal panes with no
+agent groups, the disk breakdown and reclaim, then Docker stacks, core services, host processes and
+containers.
+
+**What you're paying for** lists the Fly machines this host started: linked Fly Machines, the
+machines of remote work agents (`pan start --remote`) and legacy remote workspaces. Other machines
+on the same Fly app are not listed. The section appears only when this host started a Fly machine.
+Each row shows the provider, name and machine id, state, size and memory, region, when it started,
+its owner (an issue, or the linked machine's label), and the price per hour and this month, with a
+total line. A running machine whose owner issue has no live agent reads **Running · no live
+agent**. Prices read "not measured" until Fly cost tracking lands
+([#5841](https://github.com/eltmon/overdeck/issues/5841)). Overdeck reads the Fly Machines API in
+the background once a minute; when a read fails, the section keeps the last good list and says so.
+
+The **Vitals strip** shows CPU, Memory, Disk, Docker, Agents and the spawn gate. CPU reports the 1,
+5 and 15-minute load averages (`loadavg()`); any entry still unmeasured shows "—", never "0" or
+"null". The **Agents** cell shows the live pane count, then a working / blocked / idle / finished
+breakdown by each pane's own backend state — `done` counts as finished. This can disagree with an
+agent's work activity (the last hook event or transcript write): an agent whose turn ended 2 minutes
+ago is already counted as finished.
+
+The **history chart** shows the last hour, 24 hours or 7 days: the **1h**, **24h** and **7d**
+buttons pick the range, at one point per minute, per 5 minutes or per hour. The legend toggles seven
+series: CPU, memory used, swap used, disk used, running agents, Docker containers and cost. CPU and
+memory are on by default. Percentages share the top panel. A **Count** panel appears when running
+agents or Docker containers is on, and a **Cost per hour** panel appears when cost is on, so no
+panel mixes units. Times are UTC. A value Overdeck could not read is a gap in the line, never 0, and
+a shaded band labels each stretch with no data ("No data: the dashboard restarted at 14:36"). Hover
+the plot to read every visible series at that time, with the peak inside the point when it is higher than the
+average. Numbered markers above the plot show resource events such as CPU spikes and runaway
+processes; markers less than 16 px apart merge into one. The list under the chart shows the newest
+three ("Show all N annotations"). Click a marker, or **Show on page** in the list, to scroll to and
+flash the row the event names in Held by issue, the agent groups or Host processes; the entry says
+"Not on this page now" when that row is gone. **Open PAN-5448** opens the issue, and **Open
+conversation** opens the conversation. The history survives a dashboard restart: Overdeck keeps each
+closed 5-minute point for 7 days in `~/.overdeck/metrics/resources-history.jsonl`. Cost is billable
+token spend plus Fly compute per hour, and reads &#36;0 for Claude Code work until
+[#5879](https://github.com/eltmon/overdeck/issues/5879).
+
+An agent's CPU and memory are summed over the process tree rooted at the agent's own
+shell — on Herdr, the pid behind `pane.process_info`, cached and probed again only when the pane's
+terminal handle changes or the shell exits. CPU is `ps`'s own lifetime average for each process, not
+an instantaneous sample. Idle time comes from the same hook-event/transcript signal as the chip, not
+from when Overdeck last restored the pane. Cost reads &#36;0 for Claude Code agents until
+[#5879](https://github.com/eltmon/overdeck/issues/5879).
+
+**Core services** (Dashboard, Deacon, support fleet) read the Dashboard's and Deacon's own CPU and
+memory from the same host process table as the agent rows, by pid. **Host processes** covers only
+processes inside an Overdeck agent's own cgroup, excluding the dashboard, Deacon, each live agent's
+own root process, and any Docker/containerd/kubepods cgroup process. A process's CPU reading needs
+two 30 s samples, so one younger than that reads 0%.
+
+**Held by issue** has one row per issue that holds anything on this host: live agents, terminal
+panes, a Docker stack or a Fly machine. Each row shows the issue id and title, its live agents by
+role and state ("work, 2 review · working"), its terminal panes, stack, Fly machine, RAM and price
+per hour. Rows are sorted by RAM, ten at a time ("Show all N"). Expand a row to see its live agents
+(with a **Terminal** button), its Docker stack and its workspace path. Remote work agents count as
+live agents of their issue.
+
+Below it are three groups. **Conversations** (open) lists live agents with no issue, by
+conversation title. **Finished** (collapsed) lists only sessions of merged or closed issues that
+wait at their prompt; an issue row only counts its finished agents ("2 finished · 781 MB under
+Finished"). An agent whose turn ended on an open issue is not finished: it stays with its issue row,
+and a conversation that just replied stays in Conversations. **Terminal panes with no agent**
+(collapsed) lists shells and terminals that run no Overdeck agent, by working directory; a pane
+inside an issue workspace also counts toward that issue's panes. Their memory reads "not measured".
+Each agent appears in exactly one place on the page.
+
+**Stop** sits on each live agent line of an expanded issue row and on each Conversations row.
+**Release session** sits on each Finished row, and **Release all finished** in the Finished group's
+header. Every action first shows a confirmation with its targets, what happens and the memory it
+frees; nothing changes until you confirm. Stop keeps the workspace and branch, like `pan kill`, and
+stops the issue's Docker stack only when no other agent of the issue still has a pane. Stopping the
+stack keeps its named volumes, such as its database data. Stopping a
+conversation keeps it, so you can resume it later. Release never touches a Docker stack. Transcripts
+are always kept. Stop and Release refuse an agent of an issue whose merge run is in progress, and
+also when the merge queue or the issue's pipeline journal cannot be read. The same actions run from
+the CLI as `pan resources stop <target>`, `pan resources release <target>` and
+`pan resources release-finished`; they only preview until you add `--yes`. Closing leftover panes
+comes with [#5903](https://github.com/eltmon/overdeck/issues/5903), host processes with
+[#5904](https://github.com/eltmon/overdeck/issues/5904), Fly machines with
+[#5905](https://github.com/eltmon/overdeck/issues/5905), and Release everything with
+[#5906](https://github.com/eltmon/overdeck/issues/5906). The list at
+the bottom groups containers by workspace, kind or flat. With a container row focused, `S` stops
+it, `P` pauses or unpauses it and `L` opens its logs; the keys do nothing while you type in a
+field. `/` focuses the filter. The capacity forecast under the history chart shows only when there
+are stopped stacks to start.
+
+**Disk breakdown and reclaim** ranks what fills the filesystem that holds `~/.overdeck`, largest
+first: worktrees (with their `node_modules` and `.venv`), Docker images, volumes, build cache and
+container layers, the npm, npx, bun, pnpm, uv, pip and Playwright caches, and Overdeck's logs,
+deployments and scratch. Overdeck measures each entry in the background on its own schedule: the
+filesystem every minute, Docker every 5 minutes, each workspace every 15 minutes, caches and
+Overdeck data every 30 minutes and protected entries every hour, so a size can be up to that old.
+Harness transcripts, `~/.overdeck/agents`, the restic cache and each project's `.pan/` are
+protected: they show a lock and never get a button, even when they are the largest. The buttons are
+**Prune anonymous volumes**, **Prune unused images**, **Prune build cache**, **Delete .venv** (only
+for a merged or closed issue with no live agent), **Clean npm cache**, **Clean bun cache** and
+**Clean uv cache**. Each one first shows a confirmation with the command or path and the bytes it
+frees, and nothing changes until you confirm. The bytes count only what the action frees: a cache
+file that a workspace hard-links stays on disk, so it is left out. Workspaces of open issues fold
+into one row and have no button; removing a closed issue's workspace comes with
+[#5921](https://github.com/eltmon/overdeck/issues/5921). Closed-issue Docker stacks are listed below
+the ranked list with a **Tear down** button. An "Everything else on /" row shows the used space the
+list does not cover. A peer dashboard (one running inside a workspace) does not measure disk and
+shows "Measuring disk…". The same actions run from the CLI as `pan resources prune-volumes`,
+`prune-images`, `prune-build-cache`, `delete-venv <target>`, `clean-npm-cache`, `clean-bun-cache`
+and `clean-uv-cache`; they only preview until you add `--yes`.
+
+## Issue drawer and full issue view
+
+Clicking any issue, or opening `/issues/<id>` directly, opens the **issue drawer** over whatever view
+you were on (or over Pipeline if you had none). In Simple mode, `/issues/<id>` opens the Simple issue
+page instead. `Escape` or a click outside closes the drawer.
+
+The drawer's header has the title, the issue action strip, a link to the tracker issue, and **Open
+pull request**. Below it, a phase strip shows Plan, Work, Review, Test, Ship, Done. Nine tabs follow:
+Conversation, Tasks, Plan, Changes, Activity, Decisions, Discussion, Skills, Details. Decisions shows
+only for Deft issues, and Skills hides when the issue has no project. Conversation splits into
+Conversation / Terminal; Plan into Map / PRD; Changes into Files / Checks / Artifacts; Activity into
+Feed / Status history.
+
+The same content opens as a full page at `/command-deck/<project>/<issue>`, as a Command Deck tab
+with a breadcrumb and an **Open tracker** link. See [Command Deck](/features/mission-control).
+
+<ThemedImage
+  light="/images/command-deck/issue-cockpit-light.png"
+  dark="/images/command-deck/issue-cockpit-dark.png"
+  alt="The full issue view: phase strip, tabs from Conversation to Details, and the work agent's conversation"
+/>
+
+## Activity
+
+Activity (`/activity`) opens on the **Feed** tab, with scope chips **Needs you**, **Project** (only
+with a project selected) and **Global**, narrowed further by **All**, **Chats** and **Activity**
+tabs. With [Experimental features](#experimental-features) on, three more streams appear: **Activity
+Log**, **Detailed** and **TTS**.
+
+## Knowledge
+
+Knowledge (`/knowledge`) embeds the selected project's OKF knowledge bundle in a read-only viewer.
+With no bundle configured it shows "No knowledge bundle configured" and the command `/okf init`.
+Edits go through `/okf author`; anything typed in the viewer itself is discarded. From the CLI, use
+`pan knowledge` or `pan knowledge open`. See [Knowledge](/configuration/knowledge).
+
+Below the viewer, in every state of the page, the **Feature registry** section lists feature
+ownership across issues, workspaces and agents (feature, issue, workspace, agent, status, last
+update and tags). Add an entry with `pan registry tag <issueId> <feature>`. It used to be the
+Knowledge Registry table on Advanced Home.
+
+## Context
+
+Context (`/context`) is headed "Agent context". Pick where text applies (Machine context, Project
+context, Workspace context), **Edit source** it, or use **Preview for agent** to see what a given
+harness actually receives, then **Save** or **Save & refresh outputs**. From the CLI, `pan context`
+offers `list`, `edit`, `sync`, `diff`, `validate`, `migrate` and `detach`. See
+[Context layers](/configuration/context-layers).
+
+## Skills
+
+Skills (`/skills`) lists every skill under groups Core, Overdeck, Personal and Project, with filter
+chips All, Off, Core and Overridden below, plus a search box. Turning a skill on or off here is
+global, and takes effect at each agent's next launch. From the CLI, use `pan skills`. See
+[Skills](/features/skills).
+
+## Settings
+
+Settings (`/settings`) has a left-hand section list: Model Routing, Providers, Permissions,
+Security, Computer Use, Coding Agents, Tiered Execution, Swarming, Cloister, Close-out, Merge Train,
+Session Vault, Anywhere, Remote, Access Tokens, Voice, Conversations, Memory, Background AI,
+Terminal, TTS, Tracker Keys, GitHub Identities, Appearance, Diff, Desktop App, Maintenance,
+Telemetry, and Experimental (last). Every change saves automatically; Desktop App content only
+renders inside the desktop app (see [Desktop app](/features/desktop-app)). See [Model routing](/configuration/model-routing),
+[Appearance](/configuration/appearance), [Issue trackers](/configuration/issue-trackers),
+[Auto-merge](/configuration/auto-merge) and [Anywhere](/anywhere). See the
+[Settings reference](/reference/settings) for what each section controls and where it is saved.
+
+## Experimental features
+
+The **Experimental features** switch lives in Settings, in the last section, **Experimental**
+("Research-preview features that may change or be removed without notice."). That section has three
+other toggles (RTK Bash compression, Claude Code Channels, and the Streamdown renderer), which this
+page does not document.
+
+Turning it on reveals seven views in the More menu:
+
+| View | Path | Shows |
+| --- | --- | --- |
+| Agents | `/agents` | Running agents, what needs you, and the pipeline queue; `?view=history` opens the [Agents Directory](/reference/agents-directory). |
+| AutoPreso | `/autopreso` | A voice-driven drawing canvas with a live transcript. |
+| Resources | `/resources` | Paid Fly machines, host vitals, what each issue holds, conversations, finished sessions, terminal panes, Docker stacks, core services and host processes. |
+| Sessions | `/sessions` | "Session History": a searchable index of past harness sessions. |
+| Metrics | `/metrics` | "Metrics Dashboard". |
+| Health | `/health` | Host health and agent health. |
+| God View | `/god-view` | A live activity river across agents; see [God View](/reference/god-view). |
+
+With the switch off, Activity keeps its Feed but loses the Activity Log, Detailed and TTS streams.
+With the switch off, a direct URL to one of the seven views above, a matching command palette entry,
+or its `G` shortcut lands on Home instead of the view.
+
+Flywheel, Order books, Usage, Backlog, Board, Pipeline, Awaiting Merge, Activity (Feed), Deacon, Knowledge,
+Skills, Context and Settings stay available regardless of the switch. In particular, **Activity and
+Skills are not experimental and stay available with the switch off**, even though the toggle's own
+description in Settings currently names them.
+
+## AutoPreso
+
+AutoPreso (`/autopreso`) is a voice-driven whiteboard built on Excalidraw, reached from the left nav's More menu under Operations. It is hidden unless [Experimental features](#experimental-features) is on; a direct link to `/autopreso` goes to Home while the switch is off.
+
+The whiteboard has two modes. In staging, you draw on the canvas yourself. **Go live** sends the staged drawing to the whiteboard agent as context and makes the canvas view-only from then on; **Back to staging** returns to drawing it yourself. Other controls: **Start mic** and **Stop mic**, **Reset session**, and a warmup status (idle, warming, ready, failed).
+
+Once live, each spoken turn is transcribed to a transcript panel and the agent edits the board in response. AutoPreso needs a microphone and browser permission, and it does not speak: there is no text-to-speech output. Speech-to-text comes from Settings → Voice → **STT provider** (Moonshine, a local sidecar, or Google Cloud STT with its own API key), and the whiteboard's own model comes from Settings → Voice → **AutoPreso provider** and **AutoPreso model**. See [Voice and text-to-speech](/configuration/voice#choose-the-speech-to-text-provider).
+
+## Get help
+
+Join the [Overdeck Discord](https://discord.gg/ZpHE2ZTv5P) or file an issue on
+[GitHub Issues](https://github.com/eltmon/overdeck/issues).
