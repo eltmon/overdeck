@@ -6,6 +6,10 @@
  * same action the CLI verb calls. The embedded panel is keyed by run identity
  * (`id:createdAt`), and a new identity clears the previous run's name-keyed
  * caches before the panel renders (PAN-5665).
+ *
+ * PAN-6195: the embedded panel's permission card has its own Open terminal —
+ * this pane owns its own Conversation | Terminal toggle, so the card switches
+ * it directly instead of navigating away.
  */
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -276,7 +280,7 @@ export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversatio
           </div>
         ) : conversation ? (
           viewMode === 'terminal' ? (
-            <XTerminal sessionName={FLYWHEEL_CONVERSATION_NAME} />
+            <XTerminal sessionName={FLYWHEEL_CONVERSATION_NAME} focusKey={FLYWHEEL_CONVERSATION_NAME} />
           ) : panelReady ? (
             <ConversationPanel
               key={runIdentity}
@@ -285,6 +289,7 @@ export function FlywheelConversationPane({ onOpenSettings }: FlywheelConversatio
               onEmbeddedResume={run === 'paused' ? () => resume.run() : undefined}
               embeddedResumeLabel={resume.pending ? 'Resuming…' : 'Resume flywheel'}
               onSendFailed={() => void queryClient.invalidateQueries({ queryKey: FLYWHEEL_CONVERSATION_QUERY_KEY })}
+              onOpenTerminal={() => setViewMode('terminal')}
             />
           ) : null
         ) : (
