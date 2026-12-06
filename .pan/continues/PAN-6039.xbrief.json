@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T08:04:41.896Z",
+  "updated": "2026-12-06T08:05:02.771Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -886,6 +886,11 @@
     "uat-run.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T08:04:41.895Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T08:05:02.771Z"
     }
   }
 }
