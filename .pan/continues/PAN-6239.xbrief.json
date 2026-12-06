@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6239",
+  "created": "2026-12-06T23:26:02.316Z",
+  "updated": "2026-12-06T23:26:02.316Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "skills-panel-mockup": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6239",
+      "claimedAt": "2026-12-06T23:26:02.316Z"
+    }
+  }
+}
