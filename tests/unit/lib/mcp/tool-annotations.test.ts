@@ -131,6 +131,43 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
   });
 });
 
+/** PAN-6237 PRD "Tool title table": the exact title each tool carries. */
+const EXPECTED_TITLES: Record<string, string> = {
+  list_machines: 'List machines',
+  list_conversations: 'List conversations',
+  search_conversations: 'Search conversations',
+  read_conversation: 'Read conversation',
+  get_plan_usage: 'Get plan usage',
+  send_message: 'Send message to conversation',
+  start_conversation: 'Start conversation',
+  start_worker: 'Start worker agent',
+  start_issue: 'Start issue work',
+  stop_conversation: 'Stop conversation',
+  resume_conversation: 'Resume conversation',
+  interrupt_conversation: 'Interrupt conversation turn',
+  archive_conversation: 'Archive conversation',
+  unarchive_conversation: 'Unarchive conversation',
+  add_skills: 'Add skills to conversation',
+  schedule_message: 'Schedule message after limit reset',
+  schedule_recurring: 'Create recurring schedule',
+  list_scheduled: 'List scheduled messages',
+  update_scheduled: 'Update scheduled item',
+  delete_scheduled: 'Delete scheduled item',
+  link_pull_request: 'Link pull request',
+  watch_pull_request: 'Watch pull request',
+  list_pull_request_watches: 'List pull request watches',
+  unwatch_pull_request: 'Stop watching pull request',
+  list_pending_input: 'List pending input',
+  answer_question: 'Answer question',
+  answer_permission: 'Answer permission prompt',
+  answer_pane_choice: 'Choose menu option',
+  answer_codex_approval: 'Answer Codex approval',
+  answer_pi_ask: 'Answer Pi question',
+  answer_plan: 'Approve or reject plan',
+  answer_agent_plan: 'Approve or reject agent plan',
+  answer_agent_permission: 'Answer agent permission request',
+};
+
 describe('tools/list titles and hints (PAN-6237)', () => {
   const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
 
@@ -172,5 +209,30 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     expect(toolHints('tell')).toEqual({ readOnlyHint: false, destructiveHint: true });
     expect(toolHints('operate')).toEqual({ readOnlyHint: false, destructiveHint: true });
     expect(toolHints('approve')).toEqual({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it('list_conversations, send_message and stop_conversation carry their titles through listTools', async () => {
+    const tools = await listAll();
+    expect(tools.find((t) => t.name === 'send_message')?.title).toBe('Send message to conversation');
+    expect(tools.find((t) => t.name === 'list_conversations')?.title).toBe('List conversations');
+    expect(tools.find((t) => t.name === 'stop_conversation')?.title).toBe('Stop conversation');
+  });
+
+  it.each([
+    ['READ_TOOLS', READ_TOOLS],
+    ['WRITE_TOOLS', WRITE_TOOLS],
+    ['SCHEDULE_TOOLS', SCHEDULE_TOOLS],
+    ['PR_LINK_TOOLS', PR_LINK_TOOLS],
+    ['PR_WATCH_TOOLS', PR_WATCH_TOOLS],
+    ['APPROVE_TOOLS', APPROVE_TOOLS],
+  ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
+    const listed = new Map((await listAll()).map((t) => [t.name, t]));
+    expect(group.length).toBeGreaterThan(0);
+    for (const tool of group) {
+      expect(EXPECTED_TITLES[tool.name], tool.name).toBeDefined();
+      expect(tool.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+      expect(listed.get(tool.name)?.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+      expect(listed.get(tool.name)?.annotations?.title, tool.name).toBe(EXPECTED_TITLES[tool.name]);
+    }
   });
 });
