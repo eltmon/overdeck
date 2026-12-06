@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6195",
   "created": "2026-12-06T14:53:47.484Z",
-  "updated": "2026-12-06T15:02:24.340Z",
+  "updated": "2026-12-06T15:02:31.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "wi1-signature-reason.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T15:02:24.339Z"
+    },
+    "wi2-predicate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6195",
+      "claimedAt": "2026-12-06T15:02:31.833Z"
     }
   }
 }
