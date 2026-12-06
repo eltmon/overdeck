@@ -100,8 +100,9 @@ export async function runMcpOAuthPending(deps: McpOAuthCliDeps): Promise<number>
   const approvals = await listApprovals(deps);
   if (approvals === 1) return 1;
   if (approvals.length === 0) deps.stdout('No sign-ins are waiting.');
+  const { mcpClientLabel } = await import('@overdeck/contracts');
   for (const row of approvals) {
-    deps.stdout(`${row.approvalCode}  ${row.clientName}  → ${row.redirectHost}  wants ${row.requestedLevel}  expires ${when(row.expiresAt)}`);
+    deps.stdout(`${row.approvalCode}  ${mcpClientLabel(row.clientName)}  → ${row.redirectHost}  wants ${row.requestedLevel}  expires ${when(row.expiresAt)}`);
   }
   return 0;
 }
