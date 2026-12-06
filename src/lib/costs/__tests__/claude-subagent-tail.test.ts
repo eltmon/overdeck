@@ -161,6 +161,18 @@ describe('claude-subagent-tail (PAN-6221 WI-2)', () => {
     expect(map.files['subagents/agent-a.jsonl']).toEqual({ offset: 77 });
   });
 
+  it('skips an over-limit line that ends in the chunk where it crosses the limit', () => {
+    // 12 bytes carried after the first chunk, then 9 more and a newline: 21 > 16.
+    transcript('agent-a.jsonl', `${'x'.repeat(12)}${'x'.repeat(9)}\n{"b":2}\n`);
+    const map = emptyMap();
+    const { lines, onLine } = collector();
+
+    tailSubagentTranscripts(sessionDir, map, onLine, { deps: { chunkBytes: 12, lineMaxBytes: 16 } });
+
+    expect(lines).toEqual(['{"b":2}']);
+    expect(map.files['subagents/agent-a.jsonl']).toEqual({ offset: 30 });
+  });
+
   it('keeps the offset before a failed line and delivers it again on the next call', () => {
     transcript('agent-a.jsonl', '{"a":1}\n{"b":2}\n');
     const map = emptyMap();

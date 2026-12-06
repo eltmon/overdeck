@@ -256,10 +256,18 @@ function readTranscript(state: PassState, sessionDir: string, path: string, onLi
         }
 
         const segment = chunk.subarray(segmentStart, nl);
-        const line = (carryBytes > 0 ? Buffer.concat([...carry, segment]) : segment).toString('utf-8');
+        const lineBytes = carryBytes + segment.length;
+        const line = lineBytes > state.lineMaxBytes
+          ? null
+          : (carryBytes > 0 ? Buffer.concat([...carry, segment]) : segment).toString('utf-8');
         carry = [];
         carryBytes = 0;
         segmentStart = nl + 1;
+        if (line === null) {
+          console.error(`${LOG_PREFIX} skipping oversized line in ${path} at byte ${safe}`);
+          safe = lineEnd;
+          continue;
+        }
 
         const text = line.endsWith('\r') ? line.slice(0, -1) : line;
         if (text.trim() === '') {
