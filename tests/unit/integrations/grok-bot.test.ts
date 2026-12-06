@@ -36,11 +36,25 @@ describe('integrations/grok-bot manifest', () => {
     expect(existsSync(skillPath)).toBe(true);
   });
 
-  it('mcp.json is the connector registration connect prints for the root package version', () => {
+  it('mcp.json points at the public MCP URL through the OVERDECK_MCP_URL variable (PAN-6237)', () => {
     const text = readFileSync(mcpJsonPath, 'utf-8');
-    expect(text).toBe(
-      registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n') + '\n',
-    );
+    expect(text).toBe(grokBotMcpJson({ url: '${OVERDECK_MCP_URL}' }) + '\n');
+  });
+
+  it('plugin.json declares OVERDECK_MCP_URL as a required string variable (PAN-6237)', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    expect(plugin.variables).toMatchObject({
+      type: 'object',
+      required: ['OVERDECK_MCP_URL'],
+      properties: { OVERDECK_MCP_URL: { type: 'string' } },
+    });
+  });
+
+  it('every ${NAME} placeholder in mcp.json names a declared plugin variable', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+    const names = [...readFileSync(mcpJsonPath, 'utf-8').matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) expect(Object.keys(plugin.variables.properties), name).toContain(name);
   });
 
   it('LICENSE is a byte copy of integrations/LICENSE', () => {
@@ -71,6 +85,7 @@ describe('integrations/grok-bot README', () => {
       connectMessage({ platform: 'grok-bot', botName: defaultBotName('grok-bot'), machineLabel: '<machine>', version: '<version>', pairingString: '<pairing string>' }),
     );
     expect(readme).toContain(readFileSync(mcpJsonPath, 'utf-8').trimEnd());
+    expect(readme).toContain(registrationLines('grok-bot', registrationFor({ version: ROOT_VERSION, env: {} })).slice(1).join('\n'));
   });
 });
 
