@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6219",
+  "created": "2026-12-06T20:22:30.853Z",
+  "updated": "2026-12-06T20:22:30.853Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "contracts-handoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:22:30.853Z"
+    }
+  }
+}
