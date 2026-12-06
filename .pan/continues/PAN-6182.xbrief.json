@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6182",
+  "created": "2026-12-06T06:39:17.749Z",
+  "updated": "2026-12-06T06:39:17.749Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "recovery-scheme-guard": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6182",
+      "claimedAt": "2026-12-06T06:39:17.749Z"
+    }
+  }
+}
