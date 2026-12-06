@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6218",
   "created": "2026-12-06T20:03:13.677Z",
-  "updated": "2026-12-06T20:59:02.148Z",
+  "updated": "2026-12-06T20:59:09.562Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -266,6 +266,11 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "test-subset": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:59:09.562Z"
     }
   }
 }
