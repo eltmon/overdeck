@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-06T20:16:05.082Z",
+  "updated": "2026-12-06T20:16:06.138Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -56,6 +56,9 @@
       "status": "blocked"
     },
     "cp2-muse-record": {
+      "status": "blocked"
+    },
+    "hosted-apps-live-record": {
       "status": "blocked"
     }
   }
