@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T21:11:17.788Z",
+  "updated": "2026-12-06T21:11:24.389Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -184,6 +184,11 @@
     "rtc-duplex-queue.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T21:11:17.787Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:11:24.389Z"
     }
   }
 }
