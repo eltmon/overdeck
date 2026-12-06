@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T03:05:31.972Z",
+  "updated": "2026-12-06T03:05:37.629Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -276,6 +276,11 @@
     "tab-audio.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T03:05:31.972Z"
+    },
+    "tab-find": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T03:05:37.628Z"
     }
   }
 }
