@@ -69,6 +69,7 @@ import {
   type BrowserCallerDeps,
 } from '../../../lib/browser/agent-caller.js';
 import { AgentPageOps } from '../../../lib/browser/agent-page-ops.js';
+import { agentProfileFor } from '../../../lib/browser/agent-profile.js';
 import { BrowserAgentError } from '../../../lib/browser/agent-refs.js';
 import { AgentSessions } from '../../../lib/browser/agent-sessions.js';
 import { defaultNavigationPolicyInput } from '../../../lib/browser/navigation-policy.js';
@@ -88,6 +89,8 @@ export interface BrowserAgentRouteDeps {
   readonly settings?: AgentAccessSettingsDeps;
   readonly publish: (command: UiCommand) => number;
   readonly deckKeyFor: (owner: BrowserTabOwner) => Promise<string | null>;
+  /** The profile agents of an owner use (D-9); default `agentProfileFor` over P8's resolution. */
+  readonly agentProfile?: (owner: BrowserTabOwner) => Promise<string>;
 }
 
 async function defaultDeckKeyFor(owner: BrowserTabOwner): Promise<string | null> {
@@ -154,7 +157,7 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
       () => deps.publish({ id: randomUUID(), type: 'reveal-browser-tab', ...request, deckKey: null }),
     );
   };
-  const browser = new AgentBrowser({ host, sessions, policy: defaultNavigationPolicyInput, publishReveal });
+  const browser = new AgentBrowser({ host, sessions, policy: defaultNavigationPolicyInput, publishReveal, agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)) });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
   Effect.runFork(
     Stream.runForEach(service.events, (event) =>

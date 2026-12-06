@@ -181,9 +181,6 @@ export const BrowserTabOwner = Schema.Union([
 ])
 export type BrowserTabOwner = typeof BrowserTabOwner.Type
 
-/** The built-in profile tabs agents open use: its own cookie jar, apart from the operator's (PAN-6042 D-9). */
-export const AGENT_BROWSER_PROFILE_ID = "agents"
-
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 export const BrowserTabAgent = Schema.Struct({
   id: NonEmptyString,

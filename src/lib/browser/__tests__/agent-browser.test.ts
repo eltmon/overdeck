@@ -119,7 +119,7 @@ function fakeHost() {
     atTabLimit: async () => false,
   });
   const publishReveal = vi.fn();
-  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal });
+  const browser = new AgentBrowser({ host, sessions, policy: async () => POLICY, lookup: async () => ['93.184.215.14'], publishReveal, agentProfile: async () => 'agents' });
   return { browser, host, sessions, live, viewers, add, publishReveal };
 }
 
@@ -136,6 +136,21 @@ describe('open', () => {
     expect(opened.tabId).not.toBe(tabId);
     expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, url: 'https://example.org/', profileId: 'agents' });
     expect(opened.profileId).toBe('agents');
+  });
+
+  it('opens a new tab in the profile agentProfile resolves for the owner (PAN-6042 D-9)', async () => {
+    const fake = fakeHost()
+    const managed = new AgentBrowser({
+      host: fake.host,
+      sessions: fake.sessions,
+      policy: async () => POLICY,
+      lookup: async () => ['93.184.215.14'],
+      publishReveal: vi.fn(),
+      agentProfile: async () => 'm-issue-PAN-1',
+    })
+    const opened = await managed.open(agentA, { reuse: false, show: false })
+    expect(fake.host.openTab).toHaveBeenCalledWith({ owner: { kind: 'issue', issueId: 'PAN-1' }, profileId: 'm-issue-PAN-1' })
+    expect(opened.profileId).toBe('m-issue-PAN-1')
   });
 
   it('refuses a blocked URL and opens no tab', async () => {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { Schema } from "effect"
 
+import { AGENT_BROWSER_PROFILE_ID, isBuiltInBrowserProfileId } from "../browser-profile"
 import {
-  AGENT_BROWSER_PROFILE_ID,
   BROWSER_TITLE_MAX_LENGTH,
   BrowserHostStatus,
   BrowserTabEvent,
@@ -81,6 +81,7 @@ describe("BrowserTabSnapshot", () => {
 
   it("names the agents profile", () => {
     expect(AGENT_BROWSER_PROFILE_ID).toBe("agents")
+    expect(isBuiltInBrowserProfileId(AGENT_BROWSER_PROFILE_ID)).toBe(true)
   })
 
   it("rejects an unknown lifecycle tag", () => {

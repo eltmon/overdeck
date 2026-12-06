@@ -160,7 +160,7 @@ describe('browser profile routes (PAN-6044, §5.13)', () => {
 
     const listed = await callRoute('GET', '/api/browser/profiles');
     expect(listed.status).toBe(200);
-    expect((listed.body.profiles as Array<{ id: string }>).map((profile) => profile.id)).toEqual(['default', 'incognito', 'p-00000001']);
+    expect((listed.body.profiles as Array<{ id: string }>).map((profile) => profile.id)).toEqual(['default', 'incognito', 'agents', 'p-00000001']);
 
     const renamed = await callRoute('PATCH', '/api/browser/profiles/p-00000001', { name: 'Personal' });
     expect(renamed).toMatchObject({ status: 200, body: { name: 'Personal' } });

@@ -51,6 +51,7 @@ function deps(): BrowserAgentRouteDeps {
     settings: { configPath: join(configDir, 'config.yaml'), readPolicy: async () => policy },
     publish: () => 0,
     deckKeyFor: async () => null,
+    agentProfile: async () => 'agents',
   };
 }
 

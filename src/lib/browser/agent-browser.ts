@@ -33,7 +33,7 @@ import {
 
 import { callerReaches, type BrowserCaller } from './agent-caller.js';
 import { runWithActionEffects, type ActionEffectsHost, type StepCheck } from './agent-effects.js';
-import { agentProfileFor, isForeignProfileTab } from './agent-profile.js';
+import { isForeignProfileTab, type ResolveOwnerProfile } from './agent-profile.js';
 import { BrowserAgentError } from './agent-refs.js';
 import type { AgentSessions, SessionTab } from './agent-sessions.js';
 import type { ServerTab } from './host-types.js';
@@ -68,6 +68,8 @@ export interface AgentBrowserDeps {
   readonly lookup?: (host: string) => Promise<readonly string[]>;
   /** Publishes the `reveal-browser-tab` UI command (D-16). */
   readonly publishReveal: (request: RevealRequest) => void;
+  /** The profile agents of an owner use (`agentProfileFor`, D-9); injected so tests need no profile store. */
+  readonly agentProfile: ResolveOwnerProfile;
 }
 
 /** A resolved target tab. */
@@ -108,9 +110,22 @@ export class AgentBrowser {
   /** The caller's in-scope tabs with their viewer counts. */
   async tabsInScope(caller: BrowserCaller): Promise<TargetTab[]> {
     const [tabs, viewers] = await Promise.all([this.deps.host.listTabs(), this.deps.host.viewerCounts()]);
-    return tabs
-      .filter((snapshot) => callerReaches(caller, snapshot.owner))
-      .map((snapshot) => ({ snapshot, viewers: viewers.get(snapshot.tabId) ?? 0, foreignProfile: isForeignProfileTab(snapshot) }));
+    const reachable = tabs.filter((snapshot) => callerReaches(caller, snapshot.owner));
+    // One resolution per owner, not per tab.
+    const profiles = new Map<string, Promise<string>>();
+    const profileFor = (owner: BrowserTabOwner) => {
+      const key = JSON.stringify(owner);
+      let profile = profiles.get(key);
+      if (!profile) profiles.set(key, (profile = this.deps.agentProfile(owner)));
+      return profile;
+    };
+    return Promise.all(
+      reachable.map(async (snapshot) => ({
+        snapshot,
+        viewers: viewers.get(snapshot.tabId) ?? 0,
+        foreignProfile: isForeignProfileTab(snapshot, await profileFor(snapshot.owner)),
+      })),
+    );
   }
 
   /**
@@ -263,7 +278,7 @@ export class AgentBrowser {
       const snapshot = await this.deps.host.openTab({
         owner,
         ...(url === undefined ? {} : { url }),
-        ...(caller.kind === 'agent' ? { profileId: agentProfileFor(owner) } : {}),
+        ...(caller.kind === 'agent' ? { profileId: await this.deps.agentProfile(owner) } : {}),
       });
       tabId = snapshot.tabId;
       this.deps.sessions.recordOpened(caller, tabId);

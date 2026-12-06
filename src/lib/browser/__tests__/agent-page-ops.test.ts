@@ -131,7 +131,7 @@ function setup() {
     keyProxyPort: 12436,
     privateNetwork: 'loopback',
   });
-  const browser = new AgentBrowser({ host, sessions, policy: async () => policy, publishReveal: vi.fn() });
+  const browser = new AgentBrowser({ host, sessions, policy: async () => policy, publishReveal: vi.fn(), agentProfile: async () => 'agents' });
   const ops = new AgentPageOps({ browser, sessions, overdeckHome: () => '/home/me/.overdeck', realpath: async (path) => path });
   return { ops, live, viewers, add };
 }
