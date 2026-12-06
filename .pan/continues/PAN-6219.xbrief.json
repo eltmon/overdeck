@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6219",
   "created": "2026-12-06T20:22:30.853Z",
-  "updated": "2026-12-06T20:28:54.155Z",
+  "updated": "2026-12-06T20:28:59.197Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "handoff-script.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "viewer-click-stamp": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:28:59.197Z"
     }
   }
 }
