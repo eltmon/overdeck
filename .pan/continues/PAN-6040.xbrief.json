@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T00:36:52.344Z",
+  "updated": "2026-12-06T00:54:42.002Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -346,6 +346,26 @@
     "grab-ui.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "draw-mode": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
+    },
+    "draw-mode.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:54:42.001Z"
     }
   }
 }
