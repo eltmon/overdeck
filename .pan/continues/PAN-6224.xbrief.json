@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T22:17:20.946Z",
+  "updated": "2026-12-06T22:18:25.037Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -130,6 +130,11 @@
     "fork-adoption-copy-test.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T22:17:20.945Z"
+    },
+    "resume-surface-wait": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6224",
+      "claimedAt": "2026-12-06T22:18:25.037Z"
     }
   }
 }
