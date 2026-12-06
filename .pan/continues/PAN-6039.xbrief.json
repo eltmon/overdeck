@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T04:27:17.408Z",
+  "updated": "2026-12-06T04:32:17.797Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -556,9 +556,22 @@
       "doneAt": "2026-12-06T04:27:15.894Z"
     },
     "device-toolbar": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T04:27:17.407Z"
+      "claimedAt": "2026-12-06T04:27:17.407Z",
+      "doneAt": "2026-12-06T04:32:17.797Z"
+    },
+    "device-toolbar.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:32:17.797Z"
+    },
+    "device-toolbar.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:32:17.797Z"
+    },
+    "device-toolbar.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:32:17.797Z"
     }
   }
 }
