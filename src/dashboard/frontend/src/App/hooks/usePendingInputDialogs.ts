@@ -90,8 +90,9 @@ export function usePendingInputDialogs() {
       return;
     }
     // PAN-6143 (FR-21): the Loop page holds the question, plan and permission
-    // popups while the URL is /loop. A reopen from a toast or a notification goes
-    // to its subject first, which releases the hold, so the dialog can open.
+    // popups while it is in view. A reopen from a toast or a notification goes
+    // to its subject first (the issue drawer or page, or the conversation),
+    // which releases the hold, so the dialog can open.
     if (useLoopPopupHold.getState().active) {
       if (convRow) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'conversation' });
       else if (agentEntry?.issueId) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId });

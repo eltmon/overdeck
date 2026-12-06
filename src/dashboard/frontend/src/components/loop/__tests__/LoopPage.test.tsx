@@ -140,6 +140,7 @@ function fetchUrls(): string[] {
 beforeEach(() => {
   needsItems = [questionItem, planItem];
   seed();
+  useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
   window.history.pushState({}, '', '/loop');
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true })));
   // happy-dom's own matchMedia measures a 1024 px window; the default here is wide.
@@ -259,23 +260,34 @@ describe('LoopPage', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('holds the popups while mounted at /loop and releases them on unmount', () => {
+  it('holds the popups while in view, releases them under an issue drawer, and on unmount', () => {
     const { unmount } = renderPage();
     expect(useLoopPopupHold.getState().active).toBe(true);
 
-    act(() => {
-      window.history.pushState({}, '', '/issues/PAN-1');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    // Advanced mode opens /issues/<ID> as a drawer over the still-mounted page.
+    act(() => useDashboardStore.setState({ drawer: { issueId: 'PAN-1', tab: 'conversation' } } as never));
     expect(useLoopPopupHold.getState().active).toBe(false);
 
-    act(() => {
-      window.history.pushState({}, '', '/loop');
-      window.dispatchEvent(new PopStateEvent('popstate'));
-    });
+    // Closing the drawer restores /loop with replaceState (no popstate).
+    act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never));
     expect(useLoopPopupHold.getState().active).toBe(true);
 
     unmount();
     expect(useLoopPopupHold.getState().active).toBe(false);
+  });
+
+  it('starts nothing with S when the backlog filter hides the selected row', async () => {
+    needsItems = [];
+    renderPage();
+    const backlogRow = rowsIn(0, 'loop-issue-row').find((el) => el.dataset.group === 'backlog')!;
+    fireEvent.mouseDown(backlogRow);
+    expect(backlogRow.getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Filter the backlog'), { target: { value: 'no such issue' } });
+    expect(rowsIn(0, 'loop-issue-row').some((el) => el.dataset.issue === backlogRow.dataset.issue)).toBe(false);
+    key('S');
+
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

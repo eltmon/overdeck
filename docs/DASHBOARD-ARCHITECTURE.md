@@ -2452,7 +2452,11 @@ form the phone's Needs-you list uses, plans with `lib/planAction.ts`
 (`postPlanAction`, shared with the plan approval dialog), and single permission
 requests with `respondToChannelPermission`. `lib/loop/loopPopupHold.ts` is an
 in-memory flag that keeps the AskUserQuestion, plan approval and channel
-permission popups closed while the URL is `/loop`.
+permission popups closed while the Loop page is in view: `LoopPage` sets it
+while mounted with no issue drawer open (`drawer.issueId` null), so an issue
+opened over the page releases it and closing the drawer re-arms it. A reopen
+request from a toast or notification while the hold is active first opens
+its subject (`usePendingInputDialogs`).
 
 ### Needs-you and agents-working selectors
 

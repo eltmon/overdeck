@@ -6,9 +6,9 @@
  * derivations, the derived issue states, the Needs-you selector and the
  * Decisions. Focus, selection, the project filter and keyboard commands are
  * component state; nothing is stored. Keys are registered only while mounted
- * (FR-17, FR-23). While the URL is /loop, the app-wide answer popups are held
- * (FR-21): an issue opened over the page in the drawer releases the hold, so
- * "Read the plan" and Open still raise the existing dialogs there.
+ * (FR-17, FR-23). While the page is in view, the app-wide answer popups are
+ * held (FR-21): an issue opened over the page in the drawer releases the hold,
+ * so "Read the plan" and Open still raise the existing dialogs there.
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useDashboardStore } from '../../lib/store';
@@ -76,6 +76,7 @@ function KeyHint({ keys, label }: { keys: string[]; label: string }) {
 export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortcutsDisabled?: boolean }) {
   const { derivations, needsItems } = useHomeDerivations();
   const derivedByIssueId = useDashboardStore((s) => s.derivedIssueStateByIssueId);
+  const drawerIssueId = useDashboardStore((s) => s.drawer.issueId);
   const decisions = useDecisions();
   const resolver = useProjectResolver();
   const now = useSharedTick();
@@ -120,9 +121,14 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
     const keys = keysByColumn[column];
     return key && keys.includes(key) ? key : keys[0] ?? null;
   };
+  /** Handlers only (reads the DOM): the selected key when its row is on screen, else null. */
+  const shownKey = (column: ColumnIndex): string | null => {
+    const key = effectiveKey(column);
+    return key && rowKeysIn(column).includes(key) ? key : null;
+  };
   const selectedIssue = (): LoopIssueRow | undefined => {
-    const key = effectiveKey(0);
-    return issueRows.find((r) => r.derivation.issue.identifier === key);
+    const key = shownKey(0);
+    return key ? issueRows.find((r) => r.derivation.issue.identifier === key) : undefined;
   };
   const selectedItem = (): NeedsYouItem | undefined => {
     const key = effectiveKey(1);
@@ -165,7 +171,7 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
         else item.open();
         return;
       }
-      const key = effectiveKey(focusedCol);
+      const key = shownKey(focusedCol);
       if (key) navigateToIssue(key);
     },
     canStart: () => {
@@ -217,17 +223,14 @@ export function LoopPage({ keyboardShortcutsDisabled = false }: { keyboardShortc
     return () => off.forEach((f) => f());
   }, []);
 
-  // FR-21 / D-14: hold the app-wide answer popups while the URL is /loop.
+  // FR-21 / D-14: hold the app-wide answer popups while this page is in view.
+  // An issue opened over it in the Advanced drawer releases the hold, so "Read
+  // the plan" and Open can raise their dialog there; closing the drawer
+  // (which restores /loop with replaceState, no popstate) re-arms it.
   useEffect(() => {
-    const hold = useLoopPopupHold.getState();
-    const sync = () => hold.setActive(window.location.pathname === '/loop');
-    sync();
-    window.addEventListener('popstate', sync);
-    return () => {
-      window.removeEventListener('popstate', sync);
-      hold.setActive(false);
-    };
-  }, []);
+    useLoopPopupHold.getState().setActive(drawerIssueId == null);
+  }, [drawerIssueId]);
+  useEffect(() => () => useLoopPopupHold.getState().setActive(false), []);
 
   const columns: Record<ColumnIndex, ReactNode> = {
     0: (
