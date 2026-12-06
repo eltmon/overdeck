@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:52:58.530Z",
+  "updated": "2026-12-06T18:53:00.157Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -80,6 +80,11 @@
     "tools-block-skill-line.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "unloaded-skills-renderer": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:53:00.156Z"
     }
   }
 }
