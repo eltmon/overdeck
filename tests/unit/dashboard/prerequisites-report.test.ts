@@ -179,4 +179,22 @@ describe('the prerequisite catalog cache', () => {
     expect(checkPrerequisites).toHaveBeenCalledTimes(2);
     expect(report.checks).toHaveLength(2);
   });
+
+  it('a failed forced refresh keeps the last good report (PAN-6174)', async () => {
+    let clock = 0;
+    const checkPrerequisites = vi.fn()
+      .mockResolvedValueOnce(catalogReport())
+      .mockRejectedValueOnce(new Error('probe failed'));
+    const deps = makeDeps({ checkPrerequisites, now: () => clock });
+
+    const good = await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(good.checks).toHaveLength(2);
+
+    await expect(buildPrerequisitesReport({ refresh: true }, deps)).rejects.toThrow('probe failed');
+
+    clock = 1_000;
+    const report = await buildPrerequisitesReport({ refresh: false }, deps);
+    expect(checkPrerequisites).toHaveBeenCalledTimes(2);
+    expect(report).toEqual(good);
+  });
 });

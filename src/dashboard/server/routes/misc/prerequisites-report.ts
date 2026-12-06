@@ -69,6 +69,8 @@ const defaultDeps: PrerequisitesReportDeps = {
  * PAN-6151: the host-tool catalog is reused for five minutes. A missing tool
  * costs the most (the resolver spawns `npm prefix -g` and a login shell for
  * it), so the whole report is cached; `?refresh=1` bypasses and replaces it.
+ * PAN-6174: a failed check (a forced Re-check included) keeps the last good
+ * report instead of dropping it.
  */
 export const PREREQUISITE_CATALOG_TTL_MS = 5 * 60_000;
 
@@ -85,10 +87,16 @@ function readCatalogReport(deps: PrerequisitesReportDeps, force: boolean): Promi
   const now = deps.now ?? Date.now;
   const hit = catalogCache.get(deps.checkPrerequisites);
   if (!force && hit && (hit.settledAt === null || now() - hit.settledAt < PREREQUISITE_CATALOG_TTL_MS)) return hit.promise;
+  const previous = hit && hit.settledAt !== null ? hit : null;
   const entry: CatalogEntry = { promise: deps.checkPrerequisites(), settledAt: null };
   entry.promise.then(
     () => { entry.settledAt = now(); },
-    () => { if (catalogCache.get(deps.checkPrerequisites) === entry) catalogCache.delete(deps.checkPrerequisites); },
+    () => {
+      if (catalogCache.get(deps.checkPrerequisites) !== entry) return;
+      // PAN-6174: a failed check (a forced Re-check included) keeps the last good report.
+      if (previous) catalogCache.set(deps.checkPrerequisites, previous);
+      else catalogCache.delete(deps.checkPrerequisites);
+    },
   );
   catalogCache.set(deps.checkPrerequisites, entry);
   return entry.promise;
