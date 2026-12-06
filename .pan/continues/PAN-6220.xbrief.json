@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T20:47:47.767Z",
+  "updated": "2026-12-06T20:47:53.592Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "conv-feed-throws.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:47:47.766Z"
+    },
+    "decisions-freshness": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T20:47:53.592Z"
     }
   }
 }
