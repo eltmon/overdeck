@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T20:14:51Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T20:45:26Z · model: claude-opus-5-5 · open: 774_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -8,6 +8,7 @@ _Last sequenced: 2026-12-06T20:14:51Z · model: claude-opus-5-5 · open: 772_
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 2 | PAN-6220 | M | high | ok |  |  | Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7. |
 | 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
+| 4 | PAN-6221 | M | high | ok |  |  | Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -378,6 +379,7 @@ _Last sequenced: 2026-12-06T20:14:51Z · model: claude-opus-5-5 · open: 772_
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
+| 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily crt.sh check flags certificates for the relay hostname that Overdeck did not issue. Blockers closed. |
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
 | 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
@@ -792,6 +794,10 @@ New in-pipeline bug the operator hit on the shipped phone build: a pending quest
 
 New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.
 
+### PAN-6221 (rank 4)
+
+New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.
+
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1096,10 +1102,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 24)
-
-New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1107,10 +1109,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T20:14:51Z",
+  "generatedAt": "2026-12-06T20:45:26Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 772,
+  "openCount": 774,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1150,6 +1152,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       ],
       "why": "Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route.",
       "rationale": "New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6221",
+      "rank": 4,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill.",
+      "rationale": "New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5913,6 +5928,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "condition": "ok",
       "dependsOn": [],
       "why": "Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-5496",
+      "rank": 340,
+      "size": "S",
+      "importance": "medium",
+      "score": 44,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "MCP relay S-G: daily crt.sh check flags certificates for the relay hostname that Overdeck did not issue. Blockers closed.",
+      "rationale": "Newly in the pipeline; its blockers PAN-5058 and PAN-5493 are closed. Placed beside its sibling S-F (PAN-5495) at the relay tier.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12193,6 +12221,13 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6221",
+      "to": "PAN-6086",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
     },
     {
       "from": "PAN-750",
