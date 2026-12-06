@@ -1,13 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { Decision } from '../../../lib/useDecisions';
+import type { Decision, DecisionsFreshness } from '../../../lib/useDecisions';
 import { useAskUserQuestionUiStore } from '../../../lib/askUserQuestionUiStore';
 import { ANYWHERE_STATUS_QUERY_KEY } from '../../Settings/anywhere/anywhereApi';
 import { MobileNeedsYou } from '../MobileNeedsYou';
 
 let decisions: Decision[] = [];
-vi.mock('../../../lib/useDecisions', () => ({ useDecisions: () => decisions }));
+// PAN-6220: fresh by default (loaded, live, fetched after any subject opened) so pre-existing tests keep their meaning.
+let freshness: DecisionsFreshness;
+const fresh = (): DecisionsFreshness => ({ loaded: true, live: true, conversationsAt: Number.MAX_SAFE_INTEGER, refresh: vi.fn() });
+vi.mock('../../../lib/useDecisions', () => ({ useDecisions: () => decisions, useDecisionsFreshness: () => freshness }));
 
 function auq(id: string, source: Decision['source'], toolUseId: string, labels: string[], extra: Partial<Decision> = {}): Decision {
   return {
@@ -74,6 +77,7 @@ async function answer(label: string) {
 describe('MobileNeedsYou', () => {
   beforeEach(() => {
     decisions = [];
+    freshness = fresh();
     useAskUserQuestionUiStore.setState({ answeredToolUseIds: new Set() });
   });
 
@@ -385,6 +389,74 @@ describe('MobileNeedsYou', () => {
     expect(lastCall(fetchMock)).toEqual({
       url: '/api/conversations/c1/message',
       body: { message: 'Operator answered the pending question:\n\nQ: Question for c1?\nA: Use the other branch', answersToolUseId: 't3' },
+    });
+  });
+
+  describe('loading states (PAN-6220 FR-3–FR-5)', () => {
+    const ANSWERED = 'This question was already answered.';
+    const EMPTY = 'Nothing needs you.';
+
+    it("a subject that is not loaded yet shows the skeleton, never 'already answered' or 'Nothing needs you'", () => {
+      freshness = { ...fresh(), loaded: false, conversationsAt: 0 };
+      const { container } = render(<MobileNeedsYou subjectId="conv-a" />);
+      expect(container.querySelector('[data-component="mobile-needs-you-skeleton"]')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText(ANSWERED)).not.toBeInTheDocument();
+      expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    });
+
+    it('a subject missing from rows fetched before it opened shows the subject skeleton and refreshes once', () => {
+      freshness = { ...fresh(), conversationsAt: 0 };
+      decisions = [auq('other', 'agent', 't-other', ['A'])];
+      const { container, rerender } = render(<MobileNeedsYou subjectId="conv-a" />);
+      expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).toHaveAttribute('aria-busy', 'true');
+      expect(container.querySelector('[data-subject-id="other"]')).toBeInTheDocument();
+      expect(screen.queryByText(ANSWERED)).not.toBeInTheDocument();
+      rerender(<MobileNeedsYou subjectId="conv-a" />);
+      rerender(<MobileNeedsYou subjectId="conv-a" />);
+      expect(freshness.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it("a subject missing after a fresh fetch says 'already answered'", () => {
+      decisions = [auq('other', 'agent', 't-other', ['A'])];
+      const { container } = render(<MobileNeedsYou subjectId="conv-a" />);
+      expect(screen.getByText(ANSWERED)).toBeInTheDocument();
+      expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).not.toBeInTheDocument();
+      expect(freshness.refresh).not.toHaveBeenCalled();
+    });
+
+    it("the subject's question renders with its answer buttons once its row arrives", () => {
+      freshness = { ...fresh(), conversationsAt: 0 };
+      const { container, rerender } = render(<MobileNeedsYou subjectId="conv-a" />);
+      expect(container.querySelector('[data-component="mobile-needs-you-skeleton"]')).toBeInTheDocument();
+      decisions = [auq('conv-a', 'conversation', 't-a', ['Ship it', 'Hold'])];
+      freshness = fresh();
+      rerender(<MobileNeedsYou subjectId="conv-a" />);
+      expect(container.querySelector('[data-subject-id="conv-a"]')).toHaveAttribute('data-expanded', 'true');
+      expect(screen.getByRole('button', { name: 'Ship it' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Hold' })).toBeInTheDocument();
+      expect(screen.queryByText(ANSWERED)).not.toBeInTheDocument();
+      expect(container.querySelector('[data-component="mobile-needs-you-skeleton"]')).not.toBeInTheDocument();
+    });
+
+    it("no rows and not loaded shows the list skeleton, not 'Nothing needs you'", () => {
+      freshness = { ...fresh(), loaded: false, conversationsAt: 0 };
+      const { container } = render(<MobileNeedsYou subjectId={null} />);
+      expect(container.querySelector('[data-component="mobile-needs-you-skeleton"]')).toHaveAttribute('aria-busy', 'true');
+      expect(screen.queryByText(EMPTY)).not.toBeInTheDocument();
+    });
+
+    it("no rows, loaded, no subject shows 'Nothing needs you.'", () => {
+      const { container } = render(<MobileNeedsYou subjectId={null} />);
+      expect(screen.getByText(EMPTY)).toBeInTheDocument();
+      expect(container.querySelector('[data-component="mobile-needs-you-skeleton"]')).not.toBeInTheDocument();
+    });
+
+    it('while the stream is not live, a missing subject stays pending', () => {
+      freshness = { ...fresh(), live: false };
+      decisions = [auq('other', 'agent', 't-other', ['A'])];
+      const { container } = render(<MobileNeedsYou subjectId="conv-a" />);
+      expect(container.querySelector('[data-component="mobile-needs-you-subject-skeleton"]')).toBeInTheDocument();
+      expect(screen.queryByText(ANSWERED)).not.toBeInTheDocument();
     });
   });
 });
