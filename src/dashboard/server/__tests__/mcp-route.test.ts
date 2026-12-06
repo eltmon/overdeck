@@ -284,6 +284,52 @@ describe('/mcp over the overdeck.ai relay (PAN-5492 FR-6)', () => {
   });
 });
 
+describe('/mcp refusal entry (PAN-6236 FR-8)', () => {
+  const audit = vi.fn();
+  const audited = Layer.mergeAll(
+    remoteRequestGateLayer,
+    makeMcpRouteLayer({ makeApi: () => ({ request: async () => ({ status: 200, json: [] }) }), audit }),
+  );
+
+  beforeEach(() => {
+    audit.mockReset();
+  });
+
+  it('writes one entry naming the reason and the request shape when the transport answers 400', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token), 'mcp-protocol-version': '2026-06-18' }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(400);
+    expect(audit).toHaveBeenCalledTimes(1);
+    const entry = audit.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: unsupported-protocol-version');
+    expect(entry.details).toContain('"protocolVersion":"2026-06-18"');
+    expect(entry.details).toContain('"methods":["tools/list"]');
+    expect(JSON.parse(entry.details)).toMatchObject({ reason: 'unsupported-protocol-version', ingress: 'local', clientId: null });
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('names an unparsable body without echoing it', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, '{"jsonrpc":"2.0", nope', audited);
+
+    expect(response.status).toBe(400);
+    const entry = audit.mock.calls[0]![0] as { message: string; details: string };
+    expect(entry.message).toBe('MCP POST /mcp 400 refused: invalid-json');
+    expect(entry.details).not.toContain('nope');
+    expect(entry.details).not.toContain(token);
+  });
+
+  it('writes nothing for a request the transport serves', async () => {
+    const { token } = await createAccessToken({ name: 'mcp', scopes: ['read:state'], kind: 'token' });
+    const response = await send('POST', { ...MCP_HEADERS, ...bearer(token) }, TOOLS_LIST, audited);
+
+    expect(response.status).toBe(200);
+    expect(audit).not.toHaveBeenCalled();
+  });
+});
+
 describe('/mcp usage telemetry (PAN-5083)', () => {
   const capture = vi.fn();
   const usage = new McpUsageTelemetry({ analytics: () => ({ capture }), enabled: () => true, ledgerFile: () => join(home, 'telemetry-mcp-seen.json') });
