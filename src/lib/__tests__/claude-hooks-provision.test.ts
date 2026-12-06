@@ -10,6 +10,7 @@ import {
   type ClaudeSettings,
 } from '../claude-hooks-registration.js';
 import { provisionClaudeHooks } from '../claude-hooks-provision.js';
+import { LEGACY_HOOK_BIN_SEGMENT } from '../legacy-names.js';
 
 // PAN-2595: desktop installs never run `pan install`; the boot provisioner
 // copies hook binaries and delta-registers them in ~/.claude/settings.json.
@@ -55,11 +56,11 @@ describe('applyOverdeckHookRegistrations', () => {
     );
   });
 
-  it('prunes stale panopticon/bin twins while registering', () => {
+  it('prunes stale pre-rename hook twins while registering', () => {
     const settings: ClaudeSettings = {
       hooks: {
         Stop: [
-          { matcher: '.*', hooks: [{ type: 'command', command: '/home/user/.panopticon/bin/stop-hook' }] },
+          { matcher: '.*', hooks: [{ type: 'command', command: `/home/user/.${LEGACY_HOOK_BIN_SEGMENT}/stop-hook` }] },
         ],
       },
     };
@@ -68,7 +69,7 @@ describe('applyOverdeckHookRegistrations', () => {
     expect(removed).toContain('Stop:stop-hook');
     expect(added).toContain('Stop:stop-hook');
     expect(settings.hooks?.Stop?.some((entry) =>
-      entry.hooks.some((hook) => hook.command.includes('panopticon/bin')))).toBe(false);
+      entry.hooks.some((hook) => hook.command.includes(LEGACY_HOOK_BIN_SEGMENT)))).toBe(false);
   });
 
   // PAN-3956 D9 / FR-11: Overdeck never installs the Herdr claude integration,

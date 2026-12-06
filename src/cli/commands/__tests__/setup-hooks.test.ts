@@ -3,10 +3,12 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { LEGACY_HOOK_BIN_SEGMENT } from '../../../lib/legacy-names.js';
+
 import {
   addOverdeckHookIfMissing,
   parseHookHarness,
-  pruneLegacyPanopticonHook,
+  pruneLegacyHookTwin,
   setupHooksCommand,
   type ClaudeSettings,
 } from '../setup/hooks.js';
@@ -203,16 +205,16 @@ describe('setup hooks', () => {
     expect(settings.hooks?.PermissionRequest).toHaveLength(1);
   });
 
-  // PAN-2530: a re-sync after the PAN-1952 rebrand left the old
-  // panopticon/bin/<script> hook registered alongside the new overdeck/bin one,
-  // so ask-user-question-hook fired twice (one copy still branded "Panopticon").
-  it('prunes a stale panopticon/bin twin when installing the overdeck/bin hook', () => {
+  // PAN-2530: a re-sync after the PAN-1952 rebrand left the pre-rename
+  // hook-directory twin registered alongside the new overdeck/bin one, so
+  // ask-user-question-hook fired twice (one copy still carrying the old brand).
+  it('prunes a stale pre-rename hook twin when installing the overdeck/bin hook', () => {
     const settings: ClaudeSettings = {
       hooks: {
         PreToolUse: [
           {
             matcher: 'AskUserQuestion',
-            hooks: [{ type: 'command', command: '/home/user/.panopticon/bin/ask-user-question-hook' }],
+            hooks: [{ type: 'command', command: `/home/user/.${LEGACY_HOOK_BIN_SEGMENT}/ask-user-question-hook` }],
           },
         ],
       },
@@ -236,13 +238,13 @@ describe('setup hooks', () => {
     ]);
   });
 
-  it('pruneLegacyPanopticonHook removes only the matching legacy script and leaves others intact', () => {
+  it('pruneLegacyHookTwin removes only the matching legacy script and leaves others intact', () => {
     const settings: ClaudeSettings = {
       hooks: {
         PreToolUse: [
           {
             matcher: 'AskUserQuestion',
-            hooks: [{ type: 'command', command: '$HOME/.panopticon/bin/ask-user-question-hook' }],
+            hooks: [{ type: 'command', command: `$HOME/.${LEGACY_HOOK_BIN_SEGMENT}/ask-user-question-hook` }],
           },
           {
             matcher: '.*',
@@ -252,8 +254,8 @@ describe('setup hooks', () => {
       },
     };
 
-    const first = pruneLegacyPanopticonHook(settings, 'PreToolUse', 'ask-user-question-hook');
-    const second = pruneLegacyPanopticonHook(settings, 'PreToolUse', 'ask-user-question-hook');
+    const first = pruneLegacyHookTwin(settings, 'PreToolUse', 'ask-user-question-hook');
+    const second = pruneLegacyHookTwin(settings, 'PreToolUse', 'ask-user-question-hook');
 
     expect(first).toBe(true);
     expect(second).toBe(false); // idempotent — nothing left to prune

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { LEGACY_DB_FILENAME } from '../../legacy-names.js';
 import { buildIsolationPolicy, serializePolicy, type IsolationPolicyInput } from '../policy.js';
 import { removeStaleLockPlaceholders, resolveIsolationPolicyInput } from '../policy-input.js';
 
@@ -55,7 +56,7 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
 
   it('denies reading and writing Overdeck\'s databases and their journal files', () => {
     const policy = buildIsolationPolicy(input());
-    for (const db of ['overdeck.db', 'panopticon.db', 'cache.db']) {
+    for (const db of ['overdeck.db', LEGACY_DB_FILENAME, 'cache.db']) {
       for (const file of [db, `${db}-wal`, `${db}-shm`]) {
         expect(policy.denyRead).toContain(`${OD}/${file}`);
         expect(writable(policy, `${OD}/${file}`)).toBe(false);

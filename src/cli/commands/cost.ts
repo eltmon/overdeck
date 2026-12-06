@@ -1,6 +1,5 @@
 import { exitCli } from '../exit.js';
 import { Effect } from 'effect';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 /**
  * Cost CLI Commands
@@ -37,6 +36,7 @@ import {
 import { getAgentRollup, getCostForIssueAggregate, getEffortRollup, type EffortRollup, type IssueAggregate } from '../../lib/overdeck/cost-sync.js';
 import { codexHome, codexSessionsRoot } from '../../lib/runtimes/storage/codex.js';
 import { piSessionsRoot, piUserAgentDir } from '../../lib/runtimes/storage/pi.js';
+import { getLegacyHome } from '../../lib/paths.js';
 
 /**
  * Run the cost sync action (shared by `pan cost sync` and `pan sync-costs`).
@@ -146,7 +146,7 @@ interface BackfillPassHooks {
 async function runBackfillPass(dryRun: boolean, hooks: BackfillPassHooks = {}): Promise<BackfillSourceSummary[]> {
   const codexSessionRoot = codexSessionsRoot(codexHome());
   const piSessionRoot = piSessionsRoot(piUserAgentDir());
-  const legacyPiAgentsRoot = join(homedir(), '.panopticon', 'agents');
+  const legacyPiAgentsRoot = join(getLegacyHome(), 'agents');
   const summaries: BackfillSourceSummary[] = [];
   const finish = (summary: BackfillSourceSummary) => {
     summaries.push(summary);
