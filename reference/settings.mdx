@@ -11,7 +11,7 @@ Settings is one scrolling page at `/settings`, with every section listed in a le
 | Model Routing | Presets, Workhorse Models, Role Models | `workhorses`, `roles` in `config.yaml` | [Model routing](/configuration/model-routing), [Model presets](/configuration/model-presets) |
 | Providers | Provider API keys, "Show all harness/model permutations", "Default harness" | `models.providers` (including each provider's default harness), `api_keys` and `experimental.showHarnessModelPermutations` in `config.yaml` | [Model routing](/configuration/model-routing), [Harnesses](/configuration/harnesses) |
 | Permissions | Claude Code's Auto or Bypass mode; Codex's Read-only, Workspace, Auto-review or Full access mode | `claude.permissionMode`, `codex.permissionMode` in `config.yaml` | [Permissions](/configuration/permissions) |
-| Security | Semgrep switches | `security.semgrep` in `config.yaml` | [Semgrep](/configuration/semgrep) |
+| Security | Semgrep switches; Agent isolation ("Isolate pipeline agents", "Allow the Docker socket", "Extra writable paths") | `security.semgrep` and `agents.isolation` in `config.yaml` | [Semgrep](/configuration/semgrep), [Agent isolation](/configuration/agent-isolation) |
 | Computer Use | "Allow agents to use the desktop" | `computer_use.enabled` in `config.yaml` | [Computer use](/configuration/computer-use) |
 | Coding Agents | "Keep coding-agent CLIs up to date automatically" | `harnesses.auto_update` in `config.yaml` | [Harnesses](/configuration/harnesses) |
 | Tiered Execution | "Route work by difficulty" and the tier crews | `tiered_execution` in `config.yaml` | [Model routing](/configuration/model-routing#tiered-execution) |
