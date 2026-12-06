@@ -73,6 +73,7 @@ describe('setup hooks', () => {
     ['PostToolUse', 'permission-event-hook', '.*'],
     ['Stop', 'stop-hook', '.*'],
     ['Stop', 'permission-event-hook', '.*'],
+    ['SubagentStop', 'subagent-stop-hook', '.*'],
     ['PreToolUse', 'gh-issue-trailer-hook', 'Bash'],
     ['PreToolUse', 'ask-user-question-hook', 'AskUserQuestion'],
   ] as const)('adds restored tool-event hook %s:%s once', (hookType, scriptName, matcher) => {
