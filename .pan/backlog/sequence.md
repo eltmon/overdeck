@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T03:12:05Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T03:29:10Z · model: claude-opus-5-5 · open: 774_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -254,6 +254,7 @@ _Last sequenced: 2026-12-06T03:12:05Z · model: claude-opus-5-5 · open: 773_
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
+| 209 | PAN-6180 | S | medium | ok |  |  | 3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus. |
 | 213 | PAN-3508 | S | high | ok |  |  | pan reload deletes the generation the global pan link points at, so the CLI vanishes mid-deploy for anyone invoking from elsewhere. |
 | 214 | PAN-3303 | S | high | ok |  |  | An empty registered-projects 200 is treated as authoritative, latching Command Deck at 'Unknown project' until a manual page reload. |
 | 215 | PAN-4364 | S | medium | ok |  |  | GPT-6 catalog: gpt-6-sol misclassed frontier and OpenAI tierModels still remap to GPT-5.6; prerequisites have closed |
@@ -1108,10 +1109,10 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T03:12:05Z",
+  "generatedAt": "2026-12-06T03:29:10Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 773,
+  "openCount": 774,
   "nodes": [
     {
       "issue": "PAN-6156",
@@ -4329,6 +4330,19 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "dependsOn": [],
       "why": "Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED.",
       "rationale": "Its only blocker PAN-5839 merged 2026-12-03; it also fixes the spawn gate never showing SOFT/BLOCKED, so it moves up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6180",
+      "rank": 209,
+      "size": "S",
+      "importance": "medium",
+      "score": 48,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "3 CodeRabbit findings on merged PAN-6168 PR #6179; 1 Major: Home composer card can misplace slash and mention menus.",
+      "rationale": "New auto-filed CodeRabbit follow-up; placed in an unused rank beside comparable medium follow-ups since the Major menu-placement finding is a real UI bug and the two Minors are layout overflow.",
       "gate": "auto",
       "planning": "auto"
     },
