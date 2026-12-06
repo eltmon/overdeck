@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-06T20:14:23.445Z",
+  "updated": "2026-12-06T20:14:33.443Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "relay-cp3-record.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T20:14:23.444Z"
+    },
+    "publishing-xai-form": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5602",
+      "claimedAt": "2026-12-06T20:14:33.443Z"
     }
   }
 }
