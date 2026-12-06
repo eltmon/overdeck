@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T00:30:52.545Z",
+  "updated": "2026-12-06T00:36:52.344Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -330,6 +330,22 @@
     "note-dictation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:30:52.545Z"
+    },
+    "grab-ui": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
+    },
+    "grab-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:36:52.343Z"
     }
   }
 }
