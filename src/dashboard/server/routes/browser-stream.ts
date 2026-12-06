@@ -305,7 +305,8 @@ const streamRoute = HttpRouter.add(
 /** Where an upload waits while it is read into the page: under Overdeck's own tmp, never `/tmp`. */
 export const browserUploadsDir = () => join(getOverdeckHome(), 'tmp', 'browser-uploads');
 
-const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
+/** Multipart failures that mean "too many or too large" (413); PAN-6039's drop route shares them. */
+export const TOO_LARGE: ReadonlySet<string> = new Set(['TooManyParts', 'FileTooLarge', 'BodyTooLarge']);
 
 const MULTIPART_ENVELOPE_BYTES = 1024 * 1024;
 const MULTIPART_PART_HEADER_BYTES = 64 * 1024;
@@ -317,11 +318,23 @@ export const browserUploadLimits = {
   maxTotalBytes: BROWSER_UPLOAD_MAX_FILE_BYTES,
 };
 
-/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
-const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
+export interface ReceivedFile {
+  readonly name: string;
+  readonly mimeType: string;
+  readonly path: string;
+}
+
+/**
+ * Streams every file part of a multipart request to `dir/<n>` (bounded memory), enforcing the
+ * limits while parts arrive. Shared by the file chooser upload and the PAN-6039 drop route.
+ */
+export const streamFilesToDir = (
+  request: HttpServerRequest.HttpServerRequest,
+  dir: string,
+  limits: { readonly maxFiles: number; readonly maxFileBytes: number; readonly maxTotalBytes: number },
+) =>
   Effect.gen(function* () {
-    const written: Array<{ readonly name: string; readonly mimeType: string; readonly path: string }> = [];
-    const limits = { ...browserUploadLimits };
+    const written: ReceivedFile[] = [];
     let totalBytes = 0;
     yield* request.multipartStream.pipe(
       Stream.runForEach((part) => {
@@ -353,6 +366,13 @@ const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string)
         }),
       ),
     );
+    return written;
+  });
+
+/** Streams every file part to `dir` (bounded memory), then reads them back as the page's files. */
+const receiveFiles = (request: HttpServerRequest.HttpServerRequest, dir: string) =>
+  Effect.gen(function* () {
+    const written = yield* streamFilesToDir(request, dir, { ...browserUploadLimits });
     return yield* Effect.promise(() =>
       Promise.all(
         written.map(async (file): Promise<BrowserUploadFile> => ({ name: file.name, mimeType: file.mimeType, buffer: await readFile(file.path) })),

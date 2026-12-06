@@ -872,6 +872,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/browser/tabs/:tabId/downloads/:downloadId', kind: 'http', disposition: 'READ',      door: 'tab downloads (PAN-6039)' },
   { surface: 'POST /api/browser/tabs/:tabId/downloads/:downloadId/cancel', kind: 'http', disposition: 'WRITE', door: 'tab downloads (PAN-6039)' },
   { surface: 'POST /api/browser/tabs/:tabId/downloads/:downloadId/reveal', kind: 'http', disposition: 'WRITE', door: 'tab downloads (PAN-6039)' },
+  { surface: 'POST /api/browser/tabs/:tabId/drop/:dropId',        kind: 'http', disposition: 'WRITE',      door: 'tab drop (PAN-6039)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },
