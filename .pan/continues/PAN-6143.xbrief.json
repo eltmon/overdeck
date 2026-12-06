@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6143",
   "created": "2026-12-05T23:55:55.968Z",
-  "updated": "2026-12-06T01:12:58.250Z",
+  "updated": "2026-12-06T01:46:14.073Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T01:46Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T01:46:14.073Z"
+    }
+  ],
   "items": {
     "loop-groups": {
       "status": "completed",
@@ -289,5 +295,14 @@
       "status": "completed",
       "doneAt": "2026-12-06T01:12:58.250Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T01:46:14Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6143\n\nPull request: https://github.com/eltmon/overdeck/pull/6170 (head `82872942`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (2)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145906753407/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47594033059/job/145906753407  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 26 to be 25 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 25\u001b[39m\n\u001b[31m+ 26\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/dashboard/no-loss-audit.test.ts:\u001b[2m58:43\u001b[22m\u001b[39m\n    \u001b[90m 56|\u001b[39m   it('PAN-1990 and PAN-3411 add workspace routes without removing any …\n    \u001b[90m 57|\u001b[39m     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PA…\n    \u001b[90m 58|\u001b[39m     expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_199…\n    \u001b[90m   |\u001b[39m                                           \u001b[31m^\u001b[39m\n    \u001b[90m 59|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m\u001b[33m.\u001b[39mworkspace)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/workspace'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 60|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m[\u001b[32m'workspace-new'\u001b[39m])\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/workspaces/new'\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m825 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (828)\u001b[39m\n```\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/145906753206/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47594033059/job/145906753206  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/__tests__/reactCompilerCoverage.test.ts\u001b[2m > \u001b[22mReact Compiler skip coverage\u001b[2m > \u001b[22mthe frontend tree matches scripts/react-compiler-skip-baseline.txt\n\u001b[31m\u001b[1mAssertionError\u001b[22m: React Compiler skip baseline mismatch:\n  src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx: 1 skip(s), baseline none ((BuildHIR::lowerStatement) Handle TryStatement with a finalizer ('finally') clause)\nA new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, React Compiler). A stale row: run npx tsx src/dashboard/frontend/scripts/reactCompilerCoverage.ts --update.: expected { …(3) } to deeply equal { added: [], raised: [], stale: [] }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[2m  {\u001b[22m\n\u001b[32m-   \"added\": [],\u001b[39m\n\u001b[31m+   \"added\": [\u001b[39m\n\u001b[31m+     \"src/dashboard/frontend/src/components/loop/LoopQueueColumn.tsx\",\u001b[39m\n\u001b[31m+   ],\u001b[39m\n\u001b[2m    \"raised\": [],\u001b[22m\n\u001b[2m    \"stale\": [],\u001b[22m\n\u001b[2m  }\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/__tests__/reactCompilerCoverage.test.ts:\u001b[2m83:29\u001b[22m\u001b[39m\n    \u001b[90m 81|\u001b[39m       'A new skip: fix the component (docs/DASHBOARD-ARCHITECTURE.md, …\n    \u001b[90m 82|\u001b[39m     ]\u001b[33m.\u001b[39m\u001b[34mjoin\u001b[39m(\u001b[32m'\\n'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 83|\u001b[39m     expect(result, message).toEqual({ added: [], raised: [], stale: []…\n    \u001b[90m   |\u001b[39m                             \u001b[31m^\u001b[39m\n    \u001b[90m 84|\u001b[39m   })\u001b[33m;\u001b[39m\n    \u001b[90m 85|\u001b[39m })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/knowledge/KnowledgePage.test.tsx\u001b[2m > \u001b[22mKnowledgePage\u001b[2m > \u001b[22mregisters /knowledge without changing existing tab paths\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { home: '/', loop: '/loop', …(21) } to deeply equal { home: '/', …(21) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -10,10 +10,11 @@\u001b[39m\n\u001b[2m    \"flywheel\": \"/flywheel\",\u001b[22m\n\u001b[2m    \"god-view\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m2 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m756 passed\u001b[39m\u001b[22m\u001b[90m (758)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
