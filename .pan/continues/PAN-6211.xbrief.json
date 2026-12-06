@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:59:48.660Z",
+  "updated": "2026-12-06T19:03:13.421Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,26 @@
       "doneAt": "2026-12-06T18:59:42.323Z"
     },
     "claude-launcher-available-skills": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6211",
-      "claimedAt": "2026-12-06T18:59:48.660Z"
+      "claimedAt": "2026-12-06T18:59:48.660Z",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
+    },
+    "claude-launcher-available-skills.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:13.420Z"
     }
   }
 }
