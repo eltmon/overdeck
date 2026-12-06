@@ -486,6 +486,31 @@ describe('skill override sections', () => {
     expect(notice.classList.contains('badge-border-warning')).toBe(true);
   });
 
+  it('points to the packs below when only a pack matches the search (PAN-6152)', async () => {
+    const pstack = {
+      id: 'pstack', url: 'https://github.com/eltmon/plugins', ref: 'e'.repeat(40), commit: '1'.repeat(40), adapter: 'claude-plugin',
+      license: 'MIT', cached: true, notApplied: [], disclosure: null, duplicatePluginInstall: false,
+      displayName: 'pstack', author: 'poteto', aliases: ['poteto'], summary: null,
+      global: null, project: null, issue: null, enabled: false, source: 'default',
+      inherited: { enabled: false, source: 'default' },
+      skills: [{
+        id: 'pstack/unslop', name: 'unslop', description: 'Remove filler', optIn: false, bundledOverlap: false,
+        global: null, project: null, issue: null, enabled: false, source: 'default', inherited: { enabled: false, source: 'default' },
+      }],
+    };
+    mockApi({ project: null, issue: null, skills: [GRILLING], packs: [pstack] });
+    renderPanel({ level: 'global' });
+    await waitFor(() => expect(row('grilling')).toBeTruthy());
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter skills' }), { target: { value: 'poteto' } });
+    expect(screen.getByText(/Matching skill packs are listed below\./)).toBeTruthy();
+    expect(screen.queryByText(/No skills match/)).toBeNull();
+    expect(document.querySelector('[data-pack-skill="pstack/unslop"]')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Filter skills' }), { target: { value: 'zzz' } });
+    expect(screen.getByText(/No skills match/)).toBeTruthy();
+  });
+
   it('project section fetches nothing until opened', async () => {
     mockApi({ project: 'tst', issue: null, skills: [GRILLING] });
     renderSection(<ProjectSkillsSection projectKey="tst" />);

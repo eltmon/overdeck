@@ -10,6 +10,7 @@
  */
 import { useState, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { packMetadataMatches } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { AddPacksDialog } from './AddPacksDialog';
@@ -47,6 +48,11 @@ export interface PackState {
   cached: boolean;
   notApplied: string[];
   disclosure: string | null;
+  /** Pack metadata (PAN-6152); undefined is treated as null. */
+  displayName?: string | null;
+  author?: string | null;
+  aliases?: string[];
+  summary?: string | null;
   duplicatePluginInstall: boolean;
   updateAvailable?: string | null;
   global: boolean | null;
@@ -106,6 +112,16 @@ async function fetchUpdates(): Promise<Record<string, string | null>> {
   return Object.fromEntries((body.packs ?? []).map(pack => [pack.id, pack.updateAvailable ?? null]));
 }
 
+/** D-7: display name (when it differs from the id), author, license and skill count. */
+function packHint(pack: PackState): string {
+  return [
+    pack.displayName && pack.displayName !== pack.id ? pack.displayName : null,
+    pack.author ? `by ${pack.author}` : null,
+    pack.license ?? 'license unknown',
+    `${pack.skills.length} skills`,
+  ].filter(Boolean).join(' · ');
+}
+
 type SaveTarget = { pack: string } | { skill: string };
 const targetKey = (target: SaveTarget) => ('pack' in target ? `pack:${target.pack}` : target.skill);
 
@@ -153,9 +169,10 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
 
   const matches = (skill: PackSkillState) =>
     !search || skill.id.toLowerCase().includes(search) || skill.description.toLowerCase().includes(search);
+  // PAN-6152 FR-4: a pack whose metadata matches shows every skill.
   const shown = packs
-    .map(pack => ({ pack, skills: pack.skills.filter(matches) }))
-    .filter(({ pack, skills }) => !search || skills.length > 0 || pack.id.toLowerCase().includes(search));
+    .map(pack => ({ pack, skills: search && packMetadataMatches(pack, search) ? pack.skills : pack.skills.filter(matches) }))
+    .filter(({ pack, skills }) => !search || skills.length > 0 || packMetadataMatches(pack, search));
   if (search && shown.length === 0) {
     return level === 'global' ? (
       <>
@@ -205,7 +222,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                   mono
                   open={expanded}
                   onToggle={() => setOpen(prev => ({ ...prev, [pack.id]: !expanded }))}
-                  hint={`${pack.license ?? 'license unknown'} · ${pack.skills.length} skills`}
+                  hint={packHint(pack)}
                   count={search && skills.length !== pack.skills.length ? `${skills.length} match${skills.length === 1 ? '' : 'es'}` : `${onCount} of ${pack.skills.length} on`}
                   control={(
                     <PackControl
@@ -221,6 +238,7 @@ export function SkillPacksSection({ level, projectKey, issueId, packs, packOverr
                   )}
                 >
                   <div className="space-y-0.5 pl-[26px] text-xs leading-5">
+                    {pack.summary && <p className="max-w-[96ch] text-body-foreground" data-testid="pack-summary">{pack.summary}</p>}
                     {pack.disclosure && (
                       <p className="max-w-[96ch] text-body-foreground" data-testid="pack-disclosure">{pack.disclosure}</p>
                     )}

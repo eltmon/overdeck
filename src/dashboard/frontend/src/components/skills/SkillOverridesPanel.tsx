@@ -19,6 +19,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Search, X } from 'lucide-react';
+import { packMetadataMatches } from '@overdeck/contracts';
 import { dashboardMutationJsonHeaders } from '../../lib/wsTransport';
 import { cn } from '../../lib/utils';
 import { GroupHeader, LevelSwitch, RowError, SkillSwitch } from './SkillControls';
@@ -211,6 +212,10 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
   const isOpen = (key: GroupKey) => openGroups[key] ?? (narrowing || (key !== 'core' && key !== 'overdeck'));
   const resetGroups = () => setOpenGroups({});
   const packs = data?.packs;
+  // PAN-6152 FR-5: a search that finds no native skill but a pack points to the packs below.
+  const packMatch = needle !== '' && (packs ?? []).some(pack =>
+    packMetadataMatches(pack, needle)
+    || pack.skills.some(skill => skill.id.toLowerCase().includes(needle) || skill.description.toLowerCase().includes(needle)));
   const packsOn = packs?.filter(pack => pack.enabled).length ?? 0;
   // PAN-5245: skills with a stored value at this level, listed first below global.
   const changedHere = level === 'global' ? [] : skills.filter(skill => !skill.core && levelValue(skill, level) !== null);
@@ -374,7 +379,9 @@ export function SkillOverridesPanel({ level, projectKey, issueId, enabled = true
           <div className="overflow-hidden rounded-lg border border-border bg-card">
             {groups.length === 0 && (
               <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-                No skills match {needle ? <>“{search.trim()}”</> : 'this filter'}.
+                {packMatch
+                  ? <>No Overdeck or personal skills match “{search.trim()}”. Matching skill packs are listed below.</>
+                  : <>No skills match {needle ? <>“{search.trim()}”</> : 'this filter'}.</>}
               </div>
             )}
             {groups.map((group, index) => {

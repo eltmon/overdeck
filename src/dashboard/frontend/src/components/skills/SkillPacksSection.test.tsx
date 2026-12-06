@@ -191,6 +191,43 @@ describe('SkillPacksSection', () => {
     expect(within(packRow('mattpocock')).getByText('1 match')).toBeTruthy();
   });
 
+  describe('pack metadata search (PAN-6152)', () => {
+    const pstack = () => pack({
+      id: 'pstack', displayName: 'pstack', author: 'poteto', aliases: ['poteto', 'pstack'],
+      summary: "poteto's pstack workflow skills.", license: 'MIT',
+      skills: [
+        packSkill({ id: 'pstack/poteto-mode', name: 'poteto-mode', description: 'Work like poteto' }),
+        packSkill({ id: 'pstack/reflect', name: 'reflect', optIn: true }),
+        packSkill({ id: 'pstack/unslop', name: 'unslop', description: 'Remove filler' }),
+      ],
+    });
+
+    it('lists every skill of a pack whose author matches, expanded', () => {
+      renderSection({ level: 'global', packs: [pstack(), pack()], search: 'poteto' });
+      const rows = [...document.querySelectorAll('[data-pack-skill]')].map(row => row.getAttribute('data-pack-skill'));
+      expect(rows).toEqual(['pstack/poteto-mode', 'pstack/reflect', 'pstack/unslop']);
+      expect(document.querySelector('[data-pack="mattpocock"]')).toBeNull();
+    });
+
+    it('keeps a skill-only match to the matching skills', () => {
+      renderSection({ level: 'global', packs: [pstack()], search: 'unslop' });
+      const rows = [...document.querySelectorAll('[data-pack-skill]')].map(row => row.getAttribute('data-pack-skill'));
+      expect(rows).toEqual(['pstack/unslop']);
+    });
+
+    it('shows the author in the hint and the summary line', () => {
+      renderSection({ level: 'global', packs: [pstack()] });
+      const row = packRow('pstack');
+      expect(within(row).getByText('by poteto · MIT · 3 skills')).toBeTruthy();
+      expect(within(row).getByTestId('pack-summary').textContent).toBe("poteto's pstack workflow skills.");
+    });
+
+    it('names the display name when it differs from the id', () => {
+      renderSection({ level: 'global', packs: [pack({ displayName: "Matt Pocock's skills", author: 'Matt Pocock' })] });
+      expect(within(packRow('mattpocock')).getByText("Matt Pocock's skills · by Matt Pocock · MIT · 2 skills")).toBeTruthy();
+    });
+  });
+
 });
 
 describe('Available packs (PAN-5540)', () => {
