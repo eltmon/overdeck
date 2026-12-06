@@ -1,14 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T16:42:12Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T17:37:20Z · model: claude-opus-5-5 · open: 770_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6195 | M | critical | ok |  |  | Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked. |
-| 1 | PAN-6196 | M | medium | ok |  |  | Agent isolation needs a plain-language docs summary of what it blocks and costs, plus a Settings UI for agents.isolation. |
-| 1 | PAN-6201 | M | critical | ok |  |  | cost backfill --write rebuilds the cost door per transcript, re-reading the 542 MB archive; starves dashboard, blocks PAN-6086. |
-| 1 | PAN-6202 | M | high | ok |  |  | Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -154,6 +151,7 @@ _Last sequenced: 2026-12-06T16:42:12Z · model: claude-opus-5-5 · open: 772_
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
 | 84 | PAN-6002 | M | medium | needs-refinement |  |  | Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open. |
+| 84 | PAN-6211 | M | medium | ok |  |  | Agents can't see added-but-off skill packs; list_skill_packs omits non-KNOWN_PACKS packs, so agents wrongly say a skill is missing. |
 | 85 | PAN-5668 | S | medium | needs-refinement |  |  | Suspected: same-name recreated Codex/ACP/Kimi convs serve old transcript by tmux name; verify, then filter by createdAt |
 | 85 | PAN-6004 | XL | high | ok | ✓ |  | Epic, isolation layer 2: no operator-authority process runs, installs or builds agent-writable files; layer 1 (#5754) merged. |
 | 86 | PAN-3118 | S | critical | needs-refinement |  |  | Model-specific quota exhaustion is invisible everywhere but the pane: four planning agents read 'running' at $0.00 with no fallback. |
@@ -784,18 +782,6 @@ _Last sequenced: 2026-12-06T16:42:12Z · model: claude-opus-5-5 · open: 772_
 
 New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.
 
-### PAN-6196 (rank 1)
-
-New in-pipeline issue, pinned at rank 1 as in-pipeline work. It documents the known sandbox limitations (PAN-6131, PAN-6133, PAN-6162, PAN-6197) and adds the first UI control for agents.isolation, which today needs a config.yaml edit.
-
-### PAN-6201 (rank 1)
-
-New and in the pipeline (planning), so it is pinned at rank 1. It is a substrate performance bug: each transcript rebuilds CostArchiveLive and re-parses the whole events.jsonl, which starved the dashboard health check on 2026-12-06 and stopped the PAN-6086 token-spend report backfill after 456 of ~598k events.
-
-### PAN-6202 (rank 1)
-
-New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -1100,6 +1086,18 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
+### PAN-6117 (rank 24)
+
+New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
+
+### PAN-6205 (rank 24)
+
+New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.
+
+### PAN-4555 (rank 26)
+
+Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1107,10 +1105,10 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T16:42:12Z",
+  "generatedAt": "2026-12-06T17:37:20Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 772,
+  "openCount": 770,
   "nodes": [
     {
       "issue": "PAN-6195",
@@ -1122,45 +1120,6 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "dependsOn": [],
       "why": "Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked.",
       "rationale": "New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6196",
-      "rank": 1,
-      "size": "M",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Agent isolation needs a plain-language docs summary of what it blocks and costs, plus a Settings UI for agents.isolation.",
-      "rationale": "New in-pipeline issue, pinned at rank 1 as in-pipeline work. It documents the known sandbox limitations (PAN-6131, PAN-6133, PAN-6162, PAN-6197) and adds the first UI control for agents.isolation, which today needs a config.yaml edit.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6201",
-      "rank": 1,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "cost backfill --write rebuilds the cost door per transcript, re-reading the 542 MB archive; starves dashboard, blocks PAN-6086.",
-      "rationale": "New and in the pipeline (planning), so it is pinned at rank 1. It is a substrate performance bug: each transcript rebuilds CostArchiveLive and re-parses the whole events.jsonl, which starved the dashboard health check on 2026-12-06 and stopped the PAN-6086 token-spend report backfill after 456 of ~598k events.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6202",
-      "rank": 1,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none.",
-      "rationale": "New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3049,6 +3008,19 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "dependsOn": [],
       "why": "Isolated agents can add new top-level files to the shared git dir; a plain deny breaks git, so the fix approach is still open.",
       "rationale": "New security follow-up to PAN-5754 (residual R-13); the body leaves the mechanism open, so it sits beside PAN-5998 as needs-refinement.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6211",
+      "rank": 84,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Agents can't see added-but-off skill packs; list_skill_packs omits non-KNOWN_PACKS packs, so agents wrongly say a skill is missing.",
+      "rationale": "New bug the operator hit directly on 2026-12-06: an agent denied the impeccable skill existed although it was one add_skills call away. The fix is well scoped (list registered packs, a launch-context block, one instructions line) with clear acceptance, so it ranks with the other mid-tier agent-experience bugs near PAN-6159.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12080,31 +12052,10 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "confidence": 0.85
     },
     {
-      "from": "PAN-6131",
-      "to": "PAN-6196",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6132",
-      "to": "PAN-6196",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
       "from": "PAN-6133",
       "to": "PAN-6131",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6133",
-      "to": "PAN-6196",
-      "type": "informs",
-      "source": "github-ref",
       "confidence": 0.6
     },
     {
@@ -12213,6 +12164,13 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "confidence": 1
     },
     {
+      "from": "PAN-6159",
+      "to": "PAN-6211",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
+    },
+    {
       "from": "PAN-6162",
       "to": "PAN-6132",
       "type": "unblocks",
@@ -12227,53 +12185,11 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
       "confidence": 0.8
     },
     {
-      "from": "PAN-6162",
-      "to": "PAN-6196",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.6
-    },
-    {
-      "from": "PAN-6196",
-      "to": "PAN-6210",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6197",
       "to": "PAN-6132",
       "type": "unblocks",
       "source": "ai-inferred",
       "confidence": 0.75
-    },
-    {
-      "from": "PAN-6197",
-      "to": "PAN-6196",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-6201",
-      "to": "PAN-6086",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6201",
-      "to": "PAN-6103",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6201",
-      "to": "PAN-6205",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6205",
