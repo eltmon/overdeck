@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6126",
   "created": "2026-12-05T22:41:30.109Z",
-  "updated": "2026-12-06T01:12:10.455Z",
+  "updated": "2026-12-06T01:12:22.195Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "browser-screenshots.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T01:12:10.454Z"
+    },
+    "docs-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6126",
+      "claimedAt": "2026-12-06T01:12:22.194Z"
     }
   }
 }
