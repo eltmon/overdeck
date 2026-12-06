@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6212",
   "created": "2026-12-06T18:02:39.862Z",
-  "updated": "2026-12-06T18:22:53.011Z",
+  "updated": "2026-12-06T18:22:58.739Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -74,6 +74,11 @@
     "subagent-discovery.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T18:22:53.011Z"
+    },
+    "file-reconcile": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6212",
+      "claimedAt": "2026-12-06T18:22:58.739Z"
     }
   }
 }
