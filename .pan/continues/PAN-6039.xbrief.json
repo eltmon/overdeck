@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T06:52:27.500Z",
+  "updated": "2026-12-06T06:52:34.756Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -702,6 +702,11 @@
     "dictation.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T06:52:27.499Z"
+    },
+    "pip": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T06:52:34.756Z"
     }
   }
 }
