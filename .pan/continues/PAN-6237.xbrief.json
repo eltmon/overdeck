@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:42:28.217Z",
+  "updated": "2026-12-06T22:43:25.009Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -67,9 +67,18 @@
       "doneAt": "2026-12-06T22:42:26.685Z"
     },
     "titles-self-delegate-lanes": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6237",
-      "claimedAt": "2026-12-06T22:42:28.217Z"
+      "claimedAt": "2026-12-06T22:42:28.217Z",
+      "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-self-delegate-lanes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-self-delegate-lanes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:43:25.008Z"
     }
   }
 }
