@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T01:59:29Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T02:29:52Z · model: claude-opus-5-5 · open: 775_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -10,6 +10,7 @@ _Last sequenced: 2026-12-06T01:59:29Z · model: claude-opus-5-5 · open: 773_
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
 | 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
 | 1 | PAN-6168 | S | medium | ok |  |  | In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px. |
+| 1 | PAN-6174 | L | critical | ok |  |  | In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -250,6 +251,7 @@ _Last sequenced: 2026-12-06T01:59:29Z · model: claude-opus-5-5 · open: 773_
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
+| 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -801,6 +803,10 @@ New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all f
 
 New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.
 
+### PAN-6174 (rank 1)
+
+New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.
+
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1097,10 +1103,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 24)
-
-New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1108,10 +1110,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T01:59:29Z",
+  "generatedAt": "2026-12-06T02:29:52Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 773,
+  "openCount": 775,
   "nodes": [
     {
       "issue": "PAN-6140",
@@ -1175,6 +1177,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px.",
       "rationale": "New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6174",
+      "rank": 1,
+      "size": "L",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout.",
+      "rationale": "New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4278,6 +4293,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first.",
       "rationale": "New CodeRabbit relay on the PAN-6066 PR: four minor findings, two of which duplicate PAN-6088 items, so it needs deduping against PAN-6088 before pickup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6175",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged.",
+      "rationale": "New auto-filed CodeRabbit follow-up; placed with other medium follow-ups since one Major checkpoint finding is real but the rest are minor/docs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11843,6 +11871,13 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "confidence": 0.9
     },
     {
+      "from": "PAN-5972",
+      "to": "PAN-6174",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -12294,6 +12329,20 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "from": "PAN-6149",
       "to": "PAN-6150",
       "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6174",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6175",
+      "type": "informs",
       "source": "github-ref",
       "confidence": 1
     },
