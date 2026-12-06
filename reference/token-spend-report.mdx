@@ -28,9 +28,17 @@ See [Costs and spend](/features/costs) for how the figures are counted.
 The report reads one data source, the cost event log at
 `~/.overdeck/costs/events.jsonl`, after `pan cost backfill` has rebuilt events
 from stored Claude Code, Pi/ohmypi and Codex session transcripts. It covers
-April 11 to December 5, 2026, and counts each provider request once: the log
+February 19 to December 6, 2026, and counts each provider request once: the log
 holds repeated rows from writers that recorded the same call twice, and the
-report drops them. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
+report drops them.
+
+Claude Code costs from about August 6 to December 5, 2026 never reached the
+log when they happened. The cost hook had no price for Opus 5 or Opus 5.5, and
+its database writes failed after September 19 (fixed in PAN-5879). Those costs
+were reconstructed from the stored Claude Code transcripts, subagent
+transcripts included, with `pan cost backfill` on December 6, 2026. A scan
+afterwards found 860,262 of the 860,267 transcript requests since August 1 in
+the log; the other 5 were made while the scan ran. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
 about &#36;54k) was deliberately not imported.
 
 ### Key Sections
@@ -41,7 +49,7 @@ about &#36;54k) was deliberately not imported.
 | **Coverage Boundary** | Where each harness's rebuilt data starts: Claude Code, Pi/ohmypi, Codex |
 | **Executive Summary** and **Methodology** | Totals, the data source, and the archival boundary |
 | **Model Breakdown** | Top 10 models by cost (Claude, GPT, Kimi) |
-| **Provider and Pipeline Breakdown** | Cost by provider, cost by session type (implementation, plan, work, flywheel and more), and a monthly spend chart with a coverage note for April and May 2026 |
+| **Provider and Pipeline Breakdown** | Cost by provider, cost by session type (implementation, plan, work, flywheel and more), and a monthly spend chart with a coverage note for the months before each harness's data starts |
 | **Archive vs Reconstruction** | Why the report no longer claims continuity with the pre-rebrand total |
 | **Cache Savings** | Tokens and dollars saved from prompt caching |
 | **Cost Reduction Features** | RTK, Caveman and TLDR: what's working and what's not |
@@ -85,9 +93,9 @@ The workflow runs on pushes to `main` that change `docs/token-spend-report/` or 
 
 ## Data Freshness
 
-- **Last regenerated:** 2026-12-05
-- **Data through:** 2026-12-05
-- **Git commits counted:** 21,619
-- **Total tracked calls:** 844,480
-- **Total spend:** &#36;92,406
+- **Last regenerated:** 2026-12-06
+- **Data through:** 2026-12-06
+- **Git commits counted:** 21,741
+- **Total tracked calls:** 1,772,772
+- **Total spend:** &#36;165,114
 - **Codebase timelapse through:** 2026-12-05
