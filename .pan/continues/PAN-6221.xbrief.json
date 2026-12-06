@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6221",
   "created": "2026-12-06T20:54:50.625Z",
-  "updated": "2026-12-06T21:04:18.140Z",
+  "updated": "2026-12-06T21:06:14.261Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -82,6 +82,11 @@
     "wi-3-hook-subagent-pass.ac6": {
       "status": "completed",
       "doneAt": "2026-12-06T21:04:18.140Z"
+    },
+    "wi-4-subagent-stop-hook": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6221",
+      "claimedAt": "2026-12-06T21:06:14.261Z"
     }
   }
 }
