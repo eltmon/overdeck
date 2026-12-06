@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T00:08:16.981Z",
+  "updated": "2026-12-06T00:08:25.976Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "contract-frames.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:08:16.981Z"
+    },
+    "env-config": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:08:25.976Z"
     }
   }
 }
