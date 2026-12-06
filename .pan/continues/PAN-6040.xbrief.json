@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T02:24:47.071Z",
+  "updated": "2026-12-06T02:39:37.901Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -501,7 +501,7 @@
     },
     "uat-run.ac1": {
       "status": "completed",
-      "doneAt": "2026-12-06T02:00:12.871Z"
+      "doneAt": "2026-12-06T02:39:37.900Z"
     },
     "page-world-script.ac3": {
       "status": "completed",
@@ -518,6 +518,18 @@
     "screenshot-crop.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T02:24:47.071Z"
+    },
+    "uat-run": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    },
+    "uat-run.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
+    },
+    "uat-run.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:39:37.900Z"
     }
   },
   "agentModel": "claude-opus-5-5"
