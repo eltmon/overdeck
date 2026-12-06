@@ -14,6 +14,8 @@
  *   - a page or worker console message about the policy (best-effort).
  *
  * Test 7 proves each detector fires, so an empty list means something.
+ * Test 7 also checks that a blocked `blob:` script does not start the dashboard's
+ * asset recovery (no poll of `/`) and that the page was not replaced (PAN-6182).
  *
  * If tests 1–6 find a violation, do not widen the policy: `'unsafe-eval'`,
  * `'unsafe-inline'` and `blob:` in `script-src` are all forbidden (PRD D-8).
@@ -51,6 +53,7 @@ declare global {
   interface Window {
     __pan5759Violations?: Violation[];
     __pan5759Blob?: number;
+    __pan5759Document?: string;
     __panMounted?: boolean;
   }
 }
@@ -366,7 +369,15 @@ test.describe('negative controls: every detector fires', () => {
       const fromBlobWorker = () => record.reports.filter((report) => /"document-uri":"blob/.test(report)).length;
       await expect.poll(fromBlobWorker, { timeout: 15_000 }).toBeGreaterThan(0);
 
-      // PRD D-8: the main document must not run a blob: script.
+      // PRD D-8: the main document must not run a blob: script. PAN-6182: a blocked blob: script
+      // must not start the dashboard's asset recovery either. recovery.tsx is the only code that
+      // fetches `/`, so any such fetch is its poll before a reload; the sentinel proves the final
+      // read happens on this same document.
+      const recoveryPolls: string[] = [];
+      page.on('request', (request) => {
+        if (request.resourceType() === 'fetch' && new URL(request.url()).pathname === '/') recoveryPolls.push(request.url());
+      });
+      await page.evaluate(() => { window.__pan5759Document = 'pan-6182'; });
       const blockedBlobScript = await page.evaluate(() => new Promise<string>((resolve) => {
         const script = document.createElement('script');
         script.src = URL.createObjectURL(new Blob(['window.__pan5759Blob = 1;'], { type: 'text/javascript' }));
@@ -376,7 +387,10 @@ test.describe('negative controls: every detector fires', () => {
       }));
       expect(blockedBlobScript).toBe('blocked');
       await expect.poll(async () => (await violations(page)).some((v) => v.violatedDirective === 'script-src-elem' && v.blockedURI.startsWith('blob'))).toBe(true);
-      expect(await page.evaluate(() => window.__pan5759Blob)).toBeUndefined();
+      await page.waitForTimeout(SETTLE_MS);
+      expect(recoveryPolls).toEqual([]);
+      expect(await page.evaluate(() => ({ blob: window.__pan5759Blob, document: window.__pan5759Document })))
+        .toEqual({ blob: undefined, document: 'pan-6182' });
     } finally {
       await close();
     }

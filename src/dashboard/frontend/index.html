@@ -99,6 +99,7 @@
           if (!rawUrl) return null;
           try {
             var url = new URL(rawUrl, window.location.href);
+            if (url.protocol !== window.location.protocol) return null;
             return url.origin === window.location.origin ? url.href : null;
           } catch (_) {
             return null;

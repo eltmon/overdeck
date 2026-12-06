@@ -1760,7 +1760,12 @@ Precedence is `restarting` > `unauthorized` > `unreachable` > `delayed` > `live`
   them; drafts already persist in localStorage.
 - **Asset recovery.** `recovery.tsx`'s "Reconnecting to the dashboard…" modal
   shows only for the `root_error_boundary` trigger, when React itself is down.
-  Chunk and asset load failures poll `/` silently, then reload.
+  Chunk and asset load failures poll `/` silently, then reload. A failing script
+  or stylesheet counts as a dashboard asset only when its URL has the page's own
+  origin **and** scheme (`sameOriginResourceUrl`, and `sameOriginResource` in the
+  `index.html` boot watchdog). A `blob:` URL inherits the page's origin but is not
+  served by the dashboard, so its load failure (for example a script the desktop
+  CSP blocks) never triggers a reload (PAN-6182).
 
 Outage surfaces that PAN-4279 removed or folded into the banner: the
 `display: none` route wrapper and "Waiting for backend data" page, the
