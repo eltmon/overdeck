@@ -56,6 +56,13 @@ describe('MCP order-book tools (PAN-5598 WI-3, WI-4)', () => {
     expect(resultJson(await callTool(client, 'preview_order_book_brief', { book: 'b' }))).toEqual('# Special orders: b');
   });
 
+  it('PAN-6230 FR-3: list_order_books returns the route\'s projectName beside project', async () => {
+    const body = { project: 'od-registry', projectName: 'overdeck', books: [{ id: 'b', project: 'od-registry', projectName: 'overdeck' }] };
+    const api = fakeApi({ 'GET /api/orders?project=od-registry': { status: 200, json: body } });
+    const client = await connectClient(api, SCOPES, true);
+    expect(resultJson(await callTool(client, 'list_order_books', { project: 'od-registry' }))).toEqual(body);
+  });
+
   it('a project argument is sent as ?project=', async () => {
     const api = fakeApi({});
     const client = await connectClient(api, SCOPES, true);

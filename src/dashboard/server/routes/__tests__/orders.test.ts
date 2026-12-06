@@ -28,6 +28,13 @@ const {
   mockBackfillUnknownOrderIssues: vi.fn(async () => {}),
 }));
 
+// PAN-6230 FR-3: display names come from this map, never the real registry.
+const projectNames = new Map<string, string>();
+vi.mock('../../../../lib/projects/display-name.js', () => ({
+  projectNameForKey: async (key: string | null | undefined) => (key ? projectNames.get(key) ?? null : null),
+  projectNameMap: async () => projectNames,
+}));
+
 vi.mock('../../../../lib/orders/resolver.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../lib/orders/resolver.js')>();
   return {
@@ -641,6 +648,37 @@ describe('/api/orders routes', () => {
       status: 200,
       body: { project: 'project-b', books: [{ id: '2026-07-18-book-b' }] },
     });
+  });
+
+  it('PAN-6230 FR-3: names the project beside its registration key on the envelope and every book', async () => {
+    const root = gitFixture();
+    const project = { name: 'overdeck', path: '/fake/od-registry' } as ProjectConfig;
+    mockGetProjectSync.mockImplementation((key: string) => (key === 'od-registry' || key === 'unnamed-key' ? project : null));
+    mockGetProjectPanPaths.mockImplementation(() => panPaths(root));
+    projectNames.clear();
+    projectNames.set('od-registry', 'overdeck');
+
+    const layer = makeOrdersRouteLayer({ issueLookup: () => new Map() });
+    await expect(requestOrdersRoute(layer, '/api/orders?project=od-registry', mutation('POST', {
+      id: '2026-07-18-named',
+      name: 'Named book',
+    }))).resolves.toMatchObject({ status: 200, body: { id: '2026-07-18-named', project: 'od-registry', projectName: 'overdeck' } });
+
+    await expect(requestOrdersRoute(layer, '/api/orders?project=od-registry')).resolves.toMatchObject({
+      status: 200,
+      body: { project: 'od-registry', projectName: 'overdeck', books: [{ id: '2026-07-18-named', project: 'od-registry', projectName: 'overdeck' }] },
+    });
+    await expect(requestOrdersRoute(layer, '/api/orders/2026-07-18-named?project=od-registry')).resolves.toMatchObject({
+      status: 200,
+      body: { id: '2026-07-18-named', project: 'od-registry', projectName: 'overdeck' },
+    });
+
+    // A key with no registered display name keeps its project and gets projectName null.
+    await expect(requestOrdersRoute(layer, '/api/orders?project=unnamed-key')).resolves.toMatchObject({
+      status: 200,
+      body: { project: 'unnamed-key', projectName: null, books: [{ project: 'unnamed-key', projectName: null }] },
+    });
+    projectNames.clear();
   });
 
   it('rejects an unknown ?project= key with 400 across GET and mutation routes', async () => {
