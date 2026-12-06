@@ -4,17 +4,17 @@
     "created": "2026-12-06T09:53:43Z",
     "author": "agent:gpt-5.6-sol",
     "description": "Plan for PAN-4593: Semgrep Platform tier",
-    "updated": "2026-12-06T10:35:24.540Z"
+    "updated": "2026-12-06T10:35:59.263Z"
   },
   "plan": {
     "id": "pan-4593",
     "title": "Semgrep Platform tier: token, semgrep ci mode, and explicit consent",
-    "status": "proposed",
+    "status": "running",
     "uid": "cda1b8c1-258b-44f1-8c5b-e1a2fd3eaf28",
     "author": "agent:gpt-5.6-sol",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T09:53:43Z",
-    "updated": "2026-12-06T10:35:24.540Z",
+    "updated": "2026-12-06T10:35:59.263Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/4593",
@@ -699,5 +699,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
