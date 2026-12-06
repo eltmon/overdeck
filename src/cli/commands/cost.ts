@@ -192,7 +192,7 @@ export function formatBackfillProgress(source: BackfillSource, progress: CostWri
       ? '0'
       : String(Math.round(((total - written) * progress.elapsedMs) / written / 1000));
   return `[${source}] ${formatCount(written)} / ${formatCount(total)} new events written (${percent.toFixed(1)}%)`
-    + ` · ${elapsedS} s elapsed · about ${left} s left`;
+    + ` · ${formatCount(progress.duplicates)} already recorded · ${elapsedS} s elapsed · about ${left} s left`;
 }
 
 /** The pre-write estimate: the write pass repeats the dry pass's transcript scan and dedup checks, then writes (PAN-6201). */

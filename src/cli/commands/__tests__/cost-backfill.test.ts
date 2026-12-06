@@ -245,8 +245,8 @@ describe('pan cost backfill', () => {
 
   it('formats a progress line with percentage, elapsed and time left', async () => {
     const { formatBackfillProgress } = await import('../cost.js');
-    expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 0, transactions: 1, elapsedMs: 10_000 }, 200))
-      .toBe('[claude] 50 / 200 new events written (25.0%) · 10 s elapsed · about 30 s left');
+    expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 120, transactions: 1, elapsedMs: 10_000 }, 200))
+      .toBe('[claude] 50 / 200 new events written (25.0%) · 120 already recorded · 10 s elapsed · about 30 s left');
   });
 
   it('formats the pre-write estimate from the dry-pass time plus write time (PAN-6201)', async () => {
