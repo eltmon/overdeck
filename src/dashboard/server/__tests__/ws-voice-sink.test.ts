@@ -122,6 +122,18 @@ describe('/ws/voice sink', () => {
     expect(isAutoPresoSink(request('/ws/voice?sink=other'))).toBe(false);
   });
 
+  it('refuses the upgrade without a dashboard session (the sink tests go through the real upgrade auth)', async () => {
+    const port = await listen(server);
+    const client = new WsClient(`ws://127.0.0.1:${port}/ws/voice?sink=autopreso`, { headers: { origin: TRUSTED_ORIGIN } });
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      client.once('unexpected-response', (_request, response) => resolve(response.statusCode));
+      client.once('open', () => reject(new Error('upgrade without a session was accepted')));
+      client.once('error', reject);
+    });
+    client.terminate();
+    expect(status).toBe(401);
+  });
+
   it('does not feed dictation turns to AutoPreso or send its error', async () => {
     const port = await listen(server);
     const messages = await runOneTurn(port, '/ws/voice');
