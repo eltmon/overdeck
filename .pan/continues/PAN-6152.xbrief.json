@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6152",
   "created": "2026-12-05T23:54:54.275Z",
-  "updated": "2026-12-06T00:16:55.115Z",
+  "updated": "2026-12-06T00:17:01.148Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -102,6 +102,11 @@
     "add-skills-modal-search.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T00:16:55.114Z"
+    },
+    "list-skill-packs-query": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:17:01.147Z"
     }
   }
 }
