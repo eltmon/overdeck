@@ -161,7 +161,11 @@ terminal backend (Herdr by default, tmux when `terminal.backend: tmux`).
   claude-code, `ohmypi-parser.ts`, `codex-parser.ts`, legacy `pi-parser.ts`),
   `cost.ts` (pricing table, `getPricing`), `overdeck/cost.ts` (the two-door
   CostWriter: `record()` dedupes by requestId/sourceFile → append-only archive →
-  `cost_events` SQLite; `reconcile({source})` sweeps per-agent session dirs),
+  `cost_events` SQLite; `recordAll()` is the batched, paced form: archive written
+  once per 1,000-event chunk, no bus emit; `reconcile({source})` sweeps per-agent
+  session dirs through `recordAll()`), `overdeck/cost-batch.ts` (the
+  `BEGIN IMMEDIATE` transaction primitive, the lock-hold pacer and
+  `toCostEventRow`, PAN-6109),
   `overdeck/cost-issue-rollup.ts` (trigger-maintained `cost_issue_rollup` table read by
   `getCostsByIssue`, PAN-4724).
   Live triggers: claude via WAL/transcript sync, ohmypi via
