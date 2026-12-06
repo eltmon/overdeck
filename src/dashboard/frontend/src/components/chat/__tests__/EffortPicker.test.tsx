@@ -117,3 +117,24 @@ describe('chat EffortPicker chip label (PAN-4255)', () => {
     expect(screen.queryByText(/Effort\s+unverified/)).toBeNull();
   });
 });
+
+describe('collapsible (PAN-6168)', () => {
+  it('renders the full and the compact label with the full accessible name', () => {
+    render(<EffortPicker value="high" onChange={vi.fn()} collapsible />);
+
+    const button = screen.getByRole('button', { name: 'Thinking: high' });
+    expect(button.getAttribute('title')).toMatch(/^Thinking: high/);
+
+    const compact = button.querySelector('[aria-hidden="true"]');
+    expect(compact).toHaveTextContent('high');
+    expect(compact?.querySelector('svg.lucide-brain')).toBeInTheDocument();
+  });
+
+  it('leaves the DOM unchanged without collapsible', () => {
+    render(<EffortPicker value="high" onChange={vi.fn()} />);
+
+    const chip = screen.getByTestId('effort-chip');
+    expect(chip).toHaveTextContent(/^Thinking: high$/);
+    expect(chip).not.toHaveAttribute('aria-label');
+  });
+});

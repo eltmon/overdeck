@@ -109,3 +109,20 @@ describe('SendModeMenu newConversation', () => {
     expect(button()).toBeDisabled();
   });
 });
+
+describe('collapsible (PAN-6168)', () => {
+  it('renders the compact label for when the limit resets', () => {
+    renderMenu({ value: 'when_limit_resets', newConversation: true, scheduleAvailable: true, collapsible: true, sessionAlive: false });
+
+    const btn = screen.getByRole('button', { name: 'Send: when the limit resets' });
+    const compact = btn.querySelector('[aria-hidden="true"]');
+    expect(compact).toHaveTextContent('at reset');
+    expect(compact?.querySelector('svg.lucide-clock')).toBeInTheDocument();
+  });
+
+  it('leaves the title and text unchanged without collapsible', () => {
+    renderMenu();
+    expect(button()).toHaveAttribute('title', 'How your message reaches a busy agent');
+    expect(button()).not.toHaveAttribute('aria-label');
+  });
+});

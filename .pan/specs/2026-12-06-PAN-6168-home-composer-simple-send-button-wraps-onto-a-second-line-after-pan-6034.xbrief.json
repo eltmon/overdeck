@@ -1,0 +1,504 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T01:34:35Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6168: Home composer (Simple): Send button wraps onto a second line after PAN-6034",
+    "updated": "2026-12-06T01:42:13.303Z"
+  },
+  "plan": {
+    "id": "pan-6168",
+    "title": "Home composer (Simple): Send button wraps onto a second line after PAN-6034",
+    "status": "running",
+    "uid": "52980e1f-2d57-4919-bbea-131864234456",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T01:34:35Z",
+    "updated": "2026-12-06T01:42:13.303Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6168",
+        "label": "PAN-6168",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6168.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "dashboard",
+      "frontend",
+      "home",
+      "composer",
+      "layout",
+      "regression"
+    ],
+    "narratives": {
+      "Problem": "The Home composer toolbar has flex-wrap at every width, so when its controls do not fit they wrap at natural width instead of shrinking. PAN-6034 added the + button and the Send-mode chip, pushing the row to ~715 px against 694 px of room in the 712 px card. Simple Home's card is 712 px at every window width, and Advanced Home's is 712 px at a 1024 px window, so Send and its arrow drop to a second line under +. Measured with Playwright on the live dashboard (build 1219139).",
+      "Proposal": "Make the Home toolbar one row at sm and up (flex-nowrap, max-sm:flex-wrap keeps the phone layout). Group the model, Thinking and Send-mode chips in a flex-1 pickers group and the mic and Send button in a shrink-0 actions group at the right end. Give EffortPicker and SendModeMenu an opt-in collapsible prop that renders a full and an aria-hidden compact label (icon plus one word) with aria-label = full label. A Home-only size container on the card swaps in the compact Send-mode label below 740 px of card content and the compact Thinking label below 700 px; beyond that the model label truncates, with a new title tooltip on the ModelPicker trigger. A CI Playwright spec on the isolated dashboard asserts Send stays on +'s row across widths and both modes, and attaches card screenshots.",
+      "NonGoals": "- The phone-width Home layout (PAN-5976): the Home mode button clipping in pages/HomePage.tsx and any change to the existing max-sm rules beyond adding max-sm:flex-wrap\n- Changing the conversation composer (ComposerToolbar.tsx) layout or labels\n- Collapsing the project chip to an icon; it keeps its max-w-[220px] truncation\n- Collapsing the 'effort n/a for this model' hint\n- Pixel-baseline screenshot comparison (toHaveScreenshot)\n- Changing .composerBox, its 760 px cap, or the Home page column widths\n- Any JS width measurement (ResizeObserver) for label collapse"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix the wrap structurally: toolbar flex-nowrap at sm and up, +/mic/Send shrink-0, Send in a right-end actions group.",
+        "rationale": "The root cause is the unconditional flex-wrap; tuning a breakpoint to the 21 px overflow would break again on the next added control. The conversation composer's toolbar (the issue's named reference) has no wrap."
+      },
+      {
+        "summary": "Width-keyed CSS container query on a Home-only .homeComposerCard: below 740 px of card content the Send-mode and Thinking chips both switch to compact labels (one threshold), rather than always-compact labels on Home.",
+        "rationale": "Advanced Home at wide windows has room for every full label (758 px content). Measured compact widths (Send mode 90 px, Thinking 74 px vs 119/114 full) show Send mode alone saves only 29 px (8 px spare at the 712 px card), so one threshold for both leaves 48 px of margin. Container queries need no JS and cause no layout shift."
+      },
+      {
+        "summary": "Strict collapse priority: Thinking and Send-mode wrappers are shrink-0 at sm and up; only the model chip shrinks and truncates.",
+        "rationale": "Plain proportional shrinking clips 'Thinking: hig...' mid-word; the issue asks for Send mode and Thinking to shorten and the model chip to truncate."
+      },
+      {
+        "summary": "Compact forms are an icon plus one word: Thinking = Brain + level; Send mode = Clock + 'normal'/'at reset'/'interrupt'/'after turn'.",
+        "rationale": "The issue allows 'shorten or become icons'; icon-only chips would look alike and say nothing without hovering."
+      },
+      {
+        "summary": "collapsible is an opt-in prop; both labels render, aria-label keeps the full label, the compact span is aria-hidden.",
+        "rationale": "Existing unit and Playwright tests pin the accessible names and text content 'Thinking: high' / 'Send: normally'; tests/home-composer-menus.spec.ts silently skips its Send-mode branch if the name changes. Opt-in leaves the conversation composer's DOM unchanged."
+      },
+      {
+        "summary": "ModelPicker trigger gets title={label} unconditionally.",
+        "rationale": "The issue requires a tooltip on the truncated model chip; the conversation composer also truncates, and a title on a button with text content changes no accessible name."
+      },
+      {
+        "summary": "The 'screenshot test' asserts bounding-box geometry and attaches card screenshots; no toHaveScreenshot baselines.",
+        "rationale": "The repo's only toHaveScreenshot spec is not in CI's test:playwright list, and pixel baselines differ between the CI runner and operators' machines. Geometry is what the acceptance criterion actually states (Send on the first row)."
+      },
+      {
+        "summary": "Leave the existing max-sm (phone) rules in place; PAN-5976 keeps the phone layout and mode-button work.",
+        "rationale": "The issue asks only that this fix not conflict with PAN-5976; no in-flight PAN-5976 branch or workspace exists."
+      },
+      {
+        "summary": "Cover extra cases beyond the issue's three widths: a 700 px window, a 390 px phone in both modes, and a long project name.",
+        "rationale": "The issue says Send must hold 'down to the narrowest width the composer allows', and the measured layout varies with content (chip label) more than with window width."
+      }
+    ],
+    "items": [
+      {
+        "id": "effort-collapsible",
+        "title": "EffortPicker: opt-in collapsible compact label",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/EffortPicker.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/chat/__tests__/EffortPicker.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/EffortPicker.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "EffortPicker.test.tsx passes, including the new 'collapsible (PAN-6168)' describe block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1 exactly. Add `collapsible?: boolean` (default false) to EffortPickerProps. Import Brain from lucide-react. Compute compactLabel = pending ? 'Applying…' : SHORT_LABELS[chip ? chip.level : selected.id].toLowerCase(). When collapsible: the trigger button gets aria-label={buttonLabel} and title = [buttonLabel, buttonTitle] joined by ' · '; the label span gets classes pickerLabel + pickerLabelFull; after it render <span className={styles.pickerLabelCompact} aria-hidden=\"true\"><Brain size={12} className=\"shrink-0\" /><span className=\"min-w-0 truncate\">{compactLabel}</span></span>. When not collapsible the DOM stays exactly as today. In command-deck.module.css, directly after the .pickerLabel block (~line 4541), add .pickerLabelFull { min-width: 0; } and .pickerLabelCompact { display: none; align-items: center; gap: 4px; min-width: 0; overflow: hidden; font-size: 12px; white-space: nowrap; } with the PAN-6168 comment from the PRD. Add the two tests named in PRD WI-1 step 6."
+        },
+        "items": [
+          {
+            "id": "effort-collapsible.ac1",
+            "title": "Given <EffortPicker value=\"high\" collapsible />, when rendered, then getByRole('button', { name: 'Thinking: high' }) exists and its aria-hidden compact span renders the text 'high' and contains svg.lucide-brain",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effort-collapsible.ac2",
+            "title": "Given <EffortPicker value=\"high\" /> without collapsible, when rendered, then the effort-chip button's text content matches /^Thinking: high$/ and it has no aria-label attribute (existing EffortPicker tests pass unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "effort-collapsible.ac3",
+            "title": "command-deck.module.css contains a .pickerLabelCompact rule with display: none and a .pickerLabelFull rule after the .pickerLabel rule (checked from the diff; no test reads the CSS file)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "sendmode-collapsible",
+        "title": "SendModeMenu: opt-in collapsible compact label",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/SendModeMenu.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/SendModeMenu.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/SendModeMenu.test.tsx src/components/chat/__tests__/ComposerFooter.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SendModeMenu.test.tsx and ComposerFooter.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2 exactly. Add `short: string` to interface SendMode and set it on every mode in sendModes(): normally -> 'normal', interrupt now -> 'interrupt', after this turn -> 'after turn', when the limit resets -> 'at reset'. Add `collapsible?: boolean` (default false) to SendModeMenuProps. Import Clock from lucide-react. When collapsible: title = `Send: ${selected.label} · How your message reaches a busy agent`, aria-label = `Send: ${selected.label}`, the label span gets pickerLabel + pickerLabelFull, and after it render <span className={styles.pickerLabelCompact} aria-hidden=\"true\"><Clock size={12} className=\"shrink-0\" /><span className=\"min-w-0 truncate\">{selected.short}</span></span>. Without collapsible the DOM, title and text are unchanged. Uses the CSS classes added by effort-collapsible. Add the tests named in PRD WI-2 step 5."
+        },
+        "items": [
+          {
+            "id": "sendmode-collapsible.ac1",
+            "title": "Given <SendModeMenu value=\"when_limit_resets\" newConversation scheduleAvailable collapsible sessionAlive={false} />, when rendered, then the button's accessible name is 'Send: when the limit resets' and its aria-hidden compact span renders 'at reset' with svg.lucide-clock",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "sendmode-collapsible.ac2",
+            "title": "Given SendModeMenu without collapsible, when rendered, then the button's title is exactly 'How your message reaches a busy agent', it has no aria-label, and its text content reads 'Send: <label>' (existing SendModeMenu and ComposerFooter tests pass unchanged)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "model-picker-tooltip",
+        "title": "ModelPicker trigger shows the full model name as its tooltip",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/chat/ModelPicker.tsx",
+            "src/dashboard/frontend/src/components/chat/__tests__/ModelPicker.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/chat/__tests__/ModelPicker.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ModelPicker.test.tsx passes, including the new trigger-title test",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. On the ModelPicker trigger <button className={styles.pickerBtn} ...> (~line 468) add title={label}, where label is `const label = selectedModel?.label ?? value;` (~line 463). Add a ModelPicker.test.tsx test that renders the picker with value 'claude-fable-5' (fallback label 'Claude Fable 5 (1M context)') using the file's existing render and fetch-mock setup, and asserts the trigger button (closest('button') of the label text) has title 'Claude Fable 5 (1M context)'."
+        },
+        "items": [
+          {
+            "id": "model-picker-tooltip.ac1",
+            "title": "Given a ModelPicker with value 'claude-fable-5', when rendered, then the trigger button has title 'Claude Fable 5 (1M context)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "model-picker-tooltip.ac2",
+            "title": "Given the ModelPicker trigger with its new title, when rendered, then the button's accessible name still comes from its text content (no aria-label attribute), and the existing ModelPicker.test.tsx cases still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-toolbar-row",
+        "title": "Home composer toolbar: one row with pickers and actions groups and container-query collapse",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6168",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "home-row-playwright",
+            "docs-home-row"
+          ],
+          "files_scope": [
+            "src/dashboard/frontend/src/components/home/HomeComposer.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/styles/command-deck.module.css",
+            "src/dashboard/frontend/src/components/home/__tests__/HomeComposer.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/home/__tests__/HomeComposer.test.tsx src/components/home/__tests__/HomeComposer.sendMode.test.tsx",
+            "npm run typecheck",
+            "npm run lint"
+          ],
+          "expected_outputs": [
+            "HomeComposer.test.tsx (with the new 'toolbar row (PAN-6168)' block) and HomeComposer.sendMode.test.tsx pass",
+            "typecheck and lint complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4 exactly. (1) Card div: className `${styles.composerBox} ${styles.homeComposerCard}`. (2) Toolbar: className `${styles.composerToolbar} flex-nowrap gap-y-1 max-sm:flex-wrap`, add data-testid=\"home-composer-toolbar\"; children in order: the + button (unchanged); the project slot (unchanged classes 'min-w-0 max-sm:order-first max-sm:basis-full'); a new pickers group <div className=\"flex min-w-0 flex-1 basis-0 items-center\" data-testid=\"home-composer-pickers\"> holding the model slot (className 'min-w-0 max-sm:[&_[class*=pickerLabel]]:hidden', keep data-testid home-composer-model), the effort slot (className `${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`, data-testid home-composer-effort, EffortPicker gets collapsible) and, when scheduleAvailable, the send-mode slot (className `${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`, keep data-testid home-composer-send-mode, SendModeMenu gets collapsible); then a new actions group <div className=\"ml-auto flex shrink-0 items-center\" data-testid=\"home-composer-actions\"> holding the voice button and HomeSendButton. Remove the composerToolbarSpacer div from HomeComposer only (keep the CSS class; ComposerToolbar.tsx uses it). Keep every existing control prop unchanged. Replace the NFR-3 comment with the PAN-6168 comment from the PRD and add the header sentence. (3) CSS after the effort-collapsible rules: .homeComposerCard { container: home-composer / inline-size; }, .homeCollapsibleSlot { min-width: 0; }, and one rule @container home-composer (max-width: 739px) { .homeCollapsibleSlot .pickerLabelFull { display: none; } .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; } } with the PAN-6168 comment from the PRD. Do not modify .composerBox. (4) Add the four tests in PRD WI-4 step 5."
+        },
+        "items": [
+          {
+            "id": "home-toolbar-row.ac1",
+            "title": "Given the Home composer renders, then the element with data-testid home-composer-toolbar has classes flex-nowrap and max-sm:flex-wrap and does not have the bare class flex-wrap",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-toolbar-row.ac2",
+            "title": "Given the Home composer renders, then home-composer-actions is the toolbar's lastElementChild and contains the 'Voice input', 'Start a conversation' and 'Other ways to send' buttons",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-toolbar-row.ac3",
+            "title": "Given the Home composer renders, then the button inside home-composer-effort has aria-label 'Thinking: high' and an aria-hidden compact span, and the button inside home-composer-send-mode has aria-label 'Send: normally'; the existing tests using name /^Thinking: high$/ and /^Send: normally/ still pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-toolbar-row.ac4",
+            "title": "The home-composer-card element contains the styles.homeComposerCard class, and command-deck.module.css contains one '@container home-composer (max-width: 739px)' rule that swaps .homeCollapsibleSlot .pickerLabelFull for .pickerLabelCompact, with .composerBox unchanged (CSS checked from the diff; no test reads the CSS file)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "home-row-playwright",
+        "title": "Playwright spec: Send stays on the first toolbar row across widths, in CI",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6168-home-composer-row.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6168-home-composer-row.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes without errors",
+            "every case in pan-6168-home-composer-row.spec.ts passes against the isolated dashboard, each with an attached card screenshot"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-6",
+            "FR-7",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 exactly. New spec modeled on tests/pan-6033-home-sheet.spec.ts: startIsolatedDashboard in beforeAll, stop in afterAll, test.setTimeout(120_000), one browser.newContext({ viewport }) per case closed in finally, ws/rpc closed via routeWebSocket. Fixtures: localStorage overdeck:ui-mode; stub /api/registered-projects (overdeck; long-name case 'customer-onboarding-analytics-pipeline'); patch /api/settings via route.fetch() to set models.default_conversation_model = 'claude-fable-5'; stub /api/settings/available-models with { anthropic: [{ id: 'claude-fable-5', name: 'Claude Fable 5 (1M context)', costPer1MTokens: 30 }] }; stub /api/prerequisites* with pan-6033's PREREQUISITES. Preconditions per case: Fable label visible in home-composer-model, role img 'Expensive model' visible, home-composer-send-mode visible. Cases: Simple and Advanced at 1600x900, 1280x800, 1024x768; Simple at 700x800; Simple and Advanced at 390x844; Simple 1280x800 with the long project name. Assertions per PRD WI-5 steps 5-7 (Send/arrow centers within 2 px of +, arrow right-most and inside the toolbar, controls on +'s row at >=700, chip row above at 390, no horizontal scroll, Fable label scrollWidth <= clientWidth at the six desktop cases, title tooltip in the long-name case, compact/full label visibility at Simple 1280 (both chips compact) and Advanced 1600 (both full)). Attach card.screenshot() per case via testInfo.attach and also write to $PAN_6168_SCREENSHOTS when set. No toHaveScreenshot. Append tests/pan-6168-home-composer-row.spec.ts to the test:playwright script in src/dashboard/frontend/package.json. Build first: the fixture serves dist."
+        },
+        "items": [
+          {
+            "id": "home-row-playwright.ac1",
+            "title": "Given Simple and Advanced Home at 1600, 1280 and 1024 px with the Fable model and chip 'In overdeck', when the spec runs, then the Send button and its arrow have vertical centers within 2 px of the + button, the arrow is the right-most toolbar button, and the Fable label's scrollWidth <= clientWidth",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-row-playwright.ac2",
+            "title": "Given Simple at 700 px, Simple and Advanced at 390 px, and Simple at 1280 px with a long project name, when the spec runs, then Send stays on +'s row, the page scrollWidth does not exceed the viewport, the chip sits on its own row at 390 px, and the long-name case's model trigger has title 'Claude Fable 5 (1M context)'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-row-playwright.ac3",
+            "title": "Given Simple at 1280 px, when the spec runs, then the compact labels inside home-composer-send-mode and home-composer-effort render visible and their full labels are hidden; given Advanced at 1600 px, then the full 'Send: normally' and 'Thinking: high' labels render visible and the compact labels are hidden",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "home-row-playwright.ac4",
+            "title": "Each case attaches a PNG screenshot of the home-composer-card via testInfo.attach, the spec fails its preconditions if the Fable label, the 'Expensive model' icon or the Send-mode chip is missing, and src/dashboard/frontend/package.json's test:playwright script lists tests/pan-6168-home-composer-row.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-home-row",
+        "title": "Docs and changelog for the one-row Home toolbar",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T01:34:35Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6168",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "features/dashboard-views.mdx",
+            "changelog.d/pan-6168.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6 exactly. (1) docs/DASHBOARD-ARCHITECTURE.md, the '**Home composer** (PAN-4280, PAN-6032)' paragraph (~line 222): after the sentence ending 'a mic and `HomeSendButton`.' insert the PRD's paragraph naming the one-row toolbar, .homeComposerCard (container home-composer / inline-size), the single 740 px card-content threshold below which the Send-mode and Thinking chips show compact labels, the collapsible prop with aria-label keeping the full name, the model title tooltip, and the max-sm wrap. (2) features/dashboard-views.mdx (~line 92 paragraph): after 'Model and Thinking pickers sit in the same toolbar, and the mic button dictates into the composer.' insert the PRD's two user-facing sentences. (3) Create changelog.d/pan-6168.md with the exact '#### Fixed' bullet from the PRD. Run npm run lint:docs."
+        },
+        "items": [
+          {
+            "id": "docs-home-row.ac1",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md's Home composer paragraph contains .homeComposerCard, the 740 px threshold below which the Send-mode and Thinking chips show compact labels, the collapsible prop with aria-label keeping the full label, and the ModelPicker title tooltip",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-home-row.ac2",
+            "title": "features/dashboard-views.mdx contains the sentences saying the send button stays at the right end of the Home composer toolbar and that a long model name is cut short with the full name on hover",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-home-row.ac3",
+            "title": "changelog.d/pan-6168.md exists with exactly one '#### Fixed' heading and one bullet linking #6168, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "effort-collapsible",
+        "to": "sendmode-collapsible",
+        "type": "blocks"
+      },
+      {
+        "from": "effort-collapsible",
+        "to": "home-toolbar-row",
+        "type": "blocks"
+      },
+      {
+        "from": "sendmode-collapsible",
+        "to": "home-toolbar-row",
+        "type": "blocks"
+      },
+      {
+        "from": "home-toolbar-row",
+        "to": "home-row-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "model-picker-tooltip",
+        "to": "home-row-playwright",
+        "type": "blocks"
+      },
+      {
+        "from": "home-toolbar-row",
+        "to": "docs-home-row",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6168-home-composer-simple-send-button-wraps-onto-a-second-line-after-pan-6034.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

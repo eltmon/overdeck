@@ -4547,6 +4547,40 @@
   white-space: nowrap;
 }
 
+/* PAN-6168: a collapsible picker's short label. Hidden unless a container
+   query (the Home composer's, below) swaps it in for .pickerLabelFull. */
+.pickerLabelFull {
+  /* Same box as .pickerLabel (which also sets this); the class is a query target. */
+  min-width: 0;
+}
+
+.pickerLabelCompact {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* PAN-6168: the Home composer card is a size container. Below 740 px of card
+   content the Send-mode and Thinking chips switch to compact labels, so the
+   toolbar stays on one row with Send at its right end; past that the model
+   label truncates. See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
+.homeComposerCard {
+  container: home-composer / inline-size;
+}
+
+.homeCollapsibleSlot {
+  min-width: 0;
+}
+
+@container home-composer (max-width: 739px) {
+  .homeCollapsibleSlot .pickerLabelFull { display: none; }
+  .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
+}
+
 /* Provider icon inside picker trigger button */
 .pickerProviderIcon {
   width: 14px;

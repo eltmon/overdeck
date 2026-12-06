@@ -7,7 +7,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { Brain, ChevronDown } from 'lucide-react';
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel } from '@overdeck/contracts';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
 import { EFFORT_SOURCE_LABELS, type EffortChip } from './effortChip';
@@ -52,9 +52,11 @@ interface EffortPickerProps {
   title?: string;
   /** Effort level IDs available for the current model. Empty = not supported. */
   availableLevels?: readonly string[];
+  /** PAN-6168: render a compact label too; the Home composer's CSS shows it when the card is narrow. */
+  collapsible?: boolean;
 }
 
-export function EffortPicker({ value, onChange, disabled = false, availableLevels, chip = null, pending = false, title }: EffortPickerProps) {
+export function EffortPicker({ value, onChange, disabled = false, availableLevels, chip = null, pending = false, title, collapsible = false }: EffortPickerProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -92,6 +94,7 @@ export function EffortPicker({ value, onChange, disabled = false, availableLevel
   // PAN-5295 D2-12: "Thinking: <level>"; the source moves to the tooltip.
   const buttonLabel = pending ? 'Applying…' : `Thinking: ${SHORT_LABELS[chip ? chip.level : selected.id].toLowerCase()}`;
   const buttonTitle = [title, chip?.source ? `Source: ${EFFORT_SOURCE_LABELS[chip.source]}` : null].filter(Boolean).join(' · ') || undefined;
+  const compactLabel = pending ? 'Applying…' : SHORT_LABELS[chip ? chip.level : selected.id].toLowerCase();
 
   if (noEffort) {
     return (
@@ -107,12 +110,19 @@ export function EffortPicker({ value, onChange, disabled = false, availableLevel
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
-        title={buttonTitle}
+        title={collapsible ? [buttonLabel, buttonTitle].filter(Boolean).join(' · ') : buttonTitle}
+        aria-label={collapsible ? buttonLabel : undefined}
         type="button"
         data-testid="effort-chip"
         data-observed={chip ? String(chip.observed) : undefined}
       >
-        <span className={styles.pickerLabel}>{buttonLabel}</span>
+        <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>{buttonLabel}</span>
+        {collapsible && (
+          <span className={styles.pickerLabelCompact} aria-hidden="true">
+            <Brain size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">{compactLabel}</span>
+          </span>
+        )}
         <ChevronDown size={11} />
       </button>
 
