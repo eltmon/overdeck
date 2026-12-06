@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:28:37.201Z",
+  "updated": "2026-12-06T03:28:45.198Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "tmux-inventory-one-list-panes.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T03:28:37.200Z"
+    },
+    "du-worktree-slots": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:28:45.198Z"
     }
   }
 }
