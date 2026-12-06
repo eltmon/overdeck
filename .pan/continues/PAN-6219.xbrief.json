@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6219",
   "created": "2026-12-06T20:22:30.853Z",
-  "updated": "2026-12-06T20:39:13.373Z",
+  "updated": "2026-12-06T20:39:20.658Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -168,6 +168,11 @@
     "real-chromium-check.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:39:13.372Z"
+    },
+    "browser-uat": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:39:20.658Z"
     }
   }
 }
