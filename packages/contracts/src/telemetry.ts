@@ -458,6 +458,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "activity",
   "admin",
   "agent-directory",
+  "agent-isolation",
   "agent-requests",
   "agents",
   "anywhere",
