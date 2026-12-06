@@ -4,7 +4,7 @@ import { Schema } from 'effect'
 import { toast } from 'sonner'
 import type { DashboardSnapshot, DomainEvent } from '@overdeck/contracts'
 import { applyEvent, DomainEvent as DomainEventSchema, INITIAL_READ_MODEL_STATE } from '@overdeck/contracts'
-import { BOOTSTRAP_TIMEOUT_MS, EventRouter, eventRouterReconnectDelayMs } from './EventRouter'
+import { BOOTSTRAP_TIMEOUT_MS, bootstrapTimeoutMs, EventRouter, eventRouterReconnectDelayMs, NATIVE_BOOTSTRAP_TIMEOUT_MS } from './EventRouter'
 import { useDashboardStore } from '../lib/store'
 import { deriveConnectionPhase, useConnectionState } from '../lib/connectionState'
 import { installStrictFetchMock } from '../test-utils/strictFetchMock'
@@ -930,6 +930,40 @@ describe('EventRouter memory updates', () => {
 
     random.mockRestore()
     error.mockRestore()
+  })
+
+  it('bootstrapTimeoutMs is 20000 in the browser and 60000 when __OVERDECK_NATIVE__ is true', () => {
+    expect(bootstrapTimeoutMs()).toBe(BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(20_000)
+    ;(globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    expect(bootstrapTimeoutMs()).toBe(NATIVE_BOOTSTRAP_TIMEOUT_MS)
+    expect(bootstrapTimeoutMs()).toBe(60_000)
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
+  })
+
+  it('a native bootstrap still pending at 20 s does not fail', async () => {
+    (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__ = true
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    request.mockReturnValue(new Promise<DashboardSnapshot>(() => {}))
+
+    render(<EventRouter />)
+
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_001)
+    })
+    expect(error).not.toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NATIVE_BOOTSTRAP_TIMEOUT_MS - 20_001 + 1)
+    })
+    expect(error).toHaveBeenCalledWith('[EventRouter] bootstrap failed:', expect.anything())
+
+    error.mockRestore()
+    delete (globalThis as { __OVERDECK_NATIVE__?: boolean }).__OVERDECK_NATIVE__
   })
 
   it('keeps polling past three minutes without an overlay when getSnapshot keeps failing', async () => {
