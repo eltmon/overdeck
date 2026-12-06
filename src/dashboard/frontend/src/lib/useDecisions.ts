@@ -231,10 +231,13 @@ export function isBlockingDecision(kinds: ReadonlyArray<string>): boolean {
   return kinds.some((k) => BLOCKING_KINDS.has(k));
 }
 
-export function fetchConversationPendingInput(signal?: AbortSignal): Promise<ConversationPendingInputRow[]> {
-  return fetchWithTimeout('/api/conversations/pending-input', { signal })
-    .then((res) => (res.ok ? res.json() : []))
-    .catch(() => []);
+/** PAN-6220 FR-1: a non-OK response, a timeout, a network error, or a 200 body that is not an array all throw, so react-query keeps the last good rows and never records a success (the PAN-5541 D12 pattern). */
+export async function fetchConversationPendingInput(signal?: AbortSignal): Promise<ConversationPendingInputRow[]> {
+  const res = await fetchWithTimeout('/api/conversations/pending-input', { signal });
+  if (!res.ok) throw new Error(`pending-input fetch failed: ${res.status}`);
+  const body: unknown = await res.json();
+  if (!Array.isArray(body)) throw new Error('pending-input fetch: malformed body');
+  return body as ConversationPendingInputRow[];
 }
 
 /** PAN-4941, PAN-4942 — a pending agent request as `GET /api/agent-requests` serves it (never a value). */

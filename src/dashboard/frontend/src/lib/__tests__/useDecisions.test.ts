@@ -22,6 +22,7 @@ import {
   type Decision,
   diskAlertDecisions,
   fetchAgentRequests,
+  fetchConversationPendingInput,
   harnessUpdateDecisions,
   isBlockingDecision,
   useDecisions,
@@ -564,6 +565,33 @@ describe('fetchAgentRequests (PAN-5541 D12)', () => {
   });
 });
 
+describe('fetchConversationPendingInput (PAN-6220 FR-1)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('rejects on a 503', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
+    await expect(fetchConversationPendingInput()).rejects.toThrow(/503/);
+  });
+
+  it('rejects when fetch throws', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('network down'); }));
+    await expect(fetchConversationPendingInput()).rejects.toThrow();
+  });
+
+  it('rejects on a 200 body that is not an array', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ x: 1 }), { status: 200 })));
+    await expect(fetchConversationPendingInput()).rejects.toThrow(/malformed/);
+  });
+
+  it('resolves the rows of a 200 array body', async () => {
+    const rows = [{ name: 'conv-a', kind: 'ask-user-question' }];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(rows), { status: 200 })));
+    await expect(fetchConversationPendingInput()).resolves.toEqual(rows);
+  });
+});
+
 describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
   const originalFetch = global.fetch;
   afterEach(() => {
@@ -571,7 +599,13 @@ describe('usePendingAgentRequestDecisions (PAN-5541 NFR-2)', () => {
   });
 
   it('shares one fetch of /api/agent-requests with useDecisions via the common query key', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ requests: [] }), { status: 200 }));
+    // PAN-6220: answer each feed with its own shape, so a refetch of a seeded
+    // feed (pending-input, disk-alert) cannot parse `{ requests: [] }` as rows.
+    const fetchMock = vi.fn(async (url: RequestInfo | URL) => {
+      if (String(url).includes('/api/agent-requests')) return new Response(JSON.stringify({ requests: [] }), { status: 200 });
+      if (String(url).includes('/api/conversations/pending-input')) return new Response(JSON.stringify([]), { status: 200 });
+      return new Response('', { status: 404 });
+    });
     global.fetch = fetchMock as unknown as typeof fetch;
 
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
