@@ -1,13 +1,15 @@
 /**
  * Claude Code transcript storage (PAN-3958 CH-7, D11): the only place that knows
  * where Claude Code keeps session transcripts,
- * `~/.claude/projects/<encoded cwd>/<session-id>.jsonl`.
+ * `~/.claude/projects/<encoded cwd>/<session-id>.jsonl`, and their subagent
+ * transcripts, `<session-id>/subagents/agent-*.jsonl` and
+ * `<session-id>/subagents/workflows/<run>/agent-*.jsonl` (PAN-6212).
  *
  * Leaf module: imports only `node:*`, so any layer can import it without
  * creating a cycle. `npm run lint:harness-storage` keeps these paths from being
  * rebuilt anywhere else.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, type Dirent } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -63,4 +65,76 @@ export function sessionFilePath(cwd: string, sessionId: string): string {
  */
 export function claudeSessionTranscriptExists(cwd: string, sessionId: string): boolean {
   return existsSync(sessionFilePath(cwd, sessionId));
+}
+
+const SESSION_DIR_NAME_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AGENT_TRANSCRIPT_FILE_RE = /^agent-.+\.jsonl$/;
+
+export interface ClaudeSubagentTranscript {
+  /** Absolute path of the agent-*.jsonl file. */
+  path: string;
+  /** UUID name of the session directory that contains it. */
+  parentSessionId: string;
+}
+
+export interface ClaudeSubagentListing {
+  transcripts: ClaudeSubagentTranscript[];
+  /** Directory reads that failed for a reason other than ENOENT/ENOTDIR. */
+  errors: Array<{ path: string; error: string }>;
+}
+
+/**
+ * Subagent transcripts of every session in one Claude project directory:
+ * `<projectDir>/<session>/subagents/agent-*.jsonl` and
+ * `<projectDir>/<session>/subagents/workflows/<run>/agent-*.jsonl`.
+ * Missing directories yield nothing; other read failures are returned in
+ * `errors`. Transcripts are sorted by path. `readDir` is a test seam
+ * (defaults to `readdirSync`).
+ */
+export function listClaudeSubagentTranscripts(
+  projectDir: string,
+  readDir: (path: string) => Dirent[] = (path) => readdirSync(path, { withFileTypes: true }),
+): ClaudeSubagentListing {
+  const transcripts: ClaudeSubagentTranscript[] = [];
+  const errors: Array<{ path: string; error: string }> = [];
+
+  const tryRead = (dirPath: string): Dirent[] => {
+    try {
+      return readDir(dirPath);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return [];
+      errors.push({ path: dirPath, error: err instanceof Error ? err.message : String(err) });
+      return [];
+    }
+  };
+
+  for (const sessionEntry of tryRead(projectDir)) {
+    if (!sessionEntry.isDirectory() || !SESSION_DIR_NAME_RE.test(sessionEntry.name)) continue;
+    const parentSessionId = sessionEntry.name;
+    const subagentsDir = join(projectDir, parentSessionId, 'subagents');
+
+    for (const subagentEntry of tryRead(subagentsDir)) {
+      if (subagentEntry.isFile() && AGENT_TRANSCRIPT_FILE_RE.test(subagentEntry.name)) {
+        transcripts.push({ path: join(subagentsDir, subagentEntry.name), parentSessionId });
+        continue;
+      }
+
+      if (subagentEntry.isDirectory() && subagentEntry.name === 'workflows') {
+        const workflowsDir = join(subagentsDir, subagentEntry.name);
+        for (const workflowRunEntry of tryRead(workflowsDir)) {
+          if (!workflowRunEntry.isDirectory()) continue;
+          const runDir = join(workflowsDir, workflowRunEntry.name);
+          for (const runFileEntry of tryRead(runDir)) {
+            if (runFileEntry.isFile() && AGENT_TRANSCRIPT_FILE_RE.test(runFileEntry.name)) {
+              transcripts.push({ path: join(runDir, runFileEntry.name), parentSessionId });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  transcripts.sort((a, b) => a.path.localeCompare(b.path));
+  return { transcripts, errors };
 }
