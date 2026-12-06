@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:51:57.870Z",
+  "updated": "2026-12-06T18:52:58.530Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,22 @@
       "doneAt": "2026-12-06T18:51:56.924Z"
     },
     "tools-block-skill-line": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6211",
-      "claimedAt": "2026-12-06T18:51:57.870Z"
+      "claimedAt": "2026-12-06T18:51:57.870Z",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
+    },
+    "tools-block-skill-line.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T18:52:58.530Z"
     }
   }
 }
