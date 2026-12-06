@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:38:22.923Z",
+  "updated": "2026-12-06T22:42:26.685Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -53,9 +53,18 @@
       "doneAt": "2026-12-06T22:38:21.496Z"
     },
     "titles-orders-skill-packs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6237",
-      "claimedAt": "2026-12-06T22:38:22.923Z"
+      "claimedAt": "2026-12-06T22:38:22.923Z",
+      "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-orders-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-orders-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:42:26.685Z"
     }
   }
 }
