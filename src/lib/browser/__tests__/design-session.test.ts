@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { DESIGN_BINDING, DESIGN_WORLD } from '../design/design-session.js';
 import { OVERLAY_SOURCE } from '../design/overlay.generated.js';
+import { PAGE_WORLD_INSTALL } from '../design/page-world.generated.js';
 import type { ViewerOutput } from '../host-types.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, type HostHarness } from './browser-host-fakes.js';
@@ -132,6 +133,10 @@ describe('Design Mode session (PAN-6040 WI-11)', () => {
       expect.objectContaining({ type: 'designState', active: true, tool: 'select', unsupported: null, ended: null }),
     ]);
     expect(sent(cdp, 'Runtime.addBinding')).toEqual([{ name: DESIGN_BINDING, executionContextName: DESIGN_WORLD }]);
+    // CP-3: the page-world script is registered for every new document, so react-grab loads before React.
+    const pageWorldInstalls = () =>
+      sent(cdp, 'Page.addScriptToEvaluateOnNewDocument').filter((params) => params.source === PAGE_WORLD_INSTALL);
+    expect(pageWorldInstalls()).toEqual([{ source: PAGE_WORLD_INSTALL }]);
     expect(sent(cdp, 'Page.createIsolatedWorld')).toContainEqual({ frameId: 'main-frame', worldName: DESIGN_WORLD });
     const evaluations = sent(cdp, 'Runtime.evaluate').filter((params) => params.contextId === 7);
     expect(evaluations[0]!.expression).toBe(OVERLAY_SOURCE);
@@ -143,6 +148,7 @@ describe('Design Mode session (PAN-6040 WI-11)', () => {
     await controller.send({ ...START, tool: 'grab' });
     expect(designOutputs(await controller.outputs())).toEqual([expect.objectContaining({ active: true, tool: 'grab' })]);
     expect(sent(cdp, 'Runtime.addBinding')).toHaveLength(1);
+    expect(pageWorldInstalls()).toHaveLength(1);
   });
 
   it('forwards valid overlay batches to the controller and drops malformed ones', async () => {
