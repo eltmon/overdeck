@@ -148,6 +148,12 @@ describe('LoopQueueColumn', () => {
     expect(screen.getAllByTestId('loop-queue-row').map((el) => el.dataset.queueKey)).toEqual(['c', 'b', 'a']);
   });
 
+  it('drops the issue-id prefix from the row title, since the kind line shows the id', () => {
+    renderColumn({ items: [item({ title: 'PAN-1 — Do the thing' })] });
+    expect(screen.getByText('Do the thing')).toBeTruthy();
+    expect(screen.queryByText('PAN-1 — Do the thing')).toBeNull();
+  });
+
   it('shows Nothing is waiting on you with no items', () => {
     renderColumn();
     expect(screen.getByText('Nothing is waiting on you')).toBeTruthy();

@@ -60,6 +60,12 @@ export function sortQueueItems(items: readonly NeedsYouItem[]): NeedsYouItem[] {
 }
 
 /** D-6: the Decision that carries a conversation's harness for the answer transport. */
+/** The item's title without the `<ID> — ` prefix the selector adds; the kind line already shows the ID. */
+function rowTitle(item: NeedsYouItem): string {
+  const prefix = item.issueId ? `${item.issueId} — ` : null;
+  return prefix && item.title.startsWith(prefix) ? item.title.slice(prefix.length) : item.title;
+}
+
 function decisionFor(subject: PendingInputSubject, decisions: readonly Decision[]): Decision | undefined {
   return decisions.find((d) => !d.remote && d.id === subject.agentId && (d.source === 'agent') === (subject.source === 'agent'));
 }
@@ -277,7 +283,7 @@ function QueueRow({ item, decisions, selected, onSelect, now, error, onError, pi
           {age ? <><span aria-hidden>·</span><span>{age}</span></> : null}
         </>
       )}
-      title={item.title}
+      title={rowTitle(item)}
       body={body}
     />
   );
