@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-5602",
+  "created": "2026-12-06T20:13:17.098Z",
+  "updated": "2026-12-06T20:13:17.099Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "relay-cp3-record": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5602",
+      "claimedAt": "2026-12-06T20:13:17.098Z"
+    }
+  }
+}
