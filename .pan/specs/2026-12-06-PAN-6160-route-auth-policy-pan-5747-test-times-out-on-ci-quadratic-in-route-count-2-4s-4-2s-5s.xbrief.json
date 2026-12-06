@@ -4,17 +4,17 @@
     "created": "2026-12-06T00:04:50Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6160: route-auth-policy PAN-5747 test times out on CI (quadratic in route count; 2.4s -> 4.2s -> >5s)",
-    "updated": "2026-12-06T00:10:33.564Z"
+    "updated": "2026-12-06T00:14:21.347Z"
   },
   "plan": {
     "id": "pan-6160",
     "title": "route-auth-policy PAN-5747 test times out on CI (quadratic in route count; 2.4s -> 4.2s -> >5s)",
-    "status": "proposed",
+    "status": "running",
     "uid": "a68e55d1-1158-43bc-aaa6-53821ffb34f5",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T00:04:50Z",
-    "updated": "2026-12-06T00:10:33.564Z",
+    "updated": "2026-12-06T00:14:21.347Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6160",
@@ -200,5 +200,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
