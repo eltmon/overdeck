@@ -42236,7 +42236,8 @@ const PROVIDER_ENV_KEYS = new Set([
 	"OPENROUTER_API_KEY",
 	"NOUS_API_KEY",
 	"DASHSCOPE_API_KEY",
-	"QUANTUMLLAMA_API_KEY"
+	"QUANTUMLLAMA_API_KEY",
+	"SEMGREP_APP_TOKEN"
 ]);
 /** All keys that should be stripped by default. */
 const STRIPPED_KEYS = new Set([...LEAKED_ENV_KEYS, ...PROVIDER_ENV_KEYS]);
