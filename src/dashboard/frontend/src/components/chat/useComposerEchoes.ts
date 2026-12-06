@@ -1,13 +1,25 @@
 import { useEffect, useState } from 'react';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import type { ChatMessage, SubagentSummary } from './chat-types';
+import type { MessagesResponse } from './messagesQuery';
 import { useComposerStore, useConversationOptimistic, useConversationFailed } from '../../lib/composerStore';
 import { TURN_STALL_MS } from '../../lib/workingPhase';
 
-/** What a fresh server read of the transcript says, or null when the read failed. */
-export interface TranscriptCheck {
-  messages: ChatMessage[];
-  subagents?: SubagentSummary[];
-  streaming: boolean;
+/** Where the stall timer reads the transcript from the server: the panel's messages query. */
+export interface TranscriptSource {
+  queryClient: QueryClient;
+  queryKey: QueryKey;
+  queryFn: (context: { signal?: AbortSignal }) => Promise<MessagesResponse>;
+}
+
+/** A fresh server read of the transcript, or null when the read failed. */
+async function readTranscript({ queryClient, queryKey, queryFn }: TranscriptSource): Promise<MessagesResponse | null> {
+  try {
+    // staleTime: 0, because fetchQuery otherwise returns fresh cached data without calling queryFn.
+    return await queryClient.fetchQuery({ queryKey, queryFn, staleTime: 0 });
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -19,7 +31,8 @@ export interface TranscriptCheck {
  *
  * The live feed can also be stale (for example across a dashboard reload), and
  * then `messages` and `streaming` describe an old transcript. So when the stall
- * timer expires, `checkTranscript` reads the transcript from the server first:
+ * timer expires, the hook reads the transcript from the server first (through
+ * `transcriptSource`, the panel's messages query):
  * the bubble moves to the outbox only when that fresh read still has no record
  * of it and the agent is idle. A failed read proves nothing, so the check runs
  * again after another TURN_STALL_MS.
@@ -29,8 +42,12 @@ export function useComposerEchoes(
   messages: ChatMessage[],
   subagents: SubagentSummary[] = [],
   streaming = false,
-  checkTranscript?: () => Promise<TranscriptCheck | null>,
+  transcriptSource?: TranscriptSource,
 ) {
+  // Depend on the parts, not the object, so a caller may build it inline.
+  const sourceClient = transcriptSource?.queryClient;
+  const sourceKey = transcriptSource?.queryKey;
+  const sourceFn = transcriptSource?.queryFn;
   const optimistic = useConversationOptimistic(conversationName);
   const failed = useConversationFailed(conversationName);
   const reconcile = useComposerStore((state) => state.reconcileEchoes);
@@ -58,8 +75,8 @@ export function useComposerEchoes(
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const expire = async () => {
-      if (checkTranscript) {
-        const fresh = await checkTranscript();
+      if (sourceClient && sourceKey && sourceFn) {
+        const fresh = await readTranscript({ queryClient: sourceClient, queryKey: sourceKey, queryFn: sourceFn });
         if (cancelled) return;
         if (!fresh) {
           retryTimer = setTimeout(() => setCheckRetry((n) => n + 1), TURN_STALL_MS);
@@ -76,6 +93,6 @@ export function useComposerEchoes(
     const timer = setTimeout(() => { void expire(); },
       Math.max(0, Date.parse(pending.createdAt) + TURN_STALL_MS - Date.now()));
     return () => { cancelled = true; clearTimeout(timer); clearTimeout(retryTimer); };
-  }, [conversationName, optimistic, streaming, markNotFoundInTranscript, checkTranscript, reconcile, checkRetry]);
+  }, [conversationName, optimistic, streaming, markNotFoundInTranscript, sourceClient, sourceKey, sourceFn, reconcile, checkRetry]);
   return optimistic;
 }
