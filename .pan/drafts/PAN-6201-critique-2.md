@@ -1,0 +1,13 @@
+plan-digest: 1bed7ecf814ce07b9aebf6504a283d4ced359570195f07ececbaebd3871e45e1
+
+## blocks-the-design: Failed top-up leaves backfill unindexed
+
+The PRD says a failed index build is harmless because the next writable open retries (`.pan/drafts/PAN-6201.md`, line 130). In `src/lib/overdeck/infra.ts`, `runSchemaTopUp` catches and logs the failure (lines 80–85), while `getOverdeckDatabase` caches that connection and returns it without rerunning top-ups on later calls (lines 622–624). `lookupSkipVerdict` uses that connection (`src/lib/costs/skip-cache.ts`, lines 10–19), so `pan cost backfill --write` can proceed into the same unindexed `source_file` lookup that caused the stall. Make the write pass verify `cost_source_file_idx` before it starts and fail clearly if absent, or make this required top-up fail the open. Correct the retry claim to say a fresh process or a closed connection is required.
+
+## sharpens-framing: Cost writers can bypass index installation
+
+The proposed top-up runs only in `getOverdeckDatabase` (`src/lib/overdeck/infra.ts`, lines 636–643). `CostDoorLive` instead uses `DbLive`, whose `makeDbLive` opens the database directly (lines 687–709; `src/lib/overdeck/cost.ts`, lines 912–914). `pan cost sync` reaches `CostWriter.record` through that door (`src/lib/costs/sync-wal.ts`, lines 115–125), and its `source_file` dedup query is at `src/lib/overdeck/cost.ts`, lines 597–608. On an existing database before any shared-door open, this lookup remains unindexed. The hook also uses an insert-only connection that deliberately skips top-ups (`src/lib/overdeck/insert-only-db.ts`, lines 1–27), despite the PRD saying the hook can build the index first (line 130). Ensure the index exists before direct cost-writer paths run, or narrow the stated invariant to the backfill path and correct the hook claim. Keep the hook's insert-only behavior.
+
+## sharpens-framing: Scratch probe mixes live and copied agent state
+
+WI-6 copies only `overdeck.db` and `costs/events.jsonl` (`.pan/drafts/PAN-6201.md`, lines 266–269), but `reconcile()` calls `buildSessionIndex()`, which scans `HOME/.overdeck/agents` (`src/lib/costs/reconciler.ts`, lines 132–137 and 173–189). Its session lookup then reads `OVERDECK_HOME/agents`, which the scratch copy lacks (`src/lib/session-history.ts`, lines 402–411). The probe therefore reads live agent metadata while losing the matching session index; its imported rows do not reproduce production attribution. Copy the needed agent metadata into the scratch home and align `HOME` and `OVERDECK_HOME`, or state explicitly that the probe measures throughput only and uses live transcripts and metadata read-only. Keep all writes on the scratch database and archive.
