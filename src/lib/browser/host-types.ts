@@ -82,6 +82,8 @@ export interface ViewerState extends ViewerHandle {
   readonly session: CDPSession;
   /** When the viewer last scrolled; frames soon after it switch the screencast to motion quality. */
   scrolledAt: number;
+  /** PAN-6219: when the viewer last released the left button or pressed Enter on this tab (D-6). */
+  activatedAt: number;
   /** Keys and buttons held down, lifted when the viewer loses control. */
   readonly pressedKeys: Map<string, { readonly key: string; readonly code: string }>;
   readonly pressedButtons: Map<'left' | 'middle' | 'right' | 'back' | 'forward', { readonly x: number; readonly y: number }>;

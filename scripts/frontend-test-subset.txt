@@ -221,6 +221,7 @@ src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx
 src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx
 src/components/Settings/anywhere/__tests__/TailscalePhoneQr.test.tsx
 src/components/Settings/anywhere/__tests__/TailscaleSetupDialog.test.tsx
+src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts
 src/components/Settings/anywhere/__tests__/botSnippets.test.ts
 src/components/Settings/anywhere/__tests__/botsApi.test.ts
 src/components/Settings/anywhere/__tests__/mcpOAuthApi.test.ts

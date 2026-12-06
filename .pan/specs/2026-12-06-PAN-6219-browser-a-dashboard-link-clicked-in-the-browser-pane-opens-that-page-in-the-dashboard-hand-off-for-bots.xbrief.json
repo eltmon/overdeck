@@ -1,0 +1,818 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T20:13:31Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6219: Browser: a dashboard link clicked in the browser pane opens that page in the dashboard (hand-off for /bots)",
+    "updated": "2026-12-06T20:22:07.901Z"
+  },
+  "plan": {
+    "id": "pan-6219",
+    "title": "Browser: a dashboard link clicked in the browser pane opens that page in the dashboard (hand-off for /bots)",
+    "status": "running",
+    "uid": "95345b68-73a8-4a97-9abd-1645ae0648a6",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T20:13:31Z",
+    "updated": "2026-12-06T20:22:07.901Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6219",
+        "label": "PAN-6219",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6218",
+        "label": "PAN-6218 (Bots page, /bots route)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6035",
+        "label": "PAN-6035 (browser epic)",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6219.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "browser",
+      "navigation-policy",
+      "dashboard-handoff",
+      "bots",
+      "security"
+    ],
+    "narratives": {
+      "Problem": "The Bots Together site links 'Set up in Overdeck' to https://overdeck.localhost/bots?connect=<platform>. Clicked inside the built-in browser pane, the navigation policy (src/lib/browser/navigation-policy.ts, PAN-6042 D-8) blocks the dashboard origin and the tab shows an error page. The block is correct (the server Chromium is a trusted loopback peer, so a dashboard page in a tab could call every route as admin) and must stay.",
+      "Proposal": "A dashboard hand-off. A script in its own isolated world (overdeck-handoff) watches the viewer's trusted, unmodified, same-tab link clicks in the top frame. When the link's URL is a dashboard URL (trusted origin, or a blocked dashboard host on any port) whose path and query match the allow-list (/bots with an optional connect=<BotPlatformId>), the script cancels the click with preventDefault (so no request exists and the tab stays on its page) and reports the URL through a world-scoped binding. The host re-validates the URL, checks that the tab is not in the agents profile and that a viewer controls it and clicked within 2 s, then offers a dashboardHandoff prompt (route id + platform id, never a URL) to that viewer only. Open makes the client run window.location.assign('/bots?connect=<id>') on its own origin, a full load so PAN-6218's boot-time link reader runs. The planning probe (CP-A, recorded in the PRD) showed Page.frameRequestedNavigation reports anchorClick for script a.click() too and that a started navigation lands on chrome-error://, so the isolated-world fallback is the design.",
+      "NonGoals": "- Loading any dashboard page inside a browser tab, or adding any exception to the PAC, setBlockedURLs, context routing or the document Fetch check (navigation-policy.ts stays unchanged).\n- Hand-off for any route other than /bots, or for any /bots query other than an optional single connect=<BotPlatformId>.\n- Hand-off from popups, target=_blank or <base target> links, middle or modified clicks, download links, subframes, redirects or page scripts.\n- Hand-off for clicks an agent makes, and replaying a declined (cancelled) click as a blocked navigation.\n- An in-app pushState navigation path, or any change to PAN-6218's BotsPage link reading.\n- Editing botSnippets.ts or the server's CONNECT_PLATFORMS list.\n- Editing server-browser.ts (it stays under its 1000-line ceiling).\n- Changes to the Bots Together site.\n- Remembering hand-off decisions per site.\n- Use of Page.frameRequestedNavigation for this feature."
+    },
+    "autoDecisions": [
+      {
+        "summary": "CP-A resolved during planning: detect the click in an isolated world (the issue's stated fallback) instead of Page.frameRequestedNavigation.",
+        "rationale": "A planning probe against the bundled Chromium (chromium-1243) showed frameRequestedNavigation reports reason=anchorClick for both a real click and a script a.click(), so it cannot carry FR-3, and a navigation allowed to start lands on chrome-error://, which breaks FR-1. A trusted-click listener with preventDefault in an isolated world kept the tab on its page with no request issued."
+      },
+      {
+        "summary": "Open performs a full same-origin load: window.location.assign('/bots?connect=<id>').",
+        "rationale": "PAN-6218's planned Bots page reads ?connect= once at module evaluation (its D-19 BOOT_BOTS_LINK). An in-app pushState + popstate would open /bots and start nothing. A full load behaves like opening the link in an ordinary browser and needs no change to PAN-6218's files; the cost is one dashboard reload, and the server-owned tab survives it."
+      },
+      {
+        "summary": "A click the page script cancelled but the host declines (agent-driven tab, no controlling viewer, click older than 2 s) is a no-op; the host does not replay it as a blocked navigation.",
+        "rationale": "Only agent clicks reach that branch in practice; nothing loads either way. The agents profile never gets the script, so its clicks stay blocked exactly as today. A replay would add a host-started navigation path for no user benefit."
+      },
+      {
+        "summary": "The bot platform id list moves to @overdeck/contracts as BOT_PLATFORM_IDS; botSnippets.ts is not edited, and a new frontend test asserts the two lists are equal.",
+        "rationale": "The server must validate connect=<platform> (FR-2) and the ids exist only in the frontend. The server's CONNECT_PLATFORMS is a different set. Not editing botSnippets.ts avoids conflicts with PAN-6218, which works next to it."
+      },
+      {
+        "summary": "The hand-off prompt is offered only to the viewer that clicked and is never re-offered on a control change; it closes on answer, a newer hand-off, a main-frame navigation or the page going away.",
+        "rationale": "FR-3 ties the hand-off to one viewer's own click; re-offering it like the external-app prompt would hand someone else's click to the next controller. It also keeps tab-control.ts unchanged."
+      },
+      {
+        "summary": "The wire output carries route: 'bots' and connect: BotPlatformId | null (schema literals), not a URL; the client builds the path from contracts' dashboardHandoffPath.",
+        "rationale": "The dashboard must never navigate to a string a web page supplied; closed literals make the client's navigation target safe by construction."
+      },
+      {
+        "summary": "Eligibility requires the controlling viewer to have released the left mouse button or pressed Enter on the tab within the last 2000 ms (viewer.activatedAt), stamped before that input is sent to the page.",
+        "rationale": "An agent may act only while no viewer controls the tab, but a viewer can take control while an agent's click is finishing; the stamp sends the prompt only to a viewer who activated the link. Stamping before the input is sent matters because Chromium raises the click, and the page script reports it, while it processes that input. Enter is included so keyboard activation of a focused link hands off instead of becoming a silent no-op."
+      }
+    ],
+    "items": [
+      {
+        "id": "contracts-handoff",
+        "title": "Contracts: hand-off allow-list, BOT_PLATFORM_IDS and dashboardHandoff stream messages",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6219",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "host-matcher",
+            "handoff-script",
+            "host-handoff",
+            "frontend-prompt",
+            "bot-ids-drift"
+          ],
+          "files_scope": [
+            "packages/contracts/src/dashboard-handoff.ts",
+            "packages/contracts/src/__tests__/dashboard-handoff.test.ts",
+            "packages/contracts/src/browser-stream.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/dashboard-handoff.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "dashboard-handoff.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add packages/contracts/src/dashboard-handoff.ts with BOT_PLATFORM_IDS (hermes, openclaw, grok-build, grok-bot, xai-api, chatgpt, claude, other-mcp, in that order), BotPlatformId, isBotPlatformId, DASHBOARD_HANDOFF_ROUTES = ['bots'], DASHBOARD_HANDOFF_BOTS_PATH = '/bots', DashboardHandoffTarget, parseDashboardHandoffTarget(url: URL) (path exactly /bots, empty hash, query empty or exactly one connect with a known id) and dashboardHandoffPath(target). Add DashboardHandoffInput {type, id, open}, DashboardHandoffOutput {type, id, route: Literals(DASHBOARD_HANDOFF_ROUTES), connect: NullOr(Literals(BOT_PLATFORM_IDS)), origin} and DashboardHandoffClosedOutput {type, id} to browser-stream.ts unions; export the module from index.ts. Tests in packages/contracts/src/__tests__/dashboard-handoff.test.ts (the root Vitest config only includes packages/**/src/__tests__/**)."
+        },
+        "items": [
+          {
+            "id": "contracts-handoff.ac1",
+            "title": "Given parseDashboardHandoffTarget, when given /bots, /bots?connect=hermes and each of the eight ids, then it returns route 'bots' with connect null or that id",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-handoff.ac2",
+            "title": "Given parseDashboardHandoffTarget, when given /bots?connect=telegram, /bots?connect=, a repeated connect, /bots?other=1, /bots?connect=hermes&x=1, /bots#x, /bots/, /BOTS or /settings, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-handoff.ac3",
+            "title": "dashboardHandoffPath returns '/bots?connect=grok-bot' for connect 'grok-bot' and '/bots' for connect null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contracts-handoff.ac4",
+            "title": "Decoding BrowserViewerOutput accepts a dashboardHandoff output with connect 'hermes' and rejects one with connect 'telegram'; BrowserStreamInput accepts {type:'dashboardHandoff', id, open}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "bot-ids-drift",
+        "title": "Frontend test: BOT_PLATFORMS ids equal contracts BOT_PLATFORM_IDS",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "test",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts"
+          ],
+          "expected_outputs": [
+            "botPlatformIds.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2"
+          ],
+          "acJustification": "One assertion plus its CI registration; two criteria cover it."
+        },
+        "narrative": {
+          "Action": "PRD WI-2. New test file asserting BOT_PLATFORMS.map((entry) => entry.id) deep-equals [...BOT_PLATFORM_IDS] in the same order. Do not edit botSnippets.ts. Add the test path to scripts/frontend-test-subset.txt in the Settings/anywhere/__tests__ block (PAN-6218 also edits this file; on conflict keep both lines)."
+        },
+        "items": [
+          {
+            "id": "bot-ids-drift.ac1",
+            "title": "botPlatformIds.test.ts passes on the current lists and fails if an id is added to BOT_PLATFORMS without adding it to BOT_PLATFORM_IDS",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "bot-ids-drift.ac2",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-matcher",
+        "title": "Host matcher: dashboard URL recognition plus the allow-list (matchDashboardHandoff)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dashboard-handoff-match.ts",
+            "src/lib/browser/__tests__/dashboard-handoff-match.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/dashboard-handoff-match.test.ts"
+          ],
+          "expected_outputs": [
+            "dashboard-handoff-match.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. New module with DashboardHandoffConfig {origins (trusted origins normalized via new URL(o).origin, unparseable skipped), hosts (NavigationPolicyInput.blockedHosts)}, dashboardHandoffConfig(input), isDashboardUrl(url, config) (http/https; origin in origins or normalizeHost(hostname) in hosts on any port) and matchDashboardHandoff(href, config) returning the contracts DashboardHandoffTarget or null (unparseable, longer than BROWSER_URL_MAX_LENGTH, not a dashboard URL, or parseDashboardHandoffTarget null). Import normalizeHost from navigation-policy.ts; do not edit navigation-policy.ts."
+        },
+        "items": [
+          {
+            "id": "host-matcher.ac1",
+            "title": "With trustedOrigins ['http://localhost:3011','https://overdeck.localhost'] and blockedHosts ['overdeck.localhost'], matchDashboardHandoff returns a target for https://overdeck.localhost/bots?connect=hermes, http://localhost:3011/bots, https://overdeck.localhost./bots and http://overdeck.localhost:8080/bots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-matcher.ac2",
+            "title": "With the same config, matchDashboardHandoff returns null for http://127.0.0.1:3011/bots, https://example.com/bots?connect=hermes, https://overdeck.localhost/settings, https://overdeck.localhost/bots?connect=nope and mailto:x@y",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-matcher.ac3",
+            "title": "git diff origin/main -- src/lib/browser/navigation-policy.ts produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "handoff-script",
+        "title": "Page script: isolated-world click listener with a matcher equal to the host's",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/dashboard-handoff-script.ts",
+            "src/lib/browser/__tests__/dashboard-handoff-script.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/dashboard-handoff-script.test.ts"
+          ],
+          "expected_outputs": [
+            "dashboard-handoff-script.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Export DASHBOARD_HANDOFF_WORLD = 'overdeck-handoff', DASHBOARD_HANDOFF_BINDING = '__overdeckHandoff', DASHBOARD_HANDOFF_MATCH_BODY (plain ES2020 function-body source of (config, href) => boolean reproducing parseDashboardHandoffTarget + isDashboardUrl) and dashboardHandoffScript(config). The script returns early unless window === window.top; adds one window bubble-phase 'click' listener that reports and calls preventDefault only when: event.isTrusted, !event.defaultPrevented, button 0, no ctrl/meta/shift/alt, closest('a[href]') exists, no download attribute, effective target (anchor.target, else base[target], else '') is '', _self, _top or _parent, and matches(CONFIG, anchor.href). It calls the binding with the href string inside try/catch. No eval or new Function in the page script: inline the body as function matches(config, href) { ... }. Style per chrome-probe-script.ts."
+        },
+        "items": [
+          {
+            "id": "handoff-script.ac1",
+            "title": "A shared table of at least 15 URLs (the contracts and host-matcher cases) produces the same accept/reject result from new Function('config','href', DASHBOARD_HANDOFF_MATCH_BODY) and from matchDashboardHandoff for every row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-script.ac2",
+            "title": "dashboardHandoffScript(config) parses with new vm.Script(source) without throwing and contains JSON.stringify(config.origins) and the binding name __overdeckHandoff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "handoff-script.ac3",
+            "title": "The generated script source contains no 'eval(' and no 'new Function'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "viewer-click-stamp",
+        "title": "Viewer input stamps activatedAt before sending a left-button release or an Enter key-down",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/host-types.ts",
+            "src/lib/browser/viewer.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/__tests__/viewer-input.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/viewer-input.test.ts"
+          ],
+          "expected_outputs": [
+            "viewer-input.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ],
+          "acJustification": "One field and its two writers; three criteria cover stamp order, Enter, and the inputs that must not stamp."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 1-2. Add `activatedAt: number` to ViewerState in host-types.ts (line 80) and initialize it to 0 beside `scrolledAt: 0` in viewer.ts (line 197). In dispatchViewerInput (viewer-input.ts), set viewer.activatedAt = Date.now() BEFORE the Input.dispatchMouseEvent call when message.button === 'left' && message.action === 'up', and BEFORE the key-down Input.dispatchKeyEvent when message.action === 'down' && message.key === 'Enter'. The order matters because Chromium raises the click, and the page script reports it, while it processes that input. Tests in viewer-input.test.ts use fake timers and a fake session that records viewer.activatedAt at the moment it receives each call."
+        },
+        "items": [
+          {
+            "id": "viewer-click-stamp.ac1",
+            "title": "Given fake timers at time T, when a viewer sends a left mouse 'up', then the fake session records viewer.activatedAt equal to T at the moment it receives the mouseReleased call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-click-stamp.ac2",
+            "title": "Given fake timers at time T, when a viewer sends an Enter key 'down', then the fake session records viewer.activatedAt equal to T at the moment it receives the key-down call",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "viewer-click-stamp.ac3",
+            "title": "When a viewer sends a right-button 'up', a left 'down' or an 'a' key 'down', then viewer.activatedAt preserves its previous value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "host-handoff",
+        "title": "Host: install the hand-off script, check eligibility and offer the dashboardHandoff prompt",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6219",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "foundationFor": [
+            "real-chromium-check",
+            "docs"
+          ],
+          "files_scope": [
+            "src/lib/browser/dashboard-handoff.ts",
+            "src/lib/browser/__tests__/dashboard-handoff.test.ts",
+            "src/lib/browser/agent-host-seams.ts",
+            "src/lib/browser/viewer-input.ts",
+            "src/lib/browser/viewer.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/browser/__tests__/dashboard-handoff.test.ts src/lib/browser/__tests__/viewer-input.test.ts src/lib/browser/__tests__/external-app.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "dashboard-handoff.test.ts, viewer-input.test.ts and external-app.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "readinessReason": "Its only file overlaps are with viewer-click-stamp (viewer-input.ts, viewer.ts), which the DAG orders before it."
+        },
+        "narrative": {
+          "Action": "PRD WI-5 steps 3-6. New src/lib/browser/dashboard-handoff.ts: a WeakMap<ServerTab, {id, viewerId, target}>; HANDOFF_CLICK_WINDOW_MS = 2000; installDashboardHandoff(tab, input, now = Date.now) returns at once for AGENT_BROWSER_PROFILE_ID, else listens for Runtime.bindingCalled with name __overdeckHandoff and a string payload, sends Page.enable, Runtime.enable, Runtime.addBinding({name, executionContextName: 'overdeck-handoff'}), Page.addScriptToEvaluateOnNewDocument({source: dashboardHandoffScript(config), worldName: 'overdeck-handoff', runImmediately: true}) and closes the prompt on main-frame framenavigated; requestDashboardHandoff re-validates with matchDashboardHandoff, requires !tab.closing, not the agents profile, controllingViewer(tab) present with canOperate and now() - activatedAt <= 2000, then closes any previous prompt and pushes {type:'dashboardHandoff', id, route, connect, origin: pageOrigin(tab.page.url())} to that viewer only; closeDashboardHandoff pushes dashboardHandoffClosed to the offered viewer if attached; answerDashboardHandoff clears only when id and viewer match. Never re-offer on control changes; never send a navigation. In agent-host-seams.ts installAgentTabHooks, call installDashboardHandoff(tab, input) after applyTabBlocks with the same policy input (warn on failure) and update the header bullet. viewer-input.ts handleViewerInput: after the externalApp line add the dashboardHandoff answer line. viewer.ts COMPACTING: add 'dashboardHandoff' and 'dashboardHandoffClosed'. Do not edit server-browser.ts, navigation-policy.ts or tab-control.ts. Tests per PRD WI-5 with hostHarness/FakeCdp and fake timers."
+        },
+        "items": [
+          {
+            "id": "host-handoff.ac1",
+            "title": "Given a controller whose activatedAt is 100 ms old, when the binding reports https://overdeck.localhost/bots?connect=hermes, then only that viewer receives {type:'dashboardHandoff', route:'bots', connect:'hermes', origin:'https://shop.test'} and no Page.navigate or goto is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-handoff.ac2",
+            "title": "Given a binding report is delivered, when the tab is in the agents profile, the URL is /settings or connect=nope, activatedAt is 2500 ms old, no viewer controls the tab, or the binding name differs, then no dashboardHandoff output is emitted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-handoff.ac3",
+            "title": "A second valid report emits dashboardHandoffClosed for the first id then a new dashboardHandoff; a main-frame framenavigated emits dashboardHandoffClosed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-handoff.ac4",
+            "title": "answerDashboardHandoff from another viewer leaves the prompt pending; from the offered viewer it clears it so a later framenavigated emits no dashboardHandoffClosed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "host-handoff.ac5",
+            "title": "Installing in a non-agents profile sends Runtime.addBinding with executionContextName 'overdeck-handoff' and addScriptToEvaluateOnNewDocument with worldName 'overdeck-handoff'; git diff origin/main -- src/lib/browser/server-browser.ts src/lib/browser/navigation-policy.ts produces no output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "frontend-prompt",
+        "title": "Browser pane: the dashboard hand-off prompt and its full-page Open",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPagePrompt.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx",
+            "src/dashboard/frontend/src/components/Stage/panes/BrowserPane.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run --configLoader runner src/components/Stage/panes/browser/BrowserPagePrompt.test.tsx src/components/Stage/panes/BrowserPane.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "BrowserPagePrompt.test.tsx and BrowserPane.test.tsx pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. In BrowserPagePrompt.tsx add BrowserDashboardHandoffOffer, props dashboardHandoff, onDashboardHandoffDone and optional openDashboardPath (default (path) => window.location.assign(path)), and a DashboardHandoffPrompt rendered after the externalApp branch: title \"This page links to Overdeck's Bots page\", the path from dashboardHandoffPath (contracts) in the promptUrl style, caption \"It opens in your dashboard, not in this tab.\", Cancel and Open (autofocus). Answer sends {type:'dashboardHandoff', id, open}, calls onDone, then on Open calls openDashboardPath(path). In BrowserPane.tsx mirror every externalApp touch point for dashboardHandoff (state, tab-switch reset, onOutput open/close-by-id, disconnect reset, props). Tests in BrowserPagePrompt.test.tsx with an injected openDashboardPath spy. Add a BrowserPane.test.tsx case modelled on the select-menu case at line 261 (FakeWebSocket.emit('message', ...)): a dashboardHandoff output renders the prompt, a dashboardHandoffClosed with another id leaves it, the same id removes it."
+        },
+        "items": [
+          {
+            "id": "frontend-prompt.ac1",
+            "title": "Given controller 'you' and offer {id:'h1', route:'bots', connect:'hermes'}, the prompt renders the title \"This page links to Overdeck's Bots page\" and the text /bots?connect=hermes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-prompt.ac2",
+            "title": "Clicking Open sends {type:'dashboardHandoff', id:'h1', open:true} and calls openDashboardPath with '/bots?connect=hermes'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-prompt.ac3",
+            "title": "Cancel and Escape send open:false and do not call openDashboardPath; with controller 'other' the prompt renders nothing; connect null renders /bots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "frontend-prompt.ac4",
+            "title": "Given BrowserPane with controller 'you', when the socket emits dashboardHandoff id 'h1', then the prompt renders; when it emits dashboardHandoffClosed id 'other', then the prompt still shows; when it emits dashboardHandoffClosed id 'h1', then the prompt closes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "real-chromium-check",
+        "title": "Real-Chromium checkpoint test through the host and viewer input",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/browser/__tests__/dashboard-handoff.slow.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "VITEST_INCLUDE_SLOW=1 npx vitest run src/lib/browser/__tests__/dashboard-handoff.slow.test.ts"
+          ],
+          "expected_outputs": [
+            "dashboard-handoff.slow.test.ts passes against the bundled Chromium"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Model on external-app.slow.test.ts (deps(), temp OVERDECK_HOME, attachViewer, viewer mouse down/up). Stand-in dashboard: startBlockedListener() from tests/fixtures/browser/pan-6042-agent-fixture.mjs, with deps.navigationPolicy returning {trustedOrigins: ['http://127.0.0.1:<port>'], ports: [<port>], blockedHosts: [], privateNetwork: 'loopback'}. Fixture page: an allow-listed same-tab link, a /settings link on the same origin, a button that calls the allow-listed anchor's click(), and a target=_blank allow-listed link. Also focus the allow-listed link with page.evaluate and send a viewer Enter key down/up. Record Chromium version and results in the header. Implementation checkpoint: if the real click shows no prompt, first find out whether the host declined the report (temporarily log now() - activatedAt and the eligibility branch); a declined report means the stamp is late, so fix the stamp order and do not widen the 2000 ms window. If no report arrived, verify the world-scoped binding exists for the first document; fallback is Page.createIsolatedWorld + Runtime.evaluate on each main-frame frameNavigated, keeping the binding world-scoped (never a page-visible binding). Record which path shipped."
+        },
+        "items": [
+          {
+            "id": "real-chromium-check.ac1",
+            "title": "A viewer mouse click on the allow-listed link emits exactly one dashboardHandoff with connect 'hermes'; after 1 s the tab URL is still the fixture page and the stand-in listener recorded zero hits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac2",
+            "title": "A viewer click on the same-origin /settings link emits no dashboardHandoff, the tab reports the policy's blocked load error, and the listener recorded zero hits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac3",
+            "title": "When the viewer clicks the script-click button or the target=_blank link, then no dashboardHandoff is emitted on the opener tab",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "real-chromium-check.ac4",
+            "title": "Given the allow-listed link has focus, when the viewer sends an Enter key down and up, then exactly one dashboardHandoff is emitted and the tab URL is still the fixture page",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-uat",
+        "title": "Browser UAT of the hand-off in an isolated Playwright profile",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/fixtures/browser/pan-6219-handoff-fixture.mjs"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "node tests/fixtures/browser/pan-6219-handoff-fixture.mjs http://localhost:3011"
+          ],
+          "expected_outputs": [
+            "the fixture prints PAN6219_FIXTURE_URL=http://127.0.0.1:<port>/ and serves the link page"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Write tests/fixtures/browser/pan-6219-handoff-fixture.mjs: a node:http server on 127.0.0.1 port 0 whose page has a same-tab link #handoff to <dashboardOrigin>/bots?connect=hermes and a link #blocked to <dashboardOrigin>/settings; it prints PAN6219_FIXTURE_URL=<url>. Then run the UAT with Playwright in an isolated browser profile (a fresh userDataDir in the session scratchpad; never another agent's browser or shared state; sign-in reproducible inside that session) against the workspace dashboard: open a browser pane, load the fixture URL in its tab, click #handoff in the streamed pane, check the prompt and the tab address, click Open, check the dashboard address; then click #blocked and check that no prompt appears. Save screenshots of the prompt and of the dashboard after Open. If PAN-6218 is not merged, record that the Bots page behavior after Open is pending PAN-6218."
+        },
+        "items": [
+          {
+            "id": "browser-uat.ac1",
+            "title": "Given the fixture page in a pane tab, when the viewer clicks #handoff, then the pane shows \"This page links to Overdeck's Bots page\" and the tab address still shows the fixture URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-uat.ac2",
+            "title": "When the viewer clicks Open, then the dashboard window's address shows /bots?connect=hermes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-uat.ac3",
+            "title": "When the viewer clicks #blocked, then no hand-off prompt shows and the tab shows the blocked-address message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs",
+        "title": "Docs: Dashboard hand-off in BROWSER-ARCHITECTURE, features/browser.mdx row and changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T20:13:31Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6219",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/BROWSER-ARCHITECTURE.md",
+            "features/browser.mdx",
+            "changelog.d/pan-6219.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. docs/BROWSER-ARCHITECTURE.md: module-map row for dashboard-handoff.ts, dashboard-handoff-match.ts, dashboard-handoff-script.ts; dashboardHandoff in the stream protocol input row and the two outputs; a 'Dashboard hand-off' bullet under Page prompts after External apps (overdeck-handoff world and binding, the click predicate, eligibility: not the agents profile and a controlling viewer that clicked within 2 s, the /bots allow-list, never re-offered, Open = full same-origin load) with the CP-A probe table and the WI-7 result; one paragraph in Navigation policy saying all layers are unchanged and the hand-off cancels the click before any request exists. features/browser.mdx: Page prompts table row for a link to Overdeck's Bots page, one sentence that only a same-tab link you click hands off, and one sentence in 'What agents cannot reach'. changelog.d/pan-6219.md with the PRD's '#### Improved' entry."
+        },
+        "items": [
+          {
+            "id": "docs.ac1",
+            "title": "docs/BROWSER-ARCHITECTURE.md contains a 'Dashboard hand-off' bullet under Page prompts naming the overdeck-handoff world, the /bots allow-list and the 2 s click rule, and its stream protocol table lists dashboardHandoff",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac2",
+            "title": "features/browser.mdx Page prompts table contains a row whose prompt text is \"This page links to Overdeck's Bots page\" and states that the tab stays where it was",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs.ac3",
+            "title": "changelog.d/pan-6219.md exists with one '#### Improved' bullet linking issue #6219 and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contracts-handoff",
+        "to": "bot-ids-drift",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-handoff",
+        "to": "host-matcher",
+        "type": "blocks"
+      },
+      {
+        "from": "contracts-handoff",
+        "to": "frontend-prompt",
+        "type": "blocks"
+      },
+      {
+        "from": "host-matcher",
+        "to": "handoff-script",
+        "type": "blocks"
+      },
+      {
+        "from": "handoff-script",
+        "to": "host-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "host-matcher",
+        "to": "host-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "viewer-click-stamp",
+        "to": "host-handoff",
+        "type": "blocks"
+      },
+      {
+        "from": "host-handoff",
+        "to": "real-chromium-check",
+        "type": "blocks"
+      },
+      {
+        "from": "host-handoff",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-prompt",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "real-chromium-check",
+        "to": "docs",
+        "type": "blocks"
+      },
+      {
+        "from": "host-handoff",
+        "to": "browser-uat",
+        "type": "blocks"
+      },
+      {
+        "from": "frontend-prompt",
+        "to": "browser-uat",
+        "type": "blocks"
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "One feature that cannot ship in parts: the wire contract (packages/contracts), the browser host (src/lib/browser), and the pane prompt (frontend) must land together, or a hand-off output would have no reader or no sender. The other counted 'subsystems' are only docs, features/browser.mdx, changelog.d, the frontend test-subset list and one UAT fixture. Each of those is a one-file companion of the same change, not an independent unit, and splitting them into sibling issues would ship undocumented or untested behavior.",
+      "canonicalFilename": "2026-12-06-PAN-6219-browser-a-dashboard-link-clicked-in-the-browser-pane-opens-that-page-in-the-dashboard-hand-off-for-bots.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

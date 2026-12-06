@@ -142,6 +142,8 @@ tab in your pane, not on a hidden copy, so you watch every step.
 - **What agents cannot reach.** No tab, yours included, can load Overdeck's own dashboard,
   supervisor or proxy ports, or cloud metadata addresses. Agents also stay off your local network
   (`192.168.x.x`, `*.local`, …) unless you allow it; dev servers on this machine stay reachable.
+  Links to Overdeck's Bots page (`/bots`) that you click yourself open in your dashboard instead;
+  other dashboard links stay blocked, and an agent's click never opens anything.
   See [Agent browser access](/configuration/browser#agent-browser-access).
 - **Turning it off.** **Settings → Browser → Agents & memory** turns agent browser use off for all
   projects or per project.
@@ -178,8 +180,11 @@ person who controls the tab; anyone watching sees that the page is waiting.
 | A file upload | "The page asks for a file" with **Choose file…**, which opens your own file picker. **Cancel** tells the page no file was chosen. |
 | A drop-down `<select>` | A menu under the select. Arrow keys move, Enter chooses, Escape closes. |
 | A link to another app (`mailto:`, `slack:`, `zoommtg:`) | "This page wants to open a *scheme* link". **Open** opens it on your device, where the app is. |
+| A link to Overdeck's Bots page (`/bots`, from Bots Together's **Set up in Overdeck**) | "This page links to Overdeck's Bots page". **Open** loads that page in your dashboard; the tab stays where it was. |
 
-Enter answers a prompt and Escape cancels it.
+Enter answers a prompt and Escape cancels it. The Bots page hand-off works only for a same-tab
+link you click yourself; a link that opens a new tab, or a page script that follows the link,
+cannot use it, and the link stays blocked.
 
 ## Design Mode
 

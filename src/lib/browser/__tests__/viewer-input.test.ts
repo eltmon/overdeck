@@ -1,9 +1,9 @@
 import type { BrowserStreamInput, BrowserTabSnapshot } from '@overdeck/contracts';
 import { Effect, Exit, Queue, Scope } from 'effect';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { ViewerOutput } from '../host-types.js';
-import { clampFillViewport } from '../viewer-input.js';
+import type { ServerTab, ViewerOutput, ViewerState } from '../host-types.js';
+import { clampFillViewport, dispatchViewerInput, type ViewerInputDeps } from '../viewer-input.js';
 import type { BrowserViewer } from '../viewer.js';
 import { hostHarness, settle, stopServerBrowser, type FakeCdp, type FakePage, type HostHarness } from './browser-host-fakes.js';
 
@@ -202,5 +202,74 @@ describe('clampFillViewport', () => {
     expect(clampFillViewport(100, 100)).toEqual({ width: 240, height: 240 });
     expect(clampFillViewport(1280.4, 800.6)).toEqual({ width: 1280, height: 801 });
     expect(clampFillViewport(9000, 9000)).toEqual({ width: 3840, height: 2160 });
+  });
+});
+
+// PAN-6219 (D-6): the activation stamp is written before the input reaches the page, because
+// Chromium raises the click (and the hand-off script reports it) while it handles that input.
+describe('viewer activation stamp', () => {
+  const T = 1_800_000_000_000;
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A viewer whose session records `activatedAt` at the moment each call arrives. */
+  const stampedViewer = () => {
+    const calls: Array<{ readonly type: unknown; readonly activatedAt: number }> = [];
+    const viewer = {
+      id: 'v1',
+      canOperate: true,
+      push: () => {},
+      selectMenu: null,
+      scrolledAt: 0,
+      activatedAt: 7,
+      pressedKeys: new Map(),
+      pressedButtons: new Map(),
+      selectPress: null,
+      session: {
+        send: async (_method: string, params: { type?: unknown }) => {
+          calls.push({ type: params.type, activatedAt: viewer.activatedAt });
+          return {};
+        },
+      },
+    } as unknown as ViewerState;
+    const dispatch = (message: BrowserStreamInput) =>
+      dispatchViewerInput({} as ServerTab, viewer, message, {} as ViewerInputDeps);
+    return { viewer, calls, dispatch };
+  };
+  const key = (action: 'down' | 'up', name: string, text?: string) =>
+    ({ type: 'key', action, key: name, code: name === 'Enter' ? 'Enter' : 'KeyA', modifiers: 0, ...(text ? { text } : {}) }) as const;
+
+  it('stamps a left release before mouseReleased is sent', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const { viewer, calls, dispatch } = stampedViewer();
+    await dispatch(mouse('up', 5, 5, 'left'));
+    expect(calls).toEqual([{ type: 'mouseReleased', activatedAt: T }]);
+    expect(viewer.activatedAt).toBe(T);
+  });
+
+  it('stamps an Enter key-down before the key event is sent', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const { calls, dispatch } = stampedViewer();
+    await dispatch(key('down', 'Enter', '\r'));
+    await dispatch(key('down', 'Enter'));
+    expect(calls).toEqual([
+      { type: 'keyDown', activatedAt: T },
+      { type: 'rawKeyDown', activatedAt: T },
+    ]);
+  });
+
+  it('leaves the stamp alone for a right release, a left press and another key', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(T);
+    const { viewer, dispatch } = stampedViewer();
+    await dispatch({ ...mouse('up', 5, 5), button: 'right' });
+    await dispatch(mouse('down', 5, 5, 'left'));
+    await dispatch(key('down', 'a', 'a'));
+    await dispatch(key('up', 'Enter'));
+    expect(viewer.activatedAt).toBe(7);
   });
 });

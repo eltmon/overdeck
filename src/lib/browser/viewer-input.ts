@@ -31,6 +31,7 @@ import { Effect } from 'effect';
 import { dispatchChromeInput, isChromeInput } from './chrome-input.js';
 import { handleDesignInput, isDesignInput, refuseDesignStart } from './design/design-session.js';
 import { settleOnAuth } from './document-fetch.js';
+import { answerDashboardHandoff } from './dashboard-handoff.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
 import { resolveDialog } from './page-dialogs.js';
@@ -145,6 +146,9 @@ export const dispatchViewerInput = async (
       }
       const guarded = left && message.action === 'down' ? viewer.selectPress : null;
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
+      // PAN-6219 (D-6): stamped before the release, because Chromium raises the click (and the
+      // dashboard hand-off script reports it) while it processes this input.
+      if (left && message.action === 'up') viewer.activatedAt = Date.now();
       try {
         await session.send('Input.dispatchMouseEvent', {
           type,
@@ -189,6 +193,8 @@ export const dispatchViewerInput = async (
         return;
       }
       const text = message.text;
+      // PAN-6219 (D-6): Enter on a focused link raises its click while Chromium handles this key-down.
+      if (key === 'Enter') viewer.activatedAt = Date.now();
       await session.send('Input.dispatchKeyEvent', {
         type: text ? 'keyDown' : 'rawKeyDown',
         key,
@@ -263,6 +269,7 @@ export const handleViewerInput = async (
   if (message.type === 'releaseControl') return releaseControl(tab, viewer, () => releaseViewerInput(viewer));
   if (message.type === 'ack') return;
   if (message.type === 'externalApp') return answerExternalApp(tab, message.id);
+  if (message.type === 'dashboardHandoff') return answerDashboardHandoff(tab, viewer, message.id);
   // Answered at once, not queued: queued input may itself be waiting on this dialog.
   if (message.type === 'dialog') {
     return resolveDialog(tab, {

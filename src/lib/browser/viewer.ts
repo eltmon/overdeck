@@ -65,6 +65,8 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'selectMenuClosed',
   'externalApp',
   'externalAppClosed',
+  'dashboardHandoff',
+  'dashboardHandoffClosed',
   'popup',
   'unavailable',
   // PAN-6039 chrome outputs; a lost `linkHover` is replaced by the next one.
@@ -195,6 +197,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       canOperate: input.canOperate,
       session,
       scrolledAt: 0,
+      activatedAt: 0,
       selectMenu: null,
       pressedKeys: new Map(),
       pressedButtons: new Map(),
