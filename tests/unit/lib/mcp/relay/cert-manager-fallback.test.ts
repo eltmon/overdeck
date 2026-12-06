@@ -19,7 +19,8 @@ import {
   type ChallengeResponder,
   type IssuedPair,
 } from '../../../../../src/lib/mcp/relay/acme.js';
-import { _resetRelayCertificateOrdersForTests, backoffMs, RelayCertificateManager } from '../../../../../src/lib/mcp/relay/cert-manager.js';
+import { getMcpRelayEab, type McpRelayEabResult } from '../../../../../src/lib/account/client.js';
+import { _resetRelayCertificateOrdersForTests, backoffMs, eabFetcher, RelayCertificateManager } from '../../../../../src/lib/mcp/relay/cert-manager.js';
 import {
   CERT_FILE,
   readAcmeState,
@@ -272,5 +273,47 @@ describe('RelayCertificateManager fallback (PAN-5495 W-6)', () => {
       await until(() => primary.calls === index + 2 && m.status().state === 'waiting');
     }
     expect(logs.every((line) => !line.includes('ca=fallback'))).toBe(true);
+  });
+});
+
+describe('eabFetcher (PAN-5495 W-7, D-9)', () => {
+  const TOKEN = `odd_${'b'.repeat(64)}`;
+
+  async function failureOf(result: McpRelayEabResult): Promise<CertificateAuthorityError> {
+    const error = await eabFetcher(async () => result)().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CertificateAuthorityError);
+    return error as CertificateAuthorityError;
+  }
+
+  it('returns the key id and HMAC key on success', async () => {
+    expect(await eabFetcher(async () => ({ ok: true, keyId: 'kid-1', hmacKey: 'mac-key' }))()).toEqual({ keyId: 'kid-1', hmacKey: 'mac-key' });
+  });
+
+  it('maps every failure kind to fallback_unavailable with a safe message', async () => {
+    const addon = await failureOf({ ok: false, kind: 'relay_addon_required', message: 'The relay add-on is required.' });
+    expect(addon).toMatchObject({ code: 'fallback_unavailable', message: 'The relay add-on is required.' });
+    expect(await failureOf({ ok: false, kind: 'unauthorized', error: 'signed_out' })).toMatchObject({
+      code: 'fallback_unavailable',
+      message: 'Google Trust Services is unavailable: sign in to overdeck.ai (signed_out)',
+    });
+    expect(await failureOf({ ok: false, kind: 'refused', status: 503, error: 'gts_not_configured', message: null })).toMatchObject({
+      code: 'fallback_unavailable',
+      message: 'Google Trust Services is unavailable: gts_not_configured',
+    });
+    const unreachable = await failureOf({ ok: false, kind: 'unreachable', detail: 'x'.repeat(500) });
+    expect(unreachable.code).toBe('fallback_unavailable');
+    expect(unreachable.message).toHaveLength(200);
+  });
+
+  it('never puts the device token in a message', async () => {
+    const fetchEab = () =>
+      getMcpRelayEab('https://account.test', TOKEN, {
+        fetch: async () => {
+          throw new Error(`connect failed for Bearer ${TOKEN}`);
+        },
+      });
+    const tokenFree = await eabFetcher(fetchEab)().catch((e: unknown) => e);
+    expect(tokenFree).toMatchObject({ code: 'fallback_unavailable' });
+    expect((tokenFree as Error).message).not.toContain(TOKEN);
   });
 });

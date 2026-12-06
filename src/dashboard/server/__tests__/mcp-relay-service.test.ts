@@ -13,7 +13,7 @@ import tls from 'node:tls';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { makeTestCa, type IssuedCert, type TestCa } from '../../../../services/mcp-relay/test-support/test-ca.ts';
-import type { McpRelayTicketResult } from '../../../lib/account/client.js';
+import type { McpRelayEabResult, McpRelayTicketResult } from '../../../lib/account/client.js';
 import type { AccountRecord } from '../../../lib/account/store.js';
 import { invalidatePublicMcpConfig, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
 import { savePublicMcpRelay } from '../../../lib/mcp/public-mcp-write.js';
@@ -237,7 +237,7 @@ describe('mcp-relay-service', () => {
     const NONE: RelayCertificateStatus = { state: 'none', expiresAt: null, nextAttemptAt: null, error: null };
 
     interface FakeCertificates {
-      opts: { hostname: string; slot: RelayCertificateSlot; isTunnelOnline: () => boolean };
+      opts: Parameters<RelayCertificatesFactory>[0];
       start: ReturnType<typeof vi.fn>;
       check: ReturnType<typeof vi.fn>;
       stop: ReturnType<typeof vi.fn>;
@@ -302,6 +302,30 @@ describe('mcp-relay-service', () => {
       expect(made[0]!.stop).toHaveBeenCalledTimes(1);
       expect(made[1]!.opts.hostname).toBe(HOST_B);
       expect(made[1]!.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('hands the factory a fetchEab that asks the signed-in account for a GTS EAB key (PAN-5495)', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeFactory();
+      const fetchEab = vi.fn(async (): Promise<McpRelayEabResult> => ({ ok: true, keyId: 'kid-1', hmacKey: 'mac-key' }));
+      await startMcpRelayTunnel(deps({ certificates: factory, fetchEab }));
+      await flush();
+
+      expect(await made[0]!.opts.fetchEab()).toEqual({ ok: true, keyId: 'kid-1', hmacKey: 'mac-key' });
+      expect(fetchEab).toHaveBeenCalledWith(ACCOUNT.baseUrl, ACCOUNT.accessToken);
+    });
+
+    it('answers signed_out from fetchEab without calling the account when signed out (PAN-5495)', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeFactory();
+      const fetchEab = vi.fn(async (): Promise<McpRelayEabResult> => ({ ok: true, keyId: 'kid-1', hmacKey: 'mac-key' }));
+      let signedIn = true;
+      await startMcpRelayTunnel(deps({ certificates: factory, fetchEab, readAccount: async () => (signedIn ? ACCOUNT : null) }));
+      await flush();
+
+      signedIn = false;
+      expect(await made[0]!.opts.fetchEab()).toEqual({ ok: false, kind: 'unauthorized', error: 'signed_out' });
+      expect(fetchEab).not.toHaveBeenCalled();
     });
 
     it('orders nothing and reports none without a certificates factory', async () => {

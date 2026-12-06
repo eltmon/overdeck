@@ -32,8 +32,15 @@
 import { join } from 'node:path';
 import tls from 'node:tls';
 
-import type { CertificateAuthority, CertificateAuthorityErrorCode, ChallengeResponder } from './acme.js';
-import { CertificateAuthorityError, loadAcmeCertificateAuthority, resolveAcmeDirectory } from './acme.js';
+import type { McpRelayEabResult } from '../../account/client.js';
+import type { CertificateAuthority, CertificateAuthorityErrorCode, ChallengeResponder, ExternalAccountKey } from './acme.js';
+import {
+  CertificateAuthorityError,
+  loadAcmeCertificateAuthority,
+  loadGtsCertificateAuthority,
+  resolveAcmeDirectory,
+  resolveFallbackDirectory,
+} from './acme.js';
 import {
   chooseAuthority,
   countersAfterFailure,
@@ -44,6 +51,7 @@ import {
 } from './ca-choice.js';
 import {
   ACCOUNT_KEY_FILE,
+  GTS_ACCOUNT_KEY_FILE,
   inspectCertificate,
   loadRelayCertificate,
   readAcmeState,
@@ -367,12 +375,40 @@ export type RelayCertificatesFactory = (opts: {
   hostname: string;
   slot: RelayCertificateSlot;
   isTunnelOnline: () => boolean;
+  /** PAN-5495 D-14: one GTS EAB key from the signed-in overdeck.ai account. Never log the result. */
+  fetchEab: () => Promise<McpRelayEabResult>;
 }) => RelayCertificates;
 
+function unavailable(detail: string): CertificateAuthorityError {
+  return new CertificateAuthorityError('fallback_unavailable', `Google Trust Services is unavailable: ${detail}`.slice(0, MAX_ERROR_CHARS));
+}
+
+/**
+ * PAN-5495 D-9: turn the account client's answer into the GTS authority's EAB key, or a
+ * `fallback_unavailable` error whose message is safe to show in Settings (never a token or key).
+ */
+export function eabFetcher(fetchEab: () => Promise<McpRelayEabResult>): () => Promise<ExternalAccountKey> {
+  return async () => {
+    const result = await fetchEab();
+    if (result.ok) return { keyId: result.keyId, hmacKey: result.hmacKey };
+    switch (result.kind) {
+      case 'relay_addon_required':
+        throw new CertificateAuthorityError('fallback_unavailable', result.message.slice(0, MAX_ERROR_CHARS));
+      case 'unauthorized':
+        throw unavailable(`sign in to overdeck.ai (${result.error})`);
+      case 'refused':
+        throw unavailable(result.error);
+      case 'unreachable':
+        throw unavailable(result.detail);
+    }
+  };
+}
+
 /** The production factory `startAnywhere` passes; never pass it in a test (it orders from a real CA). */
-export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostname, slot, isTunnelOnline }) => {
+export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostname, slot, isTunnelOnline, fetchEab }) => {
   const dir = relayCertDir();
   const directory = resolveAcmeDirectory(process.env);
+  const fallback = resolveFallbackDirectory(process.env);
   return new RelayCertificateManager({
     hostname,
     slot,
@@ -380,5 +416,13 @@ export const createDefaultRelayCertificates: RelayCertificatesFactory = ({ hostn
     dir,
     authorityId: directory.ok ? directory.id : 'invalid-directory',
     loadAuthority: () => loadAcmeCertificateAuthority({ env: process.env, accountKeyPath: join(dir, ACCOUNT_KEY_FILE) }),
+    fallback:
+      fallback === null
+        ? undefined
+        : {
+            authorityId: fallback.id,
+            loadAuthority: () =>
+              loadGtsCertificateAuthority({ env: process.env, accountKeyPath: join(dir, GTS_ACCOUNT_KEY_FILE), fetchEab: eabFetcher(fetchEab) }),
+          },
   });
 };
