@@ -95,3 +95,34 @@ describe('AvailablePacksSection pack metadata (PAN-6152)', () => {
     expect(document.querySelector('[data-testid="available-packs"]')).toBeNull();
   });
 });
+
+describe('AvailablePacksSection custom packs (PAN-6211)', () => {
+  const IMPECCABLE = availablePack('impeccable', {
+    url: 'https://github.com/pbakaus/impeccable',
+    ref: 'skill-v4.7.0',
+    adapter: null,
+    known: false,
+    commit: 'c'.repeat(40),
+    added: true,
+    dashboardAddable: false,
+    reason: 'needs-ref',
+    addCommand: 'pan skills pack add impeccable https://github.com/pbakaus/impeccable --ref skill-v4.7.0',
+  });
+
+  it('renders nothing for a listing whose only pack is an added custom pack', async () => {
+    listing = { packs: [IMPECCABLE], groups: [] };
+    const { container } = renderSection('');
+    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(document.querySelector('[data-testid="available-packs"]')).toBeNull();
+    expect(container.textContent ?? '').not.toContain('impeccable');
+  });
+
+  it('renders only the not-added known pack next to an added custom pack', async () => {
+    listing = { packs: [IMPECCABLE, availablePack('remotion', { known: true, commit: null })], groups: [] };
+    renderSection('');
+    await waitFor(() => expect(document.querySelector('[data-available-pack="remotion"]')).toBeTruthy());
+    expect(shownPacks()).toEqual(['remotion']);
+    expect(document.querySelector('[data-available-pack="impeccable"]')).toBeNull();
+  });
+});

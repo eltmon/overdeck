@@ -23,6 +23,10 @@ export interface AvailablePack {
   summary?: string | null;
   /** Only with `?q=` (PAN-6152 D-5): the matching `pack/skill` ids. */
   skills?: string[];
+  /** PAN-6211: false for a custom pack (added from any git url); undefined is treated as true. */
+  known?: boolean;
+  /** PAN-6211: the trusted commit when added. */
+  commit?: string | null;
   added: boolean;
   dashboardAddable: boolean;
   reason: NotAddableReason | null;
