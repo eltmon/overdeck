@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T22:30:19.921Z",
+  "updated": "2026-12-06T22:32:01.513Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -112,9 +112,22 @@
       "doneAt": "2026-12-06T22:30:12.179Z"
     },
     "frontend-fixtures-plain": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6230",
-      "claimedAt": "2026-12-06T22:30:19.921Z"
+      "claimedAt": "2026-12-06T22:30:19.921Z",
+      "doneAt": "2026-12-06T22:32:01.513Z"
+    },
+    "frontend-fixtures-plain.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:32:01.513Z"
+    },
+    "frontend-fixtures-plain.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:32:01.513Z"
+    },
+    "frontend-fixtures-plain.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:32:01.513Z"
     }
   }
 }
