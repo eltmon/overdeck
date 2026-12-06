@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:38:03.422Z",
+  "updated": "2026-12-06T03:38:10.464Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -172,6 +172,11 @@
     "du-worktree-slots.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T03:38:03.422Z"
+    },
+    "spawn-caller-attribution": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:38:10.464Z"
     }
   }
 }
