@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-06T23:58:13.832Z",
+  "updated": "2026-12-06T23:58:51.526Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -124,14 +124,35 @@
       "doneAt": "2026-12-06T23:58:00.605Z"
     },
     "chromium-keys": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6045",
-      "claimedAt": "2026-12-06T23:58:11.252Z"
+      "claimedAt": "2026-12-06T23:58:11.252Z",
+      "doneAt": "2026-12-06T23:58:51.525Z"
     },
     "chromium-cookies": {
       "status": "in_progress",
       "claimedBy": "agent-pan-6045",
       "claimedAt": "2026-12-06T23:58:13.832Z"
+    },
+    "chromium-keys.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
+    },
+    "chromium-keys.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:51.525Z"
     }
   }
 }
