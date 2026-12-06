@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T19:09:03.853Z",
+  "updated": "2026-12-06T19:09:04.815Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -218,6 +218,11 @@
     "docs-developer-skill-packs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T19:09:03.853Z"
+    },
+    "docs-user-and-changelog": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T19:09:04.815Z"
     }
   }
 }
