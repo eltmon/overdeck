@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6152",
   "created": "2026-12-05T23:54:54.275Z",
-  "updated": "2026-12-06T00:56:10.264Z",
+  "updated": "2026-12-06T00:56:17.587Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -232,6 +232,11 @@
     "running-conversations-route.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:56:10.264Z"
+    },
+    "live-load-notice": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:56:17.587Z"
     }
   }
 }
