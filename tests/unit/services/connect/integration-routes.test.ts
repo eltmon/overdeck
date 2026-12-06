@@ -1,0 +1,327 @@
+/**
+ * PAN-6140 WI-9: the Linear install flow through `handle()`, with a real IntegrationAccountStore
+ * (node:sqlite) behind the stub DIRECTORY namespace, a stub INSTALLS namespace and a stub Linear API.
+ */
+import { DatabaseSync } from 'node:sqlite';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Deps, Env } from '../../../../services/connect/src/env.ts';
+import { sha256Hex } from '../../../../services/connect/src/inbox.ts';
+import { handleIntegrationInternal, IntegrationAccountStore } from '../../../../services/connect/src/integrations/account-store.ts';
+import { LINEAR_APP_SCOPES, LINEAR_GRAPHQL_URL, LINEAR_REVOKE_URL, LINEAR_TOKEN_URL } from '../../../../services/connect/src/integrations/linear-api.ts';
+import { cleanName, escapeHtml, htmlPage } from '../../../../services/connect/src/integrations/linear-routes.ts';
+import { handle } from '../../../../services/connect/src/routes.ts';
+
+const BASE = 'https://connect.test';
+const NOW = Date.UTC(2026, 11, 5, 12);
+const DO_ID = 'cd'.repeat(32);
+const ENV_1 = '00000000-0000-4000-8000-000000000001';
+const SECRETS = {
+  LINEAR_CLIENT_ID: 'linear-client-id',
+  LINEAR_CLIENT_SECRET: 'linear-client-secret',
+  LINEAR_WEBHOOK_SECRET: 'linear-webhook-secret',
+  INTEGRATION_TOKEN_KEYS: `k1:${Buffer.alloc(32, 1).toString('base64')}`,
+};
+const USER_CODE = 'user-code-abc123';
+const APP_CODE = 'app-code-def456';
+
+function sqlShim(db: DatabaseSync): SqlStorage {
+  return {
+    exec(query: string, ...bindings: Array<string | number | null | ArrayBuffer>) {
+      const params = bindings.map((b) => (b instanceof ArrayBuffer ? new Uint8Array(b) : b));
+      const statement = db.prepare(query);
+      const rows = /^\s*SELECT/i.test(query) ? statement.all(...params) : (statement.run(...params), []);
+      return { toArray: () => rows, one: () => rows[0] };
+    },
+  } as unknown as SqlStorage;
+}
+
+function jsonAnswer(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+interface InstallCall {
+  name: string;
+  path: string;
+  body: Record<string, unknown>;
+}
+
+function setup(options: { linear?: boolean; appOrg?: string; installStatus?: number } = {}) {
+  const clock = { now: NOW };
+  const deps0 = { now: () => clock.now, randomBytes: (n: number) => crypto.getRandomValues(new Uint8Array(n)) };
+  const store = new IntegrationAccountStore(sqlShim(new DatabaseSync(':memory:')), deps0);
+  const installCalls: InstallCall[] = [];
+  const linear = { requests: [] as string[], revoked: [] as string[], tokenForms: [] as URLSearchParams[] };
+  const DIRECTORY = {
+    idFromString: (hex: string) => {
+      if (!/^[0-9a-f]{64}$/.test(hex)) throw new TypeError('Invalid Durable Object ID');
+      return { hex };
+    },
+    get: (id: { hex: string }) => ({
+      fetch: async (url: string, init?: RequestInit) => {
+        if (id.hex !== DO_ID) return jsonAnswer({ error: 'unknown_state' }, 404);
+        const req = new Request(url, init);
+        return handleIntegrationInternal(new URL(url).pathname, req, {
+          env: {} as Env,
+          store,
+          accountDoId: DO_ID,
+          broadcastChanged: () => {},
+          machine: () => null,
+          sendToMachine: () => false,
+          rearm: async () => {},
+        });
+      },
+    }),
+  } as unknown as DurableObjectNamespace;
+  const INSTALLS = {
+    idFromName: (name: string) => ({ name }),
+    get: (id: { name: string }) => ({
+      fetch: async (url: string, init?: RequestInit) => {
+        installCalls.push({ name: id.name, path: new URL(url).pathname, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+        return jsonAnswer({ ok: true }, options.installStatus ?? 200);
+      },
+    }),
+  } as unknown as DurableObjectNamespace;
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    linear.requests.push(url);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    if (url === LINEAR_TOKEN_URL) {
+      const form = new URLSearchParams(body);
+      linear.tokenForms.push(form);
+      const code = form.get('code');
+      if (code === USER_CODE) return jsonAnswer({ access_token: 'user-access-token', refresh_token: 'user-refresh-token', expires_in: 86399 });
+      if (code === APP_CODE) return jsonAnswer({ access_token: 'app-access-token', refresh_token: 'app-refresh-token', expires_in: 86399 });
+      return jsonAnswer({ error: 'invalid_grant' }, 400);
+    }
+    if (url === LINEAR_GRAPHQL_URL) {
+      const auth = new Headers(init?.headers).get('authorization');
+      if (auth === 'Bearer user-access-token') {
+        return jsonAnswer({ data: { viewer: { id: 'user-1', name: 'Ada <Lovelace>', organization: { id: 'org-1', name: 'Acme' } } } });
+      }
+      if (auth === 'Bearer app-access-token') {
+        return jsonAnswer({ data: { viewer: { id: 'app-user-1', organization: { id: options.appOrg ?? 'org-1', name: 'Acme' } } } });
+      }
+      return jsonAnswer({ errors: [{ message: 'unauthorized' }] }, 401);
+    }
+    if (url === LINEAR_REVOKE_URL) {
+      linear.revoked.push(new URLSearchParams(body).get('token') ?? '');
+      return new Response(null, { status: 200 });
+    }
+    throw new Error(`unexpected request to ${url}`);
+  }) as typeof fetch;
+  const env = { PUBLIC_BASE_URL: BASE, DIRECTORY, INSTALLS, ...(options.linear === false ? {} : SECRETS) } as unknown as Env;
+  const deps: Deps = { ...deps0, fetch: fetchImpl };
+  return {
+    clock,
+    store,
+    installCalls,
+    linear,
+    async get(path: string): Promise<{ status: number; location: string | null; text: string; headers: Headers }> {
+      const res = await handle(new Request(`${BASE}${path}`), env, deps);
+      return { status: res.status, location: res.headers.get('Location'), text: await res.text(), headers: res.headers };
+    },
+    /** A fresh state as `integration-install-start` creates it. */
+    async newState(): Promise<{ state: string; nonce: string }> {
+      const { nonce } = await store.createState('linear', ENV_1);
+      return { state: `${DO_ID}.${nonce}`, nonce };
+    },
+  };
+}
+
+type Setup = ReturnType<typeof setup>;
+
+async function runFlow(t: Setup, state: string) {
+  const install = await t.get(`/i/linear/install?state=${state}`);
+  const identify = await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
+  const callback = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`);
+  return { install, identify, callback };
+}
+
+let logs: string[] = [];
+beforeEach(() => {
+  logs = [];
+  vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => { logs.push(args.map(String).join(' ')); });
+  vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => { logs.push(args.map(String).join(' ')); });
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('Linear install flow (PAN-6140 WI-9)', () => {
+  it('runs install → identify → callback and installs once with the app tokens and the identified installer', async () => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    const { install, identify, callback } = await runFlow(t, state);
+
+    expect(install.status).toBe(302);
+    const first = new URL(install.location ?? '');
+    expect(`${first.origin}${first.pathname}`).toBe('https://linear.app/oauth/authorize');
+    expect(Object.fromEntries(first.searchParams)).toEqual({
+      client_id: 'linear-client-id', redirect_uri: `${BASE}/i/linear/identify`, response_type: 'code', scope: 'read', state,
+    });
+
+    expect(identify.status).toBe(302);
+    const second = new URL(identify.location ?? '');
+    expect(Object.fromEntries(second.searchParams)).toEqual({
+      client_id: 'linear-client-id', redirect_uri: `${BASE}/i/linear/callback`, response_type: 'code',
+      scope: LINEAR_APP_SCOPES, actor: 'app', prompt: 'consent', state,
+    });
+    // D-6140-3: the user token is revoked during the identify step.
+    expect(t.linear.revoked).toEqual(['user-refresh-token', 'user-access-token']);
+    expect(t.linear.tokenForms[0]?.get('redirect_uri')).toBe(`${BASE}/i/linear/identify`);
+
+    expect(callback.status).toBe(200);
+    expect(callback.text).toContain('Overdeck is installed in Acme. Delegate an issue to Overdeck, or mention it, to start.');
+    expect(callback.headers.get('content-security-policy')).toBe("default-src 'none'; style-src 'unsafe-inline'");
+    expect(callback.headers.get('cache-control')).toBe('no-store');
+    expect(t.linear.tokenForms[1]?.get('redirect_uri')).toBe(`${BASE}/i/linear/callback`);
+    expect(t.installCalls).toEqual([{
+      name: 'linear:org-1',
+      path: '/install',
+      body: {
+        accountDoId: DO_ID,
+        environmentId: ENV_1,
+        workspaceId: 'org-1',
+        workspaceName: 'Acme',
+        appUserId: 'app-user-1',
+        installer: { id: 'user-1', name: 'Ada <Lovelace>' },
+        accessToken: 'app-access-token',
+        refreshToken: 'app-refresh-token',
+        expiresIn: 86399,
+      },
+    }]);
+    expect(t.linear.revoked).not.toContain('app-access-token');
+
+    // The state is spent.
+    expect(t.store.peekState(await sha256Hex(nonce), 'new')).toBe(false);
+    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+    const replay = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`);
+    expect(replay.status).toBe(400);
+    expect(t.installCalls).toHaveLength(1);
+  });
+
+  it('never puts a code, the state nonce or a token in a response body or a log line', async () => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    const { install, identify, callback } = await runFlow(t, state);
+    const cancelled = await t.get(`/i/linear/identify?error=access_denied&state=${(await t.newState()).state}`);
+    const bodies = [install.text, identify.text, callback.text, cancelled.text];
+    for (const secret of [USER_CODE, APP_CODE, nonce, 'user-access-token', 'user-refresh-token', 'app-access-token', 'app-refresh-token', 'linear-client-secret']) {
+      for (const body of bodies) expect(body).not.toContain(secret);
+      for (const line of logs) expect(line).not.toContain(secret);
+    }
+    expect(logs.length).toBeGreaterThan(0);
+  });
+
+  it('answers the expired page to a consumed or 15-minute-old state without calling Linear', async () => {
+    const t = setup();
+    const { state } = await t.newState();
+    await runFlow(t, state);
+    const requestsBefore = t.linear.requests.length;
+    const consumed = await t.get(`/i/linear/install?state=${state}`);
+    expect(consumed.status).toBe(400);
+    expect(consumed.text).toContain('This install link has expired. Start again from Overdeck Settings → Anywhere → Integrations.');
+
+    const old = await t.newState();
+    t.clock.now = NOW + 900_000;
+    const expired = await t.get(`/i/linear/install?state=${old.state}`);
+    expect(expired.status).toBe(400);
+    expect(expired.text).toContain('This install link has expired.');
+    expect(t.linear.requests.length).toBe(requestsBefore);
+  });
+
+  it('answers the expired page to a malformed state or one naming no Durable Object', async () => {
+    const t = setup();
+    for (const state of ['', 'nope', `${'zz'.repeat(32)}.${'a'.repeat(32)}`, `${'ab'.repeat(32)}.${'a'.repeat(32)}`]) {
+      const res = await t.get(`/i/linear/install?state=${encodeURIComponent(state)}`);
+      expect(res.status, state).toBe(400);
+      expect(res.text).toContain('This install link has expired.');
+    }
+    expect(t.linear.requests).toEqual([]);
+  });
+
+  it('refuses an app install into a different organization and installs nothing', async () => {
+    const t = setup({ appOrg: 'org-2' });
+    const { state, nonce } = await t.newState();
+    const { callback } = await runFlow(t, state);
+    expect(callback.status).toBe(400);
+    expect(callback.text).toContain(
+      'You approved Overdeck in a different Linear workspace than the one you signed in to. Start again and pick the same workspace both times.',
+    );
+    expect(t.installCalls).toEqual([]);
+    expect(t.linear.revoked).toEqual(expect.arrayContaining(['app-access-token', 'app-refresh-token']));
+    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+  });
+
+  it('answers the cancelled page to ?error=access_denied on identify, and the state stops peeking', async () => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    const res = await t.get(`/i/linear/identify?error=access_denied&state=${state}`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Install cancelled. Nothing was stored.');
+    expect(t.store.peekState(await sha256Hex(nonce), 'new')).toBe(false);
+    expect(t.linear.requests).toEqual([]);
+  });
+
+  it('answers the cancelled page to ?error=access_denied on callback, and the state stops peeking', async () => {
+    const t = setup();
+    const { state, nonce } = await t.newState();
+    await t.get(`/i/linear/install?state=${state}`);
+    await t.get(`/i/linear/identify?code=${USER_CODE}&state=${state}`);
+    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(true);
+    const res = await t.get(`/i/linear/callback?error=access_denied&state=${state}`);
+    expect(res.status).toBe(200);
+    expect(res.text).toContain('Install cancelled. Nothing was stored.');
+    expect(t.store.peekState(await sha256Hex(nonce), 'identified')).toBe(false);
+    expect(t.installCalls).toEqual([]);
+  });
+
+  it('answers the expired page when callback comes before identify', async () => {
+    const t = setup();
+    const { state } = await t.newState();
+    const res = await t.get(`/i/linear/callback?code=${APP_CODE}&state=${state}`);
+    expect(res.status).toBe(400);
+    expect(t.linear.requests).toEqual([]);
+  });
+
+  it('revokes the app tokens and answers the unavailable page when the install DO fails', async () => {
+    const t = setup({ installStatus: 500 });
+    const { state } = await t.newState();
+    const { callback } = await runFlow(t, state);
+    expect(callback.status).toBe(502);
+    expect(callback.text).toContain('Linear did not answer.');
+    expect(t.linear.revoked).toEqual(expect.arrayContaining(['app-access-token', 'app-refresh-token']));
+  });
+
+  it('answers 503 linear_not_configured without the four secrets, and /healthz reports linear', async () => {
+    const t = setup({ linear: false });
+    for (const path of ['/i/linear/install', '/i/linear/identify', '/i/linear/callback']) {
+      const res = await t.get(`${path}?state=${DO_ID}.${'a'.repeat(32)}`);
+      expect(res.status, path).toBe(503);
+      expect(JSON.parse(res.text)).toEqual({ error: 'linear_not_configured' });
+    }
+    expect(JSON.parse((await t.get('/healthz')).text)).toMatchObject({ linear: false });
+    expect(JSON.parse((await setup().get('/healthz')).text)).toMatchObject({ linear: true });
+  });
+});
+
+describe('Linear route helpers (PAN-6140 WI-9)', () => {
+  it('escapes every HTML-significant character', () => {
+    expect(escapeHtml(`<script>alert("x")</script> & 'y'`)).toBe('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &#39;y&#39;');
+  });
+
+  it('makes a Linear name fit the install record', () => {
+    expect(cleanName('  Acme\u0000 Corp\n ', 'fallback')).toBe('Acme Corp');
+    expect(cleanName('\u0007\u0008', 'fallback')).toBe('fallback');
+    expect(cleanName('x'.repeat(300), 'fallback')).toHaveLength(128);
+  });
+
+  it('renders a page with its message escaped and no script', async () => {
+    const page = htmlPage(200, 'Overdeck installed', 'Overdeck is installed in <b>Evil</b>.');
+    const text = await page.text();
+    expect(text).toContain('Overdeck is installed in &lt;b&gt;Evil&lt;/b&gt;.');
+    expect(text).not.toContain('<b>Evil</b>');
+    expect(text).not.toContain('<script');
+    expect(page.headers.get('content-type')).toBe('text/html; charset=utf-8');
+  });
+});

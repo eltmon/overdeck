@@ -9,6 +9,7 @@ import type { Config, Deps, Env } from './env.ts';
 import { HDR_IDENTITY, INTERNAL, parseConfig, parseLinearConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { linearCallback, linearIdentify, linearInstall } from './integrations/linear-routes.ts';
 import { parsePushConfig } from './push/config.ts';
 
 /** Per-request context handed to every handler. */
@@ -68,6 +69,10 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   { method: 'GET', pattern: '/v1/directory', handler: directorySocket },
   { method: 'POST', pattern: '/h/:id', handler: inboxIntake },
+  // PAN-6140: the Linear install flow (integrations/linear-routes.ts).
+  { method: 'GET', pattern: '/i/linear/install', handler: linearInstall },
+  { method: 'GET', pattern: '/i/linear/identify', handler: linearIdentify },
+  { method: 'GET', pattern: '/i/linear/callback', handler: linearCallback },
 ];
 
 function methodNotAllowed(allow: string[]): Response {
