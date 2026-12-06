@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6235",
   "created": "2026-12-06T22:32:25.980Z",
-  "updated": "2026-12-06T22:37:54.943Z",
+  "updated": "2026-12-06T22:37:56.405Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "core-pins-manifest-versions.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:37:54.943Z"
+    },
+    "claude-code-plugin": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6235",
+      "claimedAt": "2026-12-06T22:37:56.404Z"
     }
   }
 }
