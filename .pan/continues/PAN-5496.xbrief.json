@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5496",
   "created": "2026-12-06T20:14:03.727Z",
-  "updated": "2026-12-06T20:21:53.272Z",
+  "updated": "2026-12-06T20:21:55.627Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -92,6 +92,11 @@
     "ct-schedule.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:21:53.271Z"
+    },
+    "service-wiring": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5496",
+      "claimedAt": "2026-12-06T20:21:55.627Z"
     }
   }
 }
