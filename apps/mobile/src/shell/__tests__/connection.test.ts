@@ -382,6 +382,56 @@ describe('openLink retry on a responder-closed open (PAN-6156 D-3, FR-9)', () =>
   });
 });
 
+describe('openLink channel-open telemetry and session logging (PAN-6156 FR-1, FR-2)', () => {
+  it('onChannelOpen receives first/responder_closed then retry/ok for a retried open', async () => {
+    const f = fakeDirectory({ relayAllowed: false, direct: 'ok' });
+    const stream = { marker: 'plaintext' };
+    let calls = 0;
+    const open = vi.fn(async () => {
+      calls += 1;
+      if (calls === 1) throw new ChannelOpenError('identity-refused', 'closed', { cause: RESPONDER_CLOSED_CAUSE });
+      return { stream, channel: { mode: 'link', remoteKeyHex: MACHINE.machineKeyHex, pairingId: null } };
+    });
+    const onChannelOpen = vi.fn();
+    const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open as never, log: vi.fn(), onChannelOpen });
+
+    await connection.openLink(MACHINE);
+
+    expect(onChannelOpen).toHaveBeenNthCalledWith(1, MACHINE.environmentId, { result: 'responder_closed', route: 'direct', attempt: 'first' });
+    expect(onChannelOpen).toHaveBeenNthCalledWith(2, MACHINE.environmentId, { result: 'ok', route: 'direct', attempt: 'retry' });
+  });
+
+  it('the secure-open failure log names the session id', async () => {
+    const f = fakeDirectory({ relayAllowed: false, direct: 'ok' });
+    f.dialer.sessionOf = vi.fn(() => 'abcdef0123456789abcdef0123456789');
+    const log = vi.fn();
+    const open = vi.fn(async () => {
+      throw new ChannelOpenError('timeout', 'no reply');
+    });
+    const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open, log });
+
+    await rejection(connection.openLink(MACHINE));
+
+    const lines = log.mock.calls.map(([line]) => line as string);
+    expect(lines.some((line) => line.includes('session abcdef01'))).toBe(true);
+  });
+
+  it('a report function that throws does not reject openLink and does not stop later reports', async () => {
+    const f = fakeDirectory({ relayAllowed: false, direct: 'ok' });
+    const stream = { marker: 'plaintext' };
+    const open = vi.fn(async () => ({ stream, channel: { mode: 'link', remoteKeyHex: MACHINE.machineKeyHex, pairingId: null } }));
+    const onChannelOpen = vi.fn(() => {
+      throw new Error('telemetry blew up');
+    });
+    const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open as never, log: vi.fn(), onChannelOpen });
+
+    await expect(connection.openLink(MACHINE)).resolves.toBe(stream);
+    await expect(connection.openLink(MACHINE)).resolves.toBe(stream);
+
+    expect(onChannelOpen).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('failure logging (PAN-5018 FR-1)', () => {
   it('logs the direct and relay failures with their messages', async () => {
     const f = fakeDirectory({ relayAllowed: true, direct: 'fail', relay: 'fail' });
@@ -401,7 +451,7 @@ describe('failure logging (PAN-5018 FR-1)', () => {
     });
     const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open, log });
     await rejection(connection.openLink(MACHINE));
-    expect(log).toHaveBeenCalledWith('link desk: secure open failed over direct (timeout): no handshake reply');
+    expect(log).toHaveBeenCalledWith('link desk: secure open failed over direct session unknown (timeout): no handshake reply');
   });
 
   it('names the relay route when the secure open over the relay fails', async () => {
@@ -412,7 +462,7 @@ describe('failure logging (PAN-5018 FR-1)', () => {
     });
     const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open, log });
     await rejection(connection.openLink(MACHINE));
-    expect(log).toHaveBeenLastCalledWith('link desk: secure open failed over relay (protocol): bad frame');
+    expect(log).toHaveBeenLastCalledWith('link desk: secure open failed over relay session unknown (protocol): bad frame');
   });
 });
 

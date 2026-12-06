@@ -14,10 +14,13 @@
  * suspect, so the phone closes that one peer connection, if it is still the current one for the
  * machine, and forgets the route (PAN-5018 FR-3, D-5; PAN-5046 FR-3). Other connections to the
  * machine stay open. A link open that closed without a refusal (PAN-6156 D-3) retries once on a new
- * peer connection, over the same remembered route, before it is reported.
+ * peer connection, over the same remembered route, before it is reported. Each `openLink` attempt
+ * (first or retry) also reports a closed-domain outcome through `onChannelOpen` (PAN-6156 FR-1), and
+ * failed and successful secure opens log the peer connection's session id (PAN-6156 FR-2).
  */
 import { ChannelOpenError, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
+import type { TelemetryChannelOpenResult } from '@overdeck/contracts';
 import { hexToBytes } from '@noble/hashes/utils.js';
 
 import { DEBUG_ERRORS, MIN_PAN_VERSION } from './config';
@@ -70,6 +73,11 @@ export interface ConnectionDeps {
   showErrorCodes?: boolean;
   /** PAN-5100: reports the route a link (not a pairing) successfully opened over. Never thrown from. */
   onLinkOpened?: (environmentId: string, route: Route) => void;
+  /** PAN-6156 FR-1: reports one `openLink` attempt's outcome. Dial failures use route `unknown`. Never thrown from. */
+  onChannelOpen?: (
+    environmentId: string,
+    outcome: { result: TelemetryChannelOpenResult; route: Route | 'unknown'; attempt: 'first' | 'retry' },
+  ) => void;
 }
 
 type Route = 'direct' | 'relay';
@@ -111,6 +119,35 @@ export function channelError(error: unknown, label: string, showCode = false): C
   return new ConnectionError('other', text(connectionText.channelFailed(label)), { cause: error });
 }
 
+/** PAN-6156: maps a secure-open failure to the closed `channel_open_result` domain (telemetry contract table). */
+export function channelOpenResultOf(error: unknown): TelemetryChannelOpenResult {
+  if (error instanceof ChannelOpenError) {
+    switch (error.code) {
+      case 'identity-refused':
+        return error.detail.cause === RESPONDER_CLOSED_CAUSE ? 'responder_closed' : 'identity';
+      case 'unknown-peer':
+        return 'removed';
+      case 'pairing-refused':
+        return 'pairing_refused';
+      case 'unsupported':
+        return 'outdated';
+      case 'timeout':
+      case 'protocol':
+      case 'unreachable':
+      case 'busy':
+      case 'aborted':
+        return error.code;
+      default:
+        return 'other';
+    }
+  }
+  if (error instanceof ConnectionError) {
+    if (error.kind === 'directory-offline') return 'directory_offline';
+    if (error.kind === 'no-path') return 'no_path';
+  }
+  return 'other';
+}
+
 /** A raw channel opened but the handshake got no valid reply: the peer connection under it is suspect (D-5). */
 function suspectsPeerConnection(error: unknown): boolean {
   return error instanceof ChannelOpenError && (error.code === 'timeout' || error.code === 'protocol');
@@ -139,6 +176,7 @@ export function createConnection({
   log = (message) => console.warn(`[overdeck] ${message}`),
   showErrorCodes = DEBUG_ERRORS,
   onLinkOpened,
+  onChannelOpen,
 }: ConnectionDeps): Connection {
   /** environment id → whether the route that last worked was the relay. */
   const routes = new Map<string, boolean>();
@@ -226,7 +264,8 @@ export function createConnection({
       return await run();
     } catch (error) {
       raw.destroy();
-      log(`link ${label}: secure open failed over ${route} (${errorCode(error)}): ${errorMessage(error)}`);
+      const s8 = directory.dialer.sessionOf(raw)?.slice(0, 8) ?? 'unknown';
+      log(`link ${label}: secure open failed over ${route} session ${s8} (${errorCode(error)}): ${errorMessage(error)}`);
       if (suspectsPeerConnection(error)) {
         routes.delete(environmentId);
         directory.dialer.evict(raw, `secure open ${errorCode(error)}`);
@@ -246,28 +285,47 @@ export function createConnection({
   return {
     dialRaw,
     async openLink(machine, opts = {}) {
-      const attempt = async (): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
-        const { raw, route } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
-        const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
+      const startedAt = Date.now();
+      const lastRawSession: { current: string | null } = { current: null };
+      const reportAttempt = (result: TelemetryChannelOpenResult, route: Route | 'unknown', attemptLabel: 'first' | 'retry'): void => {
         try {
-          const { stream } = await secureRaw(raw, machine.environmentId, machine.label, route, () =>
+          onChannelOpen?.(machine.environmentId, { result, route, attempt: attemptLabel });
+        } catch {
+          // Telemetry must never break the link.
+        }
+      };
+      const attempt = async (attemptLabel: 'first' | 'retry'): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
+        let route: Route | 'unknown' = 'unknown';
+        let dialedRaw: RtcDuplexWeb | null = null;
+        try {
+          const { raw, route: dialedRoute } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
+          dialedRaw = raw;
+          route = dialedRoute;
+          lastRawSession.current = directory.dialer.sessionOf(raw);
+          const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
+          const { stream } = await secureRaw(raw, machine.environmentId, machine.label, dialedRoute, () =>
             open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
           );
-          return { stream, route };
+          const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
+          log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8} after ${Date.now() - startedAt} ms`);
+          reportAttempt('ok', dialedRoute, attemptLabel);
+          return { stream, route: dialedRoute };
         } catch (error) {
           // Keep the remembered route (D-3): only the peer connection is suspect.
-          if (respondsClosed(error)) directory.dialer.evict(raw, 'responder closed');
+          if (dialedRaw && respondsClosed(error)) directory.dialer.evict(dialedRaw, 'responder closed');
+          reportAttempt(channelOpenResultOf(error), route, attemptLabel);
           throw error;
         }
       };
       let opened: { stream: SecureChannel['stream']; route: Route };
       try {
-        opened = await attempt();
+        opened = await attempt('first');
       } catch (first) {
         if (!respondsClosed(first) || opts.signal?.aborted) throw channelError(first, machine.label, showErrorCodes);
-        log(`link ${machine.label}: responder closed before replying; retrying once on a new connection`);
+        const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
+        log(`link ${machine.label}: responder closed before replying (closed session ${s8}); retrying once on a new connection`);
         try {
-          opened = await attempt();
+          opened = await attempt('retry');
         } catch (second) {
           throw channelError(second, machine.label, showErrorCodes);
         }

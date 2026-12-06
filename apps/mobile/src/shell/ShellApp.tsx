@@ -244,6 +244,7 @@ export default function ShellApp({ navigate = (path) => location.assign(path) }:
       directory,
       meter,
       onLinkOpened: (id, route) => linkTelemetry.routeOpened(id, route),
+      onChannelOpen: (id, outcome) => linkTelemetry.channelOpened(id, outcome),
     });
     const platform = shellPlatform();
     const push = pushSupported() ? startPush({ directory: directory.client, platform }) : null;
