@@ -469,6 +469,7 @@ export function ModelPicker({ value, onChange, disabled = false, harness, onHarn
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={disabled}
+        title={label}
         type="button"
       >
         {selectedModel && (
