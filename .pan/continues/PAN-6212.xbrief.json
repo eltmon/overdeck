@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6212",
   "created": "2026-12-06T18:02:39.862Z",
-  "updated": "2026-12-06T18:36:52.923Z",
+  "updated": "2026-12-06T19:03:08.550Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,9 +128,30 @@
       "doneAt": "2026-12-06T18:36:41.429Z"
     },
     "wire-subagents": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6212",
-      "claimedAt": "2026-12-06T18:36:52.923Z"
+      "claimedAt": "2026-12-06T18:36:52.923Z",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
+    },
+    "wire-subagents.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:03:08.550Z"
     }
   }
 }
