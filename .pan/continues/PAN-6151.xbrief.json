@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6151",
   "created": "2026-12-05T23:44:36.264Z",
-  "updated": "2026-12-05T23:54:39.264Z",
+  "updated": "2026-12-06T00:00:39.001Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -36,9 +36,18 @@
       "doneAt": "2026-12-05T23:54:24.928Z"
     },
     "server-door-cached-branch": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6151",
-      "claimedAt": "2026-12-05T23:54:39.264Z"
+      "claimedAt": "2026-12-05T23:54:39.264Z",
+      "doneAt": "2026-12-06T00:00:39.000Z"
+    },
+    "server-door-cached-branch.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:39.000Z"
+    },
+    "server-door-cached-branch.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:00:39.000Z"
     }
   }
 }
