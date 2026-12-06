@@ -779,6 +779,9 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   `relayIceServers` (`src/lib/anywhere/channel/relay-ice-servers.ts`: TLS 443 first, no STUN) on both ends.
   The Shared Sessions host hub (`src/dashboard/server/sharing/peer-hub.ts`) does not reorder: it passes the
   share Worker's TURN list to werift as-is, so its relay path has the same UDP-blocked exposure.
+- **werift internals in `rtc-duplex.ts`** — `dropQueuedMessages` reads `channel.sctp.dataChannelQueue` of
+  werift 0.25.1 (PAN-6220); a werift upgrade must keep the guard test in `rtc-duplex.test.ts` green or move
+  the fix.
 - **Fly VMs and SSH hosts must run home's exact `pan` version from npm** (PAN-4882) —
   `provisionFlyMachine` (`src/lib/anywhere/fly/provision.ts`) runs `npm install -g @overdeck/core@<home
   version>` and throws `version-mismatch` when that fails; the SSH-machine add answers 409
