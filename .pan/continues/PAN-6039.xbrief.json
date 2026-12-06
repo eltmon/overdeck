@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T01:18:27.010Z",
+  "updated": "2026-12-06T01:18:29.175Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,7 +10,9 @@
   "sessionHistory": [],
   "items": {
     "host-deps-extract": {
-      "status": "pending"
+      "status": "pending",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T01:18:29.174Z"
     }
   }
 }
