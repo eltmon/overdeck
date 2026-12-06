@@ -1,7 +1,7 @@
 {
   "name": "overdeck",
   "displayName": "Overdeck",
-  "version": "0.94.0",
+  "version": "0.94.1",
   "description": "See and steer your Overdeck coding agents from Claude Code: read conversations, see prompts that wait for you, and, with the access you grant, send messages and answer prompts.",
   "author": { "name": "Overdeck" },
   "homepage": "https://overdeck.ai",

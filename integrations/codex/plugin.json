@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "overdeck",
-  "version": "0.94.0",
+  "version": "0.94.1",
   "description": "See and steer your Overdeck coding agents from Codex: read conversations, see prompts that wait for you, and, with the access you grant, send messages and answer prompts.",
   "author": { "name": "Overdeck" },
   "homepage": "https://overdeck.ai",
