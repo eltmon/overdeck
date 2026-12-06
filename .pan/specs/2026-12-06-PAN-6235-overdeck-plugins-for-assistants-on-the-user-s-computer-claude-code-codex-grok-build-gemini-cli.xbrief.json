@@ -1,0 +1,992 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:45:00.000Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6235: Overdeck plugins for assistants on the user's computer: Claude Code, Codex, Grok Build, Gemini CLI",
+    "updated": "2026-12-06T22:29:52.791Z"
+  },
+  "plan": {
+    "id": "pan-6235",
+    "title": "Overdeck plugins for assistants on the user's computer: Claude Code, Codex, Grok Build, Gemini CLI",
+    "status": "proposed",
+    "uid": "47aee547-f527-4817-9028-b409f5f3bb1b",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:45:00.000Z",
+    "updated": "2026-12-06T22:29:52.791Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6235",
+        "label": "PAN-6235",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6238",
+        "label": "PAN-6238 (Antigravity follow-up)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "integrations",
+      "plugins",
+      "claude-code",
+      "codex",
+      "grok-build",
+      "mcp-connector"
+    ],
+    "metadata": {
+      "sizeJustification": "Each new package is a folder of small static files (manifest, MCP file, skill and logo copies, LICENSE, README, CHANGELOG, PUBLISHING, verification), so the file and path-prefix counts pass the limits while the only executable change is two shared sync scripts. Sibling issues would serialize on those scripts, integrations/README.md, configuration/bots.mdx and the changelog anyway (PRD D-9).",
+      "canonicalFilename": "2026-12-06-PAN-6235-overdeck-plugins-for-assistants-on-the-user-s-computer-claude-code-codex-grok-build-gemini-cli.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Overdeck ships plugins for Hermes, OpenClaw, Grok Build and Grok Bot but none for Claude Code or Codex, so users of those assistants register the connector by hand. Grok Build has no logo, and the issue asks for a Gemini CLI extension whose root-of-repository requirement conflicts with this monorepo.",
+      "Proposal": "Add integrations/claude-code/ (.claude-plugin/plugin.json, .mcp.json with the pinned stdio connector) and integrations/codex/ (Agent Plugins plugin.json and mcp.json), listed by root .claude-plugin/marketplace.json and .agents/plugins/marketplace.json, so a user runs two install commands, connects once in a terminal, and restarts. The skill and a shared logo come from integrations/shared/ through sync-skill.mjs; pins and the two plugin manifest versions come from the root version through sync-core-pins.mjs. Grok Build keeps its working layout and gains a logo. Each new package is installed live from the checkout under isolated client homes and the result recorded. Gemini CLI is not built: the operator chose to skip it and file an Antigravity CLI plugin issue (PAN-6238).",
+      "NonGoals": "- No Gemini CLI extension and no gemini-extension.json anywhere, root included (operator decision od-a083c5e3)\n- No Antigravity CLI plugin (that is PAN-6238)\n- No move of Grok Build to .cursor-plugin/plugin.json, mcp.json or ${CURSOR_PLUGIN_ROOT}\n- No claude-code or codex id in CONNECT_PLATFORMS and no change to the Connect a bot dialog, botSnippets.ts or ConnectBotOutput.tsx\n- No change to the shared SKILL.md text\n- No in-assistant connect slash command for the new plugins\n- No --sparse install command in docs\n- No publishing to any vendor directory, no GitHub topic, no Bots Together recipe\n- No edit to .github/workflows/ci.yml\n- No version change to the Grok, Hermes or OpenClaw manifests\n- No live check that touches the operator's real ~/.claude, ~/.codex or ~/.overdeck-connector"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Gemini CLI extension not built; operator chose to skip it and file an Antigravity plugin issue (PAN-6238)",
+        "rationale": "A root gemini-extension.json makes each install clone about 1.1 GB, makes the whole repo the extension root, and escapes the integrations/-only pin stamping; Gemini CLI was replaced by Antigravity CLI. The issue's checkpoint said stop and report; the operator answered od-a083c5e3."
+      },
+      {
+        "summary": "Grok Build keeps its current layout and only gains a logo field",
+        "rationale": "Probe on grok 1.0.104: the documented .cursor-plugin + mcp.json layout loaded mcpServers: 0, while the current layout with logo validates and loads mcpServers: 1 with ${GROK_PLUGIN_ROOT} expanded."
+      },
+      {
+        "summary": "Codex uses the Agent Plugins format (root plugin.json + mcp.json)",
+        "rationale": "Both formats installed under a throwaway CODEX_HOME on codex-cli 0.174.0; OpenAI's docs call Agent Plugins the main format and .codex-plugin a compatibility fallback."
+      },
+      {
+        "summary": "Claude Code and Codex manifest versions follow the root version, stamped by sync-core-pins.mjs",
+        "rationale": "Both clients cache an installed plugin by version (Codex cache path ends in the version), so a fixed 0.1.0 would never deliver a new connector pin."
+      },
+      {
+        "summary": "Users run the stringless connect command in a terminal, then restart the assistant",
+        "rationale": "An unpaired connector exits with 'Sign in first'; the shared skill only runs connect from a pasted message and its ready step would register a duplicate server."
+      },
+      {
+        "summary": "Documented install commands are the issue's two commands without --sparse",
+        "rationale": "A sparse install of a relative plugin source cannot be checked live before the branch is on GitHub main."
+      },
+      {
+        "summary": "The shared logo is a byte copy of favicon.svg",
+        "rationale": "It is the square Overdeck mark; the wide logo/ SVGs suit page headers, not plugin icons."
+      }
+    ],
+    "items": [
+      {
+        "id": "shared-sync-copies",
+        "title": "Copy the shared logo and the skill into the new packages with sync-skill.mjs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/shared/logo.svg",
+            "integrations/shared/sync-skill.mjs",
+            "tests/unit/integrations/sync-skill.test.ts",
+            "integrations/claude-code/skills/overdeck/SKILL.md",
+            "integrations/codex/skills/overdeck/SKILL.md",
+            "integrations/claude-code/assets/logo.svg",
+            "integrations/codex/assets/logo.svg",
+            "integrations/grok-build/assets/logo.svg",
+            "integrations/grok-bot/assets/logo.svg"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/sync-skill.test.ts",
+            "node integrations/shared/sync-skill.mjs --check"
+          ],
+          "expected_outputs": [
+            "sync-skill.test.ts passes",
+            "--check prints '✓ 10 shared copies match integrations/shared/' and exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-1 exactly: cp favicon.svg integrations/shared/logo.svg; in sync-skill.mjs replace PLATFORMS/SOURCE/copyPath (lines 11-13) with the COPIES list of {source,path} (skill to hermes, openclaw, grok-build, grok-bot, claude-code, codex; logo to claude-code, codex, grok-build, grok-bot at <package>/assets/logo.svg); replace the hard-coded 4 in the two summary messages with COPIES.length using the exact strings in WI-1; run the script and commit the six new copies; update sync-skill.test.ts (six skill platforms, fixture logo, 'shared copies: 10 updated, 0 unchanged', '✓ 10 shared copies match', a missing-logo test and an edited codex logo test). Never hand-edit a copy."
+        },
+        "items": [
+          {
+            "id": "shared-sync-copies.ac1",
+            "title": "When node integrations/shared/sync-skill.mjs --check runs on the branch, it prints '✓ 10 shared copies match integrations/shared/' and exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-sync-copies.ac2",
+            "title": "The four files integrations/claude-code/assets/logo.svg, integrations/codex/assets/logo.svg, integrations/grok-build/assets/logo.svg and integrations/grok-bot/assets/logo.svg each contains exactly the bytes of the repository root favicon.svg",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-sync-copies.ac3",
+            "title": "Given a fixture root without integrations/shared/logo.svg, the script exits 1 and prints '✗ missing integrations/shared/logo.svg'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-sync-copies.ac4",
+            "title": "Given a fixture whose integrations/codex/assets/logo.svg was edited, --check exits 1 and names that path while the four existing skill copies stay byte-identical to integrations/shared/SKILL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "core-pins-manifest-versions",
+        "title": "Stamp the Claude Code and Codex manifest versions from the root version in sync-core-pins.mjs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/shared/sync-core-pins.mjs",
+            "tests/unit/integrations/sync-core-pins.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/sync-core-pins.test.ts tests/unit/cli/release-core-pins.test.ts"
+          ],
+          "expected_outputs": [
+            "both test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "claude-code-plugin",
+            "codex-plugin"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-2 exactly: add VERSION_MANIFESTS = {'integrations/claude-code/.claude-plugin/plugin.json','integrations/codex/plugin.json'} and the MANIFEST_VERSION pattern (\"version\": \"<semver>\"); scan() takes the pattern list, and only files whose repo-relative path is in VERSION_MANIFESTS also get MANIFEST_VERSION. Each stamped manifest version counts as a pin in totals and drift lines. Update the header comment. Add fixture tests: stamping both manifests, leaving openclaw/package.json and grok-build/plugin.json at 0.1.0, and --check naming a stale codex manifest. Keep existing fixture counts."
+        },
+        "items": [
+          {
+            "id": "core-pins-manifest-versions.ac1",
+            "title": "Given fixture manifests integrations/claude-code/.claude-plugin/plugin.json and integrations/codex/plugin.json with \"version\": \"0.1.0\" and root version 1.2.3, sync rewrites both to \"version\": \"1.2.3\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pins-manifest-versions.ac2",
+            "title": "Given fixture integrations/openclaw/package.json and integrations/grok-build/plugin.json with \"version\": \"0.1.0\", sync preserves both files byte for byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pins-manifest-versions.ac3",
+            "title": "When integrations/codex/plugin.json is stale, --check exits 1 and prints '✗ integrations/codex/plugin.json:<line> pins 0.1.0, expected 1.2.3'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "core-pins-manifest-versions.ac4",
+            "title": "The existing fixture tests still report 'core pins: 2 at 1.2.3' and tests/unit/cli/release-core-pins.test.ts passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-code-plugin",
+        "title": "Add the Claude Code plugin package at integrations/claude-code/",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/claude-code/.claude-plugin/plugin.json",
+            "integrations/claude-code/.mcp.json",
+            "integrations/claude-code/README.md",
+            "integrations/claude-code/CHANGELOG.md",
+            "integrations/claude-code/PUBLISHING.md",
+            "tests/unit/integrations/claude-code.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/claude-code.test.ts",
+            "claude plugin validate integrations/claude-code",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "claude-code.test.ts passes",
+            "claude plugin validate prints '✔ Validation passed'",
+            "sync-core-pins --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-5",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-3 exactly: create .claude-plugin/plugin.json and .mcp.json with the JSON in WI-3 (write the version and pin with node integrations/shared/sync-core-pins.mjs, never by hand), LICENSE as a byte copy of integrations/LICENSE, README with the seven sections (install commands, the terminal connect step from D-5 with --name \"Claude Code\", use, the Overdeck-computer note, version note, links), CHANGELOG and PUBLISHING. Write claude-code.test.ts with the WI-3 assertions, using registrationFor({version: ROOT_VERSION, env: {}}).args. Implementation checkpoint D-7: if claude plugin validate reports the SVG icon as an error, remove icon and record it in docs/verification.md. Commit .mcp.json with git add -f integrations/claude-code/.mcp.json (this machine's .git/info/exclude ignores every .mcp.json). Copy the secret-scan walk from tests/unit/integrations/grok-bot.test.ts lines 77-97 (TOKEN_PATTERN /\\bod[klr]_[0-9a-f]{16,}/). README connect steps say to rerun the command and follow its printed next text until it prints ready. If D-7 removes icon, drop the test assertion that reads it."
+        },
+        "items": [
+          {
+            "id": "claude-code-plugin.ac1",
+            "title": "When claude plugin validate integrations/claude-code runs, it prints '✔ Validation passed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-code-plugin.ac2",
+            "title": "integrations/claude-code/.mcp.json contains exactly one server named overdeck whose command is npx and whose args equal registrationFor({ version: ROOT_VERSION, env: {} }).args, which claude-code.test.ts checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-code-plugin.ac3",
+            "title": "integrations/claude-code/.claude-plugin/plugin.json contains name overdeck, displayName Overdeck, license MIT and a version equal to the root package.json version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-code-plugin.ac4",
+            "title": "integrations/claude-code/README.md contains 'claude plugin marketplace add eltmon/overdeck', 'claude plugin install overdeck@overdeck' and the mcp connector connect command with --name \"Claude Code\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-code-plugin.ac5",
+            "title": "git ls-files integrations/claude-code/.mcp.json prints the path, because the file was committed with git add -f past this machine's .git/info/exclude rule",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "claude-marketplace",
+        "title": "Add the root Claude Code marketplace file .claude-plugin/marketplace.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".claude-plugin/marketplace.json",
+            "tests/unit/integrations/claude-marketplace.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/claude-marketplace.test.ts",
+            "claude plugin validate ."
+          ],
+          "expected_outputs": [
+            "claude-marketplace.test.ts passes",
+            "claude plugin validate . prints '✔ Validation passed' (warnings allowed)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-4 exactly: write .claude-plugin/marketplace.json with marketplace name overdeck, owner, description and one plugin entry {name: overdeck, source: ./integrations/claude-code, description}. No version, no pin, no strict key. Write the WI-4 test."
+        },
+        "items": [
+          {
+            "id": "claude-marketplace.ac1",
+            "title": "When claude plugin validate . runs from the repository root, it prints '✔ Validation passed'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-marketplace.ac2",
+            "title": "The marketplace contains exactly one plugin entry named overdeck whose source ./integrations/claude-code resolves to a directory containing .claude-plugin/plugin.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "claude-marketplace.ac3",
+            "title": "The marketplace text contains neither \"version\" nor @overdeck/core@, which claude-marketplace.test.ts checks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-plugin",
+        "title": "Add the Codex plugin package at integrations/codex/ in the Agent Plugins format",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/codex/plugin.json",
+            "integrations/codex/mcp.json",
+            "integrations/codex/README.md",
+            "integrations/codex/CHANGELOG.md",
+            "integrations/codex/PUBLISHING.md",
+            "tests/unit/integrations/codex.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/codex.test.ts",
+            "node integrations/shared/sync-core-pins.mjs --check"
+          ],
+          "expected_outputs": [
+            "codex.test.ts passes",
+            "sync-core-pins --check exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "FR-5",
+            "FR-7",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-5 exactly: root plugin.json with the Agent Plugins $schema and extensions.com.openai.interface (logo and composerIcon ./assets/logo.svg), root mcp.json with the mcp $schema and a type: stdio overdeck server (version and pin written by sync-core-pins.mjs), LICENSE byte copy, README (install: codex plugin marketplace add eltmon/overdeck then codex plugin add overdeck@overdeck; connect with --name \"Codex\"; restart Codex), CHANGELOG, PUBLISHING (approved-partners note). Do not create .codex-plugin/ (D-3). Write codex.test.ts with the WI-5 assertions. Copy the secret-scan walk from tests/unit/integrations/grok-bot.test.ts lines 77-97. If D-7 removes logo/composerIcon, drop the test assertions that read them."
+        },
+        "items": [
+          {
+            "id": "codex-plugin.ac1",
+            "title": "integrations/codex/plugin.json contains the $schema https://agent-plugins.org/schemas/1.0.0/plugin.schema.json, name overdeck, a version equal to the root package.json version and extensions['com.openai'].interface.displayName Overdeck",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-plugin.ac2",
+            "title": "integrations/codex/mcp.json contains one server overdeck with type stdio, command npx and args equal to registrationFor({ version: ROOT_VERSION, env: {} }).args",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-plugin.ac3",
+            "title": "codex.test.ts fails when an integrations/codex/.codex-plugin/ directory exists, and none exists on the branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-plugin.ac4",
+            "title": "integrations/codex/README.md contains 'codex plugin marketplace add eltmon/overdeck' and 'codex plugin add overdeck@overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "codex-marketplace",
+        "title": "Add the root Codex marketplace file .agents/plugins/marketplace.json",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            ".gitignore",
+            ".agents/plugins/marketplace.json",
+            "tests/unit/integrations/codex-marketplace.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/codex-marketplace.test.ts",
+            "git check-ignore -q .agents/plugins/marketplace.json; test $? -eq 1"
+          ],
+          "expected_outputs": [
+            "codex-marketplace.test.ts passes",
+            "check-ignore exits 1 for the catalog (not ignored)"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-6 exactly. First narrow .gitignore line 229: replace '/.agents/' with '/.agents/*', '!/.agents/plugins/', '/.agents/plugins/*', '!/.agents/plugins/marketplace.json' (keep the comment, add '# PAN-6235: the Codex plugin catalog is source.'). Then write .agents/plugins/marketplace.json with name overdeck, interface.displayName Overdeck, and one entry with source {source: local, path: ./integrations/codex}, policy {installation: AVAILABLE, authentication: ON_INSTALL}, category Coding. No version, no pin. Write the WI-6 test."
+        },
+        "items": [
+          {
+            "id": "codex-marketplace.ac1",
+            "title": "The catalog contains one entry named overdeck whose source path ./integrations/codex resolves to a directory containing plugin.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-marketplace.ac2",
+            "title": "The entry's policy.installation contains AVAILABLE, so codex never installs it by default, and codex-marketplace.test.ts rejects any other value",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-marketplace.ac3",
+            "title": "The catalog text contains neither \"version\" nor @overdeck/core@",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "codex-marketplace.ac4",
+            "title": "git ls-files .agents/plugins/marketplace.json prints the path, and git check-ignore -q .agents/skills/x still exits 0 so generated skills stay ignored",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "grok-logos",
+        "title": "Add the logo field to the Grok Build and Grok Bot manifests",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-build/plugin.json",
+            "integrations/grok-build/.grok-plugin/plugin.json",
+            "integrations/grok-bot/.cursor-plugin/plugin.json",
+            "integrations/grok-build/CHANGELOG.md",
+            "integrations/grok-bot/CHANGELOG.md",
+            "tests/unit/integrations/grok-build.test.ts",
+            "tests/unit/integrations/grok-bot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/grok-build.test.ts tests/unit/integrations/grok-bot.test.ts",
+            "grok plugin validate integrations/grok-build",
+            "grok plugin validate integrations/grok-bot"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "each validate prints 'Plugin manifest is valid.'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-7 exactly: add \"logo\": \"assets/logo.svg\" after keywords in both grok-build manifests (keep them byte-equal) and in the grok-bot manifest. Leave version 0.1.0 and the layout unchanged (D-2: do not move to .cursor-plugin or mcp.json, do not change ${GROK_PLUGIN_ROOT}). Add one CHANGELOG bullet per package and test assertions that logo is assets/logo.svg and the file exists."
+        },
+        "items": [
+          {
+            "id": "grok-logos.ac1",
+            "title": "When grok plugin validate integrations/grok-build and grok plugin validate integrations/grok-bot run, each prints 'Plugin manifest is valid.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-logos.ac2",
+            "title": "integrations/grok-build/plugin.json and integrations/grok-build/.grok-plugin/plugin.json remain byte-equal, preserve version 0.1.0 and each contains \"logo\": \"assets/logo.svg\"",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "grok-logos.ac3",
+            "title": "integrations/grok-build/.mcp.json still contains ${GROK_PLUGIN_ROOT}/scripts/run-mcp.sh and grok-build.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-claude-code-live",
+        "title": "Run the Claude Code live install check and record it in docs/verification.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/claude-code/docs/verification.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/claude-code.test.ts"
+          ],
+          "expected_outputs": [
+            "claude-code.test.ts passes with verification.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-8 exactly: with CLAUDE_CONFIG_DIR=$PWD/.tmp/pan-6235/claude and OVERDECK_CONNECTOR_HOME=$PWD/.tmp/pan-6235/conn (empty), run the five stages and write each dated command and observed output into the table in integrations/claude-code/docs/verification.md. Never use the real ~/.claude. Stage 5 is 'Not run' with the reason unless the operator does it. Delete .tmp/pan-6235/claude and .tmp/pan-6235/conn by literal path afterwards."
+        },
+        "items": [
+          {
+            "id": "verify-claude-code-live.ac1",
+            "title": "integrations/claude-code/docs/verification.md records the run date, claude --version and one row per stage with the observed command output",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-claude-code-live.ac2",
+            "title": "The stage 2 row shows 'Successfully installed plugin: overdeck@overdeck' and a plugin version equal to the root package.json version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-claude-code-live.ac3",
+            "title": "The stage 4 row shows the pinned connector printing 'Sign in first: pan mcp connector login' and exiting 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-claude-code-live.ac4",
+            "title": "The stage 5 row records either the paired end-to-end result or 'Not run' with its reason",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-codex-live",
+        "title": "Run the Codex live install check and record it in docs/verification.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/codex/docs/verification.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/codex.test.ts"
+          ],
+          "expected_outputs": [
+            "codex.test.ts passes with verification.md present"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-9 exactly: with CODEX_HOME=$PWD/.tmp/pan-6235/codex and an empty OVERDECK_CONNECTOR_HOME, run the six stages with both root marketplace files present and record each dated command and output in integrations/codex/docs/verification.md. Never use the real ~/.codex. Delete the scratch homes by literal path afterwards."
+        },
+        "items": [
+          {
+            "id": "verify-codex-live.ac1",
+            "title": "The stage 1 row shows codex plugin marketplace add resolving .agents/plugins/marketplace.json, not .claude-plugin/marketplace.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-codex-live.ac2",
+            "title": "The stage 2 row shows exactly one overdeck@overdeck row whose source ends in integrations/codex",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-codex-live.ac3",
+            "title": "The stage 3 row shows an installed plugin root ending in /overdeck/overdeck/<root version> that contains skills/overdeck/SKILL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-codex-live.ac4",
+            "title": "The stage 4 and 5 rows record codex mcp list output that shows the pinned npx connector enabled, and the connector start that prints 'Sign in first: pan mcp connector login'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "verify-grok-build-live",
+        "title": "Re-run the Grok Build live check after the logo change",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/grok-build/docs/verification.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grok plugin validate integrations/grok-build"
+          ],
+          "expected_outputs": [
+            "prints 'Plugin manifest is valid.'"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-10 exactly: if grok plugin list already shows a plugin named overdeck, record 'Not run' and stop. Otherwise validate, install from the checkout with --trust, enable, read grok inspect --json from $HOME, uninstall only overdeck, and add one dated row to the 'Changes since 2026-11-04' table. Never touch mind-your-now or any other plugin."
+        },
+        "items": [
+          {
+            "id": "verify-grok-build-live.ac1",
+            "title": "integrations/grok-build/docs/verification.md contains a new dated row whose result shows the overdeck plugin entry with \"mcpServers\": 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "verify-grok-build-live.ac2",
+            "title": "After the check, grok plugin list shows no plugin named overdeck and still shows every plugin that was installed before the check",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-bots-page-changelog",
+        "title": "Add Claude Code and Codex sections to the Connect a bot page and a changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "changelog.d/pan-6235.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-11 exactly: insert ### Claude Code and ### Codex under ## Platforms after the ### Grok Build section and before ### Grok Bot, each with the plugin folder link, the two install commands, the terminal connect command with --name and the restart step, and the live-check status copied from that package's docs/verification.md; add Claude Code and Codex to the 'A bot with a shell' list; add changelog.d/pan-6235.md with the #### New bullet from WI-11."
+        },
+        "items": [
+          {
+            "id": "docs-bots-page-changelog.ac1",
+            "title": "configuration/bots.mdx contains a ### Claude Code section with 'claude plugin marketplace add eltmon/overdeck' and 'claude plugin install overdeck@overdeck', placed before ### Grok Bot",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-page-changelog.ac2",
+            "title": "configuration/bots.mdx contains a ### Codex section with 'codex plugin marketplace add eltmon/overdeck' and 'codex plugin add overdeck@overdeck'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-page-changelog.ac3",
+            "title": "Each new section contains the mcp connector connect command with its --name value and states the live-check result recorded in that package's docs/verification.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-bots-page-changelog.ac4",
+            "title": "changelog.d/pan-6235.md contains one #### New bullet linking #6235, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-integrations-readme-map",
+        "title": "Describe the new packages, logo sync and version stamping in integrations/README.md and the codebase map",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T22:45:00.000Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6235",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "integrations/README.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "git diff --stat -- .overdeck/context/codebase/architecture.md"
+          ],
+          "expected_outputs": [
+            "architecture.md diff shows no change to the last-verified line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6235.md WI-12 exactly: add claude-code/ and codex/ rows to the integrations/README.md table and change the shared/ row; rename the shared-skill section to cover the logo and the six skill copies; add the manifest-version stamping and the rule that the root marketplace files hold no version or pin to the pins section; name claude-code/ and codex/ in the CI paragraph. In architecture.md line 27 add the two packages, the root marketplace files, the logo copy and the version stamping. Never change the last-verified line."
+        },
+        "items": [
+          {
+            "id": "docs-integrations-readme-map.ac1",
+            "title": "integrations/README.md contains table rows for claude-code/ and codex/ that name .claude-plugin/marketplace.json and .agents/plugins/marketplace.json",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-integrations-readme-map.ac2",
+            "title": "integrations/README.md contains a sentence saying sync-core-pins.mjs stamps the version of claude-code/.claude-plugin/plugin.json and codex/plugin.json with the root version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-integrations-readme-map.ac3",
+            "title": ".overdeck/context/codebase/architecture.md names claude-code/ and codex/ in the integrations/ row and preserves its single <!-- last-verified: --> line unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-sync-copies",
+        "to": "claude-code-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-sync-copies",
+        "to": "codex-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-sync-copies",
+        "to": "grok-logos",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-code-plugin",
+        "to": "claude-marketplace",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-plugin",
+        "to": "codex-marketplace",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-code-plugin",
+        "to": "verify-claude-code-live",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-marketplace",
+        "to": "verify-claude-code-live",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pins-manifest-versions",
+        "to": "verify-claude-code-live",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-plugin",
+        "to": "verify-codex-live",
+        "type": "blocks"
+      },
+      {
+        "from": "codex-marketplace",
+        "to": "verify-codex-live",
+        "type": "blocks"
+      },
+      {
+        "from": "claude-marketplace",
+        "to": "verify-codex-live",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pins-manifest-versions",
+        "to": "verify-codex-live",
+        "type": "blocks"
+      },
+      {
+        "from": "grok-logos",
+        "to": "verify-grok-build-live",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-claude-code-live",
+        "to": "docs-bots-page-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "verify-codex-live",
+        "to": "docs-bots-page-changelog",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-sync-copies",
+        "to": "docs-integrations-readme-map",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pins-manifest-versions",
+        "to": "docs-integrations-readme-map",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pins-manifest-versions",
+        "to": "claude-code-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "core-pins-manifest-versions",
+        "to": "codex-plugin",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
