@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T01:30:08.383Z",
+  "updated": "2026-12-06T01:34:53.699Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "host-deps-extract.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T01:30:08.383Z"
+    },
+    "chrome-contract": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T01:34:53.699Z"
     }
   }
 }
