@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T06:36:55Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6174 | L | critical | ok |  |  | In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -76,6 +75,7 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 | 19 | PAN-6115 | S | high | ok |  |  | Verification installs twice; the redundant install gate waits for admission (p90 497 s when queued); drop it or skip admission. |
 | 19 | PAN-6116 | S | high | ok |  |  | Incremental tsc (per-worktree tsbuildinfo) for local typecheck lanes; reruns drop from ~128 s and free host CPU for agents. |
 | 19 | PAN-6128 | M | high | ok |  |  | History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets. |
+| 19 | PAN-6185 | M | high | ok |  |  | Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute. |
 | 20 | PAN-4551 | L | high | ok |  |  | Upgrade all Effect packages from 4.0.0-beta.73 to stable 4.0.0; run after the verification bundle merges. TENET-10: supervised |
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
@@ -250,6 +250,7 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
 | 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
+| 205 | PAN-6184 | M | medium | ok |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -337,11 +338,10 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
 | 300 | PAN-6039 | L | medium | ok |  |  | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
-| 300 | PAN-6040 | L | medium | ok |  |  | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
+| 300 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
 | 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
-| 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
 | 308 | PAN-6045 | L | medium | ok |  |  | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
@@ -781,10 +781,6 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 
 ## Rationale detail
 
-### PAN-6174 (rank 1)
-
-New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1065,6 +1061,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 
 New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show "Couldn't load history" under load, and the fix is self-contained with clear acceptance.
 
+### PAN-6185 (rank 19)
+
+New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
+
 ### PAN-4551 (rank 20)
 
 Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
@@ -1108,24 +1108,11 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T04:01:05Z",
+  "generatedAt": "2026-12-06T06:36:55Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 773,
   "nodes": [
-    {
-      "issue": "PAN-6174",
-      "rank": 1,
-      "size": "L",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout.",
-      "rationale": "New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5567",
       "rank": 5,
@@ -2033,6 +2020,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "History load parses the whole transcript; 89 MB takes 11-26 s and the 20 s fetch fails. Read the window from the end, index offsets.",
       "rationale": "New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-5970): large conversations show \"Couldn't load history\" under load, and the fix is self-contained with clear acceptance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6185",
+      "rank": 19,
+      "size": "M",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Changes path spawns ~580 git processes a minute; cache diff-tree by git common dir and batch, target under 30 a minute.",
+      "rationale": "New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4282,6 +4282,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6184",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list.",
+      "rationale": "New CodeRabbit follow-up to the merged spawn-storm fix; two findings can misreport live agents or fail the agents listing, so it sits beside PAN-6175 at rank 205.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4365",
       "rank": 206,
       "size": "S",
@@ -5395,15 +5408,15 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
-      "issue": "PAN-6040",
+      "issue": "PAN-6041",
       "rank": 300,
-      "size": "L",
+      "size": "M",
       "importance": "medium",
       "score": 56,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038).",
-      "rationale": "Re-entered the open backlog while in pipeline, so it is pinned at its prior rank 300 with its prior size, score and dependencies restored.",
+      "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start.",
+      "rationale": "Lifted 303 to 300 because its only blocker, Design Mode P4 (PAN-6040), merged in #6181.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5441,21 +5454,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
       "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6041",
-      "rank": 303,
-      "size": "M",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6040"
-      ],
-      "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
-      "rationale": "Rank unchanged; restored PAN-6040 to dependsOn because Design Mode (P4) is back in the open backlog and still gates delivery.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11832,13 +11830,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
     },
     {
       "from": "PAN-5972",
-      "to": "PAN-6174",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5972",
       "to": "PAN-6176",
       "type": "informs",
       "source": "ai-inferred",
@@ -11894,15 +11885,15 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.5
     },
     {
-      "from": "PAN-6035",
-      "to": "PAN-6039",
-      "type": "contains",
+      "from": "PAN-6022",
+      "to": "PAN-6185",
+      "type": "informs",
       "source": "github-ref",
-      "confidence": 1
+      "confidence": 0.8
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6040",
+      "to": "PAN-6039",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -12004,13 +11995,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6040",
-      "to": "PAN-6041",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
     },
     {
       "from": "PAN-6042",
@@ -12270,20 +12254,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-6174",
-      "to": "PAN-6176",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6174",
-      "to": "PAN-6177",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6178",
