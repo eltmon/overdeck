@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T08:22:13Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T08:52:10Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -777,7 +777,6 @@ _Last sequenced: 2026-12-06T08:22:13Z · model: claude-opus-5-5 · open: 773_
 | 910 | PAN-5939 | XS | low | ok |  |  | Phantom QUEUED reviewer cards on quick reviews; fix already on main (1f68823c874, bd8ba3171b7). Only close-out remains. |
 | 910 | PAN-5973 | XS | low | ok |  |  | God View starfield covered the header and sidebar; fix already on main (f1d3931677a). Only close-out remains. |
 | 911 | PAN-6069 | XS | low | ok |  |  | Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close. |
-| 912 | PAN-6022 | L | low | ok |  |  | Merged via PR #6187 and closed 2026-12-06; still in this manifest only because it closed after the snapshot. |
 
 ## Rationale detail
 
@@ -1108,10 +1107,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T08:22:13Z",
+  "generatedAt": "2026-12-06T08:52:10Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 773,
+  "openCount": 772,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -10881,19 +10880,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "why": "Fix already on main (b8ed38b): needs-you Flywheel rows open their card, not the external link; verify and close.",
       "gate": "auto",
       "planning": "auto"
-    },
-    {
-      "issue": "PAN-6022",
-      "rank": 912,
-      "size": "L",
-      "importance": "low",
-      "score": 5,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Merged via PR #6187 and closed 2026-12-06; still in this manifest only because it closed after the snapshot.",
-      "rationale": "Moved to the bottom: PR #6187 merged and the issue closed at 2026-12-06T08:21Z, so it must not be picked up; it drops off on the next pass.",
-      "gate": "auto",
-      "planning": "auto"
     }
   ],
   "edges": [
@@ -11883,13 +11869,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
-    },
-    {
-      "from": "PAN-6022",
-      "to": "PAN-6185",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6035",
