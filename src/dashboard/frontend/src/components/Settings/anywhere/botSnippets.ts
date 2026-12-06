@@ -40,7 +40,7 @@ export interface HostedAppInfo {
   note: string;
 }
 
-/** Step text and vendor pages re-read 2026-12-03 (PAN-5954 checkpoint C-1). */
+/** Vendor pages re-read 2026-12-03 (PAN-5954 checkpoint C-1); step text re-walked in live runs on 2026-12-06 (PAN-6236). */
 export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
   chatgpt: {
     docsUrl: 'https://help.openai.com/en/articles/12584461',
@@ -74,18 +74,18 @@ export function hostedAppSteps({ app, url, name }: { app: HostedApp; url: string
   const steps: Record<HostedApp, string[]> = {
     chatgpt: [
       'Open ChatGPT on the web and go to Plugins (chatgpt.com/plugins).',
-      'Select the plus button, then Add custom MCP server.',
+      'Select Add, then Add custom MCP server.',
       `Enter the name ${name}.`,
       `Under Connection, enter the Server URL ${url}.`,
       'For authentication, choose OAuth. If ChatGPT shows client ID or secret fields, leave them empty: ChatGPT registers itself with Overdeck.',
-      'Select I understand and want to continue, then Create as a plugin, then install the plugin.',
+      `Select I understand and want to continue, then Create as a plugin, then Continue to ${name}.`,
     ],
     claude: [
-      'Open Claude and go to Customize > Connectors (claude.ai/customize/connectors).',
+      'Open Claude and go to Plugins (claude.ai/plugins).',
       'Select Add, then Add custom connector.',
-      `Enter the remote MCP server URL ${url} and, if Claude asks for a name, the name ${name}. Then select Continue.`,
-      'If Claude asks which OAuth client to use, choose Register automatically, then select Continue.',
-      'Select Add, then Connect.',
+      `Enter the remote MCP server URL ${url}, then select Continue.`,
+      `Enter the name ${name}. Claude preselects the sign-in method OAuth and the OAuth client Automatic registration (DCR); keep both.`,
+      'Select Confirm and add, then Connect.',
     ],
     'other-mcp': [
       'In your app, add a remote MCP server. Some apps call it a custom connector or an integration.',

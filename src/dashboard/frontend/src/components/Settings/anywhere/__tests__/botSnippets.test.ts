@@ -73,6 +73,23 @@ describe('hosted apps (PAN-5954)', () => {
     expect(HOSTED_APPS[app].note).not.toMatch(/YOUR-|<url>|<name>|placeholder/i);
   });
 
+  it('gives the Claude steps from the 2026-12-06 live run (PAN-6236 FR-2)', () => {
+    const text = hostedAppSteps({ app: 'claude', url: URL, name: NAME }).join('\n');
+    expect(text).toContain('claude.ai/plugins');
+    expect(text).toContain('Automatic registration (DCR)');
+    expect(text).toContain('Confirm and add');
+    expect(text).not.toContain('Customize > Connectors');
+    expect(text).not.toContain('Register automatically');
+  });
+
+  it('gives the ChatGPT steps from the 2026-12-06 live run (PAN-6236 FR-3)', () => {
+    const text = hostedAppSteps({ app: 'chatgpt', url: URL, name: NAME }).join('\n');
+    expect(text).toContain('Select Add, then Add custom MCP server.');
+    expect(text).toContain(`Continue to ${NAME}.`);
+    expect(text).not.toContain('plus button');
+    expect(text).not.toContain('install the plugin');
+  });
+
   it('links ChatGPT to an OpenAI page, Claude to an Anthropic page, and Other MCP app to none', () => {
     expect(HOSTED_APPS.chatgpt.docsUrl).toMatch(/^https:\/\/(help|developers)\.openai\.com\//);
     expect(HOSTED_APPS.claude.docsUrl).toMatch(/^https:\/\/(support\.)?claude\.com\//);
