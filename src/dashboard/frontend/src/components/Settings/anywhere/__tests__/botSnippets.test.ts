@@ -1,8 +1,11 @@
 import { buildConnectorPairLink } from '@overdeck/contracts';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import {
   BOT_PLATFORMS,
+  CHATGPT_ICON_MAX_BYTES,
   CONNECTOR_LOCAL_URL,
   HOSTED_APPS,
   HOSTED_APP_APPROVAL_STEP,
@@ -95,6 +98,16 @@ describe('hosted apps (PAN-5954)', () => {
     expect(claudeAddConnectorLink({ url: 'https://abc.mcp.overdeck.ai/mcp', name: 'My Overdeck' })).toBe(
       'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=My%20Overdeck&connectorUrl=https%3A%2F%2Fabc.mcp.overdeck.ai%2Fmcp',
     );
+  });
+
+  it("ships a square PNG icon that fits ChatGPT's icon field (PAN-6236 FR-4)", () => {
+    const png = readFileSync(fileURLToPath(new globalThis.URL('../../../../../public/icons/overdeck-icon-256.png', import.meta.url)));
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const width = png.readUInt32BE(16);
+    const height = png.readUInt32BE(20);
+    expect(width).toBe(height);
+    expect(width).toBeGreaterThanOrEqual(256);
+    expect(png.length).toBeLessThanOrEqual(CHATGPT_ICON_MAX_BYTES);
   });
 
   it('links ChatGPT to an OpenAI page, Claude to an Anthropic page, and Other MCP app to none', () => {

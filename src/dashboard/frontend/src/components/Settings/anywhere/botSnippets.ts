@@ -71,6 +71,11 @@ export function claudeAddConnectorLink({ url, name }: { url: string; name: strin
   return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(url)}`;
 }
 
+/** PAN-6236 FR-4: Overdeck's icon for ChatGPT's optional icon field, rendered by scripts/render-bot-icon.mjs. */
+export const OVERDECK_ICON_PNG_PATH = '/icons/overdeck-icon-256.png';
+/** ChatGPT's icon limit: a PNG of at most 10 KB (and 256 px or larger). */
+export const CHATGPT_ICON_MAX_BYTES = 10_240;
+
 /** PAN-6236 FR-5: Grok Bot's Public MCP live result, shown in Connect a bot and on the Bots page. */
 export const GROK_BOT_PUBLIC_LIVE_STATUS = 'Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06.';
 

@@ -495,6 +495,9 @@ describe('hosted apps (PAN-5954)', () => {
     expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.chatgpt.docsUrl);
     expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
+    const icon = screen.getByRole('link', { name: 'Download icon' });
+    expect(icon).toHaveAttribute('href', '/icons/overdeck-icon-256.png');
+    expect(icon).toHaveAttribute('download');
     expectNoTokenOrGrokOutput();
   });
 
@@ -550,6 +553,7 @@ describe('hosted apps (PAN-5954)', () => {
     const steps = document.querySelector('[role="dialog"] ol');
     expect(steps).not.toBeNull();
     expect(link.compareDocumentPosition(steps!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Download icon' })).toBeNull();
   });
 
   it('shows no URL and no steps for Other MCP app while the public URL is unknown', async () => {
