@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:37:43.522Z",
+  "updated": "2026-12-06T02:37:52.551Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -170,6 +170,11 @@
     "pane-chrome-shell.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T02:37:43.522Z"
+    },
+    "floating-groups": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T02:37:52.551Z"
     }
   }
 }
