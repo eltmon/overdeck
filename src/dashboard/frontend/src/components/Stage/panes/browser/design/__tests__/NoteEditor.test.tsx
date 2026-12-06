@@ -12,8 +12,10 @@ vi.mock('../../../../../../lib/browserNotes', async (importOriginal) => ({
 }))
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 
+import { toast } from 'sonner'
+
 import { BrowserNotesApiError } from '../../../../../../lib/browserNotes'
-import { NOTES_FULL_MESSAGE, NoteEditor, placeBeside, SEND_LATER_TITLE } from '../NoteEditor'
+import { NOTES_FULL_MESSAGE, NoteEditor, placeBeside, SCREENSHOT_FAILED_TOAST, SEND_LATER_TITLE } from '../NoteEditor'
 import { RegionBar, regionSummary } from '../RegionBar'
 import type { DesignMode } from '../useDesignMode'
 
@@ -118,6 +120,23 @@ describe('NoteEditor', () => {
     fireEvent.keyDown(comment(), { key: 'Enter', code: 'Enter' })
     await waitFor(() => expect(api.createBrowserNote).toHaveBeenCalled())
     expect(api.createBrowserNote.mock.calls[0]![1]).toMatchObject({ imageIds: ['img-1'] })
+  })
+
+  it('uploads at most 8 images from one paste of 9', async () => {
+    api.uploadBrowserNoteImage.mockReset().mockImplementation(async (_tab: string, _file: File, name: string) => ({ id: name, name, path: `/x/${name}`, mimeType: 'image/png' }))
+    render(<NoteEditor design={design()} anchor={null} />)
+    const files = Array.from({ length: 9 }, (_, index) => new File([new Uint8Array([137, 80, 78, 71])], `shot-${index}.png`, { type: 'image/png' }))
+    fireEvent.paste(comment(), { clipboardData: { files, getData: () => '' } })
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('A note holds at most 8 images.'))
+    expect(api.uploadBrowserNoteImage).toHaveBeenCalledTimes(8)
+  })
+
+  it('toasts when the host kept the note without its screenshot', async () => {
+    vi.mocked(toast).mockReset()
+    api.createBrowserNote.mockResolvedValue({ screenshotFailed: true })
+    render(<NoteEditor design={design()} anchor={null} />)
+    fireEvent.keyDown(comment(), { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(SCREENSHOT_FAILED_TOAST))
   })
 
   it('renders Send now disabled with the D-8 title', () => {

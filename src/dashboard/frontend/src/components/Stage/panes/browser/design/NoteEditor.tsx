@@ -22,6 +22,7 @@ import type { DesignMode } from './useDesignMode'
 /** D-8: why Send now is disabled until browser P5. */
 export const SEND_LATER_TITLE = 'Sending notes to an agent arrives with browser P5 (PAN-6041). Use Copy all for now.'
 export const NOTES_FULL_MESSAGE = 'This page already has 20 notes.'
+export const SCREENSHOT_FAILED_TOAST = 'The note was kept without the screenshot.'
 const EDITOR_WIDTH = 330
 const GAP = 14
 const MARGIN = 8
@@ -152,7 +153,9 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
         regionIds: regions.map((region) => region.id),
         imageIds: images.map((image) => image.id),
       }
-      await (markup ? createBrowserNote(tabId, note, markup) : createBrowserNote(tabId, note))
+      const created = await (markup ? createBrowserNote(tabId, note, markup) : createBrowserNote(tabId, note))
+      // FR-8: every capture failed; the host kept the note without its screenshot.
+      if (created.screenshotFailed) toast(SCREENSHOT_FAILED_TOAST)
       setComment('')
       setImages([])
       design.refreshNotes()
@@ -182,8 +185,10 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
     const files = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
     if (files.length === 0) return
     event.preventDefault()
+    // Counts this paste's uploads too, so one paste of many images stops at the limit.
+    let attached = images.length
     for (const file of files) {
-      if (images.length >= BROWSER_DESIGN_LIMITS.maxNoteImages) {
+      if (attached >= BROWSER_DESIGN_LIMITS.maxNoteImages) {
         setError(`A note holds at most ${BROWSER_DESIGN_LIMITS.maxNoteImages} images.`)
         return
       }
@@ -191,6 +196,7 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
         setError(`${file.name || 'The image'} is larger than 10 MiB.`)
         continue
       }
+      attached += 1
       uploadBrowserNoteImage(tabId, file, file.name || 'pasted-image.png')
         .then((image) => setImages((current) => [...current, { id: image.id, name: image.name }]))
         .catch((cause: unknown) => setError(`Couldn't attach the image: ${cause instanceof Error ? cause.message : String(cause)}`))
