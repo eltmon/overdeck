@@ -45,6 +45,19 @@ describe('page-world element context (PAN-6040 WI-9)', () => {
     });
   });
 
+  it('lists components outermost first, as Orca does (PRD AC: <CheckoutButton> <Cart>)', () => {
+    // A chain where Cart renders the element and sits inside CheckoutButton.
+    const outer = { type: CheckoutButton, return: null };
+    const inner = {
+      type: Cart,
+      return: outer,
+      _debugSource: { fileName: 'src/Cart.tsx', lineNumber: 12, columnNumber: 5 },
+    };
+    const element = document.createElement('div');
+    (element as unknown as Record<string, unknown>)['__reactFiber$ac1'] = { type: 'div', return: inner };
+    expect(getReactMetadata(element)).toEqual({ reactComponents: '<CheckoutButton> <Cart>', sourceFile: 'src/Cart.tsx:12:5' });
+  });
+
   it('answers null React data for an element without fibers', () => {
     expect(getReactMetadata(document.createElement('div'))).toEqual({ reactComponents: null, sourceFile: null });
   });
