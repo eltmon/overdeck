@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6143",
   "created": "2026-12-05T23:55:55.968Z",
-  "updated": "2026-12-06T01:12:22.666Z",
+  "updated": "2026-12-06T01:12:58.250Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,10 @@
       "doneAt": "2026-12-06T00:05:23.884Z"
     },
     "pending-question-form": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6143",
-      "claimedAt": "2026-12-06T00:05:30.510Z"
+      "claimedAt": "2026-12-06T00:05:30.510Z",
+      "doneAt": "2026-12-06T01:12:58.250Z"
     },
     "pending-question-form.ac1": {
       "status": "completed",
@@ -195,9 +196,10 @@
       "doneAt": "2026-12-06T00:42:13.491Z"
     },
     "loop-route-nav": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6143",
-      "claimedAt": "2026-12-06T00:42:20.911Z"
+      "claimedAt": "2026-12-06T00:42:20.911Z",
+      "doneAt": "2026-12-06T01:12:58.250Z"
     },
     "loop-route-nav.ac1": {
       "status": "completed",
@@ -240,9 +242,10 @@
       "doneAt": "2026-12-06T00:55:57.712Z"
     },
     "loop-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6143",
-      "claimedAt": "2026-12-06T00:55:59.415Z"
+      "claimedAt": "2026-12-06T00:55:59.415Z",
+      "doneAt": "2026-12-06T01:12:58.250Z"
     },
     "loop-docs.ac2": {
       "status": "completed",
@@ -273,6 +276,18 @@
     "loop-popup-hold.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T01:12:22.666Z"
+    },
+    "pending-question-form.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:12:58.250Z"
+    },
+    "loop-route-nav.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:12:58.250Z"
+    },
+    "loop-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:12:58.250Z"
     }
   }
 }
