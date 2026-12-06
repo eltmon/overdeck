@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6152",
   "created": "2026-12-05T23:54:54.275Z",
-  "updated": "2026-12-06T00:37:26.612Z",
+  "updated": "2026-12-06T00:37:41.696Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,6 +178,11 @@
     "toggle-optimistic-native.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:37:26.612Z"
+    },
+    "opt-in-row-reason": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6152",
+      "claimedAt": "2026-12-06T00:37:41.696Z"
     }
   }
 }
