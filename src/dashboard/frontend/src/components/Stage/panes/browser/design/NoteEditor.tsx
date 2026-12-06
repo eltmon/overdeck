@@ -163,9 +163,9 @@ export function NoteEditor({ design, anchor, markup, onAdded }: NoteEditorProps)
           ? NOTES_FULL_MESSAGE
           : `Couldn't add the note: ${cause instanceof Error ? cause.message : String(cause)}`,
       )
-    } finally {
-      setBusy(false)
     }
+    // The catch never rethrows, so this runs on both paths (React Compiler has no `finally`).
+    setBusy(false)
   }
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {

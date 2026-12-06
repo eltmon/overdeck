@@ -136,7 +136,7 @@ export function MarkupEditor({ design, frame }: MarkupEditorProps) {
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas || !frame) return
-    layerRef.current ??= document.createElement('canvas')
+    if (!layerRef.current) layerRef.current = document.createElement('canvas')
     const dpr = window.devicePixelRatio || 1
     renderCommittedLayer(layerRef.current, editor.doc.shapes, frame.width, frame.height, dpr)
     const inProgress = editor.gesture?.kind === 'draw' ? editor.gesture.shape : null

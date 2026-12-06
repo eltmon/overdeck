@@ -101,7 +101,8 @@ export function StylePanel({ design }: { readonly design: DesignMode }) {
 
   const undo = (property: BrowserDesignStyleProperty) => {
     setDrafts((current) => {
-      const { [property]: _dropped, ...rest } = current
+      const rest = { ...current }
+      delete rest[property]
       return rest
     })
     design.setStyle(property, null)
