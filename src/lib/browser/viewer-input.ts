@@ -24,6 +24,7 @@ import {
 } from '@overdeck/contracts';
 import { Effect } from 'effect';
 
+import { handleDesignInput, isDesignInput, refuseDesignStart } from './design/design-session.js';
 import { settleOnAuth } from './document-fetch.js';
 import { answerExternalApp } from './external-app.js';
 import type { BrowserHostInternals, ServerTab, ViewerState } from './host-types.js';
@@ -133,7 +134,10 @@ export const dispatchViewerInput = async (
         const stale = viewer.selectPress;
         viewer.selectPress = null;
         if (stale) releaseSelectHandle(viewer, session, stale);
-        if (!tab.dialog) viewer.selectPress = await guardSelectPress(session, message.x, message.y).catch(() => null);
+        // PAN-6040: under the Design Mode overlay a press selects; it never opens a menu.
+        if (!tab.dialog && !tab.design?.active) {
+          viewer.selectPress = await guardSelectPress(session, message.x, message.y).catch(() => null);
+        }
       }
       const guarded = left && message.action === 'down' ? viewer.selectPress : null;
       const type = message.action === 'down' ? 'mousePressed' : message.action === 'up' ? 'mouseReleased' : 'mouseMoved';
@@ -243,6 +247,10 @@ export const handleViewerInput = async (
   message: BrowserStreamInput,
   deps: ViewerInputDeps,
 ): Promise<void> => {
+  // PAN-6040 (FR-15): a viewer that cannot use Design Mode is told why.
+  if (message.type === 'designStart' && (!viewer.canOperate || tab.control.controller !== viewer.id)) {
+    return refuseDesignStart(viewer);
+  }
   if (!viewer.canOperate) return;
   if (message.type === 'takeControl') return takeControl(tab, viewer);
   if (tab.control.controller !== viewer.id) return;
@@ -258,6 +266,10 @@ export const handleViewerInput = async (
       username: message.username,
       password: message.password,
     });
+  }
+  // PAN-6040 (NFR-2): Design Mode commands join the same lane as the viewer's clicks.
+  if (isDesignInput(message)) {
+    return tab.control.human(viewer.id, () => handleDesignInput(tab, viewer, message, deps.internals.warn));
   }
   const dispatch = (input: BrowserStreamInput) => dispatchViewerInput(tab, viewer, input, deps);
   if (message.type === 'mouse' && message.action === 'move' && message.button === 'none' && message.buttons === 0) {

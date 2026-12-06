@@ -54,6 +54,7 @@ describe('event-loop-monitor', () => {
       sampledAt: '2026-07-03T12:00:00.000Z',
       windowMs: EVENT_LOOP_MONITOR_WINDOW_MS,
       childSpawns: { git: 0, gh: 0, glab: 0, other: 0 },
+      childSpawnCallers: [],
     });
     expect(getEventLoopDelaySample()).toEqual(sample);
   });
@@ -86,6 +87,24 @@ describe('event-loop-monitor', () => {
     expect(warn.mock.calls[0]?.[0]).toMatch(/; child processes spawned in the last 60s: git=12 gh=3 glab=0 other=7$/);
     expect(sample.childSpawns).toEqual(counts);
     expect(getEventLoopDelaySample().childSpawns).toEqual(counts);
+  });
+
+  it('appends the window\'s top spawn callers to the warning and the sample (PAN-6174)', () => {
+    const histogram = makeHistogram({ p50Ms: 20, p99Ms: 250, maxMs: 400 });
+    const warn = vi.fn();
+    const callers = [
+      { caller: 'git status loadGitStatus<readWorkspaceGitStatus', count: 40 },
+      { caller: 'tmux capture-pane capturePane', count: 12 },
+    ];
+
+    const sample = sampleEventLoopDelay(histogram, { warn, takeChildSpawnCallers: () => callers });
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(
+      /; top spawn callers: git status loadGitStatus<readWorkspaceGitStatus=40, tmux capture-pane capturePane=12$/,
+    );
+    expect(sample.childSpawnCallers).toEqual(callers);
+    expect(getEventLoopDelaySample().childSpawnCallers).toEqual(callers);
   });
 
   it('resets the histogram after each completed sample window', () => {

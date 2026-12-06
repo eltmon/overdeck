@@ -1098,4 +1098,11 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
   "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
   git or forge reads.
+- **Polled per-workspace readers multiply by viewers** (found planning PAN-6174): the workspace
+  detail route (`routes/workspaces/workspace-data.ts`) is polled every 30 s per expanded row and
+  open view, and each request spawned ~10 children (git status readers through `exec` shells,
+  `docker ps`, `gh pr view`, `git stash list`, tmux). Any reader on a polled route must be a
+  settled-TTL, single-flight read (`createSettledTtlPromiseCache`, `src/lib/concurrency.ts`) keyed
+  by repo or issue, through `execFile`; stash lists are per common git dir, not per worktree.
+  Background jobs that stamp due times from one tick (the disk collector) re-burst every cycle.
 <!-- last-verified: 2026-11-04 -->

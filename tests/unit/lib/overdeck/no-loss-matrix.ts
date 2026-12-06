@@ -866,6 +866,13 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/certificate/trust',   kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
   { surface: 'GET /ws/browser',                                   kind: 'http', disposition: 'READ',       door: 'ServerBrowser.attachViewer stream (PAN-6038)' },
+  { surface: 'POST /api/browser/tabs/:tabId/design/capture', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'GET /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'POST /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'DELETE /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'DELETE /api/browser/tabs/:tabId/notes/:noteId', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'GET /api/browser/tabs/:tabId/notes/:noteId/screenshot', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'POST /api/browser/tabs/:tabId/note-images', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },

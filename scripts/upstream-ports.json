@@ -1060,5 +1060,203 @@
     "upstream": "t3code",
     "path": "apps/server/src/preview/ServerBrowser.ts",
     "commit": "c60c07ab2a1"
+  },
+  {
+    "local": "packages/contracts/src/browser-note-format.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/annotations/browser-element-clipboard.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "packages/contracts/src/browser-note-format.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/annotations/browser-annotation-output.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-foundation-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/element-grab/browser-composed-tree-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-content-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-element-context-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/element-context/index.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-react-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/dom-nav.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/element-grab/browser-dom-navigation.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/host.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/index.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/pick-target.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickTarget.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/pick-target.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/region.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/selection.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/selection.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/AnnotationIds.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/selection.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-element-context-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/style-tweaks.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/styles.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Annotation.css",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/overlay/styles.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PageWorld.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/PickPreload.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/browser-page/page-world/index.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/grab-guest-react-script.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/design/NoteDictation.tsx",
+    "upstream": "t3code",
+    "path": "apps/web/src/components/preview/PreviewAnnotationSpeech.tsx",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-canvas-render.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/drawing/markup-canvas-render.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-drawing-model.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/drawing/markup-drawing-model.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-gesture.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/drawing/markup-gesture.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-screenshot-compose.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/capture/markup-screenshot-compose.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-shape-hit-test.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/drawing/markup-shape-hit-test.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/dashboard/frontend/src/lib/markup/markup-shape-render.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/annotate/drawing/markup-shape-render.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/lib/browser/design/grab-payload.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/browser-grab-payload.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/lib/browser/design/grab-payload.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/element-grab/browser-grab-types.ts",
+    "commit": "7ea5734d99f"
+  },
+  {
+    "local": "src/lib/browser/design/screenshot.ts",
+    "upstream": "t3code",
+    "path": "apps/desktop/src/preview/Manager.ts",
+    "commit": "0ac6e29b50"
+  },
+  {
+    "local": "src/lib/browser/design/screenshot.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/element-grab/browser-grab-screenshot.ts",
+    "commit": "7ea5734d99f"
   }
 ]

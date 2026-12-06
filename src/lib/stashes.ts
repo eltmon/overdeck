@@ -1,7 +1,10 @@
-import { exec, execFile } from 'node:child_process';
+import { readFile, stat } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-const execAsync = promisify(exec);
+import { createSettledTtlPromiseCache } from './concurrency.js';
+
 const execFileAsync = promisify(execFile); // PAN-5702 (F-15): refs and branch names as argv, never through a shell
 
 /**
@@ -168,7 +171,7 @@ export function parseStashListLine(line: string): ParsedStashEntry | null {
 export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]> {
   let stdout: string;
   try {
-    ({ stdout } = await execAsync('git stash list --format="%gd%x09%H%x09%cI%x09%gs"', {
+    ({ stdout } = await execFileAsync('git', ['stash', 'list', '--format=%gd%x09%H%x09%cI%x09%gs'], {
       cwd: repoPath,
       encoding: 'utf-8',
     }));
@@ -184,6 +187,37 @@ export async function listStashes(repoPath: string): Promise<ParsedStashEntry[]>
     .split('\n')
     .map((line) => parseStashListLine(line))
     .filter((entry): entry is ParsedStashEntry => entry !== null);
+}
+
+export const STASH_LIST_TTL_MS = 15_000;
+const stashListCache = createSettledTtlPromiseCache<string, ParsedStashEntry[]>(STASH_LIST_TTL_MS);
+
+/**
+ * PAN-6174: the git dir a repo's worktrees share (`refs/stash` lives there),
+ * read from `.git` without spawning. Falls back to `repoPath` itself.
+ */
+export async function resolveGitCommonDir(repoPath: string): Promise<string> {
+  const dotGit = join(repoPath, '.git');
+  try {
+    if ((await stat(dotGit)).isDirectory()) return dotGit;
+    const pointer = /^gitdir:\s*(.+)$/m.exec(await readFile(dotGit, 'utf-8'))?.[1]?.trim();
+    if (!pointer) return repoPath;
+    const gitDir = resolve(repoPath, pointer);
+    const common = (await readFile(join(gitDir, 'commondir'), 'utf-8').catch(() => '')).trim();
+    return common ? resolve(gitDir, common) : gitDir;
+  } catch {
+    return repoPath;
+  }
+}
+
+/** Display only (the workspace detail route). Stash mutations must call `listStashes`. */
+export async function listStashesCached(repoPath: string): Promise<ParsedStashEntry[]> {
+  const key = await resolveGitCommonDir(repoPath);
+  return stashListCache(key, () => listStashes(repoPath));
+}
+
+export function _resetStashListCacheForTests(): void {
+  stashListCache.invalidate(undefined, { includeInFlight: true });
 }
 
 async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?: string): Promise<string> {
@@ -224,6 +258,7 @@ async function resolveStashOperationRef(repoPath: string, ref: string, stackRef?
 export async function dropStash(repoPath: string, ref: string, stackRef?: string): Promise<void> {
   const operationRef = await resolveStashOperationRef(repoPath, ref, stackRef);
   await execFileAsync('git', ['stash', 'drop', operationRef], { cwd: repoPath, encoding: 'utf-8' });
+  stashListCache.invalidate(await resolveGitCommonDir(repoPath), { includeInFlight: true });
 }
 
 /** Materialise a recovery branch from a stash. Returns the new branch name. */

@@ -148,30 +148,51 @@ function tmuxProbeToPane(
 
 // ─── tmux fallback probe ─────────────────────────────────────────────────────
 
-/** Today's liveness inventory: every managed tmux session and its first pane. */
-async function probeTmuxPanes(): Promise<readonly TmuxPaneProbe[]> {
-  // Imported here, not at module load: the dashboard reads the inventory
-  // through the backend adapter, and only the fallback needs tmux.
-  const { listPaneValues, listSessions } = await import('../../../lib/tmux.js');
-  const probes: TmuxPaneProbe[] = [];
-  for (const session of await Effect.runPromise(listSessions())) {
-    const rows = await listPaneValues(session.name, '#{pane_dead}\t#{pane_activity}\t#{pane_current_path}');
-    const [first] = rows;
-    if (first === undefined) {
-      probes.push({ session: session.name, dead: true, activityMs: null });
-      continue;
-    }
-    const [deadRaw = '', activityRaw = '', cwd = ''] = first.split('\t');
+/**
+ * PAN-6174: build the probes from one `list-panes -a` instead of one
+ * `list-panes` per session. A listed session without a pane row reads dead,
+ * as it did when its own `list-panes` failed.
+ */
+export function tmuxProbesFromPaneRows(sessionNames: readonly string[], rows: string): TmuxPaneProbe[] {
+  const firstRow = new Map<string, string[]>();
+  for (const line of rows.split('\n')) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const [session = '', ...fields] = trimmed.split('\t');
+    if (session && !firstRow.has(session)) firstRow.set(session, fields);
+  }
+  return sessionNames.map((session) => {
+    const fields = firstRow.get(session);
+    if (!fields) return { session, dead: true, activityMs: null };
+    const [deadRaw = '', activityRaw = '', cwd = ''] = fields;
     const activitySeconds = Number.parseInt(activityRaw.trim(), 10);
-    const probe: TmuxPaneProbe = {
-      session: session.name,
+    return {
+      session,
       dead: deadRaw.trim() === '1',
       activityMs: Number.isFinite(activitySeconds) ? activitySeconds * 1000 : null,
       ...(cwd.trim() ? { cwd: cwd.trim() } : {}),
     };
-    probes.push(probe);
+  });
+}
+
+/** Today's liveness inventory: every managed tmux session and its first pane. */
+async function probeTmuxPanes(): Promise<readonly TmuxPaneProbe[]> {
+  // Imported here, not at module load: the dashboard reads the inventory
+  // through the backend adapter, and only the fallback needs tmux.
+  const { listSessions, tmuxExecAsync } = await import('../../../lib/tmux.js');
+  const sessions = await Effect.runPromise(listSessions());
+  if (sessions.length === 0) return [];
+  let rows = '';
+  try {
+    const { stdout } = await tmuxExecAsync(
+      ['-u', 'list-panes', '-a', '-F', '#{session_name}\t#{pane_dead}\t#{pane_activity}\t#{pane_current_path}'],
+      { encoding: 'utf-8' },
+    );
+    rows = String(stdout);
+  } catch {
+    rows = '';
   }
-  return probes;
+  return tmuxProbesFromPaneRows(sessions.map((session) => session.name), rows);
 }
 
 // ─── the inventory ───────────────────────────────────────────────────────────

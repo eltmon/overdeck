@@ -61,9 +61,11 @@ const COMPACTING: ReadonlySet<ViewerOutput['type']> = new Set([
   'externalAppClosed',
   'popup',
   'unavailable',
+  // PAN-6040: the latest Design Mode state always survives a full queue.
+  'designState',
 ]);
 /** Without its latest size, control and tab the viewer cannot draw or map input at all. */
-const STATE: ReadonlyArray<ViewerOutput['type']> = ['control', 'viewport', 'tab'];
+const STATE: ReadonlyArray<ViewerOutput['type']> = ['control', 'viewport', 'tab', 'designState'];
 
 /** The viewer's own CDP session could not be opened; the host reports it as an operation error. */
 export class BrowserViewerSessionError extends Schema.TaggedErrorClass<BrowserViewerSessionError>()(

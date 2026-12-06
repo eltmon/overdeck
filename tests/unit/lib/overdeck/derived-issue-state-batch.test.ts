@@ -16,9 +16,12 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** A deterministic failure's stderr matches feature-branch-cache's D-9 regex; a transient one does not. */
+type GitFailure = { fail: 'deterministic' | 'transient' };
+
 const git = vi.hoisted(() => ({
   calls: [] as string[][],
-  handler: (_args: string[]): string | null => '',
+  handler: (_args: string[]): string | null | GitFailure => '',
   /** What `git --version` prints; `null` fails the call. */
   version: 'git version 2.43.0\n' as string | null,
 }));
@@ -38,6 +41,13 @@ vi.mock('node:child_process', async (importOriginal) => {
         git.calls.push(args);
         const out = args[0] === '--version' ? git.version : git.handler(args);
         if (out === null) return Promise.reject(new Error('git exited non-zero'));
+        if (typeof out === 'object') {
+          return Promise.reject(new Error(
+            out.fail === 'deterministic'
+              ? 'Command failed: git …\nfatal: not a git repository (or any of the parent directories): .git'
+              : 'git exited non-zero (transient)',
+          ));
+        }
         return Promise.resolve({ stdout: out, stderr: '' });
       }
       if (cmd === 'gh') return Promise.resolve({ stdout: '[]', stderr: '' });
@@ -66,6 +76,8 @@ vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => 
 import {
   _resetFeatureBranchCacheForTests,
   FEATURE_BRANCH_CACHE_TTL_MS,
+  FEATURE_BRANCH_TRANSIENT_RETRY_MS,
+  gitSupportsAheadBehind,
   readFeatureBranchesCached,
 } from '../../../../src/lib/overdeck/feature-branch-cache.js';
 import {
@@ -330,6 +342,88 @@ describe('the cached feature-branch map', () => {
     expect(first.get('PAN-1')?.branch?.aheadOfMain).toBe(2);
     expect(second.get('PAN-1')?.branch?.aheadOfMain).toBe(2);
     expect(git.calls.filter((args) => args[0] === 'for-each-ref')).toHaveLength(1);
+  });
+
+  it('caches a deterministic legacy failure like any listing, not under the 1 s transient floor (PAN-6174, branch-map-failure-caching.ac1)', async () => {
+    git.version = 'git version 2.40.1\n';
+    git.handler = () => ({ fail: 'deterministic' });
+    let clock = 1_000;
+    const now = () => clock;
+
+    const first = await readFeatureBranchesCached(projectPath, now);
+    expect(first.size).toBe(0);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+
+    clock += 1;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+
+    // Past the 1 s transient-retry floor too: a deterministic failure gets the
+    // full cache TTL, not the shorter floor reserved for transient ones.
+    clock += FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+  });
+
+  it('serves the last good map through a transient exact failure, then re-lists after the retry floor (PAN-6174, branch-map-failure-caching.ac2)', async () => {
+    const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+    git.handler = scenario;
+    let clock = 1_000;
+    const now = () => clock;
+
+    const good = await readFeatureBranchesCached(projectPath, now);
+    expect(good.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    git.handler = (args) => (isExactListing(args) ? { fail: 'transient' } : scenario(args));
+    git.calls.length = 0;
+    const failed = await readFeatureBranchesCached(projectPath, now);
+    expect(failed.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+
+    const settledAt = clock;
+    for (const offset of [1, 500, 999]) {
+      clock = settledAt + offset;
+      git.calls.length = 0;
+      await readFeatureBranchesCached(projectPath, now);
+      expect(git.calls.filter(isExactListing)).toHaveLength(0);
+    }
+
+    clock = settledAt + FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    git.calls.length = 0;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+  });
+
+  it('shares one git --version probe between concurrent first callers (PAN-6174, branch-map-failure-caching.ac3)', async () => {
+    git.calls.length = 0;
+    const [a, b] = await Promise.all([gitSupportsAheadBehind(), gitSupportsAheadBehind()]);
+    expect(a).toBe(true);
+    expect(b).toBe(true);
+    expect(git.calls.filter((args) => args[0] === '--version')).toHaveLength(1);
+  });
+
+  it('a transient exact failure never substitutes the legacy pair\'s 0/1 count for a cacheable exact answer (PAN-6174, branch-map-failure-caching.ac4)', async () => {
+    const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+    git.handler = scenario;
+    let clock = 1_000;
+    const now = () => clock;
+
+    const good = await readFeatureBranchesCached(projectPath, now);
+    expect(good.get('feature/pan-1')?.aheadOfMain).toBe(3);
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    git.handler = (args) => (isExactListing(args) ? { fail: 'transient' } : scenario(args));
+    const failed = await readFeatureBranchesCached(projectPath, now);
+    // The legacy pair alone answers membership-based aheadOfMain 1 ("uses only
+    // the legacy pair on git older than 2.41 (ac2)" above); the transient
+    // exact failure must not let that overwrite the exact map.
+    expect(failed.get('feature/pan-1')?.aheadOfMain).toBe(3);
+
+    git.calls.length = 0;
+    clock += FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
   });
 });
 
