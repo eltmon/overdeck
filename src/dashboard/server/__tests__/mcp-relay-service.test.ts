@@ -314,6 +314,63 @@ describe('mcp-relay-service', () => {
     });
   });
 
+  describe('Certificate Transparency watch wiring (PAN-5496)', () => {
+    function fakeWatchFactory() {
+      const made: { start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] = [];
+      const factory = vi.fn((_opts: { hostname: string }) => {
+        const handle = { start: vi.fn(), stop: vi.fn() };
+        made.push(handle);
+        return handle;
+      });
+      return { factory, made };
+    }
+
+    it('creates the watch with the hostname and starts it once', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeWatchFactory();
+      await startMcpRelayTunnel(deps({ ctWatch: factory }));
+      await flush();
+
+      expect(factory).toHaveBeenCalledTimes(1);
+      expect(factory).toHaveBeenCalledWith({ hostname: HOST });
+      expect(made[0]!.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the watch on stop', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeWatchFactory();
+      await online(deps({ ctWatch: factory }));
+
+      stopMcpRelayTunnel();
+
+      expect(made[0]!.stop).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the old watch and creates one for the new hostname on restart', async () => {
+      await setRelay(true);
+      const { factory, made } = fakeWatchFactory();
+      await online(deps({ ctWatch: factory }));
+      await setRelay(true, HOST_B);
+
+      await restartMcpRelayTunnel();
+      await flush();
+
+      expect(made[0]!.stop).toHaveBeenCalledTimes(1);
+      expect(factory).toHaveBeenCalledTimes(2);
+      expect(factory).toHaveBeenLastCalledWith({ hostname: HOST_B });
+      expect(made[1]!.start).toHaveBeenCalledTimes(1);
+    });
+
+    it('creates no watch while the relay is closed', async () => {
+      await setRelay(false);
+      const { factory } = fakeWatchFactory();
+      await startMcpRelayTunnel(deps({ ctWatch: factory }));
+      await flush();
+
+      expect(factory).not.toHaveBeenCalled();
+    });
+  });
+
   describe('applyMcpRelayConfig (PAN-5494)', () => {
     const noCertificates: RelayCertificatesFactory = () => ({
       start: async () => {}, check: async () => {}, stop: () => {},
