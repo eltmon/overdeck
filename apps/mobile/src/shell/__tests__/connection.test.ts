@@ -15,7 +15,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MIN_PAN_VERSION } from '../config';
-import { channelError, ConnectionError, createConnection, DIRECT_TIMEOUT_WITH_RELAY_MS, DIRECTORY_WAIT_MS, type ConnectionDirectory } from '../connection';
+import { channelError, ConnectionError, createConnection, DIRECT_TIMEOUT_WITH_RELAY_MS, DIRECTORY_MAX_WAIT_MS, DIRECTORY_WAIT_MS, type ConnectionDirectory } from '../connection';
 import { createRelayMeter, type RelayMeter } from '../relayMeter';
 import type { PairedMachine } from '../types';
 
@@ -54,6 +54,7 @@ function fakeDirectory(opts: { relayAllowed: boolean; online?: boolean; direct: 
   const client = {
     state: (opts.online === false ? 'connecting' : 'online') as DirectoryWebState,
     relayAllowed: opts.relayAllowed,
+    failedAttempts: 0,
     onStateChange(listener: (state: DirectoryWebState) => void) {
       stateListeners.add(listener);
       return () => {
@@ -65,8 +66,12 @@ function fakeDirectory(opts: { relayAllowed: boolean; online?: boolean; direct: 
     client.state = state;
     for (const listener of [...stateListeners]) listener(state);
   };
+  const failAttempt = (): void => {
+    client.failedAttempts += 1;
+    for (const listener of [...stateListeners]) listener(client.state);
+  };
   const directory: ConnectionDirectory = { client, dialer, relayStopped: () => relayStopped };
-  return { directory, dials, raws, dialer, setState, stopRelay: () => (relayStopped = true) };
+  return { directory, dials, raws, dialer, setState, failAttempt, stopRelay: () => (relayStopped = true) };
 }
 
 const MACHINE: PairedMachine = {
@@ -141,16 +146,53 @@ describe('dialRaw', () => {
     expect(f.dials).toEqual([{ relay: false }]);
   });
 
-  it('refuses with directory-offline when the directory does not come online in time', async () => {
+  it('does not report directory-offline at 10 s while the first attempt is still connecting (PAN-6156 D-8)', async () => {
+    const f = fakeDirectory({ relayAllowed: true, online: false, direct: 'ok' });
+    const pending = createConnection({ directory: f.directory, meter, log: vi.fn() }).dialRaw(MACHINE.environmentId, 'desk').then(
+      () => 'resolved',
+      () => 'rejected',
+    );
+    await vi.advanceTimersByTimeAsync(DIRECTORY_MAX_WAIT_MS - 1);
+    expect(f.dials).toEqual([]);
+    f.setState('online');
+    expect(await pending).toBe('resolved');
+  });
+
+  it('reports directory-offline once a failed attempt is seen after 10 s (PAN-6156 D-8)', async () => {
     const f = fakeDirectory({ relayAllowed: true, online: false, direct: 'ok' });
     const log = vi.fn();
     const pending = rejection(createConnection({ directory: f.directory, meter, log }).dialRaw(MACHINE.environmentId, 'desk'));
     await vi.advanceTimersByTimeAsync(DIRECTORY_WAIT_MS);
+    f.failAttempt();
     const error = await pending;
     expect(error.kind).toBe('directory-offline');
     expect(error.message).toBe('Not connected to overdeck.ai.');
     expect(f.dials).toEqual([]);
-    expect(log).toHaveBeenCalledWith(`link desk: directory not online after ${DIRECTORY_WAIT_MS} ms (connecting)`);
+    expect(log).toHaveBeenCalledWith(`link desk: directory not online after ${DIRECTORY_WAIT_MS} ms (connecting, 1 failed attempts)`);
+  });
+
+  it('a failure before 10 s waits until 10 s (PAN-6156 D-8)', async () => {
+    const f = fakeDirectory({ relayAllowed: true, online: false, direct: 'ok' });
+    let settled = false;
+    const pending = rejection(createConnection({ directory: f.directory, meter, log: vi.fn() }).dialRaw(MACHINE.environmentId, 'desk'));
+    void pending.then(() => { settled = true; });
+    await vi.advanceTimersByTimeAsync(3_000);
+    f.failAttempt();
+    await vi.advanceTimersByTimeAsync(DIRECTORY_WAIT_MS - 3_000 - 1);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).kind).toBe('directory-offline');
+  });
+
+  it('reports directory-offline at 30 s with no failed attempt (PAN-6156 D-8)', async () => {
+    const f = fakeDirectory({ relayAllowed: true, online: false, direct: 'ok' });
+    const log = vi.fn();
+    const pending = rejection(createConnection({ directory: f.directory, meter, log }).dialRaw(MACHINE.environmentId, 'desk'));
+    await vi.advanceTimersByTimeAsync(DIRECTORY_MAX_WAIT_MS);
+    const error = await pending;
+    expect(error.kind).toBe('directory-offline');
+    expect(f.dials).toEqual([]);
+    expect(log).toHaveBeenCalledWith(`link desk: directory not online after ${DIRECTORY_MAX_WAIT_MS} ms (connecting, 0 failed attempts)`);
   });
 
   it('waits for a connecting directory and dials once it is online (PAN-5018)', async () => {
