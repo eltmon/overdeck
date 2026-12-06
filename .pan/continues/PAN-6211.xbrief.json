@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:55:18.053Z",
+  "updated": "2026-12-06T18:55:23.488Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,6 +106,11 @@
     "unloaded-skills-renderer.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T18:55:18.052Z"
+    },
+    "launch-unloaded-selection": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:55:23.488Z"
     }
   }
 }
