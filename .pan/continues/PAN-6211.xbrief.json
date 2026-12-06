@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T18:48:26.662Z",
+  "updated": "2026-12-06T18:48:50.482Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "list-custom-packs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T18:48:26.662Z"
+    },
+    "pack-tool-descriptions": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6211",
+      "claimedAt": "2026-12-06T18:48:50.481Z"
     }
   }
 }
