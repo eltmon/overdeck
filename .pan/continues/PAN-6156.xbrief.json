@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T01:26:27.531Z",
+  "updated": "2026-12-06T01:26:35.401Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -202,6 +202,11 @@
     "phone-load-telemetry.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T01:26:27.531Z"
+    },
+    "machine-rtc-close-logs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T01:26:35.401Z"
     }
   }
 }
