@@ -354,8 +354,18 @@ describe('createWorkspace', () => {
       // cut from origin/main after a fetch, never interpolated into a shell.
       expect(mockExecAsync).toHaveBeenCalledWith(
         'git',
-        ['worktree', 'add', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
+        ['worktree', 'add', '--no-track', '-b', 'feature/pan-2050', workspacePath, 'origin/main'],
         expect.objectContaining({ cwd: tempDir }),
+      );
+      expect(mockExecAsync).toHaveBeenCalledWith(
+        'git',
+        ['config', '--replace-all', 'branch.feature/pan-2050.remote', 'origin'],
+        expect.objectContaining({ cwd: workspacePath }),
+      );
+      expect(mockExecAsync).toHaveBeenCalledWith(
+        'git',
+        ['config', '--replace-all', 'branch.feature/pan-2050.merge', 'refs/heads/feature/pan-2050'],
+        expect.objectContaining({ cwd: workspacePath }),
       );
       expect(readFileSync(recordPath, 'utf8')).toBe('{"issueId":"PAN-2050"}\n');
     } finally {
@@ -379,6 +389,7 @@ describe('createWorkspace', () => {
       repos: [
         { name: 'fe', path: 'frontend' },
         { name: 'api', path: 'api' },
+        { name: 'docs', path: 'docs', link_type: 'symlink' as const, readonly: true },
       ],
     };
 
@@ -400,6 +411,32 @@ describe('createWorkspace', () => {
           expect(cmd.trim().endsWith(' install')).toBe(false);
         }
       }
+
+      for (const repoName of ['fe', 'api']) {
+        const repoWorkspacePath = join(workspacePath, repoName);
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['worktree', 'add', '--no-track', '-b', 'feature/min-1135', repoWorkspacePath, 'origin/main'],
+          expect.anything(),
+        );
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['config', '--replace-all', 'branch.feature/min-1135.remote', 'origin'],
+          expect.objectContaining({ cwd: repoWorkspacePath }),
+        );
+        expect(mockExecAsync).toHaveBeenCalledWith(
+          'git',
+          ['config', '--replace-all', 'branch.feature/min-1135.merge', 'refs/heads/feature/min-1135'],
+          expect.objectContaining({ cwd: repoWorkspacePath }),
+        );
+      }
+      const docsWorkspacePath = join(workspacePath, 'docs');
+      expect(mockExecAsync.mock.calls.some(
+        ([command, args, options]) => command === 'git'
+          && Array.isArray(args)
+          && args[0] === 'config'
+          && (options as { cwd?: string } | undefined)?.cwd === docsWorkspacePath,
+      )).toBe(false);
     } finally {
       unregisterProject('wm-test-polyrepo-skip');
     }

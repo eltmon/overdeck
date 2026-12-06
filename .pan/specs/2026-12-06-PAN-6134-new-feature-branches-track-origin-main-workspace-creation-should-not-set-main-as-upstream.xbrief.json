@@ -4,17 +4,17 @@
     "created": "2026-12-06T09:44:31Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6134: New feature branches track origin/main: workspace creation should not set main as upstream",
-    "updated": "2026-12-06T10:14:08.623Z"
+    "updated": "2026-12-06T10:14:42.839Z"
   },
   "plan": {
     "id": "pan-6134",
     "title": "New feature branches track origin/main: workspace creation should not set main as upstream",
-    "status": "proposed",
+    "status": "running",
     "uid": "c6cb37ce-7233-4c2f-8b00-564e268e6cdf",
     "author": "agent:gpt-5.6-sol",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T09:44:31Z",
-    "updated": "2026-12-06T10:14:08.623Z",
+    "updated": "2026-12-06T10:14:42.839Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6134",
@@ -382,5 +382,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
