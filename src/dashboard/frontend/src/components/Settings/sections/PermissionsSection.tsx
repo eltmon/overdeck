@@ -95,7 +95,7 @@ export function PermissionsSection({
       <div>
         <p className="text-xs font-medium text-foreground mb-1">Codex</p>
         <p className="text-xs text-muted-foreground mb-3">
-          Applies to Codex TUI conversation sessions. Takes effect on the next resume or new conversation.
+          Applies to Codex conversations and agents. Takes effect on the next new or resumed session.
         </p>
         <div className="space-y-2">
           {([

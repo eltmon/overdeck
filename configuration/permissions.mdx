@@ -109,11 +109,21 @@ The default is **Auto-review**. The mode applies to Codex conversations and to C
 agents, and it takes effect on the next new or resumed session. `--yolo` and `PAN_YOLO` have no effect on Codex: they
 only feed Claude Code's `resolvePermissionMode`, and no Codex launch path reads them.
 
-**Default-transport caveat.** `codex.transport` defaults to `app-server`, and on that transport Overdeck starts every
-Codex thread with on-request approval and the workspace-write sandbox, whatever `codex.permissionMode` says. So today
-**Workspace** and **Auto-review** behave as described above, while **Read-only** and **Full access** take effect only
-with `codex.transport: tui`
+The mode reaches every Codex session on both transports. Overdeck writes it into the session's private
+`CODEX_HOME/config.toml`. On the default `app-server` transport, Overdeck also sends the same approval policy,
+sandbox and reviewer each time it starts or resumes a Codex thread. A resumed thread therefore picks up a mode you
+changed since it last ran. Earlier releases started every app-server thread with on-request approval and the
+workspace-write sandbox, so **Read-only** and **Full access** had no effect on that transport
 ([#5567](https://github.com/eltmon/overdeck/issues/5567)).
+
+**Codex work agents commit and push their own branch without asking.** In **Workspace** and **Auto-review**, the
+workspace-write sandbox would block both actions: a workspace's git data lives outside the workspace, and the
+network is off. Each commit and push then needed an approval, and the auto-reviewer refuses pushes to GitHub as
+code egress. So a Codex work agent (role `work`) also gets network access and write access to its own worktree's
+git dir and the repository's `objects`, `refs` and `logs`. This matches a Claude Code work agent, which commits and
+pushes inside its sandbox. The repository's shared `config`, `hooks/` and `packed-refs` stay read-only. The agent's
+git guard still refuses force pushes, branch deletes and pushes to the default branch. Conversations and other
+roles keep the plain workspace-write sandbox. **Read-only** and **Full access** are unchanged for every role.
 
 For the ACP harness, see [Harnesses](/configuration/harnesses).
 
