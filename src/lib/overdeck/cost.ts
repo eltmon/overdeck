@@ -452,7 +452,8 @@ export const CostResolverLive = Layer.effect(
           .select({ key: costEventsTable.sourceFile, ...groupBySelect })
           .from(costEventsTable)
           .where(and(gte(costEventsTable.ts, cutoff), sql`${costEventsTable.sourceFile} IS NOT NULL`))
-          .groupBy(costEventsTable.sourceFile);
+          // PAN-6201: `+` keeps the ts-range plan; without it SQLite walks cost_source_file_idx.
+          .groupBy(sql`+${costEventsTable.sourceFile}`);
         return rows.map((r) => toRollup(r.key ?? 'unknown', r));
       });
 

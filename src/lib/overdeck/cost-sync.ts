@@ -580,6 +580,13 @@ export function getEffortRollup(issueId?: string): EffortRollup[] {
   return [...byEffort.values()].sort((a, b) => rank(a.effort) - rank(b.effort));
 }
 
+/** `+source_file` keeps the ts-range plan: without it SQLite walks cost_source_file_idx for the GROUP BY (PAN-6201). */
+export const BACKGROUND_COST_BY_SOURCE_SQL = `SELECT source_file AS source, COALESCE(SUM(cost), 0) AS cost
+       FROM cost_events
+       WHERE ts >= ?
+         AND (source_file LIKE 'background:%' OR source_file = 'memory-extraction')
+       GROUP BY +source_file`;
+
 /**
  * Get background cost by source_file for last N hours.
  * Mirrors getBackgroundCostBySource from cost-events-db.
@@ -589,13 +596,7 @@ export function getBackgroundCostBySource(hours = 24): Record<string, number> {
   const db = getOverdeckDatabase();
   const sinceMillis = Date.now() - hours * 3_600_000;
   const rows = db
-    .prepare(
-      `SELECT source_file AS source, COALESCE(SUM(cost), 0) AS cost
-       FROM cost_events
-       WHERE ts >= ?
-         AND (source_file LIKE 'background:%' OR source_file = 'memory-extraction')
-       GROUP BY source_file`,
-    )
+    .prepare(BACKGROUND_COST_BY_SOURCE_SQL)
     .all(sinceMillis) as Array<{ source: string | null; cost: number }>;
   const out: Record<string, number> = {};
   for (const row of rows) {
