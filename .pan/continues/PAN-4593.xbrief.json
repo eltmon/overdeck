@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-4593",
   "created": "2026-12-06T10:36:38.670Z",
-  "updated": "2026-12-06T11:07:27.321Z",
+  "updated": "2026-12-06T11:07:34.058Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "platform-token-isolation.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T11:07:27.321Z"
+    },
+    "platform-gate": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-4593",
+      "claimedAt": "2026-12-06T11:07:34.058Z"
     }
   }
 }
