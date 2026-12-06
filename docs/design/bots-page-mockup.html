@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: Bots in Overdeck</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/geist-mono/index.css">
+<style>
+:root{
+  --background:hsl(0 0% 96.5%); --foreground:hsl(35 10% 14%); --card:hsl(30 8% 94.5%);
+  --surface:#fff; --muted-foreground:hsl(35 5% 40%); --body-foreground:hsl(35 8% 28%);
+  --border:hsl(30 4% 88.5%); --accent:hsl(30 8% 92.5%);
+  --primary:oklch(0.488 0.217 264); --primary-ink:oklch(0.42 0.19 264);
+  --warning:#f59e0b; --warning-ink:#92400e; --success:#10b981; --success-ink:#047857;
+  --info:#3b82f6; --destructive:#dc2626; --destructive-ink:#b91c1c; --radius:6px;
+  --surface-overlay:hsl(40 18% 99.3%); --surface-overlay-field:hsl(30 10% 96.8%);
+  --border-overlay:hsl(30 5% 82%); --overlay-scrim:hsl(35 14% 9% / .44);
+  --shadow-overlay:0 16px 48px rgba(0,0,0,.18),0 4px 12px rgba(0,0,0,.1);
+  --shadow-floating:0 8px 24px rgba(0,0,0,.12),0 2px 6px rgba(0,0,0,.08);
+  --ease-out:cubic-bezier(.16,1,.3,1);
+  --font:'Geist Variable',system-ui,sans-serif; --mono:'Geist Mono Variable',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:var(--font);font-size:13px;line-height:1.6;color:var(--foreground);background:#e9e7e4;-webkit-font-smoothing:antialiased;caret-color:var(--primary)}
+::selection{background:color-mix(in srgb,var(--primary) 20%,transparent)}
+*{scrollbar-width:thin;scrollbar-color:var(--border-overlay) transparent}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+b,strong{font-weight:600}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:var(--radius)}
+.hide{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* mockup scaffolding: not product UI */
+.frame{display:grid;grid-template-rows:auto 1fr;height:100vh;min-height:640px}
+.notes{background:#1f1d1a;color:#f3f1ee;padding:10px 16px;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap;font-size:12px}
+.notes .tag{font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#c9c5be}
+.notes .step{flex:1 1 280px;color:#e6e3de}
+.notes select,.notes button{background:#35322d;color:#f3f1ee;border:1px solid #55514a;border-radius:6px;padding:4px 8px;font-size:12px}
+.notes :focus-visible{outline-color:#9db4ff}
+.scaffold{font-size:12px;border:1px dashed var(--muted-foreground);border-radius:var(--radius);padding:0 10px;height:28px;background:none;color:var(--muted-foreground);white-space:nowrap}
+.scaffold:hover{color:var(--foreground);border-color:var(--foreground)}
+span.scaffold{display:inline-flex;align-items:center;height:22px;margin-left:8px}
+
+/* app shell */
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);background:var(--background);min-height:0;position:relative}
+.side{border-right:1px solid var(--border);display:flex;flex-direction:column;min-height:0;position:relative}
+.brand{display:flex;align-items:center;gap:8px;padding:14px 16px;font-weight:600;font-size:15px}
+.ring{width:18px;height:18px;color:var(--primary);flex:none}
+.nav{padding:6px 8px;flex:1;overflow:auto}
+.nav a{display:flex;align-items:center;min-height:32px;padding:4px 10px;border-radius:var(--radius);color:var(--body-foreground);text-decoration:none;transition:background 120ms}
+.nav a:hover{background:var(--accent)}
+.nav .sect{font-size:12px;font-weight:500;color:var(--muted-foreground);padding:14px 10px 4px}
+.nav .conv{font-size:12.5px;color:var(--muted-foreground)}
+.foot{border-top:1px solid var(--border);padding:8px 10px;display:flex;align-items:center;gap:4px}
+.ico{width:32px;height:32px;display:grid;place-items:center;border-radius:var(--radius);border:0;background:none;color:var(--muted-foreground);position:relative;transition:background 120ms,color 120ms}
+.ico:hover,.ico.on{background:var(--accent);color:var(--foreground)}
+.ico svg{width:17px;height:17px}
+.ico.new{color:var(--primary-ink)}
+.ico.new::after{content:"";position:absolute;inset:-2px;border:1.5px solid var(--primary);border-radius:8px;opacity:.55;animation:hint 1.8s var(--ease-out) 3}
+@keyframes hint{0%{opacity:0;transform:scale(.86)}35%{opacity:.9}100%{opacity:.55;transform:scale(1)}}
+.ver{font-family:var(--mono);font-size:12px;color:var(--muted-foreground);margin-left:auto}
+.tip{position:absolute;left:10px;right:10px;bottom:56px;background:var(--surface-overlay);border:1px solid var(--border-overlay);box-shadow:var(--shadow-floating);border-radius:8px;padding:10px 12px;font-size:12.5px;color:var(--body-foreground);z-index:5}
+.tip b{color:var(--foreground)}
+
+/* page */
+.main{overflow:auto;min-height:0}
+.page{max-width:860px;margin:0 auto;padding:36px 40px 80px}
+h1{font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.015em;margin:0 0 8px;text-wrap:balance}
+h2{font-size:15px;font-weight:600;margin:0 0 6px}
+p{margin:0 0 10px;color:var(--body-foreground)}
+.lede{font-size:14px;max-width:64ch}
+.quiet{color:var(--muted-foreground);font-size:12.5px}
+.link{color:var(--primary-ink);text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:2px 0;min-height:24px}
+.link:hover{text-decoration-thickness:2px}
+.link.danger{color:var(--destructive-ink)}
+
+.machine{display:flex;gap:6px 20px;align-items:center;flex-wrap:wrap;margin:22px 0 10px;padding:10px 14px;border:1px solid var(--border);border-radius:8px;color:var(--body-foreground)}
+.machine .mname{font-weight:500;color:var(--foreground);margin-right:4px}
+.machine .item{display:inline-flex;align-items:center;gap:2px 7px;min-height:24px;flex-wrap:wrap;min-width:0}
+.machine .item>span,.link{white-space:nowrap}
+.machine code{font-family:var(--mono);font-size:12.5px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--border-overlay);flex:none}
+.dot.ok{background:var(--success)} .dot.need{background:var(--warning)}
+.dot.wait{background:var(--muted-foreground);animation:wait 1.6s ease-in-out infinite}
+@keyframes wait{50%{opacity:.3}}
+
+.list{border:1px solid var(--border);border-radius:10px;background:var(--surface);margin:0;padding:0;list-style:none}
+.row{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px 14px;align-items:start;padding:14px 16px;border-top:1px solid var(--border)}
+.row:first-child{border-top:0}
+.glyph{width:36px;height:36px;border-radius:8px;background:var(--card);display:grid;place-items:center;color:var(--body-foreground);font-weight:600;font-size:15px}
+.glyph svg{width:18px;height:18px}
+.name{font-weight:500;font-size:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.what{color:var(--body-foreground);max-width:62ch}
+.meta{color:var(--muted-foreground);font-size:12.5px;margin-top:2px}
+.row .rowbtn{margin-top:2px}
+.flow{grid-column:2/-1;margin-top:10px;padding-top:12px;border-top:1px solid var(--border);animation:rise 220ms var(--ease-out)}
+@keyframes rise{from{opacity:0;transform:translateY(4px)}}
+.flow:focus-visible{outline-offset:6px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 14px;border-radius:var(--radius);border:1px solid var(--border-overlay);background:var(--surface);font:500 13px var(--font);white-space:nowrap;flex:none;transition:background 120ms,border-color 120ms}
+.btn:hover:not(:disabled){background:var(--accent)}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.primary:hover:not(:disabled){background:color-mix(in srgb,var(--primary) 90%,var(--foreground))}
+.btn:disabled{opacity:.5;cursor:default}
+.badge{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:4px;font-size:12px;font-weight:500;border:1px solid var(--border-overlay);color:var(--body-foreground);background:var(--card)}
+.badge.done{background:color-mix(in srgb,var(--success) 8%,transparent);border-color:color-mix(in srgb,var(--success) 32%,transparent);color:var(--success-ink)}
+.badge.need{background:color-mix(in srgb,var(--warning) 8%,transparent);border-color:color-mix(in srgb,var(--warning) 32%,transparent);color:var(--warning-ink)}
+.badge.bad{background:color-mix(in srgb,var(--destructive) 8%,transparent);border-color:color-mix(in srgb,var(--destructive) 32%,transparent);color:var(--destructive-ink)}
+
+.progress{list-style:none;padding:0;margin:0 0 4px}
+.progress li{display:flex;gap:10px;align-items:center;min-height:26px;color:var(--muted-foreground)}
+.progress li.done,.progress li.live{color:var(--foreground)}
+.progress li.bad{color:var(--destructive-ink)}
+.stat{width:16px;height:16px;flex:none;display:grid;place-items:center}
+.stat svg{width:16px;height:16px}
+.stat .pending{width:6px;height:6px;border-radius:50%;background:var(--border-overlay)}
+.spin{width:13px;height:13px;border-radius:50%;border:1.5px solid color-mix(in srgb,var(--info) 30%,transparent);border-top-color:var(--info);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.copy{display:flex;gap:8px;align-items:center;border:1px solid var(--border);border-radius:8px;padding:6px 6px 6px 12px;background:var(--background);margin:8px 0 10px;max-width:520px}
+.copy code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12.5px}
+.prompt{border:1px solid var(--border);border-radius:8px;background:var(--background);padding:12px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 10px;max-width:640px}
+.steps{margin:0 0 12px;padding-left:20px;color:var(--body-foreground);max-width:62ch}
+.steps li{margin:2px 0}
+.waitline{display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap;color:var(--body-foreground)}
+.waitline .txt{display:inline-flex;align-items:center;gap:8px;margin-right:auto}
+.approve{border:1px solid color-mix(in srgb,var(--warning) 32%,transparent);background:color-mix(in srgb,var(--warning) 8%,transparent);border-radius:8px;padding:14px 16px;max-width:560px}
+.approve h3{font-size:14px;font-weight:600;margin:0 0 2px}
+.code{font-family:var(--mono);font-size:24px;font-weight:500;letter-spacing:.06em;line-height:1.3;margin:6px 0 2px;color:var(--foreground)}
+.approve .quiet{color:var(--warning-ink)}
+fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
+legend{padding:0;font-weight:500;margin-bottom:8px}
+.choice{display:flex;align-items:flex-start;gap:10px;cursor:pointer;padding:5px 0}
+.choice input{margin:3px 0 0;flex:none;width:15px;height:15px;accent-color:var(--primary)}
+.choice .t{display:block;font-size:14px;line-height:1.4;color:var(--foreground)}
+.choice .h{display:block;margin-top:1px;line-height:1.5;color:var(--body-foreground)}
+.acts{display:flex;gap:12px;justify-content:flex-end;align-items:center;margin-top:14px;flex-wrap:wrap}
+.err{color:var(--destructive-ink);font-weight:500;margin:0 0 4px}
+.more{border-radius:12px;background:var(--card);padding:18px 20px;margin-top:28px}
+.more p{max-width:62ch}
+
+/* dialog: Overdeck's shared Modal recipe */
+.scrim{position:absolute;inset:0;z-index:100;display:none;align-items:center;justify-content:center;padding:24px 16px;background:var(--overlay-scrim);animation:scrim-in 160ms var(--ease-out)}
+.scrim.open{display:flex}
+@keyframes scrim-in{from{opacity:0}}
+.sheet{display:flex;flex-direction:column;width:100%;max-width:520px;max-height:calc(100% - 8px);overflow:hidden;border:1px solid var(--border-overlay);border-radius:10px;background:var(--surface-overlay);box-shadow:var(--shadow-overlay);animation:sheet-in 220ms var(--ease-out)}
+@keyframes sheet-in{from{opacity:0;transform:translateY(6px) scale(.985)}}
+.sheet-h{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 14px}
+.sheet-h h2{flex:1;margin:0;font-size:16px;font-weight:600;letter-spacing:-.012em;line-height:1.3}
+.x{flex:none;display:grid;place-items:center;width:28px;height:28px;margin:-4px -6px 0 0;border:0;border-radius:6px;background:transparent;color:var(--muted-foreground)}
+.x:hover{background:var(--accent);color:var(--foreground)}
+.x svg{width:15px;height:15px}
+.sheet-b{flex:1;min-height:0;overflow-y:auto;padding:14px 20px 18px;border-top:1px solid var(--border-overlay)}
+.sheet-b p:last-child{margin-bottom:0}
+.will{margin:12px 0 0;padding:0;list-style:none;border:1px solid var(--border-overlay);border-radius:8px;background:var(--surface)}
+.will li{padding:10px 14px;border-top:1px solid var(--border);display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px}
+.will li:first-child{border-top:0}
+.will .n{color:var(--muted-foreground);font-variant-numeric:tabular-nums}
+.will .t{display:block;font-weight:500;font-size:14px;line-height:1.4}
+.will .h{display:block;color:var(--body-foreground);margin-top:1px}
+.will li.undo{grid-template-columns:minmax(0,1fr);color:var(--body-foreground);background:var(--surface-overlay-field);border-radius:0 0 7px 7px}
+.gate{border:1px solid color-mix(in srgb,var(--warning) 32%,transparent);background:color-mix(in srgb,var(--warning) 8%,transparent);border-radius:8px;padding:12px 14px}
+.gate p{margin:0;color:var(--foreground)}
+.sheet-f{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:12px 20px;border-top:1px solid var(--border-overlay);background:color-mix(in srgb,var(--surface-overlay-field) 60%,var(--surface-overlay))}
+
+/* browser pane screen */
+.pane{border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden;margin-top:18px}
+.bar{display:flex;gap:4px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--border);background:var(--card)}
+.bar .ico{width:28px;height:28px}
+.addr{flex:1;min-width:0;font-family:var(--mono);font-size:12px;background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:4px 10px;color:var(--body-foreground);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:4px}
+.site{padding:24px 26px}
+.site h2{font-size:20px;line-height:1.25}
+.strip{padding:6px 10px;border-top:1px solid var(--border);font-size:12px;color:var(--muted-foreground)}
+
+@media (max-width:760px){
+  .app{grid-template-columns:53px minmax(0,1fr)}
+  .brand{padding:14px 0;justify-content:center}
+  .brand span,.nav,.ver{display:none}
+  .side{justify-content:space-between}
+  .foot{flex-direction:column;padding:8px 0}
+  .tip{left:60px;right:auto;bottom:12px;width:220px}
+  .page{padding:24px 20px 60px}
+}
+@media (max-width:600px){
+  .row{grid-template-columns:36px minmax(0,1fr)}
+  .row .rowbtn{grid-column:2;justify-self:start;margin-top:8px}
+  .scrim{align-items:flex-end;padding:12px 0 0}
+  .sheet{max-width:none;max-height:calc(100% - 12px);border-radius:12px 12px 0 0;border-bottom:0}
+  .sheet-h,.sheet-f{padding-left:16px;padding-right:16px}
+  .sheet-b{padding-left:16px;padding-right:16px}
+  .sheet-f{flex-wrap:wrap}
+}
+@media (prefers-reduced-motion:reduce){
+  .ico.new::after,.dot.wait,.flow,.scrim,.sheet{animation:none}
+  .spin{animation-duration:2.4s}
+}
+</style>
+</head>
+<body>
+<div class="frame">
+  <div class="notes">
+    <span class="tag">Mockup · not built</span>
+    <span class="step" id="note">Click the bot icon at the bottom left.</span>
+    <label>This machine is:
+      <select id="state">
+        <option value="ready">signed in, has the relay add-on</option>
+        <option value="signedout">not signed in to overdeck.ai</option>
+        <option value="noaddon">signed in, no relay add-on</option>
+        <option value="relayfail">signed in, relay unreachable</option>
+      </select>
+    </label>
+    <button id="reset">Start over</button>
+  </div>
+
+  <div class="app">
+    <aside class="side" id="side">
+      <div class="brand">
+        <svg class="ring" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><circle cx="18.4" cy="5.6" r="2.2" fill="currentColor" stroke="none"/></svg>
+        <span>Overdeck</span>
+      </div>
+      <nav class="nav" aria-label="Main">
+        <a href="#" data-go="home">Flywheel</a>
+        <a href="#" data-go="home">Order books</a>
+        <div class="sect">Conversations</div>
+        <a href="#" data-go="home" class="conv">Bots Together platform development</a>
+        <a href="#" data-go="home" class="conv">Fort 3D gauntlet loop</a>
+        <a href="#" data-go="home" class="conv">MYN relaunch campaign</a>
+      </nav>
+      <div class="foot">
+        <button class="ico" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></button>
+        <button class="ico" aria-label="Anywhere" title="Anywhere"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg></button>
+        <button class="ico new" id="botbtn" aria-label="Bots" title="Bots" aria-describedby="tip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 8V4M9 4h6M2 13v3M22 13v3"/><circle cx="9" cy="13" r="1.2" fill="currentColor"/><circle cx="15" cy="13" r="1.2" fill="currentColor"/><path d="M9.5 16.5h5"/></svg></button>
+        <span class="ver">v0.94.0</span>
+      </div>
+      <div class="tip" id="tip" role="tooltip"><b>New: Bots.</b> Connect Grok Bot, Hermes and other bots to this machine.</div>
+    </aside>
+
+    <main class="main" id="main">
+      <section class="page" id="home">
+        <h1>Your normal dashboard</h1>
+        <p class="lede">Nothing changes here. The only new thing is one icon in the footer of the sidebar, beside Settings and Anywhere.</p>
+      </section>
+
+      <section class="page hide" id="bots">
+        <h1>Connect a bot to this machine</h1>
+        <p class="lede">Pick a bot. Overdeck turns on what that bot needs, after you say yes, and puts the one thing you paste on your clipboard.</p>
+        <div class="machine" id="machine" aria-label="This machine"></div>
+        <ul class="list" id="list"></ul>
+        <div class="more">
+          <h2>More recipes on Bots Together</h2>
+          <p>Recipes that connect a bot to another app, such as Mind Your Now, need nothing from this machine. They open on the site.</p>
+          <button class="link" id="opensite">Open Bots Together in the browser pane</button><span class="scaffold">needs new browser work</span>
+        </div>
+      </section>
+
+      <section class="page hide" id="site">
+        <h1>Start from Bots Together</h1>
+        <p class="lede">The site cannot see or change your machine. So a recipe for Overdeck shows one button, and that button opens Overdeck's own Bots page. Overdeck, not the page, turns things on.</p>
+        <div class="pane">
+          <div class="bar">
+            <button class="ico" aria-label="Back" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <button class="ico" aria-label="Forward" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            <button class="ico" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
+            <div class="addr">botstogether.overdeck.ai/recipes/grok-bot-to-overdeck/</div>
+          </div>
+          <div class="site">
+            <h2>Grok Bot to Overdeck</h2>
+            <p>Grok Bot reaches your Overdeck machine over a public address.</p>
+            <button class="btn primary" id="fromsite">Set up in Overdeck</button>
+            <p class="quiet" style="margin-top:12px">Shown only when the page is open inside Overdeck. In any other browser the page shows the manual steps.</p>
+          </div>
+          <div class="strip">You control this tab · Streamed · 38 ms</div>
+        </div>
+        <p style="margin-top:14px"><button class="link" data-go="bots">Back to Bots</button></p>
+      </section>
+    </main>
+
+    <div class="scrim" id="scrim">
+      <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-describedby="sheet-desc">
+        <div class="sheet-h">
+          <h2 id="sheet-title">Connect Grok Bot</h2>
+          <button class="x" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </div>
+        <div class="sheet-b" id="sheet-body"></div>
+        <div class="sheet-f" id="sheet-foot"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const ADDRESS='https://k7m2p9xq4rt.mcp.overdeck.ai/mcp', HOST='k7m2p9xq4rt.mcp.overdeck.ai';
+const PLUG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M9 3v5M15 3v5M7 8h10v4a5 5 0 0 1-10 0zM12 17v4"/></svg>';
+const CHECK='<svg viewBox="0 0 24 24" fill="none" stroke="var(--success-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CROSS='<svg viewBox="0 0 24 24" fill="none" stroke="var(--destructive-ink)" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const BOTS={
+  grok:{name:'Grok Bot',app:'Grok Bot',kind:'hosted',mark:'G',what:"Runs in xAI's cloud, so it reaches this machine over a public address.",
+    steps:['In Grok Bot, open <b>Connect apps → Add a custom connector</b>.','Choose the type <b>Remote HTTPS</b>, paste the address, then choose <b>Add plugin</b> and <b>Connect</b>.']},
+  hermes:{name:'Hermes',app:'Hermes',kind:'shell',mark:'H',what:'Has a shell, so it sets itself up from one prompt. Nothing on this machine turns on.'},
+  openclaw:{name:'OpenClaw',app:'OpenClaw',kind:'shell',mark:'O',what:'Has a shell, like Hermes. One prompt, and nothing on this machine turns on.'},
+  mcp:{name:'ChatGPT, Claude or another MCP app',app:'the app',kind:'hosted',mark:PLUG,what:'Use this when the app asks for an MCP server address. Same steps as Grok Bot.',
+    steps:['In the app, add a custom connector or MCP server.','Paste the address and connect.']}
+};
+const ACCESS=[
+  {t:'Read conversations',h:'See your conversations and their messages. Change nothing.'},
+  {t:'Read and send messages',h:'Also send messages into your conversations, as you would.'},
+  {t:'Read, message and start work',h:'Also start agents on issues. This uses your plan and can change code.'}
+];
+const STEPS=[['Turning on Public MCP','Public MCP on'],['Connecting to the overdeck.ai relay','Connected to the overdeck.ai relay'],["Getting a certificate for this machine's address",'Certificate ready']];
+let M, S, timer=null, opener=null;
+function init(){M={state:$('#state').value,addressOn:false};S={};for(const id in BOTS)S[id]={phase:'idle',access:0,step:0};clearTimeout(timer)}
+const note=t=>{$('#note').textContent=t};
+const say=t=>{$('#live').textContent='';setTimeout(()=>$('#live').textContent=t,30)};
+const gated=()=>M.state==='signedout'||M.state==='noaddon';
+const clip=t=>{try{navigator.clipboard.writeText(t).catch(()=>{})}catch(e){}};
+const promptFor=id=>`Connect yourself to my Overdeck machine. Do every step yourself in your shell.\n\nnpx -y @overdeck/core@0.94.0 mcp connector connect --name '${BOTS[id].name}' --platform ${id}\n\nShow me only one sign-in link.`;
+
+function go(id){['home','bots','site'].forEach(p=>$('#'+p).classList.toggle('hide',p!==id));$('#botbtn').classList.toggle('on',id!=='home');
+  if(id==='home')note('Click the bot icon at the bottom left.');
+  if(id==='bots'){render();note('Click Connect on Grok Bot (a hosted bot) or Hermes (a bot with a shell). Change the demo state at the right to see the gates and a failure.');}
+  if(id==='site')note('This is the second way in. The button opens the Bots page and starts the same steps.');}
+
+function renderMachine(){
+  const signed=M.state!=='signedout', addon=M.state!=='noaddon'&&signed;
+  let h='<span class="mname">This machine</span>';
+  h+=signed?'<span class="item"><span class="dot"></span>Signed in to overdeck.ai</span>'
+           :'<span class="item"><span class="dot need"></span>Not signed in to overdeck.ai · <button class="link" data-act="signin">Sign in</button></span>';
+  if(signed)h+=addon?'<span class="item"><span class="dot"></span>Relay add-on</span>'
+           :'<span class="item"><span class="dot need"></span>No relay add-on · <button class="link" data-act="addon">See the add-on</button></span>';
+  h+=M.addressOn?`<span class="item"><span class="dot ok"></span><span>Public address on</span> <code>${HOST}</code> <button class="link" data-act="copy" data-text="${ADDRESS}">Copy</button> <button class="link" data-act="turnoff">Turn off</button></span>`
+           :'<span class="item"><span class="dot"></span>Public address off</span>';
+  $('#machine').innerHTML=h;
+}
+function cost(id){const b=BOTS[id];
+  if(b.kind==='shell')return`1 click here · 1 paste in ${b.app} · 1 approval`;
+  if(M.addressOn)return`1 click here · 1 paste in ${b.app} · 1 approval`;
+  if(M.state==='signedout')return'Needs an overdeck.ai sign-in first';
+  if(M.state==='noaddon')return'Needs a public address for this machine';
+  return`2 clicks here · 1 paste in ${b.app} · 1 approval`;}
+function rowButton(id){const b=BOTS[id],p=S[id].phase;
+  if(p==='connected'||p==='manage')return`<button class="btn rowbtn" data-act="manage" data-id="${id}" aria-expanded="${p==='manage'}" aria-label="Manage ${b.name}">Manage</button>`;
+  if(p!=='idle')return`<button class="btn rowbtn" data-act="cancel" data-id="${id}" aria-label="Cancel connecting ${b.name}">Cancel</button>`;
+  const label=b.kind==='hosted'&&!M.addressOn&&gated()?(M.state==='signedout'?'Sign in to connect':'Get an address'):'Connect';
+  return`<button class="btn rowbtn" data-act="connect" data-id="${id}" aria-label="${label==='Connect'?'Connect '+b.name:label+' for '+b.name}">${label}</button>`;}
+function badge(id){const p=S[id].phase;
+  if(p==='connected'||p==='manage')return'<span class="badge done">Connected</span>';
+  if(p==='approve')return'<span class="badge need">Needs you</span>';
+  if(p==='failed')return'<span class="badge bad">Failed</span>';
+  if(p==='address'||p==='prompt')return'<span class="badge">Waiting for sign-in</span>';
+  return'';}
+function choices(id){return`<fieldset><legend>${BOTS[id].name==='ChatGPT, Claude or another MCP app'?'The app':BOTS[id].name} may</legend>`+ACCESS.map((a,i)=>`<label class="choice"><input type="radio" name="acc-${id}" value="${i}" ${i===S[id].access?'checked':''}><span><span class="t">${a.t}</span><span class="h">${a.h}</span></span></label>`).join('')+'</fieldset>';}
+function flow(id){const b=BOTS[id],s=S[id],app=b.app;
+  const wait=txt=>`<div class="waitline"><span class="txt"><span class="dot wait"></span>${txt}</span><button class="scaffold" data-act="signs" data-id="${id}">Mockup: ${app==='the app'?'the app':b.name} signs in</button></div>`;
+  switch(s.phase){
+    case'progress':return'<ul class="progress">'+STEPS.map((st,i)=>i<s.step?`<li class="done"><span class="stat">${CHECK}</span>${st[1]}</li>`:i===s.step?`<li class="live"><span class="stat"><span class="spin"></span></span>${st[0]}…</li>`:`<li><span class="stat"><span class="pending"></span></span>${st[0]}</li>`).join('')+'</ul>';
+    case'failed':return'<ul class="progress">'+STEPS.map((st,i)=>i<1?`<li class="done"><span class="stat">${CHECK}</span>${st[1]}</li>`:i===1?`<li class="bad"><span class="stat">${CROSS}</span>Could not reach the overdeck.ai relay</li>`:`<li><span class="stat"><span class="pending"></span></span>${st[0]}</li>`).join('')+'</ul>'
+      +'<p>Overdeck turned Public MCP off again, so nothing on this machine is open. Check your network, then try again.</p>'
+      +`<div class="acts" style="justify-content:flex-start;margin-top:10px"><button class="btn" data-act="retry" data-id="${id}">Try again</button><button class="link" data-act="funnel">Use Tailscale Funnel</button></div>`;
+    case'address':return`<p><b>The address is on your clipboard.</b> Paste it in ${app}:</p>
+      <div class="copy"><code>${ADDRESS}</code><button class="btn" data-act="copy" data-text="${ADDRESS}">Copy</button></div>
+      <ol class="steps">${b.steps.map(x=>`<li>${x}</li>`).join('')}</ol>`+wait(`Waiting for ${app} to sign in. You can leave this page.`);
+    case'prompt':{const pr=promptFor(id);
+      return`<p><b>The prompt is on your clipboard.</b> Paste it into ${app}:</p>
+      <div class="prompt" tabindex="0" role="region" aria-label="Prompt for ${b.name}">${pr}</div>
+      <div class="waitline"><span class="txt"><span class="dot wait"></span>Waiting for ${app} to sign in. You can leave this page.</span><button class="btn" data-act="copy" data-text="${pr.replace(/"/g,'&quot;')}">Copy again</button><button class="scaffold" data-act="signs" data-id="${id}">Mockup: ${b.name} signs in</button></div>`;}
+    case'approve':return`<div class="approve"><h3>${app==='the app'?'An app':b.name} wants to connect</h3>
+      <div>Approve only if ${app} shows this code:</div><div class="code">QK7M-2P9X</div>
+      <div class="quiet">Asked just now · expires in 10 minutes</div>${choices(id)}
+      <div class="acts"><button class="btn" data-act="deny" data-id="${id}">Deny</button><button class="btn primary" data-act="approve" data-id="${id}">Approve</button></div></div>`;
+    case'connected':return s.fresh?`<p style="margin:0"><b>Connected.</b> Try it: ask ${app} to list your Overdeck conversations.</p>`:'';
+    case'manage':return`<p>${b.name==='ChatGPT, Claude or another MCP app'?'The app':b.name} may: <b>${ACCESS[s.access].t.toLowerCase()}</b>. ${ACCESS[s.access].h}</p>
+      <div class="acts" style="justify-content:flex-start;margin-top:8px"><button class="link" data-act="change" data-id="${id}">Change access</button><button class="link danger" data-act="disconnect" data-id="${id}">Disconnect</button></div>`;
+  }return'';}
+function render(focus){
+  renderMachine();
+  $('#list').innerHTML=Object.keys(BOTS).map(id=>{const b=BOTS[id],s=S[id],f=flow(id);
+    const meta=(s.phase==='connected'||s.phase==='manage')?`${ACCESS[s.access].t} · connected just now`:s.phase==='idle'?cost(id):'';
+    return`<li class="row" data-row="${id}"><div class="glyph" aria-hidden="true">${b.mark}</div>
+      <div><div class="name">${b.name} ${badge(id)}</div><div class="what">${b.what}</div>${meta?`<div class="meta">${meta}</div>`:''}</div>
+      ${rowButton(id)}${f?`<div class="flow" tabindex="-1" id="flow-${id}">${f}</div>`:''}</li>`;}).join('');
+  if(focus){const el=$(focus);if(el)el.focus()}
+}
+
+/* dialog */
+function openDialog(id){const b=BOTS[id];opener=id;
+  let title,body,foot;
+  if(M.state==='signedout'){title=`Sign in to connect ${b.name}`;
+    body=`<div class="gate"><p id="sheet-desc"><b>This machine is not signed in to overdeck.ai.</b> ${b.kind==='hosted'?'The public address that '+b.app+' needs comes from your overdeck.ai account.':''}</p></div>`;
+    foot='<button class="btn" data-close>Cancel</button><button class="btn primary" data-act="signin" id="primary">Sign in to overdeck.ai</button>';}
+  else if(M.state==='noaddon'){title=`${b.app==='the app'?'The app':b.name} needs a public address`;
+    body=`<div class="gate"><p id="sheet-desc"><b>This machine has no public address yet.</b> The overdeck.ai relay add-on gives it one for $13 a month or $126 a year. If you already use Tailscale, Tailscale Funnel does the same at no charge.</p></div>`;
+    foot='<button class="btn" data-close>Cancel</button><button class="btn" data-act="funnel">Use Tailscale Funnel</button><button class="btn primary" data-act="addon" id="primary">See the add-on</button>';}
+  else{title=`Connect ${b.name}`;
+    body=`<p id="sheet-desc">${b.app==='the app'?'A hosted app':b.name+" runs in xAI's cloud, so it"} needs a public address for this machine. Overdeck will do this for you:</p>
+      <ol class="will">
+        <li><span class="n">1</span><span><span class="t">Turn on Public MCP</span><span class="h">Opens this machine's MCP address to the internet. Only a sign-in that you approve can use it.</span></span></li>
+        <li><span class="n">2</span><span><span class="t">Get this machine an address through overdeck.ai</span><span class="h">The relay passes encrypted traffic. It cannot read it.</span></span></li>
+        <li class="undo"><span>You can turn both off at any time, here on the Bots page or in Settings → Anywhere.</span></li>
+      </ol>`;
+    foot=`<button class="btn" data-close>Cancel</button><button class="btn primary" data-act="turnon" data-id="${id}" id="primary">Turn on and connect</button>`;}
+  $('#sheet-title').textContent=title;$('#sheet-body').innerHTML=body;$('#sheet-foot').innerHTML=foot;
+  $('#scrim').classList.add('open');$('#side').inert=true;$('#main').inert=true;$('#primary').focus();
+  note(M.state==='ready'||M.state==='relayfail'?'The dialog only asks for consent: what turns on, and how to turn it off. Everything after it happens in the row.':'This machine cannot get an address yet, so the dialog leads with why and offers the next step.');}
+function closeDialog(focus){if(!$('#scrim').classList.contains('open'))return;$('#scrim').classList.remove('open');$('#side').inert=false;$('#main').inert=false;
+  const el=$(focus||`[data-row="${opener}"] .rowbtn`);if(el)el.focus();}
+$('#sheet').addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=$$('#sheet button:not(:disabled)');const first=f[0],last=f[f.length-1];
+  if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDialog()});
+$('#scrim').addEventListener('mousedown',e=>{if(e.target.id==='scrim')closeDialog()});
+
+/* flow */
+function startProgress(id){const s=S[id];s.phase='progress';s.step=0;render('#flow-'+id);say('Turning on Public MCP');
+  const tick=()=>{if(S[id].phase!=='progress')return;
+    if(M.state==='relayfail'&&s.step===1){s.phase='failed';render();say('Could not reach the overdeck.ai relay. Public MCP is off again.');note('A failure names what went wrong, says what state the machine is in, and offers the next step.');return;}
+    s.step++;
+    if(s.step<STEPS.length){render();timer=setTimeout(tick,800);}
+    else{M.addressOn=true;toAddress(id);}};
+  timer=setTimeout(tick,800);}
+function toAddress(id){S[id].phase='address';clip(ADDRESS);render();say('The address is on your clipboard. Waiting for '+BOTS[id].app+' to sign in.');
+  note('The address is copied for you. The paste in the other app is the one step Overdeck cannot do. The page now shows that the public address is on.');}
+function connect(id){const b=BOTS[id];
+  if(b.kind==='shell'){S[id].phase='prompt';clip(promptFor(id));render('#flow-'+id);say('The prompt is on your clipboard.');note('A bot with a shell needs nothing turned on: one click copies the prompt, then one approval.');return;}
+  if(M.addressOn){toAddress(id);$('#flow-'+id).focus();return;}
+  openDialog(id);}
+const ACT={
+  connect:id=>connect(id),
+  turnon:id=>{closeDialog('body');startProgress(id);},
+  retry:id=>{note('Mockup: switch the demo state to "signed in, has the relay add-on", then choose Try again.');if(M.state!=='relayfail')startProgress(id);},
+  cancel:id=>{clearTimeout(timer);const hosted=BOTS[id].kind==='hosted';S[id].phase='idle';
+    if(hosted&&!Object.keys(S).some(k=>BOTS[k].kind==='hosted'&&k!==id&&S[k].phase!=='idle'))M.addressOn=false;
+    render(`[data-row="${id}"] .rowbtn`);note(hosted?'Cancelled. No other hosted bot uses the address, so Overdeck turned it off again.':'Cancelled.');},
+  signs:id=>{S[id].phase='approve';S[id].access=0;render();say(BOTS[id].name+' wants to connect. Your approval is needed.');
+    note('The approval appears in the row, and in Needs you. Amber means a person must act. The access level is chosen here, at the moment you see who is asking, and starts at the least access.');},
+  approve:id=>{const r=$(`input[name="acc-${id}"]:checked`);S[id].access=r?+r.value:0;S[id].phase='connected';S[id].fresh=true;render(`[data-row="${id}"] .rowbtn`);S[id].fresh=false;
+    say(BOTS[id].name+' is connected.');note('Connected, with no extra Done click. The row shows the access level and a Manage button.');},
+  deny:id=>{S[id].phase='idle';render(`[data-row="${id}"] .rowbtn`);say('Denied.');note('Denied. Nothing was granted.');},
+  manage:id=>{S[id].phase=S[id].phase==='manage'?'connected':'manage';render(`[data-row="${id}"] .rowbtn`);},
+  change:id=>note('Mockup: this would show the three access levels again.'),
+  disconnect:id=>{S[id].phase='idle';render(`[data-row="${id}"] .rowbtn`);say(BOTS[id].name+' is disconnected.');note('Disconnected. The public address stays on until you turn it off in the status line.');},
+  copy:(id,el)=>{clip(el.dataset.text);const t=el.textContent;el.textContent='Copied';say('Copied.');setTimeout(()=>el.textContent=t,1200);},
+  turnoff:()=>{M.addressOn=false;for(const k in S)if(BOTS[k].kind==='hosted')S[k].phase='idle';render('#machine');say('Public address off.');note('The public address is off. Hosted bots can no longer reach this machine.');},
+  signin:()=>note('Mockup: this opens the overdeck.ai sign-in. Switch the demo state to "signed in, has the relay add-on" to continue.'),
+  addon:()=>note('Mockup: this opens the add-on page. Switch the demo state to "signed in, has the relay add-on" to continue.'),
+  funnel:()=>note('Mockup: this would set up Tailscale Funnel instead of the overdeck.ai relay.')
+};
+document.addEventListener('click',e=>{
+  const c=e.target.closest('[data-close]');if(c){closeDialog();return;}
+  const a=e.target.closest('[data-act]');if(a&&ACT[a.dataset.act]){ACT[a.dataset.act](a.dataset.id,a);return;}
+  const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go);}
+});
+$('#machine').tabIndex=-1;
+$('#botbtn').onclick=()=>{$('#botbtn').classList.remove('new');$('#tip').classList.add('hide');go('bots')};
+$('#opensite').onclick=()=>go('site');
+$('#fromsite').onclick=()=>{go('bots');connect('grok')};
+$('#state').onchange=e=>{M.state=e.target.value;render();};
+$('#reset').onclick=()=>{closeDialog('body');init();$('#botbtn').classList.add('new');$('#tip').classList.remove('hide');go('home')};
+init();
+</script>
+</body>
+</html>
