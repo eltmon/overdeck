@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T09:41:09Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T11:41:49Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -14,13 +14,13 @@ _Last sequenced: 2026-12-06T09:41:09Z · model: claude-opus-5-5 · open: 772_
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
+| 9 | PAN-6190 | M | critical | ok |  |  | CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
 | 10 | PAN-5819 | M | critical | ok |  |  | GitLab blocked review verdict never reaches the work agent when the MR keeps an earlier approval; unapprove or read review_run_records. |
 | 10 | PAN-5864 | S | critical | ok |  |  | Stack restore poll restarts stacks for planning panes, fighting idle-stop; ~12 GB of vite held while gates queue on memory. |
 | 10 | PAN-5987 | S | critical | ok |  |  | Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals. |
-| 10 | PAN-6190 | M | critical | ok |  |  | CHANGES_REQUESTED verdicts write no feedback file for Codex-harness work agents, so they idle until hand-relayed. |
 | 11 | PAN-5926 | M | critical | ok |  |  | UAT ready set drops a polyrepo feature whose pushed head is its reviewed head plus bookkeeping commits; it never joins a batch. |
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
@@ -816,6 +816,10 @@ New split from PAN-6174 (item 5). A collection phase with no timeout keeps syste
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
 
+### PAN-6190 (rank 9)
+
+Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).
+
 ### PAN-5625 (rank 10)
 
 New bug with live evidence: the merge train and the per-PR auto-merge scheduler each defer to the other, so an approved, green PR in a new standalone GitHub project never merges. That blocks the pipeline's final step for every newly registered project, so it ranks with the other merge-path blockers. A 2026-11-24 comment adds that a PR merged by hand outside the train never runs the post-merge lifecycle, leaving the issue stuck in review; scope grows but the rank holds.
@@ -839,10 +843,6 @@ New substrate issue: the restore poll treats planning panes as stack users, so i
 ### PAN-5987 (rank 10)
 
 New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.
-
-### PAN-6190 (rank 10)
-
-New substrate bug: review verdicts are the pipeline's main feedback loop, and with work agents moved to Codex every changes-requested review stalls until the Flywheel relays it by hand; ranked with PAN-5819, the sibling verdict-delivery gap. The issue asks for a supervised handoff (TENET-10), not an unattended start.
 
 ### PAN-5926 (rank 11)
 
@@ -1107,7 +1107,7 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T09:41:09Z",
+  "generatedAt": "2026-12-06T11:41:49Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 772,
@@ -1230,6 +1230,19 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "planning": "auto"
     },
     {
+      "issue": "PAN-6190",
+      "rank": 9,
+      "size": "M",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay.",
+      "rationale": "Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5625",
       "rank": 10,
       "size": "M",
@@ -1304,19 +1317,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "Watchdog follow-ups from PAN-5974 review: exponential restart backoff, grace only after a real successor, count flapping refusals.",
       "rationale": "New substrate issue from the independent review of the merged PAN-5974 fix. A hung server is now retried every 5 minutes forever, a failed pan restart grants a false grace window, and a flapping server is treated as starved for 15 minutes; crash recovery of the dashboard depends on all three. It takes PAN-5974's slot in the critical tier and should absorb the two watchdog.ts findings of PAN-5988.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6190",
-      "rank": 10,
-      "size": "M",
-      "importance": "critical",
-      "score": 80,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "CHANGES_REQUESTED verdicts write no feedback file for Codex-harness work agents, so they idle until hand-relayed.",
-      "rationale": "New substrate bug: review verdicts are the pipeline's main feedback loop, and with work agents moved to Codex every changes-requested review stalls until the Flywheel relays it by hand; ranked with PAN-5819, the sibling verdict-delivery gap. The issue asks for a supervised handoff (TENET-10), not an unattended start.",
       "gate": "auto",
       "planning": "auto"
     },
