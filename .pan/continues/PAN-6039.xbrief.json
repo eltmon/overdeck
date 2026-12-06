@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T06:48:11.839Z",
+  "updated": "2026-12-06T06:52:27.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -686,9 +686,22 @@
       "doneAt": "2026-12-06T06:47:46.137Z"
     },
     "dictation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T06:48:11.838Z"
+      "claimedAt": "2026-12-06T06:48:11.838Z",
+      "doneAt": "2026-12-06T06:52:27.499Z"
+    },
+    "dictation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:52:27.499Z"
+    },
+    "dictation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:52:27.499Z"
+    },
+    "dictation.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:52:27.499Z"
     }
   }
 }
