@@ -104,6 +104,8 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, INITIAL_UI)
+  // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
+  const [pendingMute, setPendingMute] = useState<{ readonly tabId: string; readonly muted: boolean } | null>(null)
   const settingsQuery = useBrowserSettings()
   const settings: BrowserGeneralSettings | null = settingsQuery.data ?? null
 
@@ -174,9 +176,11 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
         browserTabId: moving,
         browserPinnedTab: true,
       }),
-    // The stream reaches only the shown tab; the tab strip's menu acts on the shown tab.
+    // The stream reaches only the shown tab: another tab is shown first, then muted.
     setMuted: (target, muted) => {
-      if (target === tabId) send({ type: 'adjust', muted })
+      if (target === tabId && send({ type: 'adjust', muted })) return
+      setPendingMute({ tabId: target, muted })
+      activateTab(target)
     },
     focusOmnibox: () => dispatch({ type: 'focusOmnibox' }),
     navigate: (text) => {
@@ -231,6 +235,11 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
         dispatch({ type: 'contextMenu', menu: { ...menu, anchor } })
         return
       }
+      case 'control':
+        if (pendingMute && pendingMute.tabId === tabId && output.canOperate && send({ type: 'adjust', muted: pendingMute.muted })) {
+          setPendingMute(null)
+        }
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')

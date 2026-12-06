@@ -22,6 +22,9 @@ vi.mock('./browser/BrowserTabStrip', async () => {
           <button type="button" onClick={() => chrome.tabId && chrome.actions.closeTab(chrome.tabId)}>
             Close shown tab
           </button>
+          <button type="button" onClick={() => chrome.actions.setMuted('tab-8', true)}>
+            Mute tab-8
+          </button>
         </div>
       )
     },
@@ -361,5 +364,17 @@ describe('chrome shell (PAN-6039, §6.6)', () => {
     fireEvent.click(await findByRole('button', { name: 'Close shown tab' }))
     await waitFor(() => expect(storedPane(pane.paneId)).toBeUndefined())
     expect(calls).toContainEqual(expect.objectContaining({ method: 'DELETE', url: '/api/browser/tabs/tab-7' }))
+  })
+
+  it('mutes a tab that is not shown by showing it first, then muting it once its stream can take input', async () => {
+    routes = (call) => (call.url.startsWith('/api/browser/tabs/tab-') ? { status: 200, body: snapshot(call.url.split('/').at(-1)!, 'x') } : { status: 404, body: {} })
+    const pane = addPane({ browserOwner: { kind: 'conversation', name: 'conv-a' }, browserTabId: 'tab-7' })
+    const { findByRole } = render(<BrowserPane pane={pane} ctx={ctx} />)
+    await streamTab(pane, 'tab-7')
+    fireEvent.click(await findByRole('button', { name: 'Mute tab-8' }))
+    await waitFor(() => expect(storedPane(pane.paneId)?.browserTabId).toBe('tab-8'))
+    const next = await streamTab(pane, 'tab-8')
+    act(() => next.emit('message', { data: JSON.stringify({ type: 'control', canOperate: true, controller: 'you', agent: null, generation: 1, dialog: null }) }))
+    await waitFor(() => expect(next.sent.map((data) => JSON.parse(data))).toContainEqual({ type: 'adjust', muted: true }))
   })
 })
