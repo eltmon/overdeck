@@ -1004,7 +1004,7 @@ secure channel.
   (PAN-6218): every entry must be in `CONNECTOR_SCOPE_CHOICES`, `read:state` is
   always added, a bad scope answers 400 and leaves the request pending, and an
   empty body or `{}` keeps the scopes the connector asked for. A non-root caller
-  gets 403 before the body is read. All answers carry `Cache-Control: no-store`. The full answer table
+  gets 403 before the body is parsed. All answers carry `Cache-Control: no-store`. The full answer table
   and the store's limits are in `docs/ANYWHERE-ARCHITECTURE.md` under
   "Connector credentials".
 - **Cross-refusal.** A code issued for a connector must never pair anything

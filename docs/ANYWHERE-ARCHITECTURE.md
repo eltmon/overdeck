@@ -457,7 +457,7 @@ W-CONN1)". The facts that belong here:
     `read:state` always added, in choice order) and replace the requested
     scopes, so the minted token carries exactly the chosen level. An empty body
     or `{}` keeps the requested scopes. The root-only check runs before the
-    body is read. The Bots page sends the scopes of the access level chosen in
+    body is parsed. The Bots page sends the scopes of the access level chosen in
     the row; the Needs-you card sends `{}`.
   - The Needs-you card is
     `src/dashboard/frontend/src/components/ConnectorRequestCard.tsx`, a blocking

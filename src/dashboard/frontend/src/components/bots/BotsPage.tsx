@@ -87,7 +87,12 @@ const DOT_CLASS: Record<StatusItem['tone'], string> = {
 
 export function BotsPage() {
   const queryClient = useQueryClient();
-  const account = useQuery({ queryKey: ACCOUNT_QUERY_KEY, queryFn: loadAccount });
+  // Every 2 s while an overdeck.ai sign-in is pending, as the account card polls.
+  const account = useQuery({
+    queryKey: ACCOUNT_QUERY_KEY,
+    queryFn: loadAccount,
+    refetchInterval: (query) => (query.state.data?.signIn.state === 'pending' ? 2000 : false),
+  });
   const status = useQuery({ queryKey: ANYWHERE_STATUS_QUERY_KEY, queryFn: loadAnywhereStatus });
   const publicMcp = useQuery({ queryKey: ANYWHERE_PUBLIC_MCP_QUERY_KEY, queryFn: loadPublicMcp });
   const relay = useQuery({ queryKey: ANYWHERE_MCP_RELAY_QUERY_KEY, queryFn: loadMcpRelay, refetchInterval: (query) => relayPolling(query.state.data) });
@@ -106,6 +111,7 @@ export function BotsPage() {
   const announceId = useBotsFlowStore((state) => state.announceId);
   const addonRefused = useBotsFlowStore((state) => state.addonRefused);
   const linkNotice = useBotsFlowStore((state) => state.linkNotice);
+  const turnOffError = useBotsFlowStore((state) => state.turnOffError);
   const machineChanges = useBotsFlowStore((state) => state.machineChanges);
   const startConnect = useBotsFlowStore((state) => state.startConnect);
   const retry = useBotsFlowStore((state) => state.retry);
@@ -163,11 +169,13 @@ export function BotsPage() {
       setLinkNotice(UNKNOWN_LINK_NOTICE);
       return;
     }
-    if (!ready) return;
+    // A viewer the page calls forbidden (D-16) gets no Connect, so a link starts nothing either.
+    if (!ready || !connectors.isFetched) return;
     bootBotsLinkConsumed = true;
+    if (forbidden) return;
     void startConnect(link.platform, facts, env);
     document.querySelector(`[data-testid="bot-row-${link.platform}"]`)?.scrollIntoView?.({ block: 'nearest' });
-  }, [link, ready, facts, env, startConnect, setLinkNotice]);
+  }, [link, ready, connectors.isFetched, forbidden, facts, env, startConnect, setLinkNotice]);
 
   const items = statusItems(facts);
   const onCancel = (platform: BotPlatform) =>
@@ -211,6 +219,11 @@ export function BotsPage() {
         ))}
       </section>
 
+      {turnOffError && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          Could not turn the public address off: {turnOffError}
+        </p>
+      )}
       {linkNotice && (
         <p role="status" className="mt-4 text-sm text-foreground">
           {linkNotice}

@@ -362,6 +362,23 @@ describe('decisions and finishing (D-15, D-15a)', () => {
   });
 });
 
+describe('a decision while a turn-on runs in the same row', () => {
+  it('keeps the running flow, so a later failure still rolls back what it turned on', async () => {
+    const fake = fakes([relay('connecting'), relay('error', 'boom')]);
+    const done = store().turnOnAndConnect('grok-bot', facts(), fake.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    store().markDecided('grok-bot', 'deny', { kind: 'connector', name: 'Grok Bot' });
+    expect(store().flows['grok-bot']?.phase).toBe('progress');
+    expect(store().announcement).toBe(DENIED_ANNOUNCEMENT);
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await done;
+    expect(store().flows['grok-bot']).toMatchObject({ phase: 'failed', machineAfter: MACHINE_AFTER.closed });
+    expect(fake.savePublicMcp.mock.calls).toEqual([[true], [false]]);
+    expect(fake.saveMcpRelay.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
 describe('turnOffAddress (D-11)', () => {
   it('turns the relay off, then Public MCP, and announces it', async () => {
     const fake = fakes();
@@ -371,6 +388,18 @@ describe('turnOffAddress (D-11)', () => {
     await store().turnOffAddress(fake.deps);
     expect(order).toEqual(['relay:false', 'public:false']);
     expect(store().announcement).toBe('Public address off.');
+    expect(store().turnOffError).toBeNull();
     expect(store().machineChanges).toBe(1);
+  });
+
+  it('keeps a refusal for the status line, and clears it on the next success', async () => {
+    const fake = fakes();
+    fake.saveMcpRelay.mockResolvedValueOnce({ status: 403, body: { error: 'forbidden' } });
+    await store().turnOffAddress(fake.deps);
+    expect(store().turnOffError).toBe('Only a browser on this machine can turn this on.');
+    expect(store().announcement).toBe('Only a browser on this machine can turn this on.');
+
+    await store().turnOffAddress(fake.deps);
+    expect(store().turnOffError).toBeNull();
   });
 });

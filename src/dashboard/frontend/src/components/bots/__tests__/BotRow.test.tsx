@@ -147,6 +147,46 @@ describe('BotRow', () => {
     expect(screen.getByText('Approved. Tell Hermes to run the command again; it connects then.')).toBeInTheDocument();
   });
 
+  it('a second queued request opens with read checked and no error from the first', async () => {
+    api.decideConnectorAccessRequest.mockResolvedValue({ status: 409, body: { error: 'already decided' } });
+    const second: ConnectorAccessRequestRow = { ...accessRequest, id: 'cd'.repeat(16), name: 'Hermes two', code: '654 321' };
+    const pendingBoth: BotRowGroup = {
+      connections: [],
+      pending: [
+        { kind: 'connector-request', row: accessRequest },
+        { kind: 'connector-request', row: second },
+      ],
+    };
+    const { rerender } = renderRow('hermes', { group: pendingBoth });
+    await userEvent.click(screen.getByRole('radio', { name: /Read, message and start work/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    // The first request leaves on refetch; the second takes its place in the same row.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <DialogProvider>
+          <ul>
+            <BotRow
+              platform="hermes"
+              facts={FACTS}
+              group={{ connections: [], pending: [{ kind: 'connector-request', row: second }] }}
+              flow={undefined}
+              forbidden={false}
+              onConnect={vi.fn()}
+              onCancel={vi.fn()}
+              onRetry={vi.fn()}
+            />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Hermes two wants to connect')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Read conversations/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Read, message and start work/ })).not.toBeChecked();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('approving an MCP sign-in without changing the radio sends read', async () => {
     api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
     renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });

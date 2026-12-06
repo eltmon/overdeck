@@ -391,7 +391,9 @@ export function BotRow({ platform, facts, group, flow, forbidden, ready = true, 
   else button = { text: connectAction(platform, facts).label, onClick: () => onConnect(platform), disabled: !ready };
 
   let panel: ReactNode = null;
-  if (pending) panel = <ApprovalPanel platform={platform} pending={pending} forbidden={forbidden} />;
+  // Keyed by request: when the first of two queued requests is decided, the next one opens with
+  // its own state (read checked, no error), never the level chosen for the previous one.
+  if (pending) panel = <ApprovalPanel key={pending.row.id} platform={platform} pending={pending} forbidden={forbidden} />;
   else if (flow?.phase === 'progress') panel = <Steps current={flow.step} failed={false} />;
   else if (flow?.phase === 'failed') {
     panel = (

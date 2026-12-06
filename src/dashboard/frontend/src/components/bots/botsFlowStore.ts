@@ -105,6 +105,8 @@ export interface BotsFlowState {
   announceId: number;
   addonRefused: boolean;
   linkNotice: string | null;
+  /** Why the status line's Turn off failed, shown beside it; null after a success. */
+  turnOffError: string | null;
   /** D-15: rows that just connected and show the "Connected. Try it" line until their next Connect. */
   connected: Partial<Record<BotPlatform, true>>;
   /** Bumped whenever this store changed Public MCP or the relay. */
@@ -320,6 +322,7 @@ export const useBotsFlowStore = create<BotsFlowState>((set, get) => {
     announceId: 0,
     addonRefused: false,
     linkNotice: null,
+    turnOffError: null,
     connected: {},
     machineChanges: 0,
 
@@ -367,15 +370,24 @@ export const useBotsFlowStore = create<BotsFlowState>((set, get) => {
     },
 
     turnOffAddress: async (deps = defaultBotsFlowDeps) => {
+      set({ turnOffError: null });
       const relay = await save(deps.saveMcpRelay, false);
       const publicMcp = await save(deps.savePublicMcp, false);
       machineChanged();
-      if (!succeeded(relay)) announce(refusalText(relay));
-      else if (!succeeded(publicMcp)) announce(refusalText(publicMcp));
-      else announce('Public address off.');
+      let failure: string | null = null;
+      if (!succeeded(relay)) failure = refusalText(relay);
+      else if (!succeeded(publicMcp)) failure = refusalText(publicMcp);
+      set({ turnOffError: failure });
+      announce(failure ?? 'Public address off.');
     },
 
     markDecided: (platform, decision, expect, at = Date.now()) => {
+      // A turn-on still running in this row keeps its flow: replacing it would lose what the
+      // run turned on, and with it the rollback if the run then fails.
+      if (get().flows[platform]?.phase === 'progress') {
+        announce(decision === 'deny' ? DENIED_ANNOUNCEMENT : 'Approved.');
+        return;
+      }
       if (decision === 'deny') {
         setFlow(platform, undefined);
         announce(DENIED_ANNOUNCEMENT);
@@ -427,6 +439,7 @@ export function _resetBotsFlowStoreForTests(): void {
     announceId: 0,
     addonRefused: false,
     linkNotice: null,
+    turnOffError: null,
     connected: {},
     machineChanges: 0,
   });

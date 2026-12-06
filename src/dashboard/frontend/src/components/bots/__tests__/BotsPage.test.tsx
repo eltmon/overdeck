@@ -201,6 +201,18 @@ describe('BotsPage', () => {
     expect(within(screen.getByTestId('bots-status-signin')).getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
   });
 
+  it('a link starts nothing for a viewer the page calls forbidden', async () => {
+    const fetchMock = stubFetch({ connectorsStatus: 403 });
+    arriveWith('?connect=claude');
+    renderPage();
+    expect(await screen.findByText(FORBIDDEN_NOTICE)).toBeInTheDocument();
+    await screen.findByText('Signed in to overdeck.ai');
+    expect(useBotsFlowStore.getState().dialog).toBeNull();
+    expect(useBotsFlowStore.getState().flows).toEqual({});
+    expect(writes(fetchMock)).toEqual([]);
+    expect(window.location.search).toBe('');
+  });
+
   it('a 403 from /api/connectors shows the browser-only notice and no Connect buttons', async () => {
     stubFetch({ connectorsStatus: 403 });
     renderPage();
