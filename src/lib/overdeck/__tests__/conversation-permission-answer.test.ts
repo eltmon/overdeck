@@ -99,6 +99,17 @@ describe('handleConversationPermissionAnswer', () => {
     expect(sent).toEqual([]);
   });
 
+  it('refuses an answer signed for the same prompt with a different reason', async () => {
+    const changedReason = RM.replace(
+      /^ │ Dangerous rm operation.*$/m,
+      ' │ Dangerous rm operation on a completely different path.',
+    );
+    const { io, sent } = fakeIo(changedReason);
+    const result = await handleConversationPermissionAnswer('perm-answer', { choice: 'deny', signature: signature(RM) }, { io, sleep });
+    expect(result).toMatchObject({ status: 409, body: { code: 'prompt-changed' } });
+    expect(sent).toEqual([]);
+  });
+
   it('returns delivery-unconfirmed when the prompt is still on screen', async () => {
     const { io, sent } = fakeIo(RM);
     const result = await handleConversationPermissionAnswer('perm-answer', { choice: 'deny', signature: signature(RM) }, { io, sleep });

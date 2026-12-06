@@ -54,7 +54,7 @@ export interface PermissionPromptOption {
 }
 
 export interface PermissionPrompt {
-  readonly signature: string;          // title line + detail + options; stable for one on-screen prompt
+  readonly signature: string;          // title line + detail + reason + options; stable for one on-screen prompt
   readonly header: string | null;      // e.g. 'Bash command'; null when clipped
   readonly fromAgent: string | null;   // 'general-purpose' for ' · from the general-purpose agent', else null
   // true when the rule and title scrolled off the top of the screen; header
@@ -207,7 +207,8 @@ export function parsePermissionPrompt(paneText: string): PermissionPrompt | null
   // The full title (with its "from the … agent" suffix) keeps a subagent's
   // prompt distinct from an identical main-thread prompt shown right after it.
   // A clipped prompt has no title, so '(clipped)' stands in for it.
-  const signature = `${title ?? '(clipped)'}::${detailLines.join('\n')}::${options.map((o) => `${o.number}:${o.label}`).join('|')}`;
+  // PAN-6195: the card shows the reason as the basis of the answer, so a changed reason is a changed prompt.
+  const signature = `${title ?? '(clipped)'}::${detailLines.join('\n')}::${reason ?? ''}::${options.map((o) => `${o.number}:${o.label}`).join('|')}`;
 
   return { signature, header, fromAgent, clipped, detailLines, reason, options, selectedIndex: cursorRows[0]! };
 }
