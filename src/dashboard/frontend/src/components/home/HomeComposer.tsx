@@ -8,6 +8,9 @@
  * when it is installed, and the send menu also offers "Talk it through first".
  * None of them need a project. A successful send empties the editor and its
  * draft before leaving Home; an error keeps the text for a retry.
+ * PAN-6168: the toolbar is one row at sm and up; Send mode and Thinking
+ * switch to compact labels as the card narrows, then the model label
+ * truncates.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -353,7 +356,7 @@ export function HomeComposer({ mode }: HomeComposerProps) {
   return (
     <div>
       <FallbackModelNotice model={model} harness={harness} onModelChange={setModel} />
-      <div className={styles.composerBox} data-testid="home-composer-card" onDrop={handleDrop} onDragOver={handleDragOver}>
+      <div className={`${styles.composerBox} ${styles.homeComposerCard}`} data-testid="home-composer-card" onDrop={handleDrop} onDragOver={handleDragOver}>
         <ComposerAttachmentStrip
           attachments={pendingAttachments}
           onOpenImage={(attachment) => openImageLightbox(attachment.previewUrl!, attachment.file.name)}
@@ -379,9 +382,13 @@ export function HomeComposer({ mode }: HomeComposerProps) {
           onPaste={handlePaste}
           contentEditableTestId="home-composer-input"
         />
-        {/* NFR-3: at 640 px and below the toolbar wraps, the chip takes its own
-            row and the model picker keeps only its icon and cost warning. */}
-        <div className={`${styles.composerToolbar} flex-wrap gap-y-1`}>
+        {/* PAN-6168: one row at sm and up. +, mic and Send never shrink and Send
+            stays at the right end. As the card narrows, Send mode and then
+            Thinking switch to compact labels (container queries on
+            .homeComposerCard), then the model label truncates.
+            NFR-3 (PAN-6032): below 640 px the row wraps once: the chip takes
+            its own row and the model picker keeps only its icon and cost warning. */}
+        <div className={`${styles.composerToolbar} flex-nowrap gap-y-1 max-sm:flex-wrap`} data-testid="home-composer-toolbar">
           <button
             className={styles.voiceToolbarButton}
             onClick={handleAttachClick}
@@ -401,36 +408,40 @@ export function HomeComposer({ mode }: HomeComposerProps) {
               disabled={spawn.isPending}
             />
           </div>
-          <div className="min-w-0 max-w-full max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
-            <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
-          </div>
-          <div className="min-w-0 max-w-full">
-            <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} />
-          </div>
-          {scheduleAvailable && (
-            <div className="min-w-0 max-w-full" data-testid="home-composer-send-mode">
-              <SendModeMenu
-                value={effectiveSendMode}
-                onChange={setSendMode}
-                steerKind={getHarnessBehavior(harness ?? 'claude-code').steerKind}
-                sessionAlive={false}
-                scheduleAvailable
-                newConversation
-              />
+          <div className="flex min-w-0 flex-1 basis-0 items-center" data-testid="home-composer-pickers">
+            <div className="min-w-0 max-sm:[&_[class*=pickerLabel]]:hidden" data-testid="home-composer-model">
+              <ModelPicker value={model} onChange={setModel} harness={harness} onHarnessChange={handleHarnessChange} followProviderDefault disabled={spawn.isPending} />
             </div>
-          )}
-          <div className={styles.composerToolbarSpacer} />
-          <button
-            type="button"
-            className={voiceOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
-            onClick={() => setVoiceOpen((open) => !open)}
-            disabled={spawn.isPending}
-            aria-label="Voice input"
-            title={voiceState.error ? `Voice error: ${voiceState.error}` : 'Voice input'}
-          >
-            {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
-          </button>
-          <HomeSendButton routes={routes} disabled={(!text.trim() && uploadedPaths.length === 0) || spawn.isPending} onSend={send} />
+            <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-effort">
+              <EffortPicker value={effort} onChange={setEffort} availableLevels={effortLevels} disabled={spawn.isPending} collapsible />
+            </div>
+            {scheduleAvailable && (
+              <div className={`${styles.homeCollapsibleSlot} shrink-0 max-sm:shrink`} data-testid="home-composer-send-mode">
+                <SendModeMenu
+                  value={effectiveSendMode}
+                  onChange={setSendMode}
+                  steerKind={getHarnessBehavior(harness ?? 'claude-code').steerKind}
+                  sessionAlive={false}
+                  scheduleAvailable
+                  newConversation
+                  collapsible
+                />
+              </div>
+            )}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center" data-testid="home-composer-actions">
+            <button
+              type="button"
+              className={voiceOpen ? styles.voiceToolbarButtonActive : styles.voiceToolbarButton}
+              onClick={() => setVoiceOpen((open) => !open)}
+              disabled={spawn.isPending}
+              aria-label="Voice input"
+              title={voiceState.error ? `Voice error: ${voiceState.error}` : 'Voice input'}
+            >
+              {voiceState.error ? <AlertCircle size={16} /> : voiceState.isListening ? <MicOff size={16} /> : <Mic size={16} />}
+            </button>
+            <HomeSendButton routes={routes} disabled={(!text.trim() && uploadedPaths.length === 0) || spawn.isPending} onSend={send} />
+          </div>
         </div>
         <input
           ref={fileInputRef}

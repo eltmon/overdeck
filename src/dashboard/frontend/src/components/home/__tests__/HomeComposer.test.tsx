@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,7 @@ import { HomeComposer } from '../HomeComposer';
 import { applyDefaultConversationModel } from '../../chat/defaultConversationModel';
 import { takePendingTerminal } from '../pendingTerminal';
 import { seedDiscussPrompt } from '../homeComposerIntents';
+import styles from '../../CommandDeck/styles/command-deck.module.css';
 
 // PAN-6032 (D-10): the prompt editor is stubbed with a <textarea>, as in
 // ComposerFooter.test.tsx; the stub records its props and keyboard callbacks.
@@ -612,6 +613,42 @@ describe('HomeComposer', () => {
 
       await waitFor(() => expect(assignMock).toHaveBeenCalledWith('/conv/conv-e2e'));
       expect(localStorage.getItem('conv-draft:conv-e2e')).toBe('later please');
+    });
+  });
+
+  describe('toolbar row (PAN-6168)', () => {
+    it('keeps the toolbar on one row at sm and up', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const toolbar = screen.getByTestId('home-composer-toolbar');
+      expect(toolbar.className).toMatch(/\bflex-nowrap\b/);
+      expect(toolbar.className).toMatch(/max-sm:flex-wrap/);
+      expect(toolbar.className).not.toMatch(/(?:^|\s)flex-wrap(?:\s|$)/);
+    });
+
+    it('puts the mic and Send last, inside the actions group', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const toolbar = screen.getByTestId('home-composer-toolbar');
+      const actions = screen.getByTestId('home-composer-actions');
+      expect(toolbar.lastElementChild).toBe(actions);
+      expect(within(actions).getByRole('button', { name: 'Voice input' })).toBeInTheDocument();
+      expect(within(actions).getByRole('button', { name: 'Start a conversation' })).toBeInTheDocument();
+      expect(within(actions).getByRole('button', { name: 'Other ways to send' })).toBeInTheDocument();
+    });
+
+    it('renders Thinking and Send mode as collapsible chips', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const effortButton = within(screen.getByTestId('home-composer-effort')).getByRole('button', { name: 'Thinking: high' });
+      expect(effortButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+
+      const sendModeButton = within(screen.getByTestId('home-composer-send-mode')).getByRole('button', { name: /^Send: normally$/ });
+      expect(sendModeButton.querySelector('[aria-hidden="true"]')).toBeInTheDocument();
+    });
+
+    it('marks the card as the home-composer container', () => {
+      renderWithProviders(<HomeComposer mode="advanced" />);
+      const card = screen.getByTestId('home-composer-card');
+      expect(styles.homeComposerCard).toBeTruthy();
+      expect(card.classList.contains(styles.homeComposerCard)).toBe(true);
     });
   });
 });

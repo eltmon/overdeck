@@ -4564,6 +4564,23 @@
   white-space: nowrap;
 }
 
+/* PAN-6168: the Home composer card is a size container. Below 740 px of card
+   content the Send-mode and Thinking chips switch to compact labels, so the
+   toolbar stays on one row with Send at its right end; past that the model
+   label truncates. See docs/DASHBOARD-ARCHITECTURE.md "Home composer". */
+.homeComposerCard {
+  container: home-composer / inline-size;
+}
+
+.homeCollapsibleSlot {
+  min-width: 0;
+}
+
+@container home-composer (max-width: 739px) {
+  .homeCollapsibleSlot .pickerLabelFull { display: none; }
+  .homeCollapsibleSlot .pickerLabelCompact { display: inline-flex; }
+}
+
 /* Provider icon inside picker trigger button */
 .pickerProviderIcon {
   width: 14px;
