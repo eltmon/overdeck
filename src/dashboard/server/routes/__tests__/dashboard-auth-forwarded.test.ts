@@ -92,11 +92,74 @@ describe('session mint from a Docker-bridge peer — PAN-4299', () => {
     expect((mint(BRIDGE_PEER) as unknown as { status: number }).status).toBe(401);
   });
 
-  it('leaves a literal 127.0.0.1 peer unchanged whatever X-Forwarded-For says', async () => {
+  it('judges a literal 127.0.0.1 peer by the client it forwards for, not by the Traefik rule (PAN-6231)', async () => {
     await writeFile(join(home, 'config.yaml'), 'dashboard:\n  require_token_mint: false\n', 'utf8');
     invalidateRemoteAccessConfig();
-    expect(mint('127.0.0.1', { 'x-forwarded-for': '192.168.1.50' })).toBeNull();
+    expect((mint('127.0.0.1', { 'x-forwarded-for': '192.168.1.50' }) as unknown as { status: number }).status).toBe(401);
+    expect(mint('127.0.0.1', { 'x-forwarded-for': '172.18.0.1' })).not.toBeNull();
     expect(mint('127.0.0.1')).toBeNull();
+  });
+});
+
+describe('a loopback peer that forwards for a client — PAN-6231', () => {
+  const LOOPBACK_PEERS = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+  const status = (rejected: unknown) => (rejected as { status: number } | null)?.status ?? null;
+
+  beforeEach(async () => {
+    await writeFile(join(home, 'config.yaml'), 'dashboard:\n  require_token_mint: false\n', 'utf8');
+    invalidateRemoteAccessConfig();
+  });
+
+  it('401s a forwarded client that is not on this machine, with require_token_mint off', async () => {
+    for (const peer of LOOPBACK_PEERS) {
+      expect(status(mint(peer, { 'x-forwarded-for': '192.0.2.10' })), peer).toBe(401);
+      expect(await gateStatus('/api/issues', { peer, headers: { 'x-forwarded-for': '192.0.2.10' } }), peer).toBe(401);
+    }
+    expect(status(mint('127.0.0.1', { 'x-forwarded-for': '2001:db8::7' }))).toBe(401);
+  });
+
+  it('mints when the forwarded client is a loopback address', async () => {
+    for (const client of ['127.0.0.1', '127.8.9.10', '::1', '::ffff:127.0.0.1']) {
+      expect(mint('127.0.0.1', { 'x-forwarded-for': client }), client).toBeNull();
+      expect(await gateStatus('/api/issues', { peer: '127.0.0.1', headers: { 'x-forwarded-for': client } }), client).toBe(200);
+    }
+  });
+
+  it('reads only the last entry, the client the nearest proxy accepted', async () => {
+    expect(mint('127.0.0.1', { 'x-forwarded-for': '203.0.113.5, 127.0.0.1' })).toBeNull();
+    expect(status(mint('127.0.0.1', { 'x-forwarded-for': '127.0.0.1, 192.0.2.10' }))).toBe(401);
+    expect(await gateStatus('/api/issues', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.5, 127.0.0.1' } })).toBe(200);
+    expect(await gateStatus('/api/issues', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '127.0.0.1, 192.0.2.10' } })).toBe(401);
+  });
+
+  it('401s a last entry that is not an IP address', () => {
+    for (const value of ['127.0.0.1,', 'localhost', '127.0.0.1:5173', '127.0.0.1.example', 'unknown']) {
+      expect(status(mint('127.0.0.1', { 'x-forwarded-for': value })), value).toBe(401);
+    }
+  });
+
+  it('still mints with no forwarding header, or with one that names no client', async () => {
+    for (const peer of LOOPBACK_PEERS) expect(mint(peer), peer).toBeNull();
+    expect(mint('127.0.0.1', { 'x-forwarded-host': 'box.example' })).toBeNull();
+    expect(mint('127.0.0.1', { forwarded: 'for=192.0.2.10' })).toBeNull();
+    expect(await gateStatus('/api/issues', { peer: '127.0.0.1' })).toBe(200);
+  });
+
+  it('still passes a forwarded client that holds a credential', async () => {
+    const headers = { 'x-forwarded-for': '192.0.2.10', 'x-overdeck-internal-token': 'forwarded-internal-token' };
+    expect(await gateStatus('/api/issues', { peer: '127.0.0.1', headers })).toBe(200);
+    expect(mint('127.0.0.1', headers)).toBeNull();
+  });
+
+  it('still counts the peer itself as loopback', () => {
+    expect(isLoopbackPeer(makeRequest('GET', '/', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '192.0.2.10' } }))).toBe(true);
+  });
+
+  it('401s the same client with require_token_mint on', async () => {
+    await writeFile(join(home, 'config.yaml'), 'dashboard:\n  require_token_mint: true\n', 'utf8');
+    invalidateRemoteAccessConfig();
+    expect(status(mint('127.0.0.1', { 'x-forwarded-for': '192.0.2.10' }))).toBe(401);
+    expect(status(mint('127.0.0.1', { 'x-forwarded-for': '203.0.113.5, 127.0.0.1' }))).toBe(401);
   });
 });
 

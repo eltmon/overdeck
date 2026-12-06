@@ -201,6 +201,8 @@ pan dev
 # → API: http://localhost:3011
 ```
 
+The dev frontend listens on `127.0.0.1`. With Traefik enabled it listens on every interface, because the Traefik container reaches it through the Docker host gateway; its `/api` and `/ws` proxy then names each client to the API, which asks any client from another machine for a credential. Set `OVERDECK_DEV_UI_HOST` to bind another address.
+
 ### Switching Between Dev and Prod
 
 ```bash

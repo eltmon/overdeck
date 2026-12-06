@@ -129,10 +129,15 @@ If unsure, always rebuild — it takes ~2 seconds.
 
 ```bash
 cd ~/Projects/overdeck && \
-  nohup node dist/dashboard/server.js \
+  OVERDECK_MODE=development nohup node dist/dashboard/server.js \
   > /tmp/overdeck-server.log 2>&1 &
 echo "Server PID: $!"
 ```
+
+`OVERDECK_MODE=development` makes the server trust the dev UI origin
+(`http://localhost:3010`). Without it every request from the Vite page is
+refused with `Invalid origin`. For another UI port, also set
+`DASHBOARD_PORT=<port>`.
 
 ### Step 7: Wait for server health
 
@@ -150,10 +155,15 @@ done
 
 ```bash
 cd ~/Projects/overdeck/src/dashboard/frontend && \
-  nohup npx vite --host 0.0.0.0 --port 3010 \
+  nohup npx vite --port 3010 \
   > /tmp/overdeck-frontend.log 2>&1 &
 echo "Frontend PID: $!"
 ```
+
+Pass no `--host`: `vite.config.ts` binds `127.0.0.1`, or `0.0.0.0` when
+`TRAEFIK_ENABLED=true` so the Traefik container can reach it. If Traefik is
+enabled, prefix the command with `TRAEFIK_ENABLED=true`. To bind another
+address, set `OVERDECK_DEV_UI_HOST=<address>`.
 
 ### Step 9: Wait for frontend and verify
 
@@ -183,7 +193,7 @@ The server runs pre-built JS, so after editing `src/dashboard/server/**`:
 ```bash
 cd ~/Projects/overdeck && npm run build:dashboard:server
 pkill -f "node.*dist/dashboard/server\.js"
-nohup node dist/dashboard/server.js \
+OVERDECK_MODE=development nohup node dist/dashboard/server.js \
   > /tmp/overdeck-server.log 2>&1 &
 ```
 
@@ -206,9 +216,9 @@ kill <PID>
 ```
 
 ### HMR not working through Traefik
-Vite HMR WebSocket needs WSS through Traefik. The `vite.config.ts` handles this when `TRAEFIK_ENABLED=true`. Start the Vite server with:
+Vite HMR WebSocket needs WSS through Traefik. The `vite.config.ts` handles this when `TRAEFIK_ENABLED=true`, and binds `0.0.0.0` so the Traefik container can reach the dev server. Start the Vite server with:
 ```bash
-TRAEFIK_ENABLED=true npx vite --host 0.0.0.0 --port 3010
+TRAEFIK_ENABLED=true npx vite --port 3010
 ```
 
 ## Stopping Dev Mode

@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { reactCompilerOptions } from './reactCompiler';
+import { resolveDevUiHost } from '../../lib/dev-ui-host';
 import pdfjsPkg from 'pdfjs-dist/package.json' with { type: 'json' };
 
 // "In container" and "behind Traefik" are two different things and must NOT be
@@ -20,6 +21,11 @@ import pdfjsPkg from 'pdfjs-dist/package.json' with { type: 'json' };
 // on this stack, so the proxy got ECONNREFUSED and 502'd. Pinning IPv4 keeps the
 // dev proxy reliable. Override with VITE_PROXY_TARGET to point at another backend
 // (e.g. a workspace's own port before merge).
+//
+// PAN-6231: `uiHost` is the address this dev server binds. It is loopback unless
+// Traefik has to reach the server: inside a container, or on a host with Traefik
+// enabled, where the overdeck-traefik container connects through the Docker host
+// gateway. Set OVERDECK_DEV_UI_HOST to bind another address; it is used as given.
 export function resolveProxy(
   env: NodeJS.ProcessEnv = process.env,
   fileExists: (p: string) => boolean = existsSync,
@@ -31,10 +37,16 @@ export function resolveProxy(
   const behindTraefik = env.TRAEFIK_ENABLED === 'true' || isContainerMode;
   const apiTarget =
     env.VITE_PROXY_TARGET ?? (isContainerMode ? 'http://server:3011' : 'http://127.0.0.1:3011');
-  return { isContainerMode, behindTraefik, apiTarget, wsTarget: apiTarget.replace(/^http/, 'ws') };
+  return {
+    isContainerMode,
+    behindTraefik,
+    apiTarget,
+    wsTarget: apiTarget.replace(/^http/, 'ws'),
+    uiHost: resolveDevUiHost(env, isContainerMode),
+  };
 }
 
-const { behindTraefik, apiTarget, wsTarget } = resolveProxy();
+const { behindTraefik, apiTarget, wsTarget, uiHost } = resolveProxy();
 
 const execFileAsync = promisify(execFile);
 
@@ -117,20 +129,25 @@ export default defineConfig(async ({ command, mode }) => ({
   },
   server: {
     port: 3010,
-    host: '0.0.0.0',
+    host: uiHost,
     hmr: behindTraefik ? {
       // For proxied setups (Traefik), use client's host for WebSocket
       clientPort: 443,
       protocol: 'wss',
     } : undefined,
+    // PAN-6231: `xfwd` appends the address of the client this server accepted to
+    // X-Forwarded-For, so the API can tell a browser on this machine from a
+    // client on another one.
     proxy: {
       '/api': {
         target: apiTarget,
         changeOrigin: true,
+        xfwd: true,
       },
       '/ws': {
         target: wsTarget,
         ws: true,
+        xfwd: true,
       },
     },
   },

@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:frontend\"",
-    "dev:server": "cd server && npm run dev",
+    "dev:server": "cd server && OVERDECK_MODE=development npm run dev",
     "dev:frontend": "cd frontend && npm run dev",
     "build": "cd frontend && npm run build && cd ../server && npm run build",
     "install:all": "npm install && cd frontend && npm install && cd ../server && npm install"

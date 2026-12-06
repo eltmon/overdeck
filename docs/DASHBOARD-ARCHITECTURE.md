@@ -1163,6 +1163,8 @@ npm --prefix src/dashboard/frontend run preview:profile   # serves it on :3010 (
 cd src/dashboard/frontend && PROFILE_LABEL=baseline npx playwright test tests/profiling/render-profile.spec.ts
 ```
 
+The dashboard on `:3011` must trust the preview origin. A `pan up` dashboard does not trust port 3010 by itself (PAN-6231), so start it with `OVERDECK_TRUSTED_ORIGINS=http://localhost:3010` in its environment.
+
 The spec installs a bippy-based probe (`tests/profiling/render-probe.ts`) before React loads and runs four scenarios: a streaming conversation (40 synthetic deltas through the profile-only `window.__overdeckQueryClient`), a domain-event burst with no conversation open (20 batches applied through `window.useDashboardStore`, each carrying the store's current sequence so replay is unaffected), composer typing, and 65 s of idle tickers. S2 and S4 open the project home `/command-deck/<PROFILE_PROJECT>` (default `overdeck`), because a bare `/command-deck` auto-selects the first conversation. It is read-only: it never clicks a control that changes server state. Results go to `.tmp/pan-4560-profile/<label>.json` and `<label>.md`; each scenario table starts with the watched surfaces, then the top 15 components by updates.
 
 ## React Compiler (PAN-4561)

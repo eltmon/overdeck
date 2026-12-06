@@ -1,5 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { IncomingHttpHeaders } from 'node:http';
+import { BlockList, isIP } from 'node:net';
 import { networkInterfaces, type NetworkInterfaceInfo } from 'node:os';
 
 import { Option } from 'effect';
@@ -400,6 +401,27 @@ export function peerIsManagedTraefikForLocalClient(
   return client === '127.0.0.1' || client === '::1' || identity.gateways.has(client);
 }
 
+// BlockList checks IPv4-mapped IPv6 addresses (`::ffff:127.0.0.1`) against the IPv4 rule.
+const LOOPBACK_ADDRESSES = new BlockList();
+LOOPBACK_ADDRESSES.addSubnet('127.0.0.0', 8, 'ipv4');
+LOOPBACK_ADDRESSES.addAddress('::1', 'ipv6');
+
+/**
+ * PAN-6231: true when the request carries `X-Forwarded-For` and its last entry is not a
+ * loopback address (`127.0.0.0/8`, `::1`, or an IPv4-mapped form of the first). A proxy
+ * appends the address it accepted the connection from, so the last entry is the client
+ * the nearest proxy saw and the one entry a caller cannot choose. An empty or unparseable
+ * last entry counts as not loopback. False when the header is absent.
+ */
+function forwardedForNonLoopbackClient(headers: HeaderMap): boolean {
+  const forwardedFor = getHeaderFromMap(headers, 'x-forwarded-for');
+  if (forwardedFor === undefined) return false;
+  const client = forwardedFor.split(',').pop()?.trim() ?? '';
+  const family = isIP(client);
+  if (family === 0) return true;
+  return !LOOPBACK_ADDRESSES.check(client, family === 6 ? 'ipv6' : 'ipv4');
+}
+
 /** The request's TCP peer address, or '' when the transport did not report one. */
 function requestPeerAddress(request: HttpServerRequest.HttpServerRequest): string {
   const remoteAddress = (request as { remoteAddress?: unknown }).remoteAddress;
@@ -520,12 +542,18 @@ export const ISOLATION_SIGN_IN = {
  * THE answer to "is this a browser or process on this machine?" — used by the
  * session mint and the remote request gate, so they never disagree (PAN-5344).
  *
+ * A literal-loopback peer that forwards for a client off this machine is never
+ * local, whatever the toggle says (PAN-6231): a host-local proxy that names its
+ * client (the `pan dev` UI server's `/api` and `/ws` proxy, Tailscale Serve,
+ * cloudflared) appends that client to `X-Forwarded-For`, and a last entry that
+ * is not loopback is a visitor from another machine
+ * ({@link forwardedForNonLoopbackClient}).
+ *
  * `dashboard.require_token_mint` (set by hand, or on by itself with remote
- * access, D-4645-12) distrusts *forwarded* requests, never local ones: a
- * host-local reverse proxy (Tailscale Serve and cloudflared target
- * `http://127.0.0.1:<port>`) makes a remote visitor a loopback peer carrying
- * `X-Forwarded-For`, so under the toggle that shape is refused. Everything
- * else that is verifiably local stays trusted whatever the toggle says:
+ * access, D-4645-12) distrusts every other *forwarded* request, never a local
+ * one: under the toggle a loopback peer carrying `X-Forwarded-For` with a
+ * loopback last entry, `X-Forwarded-Host` or `Forwarded` is refused as well.
+ * Everything else that is verifiably local stays trusted whatever the toggle says:
  *   - a loopback peer with no forwarding header (a browser on localhost:3011);
  *   - the managed Traefik container whose rightmost `X-Forwarded-For` is local
  *     (a browser on overdeck.localhost; Traefik strips client-sent forwarding
@@ -539,6 +567,8 @@ export function isTrustedLocalCaller(request: HttpServerRequest.HttpServerReques
   const kind = localPeerKind(request);
   if (kind === null) return false;
   if (!hasProxyForwardingHeader(headers)) return true;
+  // PAN-6231: a loopback peer forwarding for a client that is not on this machine.
+  if (kind === 'loopback' && forwardedForNonLoopbackClient(headers)) return false;
   if (!readRemoteAccessConfig().requireTokenMint) return true;
   return kind === 'traefik';
 }

@@ -4,6 +4,10 @@
  *
  *   npm --prefix src/dashboard/frontend run build:profile
  *   npm --prefix src/dashboard/frontend run preview:profile   # :3010, proxies to :3011
+ *
+ * The dashboard on :3011 must trust the preview origin: start it with
+ * OVERDECK_TRUSTED_ORIGINS=http://localhost:3010 (a `pan up` dashboard does
+ * not trust port 3010 by itself, PAN-6231).
  *   cd src/dashboard/frontend && PROFILE_LABEL=baseline npx playwright test tests/profiling/render-profile.spec.ts
  *
  * S2 and S4 open the project home `/command-deck/<PROFILE_PROJECT>` (default

@@ -11,6 +11,9 @@ import { readSavedTrustedOriginsSync } from '../../../lib/remote-access/trusted-
 
 export type HeaderMap = Record<string, string | string[] | undefined>;
 
+/** The dev UI port when DASHBOARD_PORT is unset (the `dashboard.port` default). */
+const DEFAULT_DEV_UI_PORT = 3010;
+
 let cachedTrustedOrigins: string[] | undefined;
 
 function addTrustedOrigin(origins: Set<string>, raw: string | undefined): void {
@@ -58,8 +61,15 @@ export function getTrustedOrigins(): string[] {
   addTrustedOrigin(origins, dashboardUrl);
   addTrustedOrigin(origins, `http://localhost:${port}`);
   addTrustedOrigin(origins, `http://127.0.0.1:${port}`);
-  addTrustedOrigin(origins, 'http://localhost:3010');
-  addTrustedOrigin(origins, 'http://127.0.0.1:3010');
+  // PAN-6231: only a development API (`pan dev`) has the dev UI in front of it, so only
+  // that API trusts the dev UI origin. `pan dev` passes the UI port as DASHBOARD_PORT.
+  if (process.env['OVERDECK_MODE'] === 'development') {
+    const devUiPort = parseInt(process.env['DASHBOARD_PORT'] ?? String(DEFAULT_DEV_UI_PORT), 10);
+    if (Number.isInteger(devUiPort) && devUiPort > 0) {
+      addTrustedOrigin(origins, `http://localhost:${devUiPort}`);
+      addTrustedOrigin(origins, `http://127.0.0.1:${devUiPort}`);
+    }
+  }
 
   const trustedOrigins = process.env['OVERDECK_TRUSTED_ORIGINS'];
   for (const origin of trustedOrigins?.split(',') ?? []) {

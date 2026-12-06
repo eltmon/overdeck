@@ -6,6 +6,7 @@ import { join } from 'path';
 import { parse } from '@iarna/toml';
 import chalk from 'chalk';
 import { isNoResumeCliOptionEnabled } from '../../lib/boot-no-resume.js';
+import { devUiProbeHost, resolveDevUiHost } from '../../lib/dev-ui-host.js';
 import { writeDevSupervisorMarker, clearDevSupervisorMarker } from '../../lib/dev-supervisor.js';
 import { getInternalToken } from '../../lib/internal-token.js';
 import { packageRoot } from '../../lib/paths.js';
@@ -89,9 +90,9 @@ async function waitForHealth(port: number, path: string, timeoutMs = 15000): Pro
   throw new Error(`Health check at ${url} did not pass within ${timeoutMs}ms`);
 }
 
-async function waitForHttp200(port: number, timeoutMs = 10000): Promise<void> {
+async function waitForHttp200(port: number, timeoutMs = 10000, host = '127.0.0.1'): Promise<void> {
   const deadline = Date.now() + timeoutMs;
-  const url = `http://127.0.0.1:${port}`;
+  const url = `http://${host}:${port}`;
   while (Date.now() < deadline) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
@@ -384,6 +385,8 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
       env: {
         ...process.env,
         API_PORT: String(config.dashboardApiPort),
+        // PAN-6231: a development API trusts the dev UI origin on this port.
+        DASHBOARD_PORT: String(config.dashboardPort),
         OVERDECK_MODE: 'development',
         ...(options.deacon === false ? { OVERDECK_DISABLE_DEACON: '1' } : {}),
         ...(noResume ? { OVERDECK_NO_RESUME: '1' } : {}),
@@ -516,16 +519,20 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
   };
 
   // ── Vite dev server ──────────────────────────────────────────────────────────
+  const viteEnv = {
+    ...process.env,
+    TRAEFIK_ENABLED: config.traefikEnabled ? 'true' : 'false',
+    PAN_DEV_RELOAD_SIGNAL: reloadSignalPath,
+  };
+  // PAN-6231: loopback unless Traefik has to reach the UI; the same rule vite.config.ts applies.
+  const uiHost = resolveDevUiHost(viteEnv, viteEnv.CONTAINER_MODE === 'true' || existsSync('/.dockerenv'));
+  const uiProbeHost = devUiProbeHost(uiHost);
   const startVite = (): ChildProcess => {
-    const child = spawn('npx', ['vite', '--host', '0.0.0.0', '--port', String(config.dashboardPort)], {
+    const child = spawn('npx', ['vite', '--host', uiHost, '--port', String(config.dashboardPort)], {
       cwd: frontendDir,
       detached: false,
       stdio: 'pipe',
-      env: {
-        ...process.env,
-        TRAEFIK_ENABLED: config.traefikEnabled ? 'true' : 'false',
-        PAN_DEV_RELOAD_SIGNAL: reloadSignalPath,
-      },
+      env: viteEnv,
     });
     child.stdout?.on('data', (data) => process.stdout.write(chalk.dim(`[vite] ${data}`)));
     child.stderr?.on('data', (data) => process.stderr.write(chalk.dim(`[vite] ${data}`)));
@@ -561,7 +568,7 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
       try { await waitForPortFree(config.dashboardPort, 3000); } catch { /* proceed */ }
       viteChild = startVite();
       try {
-        await waitForHttp200(config.dashboardPort, 10000);
+        await waitForHttp200(config.dashboardPort, 10000, uiProbeHost);
         console.log(chalk.green('✓ Vite dev server recovered'));
       } catch (err: any) {
         console.error(chalk.red('[pan dev] Vite unhealthy after restart:'), err.message);
@@ -584,7 +591,7 @@ export async function devCommand(options: { skipTraefik?: boolean; deacon?: bool
   console.log(chalk.dim('Starting Vite dev server...'));
   viteChild = startVite();
   try {
-    await waitForHttp200(config.dashboardPort, 10000);
+    await waitForHttp200(config.dashboardPort, 10000, uiProbeHost);
     console.log(chalk.green('✓ Vite dev server ready'));
   } catch (err: any) {
     console.error(chalk.red('Vite frontend did not start:'), err.message);

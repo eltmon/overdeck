@@ -17,6 +17,8 @@ const ORIGIN_ENV_KEYS = [
   'OVERDECK_TRUSTED_ORIGINS',
   'DASHBOARD_URL',
   'OVERDECK_HOME',
+  'OVERDECK_MODE',
+  'DASHBOARD_PORT',
 ] as const;
 
 describe('getTrustedOrigins', () => {
@@ -59,6 +61,53 @@ describe('getTrustedOrigins', () => {
     const origins = getTrustedOrigins();
     expect(origins).toContain('http://localhost:3011');
     expect(origins).toContain('http://127.0.0.1:3011');
+  });
+
+  it('does not trust the dev UI origin outside development mode (PAN-6231)', () => {
+    makeHome();
+    for (const mode of [undefined, 'production', 'desktop']) {
+      if (mode === undefined) delete process.env['OVERDECK_MODE'];
+      else process.env['OVERDECK_MODE'] = mode;
+      _resetTrustedOriginsForTests();
+      const origins = getTrustedOrigins();
+      expect(origins, String(mode)).not.toContain('http://localhost:3010');
+      expect(origins, String(mode)).not.toContain('http://127.0.0.1:3010');
+      expect(validateOriginHeaders({ origin: 'http://localhost:3010' }, 'POST')).toEqual({ ok: false, error: 'Invalid origin' });
+    }
+  });
+
+  it('does not trust the dev UI port of a production launch that names one (PAN-6231)', () => {
+    makeHome();
+    process.env['OVERDECK_MODE'] = 'production';
+    process.env['DASHBOARD_PORT'] = '3010';
+    expect(getTrustedOrigins()).not.toContain('http://localhost:3010');
+  });
+
+  it('trusts the dev UI origin in development mode, on the default port (PAN-6231)', () => {
+    makeHome();
+    process.env['OVERDECK_MODE'] = 'development';
+    const origins = getTrustedOrigins();
+    expect(origins).toContain('http://localhost:3010');
+    expect(origins).toContain('http://127.0.0.1:3010');
+  });
+
+  it('trusts the dev UI origin on the configured port only (PAN-6231)', () => {
+    makeHome();
+    process.env['OVERDECK_MODE'] = 'development';
+    process.env['DASHBOARD_PORT'] = '4310';
+    const origins = getTrustedOrigins();
+    expect(origins).toContain('http://localhost:4310');
+    expect(origins).toContain('http://127.0.0.1:4310');
+    expect(origins).not.toContain('http://localhost:3010');
+    expect(origins).not.toContain('http://127.0.0.1:3010');
+  });
+
+  it('trusts no dev UI origin when DASHBOARD_PORT is not a port (PAN-6231)', () => {
+    makeHome();
+    process.env['OVERDECK_MODE'] = 'development';
+    process.env['DASHBOARD_PORT'] = 'not-a-port';
+    const origins = getTrustedOrigins();
+    expect(origins.filter((origin) => origin.endsWith(':3010') || origin.includes('NaN'))).toEqual([]);
   });
 
   it('trusts the env-provided traefik domain when enabled via env', () => {

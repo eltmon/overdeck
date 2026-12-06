@@ -30,7 +30,7 @@ import { requiredScopeFor } from '../../route-scopes.js';
 import { conversationSkillRoutes, handleSelfSkillsAdd, NOT_A_CONVERSATION } from '../conversation-skills.js';
 
 async function request(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
-  const init: RequestInit = { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:3010' } };
+  const init: RequestInit = { method, headers: { 'content-type': 'application/json', origin: 'http://localhost:3011' } };
   if (body !== undefined) init.body = typeof body === 'string' ? body : JSON.stringify(body);
   const req = HttpServerRequest.fromWeb(new Request(`http://localhost${path}`, init));
   const response = await Effect.runPromise(
