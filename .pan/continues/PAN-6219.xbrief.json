@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6219",
   "created": "2026-12-06T20:22:30.853Z",
-  "updated": "2026-12-06T20:30:16.772Z",
+  "updated": "2026-12-06T20:30:20.962Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "viewer-click-stamp.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T20:30:16.771Z"
+    },
+    "host-handoff": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6219",
+      "claimedAt": "2026-12-06T20:30:20.962Z"
     }
   }
 }
