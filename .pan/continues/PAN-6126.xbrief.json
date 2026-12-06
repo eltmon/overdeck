@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6126",
   "created": "2026-12-05T22:41:30.109Z",
-  "updated": "2026-12-05T23:42:51.254Z",
+  "updated": "2026-12-06T00:13:10.541Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -58,9 +58,30 @@
       "doneAt": "2026-12-05T23:42:35.040Z"
     },
     "home-picker-adopts-shared": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6126",
-      "claimedAt": "2026-12-05T23:42:51.254Z"
+      "claimedAt": "2026-12-05T23:42:51.254Z",
+      "doneAt": "2026-12-06T00:13:10.541Z"
+    },
+    "home-picker-adopts-shared.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:13:10.541Z"
+    },
+    "home-picker-adopts-shared.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:13:10.541Z"
+    },
+    "home-picker-adopts-shared.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:13:10.541Z"
+    },
+    "home-picker-adopts-shared.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:13:10.541Z"
+    },
+    "home-picker-adopts-shared.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T00:13:10.541Z"
     }
   }
 }
