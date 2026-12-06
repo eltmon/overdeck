@@ -4,17 +4,17 @@
     "created": "2026-12-05T23:36:08.377Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6151: Dashboard slow: half of main-thread CPU spawns git per issue (health sampler, metrics, boot checkpoints); also holds spawn gate in 'measuring' for minutes",
-    "updated": "2026-12-05T23:41:30.454Z"
+    "updated": "2026-12-05T23:42:57.166Z"
   },
   "plan": {
     "id": "pan-6151",
     "title": "Dashboard slow: half of main-thread CPU spawns git per issue (health sampler, metrics, boot checkpoints); also holds spawn gate in 'measuring' for minutes",
-    "status": "proposed",
+    "status": "running",
     "uid": "f190fd67-8fb3-4a97-ba30-6b0d15be1a79",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T23:36:08.377Z",
-    "updated": "2026-12-05T23:41:30.454Z",
+    "updated": "2026-12-05T23:42:57.166Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6151",
@@ -819,5 +819,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
