@@ -38,6 +38,17 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
 | `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
+| `packages/contracts/src/browser-design.ts` | Design Mode wire and note schemas: `BROWSER_DESIGN_LIMITS`, the ten `design*` inputs, `designState`/`designGrab`/`designMenu`/`designPicked`, `BrowserElementContext`, `BrowserNote`, `BrowserNoteCreate` (PAN-6040). |
+| `packages/contracts/src/browser-note-format.ts` | Grab text and notes Markdown (Orca port). |
+| `src/dashboard/frontend/src/browser-page/overlay/*` | The in-page overlay: host, hit-testing, selection and labels, Region, Erase, Grab, DOM navigation, style tweaks (t3code and Orca ports). |
+| `src/dashboard/frontend/src/browser-page/element-context/index.ts`, `page-world/index.ts` | Isolated-world element context (Orca port) and the page-world react-grab + fiber walk. |
+| `scripts/build-browser-page-scripts.mjs`, `scripts/check-browser-page-scripts.mjs`, `src/lib/browser/design/*.generated.ts` | Bundles the three in-page scripts into committed strings; `lint:browser-page-scripts` fails when they are stale. |
+| `src/lib/browser/design/design-session.ts` | Design Mode sessions: start and refusals, the binding, commands on the `human` lane, lifecycle. |
+| `src/lib/browser/design/element-capture.ts`, `grab-payload.ts` | Element context across worlds (D-6) and its server clamp and redaction (Orca port). |
+| `src/lib/browser/design/screenshot.ts` | Selection crops and the clean viewport capture (t3code and Orca ports). |
+| `src/lib/browser/design/note-store.ts`, `notes.ts` | The `browser_notes` table and files; note creation, deletion and tab cleanup. |
+| `src/dashboard/server/routes/browser-design.ts` | The seven Design Mode routes. |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/design/*`, `src/dashboard/frontend/src/lib/browserNotes.ts`, `src/dashboard/frontend/src/lib/markup/*` | The pane's Design Mode UI (palette, editor, Style panel, tray and pins, Grab, Draw, dictation), its REST client and the markup model (Orca port). |
 
 ## Engine order and start
 
@@ -92,6 +103,13 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `POST /api/browser/tabs/:tabId/load` | `admin` | snapshot; 404, 503 |
 | `GET /ws/browser?tabId=` | `admin` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET |
 | `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` | `admin` | multipart upload answering the page's file chooser: 204 (an empty form cancels), 404 `tab_not_found`, 409 `chooser_gone`, 413 `upload_too_large` (over 20 files or 100 MiB) |
+| `POST /api/browser/tabs/:tabId/design/capture` | `admin` | `{ target: 'elements', ids }` or `{ target: 'viewport' }` → 200 `image/png`; 400, 404, 409 `design_inactive`, `selection_gone`, 503 `capture_failed` |
+| `GET /api/browser/tabs/:tabId/notes` | `admin` | `{ notes }` oldest first; 404 |
+| `POST /api/browser/tabs/:tabId/notes` | `admin` | multipart `note` (`BrowserNoteCreate` JSON) and optional `markup` PNG (≤ 8 MiB) → 201 `BrowserNote`; 400, 404, 409 `notes_full`, `selection_gone`, `design_inactive`, 413 |
+| `DELETE /api/browser/tabs/:tabId/notes` | `admin` | 204 (deletes every note of the tab) |
+| `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
+| `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
+| `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
 
 Every mutation calls the dashboard mutation guard. The routes fail closed: an agent token cannot reach a tab route until P6 adds agent browser access and lowers those rows.
 
@@ -138,6 +156,10 @@ New headless Chromium reports the product as `Chrome/<version>`, and its user ag
 | `resize` | `width`, `height` (Fill; clamped to 240..3840 and the contract's area) |
 | `navigate`, `history`, `reload` | `url`; `delta` −1/1; `ignoreCache?` |
 | `selectMenu`, `externalApp` | `id`, `index`; `id`, `open` |
+| `designStart`, `designTool`, `designTheme` | `tool` and `theme`; `tool`; `theme` (Design Mode, PAN-6040) |
+| `designStop`, `designClear`, `designStyleReset` | — |
+| `designNav`, `designDeselect` | `direction` parent/child/previous/next; `id` |
+| `designStyle`, `designGrab` | `property` (15 Style panel properties), `value` (≤ 200 chars or null); `ids` (1..32) |
 
 | Server → viewer | When |
 | --- | --- |
@@ -148,6 +170,8 @@ New headless Chromium reports the product as `Chrome/<version>`, and its user ag
 | `popup{tabId}` | the tab adopted a popup |
 | `stats{latencyMs}` | after a probe round trip, at most once a second and only on a change of 5 ms or more |
 | `unavailable{reason, message, fixCommand, libraries?}` | once, before close 4503 |
+| `designState{active, tool, documentId, hover, selection, region, regions, held, anchors, styleChanges, styleSeed, unsupported, ended}` | controller only; the latest survives a full queue (compacted like `control`); an end goes to every viewer |
+| `designGrab{ids, label, text}`, `designMenu{id, label, x, y}`, `designPicked{id, label}` | controller only |
 
 | Close code | Meaning | Client |
 | --- | --- | --- |
@@ -190,3 +214,73 @@ Checkpoint CP-2 (epic PRD, PAN-6038 D-15) measures input-to-frame latency of `/w
 | 61.6 ms | 76.3 ms | 50.7 ms | 92.6 ms |
 
 p95 is under the 100 ms budget, so P2 ships the JPEG stream and no WebRTC/H.264 follow-up was filed.
+
+## Design Mode
+
+Design Mode (PAN-6040, P4) runs in the page on the host; the dashboard draws the palette, editor,
+tray and Draw. Nothing is injected into a tab until Design Mode starts on it.
+
+- **Overlay world.** `startDesign` refuses with `designState.unsupported` (`no-control`, `not-live`,
+  `blank`, `pdf`, `error-page`, `injection-failed`), else enables `Runtime`, adds the binding
+  `__overdeckDesign` (once per tab CDP session, `executionContextName: 'overdeck-design'`), creates
+  that isolated world for the main frame with `Page.createIsolatedWorld` and evaluates
+  `OVERLAY_SOURCE` there. The overlay host is a `popover` div with a closed shadow root and
+  constructed sheets, re-shown above page popovers and modal dialogs. Window-capture listeners
+  cancel every press and click while a picking tool is on; `wheel` passes. Only trusted events
+  change the selection.
+- **Reports.** The overlay sends one JSON batch per animation frame through the binding: the full
+  state snapshot plus ordered `picked`/`menu` events. The host validates every batch against the
+  contract and pushes `designState`, `designPicked` and `designMenu` to the controller; a malformed
+  batch is dropped. `drain()` returns the same batch (the CP-D pull fallback).
+- **Commands.** Pointer input stays ordinary `mouse` input (D-1); the `design*` commands join the
+  same `human` lane, so a command never overtakes an earlier click. The `<select>` guard is skipped
+  while Design Mode is on.
+- **Lifecycle (FR-14).** The controller's disconnect starts a 30 s grace; a viewer that takes control
+  during it resumes Design Mode with the selection and receives the current state. Another viewer
+  taking control ends it (`control-lost-viewer`), as do an agent's claim (`control-lost-agent`), the
+  controller's release (`released`) and the grace running out (`disconnected`). A main-frame
+  navigation re-injects the overlay only when its context is gone (a new document gets a new
+  `documentId` and an empty selection); `pushState` and hash changes keep it. A crash replacement or
+  close drops the session.
+- **Element context (D-6).** The isolated-world context (`ELEMENT_CONTEXT_SOURCE` on
+  `elementFor(id)`) is merged with the page world's React data: the overlay world's handle →
+  `DOM.describeNode` → `backendNodeId` → `DOM.resolveNode` (the frame's default, main world) →
+  `Runtime.callFunctionOn(PAGE_WORLD_FUNCTION)`, under a 5 s timeout. `clampGrabPayload` re-clamps
+  and redacts the result on the server.
+- **Crops.** Only overlay selection ids are cropped (NFR-3): the union, padded 20 px and clamped to
+  the viewport, with only the hover outline hidden; 3 attempts 1 s apart; a PNG over 2 MiB is
+  retaken at smaller scales. Draw's frozen frame hides the whole overlay.
+- **Notes.** `browser_notes` in `overdeck.db` (created with `runSchemaTopUp`), PNGs and pasted images
+  under `~/.overdeck/browser/notes/<tabId>/`, at most 20 per page, deleted with the tab. `listNotes`
+  is the seam P5 reads.
+
+## CP-3 result
+
+Pending. `src/lib/browser/__tests__/page-world.slow.test.ts` loads a React 19 development build in
+real Chromium and runs `PAGE_WORLD_FUNCTION` on a `CheckoutButton`; it could not run in the
+implementing agent's sandbox (Chromium's `socket()` is refused), and its result is recorded here
+when it runs.
+
+## CP-D result
+
+Pending, for the same reason. `design-session.slow.test.ts` starts Design Mode in real Chromium and
+expects a pointer move over a button to come back through the binding as `hover.label` starting with
+`button`. The `drain()` pull fallback exists in the overlay if the binding does not reach the world.
+
+## CP-E result
+
+Decided in code as document coordinates: `screenshot.ts` adds the visual viewport's scroll offset to
+the clip (`CLIP_IN_DOCUMENT_COORDINATES`), as Playwright's Chromium screenshotter does.
+`screenshot.slow.test.ts` proves it on a page scrolled 600 px by reading the crop's centre pixel;
+its run is pending.
+
+## CP-F result
+
+Pending. `page-world.slow.test.ts` checks that the object `DOM.resolveNode` returns for the main
+world, with and without an explicit `executionContextId`, sees React's `__reactFiber$` expandos and
+that the isolated world's object does not. `element-capture.ts` ships the default-world path.
+
+## CP-G result
+
+`npm run build:browser-page-scripts` run twice gave byte-identical files, so
+`check-browser-page-scripts.mjs` compares raw bytes with no `//#region` normalisation.

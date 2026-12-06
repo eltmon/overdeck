@@ -205,3 +205,10 @@ never pile up to `browser.max_tabs`.
   replaced.
 - **The dashboard restarts** (`pan reload`, `pan restart`): Chromium stops with it. Open tabs are
   saved in `overdeck.db` and come back as unloaded tabs that load on first use.
+
+## Notes storage
+
+Design Mode notes are kept per tab in `overdeck.db` (table `browser_notes`, one JSON row per note),
+and their screenshots and pasted images under `~/.overdeck/browser/notes/<tab>/`. They survive
+dashboard reloads and restarts. Closing the tab deletes its notes and that folder; **Clear** in the
+notes tray deletes them too. Nothing else reads or sends them in this release.
