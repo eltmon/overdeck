@@ -166,6 +166,8 @@ export interface PackSkillState {
   source: PackSkillSource;
   /** What the narrowest context level would resolve to without its own per-skill value. */
   inherited: { enabled: boolean; source: PackSkillSource };
+  /** SKILL.md sets `disable-model-invocation: true`: only a person can run it (PAN-6239). */
+  userInvoked: boolean;
 }
 
 export interface PackState {
@@ -232,6 +234,7 @@ function resolvePackStates(
           global: valueAt(layers.global, id),
           project: valueAt(layers.project, id),
           issue: valueAt(layers.issue, id),
+          userInvoked: skill.userInvoked === true,
           ...resolvePackSkill(id, skill.optIn, layers),
           inherited: resolvePackSkill(id, skill.optIn, layers, narrowest),
         };

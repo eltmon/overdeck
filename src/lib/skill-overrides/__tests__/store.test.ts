@@ -59,7 +59,7 @@ vi.mock('../../overdeck/plan-artifact-commit.js', async importOriginal => ({
 
 import { invalidateProjectsConfigCache } from '../../projects.js';
 import { SAGEOX_DISCLOSURE } from '../../sageox/disclosure.js';
-import { listPackCatalog } from '../catalog.js';
+import { listPackCatalog, listSkillCatalog } from '../catalog.js';
 import {
   issueSkillOverridesPath,
   listLowerLevelOverrides,
@@ -289,6 +289,29 @@ describe('pack states (PAN-4334)', () => {
     });
   });
 
+  // PAN-6239: the catalog's userInvoked flag reaches both skill state lists.
+  it('carries userInvoked into native and pack skill states', async () => {
+    vi.mocked(listSkillCatalog).mockResolvedValueOnce([
+      { name: 'grilling', description: '', origin: 'overdeck', userInvoked: true },
+      { name: 'codebase-design', description: '', origin: 'overdeck' },
+    ]);
+    const base = (await listPackCatalog())[0]!;
+    vi.mocked(listPackCatalog).mockResolvedValueOnce([{
+      ...base,
+      manifest: {
+        ...base.manifest!,
+        skills: [
+          { name: 'grilling', dir: 'skills/productivity/grilling', description: 'Grill.', optIn: false, userInvoked: true },
+          { name: 'tdd', dir: 'skills/engineering/tdd', description: 'Test first.', optIn: false },
+        ],
+      },
+    }]);
+    const list = await listSkillStates({});
+    expect(list.skills.map(skill => [skill.name, skill.userInvoked])).toEqual([['codebase-design', false], ['grilling', true]]);
+    expect(packSkill(list, 'grilling').userInvoked).toBe(true);
+    expect(packSkill(list, 'tdd').userInvoked).toBe(false);
+  });
+
   it('lists every pack skill off by default', async () => {
     const list = await listSkillStates({});
     expect(list.packs).toHaveLength(1);
@@ -324,7 +347,7 @@ describe('pack states (PAN-4334)', () => {
     writeFileSync(path, 'issue: TST-1\nskills:\n  grilling: false\n  mattpocock/tdd: false\npacks:\n  mattpocock: true\n');
     const list = await listSkillStates({ issueId: 'tst-1' });
     expect(list.skills.map(skill => Object.keys(skill).sort())).toEqual(
-      list.skills.map(() => ['core', 'description', 'enabled', 'global', 'issue', 'name', 'origin', 'project', 'projectSkill', 'source']),
+      list.skills.map(() => ['core', 'description', 'enabled', 'global', 'issue', 'name', 'origin', 'project', 'projectSkill', 'source', 'userInvoked']),
     );
     expect(list.skills.find(skill => skill.name === 'grilling')).toMatchObject({ enabled: false, source: 'issue' });
     expect(list.packs[0]).toMatchObject({ issue: true, enabled: true, source: 'issue', inherited: { enabled: false, source: 'default' } });

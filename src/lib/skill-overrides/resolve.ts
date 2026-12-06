@@ -50,6 +50,8 @@ export interface SkillState {
   issue: boolean | null;
   enabled: boolean;
   source: SkillStateSource;
+  /** SKILL.md sets `disable-model-invocation: true`: only a person can run it (PAN-6239). */
+  userInvoked: boolean;
 }
 
 const CORE_SKILL_SET = new Set(CORE_SKILLS);
@@ -134,6 +136,7 @@ export function resolveSkillStates(
       global: overrideValue(layers.global, entry.name),
       project: overrideValue(layers.project, entry.name),
       issue: overrideValue(layers.issue, entry.name),
+      userInvoked: entry.userInvoked === true,
       ...resolveOne(entry.name, layers),
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
