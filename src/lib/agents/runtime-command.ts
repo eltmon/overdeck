@@ -36,7 +36,7 @@ import { CLI_PROXY_MODEL_ALIASES } from './provider-env.js';
 import { getClaudeCodeLaunchModel } from '../kimi-claude-routing.js';
 import { codexSessionsRoot } from '../runtimes/storage/codex.js';
 import { OVERDECK_MCP_SERVER_NAME } from '../mcp/overdeck-mcp-args.js';
-import { codexLaunchPermissions } from '../agent-isolation/codex.js';
+import { codexBranchPushSandbox, codexLaunchPermissions } from '../agent-isolation/codex.js';
 import { isAgentIsolationActive } from '../agent-isolation/config.js';
 
 const execAsync = promisify(exec);
@@ -198,6 +198,8 @@ export function getCodexLauncherFields(agentId: string, model: string, workspace
     approvalPolicy,
     sandboxMode,
     approvalsReviewer,
+    // PAN-5567: a work agent commits and pushes its feature branch without an approval request.
+    sandboxWorkspaceWrite: codexBranchPushSandbox(role, sandboxMode, workspacePath),
     mcpServers: { ...(role ? parseRoleMcpServers(roleAgentDefinitionPath(role)) : {}), ...overdeckMcpServers },
   });
   return {

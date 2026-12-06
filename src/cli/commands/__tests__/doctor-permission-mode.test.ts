@@ -16,6 +16,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: null,
       binDir: BIN_DIR,
       hookFileExists: false,
+      claudeInstalled: true,
     });
 
     expect(result).toEqual({
@@ -31,6 +32,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: registeredSettingsText(),
       binDir: BIN_DIR,
       hookFileExists: true,
+      claudeInstalled: true,
     });
 
     expect(result.status).toBe('ok');
@@ -44,6 +46,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: JSON.stringify({ hooks: {} }),
       binDir: BIN_DIR,
       hookFileExists: true,
+      claudeInstalled: true,
     });
 
     expect(result.status).toBe('error');
@@ -57,6 +60,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: '{not json',
       binDir: BIN_DIR,
       hookFileExists: true,
+      claudeInstalled: true,
     });
 
     expect(result.status).toBe('error');
@@ -68,6 +72,7 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: null,
       binDir: BIN_DIR,
       hookFileExists: true,
+      claudeInstalled: true,
     });
 
     expect(result.status).toBe('error');
@@ -79,8 +84,22 @@ describe('checkClaudePermissionMode (PAN-5151)', () => {
       settingsText: registeredSettingsText(),
       binDir: BIN_DIR,
       hookFileExists: false,
+      claudeInstalled: true,
     });
 
     expect(result.status).toBe('error');
+  });
+
+  it('is only a note when Claude Code is not installed, even under auto with no settings (PAN-6202)', () => {
+    const result = checkClaudePermissionMode({
+      mode: 'auto',
+      settingsText: null,
+      binDir: BIN_DIR,
+      hookFileExists: false,
+      claudeInstalled: false,
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.message).toContain('not installed');
   });
 });

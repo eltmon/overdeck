@@ -839,6 +839,10 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/computer-use/release',                       kind: 'http', disposition: 'WRITE',       door: 'desktop lease file via pan computer release (PAN-5461)' },
   { surface: 'POST /api/computer-use/open-permission',               kind: 'http', disposition: 'WRITE',       door: 'opens a macOS System Settings pane via the computer-use helper (PAN-5463)' },
 
+  // ── agent-isolation.ts ───────────────────────────────────────────────────
+  { surface: 'GET /api/agent-isolation/settings',                    kind: 'http', disposition: 'READ',        door: 'FILE-CONFIG via agent-isolation settings door (PAN-6196)' },
+  { surface: 'PUT /api/agent-isolation/settings',                    kind: 'http', disposition: 'WRITE',       door: 'FILE-CONFIG via agent-isolation settings path-scoped write (PAN-6196)' },
+
   // ── browser.ts ───────────────────────────────────────────────────────────
   { surface: 'GET /api/browser/status',                           kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },
   { surface: 'GET /api/browser/tabs',                             kind: 'http', disposition: 'READ',       door: 'ServerBrowser host (PAN-6037)' },

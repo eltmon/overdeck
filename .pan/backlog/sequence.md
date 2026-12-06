@@ -1,19 +1,21 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
+_Last sequenced: 2026-12-06T16:42:12Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
+| 1 | PAN-6195 | M | critical | ok |  |  | Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked. |
+| 1 | PAN-6196 | M | medium | ok |  |  | Agent isolation needs a plain-language docs summary of what it blocks and costs, plus a Settings UI for agents.isolation. |
+| 1 | PAN-6201 | M | critical | ok |  |  | cost backfill --write rebuilds the cost door per transcript, re-reading the 542 MB archive; starves dashboard, blocks PAN-6086. |
+| 1 | PAN-6202 | M | high | ok |  |  | Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
-| 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
+| 8 | PAN-6197 | XS | critical | ok |  |  | Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
-| 9 | PAN-6190 | M | critical | ok |  |  | CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
@@ -24,7 +26,6 @@ _Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
-| 11 | PAN-6178 | S | critical | ok |  |  | Verification keeps a CI check failure after the check is re-run green on the same head; blocks close-out and sends false failure feedback. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -80,10 +81,12 @@ _Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 20 | PAN-6210 | S | high | ok |  |  | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
 | 24 | PAN-6117 | XS | high | ok |  |  | Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured. |
+| 24 | PAN-6205 | S | high | ok |  |  | GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted. |
 | 26 | PAN-4555 | XS | medium | ok |  |  | Date gate passed 2026-12-01: raise gemini-4-argon and gemini-4-carbon pricing rows to list rates; costs read at half today. |
 | 26 | PAN-4572 | M | medium | ok |  |  | Residual re-render offenders PAN-4560 profiled but left: unmemoized deck rows, App 5 s poll, clock/selector identity bugs. |
 | 27 | PAN-5962 | S | medium | ok |  |  | vault-service: a cycle that resumes after stopVaultService recreates and starts a sync loop, which later runs beside the new one. |
@@ -123,7 +126,6 @@ _Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 | 58 | PAN-4392 | XS | high | ok |  |  | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
 | 59 | PAN-3500 | S | critical | ok |  |  | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 60 | PAN-3313 | S | critical | ok |  |  | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
-| 60 | PAN-6153 | S | high | ok |  |  | Composer judges "not found in transcript" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first. |
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
@@ -525,7 +527,6 @@ _Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 | 521 | PAN-2626 | M | medium | ok |  |  | allow composer model switching within the same model family (e.g. Sonnet → Fable) |
 | 522 | PAN-5231 | S | medium | ok |  |  | Explorer: retrying Send through pipeline after a partial failure creates a second issue and branch. |
 | 522 | PAN-5575 | S | medium | ok |  |  | TTS Voice Map and Utterance Templates offer 10 event keys nothing emits; mapped voices and templates never apply. |
-| 523 | PAN-5204 | S | medium | ok |  |  | Voice: mixed 16/24 kHz sample rates on /ws/voice, and dictation turns leak into AutoPreso as errors. |
 | 523 | PAN-5574 | S | medium | ok |  |  | Settings TTS Rate is sent to the Qwen3-TTS daemon, which ignores it; fix in the daemon or remove the control. |
 | 524 | PAN-2625 | XS | medium | ok |  |  | auto-run /pan-new-project on project creation + setup banner, checklist, teaching empty states, and a guided demo issue |
 | 524 | PAN-5577 | S | medium | ok |  |  | Settings Voice input device, output device and volume are saved to localStorage but nothing reads them. |
@@ -779,17 +780,25 @@ _Last sequenced: 2026-12-06T14:31:03Z · model: claude-opus-5-5 · open: 771_
 
 ## Rationale detail
 
-### PAN-5567 (rank 5)
+### PAN-6195 (rank 1)
 
-New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
+New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.
+
+### PAN-6196 (rank 1)
+
+New in-pipeline issue, pinned at rank 1 as in-pipeline work. It documents the known sandbox limitations (PAN-6131, PAN-6133, PAN-6162, PAN-6197) and adds the first UI control for agents.isolation, which today needs a config.yaml edit.
+
+### PAN-6201 (rank 1)
+
+New and in the pipeline (planning), so it is pinned at rank 1. It is a substrate performance bug: each transcript rebuilds CostArchiveLive and re-parses the whole events.jsonl, which starved the dashboard health check on 2026-12-06 and stopped the PAN-6086 token-spend report backfill after 456 of ~598k events.
+
+### PAN-6202 (rank 1)
+
+New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.
 
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
-
-### PAN-5385 (rank 8)
-
-New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.
 
 ### PAN-6131 (rank 8)
 
@@ -807,13 +816,13 @@ New substrate bug ranked beside PAN-6133 in the critical tier: it is the second 
 
 New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.
 
+### PAN-6197 (rank 8)
+
+New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.
+
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
-
-### PAN-6190 (rank 9)
-
-Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).
 
 ### PAN-5625 (rank 10)
 
@@ -854,10 +863,6 @@ Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook 
 ### PAN-6127 (rank 11)
 
 New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.
-
-### PAN-6178 (rank 11)
-
-New substrate bug: verification records the first failed check_run and never re-evaluates when the same check re-runs green on the same head, so close-out is refused (PAN-6151 needed --accept-verification) and work agents get false failure feedback. It sits beside PAN-6127, the other close-out false negative, in the critical band.
 
 ### PAN-4733 (rank 12)
 
@@ -1079,6 +1084,10 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
+### PAN-6210 (rank 20)
+
+New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
+
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
@@ -1091,14 +1100,6 @@ New since the prior pass. A latent race in the PAN-4546 admission test fails who
 
 New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
-### PAN-6117 (rank 24)
-
-New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
-
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1106,21 +1107,60 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T14:31:03Z",
+  "generatedAt": "2026-12-06T16:42:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 771,
+  "openCount": 772,
   "nodes": [
     {
-      "issue": "PAN-5567",
-      "rank": 5,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
+      "issue": "PAN-6195",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply.",
-      "rationale": "New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.",
+      "why": "Prompts flagged 'needs a careful read' show no command, buttons or Open terminal in the conversation view; agents stay blocked.",
+      "rationale": "New in-pipeline bug, pinned at rank 1 as in-pipeline work. Any agent Bash call with a safety warning or a long line blocks its subagent and the Flywheel until the operator finds the prompt in a terminal, so it stalls autonomous runs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6196",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Agent isolation needs a plain-language docs summary of what it blocks and costs, plus a Settings UI for agents.isolation.",
+      "rationale": "New in-pipeline issue, pinned at rank 1 as in-pipeline work. It documents the known sandbox limitations (PAN-6131, PAN-6133, PAN-6162, PAN-6197) and adds the first UI control for agents.isolation, which today needs a config.yaml edit.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6201",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "cost backfill --write rebuilds the cost door per transcript, re-reading the 542 MB archive; starves dashboard, blocks PAN-6086.",
+      "rationale": "New and in the pipeline (planning), so it is pinned at rank 1. It is a substrate performance bug: each transcript rebuilds CostArchiveLive and re-parses the whole events.jsonl, which starved the dashboard health check on 2026-12-06 and stopped the PAN-6086 token-spend report backfill after 456 of ~598k events.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6202",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none.",
+      "rationale": "New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1134,19 +1174,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode.",
       "rationale": "New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5385",
-      "rank": 8,
-      "size": "S",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix",
-      "rationale": "New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1203,6 +1230,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6197",
+      "rank": 8,
+      "size": "XS",
+      "importance": "critical",
+      "score": 74,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox.",
+      "rationale": "New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pass the required lint gate without operator help, which blocks the PAN-6132 zero-prompt test. The fix (never forward an argv with --help) is tiny.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5685",
       "rank": 9,
       "size": "S",
@@ -1212,19 +1252,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked.",
       "rationale": "Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6190",
-      "rank": 9,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay.",
-      "rationale": "Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1355,19 +1382,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused.",
       "rationale": "New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6178",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Verification keeps a CI check failure after the check is re-run green on the same head; blocks close-out and sends false failure feedback.",
-      "rationale": "New substrate bug: verification records the first failed check_run and never re-evaluates when the same check re-runs green on the same head, so close-out is refused (PAN-6151 needed --accept-verification) and work agents get false failure feedback. It sits beside PAN-6127, the other close-out false negative, in the critical band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2087,6 +2101,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
+      "issue": "PAN-6210",
+      "rank": 20,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores.",
+      "rationale": "New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2135,6 +2162,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "Quality-gate log mixes admission wait with run time; record waitMs and runMs separately so queue tuning can be measured.",
       "rationale": "New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6205",
+      "rank": 24,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "GPT/Kimi Claude Code cost events lack requestId and dedup on source_file: 1 event kept per transcript, 2,001 undercounted.",
+      "rationale": "New issue. Spend for every non-Anthropic Claude Code transcript collapses to one event, so cost totals and the PAN-6086 public report undercount; it sits beside PAN-6094 (unpriced usage dropped) at the same data-loss severity, with a clear per-entry synthetic key fix.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2645,19 +2685,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials.",
       "rationale": "New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6153",
-      "rank": 60,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Composer judges \"not found in transcript\" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first.",
-      "rationale": "New operator-hit bug: a false delivery warning after pan reload led to a duplicate prompt. Small, well-specified fix in useComposerEchoes; the open feed-recovery question is out of scope.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -7762,18 +7789,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
-      "issue": "PAN-5204",
-      "rank": 523,
-      "size": "S",
-      "importance": "medium",
-      "score": 46,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Voice: mixed 16/24 kHz sample rates on /ws/voice, and dictation turns leak into AutoPreso as errors.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5574",
       "rank": 523,
       "size": "S",
@@ -11526,13 +11541,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 1
     },
     {
-      "from": "PAN-5204",
-      "to": "PAN-5201",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-5227",
       "to": "PAN-5264",
       "type": "informs",
@@ -11619,13 +11627,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
     {
       "from": "PAN-5560",
       "to": "PAN-5552",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
-      "from": "PAN-5567",
-      "to": "PAN-5566",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.5
@@ -12079,10 +12080,31 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.85
     },
     {
+      "from": "PAN-6131",
+      "to": "PAN-6196",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6132",
+      "to": "PAN-6196",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6133",
       "to": "PAN-6131",
       "type": "informs",
       "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6133",
+      "to": "PAN-6196",
+      "type": "informs",
+      "source": "github-ref",
       "confidence": 0.6
     },
     {
@@ -12205,18 +12227,60 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.8
     },
     {
-      "from": "PAN-6178",
-      "to": "PAN-6127",
+      "from": "PAN-6162",
+      "to": "PAN-6196",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.6
+    },
+    {
+      "from": "PAN-6196",
+      "to": "PAN-6210",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6197",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.75
+    },
+    {
+      "from": "PAN-6197",
+      "to": "PAN-6196",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6201",
+      "to": "PAN-6086",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6201",
+      "to": "PAN-6103",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.4
     },
     {
-      "from": "PAN-6190",
-      "to": "PAN-5819",
+      "from": "PAN-6201",
+      "to": "PAN-6205",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6205",
+      "to": "PAN-6086",
       "type": "informs",
       "source": "ai-inferred",
-      "confidence": 0.5
+      "confidence": 0.6
     },
     {
       "from": "PAN-750",

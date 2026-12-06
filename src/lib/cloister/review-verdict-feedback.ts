@@ -4,11 +4,13 @@
  * model-visible at most once; callers without a run ID fall back to the
  * reviewed anchor (plus the review pass episode), or deliver unkeyed if
  * neither identity exists. A delivered key is journaled (`feedback.delivered`)
- * and a repeat is skipped on every backend (#4035). ACP and
- * Channels targets fall back to unkeyed delivery because those transports
- * cannot enforce the key.
+ * and a repeat is skipped on every backend (#4035). ACP, Codex app-server
+ * (PAN-6190) and Channels targets fall back to unkeyed delivery because
+ * those transports cannot enforce the key.
  * Repeated keyed suppressions surface a needs-you escalation before duplicate
  * delivery attempts consume the work agent's context window.
+ * Every verdict that does not reach the agent is journaled as
+ * `feedback.undelivered` with its reason (PAN-6190).
  */
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,6 +29,7 @@ import {
   passingVerdictCount,
   recordFeedbackDelivered,
   recordFeedbackSkipped,
+  recordFeedbackUndelivered,
   verdictEpisodeIdentity,
 } from './feedback-delivery-record.js';
 import { findVerdictReport } from './review-verdict-report.js';
@@ -58,6 +61,8 @@ export interface DeliverReviewVerdictFeedbackResult {
   synthesisPath?: string;
   prCommentPosted: boolean;
   agentMessageSent: boolean;
+  /** PAN-6190: why the work agent was not told, also journaled as `feedback.undelivered`. */
+  undeliveredReason?: string;
 }
 
 
@@ -219,6 +224,21 @@ export async function deliverReviewVerdictFeedback(
   });
 
   let agentMessageSent = false;
+  // PAN-6190: every way the work agent is left untold is journaled, so the
+  // Flywheel board shows "review feedback not delivered" instead of a verdict
+  // with no visible delivery outcome.
+  let undeliveredReason: string | undefined;
+  const recordUndelivered = (reason: string): void => {
+    undeliveredReason = reason;
+    try {
+      recordFeedbackUndelivered(workspacePath, {
+        issueId, kind: 'review', ...(dedupKey ? { dedupKey } : {}), reason, source: 'review-verdict-feedback',
+        ...(fileResult.filePath ? { details: { feedbackPath: fileResult.filePath } } : {}),
+      });
+    } catch (err) {
+      console.warn(`[review-verdict-feedback] Could not journal the undelivered feedback for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
   if (fileResult.success && fileResult.filePath) {
     if (isReviewNotConverging) {
       // PAN-3151: review loop not converging — suppress agent re-drive, surface needs-you instead
@@ -235,6 +255,7 @@ export async function deliverReviewVerdictFeedback(
         console.warn(`[review-verdict-feedback] Could not surface convergence gate for ${issueId}: ${err instanceof Error ? err.message : String(err)}`);
       }
       agentMessageSent = false;
+      recordUndelivered(needsYouMessage);
     } else if (dedupKey && feedbackAlreadyDelivered(workspacePath, dedupKey)) {
       // #4035: the journal records that this verdict's feedback already
       // reached the agent. Checked before a target is resolved (or revived)
@@ -287,7 +308,7 @@ export async function deliverReviewVerdictFeedback(
                   continue;
                 }
                 if (!reason.includes('cannot enforce a dedup key')) throw err;
-                // ACP and explicit Channels targets cannot enforce keyed delivery.
+                // ACP, Codex app-server and explicit Channels targets cannot enforce keyed delivery.
                 // Delivery still wins over deduplication for those transports.
                 console.warn(
                   `[review-verdict-feedback] ${target.agentId} cannot enforce keyed delivery; retrying unkeyed`,
@@ -308,6 +329,7 @@ export async function deliverReviewVerdictFeedback(
             if (!deliveryOutcome.delivered) {
               const reason = deliveryOutcome.reason ?? 'delivery was not accepted';
               console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
+              recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
               try {
                 await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
                   specialist: 'review-agent',
@@ -337,6 +359,7 @@ export async function deliverReviewVerdictFeedback(
             // the issue silently parking with an unread feedback file.
             const reason = err instanceof Error ? err.message : String(err);
             console.warn(`[review-verdict-feedback] Could not message ${target.agentId}; feedback file remains available: ${reason}`);
+            recordUndelivered(`Feedback delivery to ${target.agentId} failed: ${reason}`);
             try {
               await surfaceIssueFeedbackNeedsYou(issueId, `Feedback delivery to ${target.agentId} failed: ${reason}`, {
                 specialist: 'review-agent',
@@ -346,6 +369,7 @@ export async function deliverReviewVerdictFeedback(
             } catch { /* best-effort — the warn above still records the failure */ }
           }
         } else {
+          recordUndelivered(target.reason);
           try {
             await surfaceIssueFeedbackNeedsYou(issueId, target.reason, {
               specialist: 'review-agent',
@@ -357,11 +381,14 @@ export async function deliverReviewVerdictFeedback(
           }
         }
       } catch (err) {
-        console.warn(`[review-verdict-feedback] Could not resolve a feedback target for ${issueId}; feedback file remains available: ${err instanceof Error ? err.message : String(err)}`);
+        const reason = err instanceof Error ? err.message : String(err);
+        console.warn(`[review-verdict-feedback] Could not resolve a feedback target for ${issueId}; feedback file remains available: ${reason}`);
+        recordUndelivered(`Could not resolve a feedback target: ${reason}`);
       }
     }
   } else if (!fileResult.success) {
     console.error(`[review-verdict-feedback] Failed to write feedback file for ${issueId}: ${fileResult.error}`);
+    recordUndelivered(`Could not write the review feedback file: ${fileResult.error ?? 'unknown error'}`);
   }
 
   return {
@@ -369,5 +396,6 @@ export async function deliverReviewVerdictFeedback(
     synthesisPath: synthesis?.path,
     prCommentPosted,
     agentMessageSent,
+    ...(undeliveredReason ? { undeliveredReason } : {}),
   };
 }

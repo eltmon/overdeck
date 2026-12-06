@@ -36,6 +36,7 @@ const mockBackupBeforeSync = vi
   .fn()
   .mockReturnValue({ backup: { targets: [], timestamp: 'now', path: '' }, pruned: 0 });
 const mockTightenOverdeckHome = vi.fn().mockResolvedValue({ tightened: [] });
+const mockEnsureAgentIsolationEnabledExplicit = vi.fn().mockResolvedValue('present');
 const mockCleanupAgentDirectories = vi.fn().mockResolvedValue({ totalOrphaned: 0, removed: [], protected: [], wouldRemove: [] });
 const mockStartupSyncNeeded = vi.fn().mockReturnValue({ needed: true, reason: 'test' });
 const mockProvisionClaudeHooks = vi.fn().mockResolvedValue({
@@ -67,6 +68,8 @@ vi.mock('../../../src/lib/sync.js', () => ({
 
 vi.mock('../../../src/lib/harness-skill-sync.js', () => ({
   executeAgentSkills: mockExecuteAgentSkillsSync,
+  // PAN-6196: the dry-run report path reads this; no existing test case reached it before.
+  planAgentSkills: vi.fn().mockReturnValue([]),
 }));
 
 vi.mock('../../../src/lib/config.js', () => ({
@@ -121,6 +124,11 @@ vi.mock('../../../src/lib/claude-hooks-provision.js', () => ({
 // PAN-5743: the owner-only sweep is mocked, so this test never changes a real mode.
 vi.mock('../../../src/lib/home-permissions.js', () => ({
   tightenOverdeckHome: mockTightenOverdeckHome,
+}));
+
+// PAN-6196: the seeder is mocked — it otherwise writes /tmp/pan-sync-mirror-test-home/config.yaml.
+vi.mock('../../../src/lib/agent-isolation/explicit-default.js', () => ({
+  ensureAgentIsolationEnabledExplicit: mockEnsureAgentIsolationEnabledExplicit,
 }));
 
 vi.mock('../../../src/lib/paths.js', () => ({
@@ -367,5 +375,19 @@ describe('syncCommand — layered sync (PAN-1201)', () => {
     mockTightenOverdeckHome.mockClear();
     await syncCommand({});
     expect(mockTightenOverdeckHome).toHaveBeenCalledWith('/tmp/pan-sync-mirror-test-home');
+  });
+
+  it('PAN-6196: runs the agents.isolation.enabled seeder on a normal sync', async () => {
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    mockEnsureAgentIsolationEnabledExplicit.mockClear();
+    await syncCommand({});
+    expect(mockEnsureAgentIsolationEnabledExplicit).toHaveBeenCalledTimes(1);
+  });
+
+  it('PAN-6196: skips the agents.isolation.enabled seeder on a dry run', async () => {
+    const { syncCommand } = await import('../../../src/cli/commands/sync.js');
+    mockEnsureAgentIsolationEnabledExplicit.mockClear();
+    await syncCommand({ dryRun: true });
+    expect(mockEnsureAgentIsolationEnabledExplicit).not.toHaveBeenCalled();
   });
 });

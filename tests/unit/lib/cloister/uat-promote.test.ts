@@ -228,6 +228,29 @@ describe('promoteUatGeneration — success', () => {
     expect(isUatGenerationPromoting('uat/pan-otter-0610')).toBe(false);
   });
 
+  it('PAN-5966: refuses a second promote of the same batch while the first runs, and keeps the first run\'s mark', async () => {
+    const deps = makeDeps([gen('uat/pan-otter-0610')]);
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const fire = deps.firePostMerge;
+    let second: Awaited<ReturnType<typeof promoteUatGeneration>> | undefined;
+    deps.firePostMerge = (issueId, options) => {
+      if (!second) {
+        // Mid-run: a second promote of the same batch arrives.
+        void promoteUatGeneration('uat/pan-otter-0610', PROJ, deps).then((r) => { second = r; release(); });
+      }
+      return fire(issueId, options);
+    };
+
+    const first = await promoteUatGeneration('uat/pan-otter-0610', PROJ, deps);
+    await gate;
+
+    expect(first.success).toBe(true);
+    expect(second).toMatchObject({ success: false, reason: 'wrong-status', message: 'uat/pan-otter-0610 is already being merged to main' });
+    expect(deps.merges).toHaveLength(1);
+    expect(isUatGenerationPromoting('uat/pan-otter-0610')).toBe(false);
+  });
+
   it('PAN-5966: refuses an invalidated generation before any git work', async () => {
     const deps = makeDeps([gen('uat/min-dune-1128-3', 'invalidated')]);
     const result = await promoteUatGeneration('uat/min-dune-1128-3', PROJ, deps);

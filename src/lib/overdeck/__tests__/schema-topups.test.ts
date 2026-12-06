@@ -129,6 +129,41 @@ describe('overdeck schema top-ups', () => {
     expect(plan.some((row) => row.detail.includes('idx_cost_agent_id'))).toBe(true);
   });
 
+  it('creates cost_source_file_idx in a fresh database and restores it after a drop (PAN-6201)', () => {
+    const dbPath = makeDbPath();
+    const indexRow = (db: SqliteDatabase) =>
+      db
+        .prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'index' AND name = 'cost_source_file_idx'`)
+        .get<{ name: string; sql: string }>();
+
+    const db = getOverdeckDatabase(dbPath);
+    expect(indexRow(db)).toEqual({
+      name: 'cost_source_file_idx',
+      sql: 'CREATE INDEX `cost_source_file_idx` ON `cost_events` (`source_file`)',
+    });
+
+    db.exec('DROP INDEX `cost_source_file_idx`');
+    closeOverdeckDatabase();
+
+    const reopened = getOverdeckDatabase(dbPath);
+    expect(indexRow(reopened)).toEqual({
+      name: 'cost_source_file_idx',
+      sql: 'CREATE INDEX `cost_source_file_idx` ON `cost_events` (`source_file`)',
+    });
+  });
+
+  it('uses cost_source_file_idx for the source_file dedup lookup (PAN-6201)', () => {
+    const db = getOverdeckDatabase(makeDbPath());
+    const plan = db
+      .prepare(`
+        EXPLAIN QUERY PLAN
+        SELECT 1 FROM cost_events WHERE source_file = ? LIMIT 1
+      `)
+      .all<{ detail: string }>('reconciler:/tmp/example.jsonl');
+
+    expect(plan.some((row) => row.detail.includes('cost_source_file_idx'))).toBe(true);
+  });
+
   it('adds pending_auto_merges.kind with default feature (PAN-4753)', () => {
     const db = getOverdeckDatabase(makeDbPath());
     const column = db

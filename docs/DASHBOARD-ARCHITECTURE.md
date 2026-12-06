@@ -295,7 +295,8 @@ focuses it).
 
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
-fails, then Needs you, the work waiting for a go-ahead, Working now and Finished
+fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
+then Needs you, the work waiting for a go-ahead, Working now and Finished
 this week, and the quiet `components/home/SetupStrip.tsx` once setup passes. The
 shared primitives live in `components/home/sheet/` (`HomeSheetHeader`,
 `StatusLine` — counts that scroll to their section without touching the URL —
@@ -1321,13 +1322,19 @@ beside a healthy dashboard only starts its health poll.
 The watchdog (`src/supervisor/watchdog.ts`) polls `/api/health` every 10 s
 and tells a dead dashboard from a starved one.
 
-- **Hard failures** (connection refused or reset, a non-OK status, a foreign
-  server on the port) restart after `failThreshold` (3) in a row. Before the
-  first healthy answer, the boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`,
-  5 min) defers them.
-- **Timeouts** restart only after `busyFailThreshold` (12) in a row, and two
-  more holds apply. First, no timeout restart happens within the boot grace
-  after the supervisor starts or after it spawned a successor. A first healthy
+- **Hard failures** (connection refused or reset, a non-OK status) restart
+  after `failThreshold` (3) in a row. Before the first healthy answer, the
+  boot grace (`OVERDECK_SUPERVISOR_BOOT_GRACE_MS`, 5 min) defers them. CPU
+  pressure never holds them.
+- **A verified foreign dashboard** (a health answer whose `repoRoot` or `mode`
+  is not the primary's) is the exception: the first mismatch evicts the port
+  holder and restarts the primary at once, with no failure count and no boot
+  grace.
+- **Timeouts** restart only after `busyFailThreshold` (12) failures in a row,
+  and two more holds apply when the failure that reaches it is a timeout.
+  First, no timeout restart happens within the boot grace after the supervisor
+  starts or after it spawned a successor; the successor's grace counts from
+  the spawn, not from when `pan restart` finished its own health wait. A first healthy
   answer does not end this hold, because the successor's boot work starts
   after it. Second, while host CPU is saturated (`assessCpuPressure`, the same
   `resources.governor_cpu_psi_hold_avg60` threshold the lane door uses), the

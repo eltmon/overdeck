@@ -27,6 +27,17 @@ describe('getCodexLauncherFields isolation clamp (PAN-5754 D-13)', () => {
 
   it('keeps danger-full-access for the Flywheel', () => {
     getCodexLauncherFields('flywheel', 'gpt-5.6', '/tmp/ws', 'flywheel');
-    expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxMode: 'danger-full-access', approvalPolicy: 'never' }));
+    expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxMode: 'danger-full-access', approvalPolicy: 'never', sandboxWorkspaceWrite: undefined }));
+  });
+
+  // PAN-5567: the clamped work agent still commits and pushes its branch without an approval request.
+  it('gives the clamped work agent network access for its feature-branch push', () => {
+    getCodexLauncherFields('agent-pan-1', 'gpt-5.6', '/tmp/ws', 'work');
+    expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxWorkspaceWrite: expect.objectContaining({ networkAccess: true }) }));
+  });
+
+  it('gives a review agent no push sandbox', () => {
+    getCodexLauncherFields('agent-pan-1-review', 'gpt-5.6', '/tmp/ws', 'review');
+    expect(initCodexHomeMock).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ sandboxWorkspaceWrite: undefined }));
   });
 });

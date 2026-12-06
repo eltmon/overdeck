@@ -20,6 +20,7 @@ import {
 } from './app-server-manager.js';
 import { CODEX_NATIVE_ENDPOINT_FILE, codexNativeSocketPath } from './native-endpoint.js';
 import { SubAgentSpawns } from './sub-agent-spawns.js';
+import { readCodexThreadPermissions, type CodexThreadPermissions } from './thread-permissions.js';
 import { parseArgs } from './app-server-host-args.js';
 import { handleRewindHostOp, openForkedOwnerThread, readForkFromRequest } from './app-server-host-rewind.js';
 import { BRIDGE_TOKEN_HEADER } from '../bridge-token.js';
@@ -122,6 +123,8 @@ export class CodexAppServerHost {
   /** True once the host itself is stopping the app-server. */
   private stopping = false;
   private exitHandling: Promise<void> = Promise.resolve();
+  /** PAN-5567: `codex.permissionMode` from the managed `CODEX_HOME`; undefined without one (Codex's own config decides). */
+  private readonly permissions: CodexThreadPermissions | undefined;
 
   constructor(private readonly options: CodexAppServerHostOptions) {
     this.overdeckHome = options.overdeckHome ?? process.env.OVERDECK_HOME ?? join(homedir(), '.overdeck');
@@ -132,6 +135,7 @@ export class CodexAppServerHost {
     });
     this.threadModel = options.model;
     this.effort = options.effort;
+    this.permissions = options.codexHome ? readCodexThreadPermissions(options.codexHome) : undefined;
     this.attachManagerEvents();
   }
 
@@ -321,7 +325,7 @@ export class CodexAppServerHost {
     return {
       model,
       cwd: this.options.cwd,
-      runtimeMode: 'default',
+      ...(this.permissions ? { permissions: this.permissions } : {}),
       ...(this.options.developerInstructions
         ? { developerInstructions: this.options.developerInstructions }
         : {}),

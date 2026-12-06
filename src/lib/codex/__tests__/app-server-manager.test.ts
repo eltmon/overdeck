@@ -37,6 +37,33 @@ describe('CodexAppServerManager', () => {
     manager.stop();
   });
 
+  it.each(['start', 'resume'] as const)('sends explicit permissions on thread %s and none without them (PAN-5567)', async (operation) => {
+    const fake = createFakeAppServer((message, server) => {
+      if (message.method === 'initialize') server.send({ id: message.id, result: {} });
+      if (message.method === `thread/${operation}`) server.send({ id: message.id, result: { thread: { id: 'thread-permissions' } } });
+    });
+    const manager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.144.1', spawnProcess: () => fake.child });
+    await manager.start();
+    const permissions = { approvalPolicy: 'never', sandbox: 'danger-full-access', approvalsReviewer: 'user' } as const;
+    if (operation === 'start') await manager.startThread({ model: 'caller-model', permissions });
+    else await manager.resumeThread('thread-permissions', { model: 'caller-model', permissions });
+    const request = fake.messages.find(message => message.method === `thread/${operation}`);
+    expect(request?.params).toMatchObject(permissions);
+    manager.stop();
+
+    const bare = createFakeAppServer((message, server) => {
+      if (message.method === 'initialize') server.send({ id: message.id, result: {} });
+      if (message.method === 'thread/start') server.send({ id: message.id, result: { thread: { id: 'thread-bare' } } });
+    });
+    const bareManager = new CodexAppServerManager({ cwd: '/tmp', readVersion: async () => '0.144.1', spawnProcess: () => bare.child });
+    await bareManager.start();
+    await bareManager.startThread({ model: 'caller-model' });
+    const bareParams = bare.messages.find(message => message.method === 'thread/start')?.params as Record<string, unknown>;
+    expect(bareParams).not.toHaveProperty('approvalPolicy');
+    expect(bareParams).not.toHaveProperty('sandbox');
+    bareManager.stop();
+  });
+
   it('times out unanswered requests with fake timers', async () => {
     vi.useFakeTimers();
     const fake = createFakeAppServer();

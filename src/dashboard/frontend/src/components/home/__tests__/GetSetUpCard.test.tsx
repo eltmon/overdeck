@@ -2,8 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { GetSetUpCard, hasRequiredFailing, type GetSetUpReport } from '../GetSetUpCard';
+import { GetSetUpCard, hasRequiredFailing, useGetSetUpReport, type GetSetUpReport } from '../GetSetUpCard';
 import { useUiMode } from '../../../lib/simple/uiMode';
+import {
+  CODING_AGENT_CASE_INSTALLED,
+  CODING_AGENT_CASES,
+  CODING_AGENT_INSTALL,
+  codingAgentChecks,
+} from './codingAgentFixtures';
 
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn() },
@@ -26,6 +32,17 @@ function baseReport(overrides: Record<string, unknown> = {}) {
     },
     backend: { name: 'herdr', available: true, reason: null },
     memory: { availableGb: 8, warnGb: 4, low: false },
+    ...overrides,
+  };
+}
+
+/** A report for a PRD §4 coding-agent case: its catalog checks plus its codingAgents. */
+function caseReport(key: keyof typeof CODING_AGENT_CASES, overrides: Record<string, unknown> = {}) {
+  const base = baseReport();
+  return {
+    ...base,
+    checks: [...base.checks, ...codingAgentChecks(CODING_AGENT_CASE_INSTALLED[key])],
+    codingAgents: CODING_AGENT_CASES[key],
     ...overrides,
   };
 }
@@ -88,11 +105,81 @@ describe('GetSetUpCard', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent?.trim())).not.toContain('');
   });
 
-  it('renders its rows while Claude is not signed in', async () => {
-    renderCard(baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } }));
+  describe('coding agent rows (PAN-6202)', () => {
+    const asReport = (report: unknown) => report as GetSetUpReport;
 
-    expect(await screen.findByText('Get set up')).toBeInTheDocument();
-    expect(screen.getByText('Log in to Claude Code')).toBeInTheDocument();
+    it('case C (Advanced): Claude installed but signed out fails setup with the Claude sign-in row', async () => {
+      const report = caseReport('C');
+      renderCard(report);
+      expect(await screen.findByText('Log in to Claude Code')).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
+      expect(screen.getByText('claude')).toBeInTheDocument();
+      expect(screen.getByText('/login')).toBeInTheDocument();
+      expect(hasRequiredFailing(asReport(report))).toBe(true);
+    });
+
+    it('case C (Simple): the sign-in row says "Sign in to Claude"', async () => {
+      useUiMode.setState({ mode: 'simple' });
+      renderCard(caseReport('C'));
+      expect(await screen.findByText('Sign in to Claude')).toBeInTheDocument();
+    });
+
+    it('case A: Codex ready with a Claude default is not failing and names the missing default agent', async () => {
+      const report = caseReport('A');
+      renderCard(report);
+      expect(await screen.findByText('Your default model needs Claude Code. Ready now: Codex')).toBeInTheDocument();
+      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
+      expect(screen.getByText(CODING_AGENT_INSTALL.claude)).toBeInTheDocument();
+      expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
+
+    it('case B: no coding agent is a note with install commands, never a failure', async () => {
+      const report = caseReport('B');
+      renderCard(report);
+      const label = await screen.findByText(/^Agents need a coding agent/);
+      const row = label.parentElement!;
+      expect(row.querySelector('[aria-label="note"]')).not.toBeNull();
+      expect(row.querySelector('[aria-label="to do"]')).toBeNull();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
+      for (const command of Object.values(CODING_AGENT_INSTALL)) {
+        expect(screen.getByText(command)).toBeInTheDocument();
+      }
+      expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
+
+    it('case D: Codex installed but signed out shows the Codex sign-in row', async () => {
+      const report = caseReport('D');
+      renderCard(report);
+      expect(await screen.findByText('Log in to Codex')).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Set up' })[0]!);
+      expect(screen.getByText('codex login')).toBeInTheDocument();
+      expect(hasRequiredFailing(asReport(report))).toBe(true);
+    });
+
+    it('case E: a signed-out Claude default is a to-do but not failing while Codex is ready', async () => {
+      const report = caseReport('E');
+      renderCard(report);
+      expect(await screen.findByText('Log in to Claude Code')).toBeInTheDocument();
+      expect(screen.getByText('Coding agent ready: Codex')).toBeInTheDocument();
+      expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
+
+    it('case F: Claude signed in shows both rows done', async () => {
+      useUiMode.setState({ mode: 'simple' });
+      renderCard(caseReport('F'));
+      expect(await screen.findByText('Claude is signed in')).toBeInTheDocument();
+      expect(screen.getByText('Coding agent ready: Claude')).toBeInTheDocument();
+    });
+
+    it('a report without codingAgents never fails on the Claude login and shows no sign-in row', async () => {
+      const report = baseReport({ auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } } });
+      renderCard(report);
+      await screen.findByText('Get set up');
+      expect(screen.queryByText(/Log in to/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Coding agent/)).not.toBeInTheDocument();
+      expect(hasRequiredFailing(asReport(report))).toBe(false);
+    });
   });
 
   it('shows the low-memory sentence when memory is low', async () => {
@@ -144,5 +231,40 @@ describe('GetSetUpCard', () => {
       expect(screen.getByText('socat is installed (agent isolation)')).toBeInTheDocument();
       expect(hasRequiredFailing(report as unknown as GetSetUpReport)).toBe(false);
     });
+  });
+});
+
+describe('useGetSetUpReport showCard (PAN-6202 D2)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function Probe() {
+    const setup = useGetSetUpReport();
+    if (!setup.valid) return null;
+    return <span data-testid="probe">{`showCard:${setup.showCard} requiredFailing:${setup.requiredFailing}`}</span>;
+  }
+
+  async function probe(report: unknown): Promise<string> {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => report }));
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+    return (await screen.findByTestId('probe')).textContent ?? '';
+  }
+
+  it('case B: no coding agent shows the card without failing setup', async () => {
+    expect(await probe(caseReport('B'))).toBe('showCard:true requiredFailing:false');
+  });
+
+  it('case A: a ready Codex keeps the strip', async () => {
+    expect(await probe(caseReport('A'))).toBe('showCard:false requiredFailing:false');
+  });
+
+  it('case C: a signed-out Claude shows the card and fails setup', async () => {
+    expect(await probe(caseReport('C'))).toBe('showCard:true requiredFailing:true');
   });
 });

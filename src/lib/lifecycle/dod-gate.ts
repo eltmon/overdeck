@@ -32,8 +32,11 @@ import {
   approvalProvenAtHead,
   getPrFacts,
   parseVerdictMarker,
+  summarizeTestChecks,
+  testJobSucceeded,
   type PrFacts,
 } from '../cloister/pr-facts.js';
+import { ciTestFailureHead, ciTestFailureSuperseded } from '../cloister/ci-test-reverify.js';
 import { getForgeAdapter } from '../forge.js';
 import { resolveProjectReposForIssue } from '../project-repos.js';
 import {
@@ -69,7 +72,8 @@ type Awaitable<T> = T | Promise<T>;
 /**
  * PAN-3917: the verdict rows read their owners, not a stored copy. Review is the
  * PR's review decision, tests are the PR's check-run rollup, and verification is
- * the workspace's `verification-latest.json` artifact (FR-8).
+ * the workspace's `verification-latest.json` artifact (FR-8), with a CI-red
+ * test failure read against the PR's newest test checks (PAN-6178).
  */
 export interface DodStatusRowDeps {
   readPullRequest: (issueId: string) => Awaitable<IssuePullRequestData | null>;
@@ -542,6 +546,8 @@ export function checkTestsRow(
  * (FR-8). A missing or non-terminal ('running', 'skipped') artifact is no verdict:
  * nothing ran, a run was cut short by the merge (PAN-4543), or the workspace is
  * gone — so only a landed, green main settles the row below.
+ * PAN-6178: a verdict failed only by a red CI test job is read against the PR's
+ * newest test checks on that head: a job re-run green supersedes it.
  */
 export async function checkVerificationRow(
   issueId: string,
@@ -550,12 +556,29 @@ export async function checkVerificationRow(
   landing?: LandingEvidence,
 ): Promise<DodRowResult> {
   const artifact = await (async () => deps.readVerification(issueId))().catch(() => null);
-  const outcome = artifact?.outcome;
-  const observed = artifact
+  let outcome = artifact?.outcome;
+  let observed = artifact
     ? `verification artifact: ${outcome}${artifact.ranAt ? ` at ${artifact.ranAt}` : ''}${
         artifact.failedCheck ? ` (${artifact.failedCheck})` : ''
       }`
     : 'no verification artifact in the workspace';
+
+  const ciHead = ciTestFailureHead(artifact);
+  if (ciHead) {
+    const pr = await (async () => deps.readPullRequest(issueId))().catch(() => null);
+    const rollup = pr?.statusCheckRollup;
+    const superseded = ciTestFailureSuperseded(artifact, {
+      headSha: pr?.headRefOid,
+      testChecksGreen: summarizeTestChecks(rollup) === 'green' && testJobSucceeded(rollup),
+    });
+    if (superseded === 'pass') {
+      return result('verification', 'pass', `${observed}; the CI test job on ${ciHead} re-ran green, which supersedes that failure`);
+    }
+    if (superseded === 'no-verdict') {
+      outcome = 'skipped';
+      observed = `${observed}; the CI test job on ${ciHead} re-ran green, but local gates were skipped (${artifact!.notRun!.join(', ')})`;
+    }
+  }
 
   if (outcome === 'passed') return result('verification', 'pass', observed);
   if (landing?.strikeLanded && outcome !== 'failed') {

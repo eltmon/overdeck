@@ -17,6 +17,15 @@ non-Claude harnesses. Both are [epic #6004](https://github.com/eltmon/overdeck/i
 the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` from `.pan.yaml`). Per-request code
 (the Traefik trust check) uses `agentIsolationEnabled()`, which re-reads the file only when its mtime changes.
 
+PAN-6196 adds a settings door, `src/lib/agent-isolation/settings.ts`
+(`GET`/`PUT /api/agent-isolation/settings`, admin-only, path-scoped writes with `setIn`): 400 for an
+`allow_write` entry the launcher would drop (the shared `allowWriteEntryProblem` in `config.ts`, used by both
+the launcher's read and the door), 422 for a syntax error or a malformed `agents`/`agents.isolation` block. The
+code default lives in one place, `AGENT_ISOLATION_DEFAULT_ENABLED` in `config-yaml/schema-agent-isolation.ts`.
+The seeder, `src/lib/agent-isolation/explicit-default.ts` (`ensureAgentIsolationEnabledExplicit`), runs from
+`pan install` and `pan sync` and writes `agents.isolation.enabled` with that default only when the key is
+absent — it never changes a present value and never throws.
+
 ## The pieces
 
 - **Agent token.** `ensureAgentMcpToken` writes each owner's token to
@@ -140,7 +149,12 @@ the global `config.yaml` only (`stripProjectSecurity` drops `agents.isolation` f
 - **Traefik.** While isolation is on, `localPeerKind` never answers `traefik` (D-11); the mint answers 401
   `isolation-sign-in`.
 - **Codex.** `codexLaunchPermissions` (`agent-isolation/codex.ts`) clamps `full-access` to `workspace` for isolated
-  launches.
+  launches. `codexBranchPushSandbox` (PAN-5567) gives a `work` agent in `workspace-write` network access and, as
+  writable roots, its linked worktree's git dir plus the common dir's `objects`, `refs` and `logs`, so it commits and
+  pushes without an approval request. Codex cannot deny a path inside a writable root, so unlike D-8 that worktree
+  dir's `config.worktree`, `commondir` and `gitdir` are writable. The app-server host reads the managed
+  `config.toml` back (`codex/thread-permissions.ts`) and sends `approvalPolicy`, `sandbox` and `approvalsReviewer`
+  on every thread start, resume and fork, because `thread/resume` otherwise keeps the thread's stored settings.
 - **Gate admission.** Admission records carry `pidNs`; a record from another PID namespace is alive until
   `staleMs` (`cloister/quality-gate-admission-pidns.ts`).
 - **Doctor.** `checkAgentIsolation` (`src/cli/commands/doctor-agent-isolation.ts`) and the `agentIsolation`

@@ -38,11 +38,9 @@ import { checkProjectTrackerConfig } from './doctor-project-config.js';
 import { checkJiraCredentials } from './doctor-jira.js';
 import { checkHerdr } from './doctor-herdr.js';
 import { checkPrimeAgent } from './doctor-prime-agent.js';
-import { checkClaudeCode } from './doctor-claude-code.js';
-import { checkCoreCommands, checkFirstRunLogins } from './doctor-first-run.js';
+import { checkCodingAgentRows, checkCoreCommands } from './doctor-first-run.js';
 import { checkGitHubIdentityRows } from './doctor-github-identity.js';
 import { checkBranchProtectionRows } from './doctor-branch-protection.js';
-import { checkClaudeLogin, checkGhLogin } from '../../lib/first-run-checks.js';
 import { hostTerminalBackendName } from '../../lib/terminal-backends/select.js';
 import { checkTierFitnessConfig } from './doctor-tier-fitness.js';
 import { checkMemoryExtraction } from './doctor-memory-provider.js';
@@ -706,7 +704,7 @@ export interface DoctorOptions {
 export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<CheckResult[]> {
   const checks: CheckResult[] = [];
 
-  // Check required commands (git, tmux, Node.js, Claude CLI). tmux warns
+  // Check required commands (git, tmux, Node.js). tmux warns
   // instead of erroring when the host backend is Herdr (PAN-4282 D9).
   const backend = await hostTerminalBackendName();
   checks.push(...checkCoreCommands({ backend, has: checkCommand }));
@@ -727,12 +725,7 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
 
   checks.push(checkHostTools()); // PAN-5168
 
-  // Claude and GitHub CLI login state (warn-level; PAN-4282 D9, FR-24).
-  checks.push(...await checkFirstRunLogins({
-    claudeLogin: () => checkClaudeLogin(),
-    ghLogin: () => checkGhLogin(),
-    has: checkCommand,
-  }));
+  checks.push(...await checkCodingAgentRows({ has: checkCommand })); // PAN-6202: coding agent, logins (PAN-4282 FR-24), Claude Code (PAN-4359)
   // PAN-5153: who acts on each GitHub owner; never crashes doctor.
   checks.push(...await checkGitHubIdentityRows());
   checks.push(...await checkBranchProtectionRows()); // PAN-5698: read-only; warns on an unprotected default branch
@@ -753,7 +746,6 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   for (const c of await checkSageox()) checks.push(c); // PAN-2444: ox host contract + pack commit
   for (const c of await checkAtlassianMcp()) checks.push(c); // PAN-5165: Rovo MCP endpoint + credentials
   for (const c of await checkPrimeAgent()) checks.push(c); // PAN-3668: version pin + orphaned daemons
-  for (const c of await checkClaudeCode()) checks.push(c); // PAN-4359: version vs model minimums + shadows
   for (const c of await checkAgentIsolation()) checks.push(c); // PAN-5754
 
   // Ollama (PAN-1641): silent unless a local model is configured or installed.
@@ -807,9 +799,8 @@ export async function collectDoctorChecks(options: DoctorOptions = {}): Promise<
   } else {
     checks.push({
       name: 'Claude Code Directory',
-      status: 'warn',
-      message: 'Not found',
-      fix: 'Install Claude Code first',
+      status: 'ok',
+      message: 'Not found (needed only for Claude Code agents)', // PAN-6202
     });
   }
 

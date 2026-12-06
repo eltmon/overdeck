@@ -82,12 +82,14 @@ export function recordFeedbackDelivered(
 
 /**
  * PAN-5218: record that feedback reached no agent and Needs-you was raised
- * instead, so a post-merge follow-up can still be filed for it.
+ * instead, so a post-merge follow-up can still be filed for it. PAN-6190: the
+ * review relay records it too, so a verdict the work agent never heard about
+ * shows on the Flywheel board; a relay with no delivery key omits `dedupKey`.
  */
 export function recordFeedbackUndelivered(
   workspacePath: string | undefined,
   entry: {
-    issueId: string; kind: VerdictFeedbackKind; dedupKey: string; reason: string; source: string;
+    issueId: string; kind: VerdictFeedbackKind; dedupKey?: string; reason: string; source: string;
     details?: Record<string, unknown>;
   },
 ): void {
@@ -96,7 +98,12 @@ export function recordFeedbackUndelivered(
     type: 'feedback.undelivered',
     issueId: entry.issueId,
     source: entry.source,
-    data: { kind: entry.kind, dedupKey: entry.dedupKey, reason: entry.reason, ...entry.details },
+    data: {
+      kind: entry.kind,
+      ...(entry.dedupKey ? { dedupKey: entry.dedupKey } : {}),
+      reason: entry.reason,
+      ...entry.details,
+    },
   });
 }
 
