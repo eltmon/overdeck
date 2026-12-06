@@ -30,6 +30,7 @@ import { getInternalToken, INTERNAL_TOKEN_HEADER } from '../internal-token.js';
 import { checkPrdGate, promoteWorkspacePrdDraft, asPanSpecDocument, findSpecByIssue, writeSpecDocument, writeSpecForIssue, WORKSPACE_RUNTIME_DIRNAME } from '../pan-dir/index.js';
 import { PENDING_PROMOTION_FILENAME } from '../pan-dir/types.js';
 import { applyCritiqueGateForPromotion } from '../planning/plan-critique-io.js';
+import { recordPlanningFinalized } from '../planning/planner-handoff.js';
 import { resolveAutoSpawnOnFinalize } from '../planning/spawn-planning-session.js';
 import { extractTeamPrefix, findProjectByPath, findProjectByTeam, resolveProjectFromIssueSync } from '../projects.js';
 import { commitPlanArtifacts, planArtifactCommitMessage } from './plan-artifact-commit.js';
@@ -812,6 +813,8 @@ export async function completePlanningForIssue(options: {
       timestamp: new Date().toISOString(),
       payload: { issueId: id, status: 'completed' },
     }));
+    // PAN-6144: finalize evidence for the resting planner's turn-end check.
+    if (workspacePath) recordPlanningFinalized(workspacePath, id, sessionName);
 
     const completeCanonical = newState === 'Skipped (already in progress)' ? 'in_progress' : 'todo';
     await Effect.runPromise(eventStore.append({

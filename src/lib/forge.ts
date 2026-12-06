@@ -472,8 +472,8 @@ const githubForgeAdapter: ForgeAdapter = {
     return withBodyFile(input.body, 'pan-gh-pr-body', async (bodyFile) => {
       const bodyFlag = bodyFile ? ` --body-file "${bodyFile}"` : '';
       const { stdout } = await execAsync(
-        `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "${input.title}"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8' }
+        `gh pr create --head ${input.sourceBranch} --base ${input.targetBranch} --title "$PAN_PR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, PAN_PR_TITLE: input.title }, shell: '/bin/bash' }
       );
       const url = stdout.trim().split('\n').pop()?.trim() || stdout.trim();
       // The PR exists now; a failed follow-up lookup must not lose it (PAN-4263).
@@ -644,8 +644,8 @@ const gitlabForgeAdapter: ForgeAdapter = {
     let stdout: string;
     try {
       ({ stdout } = await execAsync(
-        `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "${input.title}"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
-        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv }, shell: '/bin/bash' }
+        `glab mr create --source-branch ${input.sourceBranch} --target-branch ${input.targetBranch} --title "$PAN_MR_TITLE"${bodyFlag}${buildRepositoryFlag(input.repository)}`,
+        { cwd: input.cwd, encoding: 'utf-8', env: { ...process.env, ...bodyEnv, PAN_MR_TITLE: input.title }, shell: '/bin/bash' }
       ));
     } catch (error: any) {
       const message = String(error?.message ?? error);

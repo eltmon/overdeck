@@ -504,7 +504,15 @@ row; carries `mergeAt` and the row id for Cancel), `held` (batch-routed, in
 the ready set, not in a live `ready`/`assembling` batch), `ready`. A member of
 a live batch carries `liveBatch`; the UI shows it inside the batch, not as a
 row. `readyAt` is the D4 ready-since clock (newest check completion on the
-head), shown only once the PR is approved. A ready car the scheduler skipped
+head), shown only once the PR is approved; it is null while any check on the
+head is still running, and ignores a `0001-01-01` zero-time `completedAt`
+that `gh` reports for a check that has not finished (PAN-6130) — without
+either rule a still-running head could report a stale, arbitrarily old
+`readyAt`. A car's (and strike's) title is the PR title with its issue-id
+prefix stripped (`PAN-1: Fix x` or `[PAN-1] Fix x` → `Fix x`), falling back to
+the issue title when the PR has none, and to the bare issue id when neither
+is known — pipeline PRs are opened titled with the bare issue id, so the
+board never shows it twice. A ready car the scheduler skipped
 carries "Not scheduled: <reason>" in its notes (PAN-4772); a project the pass
 skipped whole (PAN-5036) carries it in the card's `notices`.
 

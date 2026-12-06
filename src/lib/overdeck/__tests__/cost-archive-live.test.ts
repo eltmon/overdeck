@@ -11,15 +11,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-const { throwOnCostLog } = vi.hoisted(() => ({
-  throwOnCostLog: (actual: typeof import('node:fs')) => ({
-    ...actual,
-    readFileSync: vi.fn((p: unknown, ...rest: unknown[]) => {
-      if (/[\\/]costs[\\/]events\.jsonl$/.test(String(p))) throw new Error('readFileSync on the cost log');
-      return (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
+const { throwOnCostLog, costLogAppends } = vi.hoisted(() => {
+  // Shared across vi.resetModules() re-imports: every appendFileSync on the cost log lands here.
+  const costLogAppends: string[] = [];
+  return {
+    costLogAppends,
+    throwOnCostLog: (actual: typeof import('node:fs')) => ({
+      ...actual,
+      readFileSync: vi.fn((p: unknown, ...rest: unknown[]) => {
+        if (/[\\/]costs[\\/]events\.jsonl$/.test(String(p))) throw new Error('readFileSync on the cost log');
+        return (actual.readFileSync as (...a: unknown[]) => unknown)(p, ...rest);
+      }),
+      appendFileSync: vi.fn((p: unknown, data: unknown, ...rest: unknown[]) => {
+        if (/[\\/]costs[\\/]events\.jsonl$/.test(String(p))) costLogAppends.push(String(data));
+        return (actual.appendFileSync as (...a: unknown[]) => unknown)(p, data, ...rest);
+      }),
     }),
-  }),
-}));
+  };
+});
 vi.mock('node:fs', async (importOriginal) => throwOnCostLog(await importOriginal()));
 vi.mock('fs', async (importOriginal) => throwOnCostLog(await importOriginal()));
 
@@ -51,6 +60,7 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     process.env.OVERDECK_HOME = home;
     mkdirSync(join(home, 'costs'), { recursive: true });
     vi.resetModules();
+    costLogAppends.length = 0;
   });
 
   afterEach(() => {
@@ -116,5 +126,53 @@ describe('CostArchiveLive.loadSeen (PAN-6090)', () => {
     expect(added.endsWith('\n')).toBe(true);
     expect(added.slice(0, -1)).not.toContain('\n'); // exactly one line added
     expect((JSON.parse(added) as { requestId: string }).requestId).toBe('req-3');
+  });
+
+  async function appendManyViaArchive(events: ReadonlyArray<ReturnType<typeof makeRequestEvent>>) {
+    const { CostArchive, CostArchiveLive } = await import('../infra.js');
+    const { Effect } = await import('effect');
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const archive = yield* CostArchive;
+        yield* archive.appendMany(events);
+      }).pipe(Effect.provide(CostArchiveLive)),
+    );
+  }
+
+  async function readLog(): Promise<string> {
+    const realFs = await vi.importActual<typeof import('node:fs')>('node:fs');
+    return realFs.readFileSync(logPath(), 'utf8');
+  }
+
+  it('appendMany writes 3 new events plus 1 repeated in the same call as 3 lines with one appendFileSync (PAN-6109)', async () => {
+    writeFileSync(logPath(), '');
+    const events = ['req-a', 'req-b', 'req-c', 'req-a'].map(makeRequestEvent);
+
+    await appendManyViaArchive(events);
+
+    const lines = (await readLog()).split('\n').filter(Boolean);
+    expect(lines.map((line) => (JSON.parse(line) as { requestId: string }).requestId)).toEqual(['req-a', 'req-b', 'req-c']);
+    expect(costLogAppends).toHaveLength(1);
+  });
+
+  it('appendMany of events whose keys are already in the log writes nothing and makes no appendFileSync call (PAN-6109)', async () => {
+    const initial = `${JSON.stringify(makeRequestEvent('req-1'))}\n${JSON.stringify(makeRequestEvent('req-2'))}\n`;
+    writeFileSync(logPath(), initial);
+
+    await appendManyViaArchive([makeRequestEvent('req-1'), makeRequestEvent('req-2')]);
+
+    expect(await readLog()).toBe(initial);
+    expect(costLogAppends).toHaveLength(0);
+  });
+
+  it('append of a new key into a missing log creates it with exactly one line (PAN-6109)', async () => {
+    await appendViaArchive(makeRequestEvent('req-new'));
+
+    const content = await readLog();
+    expect(content.endsWith('\n')).toBe(true);
+    const lines = content.split('\n').filter(Boolean);
+    expect(lines).toHaveLength(1);
+    expect((JSON.parse(lines[0]!) as { requestId: string }).requestId).toBe('req-new');
+    expect(costLogAppends).toHaveLength(1);
   });
 });

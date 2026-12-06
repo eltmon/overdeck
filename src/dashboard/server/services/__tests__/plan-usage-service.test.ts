@@ -10,6 +10,9 @@ import {
   getPlanUsageAccountEmails,
   getPlanUsageSnapshot,
   notePlanUsageInterest,
+  isPlanUsageServiceRunning,
+  publishPlanUsageOverride,
+  refreshPoolNow,
   listLiveDropsIn,
   writeClaudeNativeCache,
   type LiveDrop,
@@ -72,7 +75,7 @@ function harness(overrides: Partial<PlanUsageServiceDeps> = {}): Harness {
   const deps: PlanUsageServiceDeps = {
     now: () => Date.now(),
     emit: (snapshot) => { emitted.push(snapshot); },
-    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return' }),
+    readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null }, modelPrices: {} }),
     readClaudeToken: async () => ({
       accessToken: 'test-token', subscriptionType: 'max', rateLimitTier: 'default_claude_max_20x', expiresAt: null,
     }),
@@ -218,7 +221,7 @@ describe('backoff and retention', () => {
     expect(times[2]! - times[1]!).toBeGreaterThanOrEqual(120_000);
 
     const failed = account(getPlanUsageSnapshot(), 'claude:native');
-    expect(failed).toMatchObject({ status: 'error', error: 'Rate limited by Anthropic', stale: true });
+    expect(failed).toMatchObject({ status: 'error', error: 'Rate limited by Anthropic', stale: true, needsSignIn: false });
     expect(failed.windows.length).toBe(2);
 
     await vi.advanceTimersByTimeAsync(5 * 60 * MIN);
@@ -333,7 +336,7 @@ describe('pool accounts', () => {
     return {
       name, authIndex: name, provider: 'codex', email: `${name}@example.com`, plan: 'plus', disabled: false, priority,
       windows: [], weeklyResetsAt: FAR, exhausted: false,
-      usage: { windows, credits: null, breakdown: [] }, error: null, usageRead: true,
+      usage: { windows, credits: null, breakdown: [], resetCredits: null }, error: null, usageRead: true,
       ...extra,
     };
   }
@@ -387,6 +390,23 @@ describe('pool accounts', () => {
     const failed = account(getPlanUsageSnapshot(), 'codex:pool:work.json');
     expect(failed).toMatchObject({ status: 'error', error: 'HTTP 500 from provider', stale: true });
     expect(failed.windows.map((w) => w.id)).toEqual(['weekly']);
+  });
+
+  it('marks a pool account that failed with HTTP 403 as needing sign-in (PAN-6058)', async () => {
+    const h = harness({
+      readPool: vi.fn(async () => ({
+        checkedAt: new Date().toISOString(),
+        managementAvailable: true,
+        accounts: [
+          poolAccount('work.json', 10, { usage: null, error: 'HTTP 403 from provider' }),
+          poolAccount('home.json', 20, { usage: null, error: 'HTTP 429 from provider' }),
+        ],
+      })),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(account(getPlanUsageSnapshot(), 'codex:pool:work.json')).toMatchObject({ status: 'error', needsSignIn: true });
+    expect(account(getPlanUsageSnapshot(), 'codex:pool:home.json')).toMatchObject({ status: 'error', needsSignIn: false });
   });
 });
 
@@ -565,12 +585,12 @@ describe('sources', () => {
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(5 * MIN + 1);
     const failed = account(getPlanUsageSnapshot(), 'claude:native');
-    expect(failed).toMatchObject({ status: 'error', error: 'Sign-in expired — open Claude Code to refresh it', stale: true });
+    expect(failed).toMatchObject({ status: 'error', error: 'Sign-in expired — open Claude Code to refresh it', stale: true, needsSignIn: true });
     expect(failed.windows.length).toBe(2);
   });
 
   it('with Claude polling off, makes no Anthropic request and fills the account from the statusline drop', async () => {
-    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return' }) });
+    const h = harness({ readConfig: () => ({ claudePolling: false, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], warnPercent: 80, notify: true, autoContinue: true, snoozeLimited: false, fallbackModel: null, idleCompaction: 'on_return', preferredAccounts: { claude: null, codex: null }, modelPrices: {} }) });
     startPlanUsageService(h.deps);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.fetchClaude).not.toHaveBeenCalled();
@@ -721,6 +741,91 @@ describe('file-backed defaults (real timers)', () => {
   });
 });
 
+// PAN-6058 WI-8: the snapshot follows the pin; switch plumbing.
+describe('pinned accounts and switch plumbing (PAN-6058)', () => {
+  const weekly = [{ id: 'weekly', kind: 'weekly' as const, label: 'Weekly', shortLabel: 'Wk', usedPercent: 30, resetsAt: FAR, windowMinutes: 10080, modelScope: null, limitReached: false }];
+  function pooled(name: string, provider: 'claude' | 'codex', priority: number): PoolSnapshot['accounts'][number] {
+    return {
+      name, authIndex: name, provider, email: `${name}@example.com`, plan: 'plus', disabled: false, priority,
+      windows: [], weeklyResetsAt: FAR, exhausted: false,
+      usage: { windows: weekly, credits: null, breakdown: [], resetCredits: null }, error: null, usageRead: true,
+    };
+  }
+  const POOL: PoolSnapshot = {
+    checkedAt: new Date(T0).toISOString(),
+    managementAvailable: true,
+    accounts: [pooled('work.json', 'codex', 10), pooled('alt.json', 'claude', 10)],
+  };
+  function pinned(claude: string | null, codex: string | null): Partial<PlanUsageServiceDeps> {
+    return {
+      readPool: vi.fn(async () => POOL),
+      readConfig: () => ({ claudePolling: true, refreshMinutes: 5, zaiSite: 'z.ai', access: {}, sources: [], preferredAccounts: { claude, codex } }),
+    };
+  }
+  const provider = (id: string) => getPlanUsageSnapshot()!.providers.find((p) => p.id === id)!;
+
+  it('makes a pinned, listed Codex pool account the active account', async () => {
+    startPlanUsageService(harness(pinned(null, 'codex:pool:work.json')).deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider('codex')).toMatchObject({ activeAccountKey: 'codex:pool:work.json', preferredAccountKey: 'codex:pool:work.json' });
+  });
+
+  it('falls back to the S1 rule when the pin names an account that is not listed', async () => {
+    startPlanUsageService(harness(pinned(null, 'codex:pool:gone.json')).deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider('codex')).toMatchObject({ activeAccountKey: 'codex:native', preferredAccountKey: null });
+  });
+
+  it('reports a Claude pin as preferred but keeps the native login active', async () => {
+    startPlanUsageService(harness(pinned('claude:pool:alt.json', null)).deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(provider('claude')).toMatchObject({ activeAccountKey: 'claude:native', preferredAccountKey: 'claude:pool:alt.json' });
+  });
+
+  it('refreshPoolNow reads the pool again 10 s after the last read', async () => {
+    const h = harness();
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.readPool).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await refreshPoolNow();
+    expect(h.readPool).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshPoolNow waits for a pool read in flight, then reads once more', async () => {
+    let release!: (snapshot: PoolSnapshot) => void;
+    let calls = 0;
+    const h = harness({
+      readPool: vi.fn(() => {
+        calls += 1;
+        return calls === 1 ? new Promise<PoolSnapshot>((resolve) => { release = resolve; }) : Promise.resolve(NO_POOL);
+      }),
+    });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+
+    const refreshed = refreshPoolNow();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(1);
+    release(NO_POOL);
+    await refreshed;
+    expect(calls).toBe(2);
+  });
+
+  it('isPlanUsageServiceRunning is false before start and true after', () => {
+    expect(isPlanUsageServiceRunning()).toBe(false);
+    startPlanUsageService(harness().deps);
+    expect(isPlanUsageServiceRunning()).toBe(true);
+  });
+
+  it('publishPlanUsageOverride throws outside fixture mode', () => {
+    startPlanUsageService(harness().deps);
+    expect(() => publishPlanUsageOverride(getPlanUsageSnapshot() ?? { generatedAt: '', refreshMinutes: 5, claudePolling: true, providers: [] }))
+      .toThrow('fixture mode only');
+  });
+});
+
 describe('fixture mode and redaction', () => {
   const fixture: PlanUsageSnapshot = {
     generatedAt: '2026-12-05T03:00:00.000Z',
@@ -728,13 +833,13 @@ describe('fixture mode and redaction', () => {
     claudePolling: true,
     providers: [{
       id: 'claude', name: 'Claude', plan: 'Max 20x', planLong: 'Claude Max 20x',
-      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native',
+      manageUsageUrl: 'https://claude.ai/settings/usage', activeAccountKey: 'claude:native', preferredAccountKey: null,
       accounts: [{
         key: 'claude:native', provider: 'claude', label: 'Claude Code sign-in', email: 'someone@example.com',
         isNative: true, plan: 'Max 20x', status: 'ok', error: null, stale: false, source: 'oauth',
         checkedAt: '2026-12-05T02:59:00.000Z', lastGoodAt: '2026-12-05T02:59:00.000Z',
         windows: [{ id: 'weekly', kind: 'weekly', label: 'Weekly', shortLabel: 'Wk', usedPercent: 20, resetsAt: FAR, windowMinutes: 10080, modelScope: null, limitReached: false }],
-        credits: null, breakdown: [], routingRank: null,
+        credits: null, breakdown: [], routingRank: null, resetCredits: null, needsSignIn: false,
       }],
     }],
   };
@@ -750,6 +855,18 @@ describe('fixture mode and redaction', () => {
     expect(h.readPool).not.toHaveBeenCalled();
     expect(h.emitted.length).toBeGreaterThanOrEqual(1);
     expect(account(h.emitted[0]!, 'claude:native')).toMatchObject({ source: 'fixture', email: null, windows: fixture.providers[0]!.accounts[0]!.windows });
+    expect(getPlanUsageAccountEmails()['claude:native']).toBe('someone@example.com');
+  });
+
+  it('keeps publishing a fixture override after a manual refresh (PAN-6058)', async () => {
+    const h = harness({ fixturePath: () => '/fixtures/plan-usage.json', readFile: async () => JSON.stringify(fixture) });
+    startPlanUsageService(h.deps);
+    await vi.advanceTimersByTimeAsync(0);
+    const switched = { ...getPlanUsageSnapshot()!, refreshMinutes: 15 };
+    publishPlanUsageOverride(switched);
+    await refreshPlanUsage({ manual: true });
+    expect(getPlanUsageSnapshot()!.refreshMinutes).toBe(15);
+    expect(h.emitted.at(-1)!.refreshMinutes).toBe(15);
     expect(getPlanUsageAccountEmails()['claude:native']).toBe('someone@example.com');
   });
 

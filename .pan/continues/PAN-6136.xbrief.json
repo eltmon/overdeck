@@ -1,0 +1,119 @@
+{
+  "version": "1",
+  "issueId": "PAN-6136",
+  "created": "2026-12-05T22:07:43.516Z",
+  "updated": "2026-12-05T22:41:05.918Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "wi1-switch-off-skip": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:07:43.516Z",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi1-switch-off-skip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:17:24.127Z"
+    },
+    "wi2-free-surfaces": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:17:34.816Z",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi2-free-surfaces.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:21:33.909Z"
+    },
+    "wi3-bounded-inodes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:21:36.039Z",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi3-bounded-inodes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:28:09.279Z"
+    },
+    "wi4-coalesced-scan": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:28:13.303Z",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi4-coalesced-scan.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:39:21.046Z"
+    },
+    "wi5-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6136",
+      "claimedAt": "2026-12-05T22:39:23.003Z",
+      "doneAt": "2026-12-05T22:41:05.918Z"
+    },
+    "wi5-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:05.918Z"
+    },
+    "wi5-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:05.918Z"
+    },
+    "wi5-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:41:05.918Z"
+    }
+  }
+}

@@ -1,15 +1,24 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
+_Last sequenced: 2026-12-06T02:41:45Z · model: claude-opus-5-5 · open: 776_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6034 | L | medium | ok |  |  | In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges. |
-| 1 | PAN-6130 | S | high | ok |  |  | In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago. |
+| 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
+| 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD. |
+| 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
+| 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
+| 1 | PAN-6168 | S | medium | ok |  |  | In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px. |
+| 1 | PAN-6174 | L | critical | ok |  |  | In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
+| 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
+| 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
+| 8 | PAN-6134 | S | critical | ok |  |  | Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host. |
+| 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
+| 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
@@ -30,6 +39,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 14 | PAN-5983 | M | high | ok |  |  | Auto-start retry after a failed remote start is refused as 'already running' with no agent alive, then abandoned for good. |
 | 14 | PAN-5994 | S | high | ok |  |  | Deleted-branch MR lookup can count an older merged MR on the same branch name; require reviewed head as ancestor of merged head. |
 | 14 | PAN-6006 | M | high | ok |  |  | Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones. |
+| 14 | PAN-6135 | M | high | ok |  |  | Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done. |
 | 15 | PAN-4547 | M | high | ok |  |  | Restore automatic close-out for verifying-on-main issues whose DoD fully passes; close_out.auto inert since PAN-3917 |
 | 15 | PAN-5791 | M | high | ok |  |  | GitHub twin of PAN-5789: auto-merge scheduler and 7 other PR listings run gh at the polyrepo wrapper root; botland never schedules. |
 | 15 | PAN-5794 | XS | high | ok |  |  | CodeRabbit Major on merged PR #5793: approval refresher still cannot refresh polyrepo member PRs, the gap PAN-5789 meant to close. |
@@ -55,6 +65,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 16 | PAN-6114 | M | high | ok |  |  | Bookkeeping-only .pan pushes restart PR CI and move HEAD under verification (19 of 69 cancellations); batch them, relax task done push rule. |
 | 16 | PAN-6123 | XS | high | ok |  |  | Isolation read-deny names old browser-profiles path; real profiles dir (cookies) is readable by isolated agents. One-line fix + test. |
 | 16 | PAN-6125 | M | high | ok |  |  | Follow-ups to closed PAN-6110: hook install follows symlinks, transient git-dir names leave placeholders (MERGE_HEAD). Overlaps PAN-6002. |
+| 16 | PAN-6176 | M | high | ok |  |  | Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt. |
 | 17 | PAN-5833 | M | high | ok |  |  | 18 unsettled CodeRabbit findings (6 major) on the merged boot resume dialog: stop-during-startup block, incident overwrite. |
 | 18 | PAN-5381 | S | high | ok |  |  | Dashboard main thread: findProjectByPath runs realpathSync on every project root per call (10.8% of profile); cache roots once. |
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
@@ -73,7 +84,6 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
-| 20 | PAN-6118 | S | high | ok |  |  | Notifications name an issue by id only; add a truncated title from cached data across dashboard, desktop, Electron and TTS. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -89,7 +99,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 32 | PAN-3566 | XS | critical | ok |  |  | Test-role launcher execs claude with no user prompt, so the role boots an idle REPL — the deterministic producer of zombie test agents. |
 | 32 | PAN-5537 | M | high | ok |  |  | Nothing emits review.approved, so the test role and browser UAT never run after review approval; re-emit it or retire the step. |
 | 33 | PAN-6064 | S | high | ok |  |  | Browser host (merged #6061): orphan-Chromium cleanup kills by args substring and the host lock is not atomic. |
-| 33 | PAN-6119 | S | high | ok |  | PAN-6058 | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
+| 33 | PAN-6119 | S | high | ok |  |  | PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'. |
 | 33 | PAN-6120 | M | high | ok |  |  | PAN-6057 follow-ups: Cancel scope, staggered resumes with PSI check, ACP 429 over-detection, deacon nudge overlap; S4 merged. |
 | 35 | PAN-3524 | M | critical | needs-refinement |  |  | A server-owned --changed verification loop relaunches through deacon freeze, review abort, pause and operator stop; peaked at 78 workers. |
 | 36 | PAN-4166 | S | critical | ok |  |  | write-sequence replays every superseded sequence commit and dies on an old one, so the ranked order never reaches origin/main |
@@ -105,6 +115,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 45 | PAN-3554 | M | critical | needs-refinement |  |  | Red main has no mechanical owner: it hid for ~5h because the merge gate renders red main as an empty queue, not an alarm. |
 | 45 | PAN-6022 | L | high | ok |  |  | Change attribution misses Bash-made edits (edit records only), so no turn card and lines get credited to a sibling conversation. |
 | 46 | PAN-3532 | S | critical | ok |  |  | CI runs only a hand-picked slice of the frontend suite, so main stayed red on frontend for hours while every run reported green. |
+| 46 | PAN-6132 | L | high | ok |  | PAN-6131, PAN-6129 | Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes. |
 | 47 | PAN-4241 | XS | high | ok |  |  | computeWorkspaceRepoRoots joins an absolute repoPath, so polyrepo repos named unlike their path (fe/frontend) are skipped by pan task done. |
 | 48 | PAN-5167 | S | critical | ok |  |  | Post-merge lifecycle refuses forever on one transient GitHub fetch failure; agent stays running and close-out is blocked. |
 | 49 | PAN-6083 | M | high | ok |  |  | Polyrepo close-out rm -r's the wrapper after git worktree remove fails, leaving stale worktree entries in every member repo. |
@@ -118,6 +129,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 58 | PAN-4392 | XS | high | ok |  |  | pan task done accepts an Item: trailer from another issue's merged commit (history-wide grep); gate passes with no evidence |
 | 59 | PAN-3500 | S | critical | ok |  |  | A review sub-role edited seven tracked files after writing its report and the changes were auto-committed into the feature history. |
 | 60 | PAN-3313 | S | critical | ok |  |  | A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials. |
+| 60 | PAN-6153 | S | high | ok |  |  | Composer judges "not found in transcript" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first. |
 | 62 | PAN-4391 | S | high | ok |  |  | pan worker run fails in polyrepo workspaces because the root is not a git repo; delegation is broken for MYN |
 | 66 | PAN-2706 | M | high | needs-refinement |  |  | Ghost test sessions absorb every test dispatch |
 | 67 | PAN-5228 | S | high | ok |  |  | Advisory CodeRabbit journal entries land last and hide stalled reviews from recoverStalledReviews and other last-entry readers. |
@@ -140,6 +152,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -158,6 +171,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -200,7 +214,6 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 147 | PAN-2905 | S | high | ok |  |  | Dashboard steady-state CPU ~50% keeps API responses at 0.5-1.5s |
 | 149 | PAN-2379 | S | high | ok |  |  | dependency install is warn-only + 60s timeout → false verify failures against empty node_modules (blocks swarm convergence) |
 | 150 | PAN-2421 | XS | high | ok |  |  | dashboard server route tests flake under full-suite verification load |
-| 150 | PAN-6038 | L | medium | ok |  |  | /ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar. |
 | 153 | PAN-4302 | M | high | ok |  |  | ~19 files exec gh directly, bypassing runGh: spend is unattributed and keeps hitting GitHub during quota pause. Follow-up to PAN-4291 |
 | 154 | PAN-2080 | M | high | needs-refinement |  | PAN-2079 | External transports (email/Slack/push/TTS) still plausible; its stated dependency on the PAN-2079 Inbox spine is undercut by boot… |
 | 155 | PAN-5048 | M | high | ok |  |  | Needs-you drops an unanswered AskUserQuestion seconds after its phone push; the phone shows 'already answered' with no card. |
@@ -234,13 +247,13 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 199 | PAN-3274 | S | high | needs-refinement |  |  | A test-role agent spawned and never ran a turn, holding an approved CI-green issue out of the merge gate behind a stale failed verdict. |
 | 200 | PAN-5488 | S | high | ok |  |  | Plan dialog header Stop completes planning while footer Stop aborts to Todo; same label, opposite outcomes. |
 | 200 | PAN-5544 | S | high | ok |  |  | Flywheel author/assignee rail hardcodes login eltmon in skill, role and vision; non-maintainer installs skip or ungate issues. |
-| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first. |
+| 200 | PAN-6086 | M | medium | ok |  |  | Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged. |
 | 201 | PAN-5548 | XS | high | ok |  |  | CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544. |
-| 201 | PAN-6057 | L | high | ok |  |  | Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls. |
 | 203 | PAN-4342 | M | medium | ok |  |  | Re-review rounds resume every lane on its own round-1 findings; give each round one fresh critic lane (Deft method) |
 | 204 | PAN-3174 | S | high | ok |  |  | Polyrepo UAT stacks 504: Traefik labels carry the old myn- prefix, Traefik isn't on the overdeck-* devnet, and the fe port is wrong. |
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
+| 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -291,7 +304,6 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 260 | PAN-4345 | XS | medium | ok |  |  | Terse gate-integrity rule (fix the work, never the gate) plus a Rule Authority note in rule authoring |
 | 261 | PAN-3013 | XS | high | ok |  |  | Role-spawn wrote 26 session-scoped hook paths into the durable ~/.claude/settings.json; they fail on every Linear tool call forever. |
 | 262 | PAN-3771 | M | high | ok |  |  | Conversation search silently empty end-to-end: palette flag off by default, FTS scan manual-only, no summaries. |
-| 262 | PAN-6056 | L | medium | ok |  |  | Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570. |
 | 263 | PAN-4530 | XS | medium | ok |  |  | Flywheel skill: define 'pipeline clear', go idle with conversation open, and never stop on a stuck pipeline |
 | 264 | PAN-3533 | L | high | ok |  |  | No per-project resource partitioning, so one project's docker stacks and installs starve another project's pipeline and the dashboard. |
 | 265 | PAN-3107 | S | high | ok |  |  | OOM spikes are unattributable after the fact; productize the machine-local memory-attribution census stopgap. |
@@ -311,61 +323,67 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 282 | PAN-4811 | M | medium | ok |  |  | Lanes on a new Fly VM plus gauntlet.fly.max_vms cap; PAN-4743 landed the Fly target door, so this is now unblocked. |
 | 283 | PAN-5079 | S | high | ok |  |  | pan task claim/cancel/done write any id, so a typo leaves a stray row in the committed continue file an agent can't remove. |
 | 284 | PAN-5446 | S | medium | ok |  |  | 7 CodeRabbit findings on merged PAN-4590 sast gate; 2 Major: dirty scans not bound to tree, incomplete scans reported as scanned |
+| 284 | PAN-6139 | XL | medium | ok | ✓ |  | Epic: hand work to Overdeck from Slack and Linear (Pogon gap); Linear child PAN-6140 in pipeline, Slack waits on it. |
 | 285 | PAN-4778 | S | medium | ok |  |  | Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image. |
+| 285 | PAN-6146 | M | medium | ok |  | PAN-6140 | Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings. |
+| 286 | PAN-6147 | M | medium | ok |  | PAN-6140, PAN-6146 | Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map. |
 | 287 | PAN-2211 | M | high | ok |  |  | writeSwarmSlotCompletion has no production caller; pan done in a slot workspace must record it. Swarm is dormant (Cut D11). |
-| 287 | PAN-570 | XS | medium | ok |  | PAN-2642, PAN-6056 | PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it. |
+| 287 | PAN-570 | XS | medium | needs-refinement |  | PAN-2642 | PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close. |
+| 287 | PAN-6148 | M | medium | ok |  | PAN-6147 | Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session. |
 | 288 | PAN-2210 | M | high | ok |  |  | Rewritten pan done has no slot handling: a slot agent takes the issue-level PR/review path. Must record slot completion only. |
+| 288 | PAN-6149 | S | medium | ok |  | PAN-6147, PAN-6148 | Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation. |
+| 290 | PAN-6150 | S | medium | ok |  | PAN-6140, PAN-6146, PAN-6147, PAN-6148, PAN-6149 | Linear agent: register Overdeck's Linear app, set Worker secrets, run live end-to-end check on a test workspace. |
 | 292 | PAN-2754 | S | high | ok |  |  | `always` is inert |
+| 292 | PAN-6141 | L | medium | ok |  | PAN-6140 | Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons. |
 | 293 | PAN-2809 | M | high | ok |  |  | Live-terminal Playwright UAT blocked in containerized workspaces (node-pty musl/glibc mismatch + Vite/Traefik WS Origin 403) |
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6039 | L | medium | ok |  | PAN-6038 | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
-| 300 | PAN-6040 | L | medium | ok |  | PAN-6038 | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
+| 300 | PAN-6039 | L | medium | ok |  |  | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
+| 300 | PAN-6040 | L | medium | ok |  |  | In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038). |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
-| 302 | PAN-6042 | L | medium | ok |  | PAN-6038 | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
+| 302 | PAN-6042 | L | medium | ok |  |  | Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2. |
 | 303 | PAN-6041 | M | medium | ok |  | PAN-6040 | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4. |
-| 304 | PAN-6044 | L | medium | ok |  |  | Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged. |
 | 305 | PAN-466 | M | high | ok |  |  | Add QwenCoder CLI as a supported runtime alongside Claude Code and Codex |
 | 306 | PAN-6043 | L | medium | ok |  | PAN-6042 | Agent observability: console, network, HAR, intercept, emulation, storage, PDF, recording; needs P6. |
-| 308 | PAN-6045 | L | medium | ok |  | PAN-6044 | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
-| 310 | PAN-6047 | L | medium | ok |  | PAN-6038, PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
+| 308 | PAN-6045 | L | medium | ok |  |  | Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles. |
+| 310 | PAN-6047 | L | medium | ok |  | PAN-6042 | Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6. |
+| 310 | PAN-6138 | L | low | ok |  |  | Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit. |
 | 311 | PAN-1311 | M | high | needs-refinement |  |  | Swarm: fast-track tier |
 | 313 | PAN-4863 | S | medium | ok |  |  | Manual AC-10 check of Anywhere connect on a real systemd VPS; needs a release shipping `pan connect` and a human-provisioned VPS. |
 | 314 | PAN-1246 | M | high | ok |  |  | Perf: projection-cached VCS driver for diff/checkpoint reads (port of t3code #2586) |
 | 315 | PAN-1253 | M | high | needs-refinement |  |  | Flywheel: respect issue dependencies before autopicking work |
 | 316 | PAN-1357 | M | high | ok |  |  | Template conversations: load curated skill bundles into a single conversation |
-| 316 | PAN-6058 | L | medium | ok |  |  | Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray. |
-| 316 | PAN-6121 | S | medium | needs-refinement |  | PAN-6058 | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
+| 316 | PAN-6121 | S | medium | needs-refinement |  |  | Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts. |
 | 317 | PAN-1915 | M | high | ok |  |  | enhancement(security): API key at-rest hardening |
-| 318 | PAN-3333 | M | medium | ok |  | PAN-6056 | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
+| 318 | PAN-3333 | M | medium | ok |  |  | Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table. |
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
-| 320 | PAN-6049 | M | low | ok |  | PAN-6038 | DevTools docked in the browser pane; needs P2 stream. |
-| 320 | PAN-6071 | M | medium | ok |  | PAN-6038, PAN-6039, PAN-6044 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
+| 320 | PAN-6049 | M | low | ok |  |  | DevTools docked in the browser pane; needs P2 stream. |
+| 320 | PAN-6071 | M | medium | ok |  | PAN-6039 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 325 | PAN-6046 | L | low | ok |  | PAN-6044 | Password manager and passkeys/security keys in browser profiles; needs P8. |
-| 325 | PAN-6052 | M | low | ok |  | PAN-6038 | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
+| 325 | PAN-6046 | L | low | ok |  |  | Password manager and passkeys/security keys in browser profiles; needs P8. |
+| 325 | PAN-6052 | M | low | ok |  |  | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
 | 329 | PAN-1452 | M | high | ok |  |  | PAN-1381 follow-up: per-reviewer restart with model override (architectural mismatch with PAN-1048) |
 | 330 | PAN-1553 | M | high | ok |  |  | Investigate Claude Code Fast mode support (and fast-tier pricing) |
-| 330 | PAN-6048 | L | low | ok |  | PAN-6044 | Manifest V3 Chrome extensions in browser profiles; needs P8. |
+| 330 | PAN-6048 | L | low | ok |  |  | Manifest V3 Chrome extensions in browser profiles; needs P8. |
 | 334 | PAN-1479 | M | high | ok |  |  | RTK: Add telemetry to measure token savings from bash output compression |
-| 335 | PAN-6050 | XL | low | ok |  | PAN-6038, PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
-| 335 | PAN-6051 | L | low | ok |  | PAN-6038 | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
+| 335 | PAN-6050 | XL | low | ok |  | PAN-6042 | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6. |
+| 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
 | 340 | PAN-5496 | S | medium | ok |  |  | MCP relay S-G: daily Certificate Transparency watch for the relay hostname; ships with S-E. S-D (PAN-5493) closed; unblocked. |
 | 341 | PAN-1984 | XS | high | ok |  |  | Migrate or delete the 18 dead panopticon.db modules referenced by ~30 test files (#1983 follow-up) |
-| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins. |
+| 341 | PAN-5602 | M | medium | ok |  |  | Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins. |
 | 342 | PAN-1913 | XS | high | ok |  |  | Project description: show on click, edit in dashboard, mirror into the project layer (and document what's in .pan and ~/.panopticon) |
 | 345 | PAN-955 | S | high | ok |  |  | Workspace devcontainer template versioning + re-render on demand |
 | 346 | PAN-807 | L | high | ok |  |  | Epic C: Workspace state sanity on spawn |
@@ -449,6 +467,7 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 | 455 | PAN-5317 | S | medium | ok |  |  | CodeRabbit follow-up on PR #5127: route live Codex app-server sends correctly; no replayable mail for keyed sends. |
 | 455 | PAN-5565 | XS | medium | ok |  |  | CodeRabbit follow-up on merged PAN-5541: close only the answered request; keep seeded queries fresh in a test. |
 | 455 | PAN-5988 | XS | medium | ok |  |  | 4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording. |
+| 455 | PAN-6166 | XS | medium | ok |  |  | 2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item. |
 | 456 | PAN-5560 | S | medium | ok |  |  | pan docs reindex ignores docs.* config and, from an npm install, silently overwrites a full index with a partial corpus. |
 | 456 | PAN-5903 | M | medium | ok |  |  | Resources: close one agentless pane or all idle ones via the action door; bulk close skips unknown-children panes. |
 | 457 | PAN-2976 | L | medium | ok |  |  | Generalize the ACP harness to any capability-passing ACP CLI: named adapters plus a config-declared custom-agent escape hatch. |
@@ -765,13 +784,29 @@ _Last sequenced: 2026-12-05T20:55:59Z · model: claude-opus-5-5 · open: 757_
 
 ## Rationale detail
 
-### PAN-6034 (rank 1)
+### PAN-6140 (rank 1)
 
-New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.
+New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.
 
-### PAN-6130 (rank 1)
+### PAN-6143 (rank 1)
 
-New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.
+In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.
+
+### PAN-6151 (rank 1)
+
+New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.
+
+### PAN-6156 (rank 1)
+
+New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.
+
+### PAN-6168 (rank 1)
+
+New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.
+
+### PAN-6174 (rank 1)
+
+New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.
 
 ### PAN-5567 (rank 5)
 
@@ -784,6 +819,26 @@ New bug: operators choose Auto believing it gates destructive calls, and a proje
 ### PAN-5385 (rank 8)
 
 New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.
+
+### PAN-6131 (rank 8)
+
+New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.
+
+### PAN-6133 (rank 8)
+
+New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.
+
+### PAN-6134 (rank 8)
+
+New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.
+
+### PAN-6162 (rank 8)
+
+New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).
+
+### PAN-6177 (rank 8)
+
+New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.
 
 ### PAN-5685 (rank 9)
 
@@ -864,6 +919,10 @@ New substrate follow-up from the #5991 review (PAN-5964/PAN-5963, merged): a fal
 ### PAN-6006 (rank 14)
 
 Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.
+
+### PAN-6135 (rank 14)
+
+New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.
 
 ### PAN-4547 (rank 15)
 
@@ -965,6 +1024,10 @@ New issue: the isolation policy denies a path the browser host no longer uses, s
 
 New issue from the PAN-6110 hotfix review: a symlink-following hook install and leftover transient git-dir placeholders can break host git, and item 2 is the open design question of PAN-6002, so this ranks just above it in the substrate band.
 
+### PAN-6176 (rank 16)
+
+New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.
+
 ### PAN-5833 (rank 17)
 
 New follow-up to PAN-5803, which merged before its CodeRabbit review was settled. Six findings are major correctness bugs in substrate recovery code (a stop during startup can block later Resume all runs, boot recovery can replace a newer Herdr incident, a vanishing pause-state file aborts the boot scan), so it ranks directly after its parent.
@@ -1037,53 +1100,9 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
-### PAN-6118 (rank 20)
-
-New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.
-
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
-
-### PAN-4705 (rank 23)
-
-New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
-
-### PAN-6093 (rank 24)
-
-New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
-
-### PAN-6117 (rank 24)
-
-New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
-
-### PAN-4555 (rank 26)
-
-Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
-
-### PAN-4572 (rank 26)
-
-PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
-
-### PAN-5962 (rank 27)
-
-New, reproduced race found while planning PAN-5953: a leaked loop runs duplicate vault syncs after a restart. Small fix with a ready regression test, but no label and limited blast radius, so medium.
-
-### PAN-4217 (rank 28)
-
-New bug discovered on PAN-4199. The vbrief-ac verification gate and the pan done preflight both count acceptance-criterion sub-items, but updateSubItemStatus has no production caller and the feedback names a nonexistent 'pan task close' verb, so every plan with nested ACs fails verification until an agent hand-writes a script. It blocks the pipeline's verification step directly, so it ranks critical in the free slot right after the other in-pipeline pickup blockers.
-
-### PAN-4708 (rank 30)
-
-New substrate-improvement issue, the second hot-file conflict source after in-pipeline PAN-4697; on 2026-11-01 it forced merge-main cycles and fresh head reviews on three PRs. It takes the free rank 27 beside its sibling so no other node moves, and it stays needs-refinement because the body asks for a decision among three fixes (frontmatter-generated nav, per-group fragments, JSON merge driver) before work starts.
-
-### PAN-6124 (rank 30)
-
-New issue: the findings are low severity while /ws/browser stays admin-only, but item 6 is a precondition for PAN-6042 (agent browser control), so it ranks in the substrate band below the pipeline-blocking fixes.
-
-### PAN-6126 (rank 30)
-
-New issue: two pickers disagree on agent counts because of a projectKey resolution mismatch, which misreports polyrepo work; it carries the substrate label floor but is UI consistency, so it ranks at the bottom of the high band.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1092,34 +1111,86 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T20:55:59Z",
+  "generatedAt": "2026-12-06T02:41:45Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 757,
+  "openCount": 776,
   "nodes": [
     {
-      "issue": "PAN-6034",
+      "issue": "PAN-6140",
       "rank": 1,
       "size": "L",
       "importance": "medium",
-      "score": 52,
+      "score": 62,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline: Home composer parity (attach, / commands, $ skills, Send mode); starts only after PAN-6032 merges.",
-      "rationale": "New in-pipeline issue pinned at rank 1; its body states it depends on PAN-6032 because both change HomeComposer.tsx.",
+      "why": "In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses.",
+      "rationale": "New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.",
       "gate": "auto",
       "planning": "auto"
     },
     {
-      "issue": "PAN-6130",
+      "issue": "PAN-6143",
       "rank": 1,
-      "size": "S",
-      "importance": "high",
-      "score": 68,
+      "size": "L",
+      "importance": "medium",
+      "score": 55,
       "condition": "ok",
       "dependsOn": [],
-      "why": "In pipeline: merge train rows show bare ids (PR titled with id only) and zero-time readySince gives ready 739954d ago.",
-      "rationale": "New in-pipeline issue pinned at rank 1; same operator complaint as PAN-6118 (ids without titles), and the zero-time readySince also mis-sorts train cars.",
+      "why": "In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD.",
+      "rationale": "In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6151",
+      "rank": 1,
+      "size": "M",
+      "importance": "critical",
+      "score": 88,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in \"measuring\" for minutes.",
+      "rationale": "New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6156",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path).",
+      "rationale": "New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6168",
+      "rank": 1,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: Simple Home composer row wraps Send onto a second line after PAN-6034; keep Send on row 1 at 1024-1600 px.",
+      "rationale": "New in-pipeline regression from the merged PAN-6034 composer parity work, pinned at rank 1; UI layout fix with Playwright width tests, so medium importance.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6174",
+      "rank": 1,
+      "size": "L",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout.",
+      "rationale": "New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1159,6 +1230,71 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix",
       "rationale": "New issue. Phones (iOS, Android) and the connector cannot reach the machine at all, directly or through the relay, because RtcTransport.accept awaits ICE servers before registering the signalling session and drops trickle candidates that arrive in that window. The root cause and the fix (buffer candidates from offer acceptance) are stated in the body and touch only the dashboard server, so this is a small, well-defined fix for a full outage of a shipped feature. It takes the open rank-8 slot ahead of the remaining pipeline-substrate bugs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6131",
+      "rank": 8,
+      "size": "M",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver.",
+      "rationale": "New substrate issue ranked in the critical tier: since agent isolation went live, work agents on SSH remotes cannot push, which stops the pipeline for every MYN repo; the body gives a clear forwarded-push fix and acceptance tests.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6133",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands.",
+      "rationale": "New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6134",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 82,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host.",
+      "rationale": "New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6162",
+      "rank": 8,
+      "size": "S",
+      "importance": "critical",
+      "score": 80,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch.",
+      "rationale": "New substrate bug ranked beside PAN-6133 in the critical tier: it is the second isolation leftover that blocks a sandboxed agent's pan done (seen on PAN-6109), the body states it must be fixed before isolation is turned back on (the PAN-6132 gate), and the fix is small and named (root-anchored overdeck-exclude entries written with the isolation policy).",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6177",
+      "rank": 8,
+      "size": "M",
+      "importance": "critical",
+      "score": 84,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "A hung health-collection phase holds the spawn gate in \"measuring\" and refuses every start; bound phases, fail closed on agent count.",
+      "rationale": "New split from PAN-6174 (item 5). A collection phase with no timeout keeps system health in measuring, and evaluateSpawnGuardrails then refuses every work start, so it blocks the pipeline itself. Ranked with the other critical pipeline blockers at 8; well-specified AC with fake-timer tests and a docs update.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1419,6 +1555,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "Reaper keep rules: see stash merge commits, hash-check edited Overdeck-written files, inspect .devcontainer, find ignored nested clones.",
       "rationale": "Its dependency PAN-5990 merged (PR #6005) and closed, so it is now unblocked and takes rank 14 as the remaining reaper data-loss follow-up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6135",
+      "rank": 14,
+      "size": "M",
+      "importance": "high",
+      "score": 70,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Retried polyrepo workspace creation skips root .gitignore/dev; planning then leaves an empty root git repo that blocks start and pan done.",
+      "rationale": "New pipeline bug for polyrepo projects (seen on MIN-1211): a half-made workspace is not completed on retry and planning completion leaves a zero-commit root repo, so the work agent cannot start or finish; a manual workaround exists, so it ranks high rather than critical.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1748,6 +1897,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
+      "issue": "PAN-6176",
+      "rank": 16,
+      "size": "M",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Cap concurrent background child processes so spawn bursts queue instead of starving the event loop; critical spawns exempt.",
+      "rationale": "New split from PAN-6174 (item 4). Substrate hardening that bounds spawn bursts the PAN-6151/6174 count reductions leave unbounded; not pipeline-blocking, so it sits with the other high-importance dashboard performance work at 16.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-5833",
       "rank": 17,
       "size": "M",
@@ -1982,19 +2144,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
-      "issue": "PAN-6118",
-      "rank": 20,
-      "size": "S",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Notifications name an issue by id only; add a truncated title from cached data across dashboard, desktop, Electron and TTS.",
-      "rationale": "New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4675",
       "rank": 22,
       "size": "S",
@@ -2196,11 +2345,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "high",
       "score": 58,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6058"
-      ],
+      "dependsOn": [],
       "why": "PAN-6058 review follow-ups: idle-check vs restart race kills a starting turn; Codex login identity falls back to literal 'oauth'.",
-      "rationale": "New follow-up to in-review PAN-6058 (#6108); waits on that PR merging. PAN-6121 duplicates it.",
+      "rationale": "PAN-6058 merged (#6108), so its dependency is dropped and the follow-up is workable now; rank held at 33.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2400,6 +2547,22 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
+      "issue": "PAN-6132",
+      "rank": 46,
+      "size": "L",
+      "importance": "high",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6131",
+        "PAN-6129"
+      ],
+      "why": "Isolation stays off until a sandboxed agent runs plan to merge-main with zero operator prompts; needs an E2E test over SSH remotes.",
+      "rationale": "New substrate issue recording the decision to keep agent isolation off; it is the acceptance gate for re-enabling it, so it follows the open sandbox git fixes PAN-6131 and PAN-6129. Isolation being off means it does not block the pipeline today.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-4241",
       "rank": 47,
       "size": "XS",
@@ -2565,6 +2728,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "A transient upstream stream error benches CLIProxy's only auth: ~70% of GPT-routed inference 503s with a message that blames credentials.",
       "rationale": "New this pass. A transient upstream stream error benches CLIProxy's only auth entry, so every GPT-routed request returns 503 auth_unavailable until an internal cooldown lapses — 35 failures against 14 successes in one hour, with valid credentials throughout. The message reads as 'your credentials are gone' and sends the operator to re-authenticate, which fixes nothing. Every GPT-routed agent on the machine is affected at once.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6153",
+      "rank": 60,
+      "size": "S",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Composer judges \"not found in transcript\" from a stale live feed and prompts resends that duplicate prompts; re-read over HTTP first.",
+      "rationale": "New operator-hit bug: a false delivery warning after pan reload led to a duplicate prompt. Small, well-specified fix in useComposerEchoes; the open feed-recovery question is out of scope.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2855,6 +3031,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
+      "issue": "PAN-6159",
+      "rank": 82,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog.",
+      "rationale": "New measured dashboard latency bug with a clear fix; ranked with other dashboard responsiveness work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3088,6 +3277,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one.",
       "rationale": "New issue: after a fork or handoff the dashboard stays on the source, and messages typed while the fork prepares go to the wrong conversation.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6158",
+      "rank": 97,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
+      "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3629,19 +3831,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
-      "issue": "PAN-6038",
-      "rank": 150,
-      "size": "L",
-      "importance": "medium",
-      "score": 60,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "/ws/browser stream protocol and BrowserPane viewer with take/release; P1 host merged, so this is the next browser pillar.",
-      "rationale": "Raised from 297 to 150 because PAN-6037 (browser host) merged in #6061, leaving this as the unblocked next pillar of the PAN-6035 browser epic.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4302",
       "rank": 153,
       "size": "M",
@@ -4066,8 +4255,8 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "score": 54,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Refresh public token spend report and Gource video; wait for PAN-6109 (batched backfill writes) to land first.",
-      "rationale": "Rank kept at 200; dropped PAN-6109 from dependsOn because it left the backlog into planned work, but the backfill should still wait for it.",
+      "why": "Refresh public token spend report and Gource video; its blocker PAN-6109 (batched backfill writes) has merged.",
+      "rationale": "Rank kept at 200; PAN-6109 merged and closed, so its dependency is dropped and the backfill re-run is unblocked.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4081,19 +4270,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "CodeRabbit follow-up issues hard-code assignee eltmon; other operators' Flywheel gate never passes them. Sibling of PAN-5544.",
       "rationale": "New: same hard-coded-operator defect as PAN-5544 (rank 200) in advisory-followup.ts; small fix that makes CodeRabbit follow-ups work for non-maintainer installs, so it sits right after its sibling.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6057",
-      "rank": 201,
-      "size": "L",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S4: limit detection and auto-continue for every harness, near-limit warnings; prevents silent fleet stalls.",
-      "rationale": "S1 (PAN-6054) merged, so S4 is unblocked; it moves up beside other high-importance items of the same score.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4144,6 +4320,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first.",
       "rationale": "New CodeRabbit relay on the PAN-6066 PR: four minor findings, two of which duplicate PAN-6088 items, so it needs deduping against PAN-6088 before pickup.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6175",
+      "rank": 205,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged.",
+      "rationale": "New auto-filed CodeRabbit follow-up; placed with other medium follow-ups since one Major checkpoint finding is real but the rest are minor/docs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -4773,19 +4962,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
-      "issue": "PAN-6056",
-      "rank": 262,
-      "size": "L",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S3: Usage page (Limits, Cost, Tokens) replaces Costs page; account_key on cost events; delivers PAN-570.",
-      "rationale": "S1 (PAN-6054) merged, so S3 is unblocked and moves up slightly, staying behind S4.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4530",
       "rank": 263,
       "size": "XS",
@@ -5027,6 +5203,20 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
+      "issue": "PAN-6139",
+      "rank": 284,
+      "size": "XL",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Epic: hand work to Overdeck from Slack and Linear (Pogon gap); Linear child PAN-6140 in pipeline, Slack waits on it.",
+      "rationale": "New epic with operator decisions D-1 to D-5; ranked by its children, led by the in-pipeline PAN-6140 and its machine-side sibling PAN-6146.",
+      "gate": "auto",
+      "planning": "auto",
+      "isEpic": true
+    },
+    {
       "issue": "PAN-4778",
       "rank": 285,
       "size": "S",
@@ -5036,6 +5226,37 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "Workspace-image CI never published: wrong Fly app, fly not on PATH, no FLY_API_TOKEN (operator). Fly VMs run a June image.",
       "rationale": "New, found while planning PAN-4682; sits next to it because both fix the Fly image path, and until it ships Fly VMs miss the #4652/#4296 Dockerfile changes. Workflow edits need an SSH push and the secret needs an operator.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6146",
+      "rank": 285,
+      "size": "M",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140"
+      ],
+      "why": "Linear agent: machine-side integration intake (sealed frames, token client) plus install and allowlist in Settings.",
+      "rationale": "New sibling split from PAN-6140; it is the shared machine intake that PAN-6147 to PAN-6150 and Slack PAN-6141 build on.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6147",
+      "rank": 286,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140",
+        "PAN-6146"
+      ],
+      "why": "Linear agent: delegating an issue to Overdeck runs it via pan start; a stop signal stops it. Owns the session map.",
+      "rationale": "New sibling of PAN-6140; depends on the Worker intake and machine intake, and owns the session map the mirroring issue needs.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5058,13 +5279,27 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "size": "XS",
       "importance": "medium",
       "score": 50,
+      "condition": "needs-refinement",
+      "dependsOn": [
+        "PAN-2642"
+      ],
+      "why": "PLAN badge on plan-covered costs; PAN-6056 (#6107) shipped a PLAN badge in the Usage page, so verify and likely close.",
+      "rationale": "Rank unchanged; S3 (PAN-6056) merged with a PLAN badge in its breakdown tabs, so this issue may already be delivered and needs a check before anyone picks it up.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6148",
+      "rank": 287,
+      "size": "M",
+      "importance": "medium",
+      "score": 54,
       "condition": "ok",
       "dependsOn": [
-        "PAN-2642",
-        "PAN-6056"
+        "PAN-6147"
       ],
-      "why": "PLAN badge on plan-covered costs; now delivered inside plan-usage S3 (PAN-6056), so pick up with or after it.",
-      "rationale": "PAN-2065's re-scope states the PLAN badge is delivered in S3 (PAN-6056); moved next to S3 and given a dependency so it is not built twice.",
+      "why": "Linear agent: mirror progress, xBRIEF plan, questions, PR link and result into the Linear Agent Session.",
+      "rationale": "New sibling; depends on PAN-6147's session map and posts the elicitations that PAN-6149 answers.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5082,6 +5317,41 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
+      "issue": "PAN-6149",
+      "rank": 288,
+      "size": "S",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6147",
+        "PAN-6148"
+      ],
+      "why": "Linear agent: Linear replies answer pending questions or steer; an @mention starts a project conversation.",
+      "rationale": "New sibling; needs delegation (PAN-6147) and mirroring (PAN-6148) first.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6150",
+      "rank": 290,
+      "size": "S",
+      "importance": "medium",
+      "score": 50,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140",
+        "PAN-6146",
+        "PAN-6147",
+        "PAN-6148",
+        "PAN-6149"
+      ],
+      "why": "Linear agent: register Overdeck's Linear app, set Worker secrets, run live end-to-end check on a test workspace.",
+      "rationale": "New closing sibling; runs only after every other Linear child lands, and wrangler deploy stays operator-only.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-2754",
       "rank": 292,
       "size": "S",
@@ -5090,6 +5360,21 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "condition": "ok",
       "dependsOn": [],
       "why": "`always` is inert",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6141",
+      "rank": 292,
+      "size": "L",
+      "importance": "medium",
+      "score": 54,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6140"
+      ],
+      "why": "Slack bot: @mention or DM Overdeck in Slack to start work; questions and approvals arrive as DMs with buttons.",
+      "rationale": "New epic child; body says plan only after PAN-6140's shared intake merges, so it ranks behind the Linear siblings.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5151,9 +5436,7 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 54,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream.",
       "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
@@ -5166,9 +5449,7 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "In pipeline: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks); needs the P2 stream (PAN-6038).",
       "rationale": "Re-entered the open backlog while in pipeline, so it is pinned at its prior rank 300 with its prior size, score and dependencies restored.",
       "gate": "auto",
@@ -5205,9 +5486,7 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 56,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Agent browser control: browser_* MCP tools and pan browser verbs on the tab the human sees; needs P2.",
       "rationale": "Rank held: the Flywheel's PAN-6037 review added prerequisites (per-owner cookie jars, a navigation allowlist, status polling without a child process); scope grows but order is unchanged.",
       "gate": "auto",
@@ -5225,19 +5504,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       ],
       "why": "Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); needs P4.",
       "rationale": "Rank unchanged; restored PAN-6040 to dependsOn because Design Mode (P4) is back in the open backlog and still gates delivery.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6044",
-      "rank": 304,
-      "size": "L",
-      "importance": "medium",
-      "score": 50,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Browser profiles, scopes, per-machine partitions, identity, site permissions, cert trust; P0 and P1 merged.",
-      "rationale": "Rank unchanged; dropped PAN-6037 from dependsOn because the browser host merged (#6061).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5275,11 +5541,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Import cookies from Chrome-family, Firefox/Zen, Safari and JSON on macOS/Linux/Windows; needs P8 profiles.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5291,11 +5555,23 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "score": 46,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
         "PAN-6042"
       ],
       "why": "Dev-server discovery; browse linked-machine and Fly workspaces through their network; needs P2 and P6.",
-      "rationale": "Remote preview across linked machines; depends on P2 and P6.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6138",
+      "rank": 310,
+      "size": "L",
+      "importance": "low",
+      "score": 36,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Browser P8c: bind certificate trust to the cert Chromium received; needs a design, CDP hides the cert before commit.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5362,30 +5638,15 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "planning": "auto"
     },
     {
-      "issue": "PAN-6058",
-      "rank": 316,
-      "size": "L",
-      "importance": "medium",
-      "score": 44,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Plan usage S5: per-account gauges, switching, Codex reset credits, per-machine usage, mobile and tray.",
-      "rationale": "S1 (PAN-6054) merged, so S5 is unblocked; rank unchanged because it is still the polish slice.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-6121",
       "rank": 316,
       "size": "S",
       "importance": "medium",
       "score": 30,
       "condition": "needs-refinement",
-      "dependsOn": [
-        "PAN-6058"
-      ],
+      "dependsOn": [],
       "why": "Duplicate of PAN-6119 (same two PAN-6058 security-review findings, filed twice); close one before work starts.",
-      "rationale": "New issue that repeats PAN-6119's two findings; marked needs-refinement so only one of the pair is picked.",
+      "rationale": "PAN-6058 merged, so its dependency is dropped; still a duplicate of PAN-6119 and stays needs-refinement.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5408,11 +5669,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "medium",
       "score": 46,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6056"
-      ],
+      "dependsOn": [],
       "why": "Model pickers show $/1M, useless under a subscription; show relative plan drain, reading S3's plan-capacity table.",
-      "rationale": "The plan-usage epic names it as related and S3 (PAN-6056) adds the plan-capacity table it reads, so it now has a concrete prerequisite and moves up behind S3.",
+      "rationale": "Rank unchanged; dropped PAN-6056 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5448,11 +5707,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "low",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "DevTools docked in the browser pane; needs P2 stream.",
-      "rationale": "Developer convenience pillar; lower priority than the core loop.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5464,11 +5721,10 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "score": 48,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
-        "PAN-6039",
-        "PAN-6044"
+        "PAN-6039"
       ],
       "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5531,11 +5787,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "low",
       "score": 40,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5546,11 +5800,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "low",
       "score": 38,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2.",
-      "rationale": "Capture and sharing features; late in the epic order.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5626,11 +5878,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6044"
-      ],
+      "dependsOn": [],
       "why": "Manifest V3 Chrome extensions in browser profiles; needs P8.",
-      "rationale": "Extension support is late-order parity work.",
+      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5654,11 +5904,10 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "score": 36,
       "condition": "ok",
       "dependsOn": [
-        "PAN-6038",
         "PAN-6042"
       ],
       "why": "Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 and P6.",
-      "rationale": "Native desktop rendering is an explicit later upgrade per the PRD core decision.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5669,11 +5918,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "importance": "low",
       "score": 36,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6038"
-      ],
+      "dependsOn": [],
       "why": "Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2.",
-      "rationale": "Mobile surface comes after the dashboard and desktop pillars.",
+      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5760,8 +6007,8 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "score": 46,
       "condition": "ok",
       "dependsOn": [],
-      "why": "Live Grok Bot and Muse relay checkpoints; W-5 now also covers the xAI catalog listing (fix PUBLISHING.md). Needs operator sign-ins.",
-      "rationale": "Relay S-E (PAN-5494) merged, so the last dependency is dropped; rank stays because the remaining gate is operator sign-ins, not code. Rank unchanged on 2026-12-03: a new comment adds the Grok Bot catalog-listing facts to W-5, and PAN-5954 leaves its ChatGPT/Claude live checks here; still gated on operator sign-ins.",
+      "why": "Live Grok Bot, Muse, ChatGPT and Claude checks over the relay; relay deployed and CP-3 passed 2026-12-05. Needs operator sign-ins.",
+      "rationale": "Rank unchanged on 2026-12-05: the relay is now deployed and CP-3 passed, so the checkpoints can run, but each still needs the operator to sign in.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -6795,6 +7042,19 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "dependsOn": [],
       "why": "4 Minor CodeRabbit findings on merged PAN-5974 PR #5984: 2 watchdog.ts (overlap PAN-5987 item 2), 2 docs wording.",
       "rationale": "New CodeRabbit follow-up; its two watchdog.ts findings overlap PAN-5987 and are best fixed in the same change.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6166",
+      "rank": 455,
+      "size": "XS",
+      "importance": "medium",
+      "score": 46,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "2 Minor CodeRabbit findings on merged PAN-6144 PR #6163: plan-run name mismatch, journal read failure hiding turn-end item.",
+      "rationale": "New CodeRabbit follow-up on the merged false Needs-you fix; both findings can still mis-report planner turn-end state, so it ranks beside comparable minor follow-ups.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -10730,27 +10990,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "confidence": 0.4
     },
     {
-      "from": "PAN-2065",
-      "to": "PAN-6056",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-2065",
-      "to": "PAN-6057",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-2065",
-      "to": "PAN-6058",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-2079",
       "to": "PAN-2080",
       "type": "unblocks",
@@ -11640,6 +11879,20 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "confidence": 0.9
     },
     {
+      "from": "PAN-5972",
+      "to": "PAN-6174",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-5972",
+      "to": "PAN-6176",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
+    },
+    {
       "from": "PAN-5981",
       "to": "PAN-5905",
       "type": "informs",
@@ -11689,20 +11942,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "confidence": 0.5
     },
     {
-      "from": "PAN-6034",
-      "to": "PAN-6126",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6038",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6035",
       "to": "PAN-6039",
       "type": "contains",
@@ -11733,13 +11972,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
     {
       "from": "PAN-6035",
       "to": "PAN-6043",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6044",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
@@ -11808,65 +12040,9 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "confidence": 1
     },
     {
-      "from": "PAN-6038",
-      "to": "PAN-6039",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6040",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6042",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6047",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6049",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6050",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6051",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6052",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6038",
-      "to": "PAN-6071",
-      "type": "unblocks",
+      "from": "PAN-6035",
+      "to": "PAN-6138",
+      "type": "contains",
       "source": "github-ref",
       "confidence": 1
     },
@@ -11904,69 +12080,6 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6045",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6046",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6048",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.95
-    },
-    {
-      "from": "PAN-6044",
-      "to": "PAN-6071",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6056",
-      "to": "PAN-3333",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.7
-    },
-    {
-      "from": "PAN-6056",
-      "to": "PAN-570",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
-    },
-    {
-      "from": "PAN-6057",
-      "to": "PAN-6120",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
-    },
-    {
-      "from": "PAN-6058",
-      "to": "PAN-6119",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
-    },
-    {
-      "from": "PAN-6058",
-      "to": "PAN-6121",
-      "type": "unblocks",
-      "source": "ai-inferred",
-      "confidence": 0.85
     },
     {
       "from": "PAN-6064",
@@ -12060,11 +12173,249 @@ New issue: two pickers disagree on agent counts because of a projectKey resoluti
       "confidence": 0.6
     },
     {
-      "from": "PAN-6130",
-      "to": "PAN-6118",
+      "from": "PAN-6129",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6131",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.85
+    },
+    {
+      "from": "PAN-6133",
+      "to": "PAN-6131",
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6134",
+      "to": "PAN-6133",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6140",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6141",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6143",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6146",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6147",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6148",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6149",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6150",
+      "type": "contains",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6141",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6146",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6147",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6140",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6141",
+      "type": "unblocks",
+      "source": "ai-inferred",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6147",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6146",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6148",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6149",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6147",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6148",
+      "to": "PAN-6149",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6148",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6149",
+      "to": "PAN-6150",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6174",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6175",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6176",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6151",
+      "to": "PAN-6177",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6162",
+      "to": "PAN-6132",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 0.9
+    },
+    {
+      "from": "PAN-6162",
+      "to": "PAN-6133",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.8
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-5976",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6168",
+      "to": "PAN-6126",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
+    },
+    {
+      "from": "PAN-6174",
+      "to": "PAN-6176",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6174",
+      "to": "PAN-6177",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-750",

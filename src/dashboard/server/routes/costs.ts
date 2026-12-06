@@ -44,6 +44,8 @@ import {
 import { syncWalFromAllProjects } from '../../../lib/costs/sync-wal.js';
 import { readComputeCostSnapshot } from '../../../lib/costs/compute-cost.js';
 import { usageWindowStarts } from '../../../lib/costs/request-digest.js';
+import { currentReadPricing, effectiveCost } from '../../../lib/costs/read-pricing.js';
+import { ensureLiteLlmPrices } from '../../../lib/costs/litellm-prices.js';
 import { listArchivedConversations, listConversations } from '../../../lib/overdeck/conversations.js';
 import { listProjectsAsync } from '../../../lib/projects.js';
 import { conversationSessionsForProject, inProjectSpend, projectKeysForPrefix } from '../services/project-spend.js';
@@ -83,6 +85,7 @@ const getCostsSummaryRoute = HttpRouter.add(
           cacheRead?: number;
           cacheWrite?: number;
           model?: string;
+          provider?: string;
         };
         // PAN-5288 A-D17: a project's spend includes its conversations' events.
         let scope = (entries: Entry[]) => entries;
@@ -103,15 +106,27 @@ const getCostsSummaryRoute = HttpRouter.add(
         const weekEntries = monthEntries.filter(since(starts.week));
         const todayEntries = weekEntries.filter(since(starts.today));
 
+        // PAN-6056: effective cost (read-time price overrides, mappings, LiteLLM
+        // inferred prices), one pricing snapshot per request.
+        const pricing = currentReadPricing();
+        const costOf = new Map<Entry, number>();
+        let sawUnpriced = false;
+        for (const e of monthEntries) {
+          const priced = effectiveCost(e, pricing);
+          if (priced.source === 'unpriced') sawUnpriced = true;
+          costOf.set(e, priced.cost);
+        }
+        if (sawUnpriced) void ensureLiteLlmPrices(Date.now());
+
         const summarize = (entries: Entry[]) => ({
-          totalCost: entries.reduce((sum, e) => sum + (e.cost || 0), 0),
+          totalCost: entries.reduce((sum, e) => sum + (costOf.get(e) ?? 0), 0),
           totalTokens: entries.reduce(
             (sum, e) => sum + ((e.input || 0) + (e.output || 0) + (e.cacheRead || 0) + (e.cacheWrite || 0)),
             0,
           ),
           entryCount: entries.length,
           byModel: entries.reduce<Record<string, number>>((acc, e) => {
-            if (e.model) acc[e.model] = (acc[e.model] || 0) + (e.cost || 0);
+            if (e.model) acc[e.model] = (acc[e.model] || 0) + (costOf.get(e) ?? 0);
             return acc;
           }, {}),
         });

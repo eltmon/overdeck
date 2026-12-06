@@ -232,7 +232,7 @@ describe('readPool', () => {
       { label: 'weekly', usedPercent: 70, resetsAt: '2026-11-18T09:00:00.000Z', windowSeconds: 604800 },
     ]);
     const [call] = apiCallBodies(fetchMock);
-    expect(call.url).toBe('https://api.anthropic.com/api/oauth/usage');
+    expect(call.url).toBe('https://api.anthropic.com/api/oauth/usage?cedar_ember=1');
     expect(call.header).toEqual({
       Authorization: 'Bearer $TOKEN$',
       'anthropic-beta': 'oauth-2025-04-20',
@@ -262,6 +262,27 @@ describe('readPool', () => {
     expect(account.windows.map((window) => window.label)).toContain('weekly');
     expect(account.weeklyResetsAt).toBe('2026-12-08T18:59:59.786098+00:00');
     expect(account.exhausted).toBe(false);
+  });
+
+  it('carries Claude banked reset credits from cedar_ember into usage (PAN-6058)', async () => {
+    const usage = {
+      limits: [{ kind: 'weekly_all', percent: 20, severity: 'normal', resets_at: '2026-12-08T18:59:59+00:00' }],
+      cedar_ember: {
+        eligible: true,
+        grants: [
+          { id: 'g1', resets_left: 1, type: 'full', ends_at: '2099-01-01T00:00:00.000Z', usable_now: true },
+          { id: 'g2', resets_left: 2, gives_back_weekly: true, usable_now: true },
+        ],
+      },
+    };
+    stubFetch(
+      [authFile({ name: 'claude-a.json', auth_index: 'c1', provider: 'claude' })],
+      { c1: { status_code: 200, body: JSON.stringify(usage) } },
+    );
+
+    const [account] = (await readPool()).accounts;
+
+    expect(account.usage?.resetCredits).toMatchObject({ availableCount: 3, redeemable: false });
   });
 
   it('does not mark a claude account exhausted when only a model-scoped window is full (PAN-6054)', async () => {

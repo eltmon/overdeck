@@ -41,6 +41,7 @@ import { PAN_DIRNAME } from '../pan-dir/types.js';
 import { listProjectsAsync, updateProjectsConfigAsync, type ProjectConfig } from '../projects.js';
 import { runSettingsWriteSerialized } from '../settings-api.js';
 import { KNOWN_PACKS, notAppliedLabels, type PackAdapterId } from '../skill-packs/adapters.js';
+import { packMetadata } from '../skill-packs/pack-metadata.js';
 import { listPacks, packUpdateAvailable } from '../skill-packs/sources.js';
 import { listPackCatalog, listSkillCatalog, readInstalledClaudePluginNames, type PackCatalogEntry } from './catalog.js';
 import {
@@ -178,6 +179,11 @@ export interface PackState {
   notApplied: string[];
   /** What leaves the machine when the pack is on (PAN-2444), or null. */
   disclosure: string | null;
+  /** Pack metadata (PAN-6152): null and [] for a pack outside KNOWN_PACKS. */
+  displayName: string | null;
+  author: string | null;
+  aliases: string[];
+  summary: string | null;
   /** The same upstream plugin is also installed in Claude Code, so its skills would appear twice. */
   duplicatePluginInstall: boolean;
   /** Filled only when asked (`checkUpdates`): the newer remote commit, or null. */
@@ -241,6 +247,7 @@ function resolvePackStates(
       cached: pack.cached,
       notApplied: manifest ? notAppliedLabels(manifest.capabilities) : [],
       disclosure: KNOWN_PACKS[pack.id]?.disclosure ?? null,
+      ...packMetadata(pack.id),
       duplicatePluginInstall: manifest?.pluginName ? installedPlugins.has(manifest.pluginName) : false,
       global: valueAt(layers.packs?.global, pack.id),
       project: valueAt(layers.packs?.project, pack.id),

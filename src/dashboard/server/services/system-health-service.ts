@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { cpus, loadavg, platform } from 'node:os';
+import { performance } from 'node:perf_hooks';
 
 import {
   projectLegacySystemHealthSummary,
@@ -12,7 +13,7 @@ import {
 
 import { isAgentPane, type BackendPane } from '@overdeck/contracts';
 import { getBackendPanes } from './backend-inventory.js';
-import { getDerivedIssueState } from './derived-issue-state.js';
+import { loadIssueStatesForIssues } from './derived-issue-state.js';
 import { classifyAgentHealth } from '../../../lib/agents/health.js';
 import { resolveProjectFromIssueSync } from '../../../lib/projects.js';
 import { isSmeeConfigured, isSmeeProcessRunning } from '../../../lib/smee.js';
@@ -427,39 +428,70 @@ function collectSmeeRelayHealth(): SmeeRelayHealth {
   }
 }
 
+const SPECIALIST_ROLES = new Set(['review', 'test', 'uat']);
+let finishedSpecialistIssueIds: ReadonlySet<string> = new Set();
+let finishedSpecialistRefresh: Promise<void> | null = null;
+
+type IssueStatesLoader = typeof loadIssueStatesForIssues;
+
+/** At most one background read at a time; a failed read keeps the previous set. */
+function refreshFinishedSpecialistIssues(issueIds: readonly string[], load: IssueStatesLoader): void {
+  if (finishedSpecialistRefresh) return;
+  if (issueIds.length === 0) {
+    finishedSpecialistIssueIds = new Set();
+    return;
+  }
+  finishedSpecialistRefresh = load(issueIds, {
+    readBranch: async () => null, // merged/closed never depend on the branch
+    readPrOutsidePipeline: async () => undefined, // no `git worktree list`
+  })
+    .then((states) => {
+      const finished = new Set<string>();
+      for (const [issueId, state] of states) {
+        if (state.state === 'merged' || state.state === 'closed') finished.add(issueId.toUpperCase());
+      }
+      finishedSpecialistIssueIds = finished;
+    })
+    .catch((error: unknown) => {
+      console.warn('[system-health] specialist lifecycle read failed:', error instanceof Error ? error.message : error);
+    })
+    .finally(() => { finishedSpecialistRefresh = null; });
+}
+
 /**
  * PAN-3917 FR-11: a specialist session is leaked when it is still live after
  * its issue's work is over. That used to be read off the review-status row's
  * verdict; it is now derived — the issue's state is `merged` or `closed` while
  * the pane is still running.
+ *
+ * PAN-6151: read in the background through the git-free batch door; a
+ * collection never awaits it, so admission evidence is never held behind
+ * forge or git reads. Until the first read completes, specialist panes count
+ * as warm.
  */
-async function specialistLifecycles(
+export function specialistLifecycles(
   panes: readonly BackendPane[],
-): Promise<ReadonlyMap<string, SpecialistLifecycle>> {
-  const specialistRoles = new Set(['review', 'test', 'uat']);
-  const issueIds = [...new Set(
-    panes
-      .filter((pane) => pane.role !== undefined && specialistRoles.has(pane.role) && pane.issue)
-      .map((pane) => pane.issue as string),
-  )];
-  const finished = new Set<string>();
-  const derived = await Promise.allSettled(issueIds.map((issueId) => getDerivedIssueState(issueId)));
-  for (const outcome of derived) {
-    if (outcome.status !== 'fulfilled') continue;
-    if (outcome.value.state === 'merged' || outcome.value.state === 'closed') {
-      finished.add(outcome.value.issueId.toUpperCase());
-    }
-  }
-
+  load: IssueStatesLoader = loadIssueStatesForIssues,
+): ReadonlyMap<string, SpecialistLifecycle> {
+  const liveIssueIds = [...new Set(panes
+    .filter((pane) => pane.role !== undefined && SPECIALIST_ROLES.has(pane.role) && pane.issue && pane.state !== 'exited')
+    .map((pane) => (pane.issue as string).toUpperCase()))];
+  refreshFinishedSpecialistIssues(liveIssueIds, load);
   const lifecycles = new Map<string, SpecialistLifecycle>();
   for (const pane of panes) {
-    if (pane.role === undefined || !specialistRoles.has(pane.role) || !pane.issue) {
+    if (pane.role === undefined || !SPECIALIST_ROLES.has(pane.role) || !pane.issue) {
       lifecycles.set(pane.id, 'unknown');
       continue;
     }
-    lifecycles.set(pane.id, finished.has(pane.issue.toUpperCase()) ? 'orphaned' : 'warm');
+    lifecycles.set(pane.id, finishedSpecialistIssueIds.has(pane.issue.toUpperCase()) ? 'orphaned' : 'warm');
   }
   return lifecycles;
+}
+
+/** Test seam: forget the finished set and any in-flight refresh. */
+export function _resetSpecialistLifecycleCacheForTests(): void {
+  finishedSpecialistIssueIds = new Set();
+  finishedSpecialistRefresh = null;
 }
 
 /** The live inventory, in the shape this service's helpers read. */
@@ -496,7 +528,7 @@ async function collectAgentProcesses(): Promise<{
     registeredAgents.filter((agent) => agent.tmuxActive).map((agent) => agent.id),
   );
   const runtimeCensus = await getRuntimeCensus();
-  const lifecycles = await specialistLifecycles(panes);
+  const lifecycles = specialistLifecycles(panes);
 
   const collected = await Promise.all(
     activeAgents.map(async (agent) => {
@@ -685,14 +717,79 @@ function createMeasuringSnapshot(): CollectedSystemHealthBundle {
   };
 }
 
+/** PAN-6151: a collection still running this long logs which phase it waits on. */
+export const SLOW_HEALTH_COLLECTION_MS = 5_000;
+/** One collection's phases: a duration in ms, or `'pending'` while it runs. */
+export type CollectionPhases = Map<string, number | 'pending'>;
+
+export function formatCollectionPhases(phases: CollectionPhases): string {
+  return [...phases].map(([name, value]) => `${name}=${value === 'pending' ? 'pending' : `${Math.round(value)}ms`}`).join(' ');
+}
+
+/** Marks `name` pending, then records its duration since `startedAt` when `work` settles. */
+export function trackCollectionPhase<T>(
+  phases: CollectionPhases,
+  name: string,
+  work: Promise<T>,
+  startedAt: number,
+  now: () => number = () => performance.now(),
+): Promise<T> {
+  phases.set(name, 'pending');
+  return work.finally(() => { phases.set(name, now() - startedAt); });
+}
+
+export interface SlowCollectionWatchDeps {
+  readonly now?: () => number;
+  readonly warn?: (message: string) => void;
+  readonly setTimeout?: (callback: () => void, ms: number) => unknown;
+  readonly clearTimeout?: (handle: unknown) => void;
+}
+
+/**
+ * PAN-6151: at SLOW_HEALTH_COLLECTION_MS, warn once with the phases still pending,
+ * so a hung collection names its phase. The returned finish() clears the timer and,
+ * when the collection took SLOW_HEALTH_COLLECTION_MS or longer, warns with every duration.
+ */
+export function watchSlowCollection(
+  phases: CollectionPhases,
+  startedAt: number,
+  deps: SlowCollectionWatchDeps = {},
+): () => void {
+  const now = deps.now ?? (() => performance.now());
+  const warn = deps.warn ?? ((message: string) => console.warn(message));
+  const schedule = deps.setTimeout ?? ((callback: () => void, ms: number) => {
+    const handle = setTimeout(callback, ms);
+    handle.unref?.();
+    return handle;
+  });
+  const cancel = deps.clearTimeout ?? ((handle: unknown) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  let finished = false;
+  const handle = schedule(() => {
+    if (finished) return;
+    warn(`[system-health] collection still running after ${SLOW_HEALTH_COLLECTION_MS}ms: ${formatCollectionPhases(phases)}`);
+  }, SLOW_HEALTH_COLLECTION_MS);
+  return () => {
+    if (finished) return;
+    finished = true;
+    cancel(handle);
+    const total = now() - startedAt;
+    if (total >= SLOW_HEALTH_COLLECTION_MS) {
+      warn(`[system-health] slow collection ${Math.round(total)}ms: ${formatCollectionPhases(phases)}`);
+    }
+  };
+}
+
 export async function collectSystemHealth(): Promise<CollectedSystemHealthBundle> {
   await ensureResourceConfigLoaded();
+  const startedAt = performance.now();
+  const phases: CollectionPhases = new Map();
+  const finish = watchSlowCollection(phases, startedAt);
   const [sample, agentProcesses, containers, deployStaleness] = await Promise.all([
-    hostHealthCollector.sample(previousHostMetricSample),
-    collectAgentProcesses(),
-    Promise.resolve(getDockerStatsCollector().getStats()),
-    getDeployStaleness(),
-  ]);
+    trackCollectionPhase(phases, 'host', hostHealthCollector.sample(previousHostMetricSample), startedAt),
+    trackCollectionPhase(phases, 'agents', collectAgentProcesses(), startedAt),
+    trackCollectionPhase(phases, 'docker', Promise.resolve(getDockerStatsCollector().getStats()), startedAt),
+    trackCollectionPhase(phases, 'deploy', getDeployStaleness(), startedAt),
+  ]).finally(finish);
   previousHostMetricSample = sample;
 
   const config = cachedSystemHealthConfig!;

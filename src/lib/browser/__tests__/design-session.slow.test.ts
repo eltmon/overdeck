@@ -55,6 +55,7 @@ describe('Design Mode against real Chromium (PAN-6040 CP-D)', () => {
             if (!contexts.includes(context)) contexts.push(context);
             return context;
           },
+          closeContext: (profileId) => pool.closeContext(profileId),
           close: () => pool.close(),
         };
       },
@@ -65,6 +66,11 @@ describe('Design Mode against real Chromium (PAN-6040 CP-D)', () => {
       now: Date.now,
       warn: () => undefined,
       host: { platform: process.platform, arch: process.arch },
+      resolveProfile: async () => 'default',
+      profileExists: async () => true,
+      siteDisplay: async () => null,
+      sitePermissions: { listPermissions: async () => [], getPermission: async () => null, setPermission: async () => undefined },
+      certificates: { probe: async () => null },
     };
   };
 

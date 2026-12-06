@@ -59,6 +59,33 @@ describe('expandConversationSkillFlags', () => {
       .toThrowError('pack uncached is not cached; run pan skills pack sync uncached');
   });
 
+  describe('pack aliases (PAN-6152 D-4)', () => {
+    const pstack = pack('pstack', {
+      skills: [
+        { name: 'unslop', optIn: false },
+        { name: 'poteto-mode', optIn: false },
+        { name: 'reflect', optIn: true },
+      ],
+    });
+    const catalog = { skills, packs: [mattpocock, pstack] };
+
+    it('expands a pack named by its alias to the resolved id', () => {
+      expect(expandConversationSkillFlags({ skills: [], packs: ['poteto'] }, catalog))
+        .toEqual({ 'pstack/unslop': true, 'pstack/poteto-mode': true });
+      expect(expandConversationSkillFlags({ skills: [], packs: ['Poteto'] }, catalog))
+        .toEqual({ 'pstack/unslop': true, 'pstack/poteto-mode': true });
+    });
+
+    it('resolves the pack part of a pack/skill id', () => {
+      expect(expandConversationSkillFlags({ skills: ['poteto/unslop'], packs: [] }, catalog)).toEqual({ 'pstack/unslop': true });
+    });
+
+    it('expands an alias only for a registered pack', () => {
+      expect(() => expandConversationSkillFlags({ skills: [], packs: ['poteto'] }, { skills, packs: [mattpocock] }))
+        .toThrowError(/^unknown pack: poteto\. Known packs: mattpocock$/);
+    });
+  });
+
   it('accepts a native skill and a pack skill id', () => {
     const result = expandConversationSkillFlags(
       { skills: ['grilling', 'mattpocock/a'], packs: [] },

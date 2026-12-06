@@ -12,7 +12,7 @@ import formStyles from '../shared/ModalForm.module.css';
 import { ConversationSkillsField } from '../newConversation/ConversationSkillsField';
 import type { Conversation } from './ConversationList';
 
-export type SkillApplyOutcome = 'hot' | 'sent' | 'queued' | 'needs-restart' | 'restarted' | 'next-launch';
+export type SkillApplyOutcome = 'hot' | 'sent' | 'queued' | 'needs-restart' | 'restarted' | 'next-launch' | 'unchanged';
 
 interface ConversationSkillsResponse {
   conversation: string;
@@ -59,6 +59,8 @@ export function outcomeSentence(outcome: SkillApplyOutcome, added: number, conv:
       return `Added ${n} to ${conv} and resumed it.`;
     case 'next-launch':
       return `Saved ${n} on ${conv}. They load when it resumes.`;
+    case 'unchanged':
+      return `${conv} already has these skills.`;
   }
 }
 

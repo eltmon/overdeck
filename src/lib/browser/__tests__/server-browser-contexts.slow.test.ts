@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   INCOGNITO_BROWSER_PROFILE_ID,
-  presentAsChrome,
+  presentIdentity,
   ServerBrowserContexts,
   stubWorkerBadges,
 } from "../server-browser-contexts.js";
@@ -86,7 +86,7 @@ describe("ServerBrowserContexts against real Chromium (PAN-6037)", () => {
       try {
         const context = await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
         const page = await context.newPage();
-        await presentAsChrome(await context.newCDPSession(page), { platform: process.platform, arch: process.arch });
+        await presentIdentity(await context.newCDPSession(page), { platform: process.platform, arch: process.arch }, "chrome");
         await page.goto(`http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}/`);
         const [fromPage, throughWorker] = (await page.evaluate(`(async () => {
           const identity = async () => (await fetch("/identity")).json();

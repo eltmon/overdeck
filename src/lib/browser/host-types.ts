@@ -180,6 +180,33 @@ export interface ServerTab {
   restoredHistory: RestoredHistory | null;
   /** Design Mode on this page, or null (PAN-6040); no script is in the page until it starts. */
   design: DesignSession | null;
+  /** PAN-6044: the page zoom factor `applyZoom` last applied (1 = 100 %). */
+  zoomFactor: number;
+  /**
+   * PAN-6044: main-frame URLs whose load the certificate handler cancelled, with the error, so
+   * `requestfailed` can report the certificate error instead of a silent ERR_ABORTED.
+   */
+  readonly certificateCancels: Map<string, { readonly errorType: string; readonly at: number }>;
+  /** PAN-6044: the per-tab guards (tab-guards.ts); set once they are installed. */
+  guards?: TabGuards;
+}
+
+/** PAN-6044: the handle `installTabGuards` leaves on a tab. */
+export interface TabGuards {
+  /** Applies the identity and display of `url`'s site before the host navigates there (CP-A). */
+  readonly prepare: (url: string) => Promise<void>;
+  /** Applies the stored display of the page's site again (after a settings change). */
+  readonly refreshDisplay: () => Promise<void>;
+  /** Answers a pending permission request; false when none with that id is pending. */
+  readonly answerPermission: (requestId: string, decision: 'allow' | 'block' | 'dismiss', remember: boolean) => Promise<boolean>;
+  /** A main-frame load was cancelled for this certificate error: publish the failure (§5.10). */
+  readonly certificateFailure: (url: string, errorType: string) => void;
+  /** A main-frame navigation started: a shown certificate failure is cleared. */
+  readonly navigationStarted: () => void;
+  /** The navigation gate is installed and continues every paused document request (PAN-6044). */
+  readonly continuesPausedRequests: boolean;
+  /** Stops the guards' timers (the tab's page went away). */
+  readonly dispose: () => void;
 }
 
 /** What the page wiring and the recovery, popup and Memory Saver modules may do to the host. */
@@ -195,7 +222,13 @@ export interface BrowserHostInternals {
   /** Opens a page for a known tab (fresh, adopted popup or crash replacement). */
   readonly createTab: (
     snapshot: BrowserTabSnapshot,
-    options?: { readonly adopted?: Page; readonly crashedUrl?: string; readonly previous?: ServerTab },
+    options?: {
+      readonly adopted?: Page;
+      readonly crashedUrl?: string;
+      readonly previous?: ServerTab;
+      /** Launch a cold partition even under CPU or memory pressure (D-13). */
+      readonly force?: boolean;
+    },
   ) => Promise<ServerTab>;
   readonly updateStored: (tabId: string, patch: StoredTabPatch) => void;
   /** Whether one more tab would pass `browser.max_tabs` (every tab counts, loaded or not). */

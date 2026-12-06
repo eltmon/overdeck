@@ -2134,6 +2134,15 @@ Auto-resume is intentionally suppressible:
   retried, until the freeze thaws — the warn activity line, `pan plan
   finalize`/`pan plan done`'s output, and `pan show` all say so (PAN-4210).
   See "Deacon-lite" below for the schedule and stop conditions.
+- **Health snapshot after a restart (PAN-6151):** the health sampler takes
+  three collections 1 s apart before the spawn gate reads `fresh`; until then
+  every agent start is refused as "System health is still measuring". A
+  collection never waits for issue-state, git or forge reads: specialist
+  lifecycles come from a background read, and specialist panes count as warm
+  until it completes. A collection still running after 5 s logs
+  `[system-health] collection still running after 5000ms: …` with each phase's
+  duration or `pending`, and one that finished slowly logs
+  `[system-health] slow collection …`.
 - **Stack-unhealthy deferral (PAN-4399):** a 422 answer that carries a
   `stackHealth` verdict is deferred exactly like a guardrail refusal, with
   `reason: 'stack-unhealthy'` on the `handoff.deferred`/`.retried` journal
@@ -2448,6 +2457,7 @@ One piece of stored pipeline state came back, and it is not a status.
 | `handoff.deferred` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), when a spawn guardrail or a stack-unhealthy answer (`reason: 'guardrails'` \| `'stack-unhealthy'`) refused the auto-start |
 | `handoff.retried` / `.abandoned` | deacon-lite's `retryDeferredHandoffs`, on each retry and when it stops; also `completePlanningForIssue` (`.abandoned`, `outcome: 'failed'`) when the auto-start failed in a way no wait fixes |
 | `handoff.started` | `completePlanningForIssue`, when the auto-start is accepted; also deacon-lite's `retryDeferredHandoffs`, when a deferred retry is accepted |
+| `planning.finalized` | `completePlanningForIssue` (`overdeck/planning-promotion.ts`), right after the `planning.sync` completed event of a successful finalize (source `complete-planning`, `data.agentId`); read by `plannerHasHandedOff` so a finalized planner raises no turn-end Needs-you item; not a pipeline step, so `lastPipelineStep` / `lastPipelineEntry` skip it (PAN-6144) |
 | `operator.decision-requested` | `pan ask` (`src/cli/commands/ask.ts`), when a work agent needs an operator decision |
 | `operator.decision-answered` | the dashboard answer route, a delivered dashboard message, or a delivered `pan tell` to the asking agent |
 | `operator.decision-withdrawn` | `pan ask --withdraw` |

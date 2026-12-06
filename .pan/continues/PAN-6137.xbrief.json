@@ -1,0 +1,53 @@
+{
+  "version": "1",
+  "issueId": "PAN-6137",
+  "created": "2026-12-05T22:39:16.160Z",
+  "updated": "2026-12-05T22:45:27.293Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "exclude-health-probe": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6137",
+      "claimedAt": "2026-12-05T22:39:16.160Z",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "exclude-health-probe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "exclude-health-probe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "exclude-health-probe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "exclude-health-probe.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "exclude-health-probe.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:44:18.542Z"
+    },
+    "docs-testing-probe-rule": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6137",
+      "claimedAt": "2026-12-05T22:44:26.052Z",
+      "doneAt": "2026-12-05T22:45:27.293Z"
+    },
+    "docs-testing-probe-rule.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:27.293Z"
+    },
+    "docs-testing-probe-rule.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-05T22:45:27.293Z"
+    }
+  }
+}

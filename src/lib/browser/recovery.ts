@@ -53,7 +53,14 @@ export type RecoveryHooks = Pick<
   | 'onEngineLost'
   | 'onEngineStartFailed'
   | 'onEngineStarted'
-> & { readonly dispose: () => void };
+> & {
+  /**
+   * PAN-6044 (D-4): a partition context closed (on purpose, or any partition but the default
+   * local one): only its live tabs become Unloaded{restored}; the engine keeps running.
+   */
+  readonly onPartitionClosed: (context: BrowserContext) => void;
+  readonly dispose: () => void;
+};
 
 export function createRecovery(internals: BrowserHostInternals, options: RecoveryOptions): RecoveryHooks {
   const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
@@ -132,14 +139,18 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
     });
   };
 
-  const onEngineLost = (context: BrowserContext) => {
+  const unloadContextTabs = (context: BrowserContext) => {
     closedContexts.add(context);
-    engineLost = true;
     for (const tab of [...internals.tabs.values()]) {
       if (tab.page.context() !== context) continue;
       internals.dropTab(tab, { closeTab: false });
       setLifecycle(tab.tabId, { _tag: 'Unloaded', reason: 'restored' });
     }
+  };
+
+  const onEngineLost = (context: BrowserContext) => {
+    engineLost = true;
+    unloadContextTabs(context);
   };
 
   const onEngineStartFailed = (failure: BrowserEngineFailure) => {
@@ -202,6 +213,7 @@ export function createRecovery(internals: BrowserHostInternals, options: Recover
       if (entry?.tab === tab) entry.machine.finish();
     },
     onEngineLost,
+    onPartitionClosed: unloadContextTabs,
     onEngineStartFailed,
     onEngineStarted: () => {
       engineLost = false;

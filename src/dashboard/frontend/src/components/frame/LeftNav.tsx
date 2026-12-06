@@ -1,7 +1,7 @@
 /**
  * LeftNav — the left column's navigation (PAN-5293 F-D11): Project home,
  * Files (PAN-5448: opens the selected deck's work dock on Files, like
- * Ctrl+Shift+E), Flywheel (with "running" while a run is going), Order
+ * Ctrl+Shift+E), Loop (PAN-6143, with the Needs-you count), Flywheel (with "running" while a run is going), Order
  * books, and a More ▾ menu holding every other view (MORE_GROUPS). Home
  * (`/`) is the top-bar brand. Experimental views appear only when the
  * setting is on.
@@ -9,10 +9,11 @@
 
 import { forwardRef, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, BookOpen, FolderTree, Home, MoreHorizontal, type LucideIcon } from 'lucide-react';
+import { Activity, BookOpen, FolderTree, Gauge, Home, MoreHorizontal, Repeat, type LucideIcon } from 'lucide-react';
 import type { Tab } from '../Header';
 import { fetchExperimentalFeaturesEnabled, isExperimentalTab } from '../../lib/experimentalFeatures';
 import { useFlywheelRunning } from '../../lib/flywheelApi';
+import { useNeedsYouItems } from '../../lib/selectors/needsYou';
 import { selectActivePane, usePanesStore } from '../../lib/panesStore';
 import { ALL_PROJECTS_KEY } from '../../lib/deckKeys';
 import { useWorkDockStore } from '../dock/workDockStore';
@@ -66,6 +67,7 @@ const NavButton = forwardRef<HTMLButtonElement, NavButtonProps>(function NavButt
 
 export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProjectHome, onOpenProjectDeck, collapsed }: LeftNavProps) {
   const flywheelRunning = useFlywheelRunning();
+  const needsCount = useNeedsYouItems().length;
   const [moreOpen, setMoreOpen] = useState(false);
   const moreRef = useRef<HTMLButtonElement>(null);
   const { data: experimentalFeaturesEnabled = false } = useQuery({
@@ -133,6 +135,20 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         </>
       )}
       <NavButton
+        testId="sidebar-loop"
+        label="Loop"
+        icon={Repeat}
+        active={activeTab === 'loop'}
+        collapsed={collapsed}
+        onClick={() => onTabChange('loop')}
+        trailing={needsCount > 0 ? (
+          <span className="ml-auto inline-flex items-center gap-1.5 text-[11px] tabular-nums text-muted-foreground" data-testid="sidebar-loop-count">
+            <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-state-needs-you" />
+            {needsCount}
+          </span>
+        ) : undefined}
+      />
+      <NavButton
         testId="sidebar-flywheel"
         label="Flywheel"
         icon={Activity}
@@ -150,6 +166,14 @@ export function LeftNav({ activeTab, selectedProject, onTabChange, onOpenProject
         active={activeTab === 'orders'}
         collapsed={collapsed}
         onClick={() => onTabChange('orders')}
+      />
+      <NavButton
+        testId="sidebar-usage"
+        label="Usage"
+        icon={Gauge}
+        active={activeTab === 'usage'}
+        collapsed={collapsed}
+        onClick={() => onTabChange('usage')}
       />
       <div className="relative">
         <NavButton

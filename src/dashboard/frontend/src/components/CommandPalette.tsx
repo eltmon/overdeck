@@ -37,6 +37,7 @@ import {
   MessageSquarePlus,
   Clock,
   Power,
+  Repeat,
 } from 'lucide-react';
 import { triggerEmergencyStop } from './EmergencyStopOverlay';
 import { triggerShutdownDialog } from './ShutdownDialog';
@@ -45,6 +46,7 @@ import { useFleetSearchActions } from './palette-fleet-hits';
 import { useFileProviderActions } from './palette/fileProvider';
 import { anywherePaletteActions, ANYWHERE_PALETTE_GROUP } from './palette-anywhere-actions';
 import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { usagePaletteActions } from './palette-usage-actions';
 import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
 import { rememberRunSession } from './workspace/WorkspaceActionBand';
 import { isAgentRunningStatus } from '../lib/pipeline-state';
@@ -514,6 +516,12 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['new', 'conversation', 'chat', 'options', 'model', 'effort', 'skills', 'issue'],
       onSelect: () => openNewConversationDialog(),
     },
+    { // PAN-6143: the Loop page
+      id: 'open-loop', label: 'Open Loop', icon: Repeat, group: 'Actions',
+      description: 'Issues, the Needs-you queue and pull requests across all projects',
+      keywords: ['loop', 'queue', 'issues', 'prs', 'pull requests', 'needs you'],
+      onSelect: () => onNavigate('loop'),
+    },
     { // PAN-3964: the Flywheel page
       id: 'pan-flywheel', label: 'Open Flywheel', icon: RefreshCw, group: 'Actions',
       description: 'The /pan-flywheel loop: status, controls, and its conversation',
@@ -622,6 +630,7 @@ export function CommandPalette({ isOpen, onClose, onNavigate, onOpenConversation
       keywords: ['agents', 'workers'],
       onSelect: () => onNavigate('agents'),
     },
+    ...usagePaletteActions(onNavigate),
     ...anywherePaletteActions(onNavigate),
     ...computerUsePaletteActions(onNavigate),
     ...restartRecoveryPaletteActions(),

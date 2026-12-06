@@ -132,7 +132,9 @@ describe('Design Mode session (PAN-6040 WI-11)', () => {
     expect(designOutputs(await controller.outputs())).toEqual([
       expect.objectContaining({ type: 'designState', active: true, tool: 'select', unsupported: null, ended: null }),
     ]);
-    expect(sent(cdp, 'Runtime.addBinding')).toEqual([{ name: DESIGN_BINDING, executionContextName: DESIGN_WORLD }]);
+    // The host adds its own bindings (the permission shim); Design Mode adds exactly one.
+    const designBindings = () => sent(cdp, 'Runtime.addBinding').filter((params) => params.name === DESIGN_BINDING);
+    expect(designBindings()).toEqual([{ name: DESIGN_BINDING, executionContextName: DESIGN_WORLD }]);
     // CP-3: the page-world script is registered for every new document, so react-grab loads before React.
     const pageWorldInstalls = () =>
       sent(cdp, 'Page.addScriptToEvaluateOnNewDocument').filter((params) => params.source === PAGE_WORLD_INSTALL);
@@ -147,7 +149,7 @@ describe('Design Mode session (PAN-6040 WI-11)', () => {
     // A repeated start (a reconnected viewer) re-sends the state and adds no second binding.
     await controller.send({ ...START, tool: 'grab' });
     expect(designOutputs(await controller.outputs())).toEqual([expect.objectContaining({ active: true, tool: 'grab' })]);
-    expect(sent(cdp, 'Runtime.addBinding')).toHaveLength(1);
+    expect(designBindings()).toHaveLength(1);
     expect(pageWorldInstalls()).toHaveLength(1);
   });
 

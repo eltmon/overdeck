@@ -3,13 +3,15 @@ import { Effect, Layer } from 'effect'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { AgentSnapshot, TurnDiffSummary } from '@overdeck/contracts'
 import { activityEntriesFromStoredEvents, shouldSkipCheckpointReconciliation } from '../read-model.js'
+import { reconcileCheckpointSummaries } from '../checkpoint-reconciliation.js'
+import type { CheckpointSummary } from '../../../lib/checkpoint/checkpoint-manager.js'
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.doUnmock('../../../lib/agents.js')
   vi.doUnmock('../../../lib/agent-enrichment.js')
-  vi.doUnmock('../../../lib/checkpoint/checkpoint-manager.js')
 })
 
 async function withIsolatedReadModel<T>(
@@ -282,106 +284,80 @@ describe('ReadModel diff summaries', () => {
   }, 30000)
 })
 
-describe('ReadModel checkpoint reconciliation', () => {
-  it('caps checkpoint reconciliation before diffing old history while preserving absolute turn counts', async () => {
-    const checkpoints = Array.from({ length: 205 }, (_, index) => `turn-${index + 1}`)
-    const listCheckpoints = vi.fn(() => Effect.succeed(checkpoints))
-    // Real signatures (PAN-checkpoint-namespacing): both helpers take agentId as the
-    // second argument so refs can be scoped per-agent. Mocks must mirror that or the
-    // production read-model loop never produces summaries and the test hangs.
-    const diffCheckpointFiles = vi.fn((_workspace: string, _agentId: string, prevTurnId: string, turnId: string) => Effect.succeed([
-      { path: `${prevTurnId}-to-${turnId}.ts`, additions: 1, deletions: 0 },
-    ]))
-    const getCheckpointTimestamp = vi.fn((_workspace: string, _agentId: string, turnId: string) => {
-      const turnNumber = Number.parseInt(turnId.replace('turn-', ''), 10)
-      return Effect.succeed(new Date(Date.parse('2026-05-08T05:00:00.000Z') + turnNumber * 1000).toISOString())
+// PAN-6151: boot reconciliation lives in checkpoint-reconciliation.ts and
+// reads each agent's retained summaries in one batched call.
+describe('reconcileCheckpointSummaries', () => {
+  const agent = (id: string, overrides: Partial<AgentSnapshot> = {}): AgentSnapshot => ({
+    id, issueId: 'PAN-1024', status: 'running', workspace: `/tmp/${id}`, ...overrides,
+  }) as AgentSnapshot
+  const summary = (turn: number): CheckpointSummary => ({
+    turnId: `turn-${turn}`,
+    completedAt: new Date(Date.parse('2026-05-08T05:00:00.000Z') + turn * 1000).toISOString(),
+    files: [{ path: `turn-${turn}.ts`, additions: 1, deletions: 0 }],
+    checkpointTurnCount: turn,
+  })
+  const noLegacyRefs = async () => 0
+  const exists = async () => true
+
+  it('caps reconciliation at the retained window with absolute turn counts and checkpoint refs (ac1)', async () => {
+    const readSummaries = vi.fn(async () => Array.from({ length: 200 }, (_, index) => summary(index + 6)))
+    const onSummaries = vi.fn()
+
+    const reconciled = await reconcileCheckpointSummaries([agent('agent-reconcile')], () => false, onSummaries, {
+      readSummaries, deleteLegacyRefs: noLegacyRefs, workspaceExists: exists,
     })
-    const deleteLegacyCheckpointRefs = vi.fn(async () => 0)
 
-    // PAN-1938: agents now come from AgentsResolver (overdeck.db), not reconstructCache.
-    const agentReconcile = {
-      id: 'agent-reconcile', issueId: 'PAN-1024', role: 'work', status: 'running',
-      workspace: '/tmp/pan-1024', sessionId: null, harness: 'claude-code', model: 'sonnet',
-      hostOverride: null, deliveryMethod: null,
-      startedAt: new Date('2026-05-08T05:00:00.000Z'), lastResumeAt: null,
-      stoppedByUser: null, kickoffDelivered: null, paused: null, pausedReason: null,
-      troubled: null, channelsEnabled: null, consecutiveFailures: 0,
-      firstFailureInRunAt: null, lastFailureNextRetryAt: null, updatedAt: new Date(),
+    expect(reconciled).toBe(1)
+    expect(readSummaries).toHaveBeenCalledTimes(1)
+    expect(readSummaries).toHaveBeenCalledWith('/tmp/agent-reconcile', 'agent-reconcile', 200)
+    expect(onSummaries).toHaveBeenCalledTimes(1)
+    const [agentId, summaries] = onSummaries.mock.calls[0] as [string, TurnDiffSummary[]]
+    expect(agentId).toBe('agent-reconcile')
+    expect(summaries).toHaveLength(200)
+    expect(summaries[0]?.turnId).toBe('turn-6')
+    expect(summaries[0]?.checkpointTurnCount).toBe(6)
+    expect(summaries.at(-1)?.turnId).toBe('turn-205')
+    expect(summaries.at(-1)?.checkpointTurnCount).toBe(205)
+    for (const entry of summaries) {
+      expect(entry.checkpointRef).toBe(`refs/pan/turn/agent-reconcile/${entry.turnId}`)
     }
+  })
 
-    const summaries = await withIsolatedReadModel(
-      async (readModel) => {
-        await vi.waitFor(async () => {
-          const reconciled = await Effect.runPromise(readModel.getTurnDiffSummaries('agent-reconcile') as Effect.Effect<any>)
-          expect(reconciled).toHaveLength(200)
-        }, { timeout: 30000 })
+  it('skips a missing workspace, an agent with summaries and a stopped agent (ac2)', async () => {
+    const readSummaries = vi.fn(async () => [summary(1)])
+    const onSummaries = vi.fn()
 
-        return Effect.runPromise(readModel.getTurnDiffSummaries('agent-reconcile') as Effect.Effect<any>)
-      },
+    const reconciled = await reconcileCheckpointSummaries(
+      [agent('agent-gone'), agent('agent-has'), agent('agent-stopped', { status: 'stopped' }), agent('agent-live')],
+      (agentId) => agentId === 'agent-has',
+      onSummaries,
       {
-        initialOverdeckAgents: [agentReconcile],
-        setupMocks: () => {
-          vi.doMock('../../../lib/checkpoint/checkpoint-manager.js', () => ({
-            listCheckpoints,
-            diffCheckpointFiles,
-            getCheckpointTimestamp,
-            deleteLegacyCheckpointRefs,
-          }))
-          vi.doMock('../../../lib/agent-enrichment.js', () => ({
-            computeAgentEnrichment: vi.fn(async () => undefined),
-          }))
-          vi.doMock('../../../lib/agents.js', () => ({
-            listRunningAgents: vi.fn(() => Effect.succeed([
-              {
-                id: 'agent-reconcile',
-                issueId: 'PAN-1024',
-                workspace: '/tmp/pan-1024',
-                runtime: 'claude-code',
-                model: 'sonnet',
-                status: 'running',
-                tmuxActive: true,
-                startedAt: '2026-05-08T05:00:00.000Z',
-                lastActivity: '2026-05-08T05:00:00.000Z',
-                branch: 'feature/pan-1024',
-                costSoFar: 0,
-                sessionId: 'session-1',
-                harness: 'claude-code',
-                role: 'work',
-              },
-            ])),
-            listRunningAgentsProgram: vi.fn(() => Effect.succeed([
-              {
-                id: 'agent-reconcile',
-                issueId: 'PAN-1024',
-                workspace: '/tmp/pan-1024',
-                runtime: 'claude-code',
-                model: 'sonnet',
-                status: 'running',
-                tmuxActive: true,
-                startedAt: '2026-05-08T05:00:00.000Z',
-                lastActivity: '2026-05-08T05:00:00.000Z',
-                branch: 'feature/pan-1024',
-                costSoFar: 0,
-                sessionId: 'session-1',
-                harness: 'claude-code',
-                role: 'work',
-              },
-            ])),
-            // PAN-1048 P2: now async.
-            warnOnBareNumericIssueIds: vi.fn(async () => {}),
-          }))
-        },
+        readSummaries,
+        deleteLegacyRefs: noLegacyRefs,
+        workspaceExists: async (path) => path !== '/tmp/agent-gone',
       },
     )
 
-    expect(diffCheckpointFiles).toHaveBeenCalledTimes(200)
-    expect(diffCheckpointFiles).toHaveBeenNthCalledWith(1, '/tmp/pan-1024', 'agent-reconcile', 'turn-5', 'turn-6')
-    expect(diffCheckpointFiles).toHaveBeenLastCalledWith('/tmp/pan-1024', 'agent-reconcile', 'turn-204', 'turn-205')
-    expect(summaries[0].turnId).toBe('turn-6')
-    expect(summaries[0].checkpointTurnCount).toBe(6)
-    expect(summaries.at(-1)?.turnId).toBe('turn-205')
-    expect(summaries.at(-1)?.checkpointTurnCount).toBe(205)
-  }, 30000)
+    expect(reconciled).toBe(1)
+    expect(readSummaries.mock.calls.map(([, agentId]) => agentId)).toEqual(['agent-live'])
+    expect(onSummaries.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-live'])
+  })
+
+  it('keeps going after one agent\'s read throws (ac3)', async () => {
+    const readSummaries = vi.fn(async (_cwd: string, agentId: string) => {
+      if (agentId === 'agent-broken') throw new Error('not a git repository')
+      return [summary(1)]
+    })
+    const onSummaries = vi.fn()
+
+    const reconciled = await reconcileCheckpointSummaries(
+      [agent('agent-broken'), agent('agent-ok')], () => false, onSummaries,
+      { readSummaries, deleteLegacyRefs: noLegacyRefs, workspaceExists: exists },
+    )
+
+    expect(reconciled).toBe(1)
+    expect(onSummaries.mock.calls.map(([agentId]) => agentId)).toEqual(['agent-ok'])
+  })
 })
 
 describe('shouldSkipCheckpointReconciliation', () => {

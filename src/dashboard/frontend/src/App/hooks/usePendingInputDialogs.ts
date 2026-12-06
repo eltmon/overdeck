@@ -14,39 +14,23 @@ import { useDashboardStore, hasDetectedToolPermission, selectChannelPermissionRe
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { refreshDashboardState } from '../../lib/refresh-dashboard-state';
 import { fetchWithTimeout } from '../../lib/apiFetch';
+import { postPlanAction } from '../../lib/planAction';
 import { navigateToDecisionSubject } from '../../lib/navigateToDecision';
+import { useLoopPopupHold } from '../../lib/loop/loopPopupHold';
 import { permissionPromptView, terminalPermissionKey } from '../../lib/permissionPromptView';
 import { usePermissionDismissals } from '../../lib/permissionDismissals';
 import { showDeliveredToast } from '../../lib/deliveredToast';
 import { buildPendingAnswerRequest, parseCodexOptionNumber, postPendingAnswer, type PendingAnswerTarget } from '../../lib/pendingInputAnswer';
-import type { Issue } from '../../types';
+import { issueTitlesByIdentifier } from '../../lib/selectors/issueTitlesByIdentifier';
 import {
   fetchConfirmations,
   respondToChannelPermission,
   respondToConfirmation,
 } from '../api';
 
-/**
- * Issue id → title of the first issue with that id, cached per `issuesRaw`
- * identity. A `useShallow` selector over it keeps the dialog host from
- * re-rendering when an issue changes a field other than its title (PAN-4560).
- */
-const issueTitleCache = new WeakMap<object, Record<string, string | undefined>>();
-function issueTitlesById(issuesRaw: unknown[]): Record<string, string | undefined> {
-  let map = issueTitleCache.get(issuesRaw);
-  if (!map) {
-    map = {};
-    for (const issue of issuesRaw as Issue[]) {
-      if (!(issue.id in map)) map[issue.id] = issue.title;
-    }
-    issueTitleCache.set(issuesRaw, map);
-  }
-  return map;
-}
-
 export function usePendingInputDialogs() {
   const queryClient = useQueryClient();
-  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesById(s.issuesRaw)));
+  const issueTitleById = useDashboardStore(useShallow((s) => issueTitlesByIdentifier(s.issuesRaw)));
   const channelPermissionRequests = useDashboardStore(selectChannelPermissionRequests);
   const { agentsWithAskUserQuestion, agentsWithProposedPlan } = useLivePendingAgentInputs();
   const resolvedPlanToolUseIds = useAskUserQuestionUiStore((s) => s.resolvedPlanToolUseIds);
@@ -104,6 +88,14 @@ export function usePendingInputDialogs() {
         permissionView: permissionPromptView(convRow.pendingPermission),
       });
       return;
+    }
+    // PAN-6143 (FR-21): the Loop page holds the question, plan and permission
+    // popups while it is in view. A reopen from a toast or a notification goes
+    // to its subject first (the issue drawer or page, or the conversation),
+    // which releases the hold, so the dialog can open.
+    if (useLoopPopupHold.getState().active) {
+      if (convRow) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'conversation' });
+      else if (agentEntry?.issueId) navigateToDecisionSubject({ id: askUserQuestionReopenId, source: 'agent', issueId: agentEntry.issueId });
     }
     const hasAuq = agentEntry?.pendingAskUserQuestion != null || convRow?.pendingAskUserQuestion != null;
     const hasPlan = agentEntry?.pendingProposedPlan != null || convRow?.pendingProposedPlan != null;
@@ -201,9 +193,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingProposedPlan: a.pendingProposedPlan,
       askedAt: a.pendingProposedPlan?.askedAt ?? '',
     })),
@@ -213,7 +205,7 @@ export function usePendingInputDialogs() {
         kind: 'conv' as const,
         id: c.name,
         issueId: c.issueId ?? null,
-        issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+        issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
         kindLabel: 'Conversation',
         title: c.title ?? null,
         pendingProposedPlan: c.pendingProposedPlan,
@@ -241,9 +233,9 @@ export function usePendingInputDialogs() {
       kind: 'agent' as const,
       id: a.id,
       issueId: a.issueId ?? null,
-      issueTitle: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      issueTitle: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Agent',
-      title: a.issueId ? (issueTitleById[a.issueId] ?? null) : null,
+      title: a.issueId ? (issueTitleById[a.issueId.toUpperCase()] ?? null) : null,
       pendingAskUserQuestion: a.pendingAskUserQuestion,
       askedAt: a.pendingAskUserQuestion?.askedAt ?? '',
     })),
@@ -251,7 +243,7 @@ export function usePendingInputDialogs() {
       kind: 'conv' as const,
       id: c.name,
       issueId: c.issueId ?? null,
-      issueTitle: c.issueId ? (issueTitleById[c.issueId] ?? null) : null,
+      issueTitle: c.issueId ? (issueTitleById[c.issueId.toUpperCase()] ?? null) : null,
       kindLabel: 'Conversation',
       title: c.title ?? null,
       harness: c.harness ?? null,
@@ -412,7 +404,7 @@ export function usePendingInputDialogs() {
   // PAN-1520 (FR-4) — deliver plan approve / request-changes. Agent subjects go
   // through the agent-scoped route; conversations through the existing one.
   const planActionMutation = useMutation({
-    mutationFn: async ({ kind, id, action, feedback }: {
+    mutationFn: ({ kind, id, action, feedback }: {
       kind: 'agent' | 'conv';
       id: string;
       label?: string;
@@ -421,22 +413,7 @@ export function usePendingInputDialogs() {
       toolUseId?: string;
       /** The agent's issue, so the success toast can open it (PAN-5423). */
       issueId?: string | null;
-    }) => {
-      const url = kind === 'agent'
-        ? `/api/agents/${encodeURIComponent(id)}/plan-action`
-        : `/api/conversations/${encodeURIComponent(id)}/plan-action`;
-      const res = await fetchWithTimeout(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, feedback }),
-      });
-      if (!res.ok) {
-        let message = `Failed to deliver plan action (${res.status})`;
-        try { const body = await res.json() as { error?: string }; if (body?.error) message = body.error; } catch { /* ignore */ }
-        throw new Error(message);
-      }
-      return res.json();
-    },
+    }) => postPlanAction({ kind, id, action, feedback }),
     onMutate: ({ toolUseId }) => {
       if (toolUseId) markPlanResolved(toolUseId);
       return { toolUseId };

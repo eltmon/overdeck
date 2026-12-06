@@ -279,8 +279,8 @@ export interface AutoRestartConfig {
 /**
  * Cost limits configuration — OPT-IN, no defaults.
  *
- * Cost-limit checking runs only when the operator sets `cost_limits` in
- * config.yaml. There is deliberately no default: the original hardcoded
+ * Cost-limit checking runs only when the operator sets `[cost_limits]` in
+ * ~/.overdeck/cloister.toml. There is deliberately no default: the original hardcoded
  * $10/$25/$100 caps were never operator-chosen, sat permanently exceeded
  * (real spend runs 10-30x higher), and produced pure alert noise
  * (PAN-2319, PAN-2642). The progress-aware cost-bleed circuit breaker

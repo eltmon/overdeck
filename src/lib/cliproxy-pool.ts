@@ -28,7 +28,7 @@
  * per provider, shared with the native readers), contract types and built-ins.
  */
 
-import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageWindow } from '@overdeck/contracts';
+import type { PlanUsageBreakdownRow, PlanUsageCredits, PlanUsageResetCredits, PlanUsageWindow } from '@overdeck/contracts';
 import { CLIPROXY_BASE_URL, CliproxyError, readManagementKey } from './cliproxy.js';
 import { CLAUDE_OAUTH_USAGE_URL, CLAUDE_USAGE_USER_AGENT, parseClaudeOAuthUsage } from './plan-usage/claude.js';
 import { CODEX_WHAM_USAGE_URL, parseCodexWhamUsage } from './plan-usage/codex.js';
@@ -69,6 +69,8 @@ export interface PoolUsage {
   windows: PlanUsageWindow[];
   credits: PlanUsageCredits | null;
   breakdown: PlanUsageBreakdownRow[];
+  /** PAN-6058: Claude's banked reset credits (cedar_ember); null for Codex wham readings. */
+  resetCredits: PlanUsageResetCredits | null;
 }
 
 export interface PoolSnapshot {
@@ -323,7 +325,7 @@ async function readUsage(managementKey: string, entry: ListedAccount, target?: M
     ...account,
     // Codex's limitReached carries the wham limit_reached/allowed flag; Claude's is derived from windows only.
     ...toPoolWindows(reading.windows, account.provider === 'codex' && reading.limitReached),
-    usage: { windows: reading.windows, credits: reading.credits, breakdown },
+    usage: { windows: reading.windows, credits: reading.credits, breakdown, resetCredits: 'resetCredits' in reading ? reading.resetCredits ?? null : null },
     plan,
   };
 }
