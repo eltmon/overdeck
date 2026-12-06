@@ -7,7 +7,7 @@
 // or "All projects / N conversations side by side" while N ≥ 2 panes show.
 // With no pane active, PAN-5414 reads just "All projects" with no separator.
 // The project name comes from the registered project (`overdeck`), never its
-// key (`panopticon-cli`).
+// key (for example `od-registry`).
 
 import type { Tab } from '../../components/Header';
 import { ALL_PROJECTS_KEY, ALL_PROJECTS_LABEL, NO_PROJECT_KEY } from '../../components/CommandDeck/projectsData';

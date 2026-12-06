@@ -740,8 +740,8 @@ export default function App() {
   }, [openIssue, setActiveTab]);
 
   // Registered projects (deck keys) — shared cache with CommandDeck. Used to map an
-  // issue's tracker repo (e.g. "eltmon/panopticon-cli") to the dashboard deck key
-  // (e.g. "panopticon-cli") so the cockpit opens in the deck whose conversations/tree
+  // issue's tracker repo (e.g. "eltmon/overdeck") to the dashboard deck key
+  // (e.g. "od-registry") so the cockpit opens in the deck whose conversations/tree
   // actually match (PAN-2005).
   const { data: registeredProjects = [], isSuccess: registeredProjectsLoaded, isError: registeredProjectsErrored } = useQuery<Array<{ key: string; name: string; path: string }>>({
     queryKey: ['registered-projects'],
