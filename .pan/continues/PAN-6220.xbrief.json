@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T21:04:56.537Z",
+  "updated": "2026-12-06T21:05:03.239Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "link-retry-msg2.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T21:04:56.537Z"
+    },
+    "stream-id-logs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:05:03.239Z"
     }
   }
 }
