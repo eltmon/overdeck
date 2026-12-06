@@ -1,0 +1,1070 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T22:53:48Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6240: Shared MCP address mcp.overdeck.ai, and the Overdeck plugin for the ChatGPT and Codex directory",
+    "updated": "2026-12-06T23:01:26.762Z"
+  },
+  "plan": {
+    "id": "pan-6240",
+    "title": "Shared MCP address mcp.overdeck.ai, and the Overdeck plugin for the ChatGPT and Codex directory",
+    "status": "proposed",
+    "uid": "698c490c-df4a-40a4-ab0b-5ff5c1cb4b44",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T22:53:48Z",
+    "updated": "2026-12-06T23:01:26.762Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6240",
+        "label": "PAN-6240",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6242",
+        "label": "PAN-6242 (S-A)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6243",
+        "label": "PAN-6243 (S-B)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6244",
+        "label": "PAN-6244 (S-C)",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6237",
+        "label": "PAN-6237",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "relay",
+      "anywhere",
+      "oauth",
+      "chatgpt",
+      "privacy"
+    ],
+    "metadata": {
+      "sizeJustification": "Code touches three subsystems (packages/contracts, src/lib, src/dashboard) plus their colocated tests. The file count passes 25 because every unit has its own test file and the two-segment subsystem rule counts each documentation file (docs/MCP-RELAY.md, docs/DASHBOARD-AUTH.md, configuration/mcp.mdx, configuration/bots.mdx, changelog.d/pan-6240.md) and scripts/frontend-test-subset.txt separately. The rest of the feature is already split into sibling issues #6242 (account Worker), #6243 (relay gateway) and #6244 (plugin and annotations) per PRD D-2; the machine-side items share files pairwise (oauth-service.ts, mcp-relay-service.ts, public-mcp.ts, anywhereApi.ts), so splitting them across issues would serialize them across PRs instead of items.",
+      "canonicalFilename": "2026-12-06-PAN-6240-shared-mcp-address-mcp-overdeck-ai-and-the-overdeck-plugin-for-the-chatgpt-and-codex-directory.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Catalogs such as the ChatGPT and Codex directory need one fixed HTTPS endpoint for every user, but each Overdeck machine has its own address <label>.mcp.overdeck.ai, and a redirect from a shared address fails in Claude because the Authorization header is dropped. The shared address https://mcp.overdeck.ai/mcp must therefore end TLS at overdeck.ai and pass each request to the user's machine over its tunnel, which means overdeck.ai can read that traffic; the machine must opt in, keep approving every assistant itself, and the privacy wording must say which address is readable.",
+      "Proposal": "PRD .pan/drafts/PAN-6240.md is the whole design (D-1 to D-22). This issue ships the parent slice: the wire contract (hello.shared, open.via, shared-address constants), the machine's shared switch (mcp.public.relay.shared) declared in hello, refusal of gateway streams while it is off and a separate 'gateway' ingress when on, binding of gateway sign-ins to that ingress, standing approval for a review machine, the GET/PUT /api/mcp/relay fields, the 'Reachable through mcp.overdeck.ai' switch in Settings → Anywhere and on the Bots page, gateway labels on the approval card and Sign-ins list, a CT-watch proof, and docs that say which address overdeck.ai can read. The gateway itself (#6243), the overdeck.ai sign-in (#6242) and the ChatGPT plugin with submission kit and openWorldHint (#6244) are siblings built after this PRD is on main.",
+      "NonGoals": "- No gateway code in services/mcp-relay (that is #6243).\n- No account Worker change in services/account (that is #6242).\n- No integrations/chatgpt package, SUBMISSION.md, or tool annotation change (that is #6244, after #6237).\n- No deploy of the relay or any Worker, no DNS record, no Fly or wrangler command, no submission to OpenAI, no change to the eltmon/overdeck-landing privacy page.\n- No change to the per-machine passthrough path's behavior: a stream without via is handled exactly as today.\n- No UI or API to set shared_auto_approve; it is set only by editing config.yaml.\n- No auto-approval of any sign-in that did not arrive over gateway ingress.\n- No connection pooling, no metering of shared-address bytes, no chosen labels (mybrand.mcp.overdeck.ai).\n- No new HTTP route; PUT /api/mcp/relay is extended instead.\n- No changelog.d entry and no ChatGPT plugin wording in the Bots dialog (they ship with #6243 and #6244, PRD D-23)."
+    },
+    "autoDecisions": [
+      {
+        "summary": "The gateway runs inside the MCP relay process (services/mcp-relay) and serves OAuth and /mcp on the mcp.overdeck.ai origin.",
+        "rationale": "Tunnels live only in the relay's memory, and MCP SDK clients refuse a protected resource on another origin than /mcp (concerns.md PAN-4945); Workers cannot reach the tunnels."
+      },
+      {
+        "summary": "Split the build: #6240 ships the PRD, the wire contract, every machine-side change, both switches and the docs; siblings #6242 (account sign-in), #6243 (relay gateway) and #6244 (plugin, submission kit, openWorldHint) were filed, each blocked by #6240.",
+        "rationale": "The full design spans the account Worker, the relay, contracts, machine, frontend, integrations and docs, far past the 25-file / 6-subsystem limit; PAN-5058 with siblings #5490-#5496 is the accepted precedent."
+      },
+      {
+        "summary": "The gateway is an ordinary OAuth client of the machine's existing /oauth/mcp/* server; the machine mints and checks every token, and the owner approves every sign-in.",
+        "rationale": "Satisfies FR-3 with no new trust between gateway and machine and reuses the shipped approval card, Sign-ins list and revocation."
+      },
+      {
+        "summary": "The gateway stores no sign-in: client ids, flow state, codes and tokens are HMAC-sealed values; machine tokens travel inside the gateway tokens.",
+        "rationale": "FR-5 'nothing kept' and a single-process relay whose restart must not log users out."
+      },
+      {
+        "summary": "Email for UserInfo is the GitHub primary verified address (scope read:user user:email for this purpose only), falling back to the GitHub noreply address; both reported email_verified true.",
+        "rationale": "OpenAI requires email and email_verified true (used for workspace domain restrictions); the account service stays email-free except a 5-minute code row."
+      },
+      {
+        "summary": "Opt-in is mcp.public.relay.shared (default off), declared to the relay in hello; the machine also refuses via-gateway streams while it is off; it requires the relay switch.",
+        "rationale": "Fail closed at both ends (NFR-1); old machines never declare it (NFR-2); the gateway needs the machine's own hostname and certificate."
+      },
+      {
+        "summary": "Reviewer access: an app-reviewer sign-in on the gateway (MCP_GATEWAY_REVIEW_LOGIN) and mcp.public.relay.shared_auto_approve on a dedicated review machine; checkpoint CP-R first tests whether a GitHub login needs a code.",
+        "rationale": "OpenAI rejects test accounts needing email codes or extra login steps; GitHub emails a device-verification code to accounts without 2FA, and machine approval needs a person."
+      },
+      {
+        "summary": "FR-6 adds only openWorldHint on top of #6237's titles and scope-derived hints, in sibling #6244.",
+        "rationale": "#6237 is live and already owns title/readOnlyHint/destructiveHint with no per-tool hint field; re-planning them would conflict."
+      },
+      {
+        "summary": "The public privacy policy text is delivered in-repo (docs here, paste-ready text in integrations/chatgpt/SUBMISSION.md); publishing on overdeck.ai is an operator step.",
+        "rationale": "The privacy page is served from the separate eltmon/overdeck-landing repo; only /privacy/app exists."
+      },
+      {
+        "summary": "PUT /api/mcp/relay is extended with shared instead of adding a route.",
+        "rationale": "Keeps one serialized write path for the relay block and needs no new no-loss-matrix row."
+      },
+      {
+        "summary": "Unreachable machines (offline, not shared, other account) answer 503 with Retry-After, never 401.",
+        "rationale": "A 401 makes clients drop the sign-in; the machine's own 401 is the only 401."
+      },
+      {
+        "summary": "One upstream stream per forwarded HTTP request in this release (no pooling).",
+        "rationale": "Simplest correct design; a few round trips are small next to a tool call; pooling can come later."
+      },
+      {
+        "summary": "The relay's ready frame carries gateway: true only while it runs the gateway; the machine shows the shared switch only then (or while it is already on).",
+        "rationale": "Avoids shipping a switch that does nothing between this merge and the #6243 deploy, and covers a relay run with the gateway off."
+      },
+      {
+        "summary": "The gateway sends a short random flow id as state to the account Worker and the machine and keeps flows and codes in relay memory; only client ids and tokens are sealed.",
+        "rationale": "The machine and S-A cap state at 500 characters; a sealed flow would exceed it. Losing in-progress sign-ins on restart is already accepted (D-4)."
+      }
+    ],
+    "items": [
+      {
+        "id": "wi1-contract",
+        "title": "Wire contract: hello.shared, ready.gateway, open.via and the shared address constants",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6240",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/mcp-relay.ts",
+            "packages/contracts/src/__tests__/mcp-relay.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/__tests__/mcp-relay.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay.test.ts passes including the new 'shared address frames (PAN-6240)' block",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-4",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "wi3-hello",
+            "wi4-gateway-ingress"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In packages/contracts/src/mcp-relay.ts (import-free) add SHARED_MCP_HOST='mcp.overdeck.ai', SHARED_MCP_URL='https://mcp.overdeck.ai/mcp', SHARED_MACHINE_CALLBACK_URL='https://mcp.overdeck.ai/oauth/machine-callback', MAX_SHARED_LABEL_CHARS=64, isSharedLabel(value) (1-64 chars, no C0/C1 control characters, no leading/trailing whitespace), interface SharedDeclaration {label}. hello gains optional shared?: SharedDeclaration; open gains optional via?: 'gateway'; ready gains optional gateway?: true (the relay sets it only while it runs the gateway, PRD D-23). Decoding: absent field -> no key; valid -> kept (other keys inside shared dropped); malformed shared, a via other than 'gateway', or a ready.gateway other than true -> whole frame null. Update the module header comment."
+        },
+        "items": [
+          {
+            "id": "wi1-contract.ac1",
+            "title": "Given a hello frame with shared {label:'Ed desk'}, when decodeControlFrame(text,'relay') runs, then it returns a frame whose shared.label equals 'Ed desk'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract.ac2",
+            "title": "Given a hello whose shared.label is empty, 65 characters long, or contains \\u0007, when decoded for the relay, then decodeControlFrame returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract.ac3",
+            "title": "Given an open frame with via 'gateway', when decoded for the machine, then the result has via 'gateway'; an open with via 'other' decodes to null and one without via has no via key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract.ac4",
+            "title": "isSharedLabel rejects a label with leading or trailing whitespace and accepts a 64-character label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi1-contract.ac5",
+            "title": "Given a ready frame with gateway true, when decoded for the machine, then the result has gateway true; a ready with gateway 'yes' decodes to null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi2-config",
+        "title": "Shared switch and standing-approval keys in mcp config, and the gateway admission rule",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/config-yaml/mcp-config.ts",
+            "src/lib/config-yaml/__tests__/mcp-config.test.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "src/lib/mcp/public-mcp-write.ts",
+            "tests/unit/lib/mcp/public-mcp.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/config-yaml/__tests__/mcp-config.test.ts tests/unit/lib/mcp/public-mcp.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass with the new shared and gateway cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. mcp.public.relay gains shared (boolean, default false) and shared_auto_approve ('read'|'message'|'operate'|null; any other value incl. 'approve' normalizes to null); normalized names shared and sharedAutoApprove. PublicIngress becomes 'funnel'|'relay'|'gateway'; isPublicIngressOpen('gateway') = relay open && shared. Add readers isPublicMcpSharedEnabled() and publicMcpSharedAutoApprove(). savePublicMcpRelay(patch) accepts shared?: boolean and writes it only when present (an enabled-only patch keeps the saved shared). No write door for shared_auto_approve (config.yaml only)."
+        },
+        "items": [
+          {
+            "id": "wi2-config.ac1",
+            "title": "Given config.yaml with mcp.public.enabled, relay.enabled, a valid hostname and relay.shared true, when isPublicIngressOpen('gateway') is called, then it returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-config.ac2",
+            "title": "Given relay.shared false or the relay switch off, when isPublicIngressOpen('gateway') is called, then it returns false while isPublicIngressOpen('relay') keeps its current result",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-config.ac3",
+            "title": "Given shared_auto_approve: approve (or any value outside read/message/operate), when the config is merged, then sharedAutoApprove defaults to null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi2-config.ac4",
+            "title": "Given a saved shared: true, when savePublicMcpRelay({enabled:false}) runs, then config.yaml still holds mcp.public.relay.shared: true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi3-hello",
+        "title": "Tunnel client declares the shared label in hello and passes open.via through",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/relay/tunnel-client.ts",
+            "tests/unit/lib/mcp/relay/tunnel-client.test.ts",
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/tunnel-client.test.ts src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tunnel-client and mcp-relay-service tests pass with the new hello and via cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. RelayTunnelDeps gains shared: () => Promise<{label:string}|null>, resolved once per connect BEFORE connect() so no await sits between socket 'open' and the hello send (line ~293). hello = {type:'hello', v, ticket, ...(shared ? {shared} : {})}. The 'open' case (line ~326) passes frame.via to openStream and onStream(stream, {clientIp, via}). mcp-relay-service startMcpRelayTunnel supplies shared from isPublicMcpSharedEnabled() and directoryLabel(identity.label, identity.environmentId) (directory-client.ts line ~103) with identity from ensureEnvironmentIdentity(); a rejected identity resolves null and logs '[mcp-relay] shared label unavailable' once. Use fake timers for any timer-driven test (repo rule). The ready handler records frame.gateway === true as gatewayAvailable; getMcpRelayTunnelStatus() gains gatewayAvailable: boolean (false whenever the tunnel is not online)."
+        },
+        "items": [
+          {
+            "id": "wi3-hello.ac1",
+            "title": "Given the shared switch on and a machine label 'Ed desk', when the tunnel client connects, then its first frame is hello with shared.label 'Ed desk'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hello.ac2",
+            "title": "Given the shared switch off, when the tunnel client connects, then the hello frame has no shared key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hello.ac3",
+            "title": "Given an open frame with via 'gateway', when the client handles it, then onStream receives {clientIp, via: 'gateway'}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi3-hello.ac4",
+            "title": "Given a ready frame with gateway true, when the tunnel goes online, then getMcpRelayTunnelStatus returns gatewayAvailable true; after a disconnect it returns false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi4-gateway-ingress",
+        "title": "Machine refuses gateway streams while the shared switch is off and tags them as gateway ingress when on",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/dashboard/server/services/mcp-relay-service.ts",
+            "src/dashboard/server/public-ingress.ts",
+            "src/dashboard/server/remote-request-gate.ts",
+            "src/dashboard/server/public-mcp-funnel.ts",
+            "src/dashboard/server/__tests__/public-ingress.test.ts",
+            "src/dashboard/server/__tests__/remote-request-gate-relay.test.ts",
+            "src/dashboard/server/__tests__/mcp-relay-service.test.ts",
+            "src/dashboard/server/__tests__/relay-ingress-guard.test.ts",
+            "src/dashboard/server/routes/mcp-oauth.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/public-ingress.test.ts src/dashboard/server/__tests__/remote-request-gate-relay.test.ts src/dashboard/server/__tests__/mcp-relay-service.test.ts src/dashboard/server/__tests__/relay-ingress-guard.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three server test files pass with the new gateway cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "wi5-binding"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. In startMcpRelayTunnel onStream (line ~180): open.via==='gateway' && !isPublicIngressOpen('gateway') -> destroy the stream before reading a byte, log '[mcp-relay] gateway stream refused: shared off' (no IP). Otherwise acceptRelayStream as now; deliver (line ~145) tags markRelaySocket(socket,{clientIp, via: open.via ?? 'passthrough'}). RelaySocketTag gains via; publicIngressOf/publicIngressOfIncoming return 'gateway' for via gateway, 'relay' for passthrough; isRelaySocket stays true for both so setupRelayIngressGuard still refuses upgrades. remote-request-gate.ts (line ~203): the relay rule applies to 'relay' and 'gateway', each with isPublicIngressOpen(ingress); update rule 0a comment. public-mcp-funnel.ts: header comment names gateway as an audit ingress value; logic unchanged. Before finishing, run `grep -rn \"publicIngressOf\\|isRelaySocket\\|relayTagOf\\|=== 'relay'\" src/dashboard/server src/lib` and make every caller that compares the ingress to 'relay' handle 'gateway' the same way unless this PRD says otherwise (the gate, the funnel middleware, issuerFor in routes/mcp-oauth.ts which must use relayBase for 'gateway' too)."
+        },
+        "items": [
+          {
+            "id": "wi4-gateway-ingress.ac1",
+            "title": "Given the shared switch off, when the relay service receives a stream with via 'gateway', then the stream is destroyed and deliverHttpSocket is never called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-gateway-ingress.ac2",
+            "title": "Given the shared switch on, when a request arrives on a socket tagged via 'gateway', then publicIngressOf returns 'gateway' and POST /mcp passes the gate",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-gateway-ingress.ac3",
+            "title": "Given a gateway-tagged socket with the shared switch on, when it requests GET /api/health, then the gate answers 404",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi4-gateway-ingress.ac4",
+            "title": "Given a gateway-tagged socket, when it sends a WebSocket upgrade, then setupRelayIngressGuard answers 403",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi5-binding",
+        "title": "Bind gateway sign-ins to gateway ingress and name them on the authorize page",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "src/lib/mcp/oauth-store.ts",
+            "src/lib/mcp/oauth-service.ts",
+            "src/dashboard/server/routes/mcp-oauth.ts",
+            "src/lib/access-token-records.ts",
+            "src/dashboard/server/routes/mcp.ts",
+            "src/lib/mcp/oauth-flow.ts",
+            "src/lib/mcp/public-mcp.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts",
+            "tests/unit/lib/mcp/oauth-flow.test.ts",
+            "src/dashboard/server/__tests__/mcp-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-service.test.ts tests/unit/lib/mcp/oauth-flow.test.ts src/dashboard/server/__tests__/mcp-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "oauth-service, oauth-flow and mcp-route tests pass with the binding cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "wi6-auto-approve",
+            "wi10-signin-labels"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and D-8. OAuthClientRecord gains ingress?: 'gateway'. registerClient(body, opts?: {ingress?:'gateway'}); the register route (mcp-oauth.ts line ~144) passes {ingress:'gateway'} when publicIngressOf(request)==='gateway'. mintAccessToken (oauth-service line ~209) adds publicIngress:'gateway' to the token record for such a client; AccessTokenRecord (access-token-records.ts line ~68) gains publicIngress?: 'gateway' and resolveDashboardCredential's token credential exposes it. Add pure gatewayBindingRefused(ingress, publicIngress) to src/lib/mcp/public-mcp.ts (true when ingress==='gateway' && publicIngress!=='gateway', or ingress!=='gateway' && publicIngress==='gateway'); routes/mcp.ts calls it right after the credential null check (line ~115) and answers 401 {error:'invalid_token'} with WWW-Authenticate: Bearer error=\"invalid_token\". authorize() page outcome, PendingApprovalView and SignInView gain sharedAddress (client.ingress==='gateway'); renderAuthorizePage gains sharedAddress and then adds the escaped line 'This sign-in comes through the shared address mcp.overdeck.ai. overdeck.ai can read the MCP traffic of this sign-in.'"
+        },
+        "items": [
+          {
+            "id": "wi5-binding.ac1",
+            "title": "Given a client registered over gateway ingress, when its sign-in is approved and exchanged, then the stored client has ingress 'gateway' and the access token record has publicIngress 'gateway'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-binding.ac2",
+            "title": "Given a gateway sign-in's token, when it calls POST /mcp on relay ingress or on the local dashboard, then the route answers 401 invalid_token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-binding.ac3",
+            "title": "Given a passthrough sign-in's token, when it calls POST /mcp on gateway ingress, then the route answers 401 invalid_token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi5-binding.ac4",
+            "title": "Given a gateway client, when its authorize page renders, then the HTML contains 'overdeck.ai can read the MCP traffic of this sign-in' and listApprovals reports sharedAddress true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi6-auto-approve",
+        "title": "Standing approval of gateway sign-ins for a review machine (mcp.public.relay.shared_auto_approve)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/oauth-service.ts",
+            "tests/unit/lib/mcp/oauth-service.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/oauth-service.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "oauth-service tests pass with the auto-approve cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and D-16. createMcpOAuthService deps gain sharedAutoApprove: () => 'read'|'message'|'operate'|null (default publicMcpSharedAutoApprove). In authorize(), after storing the approval: if the client has ingress 'gateway' and sharedAutoApprove() returns a level, call decideApproval(approval.id,'approve',level) and emit one activity entry 'MCP sign-in approved automatically through the shared address (level <level>)' at level warn with no client id or token. Never for a client without ingress 'gateway'."
+        },
+        "items": [
+          {
+            "id": "wi6-auto-approve.ac1",
+            "title": "Given shared_auto_approve: read and a gateway client, when authorize runs, then approvalStatus for that request returns approved and the exchanged token has the read level scopes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-auto-approve.ac2",
+            "title": "Given shared_auto_approve: read and a client without ingress gateway, when authorize runs, then the approval stays pending",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi6-auto-approve.ac3",
+            "title": "Given an automatic approval, when it happens, then exactly one activity entry with the text 'approved automatically through the shared address' is emitted and it contains no token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi7-route",
+        "title": "GET/PUT /api/mcp/relay carry the shared switch, the shared URL and the standing-approval level",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/mcp-relay.ts",
+            "src/dashboard/server/__tests__/mcp-relay-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/mcp-relay-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp-relay-route tests pass with the shared cases",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. relayRouteStatus (line ~86) gains shared (saved switch, also while the relay is off), sharedAvailable (the tunnel's gatewayAvailable, PRD D-23), sharedUrl = SHARED_MCP_URL and sharedAutoApprove. PUT body {enabled?: boolean, shared?: boolean}, at least one, else 400 with BAD_BODY 'body must be { enabled?: boolean, shared?: boolean } with at least one'. shared:true while the relay is and stays off -> 409 {error:'relay_off', message:'Turn on Public MCP through overdeck.ai first. The shared address reaches this machine through it.'}, nothing written. {enabled:true, shared:true} claims and saves both in one save. shared alone with the relay on saves {shared} and calls applyMcpRelayConfig() once. not_primary 409 and the serialized single flight stay. No new route, so no no-loss-matrix row."
+        },
+        "items": [
+          {
+            "id": "wi7-route.ac1",
+            "title": "Given the relay off, when PUT /api/mcp/relay {\"shared\":true} is sent, then the route answers 409 relay_off and config.yaml is unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-route.ac2",
+            "title": "Given the relay on, when PUT {\"shared\":true} is sent, then mcp.public.relay.shared is saved true and applyMcpRelayConfig is called once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-route.ac3",
+            "title": "Given any state, when GET /api/mcp/relay is called, then the body contains shared, sharedAvailable, sharedUrl 'https://mcp.overdeck.ai/mcp' and sharedAutoApprove",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi7-route.ac4",
+            "title": "Given a body {} or {\"shared\":\"yes\"}, when PUT is sent, then the route answers 400 with the new BAD_BODY text",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi8-settings-panel",
+        "title": "Settings → Anywhere: 'Reachable through mcp.overdeck.ai' switch and the qualified privacy text",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/anywhere/PublicMcpRelayPanel.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/frontend/src/components/Settings/anywhere/SharedAddressRow.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/SharedAddressRow.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/anywhere/__tests__/PublicMcpRelayPanel.test.tsx src/components/Settings/anywhere/__tests__/SharedAddressRow.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. McpRelayStatus (anywhereApi.ts line ~406) gains shared, sharedAvailable, sharedUrl, sharedAutoApprove; saveMcpRelay takes {enabled?, shared?} (update every caller: grep -rn 'saveMcpRelay(' src/dashboard/frontend/src). New SharedAddressRow.tsx (used here and by the Bots page): title 'Reachable through mcp.overdeck.ai', the shared Toggle, text 'Lets assistants that need one fixed address, such as ChatGPT, connect to this machine through https://mcp.overdeck.ai/mcp. overdeck.ai can read the MCP traffic that comes through that shared address. This machine's own address stays encrypted end to end, and overdeck.ai cannot read it. You still approve every sign-in here.', 'Shared URL:' with Copy button 'Copy shared MCP URL' when on, the warning 'Sign-ins through mcp.overdeck.ai are approved automatically at level <level> (mcp.public.relay.shared_auto_approve). Use this only on a review machine with sample data.' when sharedAutoApprove is set, and a refused PUT's message. Rendered only while the relay switch is on and (sharedAvailable || shared) holds (PRD D-23). Panel description (line ~110) becomes '… At this machine's own address overdeck.ai forwards the encrypted connection and cannot read MCP traffic: TLS ends on this machine. …'. Add the new test file to scripts/frontend-test-subset.txt. Follow the pan-style-guide skill rules (no pill badges, no decorative color)."
+        },
+        "items": [
+          {
+            "id": "wi8-settings-panel.ac1",
+            "title": "Given the relay online and sharedAvailable true, when the panel renders, then it shows 'Reachable through mcp.overdeck.ai' and toggling it sends PUT /api/mcp/relay with body {\"shared\":true}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-settings-panel.ac2",
+            "title": "Given the relay off, or the relay on with sharedAvailable false and shared false, when the panel renders, then it shows no 'Reachable through mcp.overdeck.ai' row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-settings-panel.ac3",
+            "title": "Given shared on, when the panel renders, then it shows the text 'overdeck.ai can read the MCP traffic that comes through that shared address' and a 'Copy shared MCP URL' button",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-settings-panel.ac4",
+            "title": "Given sharedAutoApprove 'read', when the panel renders, then the warning naming level read and 'review machine with sample data' is shown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi8-settings-panel.ac5",
+            "title": "The relay description renders 'At this machine's own address overdeck.ai forwards the encrypted connection and cannot read MCP traffic'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi9-bots-page",
+        "title": "Bots page: shared switch, status item, and the qualified consent text",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/bots/BotsPage.tsx",
+            "src/dashboard/frontend/src/components/bots/botModel.ts",
+            "src/dashboard/frontend/src/components/bots/BotConnectDialog.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotsPage.test.tsx",
+            "src/dashboard/frontend/src/components/bots/__tests__/botModel.test.ts",
+            "src/dashboard/frontend/src/components/bots/__tests__/BotConnectDialog.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/bots/__tests__/BotsPage.test.tsx src/components/bots/__tests__/botModel.test.ts src/components/bots/__tests__/BotConnectDialog.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three bots test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. machineFacts (botModel.ts) gains shared from the relay status; status items gain 'Shared address on' / 'Shared address off' only while the relay is on and (sharedAvailable || shared). BotsPage renders SharedAddressRow under the same condition. BotsPage renders SharedAddressRow (from wi8) under the machine status. BotConnectDialog line ~92 'The relay passes encrypted traffic. It cannot read it.' becomes 'At this machine's own address the relay passes encrypted traffic and cannot read it.' The ChatGPT plugin wording ships with #6244, not here (PRD D-23)."
+        },
+        "items": [
+          {
+            "id": "wi9-bots-page.ac1",
+            "title": "Given the relay on, sharedAvailable true and shared off, when the Bots page renders, then it shows the 'Reachable through mcp.overdeck.ai' switch and the status item 'Shared address off'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-bots-page.ac2",
+            "title": "Given the relay off, or sharedAvailable false with shared off, when machineFacts runs, then it produces no shared-address status item",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi9-bots-page.ac3",
+            "title": "Given the connect dialog at the relay consent step, when it renders, then it shows 'At this machine's own address the relay passes encrypted traffic and cannot read it.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi10-signin-labels",
+        "title": "Approval card and Sign-ins list label gateway sign-ins 'through mcp.overdeck.ai'",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/McpSignInCard.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/McpSignInsList.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/anywhereApi.ts",
+            "src/dashboard/server/routes/mcp-oauth-admin.ts",
+            "src/dashboard/frontend/src/components/__tests__/McpSignInCard.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/anywhere/__tests__/McpSignInsList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/__tests__/McpSignInCard.test.tsx src/components/Settings/anywhere/__tests__/McpSignInsList.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both frontend test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. The approval and sign-in types in anywhereApi.ts gain sharedAddress: boolean (mcp-oauth-admin.ts passes the field through if it maps fields by name). McpSignInCard shows under the subject 'Through mcp.overdeck.ai. overdeck.ai can read this sign-in's MCP traffic.' when approval.sharedAddress. McpSignInsList shows a badge 'via mcp.overdeck.ai' in the style of the existing headless badge (line ~81) when signIn.sharedAddress. Revoke unchanged."
+        },
+        "items": [
+          {
+            "id": "wi10-signin-labels.ac1",
+            "title": "Given a pending approval with sharedAddress true, when McpSignInCard renders, then it shows 'Through mcp.overdeck.ai. overdeck.ai can read this sign-in's MCP traffic.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-signin-labels.ac2",
+            "title": "Given a sign-in with sharedAddress true, when McpSignInsList renders, then the row shows the badge 'via mcp.overdeck.ai' and its Revoke button still calls revokeMcpSignIn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi10-signin-labels.ac3",
+            "title": "Given sharedAddress false, when either component renders, then neither text appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi11-ct-test",
+        "title": "Prove the CT watch raises no alarm for a certificate named mcp.overdeck.ai",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/mcp/relay/ct-watch.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/relay/ct-watch.test.ts"
+          ],
+          "expected_outputs": [
+            "ct-watch.test.ts passes including the mcp.overdeck.ai cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and D-20. Add cases: crt.sh rows for a certificate whose only name is mcp.overdeck.ai, and one naming mcp-relay.overdeck.ai and mcp.overdeck.ai, produce no unknown certificate and ctAlert stays false. No code change expected; if a case fails, fix ct-watch.ts matching so only the exact machine hostname and *.mcp.overdeck.ai count."
+        },
+        "items": [
+          {
+            "id": "wi11-ct-test.ac1",
+            "title": "Given crt.sh rows for a certificate whose only name is mcp.overdeck.ai, when runCtCheck runs, then no unknown certificate is recorded and ctAlert stays false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi11-ct-test.ac2",
+            "title": "Given a row naming both mcp-relay.overdeck.ai and mcp.overdeck.ai, when runCtCheck runs, then it is not counted as unknown",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "wi12-docs",
+        "title": "Documentation: which address overdeck.ai can read, the shared switch and the wire fields",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T22:53:48Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6240",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/MCP-RELAY.md",
+            "configuration/mcp.mdx",
+            "configuration/bots.mdx",
+            "docs/DASHBOARD-AUTH.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n \"cannot read MCP traffic\" docs/MCP-RELAY.md configuration/mcp.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "every 'cannot read MCP traffic' line names the machine's own (per-machine) address"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. docs/MCP-RELAY.md: privacy bullet (line ~11) and CT sentence (line ~184) name the per-machine address as unreadable and the shared address as readable; Wire protocol adds hello.shared and open.via; Machine side adds the shared switch, gateway refusal, gateway tag, binding (D-8) and standing approval (D-16); new section 'Shared address mcp.overdeck.ai (PAN-6240)' (request path, sign-in sequence, D-5, D-13, D-14, D-15, D-21 short form, pointer to #6243); Logs: gateway_request may carry accountId and hostname; Deploy: DNS A/AAAA 'mcp' step marked for #6243; 'Chosen labels (not built)' paragraph copied from the PRD. configuration/mcp.mdx: line ~530 privacy paragraph names the per-machine address; new section '## The shared address mcp.overdeck.ai', stating the switch appears only when the overdeck.ai relay offers the shared address. configuration/bots.mdx: line ~34 becomes 'At a machine's own address, nothing on overdeck.ai sees a tool call in plain text. The shared address mcp.overdeck.ai is the exception: overdeck.ai can read the traffic that goes through it.'; the ChatGPT plugin path is left to #6244. docs/DASHBOARD-AUTH.md lines ~630 and ~1037-1045 name gateway beside relay. No changelog.d entry here: nothing is usable until #6243 deploys (PRD D-23); #6243 and #6244 write theirs. architecture.md: services/mcp-relay row and MCP relay text mention hello.shared, open.via and gateway ingress; keep the last-verified line unchanged."
+        },
+        "items": [
+          {
+            "id": "wi12-docs.ac1",
+            "title": "configuration/mcp.mdx contains the heading 'The shared address mcp.overdeck.ai' and a sentence stating overdeck.ai can read MCP traffic that goes through https://mcp.overdeck.ai/mcp",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi12-docs.ac2",
+            "title": "configuration/bots.mdx no longer contains the unqualified sentence 'Nothing on overdeck.ai ever sees a tool call in plain text.' and names the shared address as the exception",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi12-docs.ac3",
+            "title": "docs/MCP-RELAY.md documents hello.shared and open.via in the Wire protocol section and contains the 'Chosen labels (not built)' paragraph",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "wi12-docs.ac4",
+            "title": "Given the docs changes, when npm run lint:docs runs, then it passes and no changelog.d/pan-6240.md file is created",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "wi1-contract",
+        "to": "wi3-hello",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-contract",
+        "to": "wi4-gateway-ingress",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-config",
+        "to": "wi3-hello",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-config",
+        "to": "wi4-gateway-ingress",
+        "type": "blocks"
+      },
+      {
+        "from": "wi3-hello",
+        "to": "wi4-gateway-ingress",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-config",
+        "to": "wi5-binding",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-gateway-ingress",
+        "to": "wi5-binding",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-binding",
+        "to": "wi6-auto-approve",
+        "type": "blocks"
+      },
+      {
+        "from": "wi2-config",
+        "to": "wi7-route",
+        "type": "blocks"
+      },
+      {
+        "from": "wi1-contract",
+        "to": "wi7-route",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-route",
+        "to": "wi8-settings-panel",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-settings-panel",
+        "to": "wi9-bots-page",
+        "type": "blocks"
+      },
+      {
+        "from": "wi8-settings-panel",
+        "to": "wi10-signin-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "wi5-binding",
+        "to": "wi10-signin-labels",
+        "type": "blocks"
+      },
+      {
+        "from": "wi6-auto-approve",
+        "to": "wi12-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi9-bots-page",
+        "to": "wi12-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi10-signin-labels",
+        "to": "wi12-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi7-route",
+        "to": "wi12-docs",
+        "type": "blocks"
+      },
+      {
+        "from": "wi4-gateway-ingress",
+        "to": "wi12-docs",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
