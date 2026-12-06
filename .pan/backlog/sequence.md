@@ -1,11 +1,10 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T04:52:19Z · model: claude-opus-5-5 · open: 773_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
-| 1 | PAN-6174 | L | critical | ok |  |  | In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -250,6 +249,7 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 | 205 | PAN-5674 | S | medium | ok |  |  | Chat renderer skips inlineCode, so backtick file paths never become chips; link inline code whose whole text is an existing path. |
 | 205 | PAN-6089 | S | medium | needs-refinement |  |  | 4 minor CodeRabbit findings on merged PR #6085; items 1 and 2 overlap PAN-6088 (slot reset race, Docker-read docs). Dedupe first. |
 | 205 | PAN-6175 | S | medium | ok |  |  | 9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged. |
+| 205 | PAN-6184 | M | medium | ok |  |  | 10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list. |
 | 206 | PAN-4365 | S | medium | ok |  |  | Stale defaults: workhorses.expensive is Opus 4.8 and the flywheel role is a literal that ignores the slot; evals now unblocked |
 | 207 | PAN-5922 | M | medium | ok |  |  | Disk vital and Needs-you alert share 85%/95% thresholds and the Disk breakdown as one measurer; alert missed a 98%-full disk. |
 | 208 | PAN-5897 | M | medium | ok |  |  | Resources Capacity strip: five tiles, 'unavailable' not 0, spawn gate 'N more agents'; fixes gate never showing SOFT/BLOCKED. |
@@ -781,10 +781,6 @@ _Last sequenced: 2026-12-06T04:01:05Z · model: claude-opus-5-5 · open: 773_
 
 ## Rationale detail
 
-### PAN-6174 (rank 1)
-
-New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.
-
 ### PAN-5567 (rank 5)
 
 New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
@@ -1101,6 +1097,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 
 Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
 
+### PAN-4572 (rank 26)
+
+PAN-4560 merged (closed completed 2026-10-20), so this follow-up is now unblocked; rank held at 19 near the top tier because its offenders are already measured and file-referenced.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1108,24 +1108,11 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T04:01:05Z",
+  "generatedAt": "2026-12-06T04:52:19Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
   "openCount": 773,
   "nodes": [
-    {
-      "issue": "PAN-6174",
-      "rank": 1,
-      "size": "L",
-      "importance": "critical",
-      "score": 84,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "In pipeline: spawn storm part 2 - batched workspace readers, du/tmux caching, spawn concurrency cap, health-collection timeout.",
-      "rationale": "New in-pipeline issue pinned at rank 1; substrate/performance follow-up to merged PAN-6151 covering the ~25% of main-thread spawn time #6167 left unaddressed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
     {
       "issue": "PAN-5567",
       "rank": 5,
@@ -4278,6 +4265,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "dependsOn": [],
       "why": "9 CodeRabbit findings on merged PAN-6151 PR #6167; 1 Major: a failed checkpoint batch diff makes every retained turn look unchanged.",
       "rationale": "New auto-filed CodeRabbit follow-up; placed with other medium follow-ups since one Major checkpoint finding is real but the rest are minor/docs.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6184",
+      "rank": 205,
+      "size": "M",
+      "importance": "medium",
+      "score": 52,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "10 minor CodeRabbit findings on merged PAN-6174 PR #6183; failed bulk pane read reports live agents exited, git errors fail agent list.",
+      "rationale": "New CodeRabbit follow-up to the merged spawn-storm fix; two findings can misreport live agents or fail the agents listing, so it sits beside PAN-6175 at rank 205.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11832,13 +11832,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
     },
     {
       "from": "PAN-5972",
-      "to": "PAN-6174",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 0.8
-    },
-    {
-      "from": "PAN-5972",
       "to": "PAN-6176",
       "type": "informs",
       "source": "ai-inferred",
@@ -12270,20 +12263,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
-    },
-    {
-      "from": "PAN-6174",
-      "to": "PAN-6176",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6174",
-      "to": "PAN-6177",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6178",
