@@ -450,9 +450,49 @@ W-CONN1)". The facts that belong here:
     their codes. A decision answers 200, 404 for an unknown or expired id, and
     409 for a request that was already decided. The routes live in
     `src/dashboard/server/routes/connector-access-requests.ts`.
+  - The approve route accepts an optional body `{ "scopes": [...] }` (PAN-6218
+    FR-12). Every entry must be in `CONNECTOR_SCOPE_CHOICES`, or the route
+    answers 400 before deciding and the request stays pending. The scopes are
+    normalized like the connector's own request body (deduplicated,
+    `read:state` always added, in choice order) and replace the requested
+    scopes, so the minted token carries exactly the chosen level. An empty body
+    or `{}` keeps the requested scopes. The root-only check runs before the
+    body is parsed. The Bots page sends the scopes of the access level chosen in
+    the row; the Needs-you card sends `{}`.
   - The Needs-you card is
     `src/dashboard/frontend/src/components/ConnectorRequestCard.tsx`, a blocking
     decision of kind `connectorRequest` that only a root viewer sees.
+
+## The Bots page (PAN-6218)
+
+The Bots page (`/bots`, the footer's bot icon) puts connector access requests,
+MCP sign-in approvals, connectors and MCP sign-ins for each bot platform in one
+row per platform. It is client-side only; it adds no route and stores nothing
+on the server. Its modules are in
+`src/dashboard/frontend/src/components/bots/`:
+
+- `botModel.ts` derives the machine facts (signed in, relay add-on, Public MCP,
+  relay, public address) and from them each row's cost line, its Connect action
+  and the page's status line. It is pure.
+- `botAttribution.ts` places every request and connection in exactly one row,
+  with `other-mcp` for anything no specific row matches. A connector access
+  request goes by its `platform`. A connector goes by its name's prefix,
+  longest label first ("Grok Build", "Grok Bot", "OpenClaw", "Hermes"), because
+  connector records carry no platform. An MCP sign-in goes to `xai-api` when it
+  is headless, else by its client name (`grok`/`xai` → Grok Bot,
+  `chatgpt`/`openai` → ChatGPT, `claude`/`anthropic` → Claude). An MCP sign-in
+  approval uses the same keywords, else the one hosted row waiting with its
+  address copied, else `other-mcp`.
+- `botsFlowStore.ts` holds each row's Connect flow in the browser tab. For a
+  hosted bot it turns on Public MCP, then the relay, each only if it is off,
+  polls the relay every 2 s until it is online, and fails on relay state
+  `error` or after 180 s. A failure or a cancel turns off only what the flow
+  turned on, relay first.
+
+Approve and Deny in a row call the same client functions as the Needs-you
+cards. Shell bots (Hermes, OpenClaw, Grok Build) use the stringless connect:
+`mcp connector connect --name <name> --platform <id>` with no pairing string,
+which ends in a connector access request.
 
 ## The connector process (PAN-4927 W-CONN2)
 

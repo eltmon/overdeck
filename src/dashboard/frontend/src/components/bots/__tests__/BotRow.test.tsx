@@ -1,0 +1,323 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test' })),
+}));
+
+const api = vi.hoisted(() => ({
+  decideConnectorAccessRequest: vi.fn(),
+  removeConnector: vi.fn(),
+  decideMcpSignIn: vi.fn(),
+  revokeMcpSignIn: vi.fn(),
+}));
+
+vi.mock('../../Settings/anywhere/botsApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../Settings/anywhere/botsApi')>()),
+  decideConnectorAccessRequest: api.decideConnectorAccessRequest,
+  removeConnector: api.removeConnector,
+}));
+
+vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../Settings/anywhere/anywhereApi')>()),
+  decideMcpSignIn: api.decideMcpSignIn,
+  revokeMcpSignIn: api.revokeMcpSignIn,
+}));
+
+import { DialogProvider } from '../../DialogProvider';
+import type { McpSignIn, McpSignInApproval } from '../../Settings/anywhere/anywhereApi';
+import type { ConnectorAccessRequestRow, ConnectorRow } from '../../Settings/anywhere/botsApi';
+import type { BotPlatform } from '../../Settings/anywhere/botSnippets';
+import type { BotRowGroup } from '../botAttribution';
+import type { MachineFacts } from '../botModel';
+import { BotRow, type BotRowProps } from '../BotRow';
+import { _resetBotsFlowStoreForTests, DENIED_ANNOUNCEMENT, MACHINE_AFTER, useBotsFlowStore, type Flow } from '../botsFlowStore';
+
+const FACTS: MachineFacts = { signedIn: true, canSignIn: true, manageUrl: null, relayAddon: 'yes', publicMcp: null, relay: null };
+const EMPTY: BotRowGroup = { connections: [], pending: [] };
+const SOON = new Date(Date.now() + 10 * 60_000).toISOString();
+
+const accessRequest: ConnectorAccessRequestRow = {
+  id: 'ab'.repeat(16),
+  name: 'Hermes bot',
+  platform: 'hermes',
+  scopes: ['read:state', 'read:conversations', 'tell'],
+  code: '123 456',
+  createdAt: new Date().toISOString(),
+  expiresAt: SOON,
+};
+
+const approval: McpSignInApproval = {
+  id: 'approval-1',
+  clientId: 'client-1',
+  clientName: 'ChatGPT',
+  redirectHost: 'chatgpt.com',
+  requestedLevel: 'read',
+  approvalCode: 'QK7M-2P9X',
+  createdAt: new Date().toISOString(),
+  expiresAt: SOON,
+};
+
+const connector: ConnectorRow = { id: 'conn-1', name: 'Hermes bot', scopes: ['read:state', 'read:conversations', 'tell'], createdAt: '2026-12-01T00:00:00Z', lastUsedAt: null };
+const signIn: McpSignIn = {
+  familyId: 'fam-1',
+  clientId: 'client-1',
+  clientName: 'ChatGPT',
+  level: 'operate',
+  scopes: ['read:state', 'read:conversations', 'tell', 'operate'],
+  createdAt: '2026-12-01T00:00:00Z',
+  lastUsedAt: null,
+  accessExpiresAt: null,
+  refreshExpiresAt: '2027-01-01T00:00:00Z',
+  headless: false,
+};
+
+function flow(overrides: Partial<Flow>): Flow {
+  return { phase: 'progress', step: 0, startedAt: 0, copied: true, turnedOn: { publicMcp: false, relay: false }, ...overrides };
+}
+
+function renderRow(platform: BotPlatform, props: Partial<BotRowProps> = {}) {
+  const callbacks = { onConnect: vi.fn(), onCancel: vi.fn(), onRetry: vi.fn() };
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <DialogProvider>
+        <ul>
+          <BotRow platform={platform} facts={FACTS} group={EMPTY} flow={undefined} forbidden={false} {...callbacks} {...props} />
+        </ul>
+      </DialogProvider>
+    </QueryClientProvider>,
+  );
+  return { ...result, ...callbacks };
+}
+
+beforeEach(() => {
+  _resetBotsFlowStoreForTests();
+  for (const fn of Object.values(api)) fn.mockReset();
+});
+
+afterEach(() => {
+  _resetBotsFlowStoreForTests();
+});
+
+describe('BotRow', () => {
+  it('idle: shows the description, the cost line and Connect', async () => {
+    const { onConnect } = renderRow('hermes');
+    expect(screen.getByText('Has a shell, so it sets itself up from one prompt. Nothing on this machine turns on.')).toBeInTheDocument();
+    expect(screen.getByTestId('bot-row-meta')).toHaveTextContent('1 click here · 1 paste in Hermes · 1 sign-in on overdeck.ai · 1 approval');
+    expect(screen.queryByTestId('bot-row-badge')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Connect Hermes' }));
+    expect(onConnect).toHaveBeenCalledWith('hermes');
+  });
+
+  it('pending connector request: shows the code and three radios with Read conversations checked', () => {
+    renderRow('hermes', { group: { connections: [], pending: [{ kind: 'connector-request', row: accessRequest }] } });
+    expect(screen.getByTestId('bot-row-badge')).toHaveTextContent('Needs you');
+    expect(screen.getByText('Hermes bot wants to connect')).toBeInTheDocument();
+    expect(screen.getByText('Approve only if Hermes shows this code:')).toBeInTheDocument();
+    expect(screen.getByTestId('bot-row-approval-code')).toHaveTextContent('123 456');
+    const radios = screen.getAllByRole('radio');
+    expect(radios).toHaveLength(3);
+    expect(screen.getByRole('radio', { name: /Read conversations/ })).toBeChecked();
+    expect(screen.getByRole('group', { name: 'Hermes may' })).toBeInTheDocument();
+  });
+
+  it('approving a connector request at operate sends its scopes and shows the run-again text', async () => {
+    api.decideConnectorAccessRequest.mockResolvedValue({ status: 200, body: { ok: true } });
+    const { rerender } = renderRow('hermes', { group: { connections: [], pending: [{ kind: 'connector-request', row: accessRequest }] } });
+    await userEvent.click(screen.getByRole('radio', { name: /Read, message and start work/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+
+    expect(api.decideConnectorAccessRequest).toHaveBeenCalledWith(accessRequest.id, 'approve', ['read:state', 'read:conversations', 'tell', 'operate']);
+    const stored = useBotsFlowStore.getState().flows.hermes;
+    expect(stored).toMatchObject({ phase: 'approved', expect: { kind: 'connector', name: 'Hermes bot' } });
+
+    // The request leaves when its query refetches; then the row shows the approved flow.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <DialogProvider>
+          <ul>
+            <BotRow platform="hermes" facts={FACTS} group={EMPTY} flow={stored} forbidden={false} onConnect={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Approved. Tell Hermes to run the command again; it connects then.')).toBeInTheDocument();
+  });
+
+  it('a second queued request opens with read checked and no error from the first', async () => {
+    api.decideConnectorAccessRequest.mockResolvedValue({ status: 409, body: { error: 'already decided' } });
+    const second: ConnectorAccessRequestRow = { ...accessRequest, id: 'cd'.repeat(16), name: 'Hermes two', code: '654 321' };
+    const pendingBoth: BotRowGroup = {
+      connections: [],
+      pending: [
+        { kind: 'connector-request', row: accessRequest },
+        { kind: 'connector-request', row: second },
+      ],
+    };
+    const { rerender } = renderRow('hermes', { group: pendingBoth });
+    await userEvent.click(screen.getByRole('radio', { name: /Read, message and start work/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    // The first request leaves on refetch; the second takes its place in the same row.
+    rerender(
+      <QueryClientProvider client={new QueryClient()}>
+        <DialogProvider>
+          <ul>
+            <BotRow
+              platform="hermes"
+              facts={FACTS}
+              group={{ connections: [], pending: [{ kind: 'connector-request', row: second }] }}
+              flow={undefined}
+              forbidden={false}
+              onConnect={vi.fn()}
+              onCancel={vi.fn()}
+              onRetry={vi.fn()}
+            />
+          </ul>
+        </DialogProvider>
+      </QueryClientProvider>,
+    );
+    expect(screen.getByText('Hermes two wants to connect')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Read conversations/ })).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Read, message and start work/ })).not.toBeChecked();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('approving an MCP sign-in without changing the radio sends read', async () => {
+    api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
+    renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });
+    expect(screen.getByTestId('bot-row-approval-code')).toHaveTextContent('QK7M-2P9X');
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(api.decideMcpSignIn).toHaveBeenCalledWith('approval-1', 'approve', 'read');
+    expect(useBotsFlowStore.getState().flows.chatgpt).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'ChatGPT' } });
+  });
+
+  it('deny sends the deny call, returns the row to idle and announces it', async () => {
+    api.decideConnectorAccessRequest.mockResolvedValue({ status: 200, body: { ok: true } });
+    useBotsFlowStore.setState({ flows: { hermes: flow({ phase: 'prompt', value: 'prompt' }) } });
+    renderRow('hermes', { group: { connections: [], pending: [{ kind: 'connector-request', row: accessRequest }] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    expect(api.decideConnectorAccessRequest).toHaveBeenCalledWith(accessRequest.id, 'deny', undefined);
+    expect(useBotsFlowStore.getState().flows.hermes).toBeUndefined();
+    expect(useBotsFlowStore.getState().announcement).toBe(DENIED_ANNOUNCEMENT);
+  });
+
+  it('a refused decision shows an alert and leaves the flow alone', async () => {
+    api.decideMcpSignIn.mockResolvedValue({ status: 409, body: { error: 'already decided' } });
+    renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 409: already decided');
+    expect(useBotsFlowStore.getState().flows.chatgpt).toBeUndefined();
+  });
+
+  it('connected: shows the level, and Manage → Disconnect removes the connector after the confirm', async () => {
+    api.removeConnector.mockResolvedValue({ status: 200, body: { ok: true } });
+    renderRow('hermes', { group: { connections: [{ kind: 'connector', row: connector }], pending: [] } });
+    expect(screen.getByTestId('bot-row-badge')).toHaveTextContent('Connected');
+    expect(screen.getByTestId('bot-row-meta')).toHaveTextContent(/^Read and send messages · connected /);
+
+    const manage = screen.getByRole('button', { name: 'Manage Hermes' });
+    expect(manage).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(manage);
+    expect(manage).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Disconnect Hermes bot?');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(api.removeConnector).toHaveBeenCalledWith('conn-1'));
+  });
+
+  it('Disconnect on a sign-in revokes its family, and a cancelled confirm does nothing', async () => {
+    api.revokeMcpSignIn.mockResolvedValue({ status: 200, body: { revoked: true } });
+    renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    expect(screen.getByTestId('bot-row-meta')).toHaveTextContent(/^Read, message and start work · connected /);
+    await userEvent.click(screen.getByRole('button', { name: 'Manage ChatGPT' }));
+
+    await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(api.revokeMcpSignIn).not.toHaveBeenCalled();
+
+    await userEvent.click(within(screen.getByTestId('bot-row-manage')).getByRole('button', { name: 'Disconnect' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(api.revokeMcpSignIn).toHaveBeenCalledWith('fam-1'));
+  });
+
+  it('failed: shows a cross on the failed step, the error, what stays on, and Try again', async () => {
+    const failed = flow({ phase: 'failed', step: 1, failedStep: 1, error: 'This plan has no relay add-on.', machineAfter: MACHINE_AFTER.closed });
+    const { onRetry } = renderRow('chatgpt', { flow: failed });
+    expect(screen.getByTestId('bot-row-badge')).toHaveTextContent('Failed');
+    expect(screen.getByTestId('bot-step-failed-icon')).toBeInTheDocument();
+    expect(screen.getByText('This plan has no relay add-on.')).toBeInTheDocument();
+    expect(screen.getByText(MACHINE_AFTER.closed)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use Tailscale Funnel' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledWith('chatgpt');
+  });
+
+  it('failed on claude offers no Tailscale Funnel', () => {
+    renderRow('claude', { flow: flow({ phase: 'failed', failedStep: 1, error: 'x', machineAfter: MACHINE_AFTER.closed }) });
+    expect(screen.queryByRole('button', { name: 'Use Tailscale Funnel' })).toBeNull();
+  });
+
+  it('forbidden: renders no buttons, in any state', () => {
+    const { unmount } = renderRow('hermes', { forbidden: true });
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    unmount();
+    const second = renderRow('hermes', { forbidden: true, group: { connections: [{ kind: 'connector', row: connector }], pending: [{ kind: 'connector-request', row: accessRequest }] } });
+    expect(screen.queryAllByRole('button')).toEqual([]);
+    second.unmount();
+    renderRow('chatgpt', { forbidden: true, flow: flow({ phase: 'failed', failedStep: 0, error: 'x', machineAfter: MACHINE_AFTER.closed }) });
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
+
+  it('progress: lists the three steps and offers Cancel', async () => {
+    const { onCancel } = renderRow('chatgpt', { flow: flow({ phase: 'progress', step: 1 }) });
+    expect(screen.getByText('Turning on Public MCP')).toBeInTheDocument();
+    expect(screen.getByText('Connecting to the overdeck.ai relay')).toBeInTheDocument();
+    expect(screen.getByText("Getting a certificate for this machine's address")).toBeInTheDocument();
+    expect(screen.getByTestId('bot-row-panel')).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel ChatGPT' }));
+    expect(onCancel).toHaveBeenCalledWith('chatgpt');
+  });
+
+  it('address: shows the URL, the ChatGPT steps without the approval step, and the wait line', () => {
+    const url = 'https://desk.mcp.overdeck.ai/mcp';
+    renderRow('chatgpt', { flow: flow({ phase: 'address', value: url }) });
+    expect(screen.getByTestId('bot-row-badge')).toHaveTextContent('Waiting for sign-in');
+    expect(screen.getByText('The address is on your clipboard. Paste it in ChatGPT:')).toBeInTheDocument();
+    expect(screen.getByText(url)).toBeInTheDocument();
+    expect(screen.getByText(`Under Connection, enter the Server URL ${url}.`)).toBeInTheDocument();
+    expect(screen.queryByText(/approve the Needs-you card/)).toBeNull();
+    expect(screen.getByText('Waiting for ChatGPT to sign in. You can leave this page.')).toBeInTheDocument();
+  });
+
+  it('address on grok-bot and xai-api show their snippets; a refused clipboard says so', () => {
+    const url = 'https://desk.mcp.overdeck.ai/mcp';
+    const { unmount } = renderRow('grok-bot', { flow: flow({ phase: 'address', value: url, copied: false }) });
+    expect(screen.getByText('Could not copy automatically. Use Copy.')).toBeInTheDocument();
+    expect(screen.getByText(/"mcpServers"/)).toBeInTheDocument();
+    expect(screen.getByText('Grok Bot signs in with OAuth on first use. Approve it here.')).toBeInTheDocument();
+    unmount();
+    renderRow('xai-api', { flow: flow({ phase: 'address', value: url }) });
+    expect(screen.getByText(/pan mcp oauth issue --name 'xAI API' --level read/)).toBeInTheDocument();
+    expect(screen.getByText(/api\.x\.ai/)).toBeInTheDocument();
+  });
+
+  it('prompt: shows the prompt in a named region with Copy again', () => {
+    renderRow('openclaw', { flow: flow({ phase: 'prompt', value: 'Please connect yourself' }) });
+    expect(screen.getByText('The prompt is on your clipboard. Paste it into OpenClaw:')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Prompt for OpenClaw' })).toHaveTextContent('Please connect yourself');
+    expect(screen.getByRole('button', { name: 'Copy again' })).toBeInTheDocument();
+  });
+
+  it('shows the connected line once after a flow finishes', () => {
+    useBotsFlowStore.setState({ connected: { chatgpt: true } });
+    renderRow('chatgpt', { group: { connections: [{ kind: 'sign-in', row: signIn }], pending: [] } });
+    expect(screen.getByText('Connected. Try it: ask ChatGPT to list your Overdeck conversations.')).toBeInTheDocument();
+  });
+});

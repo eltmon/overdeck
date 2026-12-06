@@ -49,6 +49,20 @@ function answer(body: unknown, status = 200): HttpServerResponse.HttpServerRespo
   return noStore(jsonResponse(body, { status }));
 }
 
+/**
+ * Connector scopes as asked → deduplicated, `read:state` always on, in CONNECTOR_SCOPE_CHOICES
+ * order; or an error message when any entry is not a connector scope choice. Shared by the
+ * connector's request body (FR-6) and root's approval (PAN-6218 FR-12).
+ */
+function normalizeConnectorScopes(asked: readonly unknown[]): AccessTokenScope[] | string {
+  for (const scope of asked) {
+    if (!(CONNECTOR_SCOPE_CHOICES as readonly unknown[]).includes(scope)) {
+      return `scope ${JSON.stringify(scope)} is not allowed; choose from ${CONNECTOR_SCOPE_CHOICES.join(', ')}`;
+    }
+  }
+  return CONNECTOR_SCOPE_CHOICES.filter((scope) => scope === 'read:state' || asked.includes(scope));
+}
+
 /** FR-6: `{ v: 1, clientId, name, platform, scopes }` → the request body, or an error message. */
 function parseAccessRequestBody(text: string): ConnectorAccessRequestBody | string {
   let value: unknown;
@@ -65,14 +79,8 @@ function parseAccessRequestBody(text: string): ConnectorAccessRequestBody | stri
   if (name === '' || name.length > MAX_NAME_LENGTH) return `name must be a string of 1-${MAX_NAME_LENGTH} characters`;
   if (!(CONNECT_PLATFORMS as readonly unknown[]).includes(body.platform)) return `platform must be one of ${CONNECT_PLATFORMS.join(', ')}`;
   if (!Array.isArray(body.scopes)) return 'scopes must be an array';
-  for (const scope of body.scopes) {
-    if (!(CONNECTOR_SCOPE_CHOICES as readonly unknown[]).includes(scope)) {
-      return `scope ${JSON.stringify(scope)} is not allowed; choose from ${CONNECTOR_SCOPE_CHOICES.join(', ')}`;
-    }
-  }
-  // Deduplicated, read:state always on, in CONNECTOR_SCOPE_CHOICES order.
-  const asked = body.scopes as AccessTokenScope[];
-  const scopes = CONNECTOR_SCOPE_CHOICES.filter((scope) => scope === 'read:state' || asked.includes(scope));
+  const scopes = normalizeConnectorScopes(body.scopes);
+  if (typeof scopes === 'string') return scopes;
   return { clientId: body.clientId, name, platform: body.platform as ConnectPlatform, scopes };
 }
 
@@ -142,17 +150,44 @@ export function handleConnectorAccessRequestList(credentialKind: CredentialKind)
   return answer({ requests: listPendingConnectorAccessRequests() });
 }
 
-/** FR-11: root approves or denies one pending request. */
+/**
+ * PAN-6218 FR-12: root's approval body. Empty text or an object without `scopes` → `undefined`
+ * (mint what the connector asked for); `{ scopes: [...] }` → the normalized scopes; anything
+ * else → an error message.
+ */
+function parseApprovalScopes(text: string): AccessTokenScope[] | undefined | string {
+  if (text.trim() === '') return undefined;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return 'body is not JSON';
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return 'body must be an object';
+  const scopes = (value as Record<string, unknown>).scopes;
+  if (scopes === undefined) return undefined;
+  if (!Array.isArray(scopes)) return 'scopes must be an array';
+  return normalizeConnectorScopes(scopes);
+}
+
+/**
+ * FR-11: root approves or denies one pending request. An approval body may carry the scopes
+ * root chose (PAN-6218 FR-12); a bad body answers 400 and leaves the request pending. A denial
+ * ignores the body. The root-only check runs before the body is read.
+ */
 export function handleConnectorAccessRequestDecision(
   credentialKind: CredentialKind,
   id: string,
   decision: 'approve' | 'deny',
+  bodyText = '',
 ): HttpServerResponse.HttpServerResponse {
   const refused = rejectNonRoot(credentialKind);
   if (refused) return refused;
   if (!REQUEST_ID.test(id)) return answer({ error: 'no such pending request' }, 404);
+  const scopes = decision === 'approve' ? parseApprovalScopes(bodyText) : undefined;
+  if (typeof scopes === 'string') return answer({ error: scopes }, 400);
   const name = listPendingConnectorAccessRequests().find((request) => request.id === id)?.name;
-  const result = decideConnectorAccessRequest(id, decision);
+  const result = decideConnectorAccessRequest(id, decision, scopes);
   if (result === 'unknown') return answer({ error: 'no such pending request' }, 404);
   if (result === 'not-pending') return answer({ error: 'this request was already decided' }, 409);
   emitActivityEntry({
@@ -191,7 +226,8 @@ const decide = (decision: 'approve' | 'deny') =>
     const authError = rejectUnsafeDashboardMutationRequest(request);
     if (authError) return noStore(authError);
     const id = (yield* HttpRouter.params)['id'] ?? '';
-    return handleConnectorAccessRequestDecision(resolveRequestCredential(request)?.kind, id, decision);
+    const text = decision === 'approve' ? yield* request.text : '';
+    return handleConnectorAccessRequestDecision(resolveRequestCredential(request)?.kind, id, decision, text);
   });
 
 const approveRoute = HttpRouter.add('POST', '/api/connectors/access-requests/:id/approve', decide('approve'));

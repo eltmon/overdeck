@@ -7,6 +7,7 @@ import {
   cancelConnectorRequest,
   connectorAccessLabel,
   createConnectorPairing,
+  decideConnectorAccessRequest,
   dismissConnectorNotice,
   fetchConnectorNotices,
   loadConnectors,
@@ -117,6 +118,39 @@ describe('dismissConnectorNotice', () => {
     await dismissConnectorNotice('notice/1');
 
     expect(fetchMock).toHaveBeenCalledWith('/api/connectors/requests/notice%2F1/dismiss', expect.objectContaining({ method: 'POST' }));
+  });
+});
+
+describe('decideConnectorAccessRequest (PAN-6218 FR-12)', () => {
+  function sentBody(): unknown {
+    const init = fetchMock.mock.calls[0]?.[1];
+    return JSON.parse(String(init?.body));
+  }
+
+  it('sends the chosen scopes on approve', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await decideConnectorAccessRequest('req/1', 'approve', ['read:state', 'read:conversations', 'tell', 'operate']);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/connectors/access-requests/req%2F1/approve', expect.objectContaining({ method: 'POST' }));
+    expect(sentBody()).toEqual({ scopes: ['read:state', 'read:conversations', 'tell', 'operate'] });
+  });
+
+  it('sends {} on approve without scopes', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await decideConnectorAccessRequest('req1', 'approve');
+
+    expect(sentBody()).toEqual({});
+  });
+
+  it('sends {} on deny, even with scopes', async () => {
+    fetchMock.mockResolvedValue(jsonResponse({ ok: true }));
+
+    await decideConnectorAccessRequest('req1', 'deny', ['read:state', 'tell']);
+
+    expect(fetchMock).toHaveBeenCalledWith('/api/connectors/access-requests/req1/deny', expect.objectContaining({ method: 'POST' }));
+    expect(sentBody()).toEqual({});
   });
 });
 

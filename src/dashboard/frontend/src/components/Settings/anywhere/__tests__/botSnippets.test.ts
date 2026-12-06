@@ -293,6 +293,49 @@ describe('connectMessage', () => {
     expect(text).toContain('"office tower"');
   });
 
+  it('with a pairing string, is exactly the PAN-5070 message', () => {
+    const text = connectMessage({ platform: 'hermes', botName: 'Hermes', machineLabel: 'desk', version: '0.61.0', pairingString: PAIRING_STRING });
+    expect(text).toBe(
+      [
+        'Please connect yourself to my Overdeck machine "desk" as "Hermes".',
+        '',
+        'Run this command in your shell. You can run it again at any time; each run continues where the last one stopped:',
+        '',
+        `npx -y @overdeck/core@0.61.0 mcp connector connect ${shellQuote(PAIRING_STRING)} --name 'Hermes' --platform hermes`,
+        '',
+        'Then act on the last line it prints. That line starts with OVERDECK_CONNECT and holds JSON:',
+        '- If "status" is "authorize", show me the "url" link. I will open it and click Authorize. When I tell you I did, run the same command again.',
+        '- If "status" is "retry", do what "next" says, then run the same command again.',
+        '- If "status" is "error", tell me the "code" and do what "next" says.',
+        '- If "status" is "ready", register exactly the MCP server in "registration", call list_conversations once, and tell me the result.',
+        '',
+        'The pairing code in the command works once and expires soon. Do not save it anywhere. If it is refused, ask me to copy a new message from Overdeck.',
+      ].join('\n'),
+    );
+  });
+
+  describe('without a pairing string (PAN-6218 FR-6)', () => {
+    it('connectMessageFor runs connect with --name and --platform and no pairing argument', () => {
+      const text = connectMessageFor({ platform: 'hermes', botName: 'Hermes', environment: { label: 'desk', serverVersion: '0.70.0' } });
+      expect(text).toContain("npx -y @overdeck/core@0.70.0 mcp connector connect --name 'Hermes' --platform hermes\n");
+      expect(text).not.toContain('odp_');
+      expect(text).not.toContain(shellQuote(PAIRING_STRING));
+    });
+
+    it('names the machine to choose at sign-in and has no pairing-code text', () => {
+      const text = connectMessageFor({ platform: 'openclaw', botName: 'bot', environment: { label: 'office tower' } });
+      expect(text).toContain('If the sign-in page asks which machine to use, choose "office tower".');
+      expect(text).not.toMatch(/pairing code/i);
+      expect(text.endsWith('call list_conversations once, and tell me the result.')).toBe(true);
+    });
+
+    it('falls back to "this machine" without an environment label', () => {
+      const text = connectMessageFor({ platform: 'other', botName: 'bot' });
+      expect(text).toContain('npx -y @overdeck/core@latest mcp connector connect --name');
+      expect(text).toContain('choose "this machine".');
+    });
+  });
+
   it('writeClipboard resolves false when navigator.clipboard is undefined', async () => {
     const original = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });

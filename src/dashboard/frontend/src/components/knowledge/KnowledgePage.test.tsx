@@ -79,6 +79,7 @@ describe('KnowledgePage', () => {
       context: '/context',
       health: '/health',
       settings: '/settings',
+      bots: '/bots',
       'god-view': '/god-view',
       deacon: '/deacon',
       sessions: '/sessions',

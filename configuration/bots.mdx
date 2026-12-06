@@ -91,12 +91,60 @@ Never approve a code that does not match: a different code means someone else
 is answering for the bot.
 
 The bot uses the machine you picked at sign-in, or the only machine in your
-overdeck.ai account. An account with several machines needs the Copy message
-from **Connect a bot** instead until the sign-in page offers a machine list:
-open [Connect a bot directly](#open-connect-a-bot-directly) on the machine the
-bot should use and paste its message into the bot. See
+overdeck.ai account. When the account has several machines, the sign-in page
+lists them and you pick the one the bot should use. See
 [`pan mcp connector connect`](/cli/mcp#connect) for every status the command
 can end with.
+
+## The Bots page
+
+The **Bots** page connects a bot in as few steps as that bot allows. Open it
+with the bot icon in the left column's footer, beside Settings and Machines, or
+at `/bots`. It has one row per bot: Hermes, OpenClaw, Grok Build, Grok Bot, the
+xAI API, ChatGPT, Claude and Other MCP app. Each row says what Connect costs on
+this machine, for example "1 click here · 1 paste in Hermes · 1 sign-in on
+overdeck.ai · 1 approval".
+
+The status line at the top says whether this machine is signed in to
+overdeck.ai, whether the account has the relay add-on, and whether this machine
+has a public address. While the address is on, it shows the host with **Copy**
+and **Turn off**. Turn off turns off both the overdeck.ai relay and Public MCP.
+
+What Connect does depends on the bot:
+
+- **Hermes, OpenClaw, Grok Build** have a shell. Connect copies one prompt to
+  your clipboard and shows it in the row. Paste it into the bot. The bot signs
+  you in to overdeck.ai, you pick this machine, and the bot asks this machine
+  for access. Nothing on this machine turns on. These rows need this machine
+  to be signed in to overdeck.ai first.
+- **Grok Bot, ChatGPT, Claude, Other MCP app** run on their vendor's servers
+  and need a public address. When this machine has none, Connect opens a
+  dialog that lists what turns on (Public MCP, and an address through
+  overdeck.ai) and how to turn it off. After you confirm, Overdeck turns both
+  on, copies the address and shows the steps to paste it in the app. When the
+  address is already on, Connect copies it without a dialog. Claude takes only
+  the overdeck.ai address.
+- **xAI API** gets the same address, then the `pan mcp oauth issue` command and
+  a script example.
+
+When a bot asks for access, the request appears in its row with the code the
+bot shows. Approve only if the codes match, and choose what the bot may do:
+**Read conversations**, **Read and send messages**, or **Read, message and start
+work**. The row then shows **Connected**; **Manage** lists each connection with
+**Disconnect**. The same requests also appear in Needs you.
+
+Without the relay add-on, the hosted rows say they need a public address and
+link to your account page; Tailscale Funnel, set up in **Settings → Anywhere**,
+gives one too (not for Claude).
+
+### Open the Bots page from a link
+
+Open `/bots?connect=<platform>` to open the Bots page and start that bot's
+Connect, for example `http://localhost:3011/bots?connect=hermes`. The ids are
+`hermes`, `openclaw`, `grok-build`, `grok-bot`, `xai-api`, `chatgpt`, `claude`
+and `other-mcp`. A link never turns anything on by itself: a hosted bot without
+an address still gets the consent dialog. An unknown id starts nothing and the
+page says so. The dashboard removes the parameter from the address bar.
 
 ## The Connect a bot dialog
 
