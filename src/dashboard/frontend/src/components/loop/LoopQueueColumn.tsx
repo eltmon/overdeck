@@ -184,15 +184,15 @@ function PermissionAnswer({ subject, approveNonce }: { subject: PendingInputSubj
     if (!target || sending) return;
     setSending(true);
     setError(null);
+    // No try/finally: the React Compiler skips a component that has one.
     try {
       await respondToChannelPermission(target.agentId, target.requestId, behavior);
       // As Home's allowOnce does: the refresh drops the answered request from the store.
       await refreshDashboardState(queryClient);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   };
 
   useNonceAction(approveNonce, () => void respond('allow'));
