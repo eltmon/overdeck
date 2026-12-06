@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6219",
   "created": "2026-12-06T20:22:30.853Z",
-  "updated": "2026-12-06T20:27:32.617Z",
+  "updated": "2026-12-06T20:28:54.155Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -64,9 +64,22 @@
       "doneAt": "2026-12-06T20:27:28.615Z"
     },
     "handoff-script": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6219",
-      "claimedAt": "2026-12-06T20:27:32.617Z"
+      "claimedAt": "2026-12-06T20:27:32.617Z",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
+    },
+    "handoff-script.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:54.155Z"
     }
   }
 }
