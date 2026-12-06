@@ -96,3 +96,21 @@ export function createDecidedStopCheck(input: {
     },
   };
 }
+
+/**
+ * Whether the run's `test` gate fails on the CI test job (PAN-3965). PAN-6178:
+ * the newest CI test result for the verified head decides, not the one the
+ * sticky ci-red stop saw. A failed job re-run green since then drops the CI
+ * failure when every local gate ran; with gates skipped by the stop there is
+ * no verdict to pass, so the failure stands and the green webhook re-verifies.
+ * Without a stop, red CI only replaces a clean local run.
+ */
+export function isCiTestGateRed(input: {
+  stoppedCiRed: boolean;
+  newestCiTestFailed: boolean;
+  notRunCount: number;
+  localFailed: boolean;
+}): boolean {
+  if (input.stoppedCiRed) return input.newestCiTestFailed || input.notRunCount > 0;
+  return input.newestCiTestFailed && !input.localFailed;
+}

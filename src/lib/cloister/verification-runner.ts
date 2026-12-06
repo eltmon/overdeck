@@ -65,7 +65,7 @@ import { toFeatureIdent, type TemplatePlaceholders } from '../workspace-config.j
 import { loadWorkspaceEnvForProject } from '../workspace-env.js';
 import { snapshotWorkspaceHeads, type HeadAnchor } from '../git-utils.js';
 import { ciVerdictHead8, primaryShaFromAnchor } from './verified-head.js';
-import { createDecidedStopCheck, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
+import { createDecidedStopCheck, isCiTestGateRed, readVerifiedHead, readWorkspaceHeadShort } from './verification-decided-stop.js';
 
 const execAsync = promisify(exec);
 
@@ -552,9 +552,12 @@ export async function runVerificationForIssueInProcess(
     const verifiedHeadShort = testsMode === 'ci'
       ? (await readVerifiedHead(repoRoots, launchHead, launchCiHeadShort, issueId, workspacePath)).short
       : headShort;
-    const ciTestRed = decidedStop?.kind === 'ci-red' || (testsMode === 'ci'
-      && !localGateResults.some((r) => !r.passed && r.required !== false)
-      && readLatestCiTestResult(workspacePath, verifiedHeadShort) === 'failed');
+    const ciTestRed = isCiTestGateRed({
+      stoppedCiRed: decidedStop?.kind === 'ci-red',
+      newestCiTestFailed: testsMode === 'ci' && readLatestCiTestResult(workspacePath, verifiedHeadShort) === 'failed',
+      notRunCount: notRun.length,
+      localFailed: localGateResults.some((r) => !r.passed && r.required !== false),
+    });
     const gateResults = ciTestRed
       ? [...localGateResults, {
         name: 'test',
@@ -620,6 +623,7 @@ export async function runVerificationForIssueInProcess(
         ...(head8 ? { head8 } : {}),
         ...artifactExtras,
         ...(notRun.length > 0 ? { notRun } : {}),
+        ...(ciTestRed && verifiedHeadShort ? { ciTestHead: verifiedHeadShort } : {}),
       });
       runArtifactPath = finalArtifact.path;
     } catch (artifactErr: any) {

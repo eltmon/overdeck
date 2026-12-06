@@ -483,10 +483,10 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
     return relayCiFailureFeedback({ ...relayOpts, headSha }, { readPrFacts });
   }
 
-  async function greenHead(headSha: string) {
+  async function greenHead(headSha: string, deps: Parameters<typeof recordCiTestGatePass>[1] = {}, prOverrides: Partial<PrFacts> = {}) {
     tick();
-    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'green', testChecks: 'green' }));
-    return recordCiTestGatePass({ issueId: 'PAN-1801', headSha, headRef: 'feature/pan-1801', source: 'check_run:test' }, { readPrFacts });
+    const readPrFacts = vi.fn(async () => facts({ headSha, checks: 'green', testChecks: 'green', ...prOverrides }));
+    return recordCiTestGatePass({ issueId: 'PAN-1801', headSha, headRef: 'feature/pan-1801', source: 'check_run:test' }, { readPrFacts, ...deps });
   }
 
   /** Per-run artifacts are named and ordered by timestamp; advance it between events. */
@@ -714,6 +714,73 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
 
     expect(mockLiftStuckPause).toHaveBeenCalledTimes(1);
     expect(mockLiftStuckPause).toHaveBeenCalledWith('PAN-1801', 'ci-failure-feedback');
+  });
+
+  describe('a failed CI test job re-run green on the same head (PAN-6178)', () => {
+    /** The runner's verdict for `head`: local gates passed, `test` failed on the CI test job. */
+    function ciRedVerdict(head8: string, notRun?: string[]) {
+      tick();
+      writeVerificationArtifact(workspacePath, 'PAN-1801', [
+        { name: 'typecheck', passed: true, required: true, output: '', durationMs: 1 },
+        { name: 'test', passed: false, required: true, output: `The CI test job already failed on this head (${head8}).`, durationMs: 0 },
+      ], { ranAt: new Date().toISOString(), head8: 'deadbeef', ciTestHead: head8, ...(notRun ? { notRun } : {}) });
+    }
+
+    it('records the newest result as passed and re-verifies the head the red run failed', async () => {
+      await redHead('abc123def456');
+      ciRedVerdict('abc123de');
+      const requestReview = vi.fn(async () => ({ kind: 'started' }));
+
+      expect(await greenHead('abc123def456', { requestReview })).toBe(true);
+
+      expect(runArtifacts().filter((run) => run.via === 'ci').at(-1)).toMatchObject({ outcome: 'passed', head8: 'abc123de' });
+      expect(requestReview).toHaveBeenCalledTimes(1);
+      expect(requestReview).toHaveBeenCalledWith('PAN-1801', {
+        message: expect.stringContaining('re-ran green on abc123de'),
+        source: 'webhook',
+      });
+    });
+
+    it('asks again on the next green webhook when the door refused the first re-verify', async () => {
+      await redHead('abc123def456');
+      ciRedVerdict('abc123de');
+      const requestReview = vi.fn(async () => ({ kind: 'already-running' }));
+
+      expect(await greenHead('abc123def456', { requestReview })).toBe(true);
+      expect(await greenHead('abc123def456', { requestReview })).toBe(false);
+
+      expect(requestReview).toHaveBeenCalledTimes(2);
+      // The pass is recorded once; the second webhook only re-asks.
+      expect(runArtifacts().filter((run) => run.via === 'ci' && run.outcome === 'passed')).toHaveLength(1);
+    });
+
+    it('does not re-verify a verdict for another head, a merged PR, or a pass', async () => {
+      const requestReview = vi.fn(async () => ({ kind: 'started' }));
+      ciRedVerdict('11111111');
+      await greenHead('abc123def456', { requestReview });
+
+      ciRedVerdict('22222222');
+      await greenHead('22222222ffff', { requestReview }, { open: false, merged: true });
+
+      tick();
+      writeVerificationArtifact(workspacePath, 'PAN-1801', [
+        { name: 'typecheck', passed: true, required: true, output: '', durationMs: 1 },
+      ], { ranAt: new Date().toISOString(), head8: 'deadbeef' });
+      await greenHead('33333333ffff', { requestReview });
+
+      expect(requestReview).not.toHaveBeenCalled();
+    });
+
+    it('records a red run after the green one on the same head as a new failure', async () => {
+      await redHead('abc123def456');
+      await greenHead('abc123def456');
+
+      const again = await redHead('abc123def456');
+
+      expect(again).toMatchObject({ testGateFailed: true, cycleCount: 2 });
+      expect(failedEntries()).toHaveLength(2);
+      expect(runArtifacts().filter((run) => run.via === 'ci').map((run) => run.outcome)).toEqual(['failed', 'passed', 'failed']);
+    });
   });
 
   it('a green report that the PR checks do not confirm records nothing', async () => {
