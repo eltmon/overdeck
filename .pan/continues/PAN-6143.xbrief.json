@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6143",
   "created": "2026-12-05T23:55:55.968Z",
-  "updated": "2026-12-06T00:24:56.090Z",
+  "updated": "2026-12-06T00:25:00.610Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -144,6 +144,11 @@
     "loop-queue-column.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:24:56.090Z"
+    },
+    "loop-prs-column": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6143",
+      "claimedAt": "2026-12-06T00:25:00.610Z"
     }
   }
 }
