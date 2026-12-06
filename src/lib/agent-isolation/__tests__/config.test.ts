@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { stripProjectSecurity } from '../../config-yaml/load.js';
+import { AGENT_ISOLATION_DEFAULT_ENABLED } from '../../config-yaml/schema-agent-isolation.js';
 import type { AgentTokenRole } from '../../mcp/agent-token.js';
-import { isAgentIsolationActive, isIsolatedTokenRole, readAgentIsolationConfig } from '../config.js';
+import { allowWriteEntryProblem, isAgentIsolationActive, isIsolatedTokenRole, readAgentIsolationConfig } from '../config.js';
 
 describe('isIsolatedTokenRole (PAN-5754 D-1)', () => {
   const isolated: AgentTokenRole[] = ['work', 'worker', 'plan', 'strike', 'sequencer', 'knowledge', 'review', 'test', 'ship'];
@@ -22,6 +23,11 @@ describe('readAgentIsolationConfig (PAN-5754 D-2, FR-14)', () => {
   it('defaults to enabled with no docker and no extra writes', () => {
     expect(readAgentIsolationConfig({})).toEqual({ enabled: true, allowDocker: false, allowWrite: [] });
     expect(readAgentIsolationConfig(null)).toEqual({ enabled: true, allowDocker: false, allowWrite: [] });
+  });
+
+  it('resolves an absent block to AGENT_ISOLATION_DEFAULT_ENABLED (PAN-6196 D-2)', () => {
+    expect(AGENT_ISOLATION_DEFAULT_ENABLED).toBe(true);
+    expect(readAgentIsolationConfig({}).enabled).toBe(AGENT_ISOLATION_DEFAULT_ENABLED);
   });
 
   it('reads enabled and allow_docker', () => {
@@ -76,6 +82,26 @@ describe('readAgentIsolationConfig (PAN-5754 D-2, FR-14)', () => {
       /allow_write must be a list/,
     );
   });
+});
+
+describe('allowWriteEntryProblem (PAN-6196 D-2)', () => {
+  const overdeckHome = '/home/op/.overdeck';
+
+  it('returns null for an absolute path and for a ~/-expanded path outside the home', () => {
+    expect(allowWriteEntryProblem('/srv/data', overdeckHome)).toBeNull();
+    expect(allowWriteEntryProblem('~/data', overdeckHome)).toBeNull();
+  });
+
+  it('returns the relative-path message for a relative entry', () => {
+    expect(allowWriteEntryProblem('data', overdeckHome)).toContain("ignoring relative path 'data'");
+  });
+
+  it.each(['/home/op/.overdeck', '/', '/home/op/.overdeck/bin/x', '/home/op/.overdeck/isolation'])(
+    'returns the Overdeck-home message for %s',
+    (entry) => {
+      expect(allowWriteEntryProblem(entry, overdeckHome)).toContain("it would let isolated agents change Overdeck's own files");
+    },
+  );
 });
 
 describe('isAgentIsolationActive', () => {
