@@ -136,6 +136,9 @@ export function firstTurnUrl(servers: readonly RTCIceServerLike[]): string | nul
 
 type RemoteCandidate = NonNullable<SignalData['candidate']>;
 
+/** At most this many trickle candidates are held per offer still waiting on ICE servers; later ones are dropped. */
+export const MAX_EARLY_CANDIDATES = 64;
+
 /** Trickle candidates for an offer that has arrived but whose peer connection does not exist yet. */
 interface EarlyRemote {
   readonly from: string;
@@ -443,7 +446,10 @@ export class RtcTransport {
           this.dropped(data, `session ${shortId(session)} belongs to ${shortId(early.from)}, not ${shortId(from)}`);
           return;
         }
-        if (data.candidate) early.candidates.push(data.candidate);
+        if (data.candidate) {
+          if (early.candidates.length < MAX_EARLY_CANDIDATES) early.candidates.push(data.candidate);
+          else this.dropped(data, `session ${shortId(session)} already holds ${MAX_EARLY_CANDIDATES} early candidates`);
+        }
         if (data.sdp) this.dropped(data, `session ${shortId(session)} from ${shortId(from)} is already being accepted`);
         return;
       }

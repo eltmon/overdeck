@@ -13,6 +13,7 @@ import {
   CandidateTally,
   candidateKind,
   isNoRelayCandidate,
+  MAX_EARLY_CANDIDATES,
   RtcDialAbortedError,
   type RtcPurpose,
   type RtcSignalingPort,
@@ -427,6 +428,50 @@ describe('RtcTransport candidate tallies (PAN-5242 WI-2)', () => {
     await opened;
     expect(responder.peerConnectionCount()).toBe(1);
   }, 20_000);
+
+  it('holds at most MAX_EARLY_CANDIDATES trickle candidates for an offer still waiting on ICE servers', async () => {
+    let toAnswerer: SignalHandler | null = null;
+    let releaseIce: () => void = () => undefined;
+    const iceGate = new Promise<void>((resolve) => {
+      releaseIce = resolve;
+    });
+    const answererLogs = { log: vi.fn(), debug: vi.fn() };
+    const answerer: RtcSignalingPort = {
+      send() {},
+      onSignal(handler) {
+        toAnswerer = handler;
+        return () => {
+          toAnswerer = null;
+        };
+      },
+      iceServers: async () => {
+        await iceGate;
+        return [];
+      },
+    };
+    const responder = new RtcTransport(answerer, () => undefined, answererLogs);
+    transports.push(responder);
+    const session = 'dddddddd-0000-4000-8000-00000000000d';
+    toAnswerer!(A, session, 'link', false, { sdp: { type: 'offer', sdp: 'v=0' } });
+    for (let i = 0; i < MAX_EARLY_CANDIDATES + 2; i++) {
+      toAnswerer!(A, session, 'link', false, {
+        candidate: { candidate: `candidate:${i} 1 udp 1 198.51.100.${i % 250} 9 typ host`, sdpMid: '0', sdpMLineIndex: 0 },
+      });
+    }
+    const capped = answererLogs.debug.mock.calls
+      .map(([line]) => line as string)
+      .filter((line) => line === `rtc candidate dropped: session dddddddd already holds ${MAX_EARLY_CANDIDATES} early candidates`);
+    expect(capped).toHaveLength(2);
+    // The held candidates reach the peer connection once ICE servers arrive: exactly the first 64.
+    releaseIce();
+    await vi.waitFor(() =>
+      expect(answererLogs.log).toHaveBeenCalledWith(
+        expect.stringMatching(
+          new RegExp(`^rtc session dddddddd answer to 00000000 \\(direct\\): received ${MAX_EARLY_CANDIDATES} \\(host ${MAX_EARLY_CANDIDATES}, srflx 0, relay 0\\), gathered `),
+        ),
+      ),
+    );
+  });
 });
 
 describe('RtcTransport relay fail-fast (PAN-5242 WI-3)', () => {
@@ -551,7 +596,8 @@ describe('RtcTransport ICE restart (PAN-5046 FR-6)', () => {
     const s8 = p.session.slice(0, 8);
     expect(lines).toContain(`rtc session ${s8} ice restart from 00000000`);
     expect(lines.filter((line) => line === `rtc session ${s8} answered`)).toHaveLength(2);
-    expect(lines.some((line) => line.includes('a new offer replaced it'))).toBe(false);
+    // The replace line reads "a new offer (session X) replaced it" (PAN-6156); match its stable tail.
+    expect(lines.some((line) => line.includes('replaced it'))).toBe(false);
     expect([...lines, ...bLogs.debug.mock.calls.map(([line]) => line as string)].some((line) => line.includes('v=0'))).toBe(false);
     expect(b.peerConnectionCount()).toBe(1);
     // The machine sends no candidate of the new generation before its answer.
