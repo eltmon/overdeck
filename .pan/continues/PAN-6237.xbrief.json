@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T22:42:26.685Z",
+  "updated": "2026-12-06T22:42:28.217Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -65,6 +65,11 @@
     "titles-orders-skill-packs.ac2": {
       "status": "completed",
       "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-self-delegate-lanes": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:42:28.217Z"
     }
   }
 }
