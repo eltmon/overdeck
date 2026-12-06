@@ -189,6 +189,12 @@ function retriesOnNewConnection(error: unknown): boolean {
   return respondsClosed(error) || message2Failed(error);
 }
 
+/** PAN-6220 FR-9: ` stream <n>` for a raw whose data channel has a numeric stream id, else nothing. */
+function streamSuffix(raw: RtcDuplexWeb): string {
+  const id = (raw as { streamId?: unknown }).streamId;
+  return typeof id === 'number' ? ` stream ${id}` : '';
+}
+
 /** The code a log line names: the `ChannelOpenError` code, the `ConnectionError` kind, else the error name. */
 function errorCode(error: unknown): string {
   if (error instanceof ChannelOpenError) return error.code;
@@ -332,7 +338,7 @@ export function createConnection({
     } catch (error) {
       raw.destroy();
       const s8 = directory.dialer.sessionOf(raw)?.slice(0, 8) ?? 'unknown';
-      log(`link ${label}: secure open failed over ${route} session ${s8} (${errorCode(error)}): ${errorMessage(error)}`);
+      log(`link ${label}: secure open failed over ${route} session ${s8}${streamSuffix(raw)} (${errorCode(error)}): ${errorMessage(error)}`);
       if (suspectsPeerConnection(error)) {
         routes.delete(environmentId);
         evictPeer(raw, `secure open ${errorCode(error)}`, attemptToken);
@@ -385,7 +391,7 @@ export function createConnection({
             token,
           );
           const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
-          log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8} after ${Date.now() - startedAt} ms`);
+          log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8}${streamSuffix(raw)} after ${Date.now() - startedAt} ms`);
           reportAttempt('ok', dialedRoute, attemptLabel, 'none');
           return { stream, route: dialedRoute };
         } catch (error) {

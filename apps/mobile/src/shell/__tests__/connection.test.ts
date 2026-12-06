@@ -634,6 +634,20 @@ describe('failure logging (PAN-5018 FR-1)', () => {
     expect(log).toHaveBeenCalledWith('link desk: secure open failed over direct session unknown (timeout): no handshake reply');
   });
 
+  it("a failed secure open on a raw with streamId 3 logs 'session … stream 3 (…)' (PAN-6220 FR-9)", async () => {
+    const f = fakeDirectory({ relayAllowed: false, direct: 'ok' });
+    f.dialer.sessionOf = vi.fn(() => 'abcdef0123456789abcdef0123456789');
+    const dial = f.dialer.dialMachine;
+    f.dialer.dialMachine = vi.fn(async (...args: Parameters<MachineDialer['dialMachine']>) => Object.assign(await dial(...args), { streamId: 3 }));
+    const log = vi.fn();
+    const open = vi.fn(async () => {
+      throw new ChannelOpenError('timeout', 'no handshake reply');
+    });
+    const connection = createConnection({ directory: f.directory, meter, openSecureChannel: open, log });
+    await rejection(connection.openLink(MACHINE));
+    expect(log).toHaveBeenCalledWith('link desk: secure open failed over direct session abcdef01 stream 3 (timeout): no handshake reply');
+  });
+
   it('names the relay route when the secure open over the relay fails', async () => {
     const f = fakeDirectory({ relayAllowed: true, direct: 'fail', relay: 'ok' });
     const log = vi.fn();
