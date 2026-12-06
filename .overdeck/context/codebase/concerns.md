@@ -1081,4 +1081,12 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
+- **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
+  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
+  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
+  request routes. Never call the single-issue door in a loop; use the batch door
+  (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
+  "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
+  git or forge reads.
 <!-- last-verified: 2026-11-04 -->
