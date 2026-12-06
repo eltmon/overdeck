@@ -7,13 +7,17 @@ export interface YamlSecurityConfig {
 export type SemgrepGateMode = 'off' | 'advisory' | 'blocking';
 /** PAN-4590: the lowest finding severity the `sast` gate counts. */
 export type SemgrepSeverity = 'INFO' | 'WARNING' | 'ERROR';
+/** PAN-4593: whether Semgrep stays local or uses the operator's Platform deployment. */
+export type SemgrepTier = 'local' | 'platform';
 
 export const SEMGREP_GATE_MODES: readonly SemgrepGateMode[] = ['off', 'advisory', 'blocking'];
 export const SEMGREP_SEVERITIES: readonly SemgrepSeverity[] = ['INFO', 'WARNING', 'ERROR'];
+export const SEMGREP_TIERS: readonly SemgrepTier[] = ['local', 'platform'];
 
 /** Raw `security.semgrep:` block. Unknown keys beyond these are ignored. */
 export interface YamlSemgrepConfig {
   enabled?: boolean;
+  tier?: SemgrepTier;
   mcp?: boolean;
   edit_hook?: boolean;
   gate?: SemgrepGateMode;
@@ -24,6 +28,7 @@ export interface YamlSemgrepConfig {
 
 export interface NormalizedSemgrepConfig {
   enabled: boolean;
+  tier: SemgrepTier;
   mcp: boolean;
   edit_hook: boolean;
   /** PAN-4590: `sast` gate mode; only consulted while `enabled` is true. */
@@ -42,6 +47,7 @@ export interface NormalizedSecurityConfig {
 export const DEFAULT_NORMALIZED_SECURITY: NormalizedSecurityConfig = {
   semgrep: {
     enabled: false,
+    tier: 'local',
     mcp: false,
     edit_hook: false,
     gate: 'advisory',
@@ -87,6 +93,7 @@ export function normalizeSecurityConfig(
     }
     merged[key] = value;
   }
+  if (semgrep.tier !== undefined) merged.tier = readEnum('tier', semgrep.tier, SEMGREP_TIERS);
   if (semgrep.gate !== undefined) merged.gate = readEnum('gate', semgrep.gate, SEMGREP_GATE_MODES);
   if (semgrep.severity !== undefined) merged.severity = readEnum('severity', semgrep.severity, SEMGREP_SEVERITIES);
   if (semgrep.configs !== undefined) {

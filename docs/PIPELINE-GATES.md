@@ -1153,6 +1153,21 @@ the process side is `src/lib/cloister/sast-run.ts`.
 invalid value is ignored with a warning, never read as `blocking`. A repo's
 `.pan.yaml` cannot set either key.
 
+**Policy tier (PAN-4593).** `security.semgrep.tier` is `local` by default. The
+two tiers keep the same diff scope, severity filter, gate mode and skipped
+failure behavior, but run different scanner commands:
+
+| Tier | Command and cwd | Credential environment |
+| --- | --- | --- |
+| Local | `semgrep scan --config <config> ... --json --metrics off --error -- <changed-path> ...` in the live repo root | `SEMGREP_APP_TOKEN` and `SEMGREP_RULES` removed |
+| Platform | `semgrep ci --oss-only --json --no-suppress-errors --baseline-commit <base> --include=/<changed-path> ...` in a disposable independent clone | resolved token/app URL plus explicit repository, branch, head commit and open PR/MR metadata; inherited `SEMGREP_*` and CI-detector variables removed |
+
+Platform policy comes from the authenticated Semgrep deployment, so it does
+not add `security.semgrep.configs` to argv. Every `--include` is root-anchored
+and escapes `\`, `[`, `]`, `*`, and `?`, which preserves the exact changed-file
+boundary instead of treating a path as a Semgrep glob. `--oss-only` prevents
+Secrets and proprietary-engine downloads.
+
 | Situation | Gate row | Run outcome |
 | --- | --- | --- |
 | Off, or Semgrep disabled | none | unchanged |
@@ -1180,13 +1195,25 @@ that the change caused (a deleted sanitizer) is missed; the security review
 lane covers that. Untracked files are not scanned. A root with no changed files
 runs no scan.
 
-**Never baseline mode.** `semgrep --baseline-commit` runs `git worktree add` in
-the shared `.git`, and a killed scan leaves that worktree registered. Explicit
-targets touch no git state.
+**Baseline mode only in the disposable clone.** Local's explicit targets touch
+no git state. Platform first makes a `git clone --no-local --no-checkout` under
+`~/.overdeck/tmp/semgrep-platform/`, checks out the captured head detached,
+restores the source repo's origin URL, and copies the current changed-file
+contents into the clone. It passes the merge base as `--baseline-commit`, so
+Semgrep records a diff scan instead of treating omitted paths as fixed by a
+full scan. `semgrep ci` may reset its cwd or create baseline worktrees, so the
+disposable clone protects both the live issue workspace and its shared git
+metadata. Cleanup runs after every outcome.
 
-**Exit codes.** `semgrep scan --json --metrics off --error` exits `0` when
-clean and `1` with findings. Any other code (an offline registry fetch gives
-`2`) skips the gate with the stderr tail as the reason.
+**Exit codes and JSON errors.** Local's `semgrep scan --json --metrics off
+--error` and Platform's command both classify exit `0` as clean and `1` as
+findings. Any other code skips the repo with a redacted stdout/stderr tail as
+the reason. Platform exit 13 is named specifically as an invalid token, with
+the recovery to replace `api_keys.semgrep` or `SEMGREP_APP_TOKEN`. A Platform
+JSON report whose top-level `errors` array is non-empty also skips that repo;
+findings from an incomplete report are never counted as a successful scan.
+Scanner, registry and authentication failures remain skipped, non-required
+gate results in advisory and blocking mode.
 
 **Process.** Each scan takes a slot in the quality-gate admission queue
 (`gateName: sast`, no memory footprint key) and releases it in `finally`. The
@@ -1195,9 +1222,15 @@ verification worker's run deadline is not spent waiting in the queue. It runs in
 group and the whole group is killed at `security.semgrep.timeout_seconds`
 (default 300). The child env sets `SEMGREP_ENABLE_VERSION_CHECK=0`,
 `SEMGREP_SEND_METRICS=off` and `OVERDECK_GATE_ADMITTED=1`, keeps Semgrep state
-in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_APP_TOKEN` and
-`SEMGREP_RULES`. Nothing in the gate throws into the runner: any failure is a
-skipped result.
+in `~/.overdeck/tools/semgrep/`, and removes `SEMGREP_RULES`. The sanitized
+Local environment removes `SEMGREP_APP_TOKEN`; Platform adds the resolved
+token and app URL only to its scanner child. It also sets `SEMGREP_REPO_NAME`,
+`SEMGREP_REPO_URL`, `SEMGREP_BRANCH`, `SEMGREP_COMMIT`, and, when an open review
+artifact exists, `SEMGREP_PR_ID` and `SEMGREP_JOB_URL`. The repository name is
+derived from origin, with the repo-root basename as a fallback. All inherited
+`SEMGREP_*` metadata/behavior keys and Semgrep's CI-detector keys are removed
+before these values are added. No agent pane receives the token. Nothing in the
+gate throws into the runner: any failure is a skipped result.
 
 **Suppression surfacing (FR-10).** The gate reads the same `-U0` diff for added
 `nosemgrep` comments (except in prose files such as `.md`, `.mdx` and `.txt`,
@@ -1208,7 +1241,7 @@ output even when the scan is skipped. They never fail the gate; the security
 review lane judges each one.
 
 **Review context (FR-4).** The run writes `<workspace>/.overdeck/sast-latest.json`
-with each repo's head. `buildReviewContext` adds `semgrepFindings` to the
+with the selected `tier` and each repo's head. `buildReviewContext` adds `semgrepFindings` to the
 manifest: `fresh` with the findings and suppressions when every reviewed head
 matches, `stale` when any head moved, `absent` when there is no record. Review
 never runs Semgrep itself. `formatTier1Summary` lists up to 10 findings and 10

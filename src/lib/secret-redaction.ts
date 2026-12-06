@@ -6,6 +6,7 @@ const ENV_ASSIGNMENT_PATTERN = /\b([A-Z][A-Z0-9_]{0,127})\s*=\s*([^\s,;]+)/g;
 const DATABASE_URL_PATTERN = /\b(?:postgres(?:ql)?|mysql|mongodb|redis):\/\/[^\s,;@]+:[^\s,;@]+@[^\s,;]+/gi;
 const BASIC_AUTH_URL_PATTERN = /(https?:\/\/)[^\s/@:]+:[^\s/@]+@/gi;
 const LABELLED_SECRET_PATTERN = /\b(password|passwd|api[_-]?key|private[_-]?key|secret|token)\s*[:=]\s*[^\s,;]+/gi;
+const SEMGREP_TOKEN_PATTERN = /(?:\bSEMGREP_APP_TOKEN\s*=\s*|["']?semgrep_(?:token|api_key)["']?\s*[:=]\s*["']?|(?:^|\n)[ \t]*api_keys[ \t]*:[ \t]*\r?\n[ \t]+semgrep[ \t]*:[ \t]*["']?)([0-9a-f]{64})(?![0-9A-Za-z])/gm;
 const SENSITIVE_ENV_NAME_PATTERN = /PASSWORD|PASSWD|API_KEY|SECRET|TOKEN/;
 const MAX_REDACTION_INPUT_CHARS = 64 * 1024;
 const MAX_REDACTION_SCAN_CHARS = 8 * 1024 * 1024;
@@ -17,18 +18,29 @@ interface RedactionRange {
   replacement: string;
 }
 
+function capturedMatchRange(match: RegExpExecArray, captureIndex: number): Pick<RedactionRange, 'start' | 'end'> | null {
+  const captured = match[captureIndex];
+  if (captured === undefined) return null;
+  const captureOffset = match[0].indexOf(captured);
+  if (captureOffset < 0) return null;
+  const start = match.index + captureOffset;
+  return { start, end: start + captured.length };
+}
+
 function collectRegexRanges(
   text: string,
   pattern: RegExp,
   ranges: RedactionRange[],
   replacement: string | ((match: RegExpExecArray) => string | null),
+  captureIndex = 0,
 ): void {
   pattern.lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
     const value = typeof replacement === 'string' ? replacement : replacement(match);
     if (value !== null) {
-      ranges.push({ start: match.index, end: match.index + match[0].length, replacement: value });
+      const captured = capturedMatchRange(match, captureIndex);
+      if (captured) ranges.push({ ...captured, replacement: value });
       if (ranges.length > MAX_REDACTION_RANGES) throw new Error('too many sensitive ranges');
     }
     if (match[0].length === 0) pattern.lastIndex += 1;
@@ -73,6 +85,7 @@ export type SecretPatternName =
   | 'jwt'
   | 'database-url'
   | 'basic-auth-url'
+  | 'semgrep-token'
   | 'private-key';
 
 export interface SecretMatch {
@@ -81,13 +94,14 @@ export interface SecretMatch {
   end: number;
 }
 
-const BLOCKING_REGEX_PATTERNS: ReadonlyArray<[SecretPatternName, RegExp]> = [
+const BLOCKING_REGEX_PATTERNS: ReadonlyArray<[SecretPatternName, RegExp, captureIndex?: number]> = [
   ['api-key', API_KEY_PATTERN],
   ['token', TOKEN_PATTERN],
   ['aws-access-key', AWS_ACCESS_KEY_PATTERN],
   ['jwt', JWT_PATTERN],
   ['database-url', DATABASE_URL_PATTERN],
   ['basic-auth-url', BASIC_AUTH_URL_PATTERN],
+  ['semgrep-token', SEMGREP_TOKEN_PATTERN, 1],
 ];
 
 /**
@@ -103,9 +117,9 @@ export function findSecretMatches(text: string): SecretMatch[] {
   for (const range of privateKeyRanges) {
     matches.push({ pattern: 'private-key', start: range.start, end: range.end });
   }
-  for (const [pattern, regex] of BLOCKING_REGEX_PATTERNS) {
+  for (const [pattern, regex, captureIndex] of BLOCKING_REGEX_PATTERNS) {
     const ranges: RedactionRange[] = [];
-    collectRegexRanges(text, regex, ranges, '');
+    collectRegexRanges(text, regex, ranges, '', captureIndex);
     for (const range of ranges) matches.push({ pattern, start: range.start, end: range.end });
   }
   return matches.sort((a, b) => a.start - b.start || b.end - a.end);
@@ -126,6 +140,7 @@ function collectRedactionRanges(text: string): RedactionRange[] {
   collectRegexRanges(text, DATABASE_URL_PATTERN, ranges, '[REDACTED_DATABASE_URL]');
   collectRegexRanges(text, BASIC_AUTH_URL_PATTERN, ranges, match => `${match[1]}[REDACTED]@`);
   collectRegexRanges(text, LABELLED_SECRET_PATTERN, ranges, match => `${match[1]}=[REDACTED]`);
+  collectRegexRanges(text, SEMGREP_TOKEN_PATTERN, ranges, '[REDACTED_SEMGREP_TOKEN]', 1);
   return ranges.sort((a, b) => a.start - b.start || b.end - a.end);
 }
 

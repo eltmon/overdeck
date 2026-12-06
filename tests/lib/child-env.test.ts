@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildChildEnv, buildChildEnvWithoutTmux } from '../../src/lib/child-env.js';
+import { BLANKED_PROVIDER_ENV, buildChildEnv, buildChildEnvWithoutTmux } from '../../src/lib/child-env.js';
 
 describe('buildChildEnv', () => {
   it('strips tmux/screen artifacts and provider keys', () => {
@@ -12,6 +12,7 @@ describe('buildChildEnv', () => {
       ANTHROPIC_BASE_URL: 'http://proxy',
       ANTHROPIC_AUTH_TOKEN: 'secret',
       OPENAI_API_KEY: 'sk-xxx',
+      SEMGREP_APP_TOKEN: 'semgrep-platform-secret',
       HOME: '/home/test',
     };
     const result = buildChildEnv(base as NodeJS.ProcessEnv, { CUSTOM: 'value' });
@@ -27,6 +28,11 @@ describe('buildChildEnv', () => {
     expect(result.ANTHROPIC_BASE_URL).toBeUndefined();
     expect(result.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
     expect(result.OPENAI_API_KEY).toBeUndefined();
+    expect(result.SEMGREP_APP_TOKEN).toBeUndefined();
+  });
+
+  it('blanks stale Semgrep Platform credentials for pane-server overrides', () => {
+    expect(BLANKED_PROVIDER_ENV.SEMGREP_APP_TOKEN).toBe('');
   });
 
   it('overrides strip keys when explicitly provided', () => {
@@ -48,9 +54,11 @@ describe('buildChildEnvWithoutTmux', () => {
       PATH: '/usr/bin',
       TMUX: 'yes',
       ANTHROPIC_BASE_URL: 'http://proxy',
+      SEMGREP_APP_TOKEN: 'semgrep-platform-secret',
     };
     const result = buildChildEnvWithoutTmux(base as NodeJS.ProcessEnv);
     expect(result.TMUX).toBeUndefined();
     expect(result.ANTHROPIC_BASE_URL).toBe('http://proxy');
+    expect(result.SEMGREP_APP_TOKEN).toBe('semgrep-platform-secret');
   });
 });
