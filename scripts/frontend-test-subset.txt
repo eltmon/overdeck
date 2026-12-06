@@ -17,6 +17,7 @@ src/App/hooks/__tests__/useAppShortcuts.usage.test.ts
 src/App/hooks/pendingInputNotification.test.ts
 src/App/hooks/useLivePendingAgentInputs.test.tsx
 src/App/hooks/usePendingInputAnnouncements.test.tsx
+src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-notify.test.tsx
 src/App/routes.legacy-redirect.test.ts
