@@ -66,6 +66,18 @@ async function mount(controller: 'you' | 'another-viewer' = 'you') {
 }
 
 describe('BrowserStreamView', () => {
+  it('draws the agent cursor at the mapped frame point with the agent label (PAN-6042)', async () => {
+    const { container } = await mount('another-viewer')
+    act(() => {
+      stream.events!.onOutput({ type: 'control', canOperate: true, controller: 'agent', agent: { id: 'agent-1', label: 'PAN-1 · work' }, generation: 2, dialog: null })
+      stream.events!.onOutput({ type: 'pointer', phase: 'move', x: 100, y: 50, sequence: 1 })
+    })
+    const cursor = container.querySelector<HTMLElement>('[data-agent-browser-cursor]')!
+    // 500×500 image of a 1600×1600 page at left 250: (100, 50) → (281.25, 15.625).
+    expect(cursor.style.transform).toBe('translate3d(281.25px, 15.625px, 0)')
+    expect(cursor.textContent).toContain('PAN-1 · work')
+  })
+
   it('maps a click at a letterboxed point to page coordinates', async () => {
     const { canvas } = await mount()
     fireEvent.pointerDown(canvas, { clientX: 500, clientY: 250, button: 0, buttons: 1, pointerId: 1 })
