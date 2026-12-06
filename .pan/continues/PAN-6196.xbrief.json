@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6196",
   "created": "2026-12-06T14:59:26.135Z",
-  "updated": "2026-12-06T15:48:37.422Z",
+  "updated": "2026-12-06T15:48:45.392Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -158,6 +158,11 @@
     "settings-screenshot.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T15:48:37.422Z"
+    },
+    "docs-user-page": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:48:45.392Z"
     }
   }
 }
