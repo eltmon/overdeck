@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-06T22:45:35.310Z",
+  "updated": "2026-12-06T22:54:06.641Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "observe-contract.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T22:45:35.309Z"
+    },
+    "observe-runtime": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6043",
+      "claimedAt": "2026-12-06T22:54:06.641Z"
     }
   }
 }
