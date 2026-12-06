@@ -1,0 +1,293 @@
+/**
+ * PAN-6143 (WI-8, AC-2, AC-3) — the Loop page: three columns from store data,
+ * focus and selection keys, Start, Approve, Enter, the project chip, the
+ * narrow tab strip, FR-23 key gating and the popup hold.
+ */
+import { createElement, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { INITIAL_READ_MODEL_STATE } from '@overdeck/contracts';
+import { DialogProvider } from '../../DialogProvider';
+import { useDashboardStore, type PendingInputSubject } from '../../../lib/store';
+import type { NeedsYouItem } from '../../../lib/selectors/needsYou';
+import { installShortcutListener } from '../../../lib/shortcuts/registry';
+import { useLoopPopupHold } from '../../../lib/loop/loopPopupHold';
+import type { DerivedIssueState, Issue } from '../../../types';
+import { LoopPage } from '../LoopPage';
+
+let needsItems: NeedsYouItem[] = [];
+vi.mock('../../../lib/selectors/needsYou', async () => {
+  const actual = await vi.importActual<typeof import('../../../lib/selectors/needsYou')>('../../../lib/selectors/needsYou');
+  return { ...actual, useNeedsYouItems: () => needsItems };
+});
+vi.mock('../../../lib/useDecisions', () => ({ useDecisions: () => [] }));
+vi.mock('../../../lib/selectors/projectOf', () => ({
+  useProjectResolver: () => ({ issue: (id: string) => (id.startsWith('MIN-') ? 'myn' : 'overdeck'), conversation: () => undefined }),
+}));
+vi.mock('../../../lib/wsTransport', () => ({
+  dashboardMutationJsonHeaders: vi.fn(async () => ({ 'Content-Type': 'application/json', 'x-overdeck-csrf-token': 'test-csrf' })),
+}));
+vi.mock('../../../lib/refresh-dashboard-state', () => ({ refreshDashboardState: vi.fn(async () => {}) }));
+
+function issue(identifier: string, over: Partial<Issue> = {}): Issue {
+  return {
+    id: identifier,
+    identifier,
+    title: `Title of ${identifier}`,
+    status: 'Todo',
+    priority: 3,
+    labels: [],
+    url: '',
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...over,
+  } as Issue;
+}
+
+function subject(agentId: string, issueId: string, over: Partial<PendingInputSubject> = {}): PendingInputSubject {
+  return { agentId, source: 'agent', issueId, kinds: [], permissionRequestIds: [], since: '2026-12-05T10:00:00.000Z', ...over };
+}
+
+const planItem: NeedsYouItem = {
+  key: 'agent:agent-pan-5',
+  kind: 'pending-input',
+  title: 'Title of PAN-5',
+  ask: 'Approve the plan',
+  issueId: 'PAN-5',
+  projectKey: 'overdeck',
+  since: '2026-12-05T09:00:00.000Z',
+  open: vi.fn(),
+  subject: subject('agent-pan-5', 'PAN-5', { kinds: ['proposedPlan'], pendingProposedPlan: { toolUseId: 'plan-5', askedAt: '2026-12-05T09:00:00.000Z', plan: '# Plan' } }),
+};
+
+const questionItem: NeedsYouItem = {
+  key: 'agent:agent-pan-1',
+  kind: 'pending-input',
+  title: 'Title of PAN-1',
+  ask: 'Which database?',
+  issueId: 'PAN-1',
+  projectKey: 'overdeck',
+  since: '2026-12-05T10:00:00.000Z',
+  open: vi.fn(),
+  subject: subject('agent-pan-1', 'PAN-1', {
+    kinds: ['askUserQuestion'],
+    pendingAskUserQuestion: { toolUseId: 'tool-1', askedAt: '2026-12-05T10:00:00.000Z', questions: [{ question: 'Which database?', options: [{ label: 'Postgres' }, { label: 'SQLite' }] }] },
+  }),
+};
+
+const derived: Record<string, DerivedIssueState> = {
+  'PAN-4': {
+    issueId: 'PAN-4',
+    state: 'ready',
+    pr: { url: 'https://github.com/eltmon/overdeck/pull/44', number: 44, reviewState: 'approved', checks: 'green', mergeable: true },
+  },
+  'MIN-7': {
+    issueId: 'MIN-7',
+    state: 'in-review',
+    pr: { url: 'https://gitlab.com/myn/api/-/merge_requests/70', number: 70, reviewState: 'review-requested', checks: 'pending', mergeable: null },
+  },
+};
+
+function seed() {
+  useDashboardStore.setState({
+    ...INITIAL_READ_MODEL_STATE,
+    issuesRaw: [
+      issue('PAN-1'),
+      issue('PAN-2', { hasPlan: true }),
+      issue('PAN-3'),
+      issue('PAN-4'),
+      issue('PAN-5'),
+      issue('MIN-6', { hasPlan: true }),
+      issue('MIN-7'),
+    ],
+    derivedIssueStateByIssueId: derived,
+  } as never);
+}
+
+let uninstall: () => void = () => {};
+
+function renderPage(props: { keyboardShortcutsDisabled?: boolean } = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false }, mutations: { retry: false } } });
+  const wrapper = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client }, createElement(DialogProvider, null, children));
+  return render(<LoopPage {...props} />, { wrapper });
+}
+
+function key(k: string) {
+  act(() => {
+    fireEvent.keyDown(document.body, { key: k, code: /^[a-z]$/i.test(k) ? `Key${k.toUpperCase()}` : k });
+  });
+}
+
+function rowsIn(column: number, testId: string): HTMLElement[] {
+  return within(screen.getByTestId(`loop-col-${column}`)).queryAllByTestId(testId);
+}
+
+function stubViewport(narrow: boolean) {
+  vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+    matches: narrow && query === '(max-width: 1179px)',
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+}
+
+function fetchUrls(): string[] {
+  return vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+}
+
+beforeEach(() => {
+  needsItems = [questionItem, planItem];
+  seed();
+  useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never);
+  window.history.pushState({}, '', '/loop');
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({ ok: true })));
+  // happy-dom's own matchMedia measures a 1024 px window; the default here is wide.
+  stubViewport(false);
+  uninstall = installShortcutListener();
+});
+
+afterEach(() => {
+  uninstall();
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+  document.querySelectorAll('[data-test-modal]').forEach((el) => el.remove());
+});
+
+describe('LoopPage', () => {
+  it('renders the three columns from store data and focuses the Queue when it has items', () => {
+    renderPage();
+
+    expect(rowsIn(0, 'loop-issue-row').map((el) => el.dataset.issue)).toEqual(expect.arrayContaining(['PAN-1', 'PAN-2', 'PAN-3', 'MIN-6']));
+    expect(rowsIn(1, 'loop-queue-row').map((el) => el.dataset.queueKey)).toEqual(['agent:agent-pan-5', 'agent:agent-pan-1']);
+    expect(rowsIn(2, 'loop-pr-row').map((el) => el.dataset.pr)).toEqual(['44', '70']);
+    expect(screen.getByTestId('loop-col-1').dataset.focused).toBe('true');
+    expect(screen.getByTestId('loop-col-0').dataset.focused).toBe('false');
+  });
+
+  it('focuses Issues when the Queue is empty', () => {
+    needsItems = [];
+    renderPage();
+    expect(screen.getByTestId('loop-col-0').dataset.focused).toBe('true');
+  });
+
+  it('moves the focused column with ArrowLeft and the selected row with J', () => {
+    renderPage();
+
+    key('ArrowLeft');
+    expect(screen.getByTestId('loop-col-0').dataset.focused).toBe('true');
+    key('J');
+    const rows = rowsIn(0, 'loop-issue-row');
+    expect(rows[1].getAttribute('aria-selected')).toBe('true');
+    expect(rows[0].getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('starts a selected Todo row with S', async () => {
+    renderPage();
+    key('ArrowLeft');
+    const rows = rowsIn(0, 'loop-issue-row');
+    const todoIndex = rows.findIndex((el) => el.dataset.group === 'todo');
+    for (let i = 0; i < todoIndex; i++) key('J');
+    const target = rowsIn(0, 'loop-issue-row')[todoIndex].dataset.issue;
+
+    key('S');
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/agents', expect.objectContaining({ body: JSON.stringify({ issueId: target }) })));
+  });
+
+  it('approves the selected plan with A', async () => {
+    renderPage();
+
+    key('A');
+
+    await waitFor(() => expect(fetchUrls()).toContain('/api/agents/agent-pan-5/plan-action'));
+    const [, init] = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith('/plan-action')) as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ action: 'approve-manual' });
+  });
+
+  it('opens the selected PR row\'s issue with Enter', () => {
+    renderPage();
+
+    key('ArrowRight');
+    expect(screen.getByTestId('loop-col-2').dataset.focused).toBe('true');
+    key('Enter');
+
+    expect(window.location.pathname).toBe('/issues/PAN-4');
+  });
+
+  it('filters every column by the project chip', () => {
+    renderPage();
+
+    fireEvent.change(screen.getByTestId('loop-project-chip'), { target: { value: 'myn' } });
+
+    expect(rowsIn(0, 'loop-issue-row').map((el) => el.dataset.issue).sort()).toEqual(['MIN-6', 'MIN-7']);
+    expect(rowsIn(1, 'loop-queue-row')).toHaveLength(0);
+    expect(rowsIn(2, 'loop-pr-row').map((el) => el.dataset.pr)).toEqual(['70']);
+  });
+
+  it('shows a tab strip and one column below 1180 px', () => {
+    stubViewport(true);
+    renderPage();
+
+    expect(screen.getByRole('tablist', { name: 'Loop columns' })).toBeTruthy();
+    expect(document.querySelectorAll('[data-testid^="loop-col-"]')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('tab', { name: /PRs/ }));
+    expect(screen.getByTestId('loop-col-2')).toBeTruthy();
+  });
+
+  it('sends nothing for S while keyboard shortcuts are disabled', async () => {
+    renderPage({ keyboardShortcutsDisabled: true });
+    key('ArrowLeft');
+    expect(screen.getByTestId('loop-col-1').dataset.focused).toBe('true');
+    key('S');
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing for S while a modal dialog is open', async () => {
+    needsItems = [];
+    renderPage();
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('data-test-modal', '');
+    document.body.appendChild(modal);
+
+    key('J');
+    key('S');
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('holds the popups while in view, releases them under an issue drawer, and on unmount', () => {
+    const { unmount } = renderPage();
+    expect(useLoopPopupHold.getState().active).toBe(true);
+
+    // Advanced mode opens /issues/<ID> as a drawer over the still-mounted page.
+    act(() => useDashboardStore.setState({ drawer: { issueId: 'PAN-1', tab: 'conversation' } } as never));
+    expect(useLoopPopupHold.getState().active).toBe(false);
+
+    // Closing the drawer restores /loop with replaceState (no popstate).
+    act(() => useDashboardStore.setState({ drawer: { issueId: null, tab: 'overview' } } as never));
+    expect(useLoopPopupHold.getState().active).toBe(true);
+
+    unmount();
+    expect(useLoopPopupHold.getState().active).toBe(false);
+  });
+
+  it('starts nothing with S when the backlog filter hides the selected row', async () => {
+    needsItems = [];
+    renderPage();
+    const backlogRow = rowsIn(0, 'loop-issue-row').find((el) => el.dataset.group === 'backlog')!;
+    fireEvent.mouseDown(backlogRow);
+    expect(backlogRow.getAttribute('aria-selected')).toBe('true');
+
+    fireEvent.change(screen.getByLabelText('Filter the backlog'), { target: { value: 'no such issue' } });
+    expect(rowsIn(0, 'loop-issue-row').some((el) => el.dataset.issue === backlogRow.dataset.issue)).toBe(false);
+    key('S');
+
+    await Promise.resolve();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

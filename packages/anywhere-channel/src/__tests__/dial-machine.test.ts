@@ -388,6 +388,30 @@ describe('createMachineDialer', () => {
     controller.abort();
     expect(((await dialing) as Error).name).toBe('AbortError');
   });
+
+  it('sessionOf returns the session id of the offer that created the connection', async () => {
+    const { dialer, signals } = setup();
+    const raw = await openRaw(dialer, 'env-1');
+    expect(dialer.sessionOf(raw)).toBe(signals()[0]!.session);
+    dialer.close();
+  });
+
+  it('sessionOf returns null for a raw from another dialer', async () => {
+    const { dialer: other } = setup();
+    const raw = await openRaw(other, 'env-1');
+    const { dialer } = setup();
+    expect(dialer.sessionOf(raw)).toBeNull();
+    other.close();
+  });
+
+  it('sessionOf keeps answering after the connection that carried the raw closes', async () => {
+    const { dialer, signals } = setup();
+    const raw = await openRaw(dialer, 'env-1');
+    const session = signals()[0]!.session;
+    dialer.evict(raw, 'test close');
+    await flush();
+    expect(dialer.sessionOf(raw)).toBe(session);
+  });
 });
 
 describe('ICE restart on a disconnected connection (PAN-5046 FR-4, FR-5)', () => {

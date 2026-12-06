@@ -322,6 +322,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/conversations/:name/diffs/:turnId',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/conversations/:name/skills',                      kind: 'http', disposition: 'READ',        door: 'conversation-skill-apply.readConversationSkills (PAN-5465)' },
   { surface: 'POST /api/conversations/:name/skills',                     kind: 'http', disposition: 'WRITE',       door: 'conversation-skill-apply.applyConversationSkills (PAN-5465)' },
+  { surface: 'GET /api/skills/running-conversations',                    kind: 'http', disposition: 'READ',        door: 'running-skill-conversations.listRunningSkillConversations (PAN-6152)' },
   { surface: 'GET /api/conversations/:name/changes',                     kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/conversations/:name/changes/lines',               kind: 'http', disposition: 'RELOCATE',    door: 'Diffs' },
   { surface: 'GET /api/projects/:projectKey/changes',                    kind: 'http', disposition: 'READ',        door: 'getProjectChanges (PAN-5288)' },
@@ -873,6 +874,13 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/downloads/:downloadId/cancel', kind: 'http', disposition: 'WRITE', door: 'tab downloads (PAN-6039)' },
   { surface: 'POST /api/browser/tabs/:tabId/downloads/:downloadId/reveal', kind: 'http', disposition: 'WRITE', door: 'tab downloads (PAN-6039)' },
   { surface: 'POST /api/browser/tabs/:tabId/drop/:dropId',        kind: 'http', disposition: 'WRITE',      door: 'tab drop (PAN-6039)' },
+  { surface: 'POST /api/browser/tabs/:tabId/design/capture', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'GET /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'POST /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'DELETE /api/browser/tabs/:tabId/notes', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'DELETE /api/browser/tabs/:tabId/notes/:noteId', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'GET /api/browser/tabs/:tabId/notes/:noteId/screenshot', kind: 'http', disposition: 'READ', door: 'ServerBrowser design (PAN-6040)' },
+  { surface: 'POST /api/browser/tabs/:tabId/note-images', kind: 'http', disposition: 'WRITE', door: 'ServerBrowser design (PAN-6040)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },

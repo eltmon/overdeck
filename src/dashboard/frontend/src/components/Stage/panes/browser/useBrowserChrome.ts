@@ -50,6 +50,8 @@ export interface UseBrowserChromeInput {
   readonly streamRef: RefObject<BrowserStreamHandle | null>
   /** Shows a failed action's message in the pane. */
   readonly onError: (message: string) => void
+  /** Ends tab-bound UI, such as Design Mode, before the pane switches streams. */
+  readonly onBeforeTabChange?: () => void
 }
 
 export interface BrowserChrome {
@@ -99,7 +101,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 const DEFAULT_SEARCH = { searchEngine: 'duckduckgo', customSearchUrl: '' } as const
 
 export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
-  const { deckKey, pane, owner, tabId, snapshot, control, streamRef, onError } = input
+  const { deckKey, pane, owner, tabId, snapshot, control, streamRef, onError, onBeforeTabChange } = input
   const paneId = pane.paneId
   const [ownerTabs, setOwnerTabs] = useState<readonly BrowserTabSnapshot[]>([])
   const [linkHover, setLinkHover] = useState<string | null>(null)
@@ -126,7 +128,9 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const updatePane = (patch: Partial<WorkspacePane>) => usePanesStore.getState().updatePane(deckKey, paneId, patch)
 
   const activateTab = (next: string) => {
-    if (next !== tabId) updatePane({ browserTabId: next })
+    if (next === tabId) return
+    onBeforeTabChange?.()
+    updatePane({ browserTabId: next })
   }
 
   const newTab: BrowserChromeActions['newTab'] = (url, options) => {

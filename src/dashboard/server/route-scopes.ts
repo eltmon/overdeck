@@ -335,6 +335,8 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/skills/packs/preview', scope: 'operate' },
   { method: 'POST', path: '/api/skills/packs', scope: 'operate' },
   { method: 'PUT', path: '/api/skills/overrides', scope: 'operate' },
+  // PAN-6152: running conversations the Skills page's live-load notice can refresh; same scope as GET /api/conversations/:name/skills.
+  { method: 'GET', path: '/api/skills/running-conversations', scope: 'read:conversations' },
   // PAN-6037: browser host (P1). admin until P6 adds agent browser access.
   { method: 'GET', path: '/api/browser/status', scope: 'read:state' },
   { method: 'GET', path: '/api/browser/tabs', scope: 'admin' },
@@ -372,6 +374,14 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/cancel', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/downloads/:downloadId/reveal', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/drop/:dropId', scope: 'admin' },
+  // PAN-6040: Design Mode notes and captures (routes/browser-design.ts).
+  { method: 'POST', path: '/api/browser/tabs/:tabId/design/capture', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId/notes/:noteId', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/notes/:noteId/screenshot', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/note-images', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.

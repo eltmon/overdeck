@@ -237,7 +237,7 @@ const addSkills: OverdeckTool = {
     type: 'object',
     properties: {
       conversation: { type: 'string', description: 'Conversation name; omit for your own.' },
-      packs: { type: 'array', items: { type: 'string' }, description: 'Pack ids; adds every non-opt-in skill.' },
+      packs: { type: 'array', items: { type: 'string' }, description: 'Pack ids, or a pack alias or author such as poteto; adds every non-opt-in skill.' },
       skills: { type: 'array', items: { type: 'string' }, description: 'pack/skill ids.' },
       restart: { type: 'boolean', description: 'Restart a named conversation that cannot load them in place.' },
     },

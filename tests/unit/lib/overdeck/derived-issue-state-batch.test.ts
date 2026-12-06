@@ -3,10 +3,12 @@
  *
  * `loadIssueStatesForProject` used to run `readBranchWithGit` per issue —
  * up to three git spawns each, serially, for every issue without a PR. The
- * default path now reads every `feature/*` branch with two `git for-each-ref`
- * invocations total. These tests pin the per-issue semantics of that map
- * against what `readBranchWithGit` reported, and keep the injected
- * `deps.readBranch` seam per-issue (and git-free).
+ * default path now reads every `feature/*` branch with one `git for-each-ref`
+ * carrying exact ahead counts (git 2.41+, PAN-6151), or the two-call
+ * membership listing on older git, cached for 5 s per project. These tests
+ * pin the per-issue semantics of that map against what `readBranchWithGit`
+ * reported, and keep the injected `deps.readBranch` seam per-issue (and
+ * git-free).
  */
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -14,9 +16,14 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/** A deterministic failure's stderr matches feature-branch-cache's D-9 regex; a transient one does not. */
+type GitFailure = { fail: 'deterministic' | 'transient' };
+
 const git = vi.hoisted(() => ({
   calls: [] as string[][],
-  handler: (_args: string[]): string | null => '',
+  handler: (_args: string[]): string | null | GitFailure => '',
+  /** What `git --version` prints; `null` fails the call. */
+  version: 'git version 2.43.0\n' as string | null,
 }));
 
 vi.mock('node:child_process', async (importOriginal) => {
@@ -24,15 +31,23 @@ vi.mock('node:child_process', async (importOriginal) => {
   function execFileStub(..._args: unknown[]): never {
     throw new Error('execFile without promisify is not expected in these tests');
   }
-  // `derived-issue-state.ts` holds `promisify(execFile)`; the custom symbol is
-  // how the mocked execFile answers with the `{ stdout, stderr }` shape the
-  // real promisified execFile returns.
+  // `derived-issue-state.ts` and `feature-branch-cache.ts` hold
+  // `promisify(execFile)`; the custom symbol is how the mocked execFile
+  // answers with the `{ stdout, stderr }` shape the real promisified execFile
+  // returns.
   (execFileStub as unknown as Record<PropertyKey, unknown>)[promisify.custom] =
     (cmd: string, args: string[]): Promise<{ stdout: string; stderr: string }> => {
       if (cmd === 'git') {
         git.calls.push(args);
-        const out = git.handler(args);
+        const out = args[0] === '--version' ? git.version : git.handler(args);
         if (out === null) return Promise.reject(new Error('git exited non-zero'));
+        if (typeof out === 'object') {
+          return Promise.reject(new Error(
+            out.fail === 'deterministic'
+              ? 'Command failed: git …\nfatal: not a git repository (or any of the parent directories): .git'
+              : 'git exited non-zero (transient)',
+          ));
+        }
         return Promise.resolve({ stdout: out, stderr: '' });
       }
       if (cmd === 'gh') return Promise.resolve({ stdout: '[]', stderr: '' });
@@ -59,6 +74,13 @@ vi.mock('../../../../src/lib/overdeck/pr-listing.js', async (importOriginal) => 
 });
 
 import {
+  _resetFeatureBranchCacheForTests,
+  FEATURE_BRANCH_CACHE_TTL_MS,
+  FEATURE_BRANCH_TRANSIENT_RETRY_MS,
+  gitSupportsAheadBehind,
+  readFeatureBranchesCached,
+} from '../../../../src/lib/overdeck/feature-branch-cache.js';
+import {
   choosePrForBranch,
   getDerivedIssueState,
   loadIssueStatesForProject,
@@ -67,20 +89,38 @@ import {
 
 const sha = (ch: string) => ch.repeat(40);
 
-/** The two listings, from the scenario map: branch → { local, remote, ahead }. */
-function gitListings(scenario: Record<string, { local?: string; remote?: string; ahead?: boolean }>) {
+const EXACT_FORMAT = '--format=%(objectname) %(refname:short) %(ahead-behind:origin/main)';
+const LEGACY_FORMAT = '--format=%(objectname) %(refname:short)';
+
+const isExactListing = (args: string[]) => args[0] === 'for-each-ref' && args.includes(EXACT_FORMAT);
+const isLegacyListing = (args: string[]) => args[0] === 'for-each-ref' && !args.includes(EXACT_FORMAT);
+
+// Module-level caches (branch map, git version) must not leak across tests.
+beforeEach(() => {
+  _resetFeatureBranchCacheForTests();
+  git.version = 'git version 2.43.0\n';
+});
+
+/**
+ * Every listing, from the scenario map: branch → { local, remote, ahead }.
+ * `ahead` is the exact count (`true` = 1); the legacy pair sees it as
+ * membership in `--no-merged=origin/main`.
+ */
+function gitListings(scenario: Record<string, { local?: string; remote?: string; ahead?: boolean | number }>) {
+  const aheadCount = (ahead: boolean | number | undefined) => (ahead === true ? 1 : typeof ahead === 'number' ? ahead : 0);
   return (args: string[]): string | null => {
     if (args[0] !== 'for-each-ref') return null;
     if (args.includes('--no-merged=origin/main')) {
       return Object.entries(scenario)
-        .filter(([, v]) => v.local && v.ahead)
+        .filter(([, v]) => v.local && aheadCount(v.ahead) > 0)
         .map(([branch]) => branch)
         .join('\n') + '\n';
     }
+    const exact = args.includes(EXACT_FORMAT);
     const lines: string[] = [];
     for (const [branch, v] of Object.entries(scenario)) {
-      if (v.local) lines.push(`${v.local} ${branch}`);
-      if (v.remote) lines.push(`${v.remote} origin/${branch}`);
+      if (v.local) lines.push(exact ? `${v.local} ${branch} ${aheadCount(v.ahead)} 4` : `${v.local} ${branch}`);
+      if (v.remote) lines.push(exact ? `${v.remote} origin/${branch} 0 4` : `${v.remote} origin/${branch}`);
     }
     return lines.join('\n') + '\n';
   };
@@ -102,7 +142,7 @@ describe('the batched branch read', () => {
     rmSync(projectPath, { recursive: true, force: true });
   });
 
-  it('reads every scenario with two git invocations and per-issue semantics intact', async () => {
+  it('reads every scenario with one listing and per-issue semantics intact', async () => {
     git.handler = gitListings({
       // PAN-1: no branch at all → null branch facts.
       'feature/pan-2': { local: sha('a'), ahead: true },                    // local-only, ahead
@@ -118,9 +158,10 @@ describe('the batched branch read', () => {
       issues: openIssues(ids),
     });
 
-    // Two `for-each-ref` listings for five issues — never a per-issue rev-list.
-    expect(git.calls).toHaveLength(2);
-    expect(git.calls.every((args) => args[0] === 'for-each-ref')).toBe(true);
+    // One `for-each-ref` listing (plus the once-per-process `git --version`)
+    // for five issues — never a per-issue rev-list.
+    expect(git.calls.filter((args) => args[0] === 'for-each-ref')).toHaveLength(1);
+    expect(git.calls.every((args) => args[0] === 'for-each-ref' || args[0] === '--version')).toBe(true);
 
     expect(states.get('PAN-1')?.branch).toBeUndefined();
     expect(states.get('PAN-2')?.branch).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false });
@@ -171,6 +212,218 @@ describe('the batched branch read', () => {
     expect(git.calls).toHaveLength(0);
     expect(states.get('PAN-1')?.branch).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
     expect(states.get('PAN-2')?.branch).toBeUndefined();
+  });
+});
+
+// PAN-6151: one cached listing per project with exact ahead counts.
+describe('the cached feature-branch map', () => {
+  let projectPath: string;
+
+  beforeEach(() => {
+    projectPath = mkdtempSync(join(tmpdir(), 'derived-issue-state-branch-cache-'));
+    git.calls.length = 0;
+  });
+
+  afterEach(() => {
+    rmSync(projectPath, { recursive: true, force: true });
+  });
+
+  const loadOne = (id: string) => loadIssueStatesForProject(projectPath, [id], {
+    now: () => 1_800_000_000_000,
+    panes: [],
+    issues: openIssues([id]),
+  });
+
+  it('carries the exact ahead count from the ahead-behind listing (ac1)', async () => {
+    git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+
+    const states = await loadOne('PAN-1');
+
+    expect(states.get('PAN-1')?.branch).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(0);
+  });
+
+  it('uses only the legacy pair on git older than 2.41 (ac2)', async () => {
+    git.version = 'git version 2.40.1\n';
+    git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+
+    const branches = await readFeatureBranchesCached(projectPath);
+
+    expect(git.calls.filter(isExactListing)).toHaveLength(0);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+    expect(branches.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 1, pushed: true });
+  });
+
+  it('falls back for one read when the exact listing fails, then lists exactly again after the TTL (ac2)', async () => {
+    const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+    let failExact = true;
+    git.handler = (args) => {
+      if (isExactListing(args) && failExact) {
+        failExact = false;
+        return null;
+      }
+      return scenario(args);
+    };
+    let clock = 1_000;
+    const now = () => clock;
+
+    const first = await readFeatureBranchesCached(projectPath, now);
+    expect(first.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 1, pushed: true });
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    const second = await readFeatureBranchesCached(projectPath, now);
+    expect(second.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(git.calls.filter(isExactListing)).toHaveLength(2);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+    // The version was read once and remembered.
+    expect(git.calls.filter((args) => args[0] === '--version')).toHaveLength(1);
+  });
+
+  it('retries git --version after a failed version read', async () => {
+    git.version = null;
+    git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), ahead: 2 } });
+    let clock = 1_000;
+    const now = () => clock;
+
+    expect((await readFeatureBranchesCached(projectPath, now)).get('feature/pan-1')?.aheadOfMain).toBe(1);
+    git.version = 'git version 2.43.0\n';
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    expect((await readFeatureBranchesCached(projectPath, now)).get('feature/pan-1')?.aheadOfMain).toBe(2);
+    expect(git.calls.filter((args) => args[0] === '--version')).toHaveLength(2);
+  });
+
+  it('reads SHA-256 object ids in both listing formats (ac3)', async () => {
+    const sha256 = (ch: string) => ch.repeat(64);
+    git.handler = gitListings({
+      'feature/pan-1': { local: sha256('a'), remote: sha256('a'), ahead: 2 },
+      'feature/pan-2': { local: sha256('b'), remote: sha256('c'), ahead: 2 },
+    });
+
+    const exact = await readFeatureBranchesCached(projectPath);
+    expect(exact.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 2, pushed: true });
+    expect(exact.get('feature/pan-2')).toEqual({ name: 'feature/pan-2', aheadOfMain: 2, pushed: false });
+
+    _resetFeatureBranchCacheForTests();
+    git.version = 'git version 2.34.1\n';
+    const legacy = await readFeatureBranchesCached(projectPath);
+    expect(legacy.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 1, pushed: true });
+    expect(legacy.get('feature/pan-2')).toEqual({ name: 'feature/pan-2', aheadOfMain: 1, pushed: false });
+  });
+
+  it('shares one in-flight listing and reuses it until the TTL (ac4)', async () => {
+    git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), ahead: 1 } });
+    let clock = 1_000;
+    const now = () => clock;
+
+    const [a, b] = await Promise.all([
+      readFeatureBranchesCached(projectPath, now),
+      readFeatureBranchesCached(projectPath, now),
+    ]);
+    expect(a).toBe(b);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS - 1;
+    expect(await readFeatureBranchesCached(projectPath, now)).toBe(a);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+
+    clock += 1;
+    expect(await readFeatureBranchesCached(projectPath, now)).not.toBe(a);
+    expect(git.calls.filter(isExactListing)).toHaveLength(2);
+  });
+
+  it('routes the batch door through the cache: two loads inside the TTL list once (ac5)', async () => {
+    git.handler = gitListings({ 'feature/pan-1': { local: sha('a'), ahead: 2 } });
+
+    const first = await loadOne('PAN-1');
+    const second = await loadOne('PAN-1');
+
+    expect(first.get('PAN-1')?.branch?.aheadOfMain).toBe(2);
+    expect(second.get('PAN-1')?.branch?.aheadOfMain).toBe(2);
+    expect(git.calls.filter((args) => args[0] === 'for-each-ref')).toHaveLength(1);
+  });
+
+  it('caches a deterministic legacy failure like any listing, not under the 1 s transient floor (PAN-6174, branch-map-failure-caching.ac1)', async () => {
+    git.version = 'git version 2.40.1\n';
+    git.handler = () => ({ fail: 'deterministic' });
+    let clock = 1_000;
+    const now = () => clock;
+
+    const first = await readFeatureBranchesCached(projectPath, now);
+    expect(first.size).toBe(0);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+
+    clock += 1;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+
+    // Past the 1 s transient-retry floor too: a deterministic failure gets the
+    // full cache TTL, not the shorter floor reserved for transient ones.
+    clock += FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isLegacyListing)).toHaveLength(2);
+  });
+
+  it('serves the last good map through a transient exact failure, then re-lists after the retry floor (PAN-6174, branch-map-failure-caching.ac2)', async () => {
+    const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+    git.handler = scenario;
+    let clock = 1_000;
+    const now = () => clock;
+
+    const good = await readFeatureBranchesCached(projectPath, now);
+    expect(good.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    git.handler = (args) => (isExactListing(args) ? { fail: 'transient' } : scenario(args));
+    git.calls.length = 0;
+    const failed = await readFeatureBranchesCached(projectPath, now);
+    expect(failed.get('feature/pan-1')).toEqual({ name: 'feature/pan-1', aheadOfMain: 3, pushed: true });
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+
+    const settledAt = clock;
+    for (const offset of [1, 500, 999]) {
+      clock = settledAt + offset;
+      git.calls.length = 0;
+      await readFeatureBranchesCached(projectPath, now);
+      expect(git.calls.filter(isExactListing)).toHaveLength(0);
+    }
+
+    clock = settledAt + FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    git.calls.length = 0;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
+  });
+
+  it('shares one git --version probe between concurrent first callers (PAN-6174, branch-map-failure-caching.ac3)', async () => {
+    git.calls.length = 0;
+    const [a, b] = await Promise.all([gitSupportsAheadBehind(), gitSupportsAheadBehind()]);
+    expect(a).toBe(true);
+    expect(b).toBe(true);
+    expect(git.calls.filter((args) => args[0] === '--version')).toHaveLength(1);
+  });
+
+  it('a transient exact failure never substitutes the legacy pair\'s 0/1 count for a cacheable exact answer (PAN-6174, branch-map-failure-caching.ac4)', async () => {
+    const scenario = gitListings({ 'feature/pan-1': { local: sha('a'), remote: sha('a'), ahead: 3 } });
+    git.handler = scenario;
+    let clock = 1_000;
+    const now = () => clock;
+
+    const good = await readFeatureBranchesCached(projectPath, now);
+    expect(good.get('feature/pan-1')?.aheadOfMain).toBe(3);
+
+    clock += FEATURE_BRANCH_CACHE_TTL_MS;
+    git.handler = (args) => (isExactListing(args) ? { fail: 'transient' } : scenario(args));
+    const failed = await readFeatureBranchesCached(projectPath, now);
+    // The legacy pair alone answers membership-based aheadOfMain 1 ("uses only
+    // the legacy pair on git older than 2.41 (ac2)" above); the transient
+    // exact failure must not let that overwrite the exact map.
+    expect(failed.get('feature/pan-1')?.aheadOfMain).toBe(3);
+
+    git.calls.length = 0;
+    clock += FEATURE_BRANCH_TRANSIENT_RETRY_MS;
+    await readFeatureBranchesCached(projectPath, now);
+    expect(git.calls.filter(isExactListing)).toHaveLength(1);
   });
 });
 

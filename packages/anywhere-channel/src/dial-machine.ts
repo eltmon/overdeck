@@ -44,6 +44,8 @@ export interface MachineDialer {
    * (PAN-5046 FR-3).
    */
   evict(raw: RtcDuplexWeb, reason: string): void;
+  /** The session id of the peer connection that carried `raw`, or null for a raw this dialer did not hand out (PAN-6156 FR-2). */
+  sessionOf(raw: RtcDuplexWeb): string | null;
   /**
    * Restart ICE on every open connection to one machine, whatever its state. Resolves once each is
    * connected again and rejects when one closes instead. A connection whose restart is already in
@@ -442,6 +444,9 @@ export function createMachineDialer(
     evict(raw, reason) {
       const owner = owners.get(raw);
       if (owner && !owner.closed && byKey.get(owner.key) === owner) closeEntry(owner, new Error(reason));
+    },
+    sessionOf(raw) {
+      return owners.get(raw)?.session ?? null;
     },
     async restartIce(environmentId) {
       await Promise.all([...byKey.values()].filter((entry) => entry.peer === environmentId).map(restart));

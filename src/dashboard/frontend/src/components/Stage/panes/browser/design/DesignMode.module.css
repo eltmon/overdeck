@@ -1,0 +1,267 @@
+/*
+ * Design Mode's layer, palette and hint (PAN-6040, SPEC design.palette, state 23). Floating UI
+ * carries a shadow; only the selection affordance (--ring) is colored (SPEC "Color rules").
+ * The --markup-* swatches (SPEC tokens.css) are declared here so Draw's editor inherits them.
+ */
+.layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  container-type: inline-size;
+  --markup-red: #e5484d;
+  --markup-orange: #f76b15;
+  --markup-yellow: #ffc53d;
+  --markup-green: #30a46c;
+  --markup-blue: #0090ff;
+  --markup-ink: #1c2024;
+  --markup-white: #ffffff;
+}
+
+.layer > * {
+  pointer-events: auto;
+}
+
+/* Alt held: the floating UI fades and lets the pointer through to the page. */
+.seeThrough > * {
+  opacity: 0.2;
+  pointer-events: none;
+}
+
+.palette {
+  position: absolute;
+  top: 10px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 0 auto;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  white-space: nowrap;
+  font-family: Geist, var(--font-sans, system-ui), sans-serif;
+}
+
+.grip {
+  display: inline-flex;
+  padding: 0 2px;
+  color: var(--muted-foreground);
+  cursor: grab;
+  touch-action: none;
+}
+
+.grip:active {
+  cursor: grabbing;
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--body-foreground);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+.tool[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ring) 14%, transparent);
+  color: var(--foreground);
+}
+
+.keycap {
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 10px;
+  color: var(--muted-foreground);
+}
+
+.sep {
+  flex: 0 0 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+/* Region, Draw and Erase fold into ⋯ when the pane is narrower than 640 px (FR-1). */
+.folded {
+  display: contents;
+}
+
+.more {
+  position: relative;
+  display: none;
+}
+
+.more > summary {
+  list-style: none;
+}
+
+.more > summary::-webkit-details-marker {
+  display: none;
+}
+
+.moreMenu {
+  position: absolute;
+  top: 32px;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+}
+
+@container (max-width: 639px) {
+  .folded {
+    display: none;
+  }
+
+  .more {
+    display: inline-flex;
+  }
+
+  .tool {
+    padding: 0 5px;
+  }
+
+  .tool .keycap {
+    display: none;
+  }
+}
+
+.hint {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  color: var(--body-foreground);
+  font-size: 12px;
+}
+
+.unsupported {
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  color: var(--body-foreground);
+  font-size: 12px;
+  white-space: normal;
+}
+
+/* The toolbar button and its right-click menu. */
+.buttonWrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.buttonMenu {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+}
+
+.menuItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--body-foreground);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menuItem:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* Grab: the held pick row under the palette and the right-click menu (FR-10, SPEC 29). */
+.held {
+  position: absolute;
+  top: 52px;
+  left: 0;
+  right: 0;
+  width: fit-content;
+  max-width: calc(100% - 16px);
+  margin: 0 auto;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.held > svg {
+  color: var(--muted-foreground);
+}
+
+.mono {
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11.5px;
+}
+
+.grabMenu {
+  position: absolute;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+}
+
+.grabMenuLabel {
+  padding: 4px 8px;
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}

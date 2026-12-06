@@ -6,9 +6,10 @@
  */
 import { directoryToken, verifyIdentity } from './account.ts';
 import type { Config, Deps, Env } from './env.ts';
-import { HDR_IDENTITY, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
+import { HDR_IDENTITY, INTERNAL, parseConfig, parseLinearConfig, parseTurnConfig } from './env.ts';
 import { isWebSocketUpgrade, json, matchPattern, withSecurityHeaders } from './http.ts';
 import { inboxIntake } from './inbox-intake.ts';
+import { linearCallback, linearIdentify, linearInstall, linearWebhook } from './integrations/linear-routes.ts';
 import { parsePushConfig } from './push/config.ts';
 
 /** Per-request context handed to every handler. */
@@ -27,10 +28,10 @@ interface Route {
   handler: Handler;
 }
 
-/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs and FCM are available; reveals no value. */
+/** GET /healthz: liveness, whether PUBLIC_BASE_URL is set, and whether TURN, APNs, FCM and Linear are available; reveals no value. */
 function healthz(env: Env): Response {
   const push = parsePushConfig(env);
-  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null });
+  return json({ ok: true, configured: parseConfig(env).ok, turn: parseTurnConfig(env) !== null, apns: push.apns !== null, fcm: push.fcm !== null, linear: parseLinearConfig(env) !== null });
 }
 
 /** The account's Durable Object stub, named by the account user id (D-2356-2). */
@@ -68,6 +69,11 @@ const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   { method: 'GET', pattern: '/v1/directory', handler: directorySocket },
   { method: 'POST', pattern: '/h/:id', handler: inboxIntake },
+  // PAN-6140: the Linear install flow (integrations/linear-routes.ts).
+  { method: 'GET', pattern: '/i/linear/install', handler: linearInstall },
+  { method: 'GET', pattern: '/i/linear/identify', handler: linearIdentify },
+  { method: 'GET', pattern: '/i/linear/callback', handler: linearCallback },
+  { method: 'POST', pattern: '/i/linear/webhook', handler: linearWebhook },
 ];
 
 function methodNotAllowed(allow: string[]): Response {

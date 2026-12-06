@@ -33,6 +33,7 @@ every config key, see
 | `openmontage.ts` | `OPENMONTAGE_EXCLUDED_NAMES`, `OPENMONTAGE_EXCLUDE`, `OPENMONTAGE_DISCLOSURE`: the `openmontage` known pack's curation, frozen at `2e003e6` (PAN-5464) |
 | `video-use.ts` | `VIDEO_USE_NOTICE_VERSION`, `VIDEO_USE_HOST_NOTICE`, `applyVideoUseHostNotice`, `requirementsFromPyproject`: the `video-use` mount transform (PAN-5464) |
 | `known.ts` | `listAvailablePacks`, `notAddableReason`, `packAddCommand`, `formatAvailablePackLines`, `knownPackSource`, `previewKnownPack`, `addKnownPack`, `serializePackPreview`, `KnownPackError`: the known-pack listing (`pan skills pack list`, `GET /api/skills/packs/available`) and the dashboard add core, which calls `addPack` with the known url and ref; one git operation per pack id at a time in the server process (PAN-5540) |
+| `pack-metadata.ts` | `packMetadata`, `resolvePackAlias`, `resolvePackAliasFrom`: a pack's display name, author, aliases and summary from `KNOWN_PACKS`, and D-4 alias resolution (exact id first, then a registered pack's alias or author, case-insensitive; two matches are ambiguous). Leaf: imports only `adapters.ts` (PAN-6152) |
 | `atlassian.ts` | `ATLASSIAN_PACK_ID`, `ATLASSIAN_PACK_URL`, `ATLASSIAN_PACK_COMMIT`, `ATLASSIAN_MCP_HOST`, `ATLASSIAN_MCP_URL`, `ATLASSIAN_OPT_IN_SKILLS`, `ATLASSIAN_DISCLOSURE`, `atlassianBasicAuth`, `withAtlassianAuth`, `atlassianNeedsInteractiveAuth`: the `atlassian` known pack's constants and its Jira Basic auth header (PAN-5165). Leaf: imports nothing from `skill-overrides/`, `projects/` or `mcp/`. |
 
 ### `src/lib/skill-overrides/`
@@ -48,6 +49,21 @@ every config key, see
 | `launcher-lines.ts` | `launcherSkillOverrideLines`, `deftEnvReadLine`, `skillPackLinkPath`, `claudeSkillOverrideLaunch`, `codexSkillOverrideLines` (leaf module) |
 | `conversation-flags.ts` | `expandConversationSkillFlags`, `resolveConversationSkillFlags` |
 | `pack-group-override.ts` | `parsePackGroupOverrideUpdate`, `setPackGroupOverride`: the PUT's `group` branch, writing nothing unless every member is registered (D-11, PAN-5683) |
+| `pack-search.ts` | `searchAvailablePacks`: filters the known-pack listing by a query and joins each returned pack's skill ids from `listPackCatalog` (pure; `GET /api/skills/packs/available?q=`, PAN-6152) |
+
+### `src/lib/overdeck/` (skill pack parts)
+
+| File | Responsibility |
+|---|---|
+| `conversation-skill-apply.ts` | `applyConversationSkills`, `parseSkillApplyBody`, `readConversationSkills`: live apply, including refresh (PAN-5465, PAN-6152) |
+| `conversation-skill-hot-apply.ts` | `hotApplyPrecheck`, `hotApplyRun`, `mountedMatchesSelection` |
+| `running-skill-conversations.ts` | `listRunningSkillConversations`: running conversations in scope whose harness takes pack changes, each `hot` or `restart` (PAN-6152) |
+
+The shared search rule lives in `packages/contracts/src/skill-pack-search.ts`
+(`packSearchNeedle`, `packMetadataMatches`): a needle matches a pack's id,
+`displayName`, `author` or an alias as a lowercased substring; `summary` is
+display-only. Every search surface (Skills page, Available packs, the
+conversation skill field, `searchAvailablePacks`) uses it.
 
 ### `src/lib/deft/` — per-issue Deft pipeline (PAN-4820)
 
@@ -260,6 +276,10 @@ applied. `mcpServerLabels(manifest)` renders each applied server as
 | `archivePaths` | Repo-relative paths `git archive` receives; extraction adds `CAPABILITY_PROBE_PATHS` and keeps only paths that exist at the commit. Never combined with `pluginRoot` (a test asserts it) | `hyperframes`, `openmontage`, `video-use` |
 | `rootSkill` | `{ name, paths }`: a skill whose `SKILL.md` sits at the repo root; the manifest lists it first with `dir: '.'` and its `paths`, and the mount copies only those paths | `video-use` |
 | `mountTransform` | Mount transform for a pack whose adapter has none (`'video-use'`: host notice and `requirements.txt`) | `video-use` |
+| `displayName` | Human name shown on the pack row when it differs from the id; searched (PAN-6152) | all known packs |
+| `author` | Who wrote the upstream skills; shown as `by <author>` on the pack row, searched, and accepted in place of the id by `add_skills` when it has no spaces (PAN-6152) | all known packs |
+| `aliases` | Other names people search for; an alias without spaces is also accepted in place of the id. A test asserts no alias equals another pack's id or alias (PAN-6152) | all known packs |
+| `summary` | One line of what the pack holds, shown on the pack row; display-only, never searched (PAN-6152) | all known packs |
 
 `gstack` ignores the `optIn` field: `readPackManifest` takes its opt-ins from
 `GSTACK_OPT_IN_SKILLS` and `GSTACK_BROWSER_OPT_IN_SKILLS` (`gstack.ts`)
@@ -387,6 +407,19 @@ skill map and then apply it. The CLI (`pan skills add`), the MCP tool
   `gstack-runtime` pack, or a pack in the selection's `mcp[]` needs
   launch-time settings, so it always answers `needs-restart`. So does any
   native skill name, because native skills are hidden through `--settings`.
+- **Refresh apply (PAN-6152).** `{ "refresh": true }` alone (no `skills`,
+  `packs` or `off`) runs the same paths with the row's existing skill map:
+  the mount is re-resolved from the current global, project and issue
+  settings, and the row is never written (D-2). When the rebuilt selection
+  holds exactly the skills already mounted (`mountedMatchesSelection`), it
+  answers the outcome `unchanged` without delivering `/reload-plugins`.
+- **Running conversations (PAN-6152).**
+  `GET /api/skills/running-conversations?project=<key>&issue=<id>`
+  (`read:conversations`) lists active, non-superseded, live conversations in
+  scope whose harness takes pack changes, each with `apply: "hot"` (Claude
+  Code) or `"restart"` (Codex). The Skills page's live-load notice reads it
+  after a pack save and sends a refresh to each `hot` conversation, at most
+  three at a time; it never restarts one.
 
 ## Agent pack tools (PAN-5683)
 
@@ -399,6 +432,14 @@ each proxy one existing route:
 | `preview_skill_pack` | `POST /api/skills/packs/preview` | `operate` |
 | `add_skill_pack` | `POST /api/skills/packs` | `operate` |
 | `set_skill_pack` | `PUT /api/skills/overrides` | `operate` |
+
+`list_skill_packs` takes an optional `query` (PAN-6152) that it passes as
+`GET /api/skills/packs/available?q=<query>`. With `q`, the route returns
+only matching packs and groups, and each returned pack carries `skills`:
+every cached skill id on a metadata match (id, name, author, alias), only
+the matching ids on a skill name or description match, and `[]` for a pack
+that is not added or not cached. Without `q` the response has no `skills`
+key. A `q` longer than 200 characters answers 400.
 
 `list_skill_packs` needs `read:state`, not `read:settings`: agent tokens never
 hold `read:settings` (`AGENT_TOKEN_SCOPES`), so a `read:settings` row would

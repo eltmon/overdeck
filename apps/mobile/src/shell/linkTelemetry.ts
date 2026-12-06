@@ -8,7 +8,9 @@
 import { ChannelOpenError } from '@overdeck/anywhere-channel/web';
 import {
   bucketRecoveryMs,
+  type PhoneChannelOpenProperties,
   type PhoneLinkStateProperties,
+  type TelemetryChannelOpenResult,
   type TelemetryLinkReason,
   type TelemetryLinkRoute,
 } from '@overdeck/contracts';
@@ -32,13 +34,26 @@ export interface LinkTelemetryDeps {
   lastResumedAt: () => number | null;
   /** Default: `capture('phone_link_state', properties)`. */
   report?: (properties: PhoneLinkStateProperties) => void;
+  /** Default: `capture('phone_channel_open', properties)`. */
+  reportChannelOpen?: (properties: PhoneChannelOpenProperties) => void;
   /** Default: `Date.now`. */
   now?: () => number;
+  /** Page-relative time for {@link LinkTelemetry.firstLinkOpenedAt} (PAN-6156 D-7). Default: `performance.now`. */
+  pageNow?: () => number;
 }
 
 export interface LinkTelemetry {
   /** Reports a route change for the environment id that just opened a link (WI-9a's `onLinkOpened`). */
   routeOpened(environmentId: string, route: 'direct' | 'relay'): void;
+  /** PAN-6156 FR-1: reports a secure-open outcome for one `openLink` attempt, current machine only. */
+  channelOpened(
+    environmentId: string,
+    outcome: { result: TelemetryChannelOpenResult; route: 'direct' | 'relay' | 'unknown'; attempt: 'first' | 'retry' },
+  ): void;
+  /** PAN-6156 D-7: page-relative ms of the first successful link open on this page, or null before one happens. */
+  firstLinkOpenedAt(): number | null;
+  /** PAN-6156 WI-9: the route the current machine's link last opened over, or `unknown` before one has. */
+  currentRoute(): TelemetryLinkRoute;
   uninstall(): void;
 }
 
@@ -68,7 +83,9 @@ const DROP_REASONS: ReadonlySet<ConnectionPhase> = new Set(['delayed', 'unreacha
 
 export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
   const now = deps.now ?? Date.now;
+  const pageNow = deps.pageNow ?? (() => performance.now());
   const report = deps.report ?? ((properties: PhoneLinkStateProperties) => capture('phone_link_state', properties));
+  const reportChannelOpen = deps.reportChannelOpen ?? ((properties: PhoneChannelOpenProperties) => capture('phone_channel_open', properties));
 
   function send(properties: PhoneLinkStateProperties): void {
     try {
@@ -78,16 +95,52 @@ export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
     }
   }
 
+  function sendChannelOpen(properties: PhoneChannelOpenProperties): void {
+    try {
+      reportChannelOpen(properties);
+    } catch {
+      // Telemetry must never break the link.
+    }
+  }
+
   // routeOpened state, kept only for the currently open machine (D-15).
   const routesByMachine = new Map<string, TelemetryLinkRoute>();
+  let firstOpenedAt: number | null = null;
 
   function routeOpened(environmentId: string, route: 'direct' | 'relay'): void {
     if (environmentId !== deps.currentEnvironmentId()) return;
+    if (firstOpenedAt === null) firstOpenedAt = pageNow();
     const previous = routesByMachine.get(environmentId);
     routesByMachine.set(environmentId, route);
     if (previous !== undefined && previous !== route) {
       send({ state: 'route_changed', reason: 'none', route, recover_time: 'none' });
     }
+  }
+
+  // channelOpened: failures throttled per (result, attempt); "ok" sent at most once per route (FR-1).
+  const channelFailureLastSentAt = new Map<string, number>();
+  const channelOkRoutesSent = new Set<TelemetryLinkRoute>();
+
+  function channelOpened(
+    environmentId: string,
+    outcome: { result: TelemetryChannelOpenResult; route: 'direct' | 'relay' | 'unknown'; attempt: 'first' | 'retry' },
+  ): void {
+    if (environmentId !== deps.currentEnvironmentId()) return;
+    if (outcome.result === 'ok') {
+      if (channelOkRoutesSent.has(outcome.route)) return;
+      channelOkRoutesSent.add(outcome.route);
+    } else {
+      const key = `${outcome.result}|${outcome.attempt}`;
+      const timestamp = now();
+      const lastSentAt = channelFailureLastSentAt.get(key);
+      if (lastSentAt !== undefined && timestamp - lastSentAt < LINK_FAILURE_THROTTLE_MS) return;
+      channelFailureLastSentAt.set(key, timestamp);
+    }
+    sendChannelOpen({ result: outcome.result, route: outcome.route, attempt: outcome.attempt });
+  }
+
+  function firstLinkOpenedAt(): number | null {
+    return firstOpenedAt;
   }
 
   function currentRoute(): TelemetryLinkRoute {
@@ -146,6 +199,9 @@ export function installLinkTelemetry(deps: LinkTelemetryDeps): LinkTelemetry {
 
   return {
     routeOpened,
+    channelOpened,
+    firstLinkOpenedAt,
+    currentRoute,
     uninstall() {
       unsubscribeSession();
       unsubscribePhase();

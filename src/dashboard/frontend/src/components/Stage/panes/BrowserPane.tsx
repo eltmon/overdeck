@@ -12,6 +12,9 @@
  * strip. The pane shows `pane.browserTabId` once the binding resolved; activating a tab in the
  * strip changes it. A popup the shown tab opens becomes the shown tab (it is in the strip, beside
  * its opener); a shown tab that goes away hands over to its opener or another of the owner's tabs.
+ *
+ * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
+ * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
 import type { BrowserTabOwner, BrowserTabSnapshot, BrowserViewerOutput } from '@overdeck/contracts'
 import { Globe, X } from 'lucide-react'
@@ -39,6 +42,8 @@ import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/Browse
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
+import { DesignLayer } from './browser/design/DesignLayer'
+import { useDesignMode } from './browser/design/useDesignMode'
 import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
 import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
 import { useBrowserChrome } from './browser/useBrowserChrome'
@@ -79,6 +84,8 @@ const pageMessage = (snapshot: BrowserTabSnapshot | null): BrowserPaneMessageSta
 export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const binding = useBrowserTab(pane, ctx.workspaceId)
   const streamRef = useRef<BrowserStreamHandle | null>(null)
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const beforeTabChangeRef = useRef<() => void>(() => undefined)
   const owner = browserPaneOwner(pane)
   // The pane's stored tab once the binding resolved: the strip activates another tab through it.
   const storedTabId = usePanesStore(
@@ -121,6 +128,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     control,
     streamRef,
     onError: setPromptError,
+    onBeforeTabChange: () => beforeTabChangeRef.current(),
   })
   const zoomInput = useBrowserZoomInput(chrome.value)
   const clipboard = useBrowserClipboard(chrome.value)
@@ -128,6 +136,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   useBrowserShortcuts(chrome.value)
   const { actions, ui } = chrome.value
   const send = chrome.value.send
+  const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
+  beforeTabChangeRef.current = design.stop
   const pinned = pane.browserPinnedTab === true
 
   const closeThisPane = () => usePanesStore.getState().closePane(ctx.workspaceId, pane.paneId)
@@ -160,6 +170,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
 
   const onOutput = (output: BrowserViewerOutput) => {
     chrome.handleOutput(output)
+    design.onOutput(output)
     if (output.type === 'tab') setSnapshot(output.snapshot)
     else if (output.type === 'popup') {
       if (!pinned) actions.activateTab(output.tabId)
@@ -189,7 +200,14 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
 
   return (
     <BrowserChromeContext.Provider value={chrome.value}>
-      <div className={styles.pane} data-browser-pane={pane.paneId}>
+      <div
+        ref={rootRef}
+        className={styles.pane}
+        data-browser-pane={pane.paneId}
+        tabIndex={-1}
+        onKeyDownCapture={design.handleKeyDown}
+        onKeyUpCapture={design.handleKeyUp}
+      >
         <header className={styles.head}>
           <Globe size={14} aria-hidden="true" />
           <span className={styles.headTitle}>Browser</span>
@@ -206,7 +224,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           </button>
         </header>
         {pinned ? null : <BrowserTabStrip />}
-        <BrowserToolbar />
+        <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
         <div className={styles.body}>
@@ -230,7 +248,10 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 ref={streamRef}
                 tabId={shownTabId}
                 onOutput={onOutput}
-                onControl={setControl}
+                onControl={(nextControl) => {
+                  setControl(nextControl)
+                  design.onControl(nextControl)
+                }}
                 onConnectedChange={(connected) => {
                   setReconnecting(!connected)
                   // The server re-offers a pending prompt, under a new id, when the viewer reconnects.
@@ -277,6 +298,11 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onClose={() => setSelectMenu(null)}
                       />
                     ) : null}
+                    <DesignLayer
+                      design={design}
+                      toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null}
+                      viewport={snapshot?.viewport ?? null}
+                    />
                     <BrowserPagePrompt
                       tabId={shownTabId}
                       control={control}

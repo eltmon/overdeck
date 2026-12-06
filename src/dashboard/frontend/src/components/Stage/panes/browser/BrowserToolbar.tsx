@@ -4,7 +4,7 @@
  * ⋯ menu, in SPEC `pane.page`'s order. It reads the pane's chrome context; the omnibox, reload
  * menu and ⋯ menu are their own components. The profile chip shows the tab's profile; P8b
  * attaches its menu to `[data-browser-profile-chip]`. Navigation controls are disabled unless
- * this viewer controls the tab.
+ * this viewer controls the tab. PAN-6040 adds the Design Mode button after the omnibox.
  */
 import { ArrowLeft, ArrowRight, RotateCw, X } from 'lucide-react'
 
@@ -14,8 +14,13 @@ import { BrowserMenu } from './BrowserMenu'
 import { BrowserOmnibox } from './BrowserOmnibox'
 import styles from './BrowserPane.module.css'
 import { BrowserReloadMenu } from './BrowserReloadMenu'
+import { DesignModeButton, type DesignModeButtonProps } from './design/DesignModeButton'
 
-export function BrowserToolbar() {
+export interface BrowserToolbarProps {
+  readonly designMode?: DesignModeButtonProps
+}
+
+export function BrowserToolbar({ designMode }: BrowserToolbarProps) {
   const { snapshot, canOperate, actions } = useBrowserChromeContext()
   const profiles = useBrowserProfiles()
   const loading = snapshot?.navStatus._tag === 'Loading'
@@ -62,6 +67,7 @@ export function BrowserToolbar() {
         )}
       </BrowserReloadMenu>
       <BrowserOmnibox />
+      {designMode ? <DesignModeButton {...designMode} /> : null}
       {profileName ? (
         <button
           type="button"

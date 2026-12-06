@@ -30,6 +30,7 @@ once [Experimental features](#experimental-features) is turned on.
 | View | Path | Purpose |
 | --- | --- | --- |
 | Home | `/` | The landing page: one sheet ordered by what needs you, and the composer. |
+| Loop | `/loop` | Issues, the Needs-you queue and pull requests across every project, on one screen. |
 | Project home | `/command-deck/<project>` | A selected project's conversations, issues and workspaces. |
 | Flywheel | `/flywheel` | The [Flywheel](/features/flywheel) loop: its lane board, Needs-you items, switches and conversation. |
 | Order books | `/orders` | [Order books](/configuration/order-books): curated campaigns the Flywheel works through. |
@@ -96,11 +97,15 @@ conversation, and typing anywhere on the page focuses it. Press **Enter** to sta
 The arrow beside the send button opens a **When you send** menu that lists every route with its
 shortcut, including **Talk it through first**, which discusses the task before filing anything. A
 hint line under the composer names what Enter does and where; Simple mode adds a **Not sure yet?
-Talk it through first** link. The project chip picks where the work runs: search for a project,
-pick one from **Recent** (projects with working agents first), choose **Not in a project** to run in
-your home folder, or **Add a project…**. Model and Thinking pickers sit in the same toolbar, and
-the mic button dictates into the composer. What you type is kept if you reload, and cleared once
-it is sent.
+Talk it through first** link. The project chip picks where the work runs: pick a project from the
+owner-grouped list (the same rows as the project switcher, each showing
+`<n> working`, else `<n> in review`, else `idle`), filter it by name or key
+once there are more than 8, choose **Not in a project** to run in your home
+folder, or **Add a project…**. Model and Thinking pickers sit in the same toolbar, and
+the mic button dictates into the composer. The send button always stays at the right end of that
+toolbar. When the window is narrow, the Send-mode and Thinking pickers shorten to an icon and one
+word, and a long model name is cut short; hover it to see the full name. What you type is kept if
+you reload, and cleared once it is sent.
 
 Home's composer does everything a conversation's composer does: `@ files` (inside a project),
 `$ skills`, `/ commands`, attachments, voice input, the model and Thinking pickers, and the Send
@@ -135,6 +140,58 @@ Once every required check passes it shrinks to one line at the bottom of Home, w
 **Set up Anywhere** while no machine is linked, and the name of a missing optional tool (such as
 Docker) with a **Set up** button that brings the full card back. There is no Hide button. On every
 other view, a top banner offers the same checklist whenever a required tool is missing.
+
+## Loop
+
+The **Loop** page at `/loop` shows Overdeck's basic loop for every connected project on one screen:
+issues go in, agents ask you things, and pull requests come out. Open it from the **Loop** item in
+the left column (it shows the Needs-you count), from **Open the loop** under the Home heading, from
+the command palette's **Open Loop**, or with `G` then `L`. A project select in the page header
+narrows all three columns to one project; it starts at **All projects** and is not saved. Below
+1180 px wide the columns become three tabs, **Issues**, **Queue** and **PRs**, each with its count.
+
+**Issues** lists every open issue in four groups. An issue that something in the Queue is about is
+in **Needs you**, and its row shows what it is asking. An issue with an agent on it, or anywhere
+from planning to ready to merge, is in **In progress**. An issue with a written plan, or one marked
+ready (a `ready` label, or a Linear Todo issue), is in **Todo**. Everything else is in **Backlog**,
+most important first (priority, then the newest update), the same order as the Pipeline. Closed,
+merged and canceled issues are left out. Todo shows ten rows and Backlog fifty, each with a **Show
+more** button, and Backlog has a filter that matches the ID, the title or a label.
+
+**Start** on a Todo or Backlog row (or `S`) starts the issue. An issue with a plan starts work at
+once, as Home's Start does. An issue without a plan starts planning on its own and then starts work
+by itself when the plan is done; the Loop never opens a planning interview, which stays on the
+issue's own Plan action. **Answer** on a Needs-you row selects its item in the Queue, and **PR** on
+an In-progress row selects its pull request.
+
+**Queue** lists everything the top bar's Needs-you count counts, oldest first, so the two numbers
+always agree. A question shows its options numbered 1 to 9 and a box for your own answer; **Send**
+delivers it the same way the question popup does. A plan approval offers **Approve**, **Read the
+plan** (the existing plan dialog) and a box to ask for changes. A single permission request offers
+**Allow once** and **Deny**. Everything else, such as a permission prompt in a terminal, a secret
+request or a Flywheel item, shows **Open**, which goes where it is answered today. While the Loop
+page is open, the question, plan and permission popups stay closed so they do not cover the Queue;
+leaving the page, or opening an issue over it, lets them open again. Nothing is dismissed.
+
+**PRs** lists one row per issue with a pull request, in six groups: **Ready to merge**, **Needs
+fixes** (checks failed or changes requested), **In review**, **Being built**, **Outside the
+pipeline** (an open pull request the pipeline never picked up) and **Merged this week**. A row shows
+the PR number (`!` for a GitLab merge request), the checks and the review state. Clicking a row
+opens the issue view. **Merge** on a ready row always asks first and then uses the same merge door
+as the issue page; no key merges.
+
+The keys work when you are not typing and no dialog is open:
+
+| Key | What it does |
+| --- | --- |
+| `←` `→` or `H` `L` | Move between columns. `→` on a Needs-you issue selects its Queue item. |
+| `↑` `↓` or `K` `J` | Move the selected row. |
+| `↵` | Open the selected issue or pull request. In the Queue, send a question whose answer is complete, else open the item. |
+| `S` | Start the selected Todo or Backlog issue. |
+| `1`–`9` | Pick an option of the selected question. |
+| `R` | Type a reply to the selected question or plan. |
+| `A` | Approve the selected plan, or allow the selected permission request once. |
+| `Esc` | Leave the text box you are typing in. |
 
 ## Board
 

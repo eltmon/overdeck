@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Clock } from 'lucide-react';
 import type { HarnessSteerKind } from '@overdeck/contracts';
 import { currentPlatform } from '../../lib/shortcuts/keys';
 import { useFloatingPickerPosition } from './useFloatingPickerPosition';
@@ -19,6 +19,7 @@ const CLAUDE_STEER_TOOLTIP = 'Steer: interrupt the current turn and send now (Cl
 interface SendMode {
   value: DeliverAs;
   label: string;
+  short: string;
   description: string;
   keycap?: string;
   title?: string;
@@ -37,24 +38,27 @@ interface SendModeMenuProps {
    * button works without a session.
    */
   newConversation?: boolean;
+  /** PAN-6168: render a compact label too; the Home composer's CSS shows it when the card is narrow. */
+  collapsible?: boolean;
 }
 
 function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean, newConversation: boolean): SendMode[] {
-  const normally: SendMode = { value: 'auto', label: 'normally', description: 'Delivered the usual way for this agent.' };
-  const whenLimitResets: SendMode = { value: 'when_limit_resets', label: 'when the limit resets', description: 'Holds the message on the server until the usage limit resets.' };
+  const normally: SendMode = { value: 'auto', label: 'normally', short: 'normal', description: 'Delivered the usual way for this agent.' };
+  const whenLimitResets: SendMode = { value: 'when_limit_resets', label: 'when the limit resets', short: 'at reset', description: 'Holds the message on the server until the usage limit resets.' };
   if (newConversation) return scheduleAvailable ? [normally, whenLimitResets] : [normally];
   const modes: SendMode[] = [
     normally,
     {
       value: 'steer',
       label: 'interrupt now',
+      short: 'interrupt',
       description: 'Stops the current turn and sends now.',
       keycap: currentPlatform() === 'mac' ? '⌘ Enter' : 'Ctrl Enter',
       title: CLAUDE_STEER_TOOLTIP,
     },
   ];
   if (steerKind === 'control-channel') {
-    modes.push({ value: 'follow_up', label: 'after this turn', description: 'Waits until the current turn ends.' });
+    modes.push({ value: 'follow_up', label: 'after this turn', short: 'after turn', description: 'Waits until the current turn ends.' });
   }
   if (scheduleAvailable) {
     modes.push(whenLimitResets);
@@ -62,7 +66,7 @@ function sendModes(steerKind: HarnessSteerKind, scheduleAvailable: boolean, newC
   return modes;
 }
 
-export function SendModeMenu({ value, onChange, steerKind, sessionAlive, scheduleAvailable = false, newConversation = false }: SendModeMenuProps) {
+export function SendModeMenu({ value, onChange, steerKind, sessionAlive, scheduleAvailable = false, newConversation = false, collapsible = false }: SendModeMenuProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -94,12 +98,19 @@ export function SendModeMenu({ value, onChange, steerKind, sessionAlive, schedul
         className={styles.pickerBtn}
         onClick={() => setOpen((o) => !o)}
         disabled={!sessionAlive && !newConversation}
-        title="How your message reaches a busy agent"
+        title={collapsible ? `Send: ${selected.label} · How your message reaches a busy agent` : 'How your message reaches a busy agent'}
+        aria-label={collapsible ? `Send: ${selected.label}` : undefined}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
       >
-        <span className={styles.pickerLabel}>Send: {selected.label}</span>
+        <span className={collapsible ? `${styles.pickerLabel} ${styles.pickerLabelFull}` : styles.pickerLabel}>Send: {selected.label}</span>
+        {collapsible && (
+          <span className={styles.pickerLabelCompact} aria-hidden="true">
+            <Clock size={12} className="shrink-0" />
+            <span className="min-w-0 truncate">{selected.short}</span>
+          </span>
+        )}
         <ChevronDown size={11} />
       </button>
 

@@ -4,6 +4,7 @@ import { EMPTY_DIRECTORY } from '../../../../services/connect/src/directory-stat
 import type { DirectoryState, MachineRow } from '../../../../services/connect/src/directory-state.ts';
 import { SCHEMA } from '../../../../services/connect/src/directory-store.ts';
 import { INBOX_SCHEMA } from '../../../../services/connect/src/inbox.ts';
+import { INTEGRATION_SCHEMA } from '../../../../services/connect/src/integrations/account-store.ts';
 
 const NOW = Date.UTC(2026, 10, 3, 12, 0, 0);
 const CAP = 1_000;
@@ -56,8 +57,9 @@ describe('account view (PAN-4959 WI-1)', () => {
     });
   });
 
-  it('lists every table the Directory DO creates, so /delete-account empties all of them (WI-3)', () => {
-    const created = [...SCHEMA, ...INBOX_SCHEMA].flatMap((sql) => /CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
+  it('lists every table the Directory DO creates, so /delete-account empties all of them (WI-3, PAN-6140)', () => {
+    const created = [...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA].flatMap((sql) => /CREATE TABLE IF NOT EXISTS (\w+)/.exec(sql)?.[1] ?? []);
     expect([...ACCOUNT_TABLES].sort()).toEqual([...created].sort());
+    expect(ACCOUNT_TABLES).toEqual(expect.arrayContaining(['integration_installs', 'integration_states', 'integration_events']));
   });
 });

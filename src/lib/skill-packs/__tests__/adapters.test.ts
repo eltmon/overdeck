@@ -572,6 +572,10 @@ describe('KNOWN_PACKS', () => {
   it('registers gstack as the eltmon fork with the runtime adapter', () => {
     expect(KNOWN_PACKS['gstack']).toEqual({
       id: 'gstack',
+      displayName: 'gstack',
+      author: 'Garry Tan',
+      aliases: ['garrytan', 'garry tan'],
+      summary: 'gstack skills and runtime; adding it runs its setup.',
       url: 'https://github.com/eltmon/gstack',
       adapter: 'gstack-runtime',
       optIn: GSTACK_OPT_IN_SKILLS,
@@ -582,6 +586,10 @@ describe('KNOWN_PACKS', () => {
   it('points deft at the eltmon/directive fork with the deft-readonly adapter', () => {
     expect(KNOWN_PACKS['deft']).toEqual({
       id: 'deft',
+      displayName: 'Deft Directive',
+      author: 'deftai',
+      aliases: ['directive', 'deftai'],
+      summary: 'Deft Directive skills, mounted read-only.',
       url: 'https://github.com/eltmon/directive',
       adapter: 'deft-readonly',
     });
@@ -598,6 +606,10 @@ describe('KNOWN_PACKS', () => {
   it('marks sageox as a plain pack from the fork with repo-writing skills opt-in', () => {
     expect(KNOWN_PACKS['sageox']).toEqual({
       id: 'sageox',
+      displayName: 'SageOx',
+      author: 'SageOx',
+      aliases: ['ox'],
+      summary: 'SageOx session recording skills; adding it builds ox.',
       url: 'https://github.com/eltmon/ox',
       adapter: 'plain',
       skillsRoot: 'extensions/skills',
@@ -621,6 +633,10 @@ describe('KNOWN_PACKS', () => {
   it('points pstack at the eltmon/plugins fork, pinned, with the Claude Code build as plugin root', () => {
     expect(KNOWN_PACKS['pstack']).toEqual({
       id: 'pstack',
+      displayName: 'pstack',
+      author: 'poteto',
+      aliases: ['poteto', 'pstack'],
+      summary: "poteto's pstack workflow skills (Cursor's Claude Code build).",
       url: 'https://github.com/eltmon/plugins',
       ref: 'ae5650febf4320793844c12c4adaa937f417f8da',
       adapter: 'claude-plugin',
@@ -641,6 +657,10 @@ describe('KNOWN_PACKS', () => {
   it('points atlassian at the upstream repo, pinned, excluding archived v1 skills', () => {
     expect(KNOWN_PACKS['atlassian']).toEqual({
       id: 'atlassian',
+      displayName: 'Atlassian Rovo',
+      author: 'Atlassian',
+      aliases: ['jira', 'confluence', 'rovo'],
+      summary: 'Atlassian Rovo MCP plugin skills for Jira and Confluence.',
       url: 'https://github.com/atlassian/atlassian-mcp-server',
       adapter: 'claude-plugin',
       ref: '3be55622453304b905f0c0fd5ef96fa4d638627c',

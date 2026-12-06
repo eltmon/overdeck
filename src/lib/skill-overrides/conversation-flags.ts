@@ -1,4 +1,9 @@
-/** PAN-4499: turn `pan handoff --skill/--pack` requests into conversation skill-layer entries. */
+/**
+ * PAN-4499: turn `pan handoff --skill/--pack` requests into conversation skill-layer entries.
+ * PAN-6152 D-4: a pack name may be a registered pack id, or a known pack's alias or author
+ * (`poteto` → `pstack`); stored keys always use the resolved id.
+ */
+import { resolvePackAlias } from '../skill-packs/pack-metadata.js';
 import type { PackCatalogEntry, SkillCatalogEntry } from './catalog.js';
 import { listPackCatalog, listSkillCatalog } from './catalog.js';
 import { isCoreSkill, isPackSkillId } from './resolve.js';
@@ -32,23 +37,36 @@ function unknownSkillError(name: string, catalog: { skills: readonly SkillCatalo
   return new ConversationSkillFlagError(`unknown skill: ${name}. Known skills: ${knownSkillNames(catalog).join(', ')}`);
 }
 
+/** D-4: the registered, cached pack a name (id, alias or author) names; throws otherwise. */
+function findPack(
+  name: string,
+  catalog: { packs: readonly PackCatalogEntry[] },
+): PackCatalogEntry & { manifest: NonNullable<PackCatalogEntry['manifest']> } {
+  const ids = catalog.packs.map(entry => entry.id);
+  const resolved = resolvePackAlias(name, ids);
+  if (!resolved.ok && resolved.reason === 'ambiguous') {
+    throw new ConversationSkillFlagError(`pack name ${name} matches ${resolved.candidates.join(', ')}; pass the pack id`);
+  }
+  const pack = resolved.ok ? catalog.packs.find(entry => entry.id === resolved.id) : undefined;
+  if (!pack) {
+    throw new ConversationSkillFlagError(`unknown pack: ${name}. Known packs: ${ids.join(', ') || '(none registered)'}`);
+  }
+  if (pack.manifest === null) {
+    throw new ConversationSkillFlagError(`pack ${pack.id} is not cached; run pan skills pack sync ${pack.id}`);
+  }
+  return pack as PackCatalogEntry & { manifest: NonNullable<PackCatalogEntry['manifest']> };
+}
+
 function addPackSkill(
   entries: Record<string, boolean>,
-  packId: string,
+  packName: string,
   skillName: string,
   catalog: { skills: readonly SkillCatalogEntry[]; packs: readonly PackCatalogEntry[] },
 ): void {
-  const pack = catalog.packs.find(entry => entry.id === packId);
-  if (!pack) {
-    const ids = catalog.packs.map(entry => entry.id);
-    throw new ConversationSkillFlagError(`unknown pack: ${packId}. Known packs: ${ids.join(', ') || '(none registered)'}`);
-  }
-  if (pack.manifest === null) {
-    throw new ConversationSkillFlagError(`pack ${packId} is not cached; run pan skills pack sync ${packId}`);
-  }
+  const pack = findPack(packName, catalog);
   const skill = pack.manifest.skills.find(entry => entry.name === skillName);
-  if (!skill) throw unknownSkillError(`${packId}/${skillName}`, catalog);
-  entries[`${packId}/${skillName}`] = true;
+  if (!skill) throw unknownSkillError(`${pack.id}/${skillName}`, catalog);
+  entries[`${pack.id}/${skillName}`] = true;
 }
 
 /** Pure: the entries the flags add. Throws ConversationSkillFlagError naming the bad value and the known list. */
@@ -57,17 +75,10 @@ export function expandConversationSkillFlags(
   catalog: { skills: readonly SkillCatalogEntry[]; packs: readonly PackCatalogEntry[] },
 ): Record<string, boolean> {
   const entries: Record<string, boolean> = {};
-  for (const packId of flags.packs) {
-    const pack = catalog.packs.find(entry => entry.id === packId);
-    if (!pack) {
-      const ids = catalog.packs.map(entry => entry.id);
-      throw new ConversationSkillFlagError(`unknown pack: ${packId}. Known packs: ${ids.join(', ') || '(none registered)'}`);
-    }
-    if (pack.manifest === null) {
-      throw new ConversationSkillFlagError(`pack ${packId} is not cached; run pan skills pack sync ${packId}`);
-    }
+  for (const packName of flags.packs) {
+    const pack = findPack(packName, catalog);
     for (const skill of pack.manifest.skills) {
-      if (!skill.optIn) entries[`${packId}/${skill.name}`] = true;
+      if (!skill.optIn) entries[`${pack.id}/${skill.name}`] = true;
     }
   }
   for (const name of flags.skills) {

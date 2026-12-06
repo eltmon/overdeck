@@ -35,6 +35,7 @@ import {
   BrowserFindResult,
 } from "./browser-chrome"
 import { BrowserAppearance } from "./browser-profile"
+import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -253,6 +254,8 @@ export const BrowserStreamInput = Schema.Union([
   EditCommandInput,
   ContextActionInput,
   PasteInput,
+  // PAN-6040: Design Mode commands (browser-design.ts).
+  ...BROWSER_DESIGN_STREAM_INPUTS,
 ])
 export type BrowserStreamInput = typeof BrowserStreamInput.Type
 
@@ -457,5 +460,7 @@ export const BrowserViewerOutput = Schema.Union([
   FindResultOutput,
   DownloadsOutput,
   DropTicketOutput,
+  // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
+  ...BROWSER_DESIGN_VIEWER_OUTPUTS,
 ])
 export type BrowserViewerOutput = typeof BrowserViewerOutput.Type

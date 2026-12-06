@@ -596,6 +596,21 @@ describe('CommandPalette navigation actions', () => {
     await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('flywheel'));
   });
 
+  it('lists Open Loop first for the query loop and opens the Loop page (PAN-6143)', async () => {
+    const user = userEvent.setup();
+    const { onNavigate } = renderPalette();
+
+    await user.type(screen.getByPlaceholderText('Search commands, issues, conversations, memory…'), 'loop');
+
+    const option = document.querySelector('[role="option"][data-value="open-loop"]');
+    expect(option).not.toBeNull();
+    expect(option?.textContent).toContain('Open Loop');
+    const flywheel = document.querySelector('[role="option"][data-value="pan-flywheel"]');
+    if (flywheel) expect(option!.compareDocumentPosition(flywheel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(option as Element);
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('loop'));
+  });
+
   it('shows Context navigation and opens the Context page', async () => {
     const user = userEvent.setup();
     const { onNavigate } = renderPalette();

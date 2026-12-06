@@ -1081,4 +1081,28 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **The desktop window enforces a script policy that hashes `index.html`'s inline scripts** (PAN-5759,
   `apps/desktop/src/csp-policy.ts`). `eval` or `new Function` in main-thread or `blob:`-worker code
   breaks the desktop window; `src/dashboard/frontend/tests/pan-5759-desktop-csp.spec.ts` catches it.
+- **The snapshot cache drops issues on a large install** (PAN-6156 planning) — `saveSnapshotToCache`
+  (`src/dashboard/frontend/src/lib/snapshotCache.ts`) retries a `QuotaExceededError` with `issues: []`.
+  An issue list of ~5.4 MB (measured 2026-12-05) passes WebKit's ~5 MB `localStorage` quota, so the
+  phone app's cache loads with no issues and `hasSnapshot` is still true. Never treat a cached empty
+  issue list as "no issues" before a live bootstrap.
+- **A link-mode bare close reads as a key mismatch** (PAN-6156 planning) — `initiator.ts` maps any
+  responder close before message 2 to `identity-refused`, and `accept.ts` closes without a refusal when
+  IK message 1 does not decrypt. A closed or replaced WebRTC connection looks the same as a wrong key.
+  A real mismatch shows on the machine as `channel refused (handshake-failed, link)`.
+- **Every dashboard spawn forks the ~2 GB server process** (found planning PAN-6151): on 2026-12-05
+  half of main-thread CPU was `child_process.spawn`, mostly `readBranchWithGit`
+  (`src/lib/overdeck/derived-issue-state.ts`, three `git` per issue) called through
+  `getDerivedIssueState` from timers (system-health `specialistLifecycles`, metrics stuck) and ~18
+  request routes. Never call the single-issue door in a loop; use the batch door
+  (`loadIssueStatesForIssues`). A slow health collection holds every agent start behind
+  "System health is still measuring" (`evaluateSpawnGuardrails`), so the sampler must not await
+  git or forge reads.
+- **Polled per-workspace readers multiply by viewers** (found planning PAN-6174): the workspace
+  detail route (`routes/workspaces/workspace-data.ts`) is polled every 30 s per expanded row and
+  open view, and each request spawned ~10 children (git status readers through `exec` shells,
+  `docker ps`, `gh pr view`, `git stash list`, tmux). Any reader on a polled route must be a
+  settled-TTL, single-flight read (`createSettledTtlPromiseCache`, `src/lib/concurrency.ts`) keyed
+  by repo or issue, through `execFile`; stash lists are per common git dir, not per worktree.
+  Background jobs that stamp due times from one tick (the disk collector) re-burst every cycle.
 <!-- last-verified: 2026-11-04 -->
