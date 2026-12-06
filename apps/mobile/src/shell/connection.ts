@@ -19,7 +19,10 @@
  * machine stay open. A link open that closed without a refusal (PAN-6156 D-3) retries once on a new
  * peer connection, over the same remembered route, before it is reported. Each `openLink` attempt
  * (first or retry) also reports a closed-domain outcome through `onChannelOpen` (PAN-6156 FR-1), and
- * failed and successful secure opens log the peer connection's session id (PAN-6156 FR-2).
+ * failed and successful secure opens log the peer connection's session id (PAN-6156 FR-2). A
+ * message-2 failure (PAN-6220) retries the same way; the identity text appears only when the last of
+ * `LINK_OPEN_ATTEMPTS` attempts fails that way. Evicting a peer connection kills every other open on
+ * it, so a sibling open whose peer connection another open evicted also retries on a new one.
  */
 import { ChannelOpenError, IK_MESSAGE2_BYTES, type MachineDialer, openSecureChannel, RESPONDER_CLOSED_CAUSE, type RtcDuplexWeb, type SecureChannel, type StaticKeyPair } from '@overdeck/anywhere-channel/web';
 import type { DirectoryWebClient } from '@overdeck/anywhere-channel/web';
@@ -173,6 +176,19 @@ function respondsClosed(error: unknown): boolean {
   return error instanceof ChannelOpenError && error.code === 'identity-refused' && error.detail.cause === RESPONDER_CLOSED_CAUSE;
 }
 
+/** PAN-6220: the first open plus one retry on a new peer connection; the one bound on link-open retries. */
+export const LINK_OPEN_ATTEMPTS = 2;
+
+/** PAN-6220 FR-8: a link-mode message 2 that did not verify (not a bare close). */
+function message2Failed(error: unknown): boolean {
+  return error instanceof ChannelOpenError && error.code === 'identity-refused' && error.detail.cause !== RESPONDER_CLOSED_CAUSE;
+}
+
+/** PAN-6156 D-3, PAN-6220 D-4: failures that retry on a new peer connection over the same route. */
+function retriesOnNewConnection(error: unknown): boolean {
+  return respondsClosed(error) || message2Failed(error);
+}
+
 /** The code a log line names: the `ChannelOpenError` code, the `ConnectionError` kind, else the error name. */
 function errorCode(error: unknown): string {
   if (error instanceof ChannelOpenError) return error.code;
@@ -195,6 +211,18 @@ export function createConnection({
 }: ConnectionDeps): Connection {
   /** environment id → whether the route that last worked was the relay. */
   const routes = new Map<string, boolean>();
+  /**
+   * PAN-6220: peer-connection session id → the `openLink` attempt that evicted it (null: another
+   * caller). Evicting destroys every raw on that connection, so a sibling attempt that failed on an
+   * evicted session retries on a new one; the evicting attempt itself follows its own error's rule.
+   */
+  const evictedSessions = new Map<string, object | null>();
+
+  function evictPeer(raw: RtcDuplexWeb, reason: string, by: object | null): void {
+    const session = directory.dialer.sessionOf(raw);
+    if (session !== null) evictedSessions.set(session, by);
+    directory.dialer.evict(raw, reason);
+  }
 
   const relayAvailable = (): boolean => directory.client.relayAllowed && !directory.relayStopped();
 
@@ -291,7 +319,14 @@ export function createConnection({
   }
 
   /** Runs the handshake and rethrows the original error, so a caller can see it before it is mapped. */
-  async function secureRaw<T>(raw: RtcDuplexWeb, environmentId: string, label: string, route: Route, run: () => Promise<T>): Promise<T> {
+  async function secureRaw<T>(
+    raw: RtcDuplexWeb,
+    environmentId: string,
+    label: string,
+    route: Route,
+    run: () => Promise<T>,
+    attemptToken: object | null = null,
+  ): Promise<T> {
     try {
       return await run();
     } catch (error) {
@@ -300,7 +335,7 @@ export function createConnection({
       log(`link ${label}: secure open failed over ${route} session ${s8} (${errorCode(error)}): ${errorMessage(error)}`);
       if (suspectsPeerConnection(error)) {
         routes.delete(environmentId);
-        directory.dialer.evict(raw, `secure open ${errorCode(error)}`);
+        evictPeer(raw, `secure open ${errorCode(error)}`, attemptToken);
       }
       throw error;
     }
@@ -331,17 +366,23 @@ export function createConnection({
           // Telemetry must never break the link.
         }
       };
-      const attempt = async (attemptLabel: 'first' | 'retry'): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
+      const attempt = async (attemptLabel: 'first' | 'retry', token: object): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
         let route: Route | 'unknown' = 'unknown';
         let dialedRaw: RtcDuplexWeb | null = null;
+        lastRawSession.current = null;
         try {
           const { raw, route: dialedRoute } = await dialRawWithRoute(machine.environmentId, machine.label, opts);
           dialedRaw = raw;
           route = dialedRoute;
           lastRawSession.current = directory.dialer.sessionOf(raw);
           const localKey = { publicKey: hexToBytes(machine.linkPublicKeyHex), secretKey: hexToBytes(machine.linkSecretKeyHex) };
-          const { stream } = await secureRaw(raw, machine.environmentId, machine.label, dialedRoute, () =>
-            open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
+          const { stream } = await secureRaw(
+            raw,
+            machine.environmentId,
+            machine.label,
+            dialedRoute,
+            () => open(raw, { mode: 'link', localKey, remoteKeyHex: machine.machineKeyHex, ...(opts.signal ? { signal: opts.signal } : {}) }, machine.label),
+            token,
           );
           const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
           log(`link ${machine.label}: secure channel open over ${dialedRoute} session ${s8} after ${Date.now() - startedAt} ms`);
@@ -349,24 +390,38 @@ export function createConnection({
           return { stream, route: dialedRoute };
         } catch (error) {
           // Keep the remembered route (D-3): only the peer connection is suspect.
-          if (dialedRaw && respondsClosed(error)) directory.dialer.evict(dialedRaw, 'responder closed');
+          if (dialedRaw && retriesOnNewConnection(error)) evictPeer(dialedRaw, respondsClosed(error) ? 'responder closed' : 'message 2 failed', token);
           reportAttempt(channelOpenResultOf(error), route, attemptLabel, identityDetailOf(error));
           throw error;
         }
       };
-      let opened: { stream: SecureChannel['stream']; route: Route };
-      try {
-        opened = await attempt('first');
-      } catch (first) {
-        if (!respondsClosed(first) || opts.signal?.aborted) throw channelError(first, machine.label, showErrorCodes);
-        const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
-        log(`link ${machine.label}: responder closed before replying (closed session ${s8}); retrying once on a new connection`);
-        try {
-          opened = await attempt('retry');
-        } catch (second) {
-          throw channelError(second, machine.label, showErrorCodes);
+      /** Why a failed attempt retries on a new peer connection, or null when it is reported now. */
+      const retryReason = (error: unknown, token: object): string | null => {
+        if (respondsClosed(error)) return 'responder closed before replying';
+        if (message2Failed(error)) {
+          const bytes = error instanceof ChannelOpenError ? error.detail.messageBytes : undefined;
+          return `message 2 failed (${bytes ?? 'unknown'} bytes)`;
         }
-      }
+        const session = lastRawSession.current;
+        if (session !== null && evictedSessions.has(session) && evictedSessions.get(session) !== token) {
+          return 'another open closed its peer connection';
+        }
+        return null;
+      };
+      const openWithRetry = async (): Promise<{ stream: SecureChannel['stream']; route: Route }> => {
+        for (let n = 1; ; n += 1) {
+          const token = {};
+          try {
+            return await attempt(n === 1 ? 'first' : 'retry', token);
+          } catch (error) {
+            const reason = retryReason(error, token);
+            if (reason === null || n >= LINK_OPEN_ATTEMPTS || opts.signal?.aborted) throw channelError(error, machine.label, showErrorCodes);
+            const s8 = lastRawSession.current?.slice(0, 8) ?? 'unknown';
+            log(`link ${machine.label}: ${reason} (closed session ${s8}); retrying once on a new connection`);
+          }
+        }
+      };
+      const opened = await openWithRetry();
       try {
         onLinkOpened?.(machine.environmentId, opened.route);
       } catch {
