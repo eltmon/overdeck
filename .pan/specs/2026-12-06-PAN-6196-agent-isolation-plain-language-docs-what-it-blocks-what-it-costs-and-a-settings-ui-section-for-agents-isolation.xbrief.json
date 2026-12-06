@@ -1,0 +1,785 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T14:57:54.206Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6196: Agent isolation: plain-language docs (what it blocks, what it costs) and a Settings UI section for agents.isolation",
+    "updated": "2026-12-06T14:57:55.696Z"
+  },
+  "plan": {
+    "id": "pan-6196",
+    "title": "Agent isolation: plain-language docs (what it blocks, what it costs) and a Settings UI section for agents.isolation",
+    "status": "proposed",
+    "uid": "26556e60-ae46-4508-aa88-a284daa774e7",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-06T14:57:54.206Z",
+    "updated": "2026-12-06T14:57:55.696Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6196",
+        "label": "PAN-6196",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6197",
+        "label": "PAN-6197 (lint:skills limitation, filed during planning)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "agent-isolation",
+      "settings",
+      "docs",
+      "security"
+    ],
+    "metadata": {
+      "sizeJustification": "The plan touches 25 files. The projected-surface lint counts each top-level doc file (configuration/agent-isolation.mdx, reference/settings.mdx, docs/AGENT-ISOLATION.md, changelog.d/pan-6196.md), scripts/frontend-test-subset.txt and .pan/uat as separate subsystems, which pushes the count past 6; the code itself spans only src/lib, src/dashboard, src/cli and tests/unit. The issue asks for docs, a Settings section and the explicit default together because each explains or exposes the same three config keys, and the docs link anchor and the UI copy must agree.",
+      "canonicalFilename": "2026-12-06-PAN-6196-agent-isolation-plain-language-docs-what-it-blocks-what-it-costs-and-a-settings-ui-section-for-agents-isolation.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The operator cannot see what agent isolation (PAN-5754) does, what it costs, or how to control it. The docs are thorough but technical and say \"It is on by default\" without saying where the value comes from; agents.isolation can only be changed by hand-editing ~/.overdeck/config.yaml; the effective default is implicit.",
+      "Proposal": "Add a plain-language \"What it blocks and what it costs\" section to configuration/agent-isolation.mdx with the 2026-12-05/06 limitations and their tracking issues. Add a path-scoped settings door (src/lib/agent-isolation/settings.ts) behind admin-only GET/PUT /api/agent-isolation/settings, and a Settings → Security → Agent isolation panel that edits enabled, allow_docker and allow_write and shows each value's source (config.yaml or code default). Make pan install and pan sync write agents.isolation.enabled when absent, using the unchanged code default. Full detail in .pan/drafts/PAN-6196.md.",
+      "NonGoals": "- Changing the code default of agents.isolation.enabled (stays true), or changing its value on this machine.\n- Writing the operator's real ~/.overdeck/config.yaml from any test, script or UAT step, or toggling the real switch in a browser.\n- Fixing any listed limitation (#6131, #6133, #6162, #6197, #6132 own those).\n- A prerequisites status or installer in the panel.\n- A separate Settings nav item for agent isolation, or nesting the panel inside SecuritySection.\n- Restarting running agents when the setting changes.\n- Per-project isolation settings; the block stays global-only.\n- Seeding allow_docker or allow_write.\n- Any change to the whole-document PUT /api/settings save."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Use a new path-scoped door GET/PUT /api/agent-isolation/settings instead of the whole-document PUT /api/settings.",
+        "rationale": "The whole-document save is documented as lossy (concerns.md); Semgrep, computer use and browser settings all use doors; the issue allows a new route with route-scopes and no-loss rows."
+      },
+      {
+        "summary": "Extract AGENT_ISOLATION_DEFAULT_ENABLED and allowWriteEntryProblem so the launcher, door and seeder share one default and one validation rule.",
+        "rationale": "Two copies of a security default or path check drift; extraction keeps launcher behavior byte-identical."
+      },
+      {
+        "summary": "The door rejects allow_write entries the launcher would drop (400) and malformed files (422) without writing.",
+        "rationale": "Saving an entry that is silently ignored at launch would mislead the operator."
+      },
+      {
+        "summary": "Render AgentIsolationSection as its own component right after SecuritySection, headed h3 \"Agent isolation\", with no new nav item.",
+        "rationale": "Nesting would hide it on a Semgrep load error and break 17 strict-fetch-mock Semgrep tests; the Settings reference counts 30 sections."
+      },
+      {
+        "summary": "The seeder writes only enabled, creates a missing config.yaml, runs in pan sync before the --if-changed shortcut and in pan install before the prerequisites step, and is skipped for --dry-run and --backup-only.",
+        "rationale": "The issue names enabled only; the read is cheap; the prerequisites step reads the same key."
+      },
+      {
+        "summary": "The UI lists known limitations without statuses and links the docs section for current status.",
+        "rationale": "Statuses change; the docs page is the dated source."
+      },
+      {
+        "summary": "The screenshot is captured against the workspace Vite server with page.route mocks and committed to .pan/uat/PAN-6196/.",
+        "rationale": "Precedent .pan/uat/PAN-6039; mocks guarantee the operator config is never written."
+      },
+      {
+        "summary": "Seeding pins the default: once enabled: true is written, a later change to the shipped default does not reach that install; the docs say so.",
+        "rationale": "The issue asks for an explicit value so the UI never shows an implicit one; a future default change must bring its own migration."
+      },
+      {
+        "summary": "Filed #6197 for the lint:skills-in-sandbox limitation so every documented limitation has a tracking issue.",
+        "rationale": "The issue asks for each limitation with its tracking issue; none existed for this one; the cause was verified in self-cli-argv.ts (disallowed-flag)."
+      }
+    ],
+    "items": [
+      {
+        "id": "config-exports",
+        "title": "Export the isolation code default and the allow_write entry check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "refactor",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/config-yaml/schema-agent-isolation.ts",
+            "src/lib/agent-isolation/config.ts",
+            "src/lib/agent-isolation/__tests__/config.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/config.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "config.test.ts passes including the new allowWriteEntryProblem and default cases",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD .pan/drafts/PAN-6196.md WI-1, §6.1 and §6.2. Add `export const AGENT_ISOLATION_DEFAULT_ENABLED = true;` to src/lib/config-yaml/schema-agent-isolation.ts. In src/lib/agent-isolation/config.ts export `allowWriteEntryProblem(entry, overdeckHome = getOverdeckHome()): string | null` returning the exact warning texts the allow_write loop uses today (lines 71-75), rewrite the loop to call it, and replace the literal `true` defaults at lines 59 and 80 with the constant. Behavior and warning texts must stay byte-identical. Add config.test.ts cases listed in WI-1."
+        },
+        "items": [
+          {
+            "id": "config-exports.ac1",
+            "title": "Given no agents.isolation block, readAgentIsolationConfig returns enabled equal to AGENT_ISOLATION_DEFAULT_ENABLED, which is true.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-exports.ac2",
+            "title": "allowWriteEntryProblem returns null for /srv/data and ~/data, returns the relative-path warning for data, and returns the Overdeck-home warning for the home, /, <home>/bin/x and <home>/isolation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "config-exports.ac3",
+            "title": "The existing config.test.ts suite passes unchanged and preserves the launcher warning texts byte-for-byte.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-door",
+        "title": "Add the agent-isolation settings door (read view with sources, path-scoped save)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "deep",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "backend",
+          "requiresInspection": true,
+          "foundationFor": [
+            "settings-route",
+            "settings-ui"
+          ],
+          "files_scope": [
+            "src/lib/agent-isolation/settings.ts",
+            "src/lib/agent-isolation/__tests__/settings.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/settings.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "settings.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-2",
+            "NFR-3",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and §6.3. Create src/lib/agent-isolation/settings.ts exporting AgentIsolationSettingsView, AgentIsolationSettingsPatch, AgentIsolationValueSource, AgentIsolationSettingsValidationError (400), AgentIsolationConfigError (422), readAgentIsolationSettings(deps) and saveAgentIsolationSettings(input, deps), mirroring src/lib/computer-use/settings.ts. Values come from readAgentIsolationConfig on the parsed document; sources from doc.hasIn; allow_write entries validated with allowWriteEntryProblem (400, [overdeck] prefix stripped); writes run in runSettingsWriteSerialized, edit only the patched paths with setIn, re-validate the edited document before writing (422, no write), write with writeFileAtomic(path, text, 0o600), then clearConfigCache(). Tests use mkdtemp temp files via the configPath and overdeckHome deps and never touch ~/.overdeck/config.yaml."
+        },
+        "items": [
+          {
+            "id": "settings-door.ac1",
+            "title": "Given a missing config.yaml, readAgentIsolationSettings returns enabled true, allow_docker false, allow_write [] and all three sources default.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-door.ac2",
+            "title": "Given a file with a comment and an unrelated key, saveAgentIsolationSettings({ enabled: true }) preserves the comment and the unrelated key and returns sources.enabled config.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-door.ac3",
+            "title": "saveAgentIsolationSettings rejects {}, { other: 1 }, { enabled: \"yes\" }, a relative allow_write entry and an entry under <home>/bin with AgentIsolationSettingsValidationError and leaves the file byte-identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-door.ac4",
+            "title": "Given a YAML syntax error or agents.isolation set to a scalar, both read and save throw AgentIsolationConfigError and the file stays byte-identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-door.ac5",
+            "title": "Given allow_write: \"/x\" (not a list), a save of { enabled: true } throws AgentIsolationConfigError without writing, while a save of { allow_write: [\"/x\"] } succeeds.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-route",
+        "title": "Serve GET/PUT /api/agent-isolation/settings with admin scope rows and no-loss rows",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "api",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/server/routes/agent-isolation.ts",
+            "src/dashboard/server/server.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts",
+            "src/dashboard/server/routes/__tests__/agent-isolation.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/agent-isolation.test.ts",
+            "npx vitest run tests/unit/lib/overdeck",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "agent-isolation route test passes",
+            "no-loss matrix tests pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and §6.4. Create src/dashboard/server/routes/agent-isolation.ts modeled on routes/computer-use.ts: GET returns the view (422 on AgentIsolationConfigError); PUT calls rejectUnsafeDashboardMutationRequest first, then saveAgentIsolationSettings (400/422 mapping). Export agentIsolationRouteLayer and add it next to computerUseRouteLayer in server.ts. Add explicit admin rows for both routes in route-scopes.ts and READ/WRITE rows in tests/unit/lib/overdeck/no-loss-matrix.ts after the computer-use block."
+        },
+        "items": [
+          {
+            "id": "settings-route.ac1",
+            "title": "GET /api/agent-isolation/settings returns 200 with the door view, and returns 422 with { error } when the door throws AgentIsolationConfigError.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-route.ac2",
+            "title": "PUT /api/agent-isolation/settings passes the JSON body to saveAgentIsolationSettings and returns 200 with the view, 400 on a validation error and 422 on a config error.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-route.ac3",
+            "title": "PUT without the dashboard mutation headers returns 401 and the door is not called.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-route.ac4",
+            "title": "requiredScopeFor returns admin for GET and PUT /api/agent-isolation/settings, and the no-loss matrix test passes with the two new rows.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "isolation-default-seeder",
+        "title": "Add the seeder that writes agents.isolation.enabled when absent",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "backend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/lib/agent-isolation/explicit-default.ts",
+            "src/lib/agent-isolation/__tests__/explicit-default.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/explicit-default.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "explicit-default.test.ts passes",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "traces": [
+            "FR-7",
+            "NFR-1",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4 and §6.5. Create the leaf module src/lib/agent-isolation/explicit-default.ts exporting ensureAgentIsolationEnabledExplicit(deps?: { configPath?, log? }): Promise<\"written\" | \"present\" | \"skipped\">. It imports only node:fs/promises, node:path, yaml, ../paths.js, ../model-presets/state.js (writeFileAtomic) and ../config-yaml/schema-agent-isolation.js (AGENT_ISOLATION_DEFAULT_ENABLED); never config.ts, settings.ts or settings-api.ts. Follow the §6.5 outcome table exactly, never throw. Tests use temp dirs only."
+        },
+        "items": [
+          {
+            "id": "isolation-default-seeder.ac1",
+            "title": "Given a config.yaml without agents.isolation.enabled, the seeder returns written and the file then contains agents.isolation.enabled: true with existing comments and keys preserved.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-default-seeder.ac2",
+            "title": "Given agents.isolation.enabled: false, the seeder returns present and the file stays byte-identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-default-seeder.ac3",
+            "title": "Given a missing config.yaml in an existing directory, the seeder returns written and creates the file with the block.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "isolation-default-seeder.ac4",
+            "title": "Given a YAML syntax error, agents.isolation set to a scalar, or a configPath under a regular file (ENOTDIR), the seeder returns skipped, logs one line and does not throw; the tests use no chmod and no skipIf.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "seed-on-install-sync",
+        "title": "Run the seeder from pan install and pan sync",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "infra",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/cli/commands/sync.ts",
+            "src/cli/commands/install.ts",
+            "tests/cli/commands/sync-mirror.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/cli/commands/sync-mirror.test.ts",
+            "npm run typecheck",
+            "npm run build"
+          ],
+          "expected_outputs": [
+            "sync-mirror.test.ts passes including the two new seeder cases",
+            "typecheck completes without errors",
+            "build completes",
+            "pan sync --dry-run against a throwaway HOME and OVERDECK_HOME leaves no config.yaml there"
+          ],
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5 and §6.6. In src/cli/commands/sync.ts add, right after the home-permissions line (line ~143) and before the --if-changed shortcut, `if (!options.dryRun && !options.backupOnly) await timeAsync(\"isolation-default\", () => import(\"../../lib/agent-isolation/explicit-default.js\").then((m) => m.ensureAgentIsolationEnabledExplicit()));`. In src/cli/commands/install.ts call `await ensureAgentIsolationEnabledExplicit();` on the line before `await installIsolationPrerequisites(\"install\", spinner);`. In tests/cli/commands/sync-mirror.test.ts mock ../../../src/lib/agent-isolation/explicit-default.js (it otherwise writes /tmp/pan-sync-mirror-test-home/config.yaml) and add two cases: a normal syncCommand run calls the seeder once; a dryRun run does not. Verify with the throwaway-home dry-run described in WI-5; never run a full non-dry-run pan sync for this check and never point HOME or OVERDECK_HOME at the real ~/.overdeck."
+        },
+        "items": [
+          {
+            "id": "seed-on-install-sync.ac1",
+            "title": "When pan sync runs without --dry-run or --backup-only, sync.ts runs ensureAgentIsolationEnabledExplicit after the home-permissions step and before the --if-changed shortcut.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-on-install-sync.ac2",
+            "title": "When pan install runs, install.ts runs ensureAgentIsolationEnabledExplicit on the line before installIsolationPrerequisites(\"install\", spinner).",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-on-install-sync.ac3",
+            "title": "When pan sync --dry-run runs with HOME and OVERDECK_HOME on /home/eltmon/.overdeck/tmp/pan-6196-home, no config.yaml is created there.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "seed-on-install-sync.ac4",
+            "title": "sync-mirror.test.ts mocks the seeder and shows one call for a normal syncCommand run and no call when dryRun is set.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-ui",
+        "title": "Render the Settings → Security → Agent isolation panel",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "medium",
+          "kind": "frontend",
+          "requiresInspection": false,
+          "files_scope": [
+            "src/dashboard/frontend/src/components/Settings/hooks/useAgentIsolationSettings.ts",
+            "src/dashboard/frontend/src/components/Settings/sections/AgentIsolationSection.tsx",
+            "src/dashboard/frontend/src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx",
+            "src/dashboard/frontend/src/components/Settings/SettingsPage.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx src/components/Settings/sections/__tests__/SecuritySection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AgentIsolationSection.test.tsx passes its eight cases and SecuritySection.test.tsx still passes",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and §6.7. Create the hook useAgentIsolationSettings.ts (mirror useSemgrepSettings: query key agent-isolation-settings, coalesced PUT queue, setQueryData on success, serverError from 400/422 bodies, no refetchInterval) and AgentIsolationSection.tsx (section id agent-isolation, h3 \"Agent isolation\", two-sentence explainer, launch note, Toggle switches \"Isolate pipeline agents\" and \"Allow the Docker socket\", \"Extra writable paths\" textarea committed on blur, per-key source labels, ignored entries list, the five-item Known limitations list, the docs link https://overdeck.ai/configuration/agent-isolation#what-it-blocks-and-what-it-costs, load and save error states; exact texts and test ids in §6.7). Render it in SettingsPage.tsx on the line after <SecuritySection />; do not nest it inside SecuritySection and do not add a nav item. Add the test file to scripts/frontend-test-subset.txt in sorted position. Write the eight tests listed in WI-6."
+        },
+        "items": [
+          {
+            "id": "settings-ui.ac1",
+            "title": "In AgentIsolationSection.test.tsx (mocked fetch), given a view with enabled false, allow_docker true and allow_write [\"~/data\"], the panel renders the switch states, the textarea text and the source labels \"Code default (not set in config.yaml)\" or \"From config.yaml\" per sources.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac2",
+            "title": "In AgentIsolationSection.test.tsx (mocked fetch), clicking \"Isolate pipeline agents\" sends PUT /api/agent-isolation/settings with body {\"enabled\":true}, and blurring the textarea after typing ~/data and /srv/cache on two lines sends {\"allow_write\":[\"~/data\",\"/srv/cache\"]}.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac3",
+            "title": "In AgentIsolationSection.test.tsx (mocked fetch), a 400 answer renders its error in agent-isolation-error, a 422 on GET renders agent-isolation-load-error, the panel renders five Known limitations items, and the docs link href is https://overdeck.ai/configuration/agent-isolation#what-it-blocks-and-what-it-costs.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac4",
+            "title": "SettingsPage renders AgentIsolationSection directly after SecuritySection, SecuritySection.test.tsx still passes, and the new test file is listed in scripts/frontend-test-subset.txt.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-ui.ac5",
+            "title": "When any browser verification of this panel runs (UAT included), it intercepts /api/agent-isolation/** with page.route and aborts other non-GET /api requests except POST /api/dashboard/session, so the operator's agents.isolation block in ~/.overdeck/config.yaml stays byte-identical.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "settings-screenshot",
+        "title": "Capture a Playwright screenshot of the Agent isolation panel with mocked routes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "test",
+          "requiresInspection": false,
+          "files_scope": [
+            ".pan/uat/PAN-6196/agent-isolation-section.png"
+          ],
+          "verify_commands": [
+            "test -s .pan/uat/PAN-6196/agent-isolation-section.png"
+          ],
+          "expected_outputs": [
+            "the PNG exists, is non-empty and shows the panel"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Start the workspace frontend with `cd src/dashboard/frontend && npx vite --port 5196`. In a scratchpad Playwright script (not committed) launch an isolated Chromium with a fresh temporary profile, register BEFORE navigating a guard route on **/api/** that aborts every non-GET request except POST /api/dashboard/session, then a page.route(\"**/api/agent-isolation/**\") mock (GET answers the fixture view from WI-7; PUT is fulfilled locally and never forwarded; the later-registered route runs first), open http://localhost:5196/settings, scroll #agent-isolation into view and save an element screenshot to .pan/uat/PAN-6196/agent-isolation-section.png. Inspect the PNG yourself, then commit it. Never click the real switch against the live dashboard. Fallback per WI-7 checkpoint if Vite cannot start."
+        },
+        "items": [
+          {
+            "id": "settings-screenshot.ac1",
+            "title": ".pan/uat/PAN-6196/agent-isolation-section.png exists and shows the two switches, the source labels, the Known limitations list and the docs link.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-screenshot.ac2",
+            "title": "When the capture script runs, it registers, before navigation, a guard that aborts every non-GET /api/** request except POST /api/dashboard/session and a mock for /api/agent-isolation/**, so no save reaches the live dashboard.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "settings-screenshot.ac3",
+            "title": "sha256sum ~/.overdeck/config.yaml prints the same hash before and after the capture run.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-user-page",
+        "title": "Add the plain-language \"What it blocks and what it costs\" section to configuration/agent-isolation.mdx",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "simple",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "configuration/agent-isolation.mdx"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c \"It is on by default\" configuration/agent-isolation.mdx || true"
+          ],
+          "expected_outputs": [
+            "lint:docs passes",
+            "grep prints 0"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. Replace line 12 \"It is on by default.\" with the FR-2 sentence. Insert `## What it blocks and what it costs` before `## What this release covers (layer 1)` with the subsections What it protects, What an isolated agent cannot do, Known limitations (the §3 table with #6133, #6162, #6110, #6136, #6131, #6197 and the new-launches-only row, statuses as of 2026-12-06), Who is isolated, Turn it on or off (Settings path, config key, new launches only, peer trust changes at once), When to keep it off (until #6132 passes). Add the Settings-panel sentence to `## Settings`. Keep all other sections unchanged. Plain STE prose."
+        },
+        "items": [
+          {
+            "id": "docs-user-page.ac1",
+            "title": "The page contains \"## What it blocks and what it costs\" before \"## What this release covers (layer 1)\" with the six subsections named in WI-8.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-page.ac2",
+            "title": "The Known limitations table contains links to #6133, #6162, #6110, #6136, #6131 and #6197 and gives each a status as of 2026-12-06.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-page.ac3",
+            "title": "The sentence \"It is on by default.\" no longer appears, and the replacement says the code default is on, pan install and pan sync write it into config.yaml, and Settings shows the value and its source.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-user-page.ac4",
+            "title": "The Turn it on or off subsection says a change applies to newly launched agents; the When to keep it off subsection recommends keeping isolation off until #6132 passes and says a written value is not changed by a later shipped-default change; npm run lint:docs passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-settings-reference",
+        "title": "Update the Settings reference Security row and add the changelog entry",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "reference/settings.mdx",
+            "changelog.d/pan-6196.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs passes"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Replace the Security row in reference/settings.mdx (line 14) with the row text in WI-9 (names agents.isolation and links /configuration/agent-isolation; section count stays 30). Create changelog.d/pan-6196.md with the #### New bullet in WI-9."
+        },
+        "items": [
+          {
+            "id": "docs-settings-reference.ac1",
+            "title": "The Security row of reference/settings.mdx contains the three Agent isolation controls, lists agents.isolation in config.yaml and links /configuration/agent-isolation.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-settings-reference.ac2",
+            "title": "changelog.d/pan-6196.md contains one #### New bullet linking #6196, and npm run lint:docs passes.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-developer",
+        "title": "Describe the settings door and seeder in docs/AGENT-ISOLATION.md",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T14:57:54.206Z",
+        "metadata": {
+          "issueLabel": "pan-6196",
+          "inspectionDepth": "fast",
+          "readiness": "ready",
+          "files_scope_confidence": "high",
+          "difficulty": "trivial",
+          "kind": "docs",
+          "requiresInspection": false,
+          "files_scope": [
+            "docs/AGENT-ISOLATION.md"
+          ],
+          "verify_commands": [
+            "grep -n \"explicit-default\" docs/AGENT-ISOLATION.md"
+          ],
+          "expected_outputs": [
+            "grep prints at least one line"
+          ],
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. Add one paragraph to the \"Who is isolated\" section after line 18 naming agent-isolation/settings.ts and GET/PUT /api/agent-isolation/settings (admin-only, path-scoped, 400 for an allow_write entry the launcher would drop, 422 for a malformed file), the exports allowWriteEntryProblem and AGENT_ISOLATION_DEFAULT_ENABLED, and agent-isolation/explicit-default.ts (run by pan install and pan sync, writes enabled only when absent)."
+        },
+        "items": [
+          {
+            "id": "docs-developer.ac1",
+            "title": "docs/AGENT-ISOLATION.md names agent-isolation/settings.ts, the /api/agent-isolation/settings routes and their admin scope.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-developer.ac2",
+            "title": "docs/AGENT-ISOLATION.md names allowWriteEntryProblem, AGENT_ISOLATION_DEFAULT_ENABLED and explicit-default.ts, and says the seeder writes enabled only when the key is absent.",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "config-exports",
+        "to": "settings-door",
+        "type": "blocks"
+      },
+      {
+        "from": "config-exports",
+        "to": "isolation-default-seeder",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-door",
+        "to": "settings-route",
+        "type": "blocks"
+      },
+      {
+        "from": "isolation-default-seeder",
+        "to": "seed-on-install-sync",
+        "type": "blocks"
+      },
+      {
+        "from": "settings-ui",
+        "to": "settings-screenshot",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
