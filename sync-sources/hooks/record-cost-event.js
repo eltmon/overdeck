@@ -20197,7 +20197,8 @@ new Intl.Collator("en", {
 	},
 	{
 		name: "SubagentStop",
-		wired: false
+		wired: true,
+		color: "#ff2d7c"
 	},
 	{
 		name: "StopFailure",
