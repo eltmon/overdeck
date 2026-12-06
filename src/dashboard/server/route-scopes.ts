@@ -338,6 +338,24 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/tabs/:tabId/history', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/load', scope: 'admin' },
   { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId', scope: 'admin' },
+  // PAN-6042: agent browser control (P6). Reads read:state, writes tell; the handler admits only agent tokens and root (D-3).
+  { method: 'GET', path: '/api/browser/agent/status', scope: 'read:state' },
+  { method: 'GET', path: '/api/browser/agent/tabs', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/open', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/close', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/release', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/navigate', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/snapshot', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/screenshot', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/act', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/query', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/evaluate', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/wait', scope: 'read:state' },
+  { method: 'POST', path: '/api/browser/agent/dialog', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/resize', scope: 'tell' },
+  { method: 'POST', path: '/api/browser/agent/appearance', scope: 'tell' },
+  { method: 'GET', path: '/api/browser/agent-access', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/agent-access', scope: 'admin' },
   // PAN-5321: POST /api/merge-train/policy/:issueId has no row on purpose. It writes the
   // operator grant labels auto-merge / hold-for-uat, so it keeps the admin default, which no
   // agent token holds. Never add a row that gives it an agent scope.
