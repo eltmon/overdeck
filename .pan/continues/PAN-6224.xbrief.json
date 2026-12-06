@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T22:16:39.500Z",
+  "updated": "2026-12-06T22:17:20.946Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,10 @@
       "doneAt": "2026-12-06T22:05:47.816Z"
     },
     "fork-adoption-copy-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6224",
-      "claimedAt": "2026-12-06T22:15:44.366Z"
+      "claimedAt": "2026-12-06T22:15:44.366Z",
+      "doneAt": "2026-12-06T22:17:20.945Z"
     },
     "herdr-prepaste-menu-refusal.ac1": {
       "status": "completed",
@@ -121,6 +122,14 @@
     "herdr-prepaste-menu-refusal.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T22:16:39.499Z"
+    },
+    "fork-adoption-copy-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:17:20.945Z"
+    },
+    "fork-adoption-copy-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:17:20.945Z"
     }
   }
 }
