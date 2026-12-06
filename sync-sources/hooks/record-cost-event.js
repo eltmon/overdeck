@@ -33879,8 +33879,10 @@ const SEMGREP_SEVERITIES = [
 	"WARNING",
 	"ERROR"
 ];
+const SEMGREP_TIERS = ["local", "platform"];
 const DEFAULT_NORMALIZED_SECURITY = { semgrep: {
 	enabled: false,
+	tier: "local",
 	mcp: false,
 	edit_hook: false,
 	gate: "advisory",
@@ -33918,6 +33920,7 @@ function normalizeSecurityConfig(raw, current) {
 		if (typeof value !== "boolean") throw new Error(`config.yaml: security.semgrep.${key} must be true or false (got: ${String(value)})`);
 		merged[key] = value;
 	}
+	if (semgrep.tier !== void 0) merged.tier = readEnum("tier", semgrep.tier, SEMGREP_TIERS);
 	if (semgrep.gate !== void 0) merged.gate = readEnum("gate", semgrep.gate, SEMGREP_GATE_MODES);
 	if (semgrep.severity !== void 0) merged.severity = readEnum("severity", semgrep.severity, SEMGREP_SEVERITIES);
 	if (semgrep.configs !== void 0) {
