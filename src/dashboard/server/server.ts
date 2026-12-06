@@ -127,6 +127,7 @@ import { modelPresetsRouteLayer } from './routes/model-presets.js'
 import { jevRouteLayer } from './routes/jev.js'
 import { semgrepRouteLayer } from './routes/semgrep.js'
 import { computerUseRouteLayer } from './routes/computer-use.js'
+import { agentIsolationRouteLayer } from './routes/agent-isolation.js'
 import { browserRouteLayer } from './routes/browser.js'
 import { browserAgentRouteLayer } from './routes/browser-agent.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
@@ -485,6 +486,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   jevRouteLayer,
   semgrepRouteLayer,
   computerUseRouteLayer,
+  agentIsolationRouteLayer,
   browserRouteLayer,
   browserAgentRouteLayer,
   browserProfilesRouteLayer, // PAN-6044

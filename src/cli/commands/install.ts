@@ -21,6 +21,7 @@ import { getDefaultConfig, saveConfig, loadConfigSync } from '../../lib/config.j
 import { loadConfigSync as loadYamlConfig } from '../../lib/config-yaml.js';
 import { ensureSemgrepInstalled, formatSemgrepInstallOutcome, SEMGREP_VERSION } from '../../lib/semgrep/install.js';
 import { installIsolationPrerequisites } from '../../lib/isolation-prereqs/step.js';
+import { ensureAgentIsolationEnabledExplicit } from '../../lib/agent-isolation/explicit-default.js';
 import { Effect } from 'effect';
 import { detectPlatform } from '../../lib/platform.js';
 import { detectDnsSyncMethod, ensureBaseDomain, syncDnsToWindows } from '../../lib/dns.js';
@@ -36,7 +37,8 @@ import type { TerminalBackendName } from '../../lib/terminal-backends/types.js';
 import { renderHerdrReport } from '../herdr-report.js';
 import { setupOllamaForInstall } from './install-ollama.js';
 import { setupFileManagerIntegrationForInstall } from './install-file-manager.js';
-import { evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
+import { codingAgentPrereq, evaluatePrereqGate, forgivenPrereqNames, type PrereqResult } from './install-prereqs.js';
+import { checkCodingAgents } from '../../lib/coding-agent-readiness.js';
 import { findExecutableOnPath, writePanCliShims } from '../../lib/pan-cli-shim.js';
 
 /** PAN-2630: writes the pan/overdeck PATH shim and hints at the PATH line when pan is missing. */
@@ -134,9 +136,19 @@ async function probeHerdrPrereq(): Promise<HerdrPrereq> {
   return { binary, version: binary ? await readHerdrVersion(binary) : null };
 }
 
+/** PAN-6202: a failed readiness check reports, never aborts install (the line is forgiven). */
+function codingAgentPrereqSafe(): Promise<PrereqResult> {
+  return checkCodingAgents().then(codingAgentPrereq, (error: unknown) => ({
+    name: 'Coding agent',
+    passed: false,
+    message: `could not be checked (${error instanceof Error ? error.message : String(error)})`,
+  }));
+}
+
 function checkPrerequisites(
   herdr: HerdrPrereq,
   backend: TerminalBackendName,
+  codingAgent: PrereqResult,
 ): { results: PrereqResult[]; allPassed: boolean; warnings: string[] } {
   const results: PrereqResult[] = [];
 
@@ -228,6 +240,8 @@ function checkPrerequisites(
     fix: 'curl -fsSL https://herdr.dev/install.sh | sh',
   });
 
+  results.push(codingAgent); // PAN-6202: forgiven — warns, never fails the gate
+
   return { results, ...evaluatePrereqGate(results, backend) };
 }
 
@@ -262,7 +276,7 @@ async function installCommand(options: InstallOptions): Promise<void> {
 
   // Step 1: Check prerequisites
   const backend = await hostTerminalBackendName();
-  const prereqs = checkPrerequisites(await probeHerdrPrereq(), backend);
+  const prereqs = checkPrerequisites(await probeHerdrPrereq(), backend, await codingAgentPrereqSafe());
 
   if (options.check) {
     printPrereqStatus(prereqs, backend);
@@ -692,6 +706,8 @@ async function installCommand(options: InstallOptions): Promise<void> {
     }
   }
 
+  // PAN-6196: Settings never shows an implicit default, so write agents.isolation.enabled when absent.
+  await ensureAgentIsolationEnabledExplicit();
   // Last step: agent-isolation prerequisites on Linux (PAN-6073). It may ask for sudo, so it runs
   // after everything else; a declined or interrupted sudo leaves the rest of the install done.
   await installIsolationPrerequisites('install', spinner);

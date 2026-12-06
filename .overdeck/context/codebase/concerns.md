@@ -1002,8 +1002,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   old behaviour. A project's
   `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
   keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
-  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use` and `mcp.public`,
-  so a committed `.pan.yaml` can set any `agents.*` key (PAN-5754 adds `agents.isolation` to it).
+  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use`, `browser`,
+  `agents.isolation` and `mcp.public`, so a committed `.pan.yaml` can set any other `agents.*` key.
 - **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
   an uncredentialed loopback peer passes gate rule 4 and always mints the root session
   (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST

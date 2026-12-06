@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T15:33:46Z · model: claude-opus-5-5 · open: 774_
+_Last sequenced: 2026-12-06T16:42:12Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,7 +9,6 @@ _Last sequenced: 2026-12-06T15:33:46Z · model: claude-opus-5-5 · open: 774_
 | 1 | PAN-6196 | M | medium | ok |  |  | Agent isolation needs a plain-language docs summary of what it blocks and costs, plus a Settings UI for agents.isolation. |
 | 1 | PAN-6201 | M | critical | ok |  |  | cost backfill --write rebuilds the cost door per transcript, re-reading the 542 MB archive; starves dashboard, blocks PAN-6086. |
 | 1 | PAN-6202 | M | high | ok |  |  | Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none. |
-| 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
 | 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
@@ -17,7 +16,6 @@ _Last sequenced: 2026-12-06T15:33:46Z · model: claude-opus-5-5 · open: 774_
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 8 | PAN-6197 | XS | critical | ok |  |  | Forwarded pan verbs reject --help in isolated agents, so lint:skills (a required gate) fails inside the sandbox. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
-| 9 | PAN-6190 | M | critical | ok |  |  | CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay. |
 | 10 | PAN-5625 | M | critical | ok |  |  | Approved green PR for new standalone project BT-1 sits 'held'; train never batches and per-PR scheduler defers forever. |
 | 10 | PAN-5641 | M | critical | ok |  |  | Polyrepo UAT batch promote and train board read one PR from the non-git root, so no MYN batch can land; walk member repos. |
 | 10 | PAN-5663 | S | critical | ok |  |  | Close-out row 6 requires Overdeck's own CI job names from any project lacking main_verify_required_checks, so it never passes. |
@@ -28,7 +26,6 @@ _Last sequenced: 2026-12-06T15:33:46Z · model: claude-opus-5-5 · open: 774_
 | 11 | PAN-6062 | M | critical | ok |  |  | Undispatched-review recovery silently skips tails left by an interrupted review dispatch, stalling a review ~42 min with no log line. |
 | 11 | PAN-6079 | M | critical | ok |  |  | Committed hook bundle goes stale as two green PRs merge, failing every PR lint and stalling merges; build it automatically. |
 | 11 | PAN-6127 | S | critical | ok |  |  | Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused. |
-| 11 | PAN-6178 | S | critical | ok |  |  | Verification keeps a CI check failure after the check is re-run green on the same head; blocks close-out and sends false failure feedback. |
 | 12 | PAN-4733 | M | high | ok |  |  | Follow-up to closed PAN-4732: root-cause the title-bar spec, move 4 browser specs to a gating test-e2e lane, un-quarantine it. |
 | 12 | PAN-5967 | M | high | ok |  |  | Out-of-band merges of Linear/GitLab issues are never detected, so MIN issues sit In Review forever with agents still running. |
 | 13 | PAN-4710 | S | high | ok |  |  | Deferred plan hand-off retries omit the guardrail ack, so they're refused at 'agent count high' and give up silently; needs handoff |
@@ -84,6 +81,7 @@ _Last sequenced: 2026-12-06T15:33:46Z · model: claude-opus-5-5 · open: 774_
 | 20 | PAN-5970 | M | high | ok |  |  | Conversation list builds re-read ~200 non-live rows each time; cache per-row reads so the first list after a reload is under 3 s. |
 | 20 | PAN-6016 | S | high | ok |  |  | Archive remote-lane stand-ins locally when the owner archives them, so the 2 s list refresh stops reading 23 hidden rows. |
 | 20 | PAN-6088 | M | high | ok |  |  | Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing |
+| 20 | PAN-6210 | S | high | ok |  |  | 8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores. |
 | 22 | PAN-4675 | S | critical | ok |  |  | One transient gh label timeout aborts post-merge lifecycle; merge door replies Already merged, so the issue can never close. |
 | 23 | PAN-4705 | S | high | ok |  |  | quality-gate-admission test leaks a poller past afterEach rmSync; unhandled ENOENT fails unrelated PR CI shards. |
 | 24 | PAN-6093 | S | high | needs-refinement |  |  | Agent tokens lack read:costs yet get cost fields on /ws/rpc and SSE; policy (allow vs redact) is undecided in the issue |
@@ -798,10 +796,6 @@ New and in the pipeline (planning), so it is pinned at rank 1. It is a substrate
 
 New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.
 
-### PAN-5567 (rank 5)
-
-New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.
-
 ### PAN-5566 (rank 7)
 
 New bug: operators choose Auto believing it gates destructive calls, and a project .pan.yaml can switch agents to bypass/full-access. Item 6 needs a decision (strip the keys or document); the text fixes are mechanical.
@@ -829,10 +823,6 @@ New sandbox blocker ranked with PAN-6131/6133/6162: an isolated agent cannot pas
 ### PAN-5685 (rank 9)
 
 Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.
-
-### PAN-6190 (rank 9)
-
-Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).
 
 ### PAN-5625 (rank 10)
 
@@ -873,10 +863,6 @@ Rank kept; its dependency PAN-5879 closed when #6078 merged the stale cost-hook 
 ### PAN-6127 (rank 11)
 
 New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.
-
-### PAN-6178 (rank 11)
-
-New substrate bug: verification records the first failed check_run and never re-evaluates when the same check re-runs green on the same head, so close-out is refused (PAN-6151 needed --accept-verification) and work agents get false failure feedback. It sits beside PAN-6127, the other close-out false negative, in the critical band.
 
 ### PAN-4733 (rank 12)
 
@@ -1098,9 +1084,21 @@ New substrate-improvement follow-up to merged PAN-5805; it is a self-contained l
 
 New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
 
+### PAN-6210 (rank 20)
+
+New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.
+
 ### PAN-4675 (rank 22)
 
 New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
+
+### PAN-4705 (rank 23)
+
+New since the prior pass. A latent race in the PAN-4546 admission test fails whole CI shards with an unhandled ENOENT on PRs that never touch it (seen on #4703), costing verification attempts pipeline-wide. It sits beside PAN-4680, the sibling flake fix, because both keep CI verification honest; the fix is small and scoped to one test file or publishExclusive.
+
+### PAN-6093 (rank 24)
+
+New substrate scope-leak issue: the read:costs restriction is bypassed by cost fields on the event stream, and PAN-832 (#6092) adds another. The fix is small once the policy is chosen, but the issue leaves allow-vs-redact open, so it stays needs-refinement and sits just below the PAN-6077 token-scope follow-up.
 
 
 <!-- machine-readable; do not hand-edit below this line -->
@@ -1109,10 +1107,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T15:33:46Z",
+  "generatedAt": "2026-12-06T16:42:12Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 774,
+  "openCount": 772,
   "nodes": [
     {
       "issue": "PAN-6195",
@@ -1163,19 +1161,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Setup marks Claude Code required; Codex/Pi-only or agent-less users see a failing Get-set-up card. Accept any harness, or none.",
       "rationale": "New and in the pipeline (planning), so it is pinned at rank 1. Onboarding currently tells non-Claude users their setup is broken, which contradicts the multi-harness product; the acceptance criteria are concrete.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-5567",
-      "rank": 5,
-      "size": "S",
-      "importance": "high",
-      "score": 76,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply.",
-      "rationale": "New bug: on the default Codex transport the permission setting is silently ignored, so a Read-only choice still lets agents write. A safety setting that does nothing ranks with the top substrate fixes; the fix is small and well specified.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1267,19 +1252,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked.",
       "rationale": "Same class as PAN-5013 and PAN-4666: Herdr is the default backend, and a reader that only knows tmux makes blocked agents look idle to Needs-you and the pending-decision gate. Found while fixing PAN-5681; small and well located.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6190",
-      "rank": 9,
-      "size": "M",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "CHANGES_REQUESTED verdicts never reach Codex-harness work agents; 3 stalls on 2026-12-06 (PAN-6039, 6022, 6134) needed hand relay.",
-      "rationale": "Moved up one tier because a third stall (PAN-6134, PR #6191, 11:03Z) confirms the gap repeats on every Codex-harness changes-requested review, so each one idles until the Flywheel relays it; still needs a supervised handoff (TENET-10).",
       "gate": "auto",
       "planning": "auto"
     },
@@ -1410,19 +1382,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Close-out main-verify fallback walks --first-parent, misses green CI behind a merge commit on main, so pan close is refused.",
       "rationale": "New substrate-improvement bug seen live on PAN-6038: a merge commit on main hides the green run on its second parent, so close-out refuses a merged issue. Small, verified fix in dod-gate.ts; ranked beside PAN-5663, which fixes the same close-out check.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6178",
-      "rank": 11,
-      "size": "S",
-      "importance": "critical",
-      "score": 78,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Verification keeps a CI check failure after the check is re-run green on the same head; blocks close-out and sends false failure feedback.",
-      "rationale": "New substrate bug: verification records the first failed check_run and never re-evaluates when the same check re-runs green on the same head, so close-out is refused (PAN-6151 needed --accept-verification) and work agents get false failure feedback. It sits beside PAN-6127, the other close-out false negative, in the critical band.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2138,6 +2097,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Reaper follow-ups from #6085: overlapping passes after Cloister restart, reviewer dispatch on closed issue, error surfacing",
       "rationale": "New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6210",
+      "rank": 20,
+      "size": "S",
+      "importance": "high",
+      "score": 68,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "8 CodeRabbit findings on merged PAN-6196: isolation Settings save can drop sibling agents values and shows values the launcher ignores.",
+      "rationale": "New follow-up to the just-merged PAN-6196 isolation docs and Settings section. Three Major findings are real defects (a settings save that can drop sibling config values, a UI that reports merged values the launcher does not use, and a docs claim that does not hold for Codex), so it ranks with the other isolation hardening items rather than with routine CodeRabbit tails.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11660,13 +11632,6 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.5
     },
     {
-      "from": "PAN-5567",
-      "to": "PAN-5566",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
-    },
-    {
       "from": "PAN-5575",
       "to": "PAN-5578",
       "type": "informs",
@@ -12269,18 +12234,11 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.6
     },
     {
-      "from": "PAN-6178",
-      "to": "PAN-6127",
+      "from": "PAN-6196",
+      "to": "PAN-6210",
       "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.4
-    },
-    {
-      "from": "PAN-6190",
-      "to": "PAN-5819",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.5
+      "source": "github-ref",
+      "confidence": 1
     },
     {
       "from": "PAN-6197",

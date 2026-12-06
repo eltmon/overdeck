@@ -17,6 +17,8 @@ interface CheckResult {
 
 export interface ClaudeCodeDoctorDeps {
   getStatus?: typeof getClaudeCodeStatus;
+  /** PAN-6202: labels of other ready coding agents; with any, a missing Claude Code is only a note. */
+  readyAgentLabels?: readonly string[];
 }
 
 function installMethodLabel(method: ClaudeInstallMethod): string {
@@ -34,12 +36,10 @@ export async function checkClaudeCode(deps: ClaudeCodeDoctorDeps = {}): Promise<
   const results: CheckResult[] = [];
 
   if (!status.found) {
-    return [{
-      name: 'Claude Code',
-      status: 'error',
-      message: 'Not found on PATH',
-      fix: 'Install Claude Code, then restart Overdeck.',
-    }];
+    const others = deps.readyAgentLabels ?? [];
+    return [others.length > 0
+      ? { name: 'Claude Code', status: 'ok', message: `Not installed (optional: ${others.join(', ')} ready)` }
+      : { name: 'Claude Code', status: 'warn', message: 'Not found on PATH', fix: 'Install Claude Code or another coding agent, then restart Overdeck.' }];
   }
 
   if (status.version === null) {

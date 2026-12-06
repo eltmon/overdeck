@@ -1,0 +1,274 @@
+{
+  "version": "1",
+  "issueId": "PAN-6196",
+  "created": "2026-12-06T14:59:26.135Z",
+  "updated": "2026-12-06T16:12:48.124Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T16:01Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T16:01:34.636Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T16:05Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-06T16:05:39.285Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T16:08:34.091Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T16:09Z] review-agent → CHANGES-REQUESTED — seq 3",
+      "timestamp": "2026-12-06T16:09:48.440Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T16:12Z] ci-monitor → FAILED — seq 4",
+      "timestamp": "2026-12-06T16:12:48.124Z"
+    }
+  ],
+  "items": {
+    "config-exports": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T14:59:26.135Z",
+      "doneAt": "2026-12-06T15:03:10.253Z"
+    },
+    "config-exports.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:03:10.253Z"
+    },
+    "config-exports.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:03:10.253Z"
+    },
+    "config-exports.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:03:10.253Z"
+    },
+    "settings-door": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:03:19.207Z",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-door.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-door.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-door.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-door.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-door.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:12:32.653Z"
+    },
+    "settings-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:12:39.981Z",
+      "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "settings-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "settings-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "settings-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "settings-route.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:20:29.204Z"
+    },
+    "isolation-default-seeder": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:20:35.860Z",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "isolation-default-seeder.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:24:53.693Z"
+    },
+    "seed-on-install-sync": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:25:00.086Z",
+      "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "seed-on-install-sync.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "seed-on-install-sync.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "seed-on-install-sync.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "seed-on-install-sync.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "settings-ui": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:30:53.635Z",
+      "doneAt": "2026-12-06T15:39:29.261Z"
+    },
+    "settings-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:29.261Z"
+    },
+    "settings-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:29.261Z"
+    },
+    "settings-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:29.261Z"
+    },
+    "settings-ui.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:39:29.261Z"
+    },
+    "settings-screenshot": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:39:37.298Z",
+      "doneAt": "2026-12-06T15:48:37.422Z"
+    },
+    "settings-screenshot.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:48:37.422Z"
+    },
+    "settings-screenshot.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:48:37.422Z"
+    },
+    "settings-screenshot.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:48:37.422Z"
+    },
+    "docs-user-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:48:45.392Z",
+      "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-user-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-user-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-user-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-user-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:50:08.174Z"
+    },
+    "docs-settings-reference": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:50:13.057Z",
+      "doneAt": "2026-12-06T15:51:00.882Z"
+    },
+    "docs-settings-reference.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:00.882Z"
+    },
+    "docs-settings-reference.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:00.882Z"
+    },
+    "docs-developer": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:51:04.625Z",
+      "doneAt": "2026-12-06T15:51:56.148Z"
+    },
+    "docs-developer.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:56.148Z"
+    },
+    "docs-developer.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:51:56.148Z"
+    },
+    "settings-ui.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T15:53:48.999Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T16:01:34Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6196\n\nPull request: https://github.com/eltmon/overdeck/pull/6206 (head `2d741fac`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146145907990/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47669763071/job/146145907990  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contracts/telemetry-client-route.test.ts\u001b[2m > \u001b[22mclientRouteOf\u001b[2m > \u001b[22mhas every non-DELETE NO_LOSS_MATRIX /api/ surface in client_route_area\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/contracts/telemetry-client-route.test.ts\u001b[2m > \u001b[22mclientRouteOf\u001b[2m > \u001b[22mhas every non-DELETE NO_LOSS_MATRIX /api/ surface in client_route_area\n\u001b[31m\u001b[1mAssertionError\u001b[22m: GET /api/agent-isolation/settings first segment \"agent-isolation\" missing from client_route_area: expected [ 'access-tokens', 'account', …(126) ] to include 'agent-isolation'\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/contracts/telemetry-client-route.test.ts:\u001b[2m50:99\u001b[22m\u001b[39m\n    \u001b[90m 48|\u001b[39m       \u001b[35mconst\u001b[39m segment \u001b[33m=\u001b[39m pathPart\u001b[33m.\u001b[39m\u001b[34mslice\u001b[39m(\u001b[32m'/api/'\u001b[39m\u001b[33m.\u001b[39mlength)\u001b[33m.\u001b[39m\u001b[34msplit\u001b[39m(\u001b[32m'/'\u001b[39m)[\u001b[34m0\u001b[39m]\u001b[33m;\u001b[39m\n    \u001b[90m 49|\u001b[39m       \u001b[35mif\u001b[39m (\u001b[33m!\u001b[39msegment) \u001b[35mcontinue\u001b[39m\u001b[33m;\u001b[39m\n    \u001b[90m 50|\u001b[39m       expect(areas, `${entry.surface} first segment \"${segment}\" missi…\n    \u001b[90m   |\u001b[39m                                                                                                   \u001b[31m^\u001b[39m\n    \u001b[90m 51|\u001b[39m     }\n    \u001b[90m 52|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m839 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (841)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T16:05:39Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6196\n\n# Review — PAN-6196\n## Verdict: CHANGES REQUESTED — the new route breaks two CI telemetry-contract tests (missing `agent-isolation` route area and `docs/TELEMETRY.md` drift)\n\n## Context\n- Run ID: agent-pan-6196-review-2d741fac\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196/.pan/review/agent-pan-6196-review-2d741fac/context.json\n- Branch / workspace: feature/pan-6196 — /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196\n- PR: https://github.com/eltmon/overdeck/pull/6206\n- HEAD reviewed: 2d741fac5e26cc547c881b66e9f3c6d30e919401\n- Base / prior cycle SHA: merge-base 980143906fc7b1eaa39e4e363f6c99e5b35e32f6; no prior review cycle (`.pan/review/` holds only this run)\n- PRD: .pan/drafts/PAN-6196.md (FR-1..FR-8, NFR-1..NFR-5, AC-1..AC-10)\n\n## Blocking Findings\n\n### [correctness] New route is only half-registered in the telemetry contract; two CI test shards are red — `packages/contracts/src/telemetry.ts:455` and `docs/TELEMETRY.md`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect (plus a PRD omission: WI-3 never mentions the telemetry contract); in_pr_scope. Violates NFR-4 (the project's tests must pass).\n- Trigger and changed-code connection: the PR adds `GET`/`PUT /api/agent-isolation/settings` to `route-scopes.ts` and the no-loss matrix, and adds `\"/api/agent-isolation/settings\"` to `TELEMETRY_CLIENT_ROUTES` in `packages/contracts/src/telemetry.ts`. It does not add the route's first segment `\"agent-isolation\"` to `TELEMETRY_CLIENT_ROUTE_AREAS` (line 455; sorted list, belongs between `\"agent-directory\"` and `\"agent-requests\"`), and it does not update the telemetry catalog in `docs/TELEMETRY.md`, which `tests/unit/telemetry-docs.test.ts` requires to match the runtime contract exactly.\n- Expected / observed / impact: expected the CI test shards to pass on the PR head. Observed on run 47669763071 for head 2d741fac:\n  - `test-shard (2/4)` FAIL — `tests/unit/telemetry-docs.test.ts > telemetry documentation > keeps every event, property, and allowed value domain in exact contract sync`: the runtime `client_route` domain has `/api/agent-isolation/settings` and `docs/TELEMETRY.md` does not.\n  - `test-shard (3/4)` FAIL — `tests/unit/contracts/telemetry-client-route.test.ts > clientRouteOf > has every non-DELETE NO_LOSS_MATRIX /api/ surface in client_route_area`: `GET /api/agent-isolation/settings first segment \"agent-isolation\" missing from client_route_area`.\n  Impact: the PR's CI test job is red, so it cannot pass the pipeline's test gate. At runtime, `clientRouteOf` (`telemetry.ts:884-889`) sets `route_area` only when the second path segment is in `TELEMETRY_CLIENT_ROUTE_AREAS`, so a failed-request event for this route reports `route_area: \"other\"` (the `route` itself still maps).\n- Evidence: `gh pr checks` on the PR and the job logs (`gh api repos/eltmon/overdeck/actions/jobs/146145908195/logs`, `…/146145907990/logs`). Both failures name only this PR's route. The other shards that had finished passed (1/4 passed; 4/4 still pending at review time).\n- Fix: (1) in `packages/contracts/src/telemetry.ts`, add `\"agent-isolation\",` to `TELEMETRY_CLIENT_ROUTE_AREAS` between `\"agent-directory\"` and `\"agent-requests\"`; (2) in `docs/TELEMETRY.md`, the property-domain table row `client_route` (line 194): insert `` `/api/agent-isolation/settings`, `` after `` `/api/agent-directory`, ``; and row `client_route_area` (line 195): insert `` `agent-isolation`, `` after `` `agent-directory`, ``. Then run `npx vitest run tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts`.\n\n## Non-blocking Findings\n\n1. **~ Seeder skips an empty `agents:` or `agents.isolation:` block, while the door and launcher treat it as absent** — `src/lib/agent-isolation/explicit-default.ts:49-57`. `doc.getIn(['agents'])` returns `null` for `agents:` with no value, and `null !== undefined && !isMap(null)` sends it to the \"not a mapping, skipping\" branch. Probe (scratch tsx script against a temp file): `agents:\\n` and `agents:\\n  isolation:\\n` both return `skipped` with a \"block is not a mapping\" log line, while `readAgentIsolationSettings` reads both as all-default and `saveAgentIsolationSettings({enabled:false})` writes them fine. Impact: such a config logs a misleading line on every `pan sync` and never gets the explicit value, so Settings keeps showing \"Code default\". Rare and harmless; fix by treating `null` like `undefined` in both checks (matching `assertDocumentShape` in `settings.ts`). The PRD table's \"present but not a mapping\" wording permits the current reading, so this is a refinement, not a spec violation.\n2. **~ The seeder writes silently and logs to stderr** — `src/lib/agent-isolation/explicit-default.ts:30,71`. PRD §6.5's `written` row specifies one log line, `[overdeck] agents.isolation.enabled: true written to <path> (the code default)`, and a default logger of `console.log`. The code returns `'written'` with no log line, and its default logger is `console.warn`. WI-4's tests and AC-4 do not assert either, so this is a spec deviation without blocking impact: the operator gets no notice that `pan install`/`pan sync` edited their `config.yaml`. Add the line on the `written` path.\n3. **~ Controls are live before the settings load** — `AgentIsolationSection.tsx`: `rowsDisabled = saving` only, so during the initial GET both switches render \"off\" (`settings?.enabled === true` is false) and are clickable; a click in that window sends `{ enabled: true }` from a stale picture. Disable the controls while `settings` is undefined.\n4. **? Screenshot mock is internally inconsistent** — `.pan/uat/PAN-6196/agent-isolation-section.png` shows \"Isolate pipeline agents\" off with \"Code default\", but the code default is `true`, so the real server can never return that pair. It does not affect AC-7 (the panel is shown), but a future reader may misread it.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| src/lib/agent-isolation/settings.ts | reviewed — door matches PRD §6.3; structural pre-check, post-edit validation before write, serialized via `runSettingsWriteSerialized`, `writeFileAtomic` 0600, `clearConfigCache` |\n| src/lib/agent-isolation/config.ts | reviewed — refactor keeps warning text and behavior; `allowWriteEntryProblem` shared |\n| src/lib/agent-isolation/explicit-default.ts | reviewed — leaf imports only; never throws; advisories 1 and 2 |\n| src/lib/config-yaml/schema-agent-isolation.ts | reviewed — `AGENT_ISOLATION_DEFAULT_ENABLED = true` (NFR-1) |\n| src/dashboard/server/routes/agent-isolation.ts | reviewed — 400/422 mapping, `rejectUnsafeDashboardMutationRequest` before body read on PUT; sync throw from `validatePatch` is inside the try |\n| src/dashboard/server/route-scopes.ts | reviewed — both rows `admin` |\n| src/dashboard/server/server.ts | reviewed — layer registered |\n| packages/contracts/src/telemetry.ts | reviewed — blocking finding (route area missing) |\n| tests/unit/lib/overdeck/no-loss-matrix.ts | reviewed — two rows |\n| src/cli/commands/install.ts | reviewed — seeder on the line before `installIsolationPrerequisites`; runs after the permission-mode pin (`cli/index.ts:1086` runs before any verb), so creating config.yaml cannot change PAN-5151's new-install detection |\n| src/cli/commands/sync.ts | reviewed — guarded by `!dryRun && !backupOnly`, before the `--if-changed` shortcut |\n| src/dashboard/frontend/src/components/Settings/SettingsPage.tsx | reviewed — rendered after SecuritySection, no nav item (D-4); the existing `SettingsPage.test.ts` imports only a helper and renders no page, so the new GET cannot trip a strict fetch mock there (ran it: 28/28 pass) |\n| src/dashboard/frontend/src/components/Settings/hooks/useAgentIsolationSettings.ts | reviewed — coalescing drain mirrors useSemgrepSettings; cancels reads before `setQueryData`; no refetchInterval |\n| src/dashboard/frontend/src/components/Settings/sections/AgentIsolationSection.tsx | reviewed — all FR-6 elements, test ids and copy present; advisory 3 |\n| src/dashboard/frontend/src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx | reviewed — 8 cases |\n| src/dashboard/server/routes/__tests__/agent-isolation.test.ts | reviewed |\n| src/lib/agent-isolation/__tests__/{config,settings,explicit-default}.test.ts | reviewed — temp config paths only |\n| tests/cli/commands/sync-mirror.test.ts | reviewed — seeder mocked; normal run calls once, dry run zero |\n| scripts/frontend-test-subset.txt | reviewed — test listed in sorted position |\n| configuration/agent-isolation.mdx | reviewed — new section at line 16 before \"What this release covers\" (line 66); \"It is on by default.\" gone; limitations table complete |\n| reference/settings.mdx | reviewed — Security row names `agents.isolation` and links the page |\n| docs/AGENT-ISOLATION.md | reviewed — names door, both exports, seeder |\n| changelog.d/pan-6196.md | reviewed |\n| .overdeck/context/codebase/concerns.md | reviewed — accurate correction of the strip list |\n| .pan/uat/PAN-6196/agent-isolation-section.png | reviewed (viewed) — advisory 3 |\n| .pan/drafts/PAN-6196.md, .pan/continues/*.json, .pan/specs xBRIEF | not applicable — planning artifacts, read for requirements |\n\n### Dimensions\n- **Correctness:** blocking telemetry-contract finding; seeder null-block edge (advisory). Door save validates input before opening the file and validates the edited document before writing, so no refusal writes. Path consistency: the door's `getGlobalConfigPath()` and the seeder's `join(getOverdeckHome(),'config.yaml')` both resolve to `<OVERDECK_HOME>/config.yaml`.\n- **Security:** both routes `admin` in `route-scopes.ts`, so an isolated agent's token cannot flip the switch; PUT checks CSRF/mutation headers first; `allow_write` entries the launcher would drop (relative, or covering the Overdeck home; `/` is covered because `within(home, '/')` is true in `coversOverdeckHome`) are refused at save with 400. No new trust boundary beyond the operator's own dashboard session.\n- **Performance:** one small async read per `pan sync` (before the `--if-changed` shortcut) and per Settings GET; no polling; no sync child processes in server-reachable code (NFR-3 met).\n- **Requirements/UX:** see AC matrix (PRD §7 work items WI-1..WI-10 and §9 ACs read); panel journey covers load, error, save, and server-error states; advisory 3 for the loading window; advisory 2 for the missing seeder log line.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 | met | config.test.ts passes locally |\n| AC-2 | met | settings.test.ts passes (11 cases incl. comment preservation, 400s, 422s, file unchanged) |\n| AC-3 | met | route test passes (GET/PUT mapping, 401 without headers, admin scopes); no-loss matrix rows present and its test passes |\n| AC-4 | met | explicit-default.test.ts passes (written/present/skipped incl. ENOTDIR) |\n| AC-5 (call sites + sync-mirror test) | met | call sites as specified; sync-mirror.test.ts proves one call vs none on dry run |\n| AC-5 (`pan sync --dry-run` on a throwaway home leaves no config.yaml) | unverified | not rerun by review; the `!options.dryRun` guard and the unit test cover the same path |\n| AC-6 | met | 8/8 frontend cases pass; listed in frontend-test-subset.txt |\n| AC-7 (PNG exists and shows the panel) | met | viewed the PNG |\n| AC-7 (mocked capture; real config.yaml sha256 unchanged) | unverified | capture-time evidence is not reproducible by review |\n| AC-8 | met | heading order and table verified in the mdx |\n| AC-9 | met | Settings reference row updated; changelog present; CI `lint` passed on this head |\n| AC-10 | met | docs/AGENT-ISOLATION.md paragraph |\n| NFR-4 (tests pass) | **unmet** | CI test-shard 2/4 and 3/4 fail on this head (blocking finding) |\n\n## Verification\n- `npx vitest run` on settings/explicit-default/config lib tests, the route test, sync-mirror and no-loss-matrix tests: 6 files, 76 tests passed.\n- Frontend: `npx vitest run src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx`: 8/8 passed.\n- `npm run lint:effect-diagnostics` (run once for this HEAD): passed — 227 known findings, none new.\n- Probe (scratch tsx script, temp config file, temp OVERDECK_HOME): seeder vs door on empty `agents:` / `agents.isolation:` blocks — confirmed advisory 1.\n- CI for head 2d741fac (run 47669763071, rechecked before signaling): `overdeck/test` verification gate passed (typecheck+lint); build, lint, all four lint-groups, integrations, smoke test passed; test-shard 1/4 and 4/4 passed; **test-shard 2/4 and 3/4 failed** (blocking finding); test-e2e, bare-host-linux and CodeRabbit still pending (unverified).\n- Existing `src/dashboard/frontend/src/components/Settings/__tests__/SettingsPage.test.ts`: 28/28 passed.\n- Full test suite not run locally, per the review role.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196/.pan/review/agent-pan-6196-review-2d741fac/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6196 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T16:09:48Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6196\n\n# Review — PAN-6196\n## Verdict: CHANGES REQUESTED — `docs/TELEMETRY.md` is still not updated at the committed HEAD, so `tests/unit/telemetry-docs.test.ts` still fails (the fix sits uncommitted in the worktree)\n\n## Context\n- Run ID: agent-pan-6196-review-185b0c6b\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196/.pan/review/agent-pan-6196-review-185b0c6b/context.json\n- Branch / workspace: feature/pan-6196 — /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196\n- PR: https://github.com/eltmon/overdeck/pull/6206\n- HEAD reviewed: 185b0c6bd69032bbdaff3b425b7b1e1816fde00e (matches `origin/feature/pan-6196`)\n- Prior cycle: agent-pan-6196-review-2d741fac at 2d741fac5e26cc547c881b66e9f3c6d30e919401 (CHANGES REQUESTED, telemetry contract)\n- Base: merge-base 980143906fc7b1eaa39e4e363f6c99e5b35e32f6\n\n## Change since the prior cycle\n`git log 2d741fac..185b0c6b` has one commit, `fix(telemetry): add agent-isolation to TELEMETRY_CLIENT_ROUTE_AREAS`. It changes `packages/contracts/src/telemetry.ts` (+1 line) and `.pan/continues/PAN-6196.xbrief.json`. No other source, test or doc file changed.\n\n## Blocking Findings\n\n### [correctness] Prior blocker half-fixed: `docs/TELEMETRY.md` still lacks the new route and area — `docs/TELEMETRY.md:194-195`\n- Severity: ! (MUST)\n- Classification / requirement scope: implementation defect, in_pr_scope (NFR-4: the project's tests pass). Same root cause as cycle 1's blocker.\n- Trigger and changed-code connection: the PR adds `/api/agent-isolation/settings` to `TELEMETRY_CLIENT_ROUTES` and, since this cycle, `agent-isolation` to `TELEMETRY_CLIENT_ROUTE_AREAS`. `tests/unit/telemetry-docs.test.ts` requires the property-domain table in `docs/TELEMETRY.md` to equal the runtime contract exactly.\n- Expected / observed / impact: expected both domains in the doc to list the new values. Observed: `git show HEAD:docs/TELEMETRY.md | grep -c agent-isolation` returns `0`. Cycle 1's CI log for this same test (job 146145908195) showed the exact missing `client_route` entry; this cycle adds a second missing value (`agent-isolation` in `client_route_area`). So CI test-shard 2/4 will fail again on this head. The `client_route_area` half of cycle 1's blocker, `tests/unit/contracts/telemetry-client-route.test.ts`, is fixed by the new commit.\n- Evidence: static check of the committed blob above. Running both telemetry tests in the workspace passes (14/14), but only because `git status` shows an uncommitted `docs/TELEMETRY.md` edit (2 lines, 2 `agent-isolation` hits). Reviews evaluate the committed HEAD, so that local pass is not evidence for 185b0c6b. CI for 185b0c6b was still pending (all test shards) at review time.\n- Fix: commit and push the pending `docs/TELEMETRY.md` edit: in row `client_route` (line 194), `` `/api/agent-isolation/settings`, `` after `` `/api/agent-directory`, ``; in row `client_route_area` (line 195), `` `agent-isolation`, `` after `` `agent-directory`, ``. Then re-request review.\n\n## Non-blocking Findings\nCarried over from cycle 1, unchanged at this HEAD:\n1. **~** The seeder treats an empty `agents:` / `agents.isolation:` (YAML null) block as \"not a mapping\" and skips it, while the door and launcher treat it as absent (`explicit-default.ts:49-57`).\n2. **~** The seeder writes without the PRD §6.5 log line and defaults its logger to `console.warn`, not `console.log` (`explicit-default.ts:30,71`).\n3. **~** Panel controls are clickable before the initial GET resolves (`AgentIsolationSection.tsx`, `rowsDisabled = saving` only).\n4. **?** The screenshot mock pairs `enabled: false` with source `default`, which the real server cannot return.\n\nThe worktree also holds uncommitted edits to `explicit-default.ts`, its test, `AgentIsolationSection.tsx` and its test, apparently aimed at advisories 1–3. They are not part of HEAD and were not reviewed; next cycle will review them once committed.\n\n## Coverage\n- Delta since prior cycle: `packages/contracts/src/telemetry.ts` reviewed — `\"agent-isolation\"` inserted in sorted position; `clientRouteOf` (`telemetry.ts:884-889`) now maps the route's area. `.pan/continues/PAN-6196.xbrief.json`: not applicable (plan bookkeeping).\n- Every other changed file is byte-identical to the cycle-1 head (`git diff --stat 2d741fac 185b0c6b` lists only the two files above). Cycle 1's file ledger, four-dimension review and AC evidence (`.pan/review/agent-pan-6196-review-2d741fac/review.md`) therefore stand: correctness of the door, routes and seeder; admin-only scopes and mutation-header check (security); one small async read per sync/GET (performance); AC-1..AC-4, AC-6, AC-8..AC-10 met; AC-5's dry-run throwaway-home clause and AC-7's sha256 clause unverified.\n- NFR-4: unmet at this HEAD (blocking finding).\n\n## Verification\n- `git diff 2d741fac5e2 185b0c6bd69` — one-line contract change plus plan file.\n- `git show HEAD:docs/TELEMETRY.md | grep -c agent-isolation` → 0; working-tree copy → 2 (uncommitted).\n- `npx vitest run tests/unit/telemetry-docs.test.ts tests/unit/contracts/telemetry-client-route.test.ts` in the workspace → 14/14 passed, against the uncommitted doc; not evidence for HEAD.\n- `git ls-remote origin refs/heads/feature/pan-6196` → 185b0c6b, so the doc edit is not pushed either.\n- CI for 185b0c6b: all test shards, build, lint-groups (core, effect) and e2e pending at review time; unverified.\n- `npm run lint:effect-diagnostics`: reused cycle-1 pass; the only TS delta is one string literal in a const array, so no new diagnostic is possible.\n\n## Scope Note\nSecond cycle on the same root cause. The work agent appears to have the fix written but not committed when review was dispatched; the operator may want review requests to wait for a clean, pushed tree.\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6196/.pan/review/agent-pan-6196-review-185b0c6b/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6196 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 4,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T16:12:48Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6196\n\nPull request: https://github.com/eltmon/overdeck/pull/6206 (head `185b0c6b`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146149377450/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47670819154/job/146149377450  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/telemetry-docs.test.ts\u001b[2m > \u001b[22mtelemetry documentation\u001b[2m > \u001b[22mkeeps every event, property, and allowed value domain in exact contract sync\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { events: { …(31) }, …(1) } to deeply equal { events: { …(31) }, …(1) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -121,11 +121,10 @@\u001b[39m\n\u001b[2m        \"other\",\u001b[22m\n\u001b[2m      ],\u001b[22m\n\u001b[2m      \"client_route\": [\u001b[22m\n\u001b[2m        \"/api/activity\",\u001b[22m\n\u001b[2m        \"/api/agent-directory\",\u001b[22m\n\u001b[32m-       \"/api/agent-isolation/settings\",\u001b[39m\n\u001b[2m        \"/api/agent-requests\",\u001b[22m\n\u001b[2m        \"/api/agents\",\u001b[22m\n\u001b[2m        \"/api/agents/:id/answer-question\",\u001b[22m\n\u001b[2m        \"/api/agents/:id/classify-completion\",\u001b[22m\n\u001b[2m        \"/api/agents/:id/conversation\",\u001b[22m\n\u001b[33m@@ -365,11 +364,10 @@\u001b[39m\n\u001b[2m        \"access-tokens\",\u001b[22m\n\u001b[2m        \"account\",\u001b[22m\n\u001b[2m        \"activity\",\u001b[22m\n\u001b[2m        \"admin\",\u001b[22m\n\u001b[2m        \"agent-directory\",\u001b[22m\n\u001b[32m-       \"agent-isolation\",\u001b[39m\n\u001b[2m        \"agent-requests\",\u001b[22m\n\u001b[2m        \"agents\",\u001b[22m\n\u001b[2m        \"anywhere\",\u001b[22m\n\u001b[2m        \"artifacts\",\u001b[22m\n\u001b[2m        \"autopreso\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/telemetry-docs.test.ts:\u001b[2m74:36\u001b[22m\u001b[39m\n    \u001b[90m 72|\u001b[39m\n    \u001b[90m 73|\u001b[39m   it('keeps every event, property, and allowed value domain in exact c…\n    \u001b[90m 74|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[34mcatalogDrift\u001b[39m(markdown))\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                                    \u001b[31m^\u001b[39m\n    \u001b[90m 75|\u001b[39m       events\u001b[33m:\u001b[39m \u001b[34mruntimeCatalog\u001b[39m()\u001b[33m,\u001b[39m\n    \u001b[9\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m839 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (841)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

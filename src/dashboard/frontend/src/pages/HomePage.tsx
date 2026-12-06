@@ -133,7 +133,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
 
         <div className="mt-[18px]"><HomeComposer mode="advanced" /></div>
 
-        {setup.valid && setup.requiredFailing && <div className="mt-6"><GetSetUpCard onOpenSettings={onOpenSettings} /></div>}
+        {setup.valid && setup.showCard && <div className="mt-6"><GetSetUpCard onOpenSettings={onOpenSettings} /></div>}
 
         {memoryFailure && <MemoryFailureAlert failure={memoryFailure} onOpenSettings={onOpenSettings} />}
 
@@ -169,7 +169,7 @@ export function HomePage({ onNewProject, onSelectProject, onOpenSettings, now }:
           </>
         )}
 
-        {setup.valid && !setup.requiredFailing && <SetupStrip showMemory={false} onOpenSettings={onOpenSettings} />}
+        {setup.valid && !setup.showCard && <SetupStrip showMemory={false} onOpenSettings={onOpenSettings} />}
       </div>
     </div>
   );

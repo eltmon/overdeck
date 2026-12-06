@@ -29,7 +29,7 @@ This command:
 - Creates necessary configuration directories
 - Installs the Claude Code heartbeat hooks (git hooks for registered projects come from `pan sync`)
 
-The prerequisite gate only fails on Node, git, and (under the tmux backend) tmux. Docker, ast-grep, and (under Herdr) tmux print a yellow warning instead of failing, and installation continues.
+The prerequisite gate only fails on Node, git, and (under the tmux backend) tmux. Docker, ast-grep, and (under Herdr) tmux print a yellow warning instead of failing, and installation continues. A **Coding agent** line reports which coding agent (Claude Code, Codex, Pi, OpenCode or another) is ready; it only warns, and `pan install` does not install one for you.
 
 ## pan sync
 
@@ -67,12 +67,13 @@ pan doctor
 ```
 
 Checks:
-- Node.js and the Claude CLI are installed (errors when missing; the CLI itself needs Node 22.16 or later)
+- Node.js is installed (an error when missing; the CLI needs Node 22.16 or later)
+- A coding agent is installed and signed in (a warning when none is ready, never an error); a missing Claude Code is only a note when another coding agent is ready
 - Git installation
 - Docker installation (an optional warning), its bridge-network pool and compose-label drift
 - tmux installation (a warning, not an error, when Herdr is the terminal backend)
 - Herdr terminal backend: binary, server and config (errors when Herdr is selected but unavailable)
-- Claude Code and GitHub CLI login state (warnings)
+- Claude Code and GitHub CLI login state (warnings; the Claude login is a note when another coding agent is ready)
 - GitHub CLI (an optional warning)
 - Overdeck directories (`~/.overdeck`, skills, commands, agents) and `~/.overdeck.env`
 - Whether `LINEAR_API_KEY` is set (presence only, a warning)

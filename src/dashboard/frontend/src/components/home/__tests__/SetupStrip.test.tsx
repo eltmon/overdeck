@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SetupStrip } from '../SetupStrip';
 import { openSettingsSection } from '../../../lib/settingsSection';
 import { useUiMode } from '../../../lib/simple/uiMode';
+import { CODING_AGENT_CASE_INSTALLED, CODING_AGENT_CASES, codingAgentChecks } from './codingAgentFixtures';
 
 const anywhere = vi.hoisted(() => ({ needsSetUp: false }));
 vi.mock('../AnywhereSetUpRow', () => ({
@@ -93,5 +94,32 @@ describe('SetupStrip', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Set up' }));
     fireEvent.click(screen.getByRole('button', { name: 'Anywhere row' }));
     expect(openSettingsSection).toHaveBeenCalledWith('anywhere');
+  });
+
+  describe('default coding agent not ready (PAN-6202 FR-8)', () => {
+    function caseReport(key: 'A' | 'F') {
+      const base = report();
+      return { ...base, checks: [...base.checks, ...codingAgentChecks(CODING_AGENT_CASE_INSTALLED[key])], codingAgents: CODING_AGENT_CASES[key] };
+    }
+
+    it('case A: names the default model\'s missing coding agent and Set up opens the card', async () => {
+      renderStrip(caseReport('A'));
+      const strip = await screen.findByTestId('home-setup-strip');
+      expect(strip).toHaveTextContent('Default model needs Claude');
+      fireEvent.click(screen.getByRole('button', { name: 'Set up' }));
+      expect(screen.queryByTestId('home-setup-strip')).not.toBeInTheDocument();
+      expect(screen.getByText('Get set up')).toBeInTheDocument();
+    });
+
+    it('case A (Advanced): uses the full coding agent name', async () => {
+      useUiMode.setState({ mode: 'advanced' });
+      renderStrip(caseReport('A'));
+      expect(await screen.findByTestId('home-setup-strip')).toHaveTextContent('Default model needs Claude Code');
+    });
+
+    it('case F: a ready default names nothing', async () => {
+      renderStrip(caseReport('F'));
+      expect(await screen.findByTestId('home-setup-strip')).not.toHaveTextContent('Default model needs');
+    });
   });
 });

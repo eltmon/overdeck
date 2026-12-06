@@ -208,6 +208,7 @@ const TELEMETRY_MCP_TOOLS = [
 const TELEMETRY_CLIENT_ROUTES = [
   "/api/activity",
   "/api/agent-directory",
+  "/api/agent-isolation/settings",
   "/api/agent-requests",
   "/api/agents",
   "/api/agents/:id/answer-question",
@@ -473,6 +474,7 @@ const TELEMETRY_CLIENT_ROUTE_AREAS = [
   "activity",
   "admin",
   "agent-directory",
+  "agent-isolation",
   "agent-requests",
   "agents",
   "anywhere",

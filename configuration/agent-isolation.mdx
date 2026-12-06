@@ -9,7 +9,59 @@ description: "How Overdeck stops Claude Code work, review, test and other pipeli
 Every agent Overdeck launches runs as your user. Before agent isolation, any agent could act as you on the
 dashboard in one command: read `~/.overdeck/internal-token`, ask the dashboard for a root session from
 `127.0.0.1`, or type into another agent's pane through the Herdr or tmux socket. Agent isolation closes those
-paths for Claude Code pipeline agents, except for the residual risks listed below. It is on by default.
+paths for Claude Code pipeline agents, except for the residual risks listed below. The code default turns it
+on. `pan install` and `pan sync` write that value into `config.yaml` the first time they run, so the setting is
+always explicit; Settings shows the value in use and whether it comes from `config.yaml` or the code default.
+
+## What it blocks and what it costs
+
+### What it protects
+
+Agent isolation stops a pipeline agent from reading your credentials or acting as you on the dashboard. Without
+it, any agent you launch could read `~/.overdeck/internal-token`, mint itself a root session, or send keys into
+another agent's pane.
+
+### What an isolated agent cannot do
+
+An isolated agent gets its own access token instead of yours, and a Claude Code agent also runs its Bash calls
+in an OS sandbox (bubblewrap on Linux) under a policy Overdeck writes. It cannot read the internal token or any
+other secret file, mint a root dashboard session, reach operator-only routes, or write outside its workspace and
+the paths you explicitly allow. See "What an isolated agent uses instead" and "What an isolated Claude Code
+agent cannot reach" below for the full list.
+
+### Known limitations (as of 2026-12-06)
+
+| Limitation | Tracking | Status |
+| --- | --- | --- |
+| Sandboxed agents cannot record a branch upstream, so `pan task done` refuses items | [#6133](https://github.com/eltmon/overdeck/issues/6133) | open |
+| Sandbox mount-point placeholders (`.bashrc`, `.gitconfig`, `.vscode`, …) show as untracked files and block `pan done` | [#6162](https://github.com/eltmon/overdeck/issues/6162) | open |
+| Agents launched before the fix left a 0-byte read-only `.git/config.lock` that blocked every new workspace | [#6110](https://github.com/eltmon/overdeck/issues/6110) | fixed: lock names are never denied, and a launch removes a leftover 0-byte read-only `*.lock` placeholder older than 10 s |
+| The dashboard's peer check walked isolated process trees on every request and took the dashboard down | [#6136](https://github.com/eltmon/overdeck/issues/6136) | fixed |
+| SSH push is unavailable in the sandbox, so SSH-remote projects (all MYN repos) cannot deliver | [#6131](https://github.com/eltmon/overdeck/issues/6131) | open |
+| `npm run lint:skills` fails in the sandbox: forwarded verbs reject `--help` | [#6197](https://github.com/eltmon/overdeck/issues/6197) | open |
+| A setting change reaches new launches only; running agents keep their launch policy until restarted | by design | — |
+
+### Who is isolated
+
+Any agent whose token role is other than `conversation` or `flywheel`: work, worker, plan, strike, sequencer,
+knowledge, review, test and ship agents, and lane or worker conversations. Your own conversations and the
+Flywheel are never isolated; they keep the operator credential and run exactly as before.
+
+### Turn it on or off
+
+Go to **Settings → Security → Agent isolation** for the `enabled`, `allow_docker` and `allow_write` switches,
+or edit `agents.isolation` in `~/.overdeck/config.yaml` directly (see "Settings" below for the keys). Either
+way, a change applies only to agents launched after you save it: a running agent keeps the sandbox policy it
+started with until it restarts. Turning isolation off takes effect for the dashboard's peer trust right away,
+though — a running isolated agent is treated as a trusted local caller again as soon as you save.
+
+### When to keep it off
+
+Keep agent isolation off until [#6132](https://github.com/eltmon/overdeck/issues/6132)'s zero-operator-prompt
+end-to-end test passes: today, a sandboxed agent can still need your help to work around the limitations
+above. Once `pan install` or `pan sync` writes `enabled: true` into your `config.yaml`, that written value
+is explicit — a later change to the shipped code default does not change it; you turn it off yourself if you
+want it off.
 
 ## What this release covers (layer 1)
 
@@ -125,6 +177,9 @@ writable paths.
 | pi, ohmypi, kimi-code, opencode, grok, antigravity, prime-agent, acp | `none` | Its own token only. The agent can still read your secret files. |
 
 ## Settings
+
+**Settings → Security → Agent isolation** shows and edits all three keys, with a source label — `From
+config.yaml` or `Code default (not set in config.yaml)` — next to each.
 
 The keys live in `~/.overdeck/config.yaml` only. A project's `.pan.yaml` cannot set them.
 

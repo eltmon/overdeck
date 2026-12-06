@@ -146,6 +146,17 @@ session socket is missing, agent launches fail and `pan doctor` exits 1. Doctor 
 
 Under an explicit tmux backend only the `Terminal backend` row appears.
 
+### Coding agent
+
+Overdeck runs without a coding agent; agents need one. Doctor prints:
+
+| Row | Fix when it warns |
+| --- | --- |
+| `Coding agent` | Install and sign in to one coding agent. Claude Code: run `claude`, then `/login`. Codex: `codex login`. Pi: add a provider API key in Settings → Providers. |
+
+A missing or signed-out Claude Code is only a note (`ok`) when another coding agent is ready, and none
+of these rows is ever an error.
+
 ### 7. Plan home `.pan/` tracking
 
 Planning artifacts are committed under `.pan/` in each project's plan home. Before the Cut, Overdeck
