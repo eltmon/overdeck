@@ -206,6 +206,21 @@ const EXPECTED_TITLES: Record<string, string> = {
   lane_stop: 'Stop lane',
   lane_wait: 'Wait for lane report',
   lane_report: 'File lane report',
+  browser_status: 'Browser status',
+  browser_tabs: 'List browser tabs',
+  browser_open: 'Open browser page',
+  browser_close: 'Close browser tab',
+  browser_release: 'Release browser tab',
+  browser_navigate: 'Navigate browser',
+  browser_snapshot: 'Read browser page',
+  browser_screenshot: 'Screenshot browser page',
+  browser_act: 'Act on browser page',
+  browser_query: 'Query browser page',
+  browser_evaluate: 'Run JavaScript in page',
+  browser_wait: 'Wait for browser condition',
+  browser_dialog: 'Answer browser dialog',
+  browser_resize: 'Resize browser viewport',
+  browser_set_appearance: 'Set browser color scheme',
 };
 
 describe('tools/list titles and hints (PAN-6237)', () => {
@@ -270,6 +285,7 @@ describe('tools/list titles and hints (PAN-6237)', () => {
     ['SELF_TOOLS', SELF_TOOLS],
     ['DELEGATE_TOOLS', DELEGATE_TOOLS],
     ['LANE_TOOLS', LANE_TOOLS],
+    ['BROWSER_TOOLS', BROWSER_TOOLS],
   ] as const)('every tool in %s has its PRD-table title', async (_group, group) => {
     const listed = new Map((await listAll()).map((t) => [t.name, t]));
     expect(group.length).toBeGreaterThan(0);
