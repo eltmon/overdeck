@@ -62,6 +62,7 @@ import {
   type BrowserTabFilter,
 } from './tab-manager.js';
 import { designOnNavigated, dropDesign } from './design/design-session.js';
+import { onNotesTabGone } from './design/notes.js';
 import { installDocumentFetch, settleOnAuth } from './document-fetch.js';
 import { installExternalApp } from './external-app.js';
 import { answerFileChooser, installFileChooser, type BrowserUploadFile } from './file-chooser.js';
@@ -547,6 +548,7 @@ export const make = (deps: ServerBrowserDeps) =>
       },
       onTabGone: (tab, closedTab) => {
         dropDesign(tab);
+        void onNotesTabGone(tab, closedTab).catch((error: unknown) => deps.warn('[browser] deleting the closed tab notes failed:', error));
         notifyViewersPageGone(tab, closedTab);
         recovery.onTabGone(tab, closedTab);
         memorySaver.onTabGone(tab, closedTab);
