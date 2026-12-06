@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T04:53:00.663Z",
+  "updated": "2026-12-06T04:54:03.791Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -94,9 +94,18 @@
       "doneAt": "2026-12-06T04:52:55.825Z"
     },
     "delete-turn-snapshots-with-conversation": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T04:53:00.663Z"
+      "claimedAt": "2026-12-06T04:53:00.663Z",
+      "doneAt": "2026-12-06T04:54:03.791Z"
+    },
+    "delete-turn-snapshots-with-conversation.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:54:03.791Z"
+    },
+    "delete-turn-snapshots-with-conversation.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:54:03.791Z"
     }
   },
   "agentModel": "claude-opus-5-5"
