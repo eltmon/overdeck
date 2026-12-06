@@ -195,6 +195,13 @@ export function formatBackfillProgress(source: BackfillSource, progress: CostWri
     + ` · ${elapsedS} s elapsed · about ${left} s left`;
 }
 
+/** The pre-write estimate: the write pass repeats the dry pass's transcript scan and dedup checks, then writes (PAN-6201). */
+export function formatBackfillEstimate(dryPassMs: number, writeMs: number): string {
+  const dryS = Math.ceil(dryPassMs / 1000);
+  const writeS = Math.ceil(writeMs / 1000);
+  return `Expected time: about ${formatCount(dryS + writeS)} s (${formatCount(dryS)} s for the dry pass, which the write pass repeats, plus about ${formatCount(writeS)} s of database writes).`;
+}
+
 /** The final line of a `pan cost backfill --write` source: actual writes next to the dry-run estimate. */
 export function formatBackfillFinish(source: BackfillSource, totals: CostWriteProgress, estimate: number): string {
   return `[${source}] finished: ${formatCount(totals.inserted)} new events written`
@@ -210,7 +217,9 @@ export async function runCostBackfill(options: { write?: boolean } = {}): Promis
 
   // Dry pass first: count new events per source. One pacer per source shares
   // its seenKeys across transcript files, so a repeated request id counts once.
+  const dryStartedAt = performance.now();
   const dryRun = await runBackfillPass(true, { pacer: () => createCostWritePacer() });
+  const dryPassMs = performance.now() - dryStartedAt;
   const estimates = new Map(dryRun.map((summary) => [summary.source, summary.eventsImported] as const));
   const total = dryRun.reduce((sum, summary) => sum + summary.eventsImported, 0);
   for (const summary of dryRun) {
@@ -225,7 +234,7 @@ export async function runCostBackfill(options: { write?: boolean } = {}): Promis
       `Writing ${formatCount(total)} new cost events in batches of at most ${formatCount(maxRowsPerTx)} rows`
       + ` (lock held ≤${maxLockHoldMs} ms, then a ${pauseMs} ms pause).`,
     );
-    console.log(`Expected database write time: about ${Math.ceil(estimateCostWriteDurationMs(total) / 1000)} s, plus transcript reading.`);
+    console.log(formatBackfillEstimate(dryPassMs, estimateCostWriteDurationMs(total)));
   }
 
   const writePacers = new Map<BackfillSource, CostWritePacer>();
