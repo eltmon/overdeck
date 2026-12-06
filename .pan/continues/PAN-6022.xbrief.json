@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T06:49:34.285Z",
+  "updated": "2026-12-06T06:49:55.717Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -150,6 +150,11 @@
     "turn-evidence-module.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T06:49:34.285Z"
+    },
+    "uncommitted-uses-turn-evidence": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6022",
+      "claimedAt": "2026-12-06T06:49:55.717Z"
     }
   },
   "agentModel": "claude-opus-5-5"
