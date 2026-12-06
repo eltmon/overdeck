@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T01:44:15.169Z",
+  "updated": "2026-12-06T01:54:45.732Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -434,6 +434,22 @@
     "notes-service.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T01:44:15.169Z"
+    },
+    "design-routes": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
+    },
+    "design-routes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:54:45.732Z"
     }
   }
 }
