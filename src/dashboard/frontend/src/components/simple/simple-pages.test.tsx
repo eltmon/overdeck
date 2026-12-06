@@ -15,6 +15,7 @@ import { SimpleIssuePage } from './SimpleIssuePage';
 import { useDashboardStore } from '../../lib/store';
 import { useUiMode } from '../../lib/simple/uiMode';
 import type { BackendPane, DerivedIssueState, DerivedIssueStateName, Issue } from '../../types';
+import { CODING_AGENT_CASES } from '../home/__tests__/codingAgentFixtures';
 
 // The narrative feed (stream/poll chain) is too heavy for jsdom; the contract
 // these tests prove is that the simple page MOUNTS it once an agent exists and
@@ -305,6 +306,8 @@ describe('SimpleHomePage (C-SIMPLE)', () => {
         allRequiredFound: true,
         checks: [],
         auth: { claude: { ok: false, detail: 'Not signed in' }, gh: { installed: true, ok: true } },
+        // PAN-6202: the card fails on a coding agent that is installed but signed out.
+        codingAgents: CODING_AGENT_CASES.C,
       },
     });
     seed({ issues: [makeIssue()], agents: { 'agent-pan-1': makeAgent() }, derivedState: derived('working'), panes: [workPane()] });

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Check, Info, RefreshCw } from 'lucide-react';
 import { useUiMode } from '../../lib/simple/uiMode';
 import { SIMPLE_STRINGS } from '../../lib/simple/strings';
 import { AnywhereSetUpRow } from './AnywhereSetUpRow';
@@ -50,11 +50,39 @@ interface IsolationCheck {
   socat: { ready: boolean; command: string | null };
 }
 
+/** PAN-6202: mirrors CodingAgentStatus in src/lib/coding-agent-readiness.ts. */
+export interface CodingAgentStatus {
+  harness: string;
+  label: string;
+  shortLabel: string;
+  prerequisiteId: string;
+  installed: boolean;
+  signIn: 'ok' | 'missing' | 'unchecked';
+  signInDetail: string | null;
+  signInCommands: string[];
+  signInHint: string | null;
+  ready: boolean;
+}
+
+/** PAN-6202: mirrors CodingAgentsReport in src/lib/coding-agent-readiness.ts. */
+export interface CodingAgentsReport {
+  state: 'ready' | 'needs-sign-in' | 'none-installed';
+  defaultModel: string | null;
+  defaultHarness: string | null;
+  signInHarness: string | null;
+  agents: CodingAgentStatus[];
+}
+
+/** Catalog ids whose install commands the card offers when no coding agent is installed (PAN-6202 D9). */
+const SUGGESTED_CODING_AGENT_IDS = ['claude', 'codex', 'pi', 'opencode'];
+
 export interface GetSetUpReport extends PrerequisitesReport {
   auth?: { claude: AuthCheck; gh: GhLoginCheck };
   backend?: BackendCheck;
   memory?: MemoryCheck | null;
   isolation?: IsolationCheck | null;
+  /** PAN-6202: absent or null (older server, failed check) shows no coding-agent rows. */
+  codingAgents?: CodingAgentsReport | null;
 }
 
 interface SetupStrings {
@@ -62,8 +90,13 @@ interface SetupStrings {
   subtitle: string;
   setUp: string;
   recheck: string;
-  claudeDone: string;
-  claudeTodo: string;
+  signInDone: string;
+  signInTodo: string;
+  agentInstalled: string;
+  codingAgentReady: string;
+  codingAgentNone: string;
+  defaultAgentNotInstalled: string;
+  defaultAgentMissing: string;
   githubDone: string;
   githubTodo: string;
   agentsDone: string;
@@ -83,7 +116,7 @@ interface SetupStrings {
 
 const ADVANCED_SETUP_STRINGS: SetupStrings = {
   ...SIMPLE_STRINGS.setup,
-  claudeTodo: 'Log in to Claude Code',
+  signInTodo: 'Log in to {name}',
   githubTodo: 'Log in to the GitHub CLI (gh)',
   agentsDone: 'Herdr is ready',
   agentsTodo: 'Herdr is not ready',
@@ -100,6 +133,8 @@ const ADVANCED_SETUP_STRINGS: SetupStrings = {
 interface Row {
   id: string;
   done: boolean;
+  /** 'info': a neutral note (info icon), never a failure (PAN-6202 FR-7). */
+  tone?: 'info';
   label: string;
   commands: string[];
 }
@@ -108,22 +143,90 @@ function findCheck(checks: PrerequisiteCheck[], id: string): PrerequisiteCheck |
   return checks.find((check) => check.id === id);
 }
 
+/** Simple mode names a coding agent by its short label, Advanced by its full label. */
+function agentName(agent: CodingAgentStatus, simple: boolean): string {
+  return simple ? agent.shortLabel : agent.label;
+}
+
+/** The coding agent the default model runs on, when it is one Overdeck checks. */
+export function findDefaultAgent(codingAgents: CodingAgentsReport): CodingAgentStatus | undefined {
+  return codingAgents.agents.find((agent) => agent.harness === codingAgents.defaultHarness);
+}
+
+/** PAN-6202: the sign-in row (for the sign-in harness) and the coding-agent row. */
+function codingAgentRows(
+  report: GetSetUpReport,
+  strings: SetupStrings,
+  platform: string,
+  simple: boolean,
+): Row[] {
+  const codingAgents = report.codingAgents;
+  if (!codingAgents) return [];
+  const rows: Row[] = [];
+
+  const signInAgent = codingAgents.agents.find((agent) => agent.harness === codingAgents.signInHarness);
+  if (signInAgent) {
+    const name = agentName(signInAgent, simple);
+    const done = signInAgent.signIn !== 'missing';
+    const doneLabel = signInAgent.signIn === 'ok' ? strings.signInDone : strings.agentInstalled;
+    rows.push({
+      id: 'sign-in',
+      done,
+      label: done
+        ? doneLabel.replace('{name}', name)
+        : signInAgent.signInHint ?? strings.signInTodo.replace('{name}', name),
+      commands: done ? [] : signInAgent.signInCommands,
+    });
+  }
+
+  const readyNames = codingAgents.agents
+    .filter((agent) => agent.ready)
+    .map((agent) => agentName(agent, simple))
+    .join(', ');
+  const defaultAgent = findDefaultAgent(codingAgents);
+  if (codingAgents.state === 'none-installed') {
+    rows.push({
+      id: 'coding-agent',
+      done: false,
+      tone: 'info',
+      label: strings.codingAgentNone,
+      commands: SUGGESTED_CODING_AGENT_IDS.flatMap((id) => {
+        const check = findCheck(report.checks, id);
+        return check ? [installHintFor(check, platform)] : [];
+      }),
+    });
+  } else if (codingAgents.state === 'ready' && defaultAgent && !defaultAgent.installed) {
+    const check = findCheck(report.checks, defaultAgent.prerequisiteId);
+    rows.push({
+      id: 'coding-agent',
+      done: false,
+      label: strings.defaultAgentNotInstalled
+        .replace('{name}', agentName(defaultAgent, simple))
+        .replace('{names}', readyNames),
+      commands: check ? [installHintFor(check, platform)] : [],
+    });
+  } else if (codingAgents.state === 'ready') {
+    rows.push({
+      id: 'coding-agent',
+      done: true,
+      label: strings.codingAgentReady.replace('{names}', readyNames),
+      commands: [],
+    });
+  }
+
+  return rows;
+}
+
 function buildRows(
   report: GetSetUpReport,
   strings: SetupStrings,
   platform: string,
+  simple: boolean,
 ): Row[] {
-  const rows: Row[] = [];
+  const rows: Row[] = codingAgentRows(report, strings, platform, simple);
 
   if (report.auth) {
-    const { claude, gh } = report.auth;
-    rows.push({
-      id: 'claude',
-      done: claude.ok,
-      label: claude.ok ? strings.claudeDone : strings.claudeTodo,
-      commands: claude.ok ? [] : ['claude', '/login'],
-    });
-
+    const { gh } = report.auth;
     const ghCheck = findCheck(report.checks, 'gh');
     rows.push({
       id: 'github',
@@ -195,7 +298,8 @@ function buildRows(
 export function hasRequiredFailing(report: GetSetUpReport): boolean {
   if (report.checks.some((check) => check.required && !check.found)) return true;
   if (report.backend && !report.backend.available) return true;
-  if (report.auth && !report.auth.claude.ok) return true;
+  // PAN-6202: only a coding agent that is installed but not signed in fails setup.
+  if (report.codingAgents?.state === 'needs-sign-in') return true;
   // PAN-6073: while agent isolation will be used, isolated agents cannot start without these.
   if (report.isolation?.inUse && !report.isolation.ready) return true;
   return false;
@@ -206,6 +310,12 @@ export interface GetSetUpReportState {
   /** The query returned a report with a checks list. */
   valid: boolean;
   requiredFailing: boolean;
+  /** No coding agent is installed: Home shows the card, but nothing is failing (PAN-6202 D2). */
+  needsCodingAgent: boolean;
+  /** Home shows the full card instead of the strip. */
+  showCard: boolean;
+  /** A coding agent is ready but the default model's is not: its display name (PAN-6202 FR-8), else null. */
+  defaultAgentNotReady: string | null;
   /** The optional Docker check ran and Docker was not found. */
   dockerMissing: boolean;
   recheck: () => Promise<void>;
@@ -217,6 +327,7 @@ export interface GetSetUpReportState {
  * Shares the `['prerequisites']` query key with SetupChecklistBanner (D10).
  */
 export function useGetSetUpReport(): GetSetUpReportState {
+  const simple = useUiMode((state) => state.mode) === 'simple';
   const queryClient = useQueryClient();
   const [isRefreshing, setIsRefreshing] = useState(false);
   const { data: report } = useQuery({
@@ -232,6 +343,11 @@ export function useGetSetUpReport(): GetSetUpReportState {
 
   const valid = !!report && Array.isArray(report.checks);
   const requiredFailing = valid ? hasRequiredFailing(report) : false;
+  const needsCodingAgent = valid && report.codingAgents?.state === 'none-installed';
+  const showCard = requiredFailing || needsCodingAgent;
+  const codingAgents = valid ? report.codingAgents : null;
+  const defaultAgent = codingAgents?.state === 'ready' ? findDefaultAgent(codingAgents) : undefined;
+  const defaultAgentNotReady = defaultAgent && !defaultAgent.ready ? agentName(defaultAgent, simple) : null;
   const dockerMissing = valid ? findCheck(report.checks, 'docker')?.found === false : false;
 
   const recheck = async () => {
@@ -247,18 +363,19 @@ export function useGetSetUpReport(): GetSetUpReportState {
     }
   };
 
-  return { report, valid, requiredFailing, dockerMissing, recheck, isRefreshing };
+  return { report, valid, requiredFailing, needsCodingAgent, showCard, defaultAgentNotReady, dockerMissing, recheck, isRefreshing };
 }
 
 export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void } = {}) {
   const mode = useUiMode((state) => state.mode);
-  const strings = mode === 'simple' ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
+  const simple = mode === 'simple';
+  const strings = simple ? SIMPLE_STRINGS.setup : ADVANCED_SETUP_STRINGS;
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(new Set());
   const { report, valid: hasValidReport, recheck, isRefreshing } = useGetSetUpReport();
 
   const rows = useMemo(
-    () => (hasValidReport && report ? buildRows(report, strings, report.platform) : []),
-    [hasValidReport, report, strings],
+    () => (hasValidReport && report ? buildRows(report, strings, report.platform, simple) : []),
+    [hasValidReport, report, strings, simple],
   );
 
   if (!hasValidReport || !report) return null;
@@ -300,6 +417,8 @@ export function GetSetUpCard({ onOpenSettings }: { onOpenSettings?: () => void }
             <div className="flex items-center gap-3 min-w-0">
               {row.done ? (
                 <Check className="w-4 h-4 text-muted-foreground shrink-0" aria-label="done" />
+              ) : row.tone === 'info' ? (
+                <Info className="w-4 h-4 text-muted-foreground shrink-0" aria-label="note" />
               ) : (
                 <AlertTriangle className="w-4 h-4 text-warning-foreground shrink-0" aria-label="to do" />
               )}

@@ -550,6 +550,10 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   PAN-4724), so a new writer needs nothing there. A new *aggregated* column, a
   changed grain, or any code that DELETEs `cost_events` rows needs a `_v2`
   install: there is no delete trigger.
+- **Every `cost_events` dedup lookup must hit an index** — `cost_request_id_idx`
+  for `request_id`, `cost_source_file_idx` for `source_file`. An unindexed
+  lookup scans about 1M rows inside `BEGIN IMMEDIATE` and starves the
+  dashboard (PAN-6201).
 - **Never load `~/.overdeck/costs/events.jsonl` with `readFileSync`** — it
   passed 500 MB in December 2026 and V8 cannot build a string over
   536,870,888 characters. Read it with `scanJsonlLinesSync`
@@ -1002,8 +1006,8 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
   old behaviour. A project's
   `.pan.yaml` can also set `claude.permissionMode` / `codex.permissionMode` (`stripProjectSecurity`
   keeps them), resolved from the launching process's cwd. `stripProjectSecurity`
-  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use` and `mcp.public`,
-  so a committed `.pan.yaml` can set any `agents.*` key (PAN-5754 adds `agents.isolation` to it).
+  (`config-yaml/load.ts`) strips only `security`, `harnesses`, `computer_use`, `browser`,
+  `agents.isolation` and `mcp.public`, so a committed `.pan.yaml` can set any other `agents.*` key.
 - **Any local process is the operator on the dashboard** (verified 2026-12-03, PAN-5754 planning) —
   an uncredentialed loopback peer passes gate rule 4 and always mints the root session
   (`isTrustedLocalCaller`), so an agent needs no token file: `curl -X POST

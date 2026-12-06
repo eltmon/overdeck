@@ -163,7 +163,7 @@ describe('pan cost backfill', () => {
       closeOverdeckDatabase();
 
       expect(rowsWhenAnnounced).toBe(0);
-      expect(logLines(log).some((line) => line.startsWith('Expected database write time: about '))).toBe(true);
+      expect(logLines(log).some((line) => line.startsWith('Expected time: about '))).toBe(true);
       expect(rows).toBe(1);
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -224,7 +224,7 @@ describe('pan cost backfill', () => {
       const { runCostBackfill, closeOverdeckDatabase } = await loadBackfill(home);
       const infra = await import('../../../lib/overdeck/infra.js');
       const log = vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
-        if (String(args[0]).startsWith('Expected database write time:')) {
+        if (String(args[0]).startsWith('Expected time: about ')) {
           infra.getOverdeckDatabase()
             .prepare('INSERT INTO cost_events (ts, request_id) VALUES (?, ?)')
             .run(Date.now(), 'req-pan-2389-backfill-1');
@@ -245,7 +245,13 @@ describe('pan cost backfill', () => {
 
   it('formats a progress line with percentage, elapsed and time left', async () => {
     const { formatBackfillProgress } = await import('../cost.js');
-    expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 0, transactions: 1, elapsedMs: 10_000 }, 200))
-      .toBe('[claude] 50 / 200 new events written (25.0%) · 10 s elapsed · about 30 s left');
+    expect(formatBackfillProgress('claude', { inserted: 50, duplicates: 120, transactions: 1, elapsedMs: 10_000 }, 200))
+      .toBe('[claude] 50 / 200 new events written (25.0%) · 120 already recorded · 10 s elapsed · about 30 s left');
+  });
+
+  it('formats the pre-write estimate from the dry-pass time plus write time (PAN-6201)', async () => {
+    const { formatBackfillEstimate } = await import('../cost.js');
+    expect(formatBackfillEstimate(23 * 60_000, 150_000))
+      .toBe('Expected time: about 1,530 s (1,380 s for the dry pass, which the write pass repeats, plus about 150 s of database writes).');
   });
 });

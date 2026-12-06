@@ -85,21 +85,36 @@ describe('checkClaudeCode', () => {
     expect(shadowRow?.fix).toBeTruthy();
   });
 
-  it('errors without other rows when Claude Code is not found', async () => {
-    const results = await checkClaudeCode({
-      getStatus: async () => ({
-        found: false,
-        binaryPath: null,
-        version: null,
-        install: null,
-        upgrade: null,
-        requirements: [],
-        outdated: false,
-        shadows: [],
-        checkedAt: '2026-09-29T00:00:00.000Z',
-      }),
-    });
+  const notFound = async (): Promise<ClaudeCodeStatus> => ({
+    found: false,
+    binaryPath: null,
+    version: null,
+    install: null,
+    upgrade: null,
+    requirements: [],
+    outdated: false,
+    shadows: [],
+    checkedAt: '2026-09-29T00:00:00.000Z',
+  });
 
-    expect(results).toEqual([{ name: 'Claude Code', status: 'error', message: 'Not found on PATH', fix: expect.any(String) }]);
+  it('warns without other rows when Claude Code is not found and no other coding agent is ready (PAN-6202)', async () => {
+    const results = await checkClaudeCode({ getStatus: notFound });
+
+    expect(results).toEqual([{ name: 'Claude Code', status: 'warn', message: 'Not found on PATH', fix: expect.any(String) }]);
+  });
+
+  it('is only a note when Claude Code is not found but another coding agent is ready (PAN-6202)', async () => {
+    const results = await checkClaudeCode({ getStatus: notFound, readyAgentLabels: ['Codex'] });
+
+    expect(results).toHaveLength(1);
+    expect(results[0]).toMatchObject({ name: 'Claude Code', status: 'ok' });
+    expect(results[0]!.message).toContain('Codex');
+  });
+
+  it('never errors when Claude Code is not found', async () => {
+    for (const readyAgentLabels of [undefined, [], ['Codex', 'Pi']]) {
+      const results = await checkClaudeCode({ getStatus: notFound, readyAgentLabels });
+      expect(results.some((row) => row.status === 'error')).toBe(false);
+    }
   });
 });

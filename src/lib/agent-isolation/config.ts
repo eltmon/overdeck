@@ -11,6 +11,7 @@ import { isAbsolute, join, resolve, sep } from 'node:path';
 import { GLOBAL_CONFIG_PATH } from '../config-yaml/defaults.js';
 import { loadGlobalConfig } from '../config-yaml/load.js';
 import type { YamlConfig } from '../config-yaml/schema.js';
+import { AGENT_ISOLATION_DEFAULT_ENABLED } from '../config-yaml/schema-agent-isolation.js';
 import type { AgentTokenRole } from '../mcp/agent-token.js';
 import { getOverdeckHome } from '../paths.js';
 
@@ -46,6 +47,21 @@ function coversOverdeckHome(entry: string, overdeckHome: string): boolean {
 }
 
 /**
+ * Why `entry` would be dropped from `allow_write`, or null when it is kept. The message is the launcher's
+ * warning text; the settings door (PAN-6196) returns it as a 400 reason.
+ */
+export function allowWriteEntryProblem(entry: string, overdeckHome: string = getOverdeckHome()): string | null {
+  const expanded = expandHome(entry);
+  if (!isAbsolute(expanded)) {
+    return `[overdeck] agents.isolation.allow_write: ignoring relative path '${entry}' (use an absolute or ~/ path)`;
+  }
+  if (coversOverdeckHome(expanded, overdeckHome)) {
+    return `[overdeck] agents.isolation.allow_write: ignoring '${entry}': it would let isolated agents change Overdeck's own files in ${overdeckHome}`;
+  }
+  return null;
+}
+
+/**
  * Resolve `agents.isolation` from a raw config layer (the global config.yaml by default).
  * A non-boolean switch or a non-list `allow_write` throws: a malformed security switch
  * never silently turns isolation off. A relative `allow_write` entry, and one that would let an
@@ -56,7 +72,7 @@ export function readAgentIsolationConfig(
   warn: (message: string) => void = (message) => console.warn(message),
 ): ResolvedAgentIsolationConfig {
   const raw: unknown = config?.agents?.isolation;
-  if (raw === undefined || raw === null) return { enabled: true, allowDocker: false, allowWrite: [] };
+  if (raw === undefined || raw === null) return { enabled: AGENT_ISOLATION_DEFAULT_ENABLED, allowDocker: false, allowWrite: [] };
   if (typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('config.yaml: agents.isolation must be a mapping');
   }
@@ -67,17 +83,12 @@ export function readAgentIsolationConfig(
   }
   const allowWrite: string[] = [];
   for (const entry of allowWriteRaw as string[]) {
-    const expanded = expandHome(entry);
-    if (!isAbsolute(expanded)) {
-      warn(`[overdeck] agents.isolation.allow_write: ignoring relative path '${entry}' (use an absolute or ~/ path)`);
-    } else if (coversOverdeckHome(expanded, getOverdeckHome())) {
-      warn(`[overdeck] agents.isolation.allow_write: ignoring '${entry}': it would let isolated agents change Overdeck's own files in ${getOverdeckHome()}`);
-    } else {
-      allowWrite.push(expanded);
-    }
+    const problem = allowWriteEntryProblem(entry);
+    if (problem) warn(problem);
+    else allowWrite.push(expandHome(entry));
   }
   return {
-    enabled: readBoolean(block.enabled, 'enabled', true),
+    enabled: readBoolean(block.enabled, 'enabled', AGENT_ISOLATION_DEFAULT_ENABLED),
     allowDocker: readBoolean(block.allow_docker, 'allow_docker', false),
     allowWrite,
   };

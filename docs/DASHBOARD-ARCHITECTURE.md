@@ -295,7 +295,8 @@ focuses it).
 
 **Home sheet** (PAN-6033): Simple and Advanced Home are one sheet with the same
 order — heading and status line, composer, Get set up while a required check
-fails, then Needs you, the work waiting for a go-ahead, Working now and Finished
+fails or no coding agent is installed (`useGetSetUpReport().showCard`, PAN-6202),
+then Needs you, the work waiting for a go-ahead, Working now and Finished
 this week, and the quiet `components/home/SetupStrip.tsx` once setup passes. The
 shared primitives live in `components/home/sheet/` (`HomeSheetHeader`,
 `StatusLine` — counts that scroll to their section without touching the URL —

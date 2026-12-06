@@ -11,6 +11,7 @@ import {
   type PrerequisitesReportDeps,
 } from '../../../src/dashboard/server/routes/misc/prerequisites-report.js';
 import type { PrerequisitesReport } from '../../../src/lib/system-prerequisites.js';
+import type { CodingAgentsReport } from '../../../src/lib/coding-agent-readiness.js';
 
 const GIB = 2 ** 30;
 
@@ -25,6 +26,14 @@ function catalogReport(tmuxFound = true): PrerequisitesReport {
   };
 }
 
+const CODING_AGENTS: CodingAgentsReport = {
+  state: 'ready',
+  defaultModel: 'claude-sonnet-5-5',
+  defaultHarness: 'claude-code',
+  signInHarness: null,
+  agents: [],
+};
+
 function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): PrerequisitesReportDeps {
   return {
     checkPrerequisites: vi.fn().mockResolvedValue(catalogReport()),
@@ -37,6 +46,7 @@ function makeDeps(overrides: Partial<PrerequisitesReportDeps> = {}): Prerequisit
       thresholds: { memoryAvailableWarningBytes: 4 * GIB },
     } as any),
     checkIsolation: vi.fn().mockResolvedValue(null),
+    checkCodingAgents: vi.fn().mockResolvedValue(CODING_AGENTS),
     ...overrides,
   };
 }
@@ -128,6 +138,25 @@ describe('buildPrerequisitesReport', () => {
   it('reports no isolation section when its check fails, without failing the report (PAN-6073)', async () => {
     const report = await buildPrerequisitesReport({ refresh: false }, makeDeps({ checkIsolation: vi.fn().mockRejectedValue(new Error('boom')) }));
     expect(report.isolation).toBeNull();
+    expect(report.backend.available).toBe(true);
+  });
+
+  it('checks coding agents against the catalog report and returns the result as codingAgents (PAN-6202)', async () => {
+    const catalog = catalogReport();
+    const deps = makeDeps({ checkPrerequisites: vi.fn().mockResolvedValue(catalog) });
+    const report = await buildPrerequisitesReport({ refresh: true }, deps);
+    expect(deps.checkCodingAgents).toHaveBeenCalledWith({ force: true, checks: catalog.checks });
+    expect(report.codingAgents).toBe(CODING_AGENTS);
+    expect(report.auth.claude).toEqual({ ok: true, detail: 'Signed in (max)' });
+  });
+
+  it('reports codingAgents as null when its check fails, without failing the report (PAN-6202)', async () => {
+    const report = await buildPrerequisitesReport(
+      { refresh: false },
+      makeDeps({ checkCodingAgents: vi.fn().mockRejectedValue(new Error('config broken')) }),
+    );
+    expect(report.codingAgents).toBeNull();
+    expect(report.auth.claude).toEqual({ ok: true, detail: 'Signed in (max)' });
     expect(report.backend.available).toBe(true);
   });
 });

@@ -226,6 +226,7 @@ src/components/Settings/anywhere/__tests__/mcpOAuthApi.test.ts
 src/components/Settings/primitives/__tests__/SettingsSection.test.tsx
 src/components/Settings/sections/TrackerKeysSection.test.tsx
 src/components/Settings/sections/__tests__/AccessTokensSection.test.tsx
+src/components/Settings/sections/__tests__/AgentIsolationSection.test.tsx
 src/components/Settings/sections/__tests__/AutoSettleIdleRow.test.tsx
 src/components/Settings/sections/__tests__/AutoSettleOnMergeRow.test.tsx
 src/components/Settings/sections/__tests__/CliproxyAccountsPanel.test.tsx
