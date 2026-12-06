@@ -1,15 +1,11 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T22:45:33Z · model: claude-opus-5-5 · open: 784_
+_Last sequenced: 2026-12-06T23:15:54Z · model: claude-opus-5-5 · open: 783_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
-| 2 | PAN-6220 | M | high | ok |  |  | Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7. |
-| 3 | PAN-6219 | M | medium | ok |  | PAN-6218 | Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route. |
-| 4 | PAN-6221 | M | high | ok |  |  | Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill. |
-| 5 | PAN-6223 | S | medium | ok |  |  | Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font. |
 | 6 | PAN-6224 | M | high | ok |  |  | Resume of a conversation from another Claude account types into the account dialog and confirms Exit; pin as in-pipeline. |
 | 6 | PAN-6230 | L | high | ok |  |  | Finish the panopticon rename: live text, tests, tool output show Overdeck; add pan project rename-key; CI guard against new uses. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
@@ -75,6 +71,9 @@ _Last sequenced: 2026-12-06T22:45:33Z · model: claude-opus-5-5 · open: 784_
 | 18 | PAN-5899 | S | high | ok |  |  | Merged-PR guard gaps after #5861: /trigger route still refuses follow-ups, ancestor heads count as follow-ups, journal prefix. |
 | 18 | PAN-5913 | S | high | needs-refinement |  |  | Polyrepo merge run that finds no changed repos ends with no merge.completed or merge.failed; journal outcome undecided. |
 | 18 | PAN-6009 | S | high | ok |  |  | UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches. |
+| 18 | PAN-6242 | M | high | ok |  | PAN-6240 | S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code. |
+| 18 | PAN-6243 | L | high | ok |  | PAN-6240 | S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs). |
+| 18 | PAN-6244 | M | high | ok |  | PAN-6240, PAN-6237 | S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool. |
 | 19 | PAN-4544 | S | high | ok |  |  | /api/costs/stream blocks the event loop ~1.6 s per poll with a sync scan of a 386 MB events.jsonl |
 | 19 | PAN-5969 | S | high | ok |  |  | Hook heartbeats that time out stay buffered until the agent next fires a hook, so runtime state goes stale on a busy dashboard. |
 | 19 | PAN-5971 | S | high | ok |  |  | heartbeat-hook appends a sessions.json line per tool call (files up to 9 MB); dedupe while keeping the restart-recovery signal. |
@@ -796,22 +795,6 @@ _Last sequenced: 2026-12-06T22:45:33Z · model: claude-opus-5-5 · open: 784_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
-### PAN-6220 (rank 2)
-
-New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.
-
-### PAN-6219 (rank 3)
-
-New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.
-
-### PAN-6221 (rank 4)
-
-New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.
-
-### PAN-6223 (rank 5)
-
-New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.
-
 ### PAN-6224 (rank 6)
 
 New issue already in the pipeline, so it is pinned near the other in-pipeline work rather than ranked. It breaks every resume of a conversation started under a previous login, silently, and the body names four concrete defects with Given/When/Then acceptance criteria.
@@ -1072,6 +1055,18 @@ New. MIN-1201 left an open merge attempt in its journal because the no-changes-o
 
 New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.
 
+### PAN-6242 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.
+
+### PAN-6243 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.
+
+### PAN-6244 (rank 18)
+
+Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.
+
 ### PAN-4544 (rank 19)
 
 Follow-up to PAN-4543, which fixed the summary route. The Pipeline view polls this route in the background, so every poll freezes all HTTP and WebSocket traffic for ~1.6 s and can fail DoD health probes. The async reader already exists, so the fix is small.
@@ -1112,6 +1107,10 @@ New substrate issue placed with the dashboard performance tier (PAN-4544, PAN-59
 
 New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashboard child-process storms starve the event loop, so it ranks with PAN-5972 and PAN-6176; the target and acceptance test are measurable.
 
+### PAN-4551 (rank 20)
+
+Moves 705 importing files off a four-month-old beta onto the supported line, which is substrate hardening. PAN-4527, PAN-4531 and PAN-4540 closed on 2026-10-24, so it now waits only on PAN-4534 (in pipeline); rank holds at 14.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1119,10 +1118,10 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T22:45:33Z",
+  "generatedAt": "2026-12-06T23:15:54Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 784,
+  "openCount": 783,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1134,60 +1133,6 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6220",
-      "rank": 2,
-      "size": "M",
-      "importance": "high",
-      "score": 70,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Phone app shows 'already answered' and a false identity error while still loading; operator hit it on TestFlight build 7.",
-      "rationale": "New in-pipeline bug the operator hit on the shipped phone build: a pending question reads as answered while decisions load, and a retried channel shows a false identity failure. Pinned near the top as in-pipeline.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6219",
-      "rank": 3,
-      "size": "M",
-      "importance": "medium",
-      "score": 62,
-      "condition": "ok",
-      "dependsOn": [
-        "PAN-6218"
-      ],
-      "why": "Browser pane: a clicked dashboard link (/bots?connect=) hands off to the dashboard instead of being blocked. Needs PAN-6218's /bots route.",
-      "rationale": "New in-pipeline child of the browser epic PAN-6035. It needs the /bots route from PAN-6218, so it sits just behind it; the navigation-policy block stays and only an allow-listed user click hands off.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6221",
-      "rank": 4,
-      "size": "M",
-      "importance": "high",
-      "score": 66,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Live cost hook never reads subagent transcripts, so subagent spend reaches the cost log only via pan cost backfill.",
-      "rationale": "New in-pipeline substrate bug found after PAN-6212 merged: the PostToolUse cost recorder reads only the parent transcript, so every cost view undercounts subagent spend until a manual backfill. Substrate label sets the floor at high; placed just behind the other new in-pipeline items.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6223",
-      "rank": 5,
-      "size": "S",
-      "importance": "medium",
-      "score": 58,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Composer toolbar clips the plan-limits readout (gauge icon, wk %) at the bottom; fix the clipping ancestor, not the font.",
-      "rationale": "New in-pipeline operator-reported UI bug with clear acceptance criteria; placed in the free slot right after the other new in-pipeline items, at medium importance since it is cosmetic.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -2033,6 +1978,52 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
       "dependsOn": [],
       "why": "UAT promote follow-ups from the #6003 review: abandon/resume race (re-check then 409), two untested guards, no-head batches.",
       "rationale": "New substrate follow-up to the just-merged PAN-5995; ranked high by the substrate label floor but below PAN-5995's old slot at 16 because the review states none of the three items blocks and git and the database stay consistent in every case. It sits beside PAN-6000, which touches the same UAT promote and reconciler code.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6242",
+      "rank": 18,
+      "size": "M",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240"
+      ],
+      "why": "S-A of shared MCP address: overdeck.ai sign-in for mcp.overdeck.ai without a device, verified email, single-use code.",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue ranked just behind the in-pipeline parent's tier. It is blocked until PAN-6240's PRD lands on main, and the gateway slice S-B (PAN-6243) uses its identity route at deploy time.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6243",
+      "rank": 18,
+      "size": "L",
+      "importance": "high",
+      "score": 64,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240"
+      ],
+      "why": "S-B of shared MCP address: gateway in the MCP relay (TLS, OAuth server, forwarding over the machine tunnel, no body logs).",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue and the core of the build. It needs PAN-6240's wire contract and PRD on main; tests use a fake of S-A's identity route, so it can run beside PAN-6242.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6244",
+      "rank": 18,
+      "size": "M",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [
+        "PAN-6240",
+        "PAN-6237"
+      ],
+      "why": "S-C of shared MCP address: ChatGPT/Codex directory plugin, submission kit, openWorldHint on every MCP tool.",
+      "rationale": "Sibling slice of PAN-6240 (shared mcp.overdeck.ai address, operator-approved 2026-12-06 for the ChatGPT marketplace); new issue blocked by PAN-6240 (PRD) and PAN-6237 (tool titles and hints). It is the slice that produces the marketplace submission, so it scores slightly below the gateway it points at.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12148,13 +12139,6 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
       "confidence": 1
     },
     {
-      "from": "PAN-6035",
-      "to": "PAN-6219",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
       "from": "PAN-6089",
       "to": "PAN-6088",
       "type": "informs",
@@ -12373,13 +12357,6 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
     },
     {
       "from": "PAN-6218",
-      "to": "PAN-6219",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6218",
       "to": "PAN-6227",
       "type": "informs",
       "source": "github-ref",
@@ -12398,13 +12375,6 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6219",
-      "to": "PAN-6234",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-6227",
@@ -12447,6 +12417,48 @@ New spawn-storm follow-up to PAN-6174, split out of in-pipeline PAN-6022. Dashbo
       "type": "informs",
       "source": "github-ref",
       "confidence": 0.8
+    },
+    {
+      "from": "PAN-6237",
+      "to": "PAN-6244",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6242",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6243",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6240",
+      "to": "PAN-6244",
+      "type": "unblocks",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
+      "from": "PAN-6242",
+      "to": "PAN-6243",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 0.7
+    },
+    {
+      "from": "PAN-6243",
+      "to": "PAN-6244",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
