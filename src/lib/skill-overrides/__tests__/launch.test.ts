@@ -309,15 +309,16 @@ describe('launcherSkillOverrideLines', () => {
     expect(runStep(`echo '{"skillOverrides":{"grilling":"off"}}';`)).toBe('[{"skillOverrides":{"grilling":"off"}}]');
   });
 
-  it('adds the plugin link step as the third line for Claude (PAN-4334)', () => {
+  it('empties the available-skills file, then adds the plugin link step for Claude (PAN-4334, PAN-6211)', () => {
     const lines = launcherSkillOverrideLines({ harness: 'claude-code', workingDir: '/w', pluginLink: '/h/launch/k/skill-packs' });
-    expect(lines).toHaveLength(4);
-    expect(lines[0]).toContain(`--cwd '/w' --plugin-link '/h/launch/k/skill-packs')"`);
-    expect(lines[1]).toMatch(/^case "\$PAN_SKILL_SETTINGS"/);
-    expect(lines[2]).toBe(
+    expect(lines).toHaveLength(5);
+    expect(lines[0]).toBe(`{ mkdir -p '/h/launch/k' && : > '/h/launch/k/available-skills.md'; } 2>/dev/null || true`);
+    expect(lines[1]).toContain(`--cwd '/w' --plugin-link '/h/launch/k/skill-packs')"`);
+    expect(lines[2]).toMatch(/^case "\$PAN_SKILL_SETTINGS"/);
+    expect(lines[3]).toBe(
       `if [ -d '/h/launch/k/skill-packs' ]; then PAN_SKILL_PLUGIN_DIR='/h/launch/k/skill-packs'; else PAN_SKILL_PLUGIN_DIR=''; fi`,
     );
-    expect(lines[3]).toBe(deftEnvReadLine(`'/h/launch/k/deft.env'`, '/w'));
+    expect(lines[4]).toBe(deftEnvReadLine(`'/h/launch/k/deft.env'`, '/w'));
     const codex = launcherSkillOverrideLines({ harness: 'codex', workingDir: '/w', pluginLink: '/h/x' });
     expect(codex.join('\n')).not.toContain('--plugin-link');
   });

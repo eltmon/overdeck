@@ -73,6 +73,9 @@ export function launcherSkillOverrideLines(opts: {
       `case "$PAN_SKILL_SETTINGS" in ''|'{'*'}') ;; *) ${WARNING}; PAN_SKILL_SETTINGS='' ;; esac`,
     ];
     if (link && opts.pluginLink) {
+      // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.
+      const available = shellQuote(claudeAvailableSkillsPath(opts.pluginLink));
+      lines.unshift(`{ mkdir -p ${shellQuote(dirname(opts.pluginLink))} && : > ${available}; } 2>/dev/null || true`);
       lines.push(`if [ -d ${link} ]; then PAN_SKILL_PLUGIN_DIR=${link}; else PAN_SKILL_PLUGIN_DIR=''; fi`);
       lines.push(deftEnvReadLine(shellQuote(join(dirname(opts.pluginLink), 'deft.env')), opts.workingDir));
     }
@@ -145,6 +148,16 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
       conversation: conversationKey(config),
     }),
   };
+}
+
+/**
+ * PAN-6211 FR-12: the Claude launch's available-skills file, or undefined when the launch runs no
+ * pack step (another harness, a remote launch, or no launch key).
+ */
+export function claudeAvailableSkillsFileFor(config: SkillOverrideLaunchConfig): string | undefined {
+  if (!appliesTo(config, 'claude-code')) return undefined;
+  const link = skillPackLinkPath(config);
+  return link ? claudeAvailableSkillsPath(link) : undefined;
 }
 
 /** Codex: the step that writes the per-agent config block; it needs CODEX_HOME exported first. */
