@@ -4,17 +4,17 @@
     "created": "2026-12-06T20:12:19Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-5496: MCP relay (S-G): Certificate Transparency watch for the relay hostname",
-    "updated": "2026-12-06T20:12:36.913Z"
+    "updated": "2026-12-06T20:13:43.788Z"
   },
   "plan": {
     "id": "pan-5496",
     "title": "MCP relay (S-G): Certificate Transparency watch for the relay hostname",
-    "status": "proposed",
+    "status": "running",
     "uid": "1a9c2baf-fea4-4373-8789-e62d0d6f2fca",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T20:12:19Z",
-    "updated": "2026-12-06T20:12:36.913Z",
+    "updated": "2026-12-06T20:13:43.788Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/5496",
@@ -587,5 +587,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
