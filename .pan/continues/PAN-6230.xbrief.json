@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-06T23:49:04.678Z",
+  "updated": "2026-12-06T23:49:06.460Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -352,6 +352,11 @@
     "rename-key-memory-homes.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T23:49:04.677Z"
+    },
+    "rename-key-overdeck-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6230",
+      "claimedAt": "2026-12-06T23:49:06.459Z"
     }
   }
 }
