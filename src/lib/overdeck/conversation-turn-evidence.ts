@@ -1,0 +1,374 @@
+/**
+ * Git-derived file evidence for conversation turns (PAN-6022 WI-6).
+ *
+ * A turn is credited only when strict begin/end snapshots bracket all of its
+ * activity. Every uncached pair is diffed in one `diff-tree --stdin` process,
+ * limited to the conversation's cwd subtree. Edit records do not define the
+ * diff; they only resolve ownership when sibling conversations overlap.
+ *
+ * This module is best effort. Snapshot listing and diff failures return no
+ * evidence and never escape to the dashboard server.
+ */
+import { execFile } from 'node:child_process';
+import { basename, isAbsolute, relative } from 'node:path';
+import { promisify } from 'node:util';
+
+import type { WorkLogEntry } from '@overdeck/contracts';
+
+import { listTurnSnapshots, type TurnSnapshot } from '../conversations/turn-snapshots.js';
+import { editEntryPath } from './conversation-change-uncommitted.js';
+import type { ConversationDiffParseResult } from './conversation-diffs.js';
+
+const execFileAsync = promisify(execFile);
+const OBJECT_ID_LINE_RE = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const TURN_EVIDENCE_CACHE_MAX = 512;
+const SHELL_TOOL_NAMES = new Set([
+  'bash',
+  'shell',
+  'exec_command',
+  'local_shell',
+  'run_terminal_cmd',
+  'terminal',
+  'execute',
+]);
+
+export interface TurnEvidenceFile {
+  turnIds: Set<string>;
+  writtenLines: Set<string>;
+  removedLines: Set<string>;
+  binary: boolean;
+}
+
+export interface TurnWindow {
+  anchorId: string;
+  assistantIds: string[];
+  firstActivityMs: number;
+  lastActivityMs: number;
+}
+
+export interface PairedTurnSnapshots {
+  window: TurnWindow;
+  begin: TurnSnapshot;
+  end: TurnSnapshot;
+}
+
+type DiffFiles = Map<string, Omit<TurnEvidenceFile, 'turnIds'>>;
+
+const diffCache = new Map<string, DiffFiles>();
+
+function parsedTime(value: string | undefined): number | null {
+  if (!value) return null;
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+function sortTime(value: string): number {
+  return parsedTime(value) ?? 0;
+}
+
+/** User-turn-compatible assistant groups with the activity bounds used for snapshot pairing. */
+export function turnWindows(parsed: ConversationDiffParseResult): TurnWindow[] {
+  const sorted = [...parsed.messages].sort((a, b) => sortTime(a.createdAt) - sortTime(b.createdAt));
+  const groups: Array<{
+    startMs: number;
+    endMs: number;
+    assistants: typeof sorted;
+  }> = [];
+  let startMs = Number.NEGATIVE_INFINITY;
+  let assistants: typeof sorted = [];
+
+  const close = (endMs: number): void => {
+    groups.push({ startMs, endMs, assistants });
+    assistants = [];
+  };
+
+  for (const message of sorted) {
+    if (message.role === 'user') {
+      const nextStart = sortTime(message.createdAt);
+      close(nextStart);
+      startMs = nextStart;
+    } else if (message.role === 'assistant') {
+      assistants.push(message);
+    }
+  }
+  close(Number.POSITIVE_INFINITY);
+
+  const workTimes = parsed.workLog
+    .map((entry) => ({ entry, time: parsedTime(entry.createdAt) }))
+    .filter((item): item is { entry: WorkLogEntry; time: number } => item.time !== null);
+  const windows: TurnWindow[] = [];
+
+  for (const group of groups) {
+    if (group.assistants.length === 0) continue;
+    const firstActivity: number[] = [];
+    const lastActivity: number[] = [];
+    for (const message of group.assistants) {
+      const created = parsedTime(message.createdAt);
+      const completed = parsedTime(message.completedAt);
+      if (created !== null) {
+        firstActivity.push(created);
+        lastActivity.push(created);
+      }
+      if (completed !== null) lastActivity.push(completed);
+    }
+    for (const { time } of workTimes) {
+      if (time >= group.startMs && time < group.endMs) {
+        firstActivity.push(time);
+        lastActivity.push(time);
+      }
+    }
+    if (firstActivity.length === 0) continue;
+    const assistantIds = group.assistants.map((message) => message.id);
+    windows.push({
+      anchorId: assistantIds[assistantIds.length - 1]!,
+      assistantIds,
+      firstActivityMs: Math.min(...firstActivity),
+      lastActivityMs: Math.max(...lastActivity),
+    });
+  }
+  return windows;
+}
+
+/** Strict begin/end pairs: neither a previous end nor the next begin can stand in for a boundary. */
+export function pairTurnSnapshots(windows: TurnWindow[], snapshots: TurnSnapshot[]): PairedTurnSnapshots[] {
+  const pairs: PairedTurnSnapshots[] = [];
+  for (let index = 0; index < windows.length; index += 1) {
+    const window = windows[index]!;
+    const previous = windows[index - 1];
+    const next = windows[index + 1];
+    let begin: TurnSnapshot | undefined;
+    let end: TurnSnapshot | undefined;
+    for (const snapshot of snapshots) {
+      if (
+        snapshot.kind === 'begin'
+        && snapshot.capturedAtMs <= window.firstActivityMs
+        && (!previous || snapshot.capturedAtMs >= previous.lastActivityMs)
+        && (!begin || snapshot.capturedAtMs > begin.capturedAtMs)
+      ) begin = snapshot;
+      if (
+        snapshot.kind === 'end'
+        && snapshot.capturedAtMs >= window.lastActivityMs
+        && (!next || snapshot.capturedAtMs <= next.firstActivityMs)
+        && (!end || snapshot.capturedAtMs < end.capturedAtMs)
+      ) end = snapshot;
+    }
+    if (begin && end) pairs.push({ window, begin, end });
+  }
+  return pairs;
+}
+
+function cacheKey(pair: PairedTurnSnapshots, pathspec: string): string {
+  return `${pair.begin.sha}:${pair.end.sha}:${pathspec}`;
+}
+
+function cacheGet(key: string): DiffFiles | undefined {
+  const hit = diffCache.get(key);
+  if (!hit) return undefined;
+  diffCache.delete(key);
+  diffCache.set(key, hit);
+  return hit;
+}
+
+function cacheSet(key: string, files: DiffFiles): void {
+  diffCache.delete(key);
+  diffCache.set(key, files);
+  if (diffCache.size > TURN_EVIDENCE_CACHE_MAX) {
+    const oldest = diffCache.keys().next().value;
+    if (oldest !== undefined) diffCache.delete(oldest);
+  }
+}
+
+/** Test hook: forget immutable snapshot-pair diffs. */
+export function resetTurnEvidenceCacheForTests(): void {
+  diffCache.clear();
+}
+
+function emptyDiffFile(): Omit<TurnEvidenceFile, 'turnIds'> {
+  return { writtenLines: new Set(), removedLines: new Set(), binary: false };
+}
+
+function parseDiffBlocks(
+  stdout: string,
+  pairs: ReadonlyArray<{ key: string; pair: PairedTurnSnapshots }>,
+): Map<string, DiffFiles> {
+  const byKey = new Map<string, DiffFiles>(pairs.map(({ key }) => [key, new Map()]));
+  let cursor = 0;
+  let current: DiffFiles | null = null;
+  let currentFile: Omit<TurnEvidenceFile, 'turnIds'> | null = null;
+  let inHunk = false;
+
+  for (const line of stdout.split('\n')) {
+    if (OBJECT_ID_LINE_RE.test(line)) {
+      let found = cursor;
+      while (found < pairs.length && pairs[found]!.pair.end.sha !== line) found += 1;
+      if (found < pairs.length) {
+        current = byKey.get(pairs[found]!.key)!;
+        cursor = found + 1;
+      } else {
+        current = null;
+      }
+      currentFile = null;
+      inHunk = false;
+      continue;
+    }
+    if (!current) continue;
+    const header = /^diff --git a\/(.*) b\/\1$/.exec(line);
+    if (header) {
+      currentFile = emptyDiffFile();
+      current.set(header[1]!, currentFile);
+      inHunk = false;
+      continue;
+    }
+    if (!currentFile) continue;
+    if (line.startsWith('Binary files ')) {
+      currentFile.binary = true;
+      continue;
+    }
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      continue;
+    }
+    if (!inHunk) continue;
+    if (line.startsWith('+') && !line.startsWith('+++')) {
+      const text = line.slice(1).trim();
+      if (text !== '') currentFile.writtenLines.add(text);
+    } else if (line.startsWith('-') && !line.startsWith('---')) {
+      const text = line.slice(1).trim();
+      if (text !== '') currentFile.removedLines.add(text);
+    }
+  }
+  return byKey;
+}
+
+async function diffUncachedPairs(
+  repoRoot: string,
+  pathspec: string,
+  pairs: ReadonlyArray<{ key: string; pair: PairedTurnSnapshots }>,
+): Promise<Map<string, DiffFiles> | null> {
+  if (pairs.length === 0) return new Map();
+  try {
+    const args = [
+      '-c', 'core.quotePath=false',
+      'diff-tree', '--stdin', '--always', '-r', '-p', '-U0', '--no-color', '--no-renames', '--no-ext-diff',
+      ...(pathspec === '' ? [] : ['--', pathspec]),
+    ];
+    const input = `${pairs.map(({ pair }) => `${pair.end.sha} ${pair.begin.sha}`).join('\n')}\n`;
+    const run = execFileAsync('git', args, { cwd: repoRoot, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    run.child?.stdin?.end(input);
+    return parseDiffBlocks((await run).stdout, pairs);
+  } catch {
+    return null;
+  }
+}
+
+function repoPath(absPath: string, repoRoot: string): string | null {
+  const rel = relative(repoRoot, absPath);
+  return rel === '' || rel === '..' || rel.startsWith('../') || isAbsolute(rel) ? null : rel;
+}
+
+function entryTimeInWindow(entry: WorkLogEntry, beginMs: number, endMs: number): boolean {
+  const time = parsedTime(entry.createdAt);
+  return time !== null && time >= beginMs && time <= endMs;
+}
+
+function entryEditPath(entry: WorkLogEntry, cwd: string, repoRoot: string): string | null {
+  const path = editEntryPath(entry, cwd);
+  return path ? repoPath(path, repoRoot) : null;
+}
+
+function ownEditInWindow(
+  parsed: ConversationDiffParseResult,
+  path: string,
+  cwd: string,
+  repoRoot: string,
+  beginMs: number,
+  endMs: number,
+): boolean {
+  return parsed.workLog.some((entry) =>
+    entryTimeInWindow(entry, beginMs, endMs) && entryEditPath(entry, cwd, repoRoot) === path);
+}
+
+function siblingClaimsWindow(
+  others: ReadonlyArray<{ name: string; parsed: ConversationDiffParseResult }>,
+  path: string,
+  cwd: string,
+  repoRoot: string,
+  beginMs: number,
+  endMs: number,
+): boolean {
+  const filename = basename(path);
+  return others.some(({ parsed }) => parsed.workLog.some((entry) => {
+    if (!entryTimeInWindow(entry, beginMs, endMs)) return false;
+    if (entryEditPath(entry, cwd, repoRoot) === path) return true;
+    const tool = (entry.toolTitle ?? entry.label).toLowerCase();
+    return SHELL_TOOL_NAMES.has(tool) && JSON.stringify(entry.toolInput ?? {}).includes(filename);
+  }));
+}
+
+function resultFile(result: Map<string, TurnEvidenceFile>, path: string): TurnEvidenceFile {
+  let file = result.get(path);
+  if (!file) {
+    file = { turnIds: new Set(), writtenLines: new Set(), removedLines: new Set(), binary: false };
+    result.set(path, file);
+  }
+  return file;
+}
+
+/** Git-derived turn evidence, with conservative sibling ownership exclusion. Never throws. */
+export async function conversationTurnEvidence(input: {
+  repoRoot: string;
+  cwd: string;
+  tmuxSession: string;
+  parsed: ConversationDiffParseResult;
+  others: ReadonlyArray<{ name: string; parsed: ConversationDiffParseResult }>;
+}): Promise<Map<string, TurnEvidenceFile>> {
+  try {
+    const snapshots = await listTurnSnapshots(input.cwd, input.tmuxSession);
+    const pairs = pairTurnSnapshots(turnWindows(input.parsed), snapshots);
+    if (pairs.length === 0) return new Map();
+    const pathspec = relative(input.repoRoot, input.cwd);
+    const filesByKey = new Map<string, DiffFiles>();
+    const uncached: Array<{ key: string; pair: PairedTurnSnapshots }> = [];
+    const pendingKeys = new Set<string>();
+
+    for (const pair of pairs) {
+      const key = cacheKey(pair, pathspec);
+      const hit = cacheGet(key);
+      if (hit) filesByKey.set(key, hit);
+      else if (!pendingKeys.has(key)) {
+        pendingKeys.add(key);
+        uncached.push({ key, pair });
+      }
+    }
+
+    const diffed = await diffUncachedPairs(input.repoRoot, pathspec, uncached);
+    if (diffed === null) return new Map();
+    for (const { key } of uncached) {
+      const files = diffed.get(key) ?? new Map();
+      cacheSet(key, files);
+      filesByKey.set(key, files);
+    }
+
+    const result = new Map<string, TurnEvidenceFile>();
+    for (const pair of pairs) {
+      const files = filesByKey.get(cacheKey(pair, pathspec));
+      if (!files) continue;
+      for (const [path, diff] of files) {
+        const ownEdit = ownEditInWindow(
+          input.parsed, path, input.cwd, input.repoRoot, pair.begin.capturedAtMs, pair.end.capturedAtMs,
+        );
+        if (!ownEdit && siblingClaimsWindow(
+          input.others, path, input.cwd, input.repoRoot, pair.begin.capturedAtMs, pair.end.capturedAtMs,
+        )) continue;
+        const file = resultFile(result, path);
+        file.turnIds.add(pair.window.anchorId);
+        for (const line of diff.writtenLines) file.writtenLines.add(line);
+        for (const line of diff.removedLines) file.removedLines.add(line);
+        file.binary ||= diff.binary;
+      }
+    }
+    return result;
+  } catch {
+    return new Map();
+  }
+}

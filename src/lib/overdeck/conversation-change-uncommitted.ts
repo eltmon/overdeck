@@ -82,7 +82,7 @@ export function writtenLinesOf(toolInput: Record<string, unknown>): Set<string> 
 }
 
 /** The file an A-D5 edit entry targets (absolute), or null when the entry is not an edit. */
-function editEntryPath(entry: WorkLogEntry, cwd: string): string | null {
+export function editEntryPath(entry: WorkLogEntry, cwd: string): string | null {
   const input = entry.toolInput;
   if (!input) return null;
   const tool = (entry.toolTitle ?? entry.label).toLowerCase();
