@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T12:21:01Z · model: claude-opus-5-5 · open: 771_
+_Last sequenced: 2026-12-06T13:20:56Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -134,6 +134,7 @@ _Last sequenced: 2026-12-06T12:21:01Z · model: claude-opus-5-5 · open: 771_
 | 70 | PAN-5653 | S | high | ok |  |  | 3 CodeRabbit findings on merged PAN-5648; 2 Major: stack lock does not fence a stale holder, file-lock release can delete a new lock. |
 | 71 | PAN-5193 | XS | high | ok |  |  | PRD-first gate reads a short main stub before the full workspace draft and refuses finalize for epic children. |
 | 72 | PAN-2940 | M | critical | ok |  |  | Three red-mains in one day from direct-push series bypassing PR CI |
+| 72 | PAN-6193 | M | high | ok |  |  | 11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps. |
 | 73 | PAN-3708 | M | critical | ok |  |  | pan strike dies at git worktree list on a polyrepo wrapper — the urgent-strike escape hatch is unavailable for MYN-class projects. |
 | 74 | PAN-3605 | XS | high | ok |  |  | Supply chain: lint-effect-diagnostics npx fell back to the registry and ran a squatted unscoped package; pin the scoped local bin. |
 | 75 | PAN-5133 | M | high | ok |  |  | pan pause cannot hold a planned issue whose deferred work-agent start is retried; no operator door to stop it. |
@@ -1106,10 +1107,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T12:21:01Z",
+  "generatedAt": "2026-12-06T13:20:56Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 771,
+  "openCount": 772,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -2790,6 +2791,19 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "rationale": "Three red-mains in one day from direct-push series bypassing PR CI — conversations need a pre-merge CI surface.",
       "gate": "auto",
       "planning": "interactive"
+    },
+    {
+      "issue": "PAN-6193",
+      "rank": 72,
+      "size": "M",
+      "importance": "high",
+      "score": 60,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "11 CodeRabbit findings (7 Major) on merged PAN-4593 Semgrep Platform: token leaks to child envs, secret-redaction YAML gaps.",
+      "rationale": "New auto-filed follow-up: the merged Semgrep Platform tier can pass the Platform token into agent child processes and the redaction scan misses valid YAML forms, so this security follow-up sits with similar Major CodeRabbit follow-ups (PAN-5653) in the active top tier.",
+      "gate": "auto",
+      "planning": "auto"
     },
     {
       "issue": "PAN-3708",
@@ -11449,6 +11463,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "confidence": 0.35
     },
     {
+      "from": "PAN-4593",
+      "to": "PAN-6193",
+      "type": "informs",
+      "source": "github-ref",
+      "confidence": 1
+    },
+    {
       "from": "PAN-4629",
       "to": "PAN-6025",
       "type": "informs",
@@ -11587,6 +11608,13 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-5446",
+      "to": "PAN-6193",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.4
     },
     {
       "from": "PAN-5532",
