@@ -136,6 +136,8 @@ interface PeerEntry {
   readonly purpose: RtcPurpose;
   readonly relay: boolean;
   readonly pc: RTCPeerConnection;
+  /** PAN-6156 FR-4: `Date.now()` when this entry was registered, for the replace log's age. */
+  readonly createdAt: number;
   /** Candidates that arrived before the remote description. */
   readonly pendingRemote: SignalData['candidate'][];
   /** Our own candidates gathered before the offer or answer went out. */
@@ -267,6 +269,7 @@ export class RtcTransport {
       purpose,
       relay,
       pc,
+      createdAt: Date.now(),
       pendingRemote: [],
       pendingLocal: [],
       remoteSet: false,
@@ -303,7 +306,7 @@ export class RtcTransport {
     pc.onDataChannel.subscribe((channel) => {
       const deliver = () => {
         entry.everOpen = true;
-        this.onIncoming(new RtcDuplex(channel, peer), purpose, peer, relay);
+        this.onIncoming(new RtcDuplex(channel, peer, session), purpose, peer, relay);
       };
       if (channel.readyState === 'open') deliver();
       else {
@@ -429,7 +432,10 @@ export class RtcTransport {
     const key = entryKey(from, relay, purpose);
     const previous = this.byKey.get(key);
     if (previous) {
-      this.log(`rtc closing session ${shortId(previous.session)} for ${shortId(from)}: a new offer replaced it`);
+      const ageSeconds = Math.round((Date.now() - previous.createdAt) / 1000);
+      this.log(
+        `rtc closing session ${shortId(previous.session)} for ${shortId(from)}: a new offer (session ${shortId(session)}) replaced it (age ${ageSeconds}s, ${previous.pc.connectionState}, channel opened: ${previous.everOpen ? 'yes' : 'no'})`,
+      );
       this.closeEntry(previous);
     }
     progress.step = 'ice-servers';
@@ -471,7 +477,7 @@ export class RtcTransport {
           return;
         }
         entry.everOpen = true;
-        resolve(new RtcDuplex(channel, entry.peer));
+        resolve(new RtcDuplex(channel, entry.peer, entry.session));
       };
       const onAbort = (): void => finish(new RtcDialAbortedError(route));
       if (signal.aborted) {
