@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
+_Last sequenced: 2026-12-05T23:55:53Z · model: claude-opus-5-5 · open: 780_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -11,8 +11,11 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 1 | PAN-6136 | M | critical | ok |  |  | In pipeline: isolation peer rule walks isolated fd trees per loopback connection, starving libuv; dashboard health hung 77 min. |
 | 1 | PAN-6137 | XS | high | ok |  |  | In pipeline: flaky /m/pipeline e2e spec reddens main CI when the build-drift /api/health probe lands late; exclude probes. |
 | 1 | PAN-6140 | L | medium | ok |  |  | In pipeline: Linear agent delegation, and the shared overdeck.ai integration intake on the connect Worker that Slack reuses. |
+| 1 | PAN-6143 | L | medium | ok |  |  | In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD. |
 | 1 | PAN-6144 | S | high | ok |  |  | In pipeline: a planner that finalized its own plan shows a false 'waiting for your answer' Needs-you item forever. |
 | 1 | PAN-6151 | M | critical | ok |  |  | In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in "measuring" for minutes. |
+| 1 | PAN-6156 | M | high | ok |  |  | In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path). |
+| 1 | PAN-6160 | XS | high | ok |  |  | In pipeline: route-auth-policy PAN-5747 test is O(targets x routes) and times out on CI, reddening main as routes are added. |
 | 5 | PAN-5567 | S | high | ok |  |  | Codex app-server threads hardcode on-request/workspace-write, so Read-only and Full access settings never apply. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
@@ -152,6 +155,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 81 | PAN-5996 | M | high | ok |  |  | Isolated agents still read the operator gh token; mint a repo-scoped push credential per agent, then deny the gh config dir. |
 | 82 | PAN-5636 | S | medium | ok |  |  | UI follow-up to PAN-5633: row state word and composer notice (with Hand off) for failed Codex turns; needs 5633's providerError.kind. |
 | 82 | PAN-5997 | M | medium | ok |  |  | Isolated agents can reach any loopback service (CLIProxy, Traefik API); add a port filter that allows only the dashboard port. |
+| 82 | PAN-6159 | M | medium | ok |  |  | Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog. |
 | 83 | PAN-3234 | S | critical | needs-refinement |  |  | Agents freeze indefinitely on blocking choice menus and no health surface notices; the detector is wired only to delivery refusal. |
 | 83 | PAN-5642 | M | medium | ok |  |  | Plan-action endpoints accept approval without matching toolUseId; a stale dialog can approve a plan the operator never reviewed. |
 | 83 | PAN-5998 | S | medium | needs-refinement |  |  | Uncredentialed loopback requests relayed by a local proxy are judged by the relay; relay identification rule still undecided. |
@@ -170,6 +174,7 @@ _Last sequenced: 2026-12-05T23:23:30Z · model: claude-opus-5-5 · open: 775_
 | 95 | PAN-5810 | M | high | needs-refinement |  |  | Containerized dashboards still trust every peer on attached networks; needs a decision among 3 options before work. |
 | 97 | PAN-2337 | XS | critical | ok |  |  | Reload/build atomicity: an in-place `npm run build` under a live dashboard breaks new PTY-supervisor spawns until restart |
 | 97 | PAN-6026 | S | medium | ok |  |  | Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one. |
+| 97 | PAN-6158 | S | medium | ok |  |  | Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130. |
 | 100 | PAN-2957 | XS | high | ok |  | PAN-2337 | npm run build intermittently produces stale frontend bundles |
 | 102 | PAN-2758 | S | critical | needs-refinement |  |  | Provider capacity error silently zombies a spawned agent: willRetry=false, turn reported completed, state stays status=running forever |
 | 103 | PAN-2817 | M | high | needs-refinement |  |  | Idle-at-prompt work/review agents are never redriven: gpt-5.6-sol sessions stop at the composer mid-task and sit for hours |
@@ -807,6 +812,10 @@ New in-pipeline issue pinned at rank 1; a flaky e2e test on main CI can turn mai
 
 New in-pipeline issue pinned at rank 1; first child of epic PAN-6139, split at the deploy boundary into siblings PAN-6146 to PAN-6150.
 
+### PAN-6143 (rank 1)
+
+In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.
+
 ### PAN-6144 (rank 1)
 
 New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in the body (planning-promotion skipKill vs agent-enrichment turn-ended detection).
@@ -814,6 +823,14 @@ New in-pipeline substrate bug pinned at rank 1; root cause and fix are stated in
 ### PAN-6151 (rank 1)
 
 New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.
+
+### PAN-6156 (rank 1)
+
+New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.
+
+### PAN-6160 (rank 1)
+
+New in-pipeline issue pinned at rank 1; a CI timeout on main blocks every merge, so it is high importance.
 
 ### PAN-5567 (rank 5)
 
@@ -1091,18 +1108,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 
 New substrate-improvement follow-up to merged PAN-5805; it is a self-contained list-refresh cost fix with clear tests, so it sits beside the related PAN-5970 list-rebuild cache work at the high tier.
 
-### PAN-6088 (rank 20)
-
-New substrate-improvement follow-up to merged PAN-6066: a stop/start can run two reaper passes at once, and stalled-review recovery can dispatch reviewers on an issue being reaped. Six concrete items with file pointers; ranked with the other post-merge follow-ups.
-
-### PAN-6118 (rank 20)
-
-New substrate-labelled issue: the operator cannot map issue numbers to work, so every notification costs a lookup; small and self-contained.
-
-### PAN-4675 (rank 22)
-
-New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network timeout becomes a defect that skips pausing agents and stopping the stack, and the merge door then refuses re-runs with Already merged. PAN-4299 is stuck half-closed right now, and pan close refuses on DoD row 5. Substrate bug with clear AC, so it slots into the free rank 19 beside the other merge and close-out fixes; it overlaps PAN-3557 (label retry), and fixing either should consult the other.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1110,10 +1115,10 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-05T23:23:30Z",
+  "generatedAt": "2026-12-05T23:55:53Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 775,
+  "openCount": 780,
   "nodes": [
     {
       "issue": "PAN-6034",
@@ -1196,6 +1201,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
+      "issue": "PAN-6143",
+      "rank": 1,
+      "size": "L",
+      "importance": "medium",
+      "score": 55,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: one Issues > Queue > PRs landing view across projects (Pogon gap); clickable mockup and operator OK before the PRD.",
+      "rationale": "In-pipeline issue missing from the prior sequence, pinned at rank 1; design-gated, so it ships after its mockup review.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-6144",
       "rank": 1,
       "size": "S",
@@ -1218,6 +1236,32 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "In pipeline: per-issue git spawns eat half the server main thread and hold the spawn gate in \"measuring\" for minutes.",
       "rationale": "New in-pipeline substrate bug: per-issue git fan-out on timers blocks the event loop and keeps the spawn gate refusing every work start for 15-45 minutes, so it throttles the whole pipeline. Pinned at rank 1 as in-pipeline.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6156",
+      "rank": 1,
+      "size": "M",
+      "importance": "high",
+      "score": 66,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: phone Pipeline tab shows 'No active issues' and sheets say 'not connected' before data loads (paired-device path).",
+      "rationale": "New in-pipeline issue pinned at rank 1; the phone app shows no pipeline at all for paired devices.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6160",
+      "rank": 1,
+      "size": "XS",
+      "importance": "high",
+      "score": 72,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "In pipeline: route-auth-policy PAN-5747 test is O(targets x routes) and times out on CI, reddening main as routes are added.",
+      "rationale": "New in-pipeline issue pinned at rank 1; a CI timeout on main blocks every merge, so it is high importance.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -3032,6 +3076,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "planning": "auto"
     },
     {
+      "issue": "PAN-6159",
+      "rank": 82,
+      "size": "M",
+      "importance": "medium",
+      "score": 62,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Skills page GET/PUT /api/skills/overrides takes 4-74 s on a busy dashboard (threadpool queueing); 230 ms standalone. Cache the catalog.",
+      "rationale": "New measured dashboard latency bug with a clear fix; ranked with other dashboard responsiveness work.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
       "issue": "PAN-3234",
       "rank": 83,
       "size": "S",
@@ -3265,6 +3322,19 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "dependsOn": [],
       "why": "Create summary fork and Hand off stay on the original conversation, so follow-ups typed during a slow fork land in the wrong one.",
       "rationale": "New issue: after a fork or handoff the dashboard stays on the source, and messages typed while the fork prepares go to the wrong conversation.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6158",
+      "rank": 97,
+      "size": "S",
+      "importance": "medium",
+      "score": 58,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Project home Needs-you rows for Flywheel items repeat the bare issue id as title; show needs-you text. Same family as PAN-6118/6130.",
+      "rationale": "New small UI bug in the id-only-title family (PAN-6118, PAN-6130); visible in tutorial footage, so placed with other S UI fixes.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12216,6 +12286,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "confidence": 0.5
     },
     {
+      "from": "PAN-6118",
+      "to": "PAN-6158",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.6
+    },
+    {
       "from": "PAN-6119",
       "to": "PAN-6121",
       "type": "informs",
@@ -12256,6 +12333,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
+    },
+    {
+      "from": "PAN-6130",
+      "to": "PAN-6158",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-6131",
@@ -12305,6 +12389,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6139",
+      "to": "PAN-6143",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.3
     },
     {
       "from": "PAN-6139",
@@ -12431,6 +12522,13 @@ New this pass. addLabel in merge-agent.ts uses Effect.promise, so one gh network
       "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
+    },
+    {
+      "from": "PAN-6152",
+      "to": "PAN-6159",
+      "type": "informs",
+      "source": "ai-inferred",
+      "confidence": 0.5
     },
     {
       "from": "PAN-750",
