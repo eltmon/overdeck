@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T13:20:56Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T13:22:43Z · model: claude-opus-5-5 · open: 771_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -762,7 +762,6 @@ _Last sequenced: 2026-12-06T13:20:56Z · model: claude-opus-5-5 · open: 772_
 | 888 | PAN-5449 | M | low | ok |  |  | Unblocked: PAN-4590 sast gate merged. A skipped sast scan renders as a green pass; add skipped state + findings list. |
 | 889 | PAN-5434 | M | low | ok |  |  | Codex apply_patch post-edit Semgrep scan; needs a hooks.json composer shared with SageOx. PAN-4591 merged; live Codex probe first. |
 | 890 | PAN-5453 | M | low | ok |  |  | One-time $3 Creem 'Extra 50 GB relay' product, per-account relayCapBytes and a live entitlement push to connect. Billing landed. |
-| 892 | PAN-4593 | L | low | needs-refinement |  |  | Semgrep Platform/Guardian tier; operator decisions (offer Guardian? contact Semgrep first?) still open — refine before work. |
 | 893 | PAN-5022 | L | medium | ok |  |  | Phone app: relay notification preferences to offline machines via the directory, and drop muted pushes on the phone. |
 | 895 | PAN-5029 | M | medium | needs-refinement |  |  | Grok Build Tailscale reach can't work: pan mcp serve verifies tokens only against its own machine. Needs a design choice. |
 | 896 | PAN-4842 | S | medium | ok |  |  | Phone app W-DOC: phone-app.mdx and updates to Anywhere, push, tailscale and service docs; finished last. |
@@ -1107,10 +1106,10 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T13:20:56Z",
+  "generatedAt": "2026-12-06T13:22:43Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 772,
+  "openCount": 771,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -10685,19 +10684,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "planning": "auto"
     },
     {
-      "issue": "PAN-4593",
-      "rank": 892,
-      "size": "L",
-      "importance": "low",
-      "score": 30,
-      "condition": "needs-refinement",
-      "dependsOn": [],
-      "why": "Semgrep Platform/Guardian tier; operator decisions (offer Guardian? contact Semgrep first?) still open — refine before work.",
-      "rationale": "PAN-4590 merged 2026-11-16, so its dependency was removed; rank unchanged because operator decisions are still open.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-5022",
       "rank": 893,
       "size": "L",
@@ -11461,13 +11447,6 @@ Promoted from the tail because its date gate (start on or after 2026-12-01) has 
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.35
-    },
-    {
-      "from": "PAN-4593",
-      "to": "PAN-6193",
-      "type": "informs",
-      "source": "github-ref",
-      "confidence": 1
     },
     {
       "from": "PAN-4629",
