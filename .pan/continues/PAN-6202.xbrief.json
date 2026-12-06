@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:54:57.938Z",
+  "updated": "2026-12-06T15:55:03.048Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -178,6 +178,11 @@
     "doctor-coding-agent-rows.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T15:54:57.937Z"
+    },
+    "install-coding-agent-line": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T15:55:03.048Z"
     }
   }
 }
