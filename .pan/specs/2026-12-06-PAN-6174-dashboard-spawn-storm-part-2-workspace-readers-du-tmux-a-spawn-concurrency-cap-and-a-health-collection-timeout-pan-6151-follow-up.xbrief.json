@@ -4,17 +4,17 @@
     "created": "2026-12-06T02:40:45Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6174: Dashboard spawn storm, part 2: workspace readers, du, tmux and per-caller spawn counts",
-    "updated": "2026-12-06T02:58:13.340Z"
+    "updated": "2026-12-06T02:59:05.987Z"
   },
   "plan": {
     "id": "pan-6174",
     "title": "Dashboard spawn storm, part 2: workspace readers, du, tmux, a spawn concurrency cap, and a health-collection timeout (PAN-6151 follow-up)",
-    "status": "proposed",
+    "status": "running",
     "uid": "a5625bd5-a322-4947-8043-67dcfdc79ee8",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T02:40:45Z",
-    "updated": "2026-12-06T02:58:13.340Z",
+    "updated": "2026-12-06T02:59:05.987Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6174",
@@ -956,5 +956,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
