@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6202",
   "created": "2026-12-06T15:30:11.136Z",
-  "updated": "2026-12-06T15:59:58.039Z",
+  "updated": "2026-12-06T16:00:03.723Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -210,6 +210,11 @@
     "playwright-home-states.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T15:59:58.039Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6202",
+      "claimedAt": "2026-12-06T16:00:03.723Z"
     }
   }
 }
