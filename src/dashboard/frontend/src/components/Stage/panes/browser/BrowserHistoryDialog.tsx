@@ -1,9 +1,165 @@
 /**
- * The history dialog (PAN-6039). Stub of the chrome shell (§6.6): the `history-dialog` item fills it.
+ * Browser history (PAN-6039 WI-27, FR-3, SPEC pane.history): a sheet in the pane (not a modal: it
+ * scrolls a long list beside the page) with a search box, groups Today / Yesterday / Earlier, and
+ * rows of favicon, title, host and time. A row opens its page; × removes it and offers Undo for
+ * 6 s; Clear history asks first. More rows load as the list scrolls to its end.
  */
+import type { BrowserHistoryEntry, BrowserHistoryPage } from '@overdeck/contracts'
+import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { Globe, X } from 'lucide-react'
+import { useEffect, useState } from 'react'
+
+import { clearBrowserHistory, listBrowserHistory, removeBrowserHistoryEntry, restoreBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
+import { useConfirm } from '../../../DialogProvider'
 import { useBrowserChromeContext } from './browserChromeContext'
+import styles from './BrowserHistoryDialog.module.css'
+import paneStyles from './BrowserPane.module.css'
+
+export const UNDO_MS = 6_000
+const SEARCH_DEBOUNCE_MS = 200
+const PAGE_SIZE = 50
+
+type Group = 'Today' | 'Yesterday' | 'Earlier'
+
+/** Which day group a visit belongs to, by the viewer's local date. */
+export function historyGroup(iso: string, now: Date = new Date()): Group {
+  const day = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
+  const visited = day(new Date(iso))
+  const today = day(now)
+  if (visited >= today) return 'Today'
+  return visited >= today - 86_400_000 ? 'Yesterday' : 'Earlier'
+}
+
+const hostOf = (url: string) => URL.parse(url)?.host ?? url
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 export function BrowserHistoryDialog() {
-  useBrowserChromeContext()
-  return null // overdeck:p3-stub
+  const { actions } = useBrowserChromeContext()
+  const confirm = useConfirm()
+  const queryClient = useQueryClient()
+  const [text, setText] = useState('')
+  const [q, setQ] = useState('')
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set())
+  const [undo, setUndo] = useState<BrowserHistoryEntry | null>(null)
+  const [cleared, setCleared] = useState(false)
+
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(text.trim()), SEARCH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [text])
+  useEffect(() => {
+    if (undo === null) return
+    const timer = setTimeout(() => setUndo(null), UNDO_MS)
+    return () => clearTimeout(timer)
+  }, [undo])
+
+  const pages = useInfiniteQuery({
+    queryKey: ['browser', 'history', 'sheet', q],
+    queryFn: ({ pageParam }) => listBrowserHistory({ order: 'recent', limit: PAGE_SIZE, ...(q ? { q } : {}), ...(pageParam ? { cursor: pageParam } : {}) }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last: BrowserHistoryPage) => last.nextCursor,
+  })
+  const entries = cleared ? [] : (pages.data?.pages ?? []).flatMap((page) => page.entries).filter((entry) => !hidden.has(entry.entryId))
+  const groups = (['Today', 'Yesterday', 'Earlier'] as const)
+    .map((group) => ({ group, rows: entries.filter((entry) => historyGroup(entry.lastVisitedAt) === group) }))
+    .filter(({ rows }) => rows.length > 0)
+
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['browser', 'history'] })
+
+  const remove = (entry: BrowserHistoryEntry) => {
+    setHidden((current) => new Set([...current, entry.entryId]))
+    void removeBrowserHistoryEntry(entry.entryId).then(() => setUndo(entry), () => undefined)
+  }
+
+  const restore = () => {
+    if (!undo) return
+    const entry = undo
+    setUndo(null)
+    void restoreBrowserHistoryEntry(entry).then(() => {
+      setHidden((current) => new Set([...current].filter((id) => id !== entry.entryId)))
+      void refresh()
+    })
+  }
+
+  const clear = async () => {
+    const ok = await confirm({
+      title: 'Clear browser history?',
+      message: 'This removes every page in browser history, for every project. It cannot be undone.',
+      confirmLabel: 'Clear history',
+      variant: 'destructive',
+    })
+    if (!ok) return
+    await clearBrowserHistory()
+    setCleared(true)
+    void refresh()
+  }
+
+  return (
+    <section className={styles.sheet} aria-label="History">
+      <header className={styles.head}>
+        <span className={styles.title}>History</span>
+        <input
+          className={styles.search}
+          aria-label="Search history"
+          placeholder="Search history"
+          value={text}
+          onChange={(event) => {
+            setCleared(false)
+            setText(event.target.value)
+          }}
+        />
+        <button type="button" className={styles.clear} onClick={() => void clear()}>
+          Clear history
+        </button>
+        <button type="button" className={paneStyles.iconButton} aria-label="Close history" title="Close" onClick={() => actions.openPanel(null)}>
+          <X size={14} aria-hidden="true" />
+        </button>
+      </header>
+      <div
+        className={styles.list}
+        onScroll={(event) => {
+          const list = event.currentTarget
+          if (list.scrollTop + list.clientHeight >= list.scrollHeight - 40 && pages.hasNextPage && !pages.isFetchingNextPage) {
+            void pages.fetchNextPage()
+          }
+        }}
+      >
+        {groups.length === 0 ? <p className={styles.empty}>{q ? 'No pages match.' : 'No browser history yet.'}</p> : null}
+        {groups.map(({ group, rows }) => (
+          <div key={group} role="group" aria-label={group}>
+            <h3 className={styles.group}>{group}</h3>
+            {rows.map((entry) => (
+              <div key={entry.entryId} className={styles.row}>
+                <button
+                  type="button"
+                  className={styles.open}
+                  title={entry.url}
+                  onClick={() => {
+                    actions.navigate(entry.url)
+                    actions.openPanel(null)
+                  }}
+                >
+                  {entry.favicon ? <img src={entry.favicon} alt="" className={styles.favicon} /> : <Globe size={14} className={styles.icon} aria-hidden="true" />}
+                  <span className={styles.rowTitle}>{entry.title || hostOf(entry.url)}</span>
+                  <span className={styles.host}>{hostOf(entry.url)}</span>
+                  <span className={styles.time}>{timeOf(entry.lastVisitedAt)}</span>
+                </button>
+                <button type="button" className={styles.remove} aria-label={`Remove ${entry.title || entry.url}`} title="Remove from history" onClick={() => remove(entry)}>
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+      {undo ? (
+        <div className={styles.undo} role="status">
+          Removed ·{' '}
+          <button type="button" className={styles.undoButton} onClick={restore}>
+            Undo
+          </button>
+        </div>
+      ) : null}
+    </section>
+  )
 }
