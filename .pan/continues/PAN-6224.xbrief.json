@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6224",
   "created": "2026-12-06T21:41:52.179Z",
-  "updated": "2026-12-06T22:36:33.743Z",
+  "updated": "2026-12-06T22:38:12.164Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -196,6 +196,11 @@
     "resume-delivery-settle.ac5": {
       "status": "completed",
       "doneAt": "2026-12-06T22:36:33.743Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6224",
+      "claimedAt": "2026-12-06T22:38:12.163Z"
     }
   }
 }
