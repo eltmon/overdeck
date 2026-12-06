@@ -8,6 +8,7 @@
   "repository": "https://github.com/eltmon/overdeck",
   "license": "MIT",
   "keywords": ["overdeck", "coding-agents", "mcp", "orchestration"],
+  "logo": "assets/logo.svg",
   "skills": "./skills/",
   "mcpServers": "./mcp.json"
 }
