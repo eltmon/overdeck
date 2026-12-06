@@ -15,8 +15,9 @@ Turning the feature on makes Overdeck install a pinned Semgrep binary and report
 hook, and a `semgrep` skill. The verification gate runs a `sast` scan of each branch, and its
 findings go to the security review lane (#4590). `pan semgrep ci-setup` opens a pull request
 that adds a Semgrep GitHub Actions workflow (see [CI workflow](#ci-workflow) below). A Codex edit
-hook (#5434) and a Platform/Guardian tier (#4593) are planned but not part of this release.
-Findings in the dashboard (#5449) are planned.
+hook (#5434) and findings in the dashboard (#5449) are planned. The optional
+[Semgrep Platform tier](#choose-local-or-platform-policy) uses an operator-provided token after
+explicit consent. Semgrep Guardian is deliberately outside this integration.
 
 ## Turn it on
 
@@ -26,6 +27,7 @@ Add a `security:` block to `~/.overdeck/config.yaml`:
 security:
   semgrep:
     enabled: true
+    tier: local           # local | platform
     mcp: true
     edit_hook: true
     gate: advisory          # off | advisory | blocking
@@ -46,6 +48,86 @@ A repo-committed `.pan.yaml` project layer **cannot** set `security`; any `secur
 there is silently ignored. A work agent can commit a `.pan.yaml` to its own feature branch, so
 a security setting that controls whether a scanner runs must come only from a file the operator
 owns, never from a file in the tree being scanned.
+
+## Choose Local or Platform policy
+
+`security.semgrep.tier` defaults to `local`. Local mode uses the rule packs in `configs`, runs
+`semgrep scan` on the changed files, and does not send source or findings to Semgrep Platform:
+
+```yaml
+security:
+  semgrep:
+    enabled: true
+    tier: local
+```
+
+Platform mode fetches the policies owned by your Semgrep deployment and reports the scan through
+real `semgrep ci`. Put the token in the operator-owned config file as a literal or an environment
+reference:
+
+```yaml
+api_keys:
+  semgrep: $MY_SEMGREP_TOKEN
+security:
+  semgrep:
+    enabled: true
+    tier: platform
+```
+
+Alternatively, omit `api_keys.semgrep` and set `SEMGREP_APP_TOKEN` in the environment that starts
+Overdeck:
+
+```yaml
+security:
+  semgrep:
+    enabled: true
+    tier: platform
+```
+
+An `api_keys.semgrep` literal or `$VAR`/`${VAR}` reference takes precedence over
+`SEMGREP_APP_TOKEN`. An unresolved config reference does not fall through to the fallback token;
+fix that reference or remove the key. The scanner app URL resolves in this order:
+`SEMGREP_APP_URL`, legacy `SEMGREP_URL`, then `https://semgrep.dev`.
+
+The Platform token belongs only in global `config.yaml` or the dashboard process environment.
+`workspace.env.secrets_file` treats `SEMGREP_APP_TOKEN` as reserved, drops it, and reports only
+the key name. Every agent and conversation environment strips or blanks the token. Overdeck adds
+it back only for the isolated Platform scanner child, so an agent pane, the unauthenticated MCP
+server, and the post-edit hook never receive it.
+
+### Platform scan boundary
+
+For each repository, Overdeck creates an independent clone under
+`~/.overdeck/tmp/semgrep-platform/`, checks out the captured commit detached, copies the current
+changed-file contents into it, restores the original remote URL, and removes the clone after the
+scan. `semgrep ci` can reset its working tree or create baseline worktrees, so it never runs in
+the live issue workspace or against the shared repository metadata.
+
+The exact Platform command is:
+
+```text
+semgrep ci --oss-only --json --no-suppress-errors --include=/<changed-path> ...
+```
+
+Each include is anchored at the clone root and escapes Semgrep glob characters in the path.
+Overdeck still filters the JSON findings to lines the branch added and to the configured minimum
+severity. Platform owns the policy selection; `security.semgrep.configs` remains the Local-mode
+rule-pack list. `--oss-only` disables Semgrep Secrets and proprietary-engine downloads. Supply
+Chain remains deployment-controlled, so it can send dependency inventory when enabled there.
+
+### Consent and token storage
+
+In **Settings → Security**, changing Local to Semgrep Platform opens a disclosure before anything
+is saved. It names the data sent, the isolated clone, and the disabled features below. Confirming
+waits for one atomic save of the tier and, when needed, a new token; a server error stays in the
+dialog. Cancel keeps Local mode. Returning to Local needs no second confirmation.
+
+The dashboard treats the token as write-only. Settings responses and the frontend cache contain
+only whether a token is configured and whether its source is `config`, `environment`, or `none`.
+You can replace either source, remove only a config-held token, and keep using an environment-held
+token until you remove it from the dashboard process environment. A dashboard-written token must
+be exactly 64 lowercase hexadecimal characters; the atomic config writer preserves unrelated YAML
+and comments and keeps `config.yaml` private with mode `0600`.
 
 ## What gets installed
 
@@ -76,7 +158,17 @@ With the feature off, `pan doctor` prints no Semgrep rows at all. With it on:
 | Installed, pinned version | `1.180.0 (pinned)` | ok |
 | `semgrep.dev` reachable | `semgrep.dev reachable` | ok |
 | `semgrep.dev` unreachable, non-2xx/3xx, or a 5s timeout | `semgrep.dev unreachable`, followed by a note that registry rule packs such as `p/default` cannot be downloaded | warn |
+| Platform token accepted by the configured app URL | `Platform token is valid` | ok |
+| Platform token missing | `Semgrep Platform token is not configured` | error, set `api_keys.semgrep` or `SEMGREP_APP_TOKEN` |
+| Platform token rejected with 401/403 | `Semgrep Platform token is invalid` | error, replace the token and run `pan doctor` again |
+| Platform validation times out, is unreachable, or returns another status | `Semgrep Platform token validation is unavailable` | warn, check network access and run `pan doctor` again |
 | Platform is Windows | `Enabled, but Semgrep support is Linux and macOS only` | warn |
+
+Platform validation sends the bearer token, but no repository data, to
+`<resolved-app-url>/api/agent/deployments/current` with a 5-second timeout. During a verification
+scan, `semgrep ci` exit 13 is also diagnosed as an invalid Platform token. Replace
+`api_keys.semgrep` or `SEMGREP_APP_TOKEN`, run `pan doctor`, and request verification again. The
+gate remains skipped and non-required on this and every other scanner or authentication failure.
 
 ## In-session tools
 
@@ -224,6 +316,8 @@ Settings → **Security** edits every `security.semgrep` key without hand-editin
 | --- | --- |
 | Semgrep | Turns the feature on or off (`enabled`) |
 | Managed install | Shows whether the pinned CLI is installed and, while off, is disabled; otherwise an **Install Semgrep &lt;version&gt;** button runs the same managed install as `pan sync` (can take several minutes) |
+| Policy source | Selects Local or Semgrep Platform (`tier`); enabling Platform opens the consent disclosure, while returning to Local saves directly |
+| Platform token | Shows only whether the write-only token comes from config or environment; replaces either source and removes only a config-held token |
 | Gate mode | `off` / `advisory` / `blocking` (`gate`) |
 | Minimum severity | `INFO` / `WARNING` / `ERROR` (`severity`) |
 | Rule configs | Registry ids or repo-relative rule paths, one per line (`configs`) |
@@ -254,21 +348,27 @@ turn Semgrep on.
 
 ## Data egress
 
-| Action | Talks to | Sends code? |
+| Action | Talks to | Data sent |
 | --- | --- | --- |
-| Install (`uv`/`pipx`) | PyPI (`pypi.org`, `files.pythonhosted.org`) | No |
-| `pan doctor` registry check | `semgrep.dev` (bare `HEAD` request) | No |
-| MCP `semgrep_rule_schema` | `semgrep.dev` | No |
-| Post-edit scan | `semgrep.dev` (registry download of `p/default`) | No |
-| Verification `sast` scan | `semgrep.dev` (registry download of each registry id in `configs`) | No |
-| CI workflow (GitHub Actions) | semgrep.dev (registry download) from GitHub's runner; GitHub code scanning with --sarif-upload | Code stays on GitHub's runner; with --sarif-upload, findings go to GitHub code scanning |
+| Install (`uv`/`pipx`) | PyPI (`pypi.org`, `files.pythonhosted.org`) | Package request; no project code |
+| `pan doctor` registry check | `semgrep.dev` (bare `HEAD` request) | No project data |
+| `pan doctor` Platform validation | Resolved Semgrep app URL | Bearer token only; no repository data |
+| MCP `semgrep_rule_schema` | `semgrep.dev` | Rule-schema request; no token or project code |
+| Local post-edit scan | `semgrep.dev` | Registry download of `p/default`; no project code |
+| Local verification `sast` scan | `semgrep.dev` | Registry download of each registry id in `configs`; no project code or findings |
+| Platform verification `sast` scan | Resolved Semgrep app URL | Policy lookup; finding data and surrounding code context; author name and email; repository, branch, and commit metadata; dependency inventory when the Semgrep deployment enables Supply Chain |
+| Generated CI workflow | `semgrep.dev` from GitHub's runner; optionally GitHub code scanning | Registry download; code stays on GitHub's runner; `--sarif-upload` sends findings to GitHub code scanning. Platform tier does not change or regenerate this workflow |
 | Version check / metrics | Disabled (`SEMGREP_ENABLE_VERSION_CHECK=0`, `SEMGREP_SEND_METRICS=off`) | n/a |
-| Semgrep Platform / Guardian | Not available in this release | n/a |
+
+Platform mode does **not** enable Semgrep Secrets, proprietary-engine downloads, Managed Scanning
+or a separate source-bundle upload, authenticated MCP tools, Platform-backed post-edit scans, or
+generated-CI changes. It does not install or run Semgrep Guardian.
 
 MCP tracing is disabled (`SEMGREP_MCP_DISABLE_TRACING=true`), and every in-session and gate
 Semgrep process writes its state to `~/.overdeck/tools/semgrep/` instead of the default
-`~/.semgrep/`. The gate also removes `SEMGREP_APP_TOKEN` and `SEMGREP_RULES` from the scan's
-environment.
+`~/.semgrep/`. Local scans remove `SEMGREP_APP_TOKEN` and `SEMGREP_RULES`; an isolated Platform
+gate adds only its resolved token and app URL back to the scanner process and still removes
+`SEMGREP_RULES`.
 
 ## Licensing
 
