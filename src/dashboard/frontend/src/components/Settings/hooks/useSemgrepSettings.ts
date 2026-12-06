@@ -135,21 +135,21 @@ export function useSemgrepSettings() {
   };
 
   /** Consent is one exact, awaited request and never coalesces with ordinary form saves. */
-  const saveTierConsent = async (token?: string): Promise<void> => {
+  const saveTierConsent = (token?: string): Promise<void> => {
     setConsentSaving(true);
-    try {
+    return (async () => {
       if (inFlightRef.current) await inFlightRef.current;
       const patch: SemgrepSettingsPatch = { tier: 'platform', ...(token ? { token } : {}) };
       const body = await putSettings(patch);
       await acceptSavedView(body, patch);
       setServerError(null);
-    } catch (err) {
+    })().catch((err: unknown) => {
       const message = err instanceof Error ? err.message : String(err);
       setServerError(message);
       throw err instanceof Error ? err : new Error(message);
-    } finally {
+    }).finally(() => {
       setConsentSaving(false);
-    }
+    });
   };
 
   const [installing, setInstalling] = useState(false);

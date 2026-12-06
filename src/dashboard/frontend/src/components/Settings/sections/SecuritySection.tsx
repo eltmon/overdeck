@@ -186,7 +186,7 @@ export function SecuritySection() {
     setConsentToken('');
   };
 
-  const confirmPlatform = async () => {
+  const confirmPlatform = () => {
     const enteredToken = consentToken.trim();
     if (!settings?.tokenConfigured && enteredToken === '') {
       setConsentError('Add a Semgrep Platform token before continuing.');
@@ -198,15 +198,14 @@ export function SecuritySection() {
     }
     setConfirmingConsent(true);
     setConsentError(null);
-    try {
-      await saveTierConsent(enteredToken || undefined);
+    return saveTierConsent(enteredToken || undefined).then(() => {
       setConsentOpen(false);
       setConsentToken('');
-    } catch (err) {
+    }).catch((err: unknown) => {
       setConsentError(err instanceof Error ? err.message : String(err));
-    } finally {
+    }).finally(() => {
       setConfirmingConsent(false);
-    }
+    });
   };
 
   const saveToken = () => {
