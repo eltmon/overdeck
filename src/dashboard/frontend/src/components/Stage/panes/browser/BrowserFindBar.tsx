@@ -1,3 +1,5 @@
+// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)
+// upstream: apps/web/src/components/preview/PreviewFindBar.tsx @ 797fc4471c1cffa7e78329e5451d072d374ff737
 /**
  * The find bar (PAN-6039 WI-26, FR-6, SPEC pane.find), after t3code's PreviewFindBar: a field,
  * "n of m" ("1000+" when capped), previous, next and close. Typing searches 150 ms after the last

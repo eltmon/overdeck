@@ -1,3 +1,6 @@
+// Ported from t3code (MIT, Copyright (c) 2026 T3 Tools Inc.)
+// upstream: apps/server/src/preview/ServerBrowser.ts @ 797fc4471c1cffa7e78329e5451d072d374ff737
+// upstream: apps/desktop/src/preview/Manager.ts @ 797fc4471c1cffa7e78329e5451d072d374ff737
 /**
  * A tab's downloads (PAN-6039 WI-14, D-9, FR-11). Each page download is saved to the server's
  * downloads folder (`browser.downloads_dir`) under a name of its own: `name.ext`, else

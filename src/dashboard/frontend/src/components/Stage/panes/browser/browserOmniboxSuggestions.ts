@@ -1,3 +1,5 @@
+// Ported from Orca (MIT, Copyright (c) 2026 Lovecast Inc.)
+// upstream: src/renderer/src/components/browser-pane/assemble-chrome/address-bar/browser-address-bar-suggestions.ts @ c74bba1b32dcd616da65d19526589d3d52e2afdb
 /**
  * The omnibox's suggestion rows (PAN-6039 WI-21, FR-2, ORCA-44). Follows the order and the
  * 8-row cap of Orca's address-bar suggestions without its code: the history entry the typed text
