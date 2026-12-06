@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6211",
   "created": "2026-12-06T18:41:13.795Z",
-  "updated": "2026-12-06T19:03:14.550Z",
+  "updated": "2026-12-06T19:06:12.120Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -174,9 +174,22 @@
       "doneAt": "2026-12-06T19:03:13.420Z"
     },
     "codex-launcher-available-skills": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6211",
-      "claimedAt": "2026-12-06T19:03:14.550Z"
+      "claimedAt": "2026-12-06T19:03:14.550Z",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
+    },
+    "codex-launcher-available-skills.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T19:06:12.120Z"
     }
   }
 }
