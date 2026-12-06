@@ -9,6 +9,7 @@ import { UsagePage } from '../components/usage/UsagePage';
 import { SettingsPage } from '../components/Settings/SettingsPage';
 import { CommandDeck } from '../components/CommandDeck';
 import { PipelineView } from '../components/Pipeline/PipelineView';
+import { LoopPage } from '../components/loop/LoopPage';
 import { AwaitingMergePage } from '../components/AwaitingMergePage';
 import { ResourcesPanel } from '../components/ResourcesPanel';
 import { GodViewPage } from '../components/GodView';
@@ -158,6 +159,13 @@ export function AppRoutes({
         <div className="w-full h-full overflow-hidden">
           <WorkspaceView workspaceId={workspaceRouteId} onBack={onWorkspaceViewBack} />
         </div>
+      )}
+      {activeTab === 'loop' && (
+        <BootstrapGate fallback={<PipelineSkeleton />}>
+          <div className="w-full h-full overflow-hidden">
+            <LoopPage keyboardShortcutsDisabled={keyboardShortcutsDisabled} />
+          </div>
+        </BootstrapGate>
       )}
       {activeTab === 'pipeline' && (
         <BootstrapGate fallback={<PipelineSkeleton />}>
