@@ -469,6 +469,8 @@ export const make = (deps: ServerBrowserDeps) =>
       siteDisplay: deps.siteDisplay,
       setSiteDisplay: async (profileId, site, value) => void (await deps.setSiteDisplay?.(profileId, site, value)),
       recordVisit: async (visit) => void (await deps.recordVisit?.(visit)),
+      faviconFor: async (origin) => (await deps.favicons?.get(origin)) ?? null,
+      storeFavicon: async (origin, dataUrl) => void (await deps.favicons?.set(origin, dataUrl)),
     };
 
     const adoptPopup = createPopupAdopter(internals);

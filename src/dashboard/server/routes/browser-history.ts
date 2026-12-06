@@ -3,6 +3,7 @@
  * Every route is `admin` until P6; every mutation calls the dashboard mutation guard first.
  *
  *   GET    /api/browser/history           ?project=&q=&order=recent|frequent&limit=&cursor= → BrowserHistoryPage
+ *                                          (each entry with its origin's stored favicon, or null)
  *   DELETE /api/browser/history/:entryId  → { entry } (for Undo); 404 history_entry_not_found
  *   DELETE /api/browser/history           ?project= → { removed } (no project: every entry)
  *   POST   /api/browser/history           BrowserHistoryEntry (Undo) → 201 { entry }; 400 on a bad body
@@ -13,12 +14,15 @@
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 
+import { createSqliteFaviconStore } from '../../../lib/browser/favicon-store.js';
 import { createSqliteHistoryStore, parseHistoryEntry } from '../../../lib/browser/history-store.js';
+import { safeHttpOrigin } from '../../../lib/browser/tab-favicon.js';
 import { jsonResponse } from '../http-helpers.js';
 import { badRequest, guardedBody } from './browser.js';
 import { httpHandler } from './http-handler.js';
 
 const store = createSqliteHistoryStore();
+const favicons = createSqliteFaviconStore();
 
 const queryOf = Effect.map(HttpServerRequest.HttpServerRequest, (request) => new URL(request.url, 'http://localhost').searchParams);
 
@@ -41,7 +45,13 @@ const listRoute = HttpRouter.add(
         ...(query.get('cursor') ? { cursor: query.get('cursor')! } : {}),
       }),
     );
-    return jsonResponse(page);
+    // PAN-6039 FR-13: each entry carries its origin's stored favicon.
+    const origins = page.entries.map((entry) => safeHttpOrigin(entry.url));
+    const icons = yield* Effect.promise(() => favicons.getMany(origins.filter((origin): origin is string => origin !== null)));
+    return jsonResponse({
+      ...page,
+      entries: page.entries.map((entry, index) => ({ ...entry, favicon: icons.get(origins[index] ?? '') ?? null })),
+    });
   })),
 );
 

@@ -132,7 +132,11 @@ function emit<K extends ChromeProbeKind>(tab: ServerTab, state: ProbeState, kind
  * the features' page scripts live) and returns its JSON value. Chromium keys isolated worlds by
  * name, so this reaches the world the new-document scripts ran in.
  */
-export async function evaluateInChromeWorld(tab: Pick<ServerTab, 'cdp'>, expression: string): Promise<unknown> {
+export async function evaluateInChromeWorld(
+  tab: Pick<ServerTab, 'cdp'>,
+  expression: string,
+  options: { readonly awaitPromise?: boolean } = {},
+): Promise<unknown> {
   const { frameTree } = (await tab.cdp.send('Page.getFrameTree')) as { frameTree: { frame: { id: string } } };
   const world = (await tab.cdp.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: CHROME_PROBE_WORLD })) as {
     executionContextId: number;
@@ -141,6 +145,7 @@ export async function evaluateInChromeWorld(tab: Pick<ServerTab, 'cdp'>, express
     expression,
     contextId: world.executionContextId,
     returnByValue: true,
+    ...(options.awaitPromise ? { awaitPromise: true } : {}),
   })) as { result?: { value?: unknown }; exceptionDetails?: { text?: string } };
   if (evaluated.exceptionDetails) throw new Error(`chrome world script failed: ${evaluated.exceptionDetails.text ?? 'exception'}`);
   return evaluated.result?.value;

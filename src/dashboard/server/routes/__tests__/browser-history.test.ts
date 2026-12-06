@@ -6,6 +6,7 @@ import { Effect } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { createSqliteFaviconStore } from '../../../../lib/browser/favicon-store.js';
 import { createSqliteHistoryStore } from '../../../../lib/browser/history-store.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
@@ -105,5 +106,16 @@ describe('browser history routes (PAN-6039)', () => {
     expect((await callRoute('POST', '/api/browser/history', { url: 'https://x.test/' })).status).toBe(400);
     expect((await callRoute('DELETE', '/api/browser/history?project=other')).body).toEqual({ removed: 1 });
     expect((await callRoute('DELETE', '/api/browser/history')).body).toEqual({ removed: 1 });
+  });
+
+  it("carries each entry's stored origin favicon (FR-13)", async () => {
+    await store().record({ projectKey: 'p', profileId: 'default', url: 'https://a.test/page', title: 'A' });
+    await store().record({ projectKey: 'p', profileId: 'default', url: 'https://b.test/', title: 'B' });
+    await createSqliteFaviconStore().set('https://a.test', 'data:image/png;base64,AAAA');
+    const entries = (await callRoute('GET', '/api/browser/history')).body.entries as Array<{ url: string; favicon: string | null }>;
+    expect(Object.fromEntries(entries.map((entry) => [entry.url, entry.favicon]))).toEqual({
+      'https://a.test/page': 'data:image/png;base64,AAAA',
+      'https://b.test/': null,
+    });
   });
 });

@@ -28,6 +28,7 @@ import type { SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
 import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
 import { createOwnerProject } from './owner-project.js';
+import { createSqliteFaviconStore, type FaviconStore } from './favicon-store.js';
 
 /** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
 export interface BrowserContextsPool {
@@ -67,6 +68,8 @@ export interface ServerBrowserDeps {
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
   /** PAN-6039 D-7: records a page visit in browser history; absent records nothing (tests). */
   readonly recordVisit?: (visit: HistoryPageVisit) => Promise<void>;
+  /** PAN-6039 FR-13: stored favicons per origin; absent stores none (tests). */
+  readonly favicons?: FaviconStore;
   /** PAN-6039: writes a site's display (the pane's zoom and appearance controls); absent writes nothing. */
   readonly setSiteDisplay?: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
   /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
@@ -99,6 +102,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     profileExists: (profileId) => profileExists(profileId),
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
     setSiteDisplay: (profileId, site, value) => sites.setDisplay(profileId, site, value),
+    favicons: createSqliteFaviconStore(),
     recordVisit: createHistoryRecorder({
       store: createSqliteHistoryStore(),
       projectForOwner: createOwnerProject(),

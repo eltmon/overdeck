@@ -247,6 +247,9 @@ export interface BrowserHostInternals {
   readonly setSiteDisplay: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
   /** PAN-6039 D-7: records a page visit in browser history (ephemeral profiles are skipped). */
   readonly recordVisit: (visit: HistoryPageVisit) => Promise<void>;
+  /** PAN-6039 FR-13: an origin's stored favicon, and its writer. */
+  readonly faviconFor: (origin: string) => Promise<string | null>;
+  readonly storeFavicon: (origin: string, dataUrl: string) => Promise<void>;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */
