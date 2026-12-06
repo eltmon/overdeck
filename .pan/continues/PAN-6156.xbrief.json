@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6156",
   "created": "2026-12-05T23:55:43.561Z",
-  "updated": "2026-12-06T00:08:11.162Z",
+  "updated": "2026-12-06T00:08:23.018Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "dialer-session-of.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T00:08:11.162Z"
+    },
+    "initiator-responder-closed-cause": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6156",
+      "claimedAt": "2026-12-06T00:08:23.018Z"
     }
   }
 }
