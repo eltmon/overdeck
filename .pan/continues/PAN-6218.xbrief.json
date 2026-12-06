@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6218",
   "created": "2026-12-06T20:03:13.677Z",
-  "updated": "2026-12-06T20:06:47.052Z",
+  "updated": "2026-12-06T20:06:50.844Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "stringless-message.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T20:06:47.052Z"
+    },
+    "bot-model": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:06:50.844Z"
     }
   }
 }
