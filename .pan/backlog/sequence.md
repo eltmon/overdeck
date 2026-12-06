@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T11:41:49Z · model: claude-opus-5-5 · open: 772_
+_Last sequenced: 2026-12-06T12:21:01Z · model: claude-opus-5-5 · open: 771_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -9,8 +9,7 @@ _Last sequenced: 2026-12-06T11:41:49Z · model: claude-opus-5-5 · open: 772_
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 8 | PAN-5385 | S | critical | ok |  |  | Anywhere remote access is down for trickle clients: machine drops ICE candidates sent before session registers; small server fix |
 | 8 | PAN-6131 | M | critical | ok |  |  | Isolated agents cannot git push over SSH (key and agent socket hidden); every SSH-remote project, incl. all MYN repos, cannot deliver. |
-| 8 | PAN-6133 | S | critical | ok |  |  | Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands. |
-| 8 | PAN-6134 | S | critical | ok |  |  | Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host. |
+| 8 | PAN-6133 | S | critical | needs-refinement |  |  | PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close. |
 | 8 | PAN-6162 | S | critical | ok |  |  | Sandbox mount-point placeholders (.bashrc, .gitconfig, .vscode...) show as untracked files and block pan done; exclude them at launch. |
 | 8 | PAN-6177 | M | critical | ok |  |  | A hung health-collection phase holds the spawn gate in "measuring" and refuses every start; bound phases, fail closed on agent count. |
 | 9 | PAN-5685 | S | critical | ok |  |  | agent-input-detection captures panes via tmux only; on Herdr (default) usage-limit, permission and resume menus never mark agents blocked. |
@@ -798,11 +797,7 @@ New substrate issue ranked in the critical tier: since agent isolation went live
 
 ### PAN-6133 (rank 8)
 
-New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.
-
-### PAN-6134 (rank 8)
-
-New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.
+Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.
 
 ### PAN-6162 (rank 8)
 
@@ -1100,6 +1095,10 @@ New substrate scope-leak issue: the read:costs restriction is bypassed by cost f
 
 New substrate issue: tiny observability change that makes admission-queue cost measurable for PAN-6115 and PAN-6116 follow-up tuning.
 
+### PAN-4555 (rank 26)
+
+Promoted from the tail because its date gate (start on or after 2026-12-01) has now passed. Until the pricing rows change, cost tracking reports Gemini 4 Argon usage at half its real cost, and the body lists the exact rows and values, so this is an XS, ready change.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1107,10 +1106,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T11:41:49Z",
+  "generatedAt": "2026-12-06T12:21:01Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 772,
+  "openCount": 771,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -1169,24 +1168,11 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "rank": 8,
       "size": "S",
       "importance": "critical",
-      "score": 84,
-      "condition": "ok",
+      "score": 70,
+      "condition": "needs-refinement",
       "dependsOn": [],
-      "why": "Sandboxed work agents cannot set a branch upstream, so pan task done refuses every item; PAN-6109 is stuck until this lands.",
-      "rationale": "New substrate bug ranked beside PAN-6131 in the critical tier: an isolated work agent cannot close any checklist item because the completion gate reads @{upstream}, which the read-only sandbox config cannot record; in-pipeline PAN-6109 is blocked on it and the body names two small fixes.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6134",
-      "rank": 8,
-      "size": "S",
-      "importance": "critical",
-      "score": 82,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Workspace creation makes feature/<id> track origin/main, so pan task done refuses items; create with --no-track, set upstream on host.",
-      "rationale": "New substrate issue ranked beside PAN-6133 in the critical tier: it is the root-cause fix for the upstream problem that blocks sandboxed agents from closing checklist items (nine workspaces hit it on 2026-12-05), and its creation-time fix overlaps PAN-6133's first proposed fix, so the two should land together.",
+      "why": "PAN-6134 (#6191) now sets feature upstreams at creation and before launch; likely fixed. Verify on a sandboxed agent, then close.",
+      "rationale": "Rank held but condition set to needs-refinement and score lowered: PAN-6134 merged as #6191 on 2026-12-06 and implements this issue's first proposed fix (host-side upstream at workspace creation plus pre-launch repair), so the remaining work is to confirm a sandboxed agent can close items and then close this issue.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12091,13 +12077,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "type": "informs",
       "source": "ai-inferred",
       "confidence": 0.6
-    },
-    {
-      "from": "PAN-6134",
-      "to": "PAN-6133",
-      "type": "informs",
-      "source": "ai-inferred",
-      "confidence": 0.8
     },
     {
       "from": "PAN-6139",
