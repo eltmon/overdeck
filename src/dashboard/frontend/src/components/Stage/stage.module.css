@@ -3,6 +3,7 @@
 
 /* The Stage is a row: the main column, then the work dock (PAN-5289 B-D2). */
 .stage {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: row;
