@@ -4,17 +4,17 @@
     "created": "2026-12-05T23:12:49Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6143: Issues → Queue → PRs: one landing view that shows the core loop across all projects",
-    "updated": "2026-12-05T23:19:43.864Z"
+    "updated": "2026-12-05T23:54:48.273Z"
   },
   "plan": {
     "id": "pan-6143",
     "title": "Issues → Queue → PRs: one landing view that shows the core loop across all projects",
-    "status": "proposed",
+    "status": "running",
     "uid": "76485d3b-4676-4672-b623-69cf1fa493f6",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T23:12:49Z",
-    "updated": "2026-12-05T23:19:43.864Z",
+    "updated": "2026-12-05T23:54:48.273Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6143",
@@ -1110,5 +1110,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
