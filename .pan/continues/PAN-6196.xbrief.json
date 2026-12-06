@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6196",
   "created": "2026-12-06T14:59:26.135Z",
-  "updated": "2026-12-06T15:30:47.457Z",
+  "updated": "2026-12-06T15:30:53.635Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "seed-on-install-sync.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T15:30:47.457Z"
+    },
+    "settings-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6196",
+      "claimedAt": "2026-12-06T15:30:53.635Z"
     }
   }
 }
