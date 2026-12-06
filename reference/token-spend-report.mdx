@@ -34,11 +34,15 @@ report drops them.
 
 Claude Code costs from about August 6 to December 5, 2026 never reached the
 log when they happened. The cost hook had no price for Opus 5 or Opus 5.5, and
-its database writes failed after September 19 (fixed in PAN-5879). Those costs
-were reconstructed from the stored Claude Code transcripts, subagent
-transcripts included, with `pan cost backfill` on December 6, 2026. A scan
-afterwards found 860,262 of the 860,267 transcript requests since August 1 in
-the log; the other 5 were made while the scan ran. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
+its database writes failed after September 19 (fixed in PAN-5879). The live
+cost path has also never logged Claude Code subagent requests. Both were
+reconstructed from the stored transcripts with `pan cost backfill` on
+December 6, 2026. A scan afterwards found 860,262 of the 860,267 transcript
+requests since August 1 in the log; the other 5 were made while the scan ran.
+Subagent transcripts are kept only from August 1, so earlier subagent costs
+are not in the report. Another 30,317 transcript lines have no request id
+(about &#36;2.1k at list price, from August and September) and could not be
+matched. The pre-rebrand era (Feb 2025 to Jun 2026: 734,117 calls,
 about &#36;54k) was deliberately not imported.
 
 ### Key Sections

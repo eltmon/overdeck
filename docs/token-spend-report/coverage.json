@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-06T19:53:57Z",
+  "generatedAt": "2026-12-06T20:15:18Z",
   "issue": "PAN-6086",
   "source": "~/.overdeck/costs/events.jsonl",
   "safetySnapshot": {
@@ -276,7 +276,9 @@
   ],
   "notes": [
     "The pre-rebrand Feb 2025-Jun 2026 legacy database was deliberately not imported.",
-    "Claude Code costs from about 2026-08-06 to 2026-12-05 never reached events.jsonl when they happened: the stale cost-hook bundle had no price for Opus 5 / Opus 5.5 and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). They were reconstructed from Claude Code transcripts, subagent transcripts included, with pan cost backfill on 2026-12-06.",
+    "Claude Code costs from about 2026-08-06 to 2026-12-05 never reached events.jsonl when they happened: the stale cost-hook bundle had no price for Opus 5 / Opus 5.5 and its SQLite writes failed after 2026-09-19 (fixed in PAN-5879). They were reconstructed from Claude Code transcripts with pan cost backfill on 2026-12-06.",
+    "The live cost path has never logged Claude Code subagent requests (34 of about 336,800 subagent requests since 2026-08-01 were in the log before the backfill). The backfill reconstructed them from subagent transcripts, which are kept only from 2026-08-01, so earlier subagent costs are not in the report.",
+    "The gap scan matches by request id. 30,317 priced transcript lines have no request id (about $2,077 at list price, August and September 2026) and could not be matched or imported.",
     "A transcript scan after the final write found 860,262 of the 860,267 Claude Code transcript requests since 2026-08-01 in events.jsonl; the other 5 were made by live sessions while the scan ran.",
     "The same backfill added Pi sessions from September 2026 and Codex sessions from the global ~/.codex/sessions folder (2026-02-19 to 2026-11-25) that were never in the log.",
     "Backfill reads transcript stores only; live agent sessions may append new transcript lines while scans are running."
