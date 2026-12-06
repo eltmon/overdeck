@@ -1,0 +1,86 @@
+/**
+ * Browser history routes (PAN-6039 WI-12, D-7, FR-3) over the history store in `overdeck.db`.
+ * Every route is `admin` until P6; every mutation calls the dashboard mutation guard first.
+ *
+ *   GET    /api/browser/history           ?project=&q=&order=recent|frequent&limit=&cursor= → BrowserHistoryPage
+ *   DELETE /api/browser/history/:entryId  → { entry } (for Undo); 404 history_entry_not_found
+ *   DELETE /api/browser/history           ?project= → { removed } (no project: every entry)
+ *   POST   /api/browser/history           BrowserHistoryEntry (Undo) → 201 { entry }; 400 on a bad body
+ *
+ * `limit` defaults to 50 (at most 200); `q` matches the URL or the title, case-insensitive;
+ * `frequent` orders by visit count, then recency.
+ */
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+
+import { createSqliteHistoryStore, parseHistoryEntry } from '../../../lib/browser/history-store.js';
+import { jsonResponse } from '../http-helpers.js';
+import { badRequest, guardedBody } from './browser.js';
+import { httpHandler } from './http-handler.js';
+
+const store = createSqliteHistoryStore();
+
+const queryOf = Effect.map(HttpServerRequest.HttpServerRequest, (request) => new URL(request.url, 'http://localhost').searchParams);
+
+const listRoute = HttpRouter.add(
+  'GET',
+  '/api/browser/history',
+  httpHandler(Effect.gen(function* () {
+    const query = yield* queryOf;
+    const order = query.get('order') ?? 'recent';
+    if (order !== 'recent' && order !== 'frequent') return badRequest("order must be 'recent' or 'frequent'.");
+    const limitText = query.get('limit');
+    const limit = limitText === null ? undefined : Number(limitText);
+    if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) return badRequest('limit must be a whole number of at least 1.');
+    const page = yield* Effect.promise(() =>
+      store.list({
+        ...(query.get('project') ? { project: query.get('project')! } : {}),
+        ...(query.get('q') ? { q: query.get('q')! } : {}),
+        order,
+        ...(limit === undefined ? {} : { limit }),
+        ...(query.get('cursor') ? { cursor: query.get('cursor')! } : {}),
+      }),
+    );
+    return jsonResponse(page);
+  })),
+);
+
+const removeEntryRoute = HttpRouter.add(
+  'DELETE',
+  '/api/browser/history/:entryId',
+  httpHandler(Effect.gen(function* () {
+    const { rejection } = yield* guardedBody;
+    if (rejection) return rejection;
+    const entryId = (yield* HttpRouter.params)['entryId'] ?? '';
+    const entry = yield* Effect.promise(() => store.remove(entryId));
+    return entry
+      ? jsonResponse({ entry })
+      : jsonResponse({ error: 'history_entry_not_found', message: 'That history entry no longer exists.' }, { status: 404 });
+  })),
+);
+
+const clearRoute = HttpRouter.add(
+  'DELETE',
+  '/api/browser/history',
+  httpHandler(Effect.gen(function* () {
+    const { rejection } = yield* guardedBody;
+    if (rejection) return rejection;
+    const project = (yield* queryOf).get('project');
+    const removed = yield* Effect.promise(() => store.clear(project || undefined));
+    return jsonResponse({ removed });
+  })),
+);
+
+const restoreRoute = HttpRouter.add(
+  'POST',
+  '/api/browser/history',
+  httpHandler(Effect.gen(function* () {
+    const { rejection, body } = yield* guardedBody;
+    if (rejection) return rejection;
+    const entry = parseHistoryEntry(body);
+    if (!entry) return badRequest('The body must be a browser history entry.');
+    return jsonResponse({ entry: yield* Effect.promise(() => store.restore(entry)) }, { status: 201 });
+  })),
+);
+
+export const browserHistoryRouteLayer = Layer.mergeAll(listRoute, removeEntryRoute, clearRoute, restoreRoute);

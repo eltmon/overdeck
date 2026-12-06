@@ -468,6 +468,7 @@ export const make = (deps: ServerBrowserDeps) =>
       readConfig: deps.readConfig,
       siteDisplay: deps.siteDisplay,
       setSiteDisplay: async (profileId, site, value) => void (await deps.setSiteDisplay?.(profileId, site, value)),
+      recordVisit: async (visit) => void (await deps.recordVisit?.(visit)),
     };
 
     const adoptPopup = createPopupAdopter(internals);

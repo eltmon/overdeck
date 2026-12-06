@@ -26,6 +26,8 @@ import { createSqliteSiteStore, type SiteDisplayValue } from './site-store.js';
 import type { TabStore } from './stored-tabs.js';
 import type { SitePermissionStore } from './tab-guards.js';
 import { createSqliteTabStore } from './tab-store.js';
+import { createHistoryRecorder, createSqliteHistoryStore, type HistoryPageVisit } from './history-store.js';
+import { createOwnerProject } from './owner-project.js';
 
 /** The contexts pool the host uses (ServerBrowserContexts, or a test double). */
 export interface BrowserContextsPool {
@@ -63,6 +65,8 @@ export interface ServerBrowserDeps {
   readonly profileExists: (profileId: string) => Promise<boolean>;
   /** PAN-6044: the stored display (zoom, appearance) of a site in a profile, for the navigation gate. */
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
+  /** PAN-6039 D-7: records a page visit in browser history; absent records nothing (tests). */
+  readonly recordVisit?: (visit: HistoryPageVisit) => Promise<void>;
   /** PAN-6039: writes a site's display (the pane's zoom and appearance controls); absent writes nothing. */
   readonly setSiteDisplay?: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
   /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
@@ -95,6 +99,12 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     profileExists: (profileId) => profileExists(profileId),
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
     setSiteDisplay: (profileId, site, value) => sites.setDisplay(profileId, site, value),
+    recordVisit: createHistoryRecorder({
+      store: createSqliteHistoryStore(),
+      projectForOwner: createOwnerProject(),
+      // P8: only the built-in incognito profile is ephemeral (the recorder checks it); stored profiles never are.
+      isEphemeral: async () => false,
+    }),
     sitePermissions: sites,
     certificates: { probe: createCertificateProbe() },
     ...overrides,

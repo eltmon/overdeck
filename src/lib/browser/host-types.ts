@@ -29,6 +29,7 @@ import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
 import type { SiteDisplayValue } from './site-store.js';
+import type { HistoryPageVisit } from './history-store.js';
 import type { SessionControl } from './session-control.js';
 import type { BrowserTabManager, BrowserTabStatusInput } from './tab-manager.js';
 import type { StoredTabPatch, TabStore } from './stored-tabs.js';
@@ -244,6 +245,8 @@ export interface BrowserHostInternals {
   /** PAN-6039: a site's stored display (zoom, appearance) in a profile, and its writer. */
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
   readonly setSiteDisplay: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
+  /** PAN-6039 D-7: records a page visit in browser history (ephemeral profiles are skipped). */
+  readonly recordVisit: (visit: HistoryPageVisit) => Promise<void>;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */

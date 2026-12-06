@@ -865,6 +865,10 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/certificate/trust',   kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
   { surface: 'GET /ws/browser',                                   kind: 'http', disposition: 'READ',       door: 'ServerBrowser.attachViewer stream (PAN-6038)' },
+  { surface: 'GET /api/browser/history',                          kind: 'http', disposition: 'READ',       door: 'browser history store (PAN-6039)' },
+  { surface: 'POST /api/browser/history',                         kind: 'http', disposition: 'WRITE',      door: 'browser history store (PAN-6039)' },
+  { surface: 'DELETE /api/browser/history',                       kind: 'http', disposition: 'WRITE',      door: 'browser history store (PAN-6039)' },
+  { surface: 'DELETE /api/browser/history/:entryId',              kind: 'http', disposition: 'WRITE',      door: 'browser history store (PAN-6039)' },
 
   // ── color-themes.ts (PAN-4644) ───────────────────────────────────────────
   { surface: 'GET /api/color-themes',                                kind: 'http', disposition: 'READ',        door: 'color theme store + selection resolve (PAN-4644)' },

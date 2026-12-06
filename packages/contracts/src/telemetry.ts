@@ -225,6 +225,8 @@ const TELEMETRY_CLIENT_ROUTES = [
   "/api/backend-restart-recovery/dismiss",
   "/api/backend-restart-recovery/resume-all",
   "/api/backend-restart-recovery/stop",
+  "/api/browser/history",
+  "/api/browser/history/:entryId",
   "/api/browser/profile-bindings",
   "/api/browser/profiles",
   "/api/browser/profiles/:profileId",
