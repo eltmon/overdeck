@@ -42,10 +42,16 @@ export interface DesignModeState {
 }
 
 export interface DesignMode extends DesignModeState {
+  /** The shown tab, for the note routes. */
+  readonly tabId: string | null
   readonly start: (tool: BrowserDesignTool) => void
   readonly stop: () => void
   readonly setTool: (tool: BrowserDesignTool) => void
   readonly togglePanel: (panel: DesignPanel) => void
+  /** Removes one element or region from the selection. */
+  readonly deselect: (id: string) => void
+  /** Clears the selection and regions (and restores style changes). */
+  readonly clear: () => void
   readonly refreshNotes: () => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
@@ -206,5 +212,12 @@ export function useDesignMode(options: {
     return () => observer.disconnect()
   }, [mode.on, send])
 
-  return { ...mode, start, stop, setTool, togglePanel, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+  const deselect = (id: string) => {
+    if (mode.on) send({ type: 'designDeselect', id })
+  }
+  const clear = () => {
+    if (mode.on) send({ type: 'designClear' })
+  }
+
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

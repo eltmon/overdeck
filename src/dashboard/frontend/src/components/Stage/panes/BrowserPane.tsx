@@ -240,7 +240,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                     onClose={() => setSelectMenu(null)}
                   />
                 ) : null}
-                <DesignLayer design={design} />
+                <DesignLayer design={design} toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null} />
                 <BrowserPagePrompt
                   tabId={shownTabId}
                   control={control}

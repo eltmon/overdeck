@@ -33,7 +33,7 @@ function Harness({ canOperate = true }: { readonly canOperate?: boolean }) {
       <DesignModeButton on={design.on} canOperate={canOperate} onStart={design.start} onStop={design.stop} />
       <textarea aria-label="Browser page" onKeyDown={streamKeyDown} />
       <textarea aria-label="Note comment" />
-      <DesignLayer design={design} />
+      <DesignLayer design={design} toLocal={(box) => ({ left: box.x, top: box.y, width: box.width, height: box.height })} />
     </div>
   )
 }
