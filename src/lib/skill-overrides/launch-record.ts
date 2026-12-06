@@ -10,9 +10,9 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { MountSelection } from '../skill-packs/mount.js';
-import { launchDirFor } from './launcher-lines.js';
+import { LAUNCH_RECORD_FILE, launchDirFor } from './launcher-lines.js';
 
-export const LAUNCH_RECORD_FILE = 'launched-skills.json';
+export { LAUNCH_RECORD_FILE };
 
 export interface LaunchRecord {
   version: 1;

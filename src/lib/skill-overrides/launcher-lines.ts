@@ -20,12 +20,20 @@
  * Skills you can load (PAN-6211): the step also writes the per-launch
  * available-skills file (Claude: `available-skills.md` beside the plugin link;
  * Codex: `$CODEX_HOME/overdeck-available-skills.md`).
+ *
+ * Launch record (PAN-6239): with `--launch-record`, the step writes
+ * `<OVERDECK_HOME>/launch/<launchKey>/launched-skills.json` for both harnesses.
+ * The launcher empties it first, so a failed step never leaves the last
+ * launch's record (an empty file reads as "live state unknown").
  */
 import { dirname, join } from 'node:path';
 import { getOverdeckHome } from '../paths.js';
 import { shellQuote } from '../shell-quote.js';
 
 const WARNING = `echo "[launcher] WARNING: skill overrides not applied" >&2`;
+
+/** PAN-6239: the per-launch record file, in the launch dir. */
+export const LAUNCH_RECORD_FILE = 'launched-skills.json';
 
 /** PAN-6211: the per-launch "Skills you can load" file names. */
 export const CLAUDE_AVAILABLE_SKILLS_FILE = 'available-skills.md';
@@ -58,13 +66,22 @@ export function launcherSkillOverrideLines(opts: {
   pluginLink?: string;
   /** PAN-4486: conversation tmux session whose row skill map applies. */
   conversation?: string;
+  /** PAN-6239: the per-launch record file the step writes. */
+  launchRecord?: string;
 }): string[] {
   const args = [`--harness ${opts.harness}`, `--cwd ${shellQuote(opts.workingDir)}`];
   if (opts.issueId) args.push(`--issue ${shellQuote(opts.issueId)}`);
   if (opts.conversation) args.push(`--conversation ${shellQuote(opts.conversation)}`);
   const link = opts.harness === 'claude-code' && opts.pluginLink ? shellQuote(opts.pluginLink) : undefined;
   if (link) args.push(`--plugin-link ${link}`);
+  const record = opts.launchRecord ? shellQuote(opts.launchRecord) : undefined;
+  if (record) args.push(`--launch-record ${record}`);
   const command = `pan skills launch-settings ${args.join(' ')}`;
+  // PAN-6239: empty the record first, so a failed step never leaves the last launch's record.
+  const resetRecord =
+    record && opts.launchRecord
+      ? [`{ mkdir -p ${shellQuote(dirname(opts.launchRecord))} && : > ${record}; } 2>/dev/null || true`]
+      : [];
   if (opts.harness === 'claude-code') {
     // A zero exit with stray stdout (an update notice, a banner) must not reach
     // `claude --settings`: keep only empty output or one JSON object.
@@ -79,9 +96,10 @@ export function launcherSkillOverrideLines(opts: {
       lines.push(`if [ -d ${link} ]; then PAN_SKILL_PLUGIN_DIR=${link}; else PAN_SKILL_PLUGIN_DIR=''; fi`);
       lines.push(deftEnvReadLine(shellQuote(join(dirname(opts.pluginLink), 'deft.env')), opts.workingDir));
     }
-    return lines;
+    return [...resetRecord, ...lines];
   }
   return [
+    ...resetRecord,
     // PAN-6211 FR-11: empty the available-skills file first, so a failed step never re-injects the last launch's block.
     `{ : > "$CODEX_HOME/${CODEX_AVAILABLE_SKILLS_FILE}"; } 2>/dev/null || true`,
     `${command} --codex-home "$CODEX_HOME" || ${WARNING}`,
@@ -127,8 +145,19 @@ export function launchDirFor(key: string | undefined): string | undefined {
  * the launch runs without packs.
  */
 export function skillPackLinkPath(config: SkillOverrideLaunchConfig): string | undefined {
-  const dir = launchDirFor(config.managedStateKey ?? config.overdeckEnv?.agentId ?? config.sessionId);
+  const dir = launchDirFor(launchKeyOf(config));
   return dir ? join(dir, 'skill-packs') : undefined;
+}
+
+/** The launch key: `managedStateKey ?? agentId ?? sessionId`. */
+function launchKeyOf(config: SkillOverrideLaunchConfig): string | undefined {
+  return config.managedStateKey ?? config.overdeckEnv?.agentId ?? config.sessionId;
+}
+
+/** PAN-6239: the launch record path for a launch config, or undefined without a usable launch key. */
+function launchRecordFor(config: SkillOverrideLaunchConfig): string | undefined {
+  const dir = launchDirFor(launchKeyOf(config));
+  return dir ? join(dir, LAUNCH_RECORD_FILE) : undefined;
 }
 
 /** A conversation launch keys its managed state by tmux session, which the step uses to reread the row. */
@@ -159,6 +188,7 @@ export function claudeSkillOverrideLaunch<T extends SkillOverrideLaunchConfig & 
       issueId: config.overdeckEnv?.issueId,
       pluginLink: link,
       conversation: conversationKey(config),
+      launchRecord: launchRecordFor(config),
     }),
   };
 }
@@ -189,5 +219,6 @@ export function codexSkillOverrideLines(config: SkillOverrideLaunchConfig): stri
     workingDir: config.workingDir,
     issueId: config.overdeckEnv?.issueId,
     conversation: conversationKey(config),
+    launchRecord: launchRecordFor(config),
   });
 }

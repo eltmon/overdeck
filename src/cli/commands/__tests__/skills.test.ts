@@ -187,8 +187,8 @@ beforeEach(() => {
   vi.spyOn(process, 'exit').mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as never);
   mocks.listSkillStates.mockResolvedValue({ project: null, issue: null, skills: [grilling] });
   mocks.setSkillOverride.mockResolvedValue({});
-  mocks.applyClaudePacks.mockResolvedValue([]);
-  mocks.applyCodexPacks.mockResolvedValue([]);
+  mocks.applyClaudePacks.mockResolvedValue({ warnings: [], packs: {} });
+  mocks.applyCodexPacks.mockResolvedValue({ warnings: [], packs: {} });
   mocks.applyDeftForLaunch.mockResolvedValue({ hideSkills: [], deny: [], provenance: '', warnings: [] });
   mocks.launchMountsDeft.mockResolvedValue(false);
   mocks.resolveSageoxLaunch.mockResolvedValue({ active: false, warnings: [] });
@@ -449,7 +449,10 @@ describe('pan skills launch-settings', () => {
 
   it('applies Claude packs to --plugin-link and keeps stdout to the settings JSON', async () => {
     mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
-    mocks.applyClaudePacks.mockResolvedValue(['[launcher] WARNING: skill pack x not cached; run pan skills pack sync x']);
+    mocks.applyClaudePacks.mockResolvedValue({
+      warnings: ['[launcher] WARNING: skill pack x not cached; run pan skills pack sync x'],
+      packs: {},
+    });
     await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--issue', 'PAN-1', '--plugin-link', '/tmp/none/skill-packs');
     expect(mocks.applyClaudePacks).toHaveBeenCalledWith({ cwd: '/w', issueId: 'PAN-1' }, '/tmp/none/skill-packs', new Set(['sageox']));
     expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
@@ -496,6 +499,61 @@ describe('pan skills launch-settings', () => {
     await run('launch-settings', '--harness', 'codex', '--cwd', '/w', '--codex-home', '/ch');
     expect(errors).toEqual(['[launcher] WARNING: skill packs not applied: boom']);
     expect(mocks.writeCodexPackBlock).toHaveBeenCalledWith('/ch', null);
+  });
+
+  describe('--launch-record (PAN-6239)', () => {
+    let dir: string;
+    beforeEach(() => {
+      dir = fs.mkdtempSync(path.join(tmpdir(), 'launch-record-cmd-'));
+    });
+    afterEach(() => {
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const readRecord = (file: string): Record<string, unknown> => JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+
+    it('records the hidden names, which ones Deft hid, and the mounted packs', async () => {
+      const link = path.join(dir, 'launch', 'k', 'skill-packs');
+      const record = path.join(dir, 'launch', 'k', 'launched-skills.json');
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      mocks.applyDeftForLaunch.mockResolvedValue({ hideSkills: ['deft-pointer'], deny: [], provenance: '', warnings: [] });
+      mocks.applyClaudePacks.mockResolvedValue({ warnings: [], packs: { pstack: ['unslop'] } });
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--plugin-link', link, '--launch-record', record);
+      expect(readRecord(record)).toMatchObject({
+        version: 1,
+        harness: 'claude-code',
+        hidden: ['deft-pointer', 'grilling'],
+        hiddenBy: { 'deft-pointer': 'deft' },
+        packs: { pstack: ['unslop'] },
+        pendingPacks: null,
+      });
+      expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off","deft-pointer":"off"}}\n');
+    });
+
+    it('records packs {} when the packs step fails open', async () => {
+      const link = path.join(dir, 'launch', 'k', 'skill-packs');
+      const record = path.join(dir, 'launch', 'k', 'launched-skills.json');
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue([]);
+      mocks.applyClaudePacks.mockRejectedValue(new Error('disk full'));
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--plugin-link', link, '--launch-record', record);
+      expect(readRecord(record)).toMatchObject({ hidden: [], packs: {} });
+
+      const codexRecord = path.join(dir, 'launch', 'c', 'launched-skills.json');
+      mocks.applyCodexPacks.mockRejectedValue(new Error('boom'));
+      mocks.resolveSemgrepLaunchSettings.mockResolvedValue({ hideSkill: true, claudeHooks: null });
+      await run('launch-settings', '--harness', 'codex', '--cwd', '/w', '--codex-home', '/ch', '--launch-record', codexRecord);
+      expect(readRecord(codexRecord)).toMatchObject({ harness: 'codex', hidden: ['semgrep'], hiddenBy: { semgrep: 'semgrep' }, packs: {} });
+    });
+
+    it('warns and keeps stdout to the settings JSON when the record cannot be written', async () => {
+      // A regular file where the launch dir should be makes mkdir fail.
+      const blocker = path.join(dir, 'launch');
+      fs.writeFileSync(blocker, 'not a dir');
+      mocks.resolveLaunchDisabledSkills.mockResolvedValue(['grilling']);
+      await run('launch-settings', '--harness', 'claude-code', '--cwd', '/w', '--launch-record', path.join(blocker, 'k', 'launched-skills.json'));
+      expect(errors.some((line) => line.startsWith('[launcher] WARNING: launch record not written'))).toBe(true);
+      expect(stdout.join('')).toBe('{"skillOverrides":{"grilling":"off"}}\n');
+      expect(process.exit).not.toHaveBeenCalled();
+    });
   });
 });
 

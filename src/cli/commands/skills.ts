@@ -6,7 +6,7 @@
  *   pan skills set <skill> on|off|inherit [--project <key> | --issue <id>]
  *   pan skills set --pack <id> on|off|inherit [--project <key> | --issue <id>]   (PAN-4334; <skill> may be <pack>/<skill>)
  *   pan skills set --group <name> on|off|inherit [--project <key> | --issue <id>]   (PAN-5464; every pack of a pack group)
- *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>]   (hidden; launchers)
+ *   pan skills launch-settings --harness <h> --cwd <dir> [--issue <id>] [--conversation <tmuxSession>] [--codex-home <dir>] [--plugin-link <path>] [--launch-record <path>]   (hidden; launchers)
  *   pan skills pack add <id> [url] [--ref <ref>] [--adapter plain|claude-plugin|deft-readonly|gstack-runtime] [--browser] [--yes]      (PAN-4334; known packs default url/ref, PAN-4728)
  *   pan skills pack add --group <name> [--yes]   (PAN-5464; adds each pack of a pack group in order)
  *   pan skills pack update <id> [--ref <ref>] [--yes]
@@ -29,7 +29,16 @@ import { registerSkillsSageoxCommands } from './skills-sageox.js';
 
 interface ListOptions { project?: string; issue?: string; json?: boolean }
 interface SetOptions { project?: string; issue?: string; pack?: string; group?: string }
-interface LaunchSettingsOptions { harness: string; cwd: string; issue?: string; conversation?: string; codexHome?: string; pluginLink?: string }
+interface LaunchSettingsOptions {
+  harness: string;
+  cwd: string;
+  issue?: string;
+  conversation?: string;
+  codexHome?: string;
+  pluginLink?: string;
+  /** PAN-6239: the per-launch record of the skills this launch applied. */
+  launchRecord?: string;
+}
 interface PackAddOptions { ref?: string; adapter?: string; yes?: boolean; browser?: boolean; group?: string }
 interface PackBrowserOptions { yes?: boolean }
 interface PackUpdateOptions { ref?: string; yes?: boolean }
@@ -216,20 +225,24 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
       ? await applyDeftFailOpen(join(dirname(link), 'deft.env'), async envFile =>
         launch.applyDeftForLaunch(ctx, envFile, await launch.launchMountsDeft(ctx)))
       : launch.EMPTY_DEFT_LAUNCH;
-    const json = launch.claudeSkillSettingsJson(mergeSkillNames(disabled, deft.hideSkills, semgrep.hideSkill ? ['semgrep'] : []), {
+    const hidden = mergeSkillNames(disabled, deft.hideSkills, semgrep.hideSkill ? ['semgrep'] : []);
+    const json = launch.claudeSkillSettingsJson(hidden, {
       ...sageox.settings,
       hooks: mergeClaudeHookMaps(sageox.settings?.hooks, semgrep.claudeHooks),
       deny: deft.deny,
     });
+    let packs: Record<string, string[]> = {};
     if (link) {
       // Fail open (NFR-1): a pack error drops the packs, never the launch or the settings JSON.
-      await applyPacksFailOpen(() => launch.applyClaudePacks(ctx, link, exclude), async () => {
+      packs = await applyPacksFailOpen(() => launch.applyClaudePacks(ctx, link, exclude), async () => {
         // PAN-6211 FR-10: a failed pack step leaves the "Skills you can load" file empty.
         await launch.writeAvailableSkillsFile(claudeAvailableSkillsPath(link), '').catch(() => undefined);
         const { linkClaudeMount } = await import('../../lib/skill-packs/mount.js');
         await linkClaudeMount(link, null);
       });
     }
+    // PAN-6239: the record goes to its file before stdout, and never to stdout.
+    await writeLaunchRecordFailOpen(options.launchRecord, 'claude-code', hidden, deft.hideSkills, semgrep.hideSkill, packs);
     // Stdout carries only the settings JSON; the launcher parses it.
     if (json) process.stdout.write(`${json}\n`);
     return;
@@ -237,12 +250,14 @@ export async function skillsLaunchSettingsCommand(options: LaunchSettingsOptions
   const codexHome = options.codexHome as string;
   const deft = await applyDeftFailOpen(join(codexHome, 'overdeck-deft.env'), async envFile =>
     launch.applyDeftForLaunch(ctx, envFile, await launch.launchMountsDeft(ctx)));
-  await launch.writeCodexSkillOverrides(codexHome, mergeSkillNames(disabled, deft.hideSkills, semgrep.hideSkill ? ['semgrep'] : []));
-  await applyPacksFailOpen(() => launch.applyCodexPacks(ctx, codexHome, exclude), async () => {
+  const hidden = mergeSkillNames(disabled, deft.hideSkills, semgrep.hideSkill ? ['semgrep'] : []);
+  await launch.writeCodexSkillOverrides(codexHome, hidden);
+  const packs = await applyPacksFailOpen(() => launch.applyCodexPacks(ctx, codexHome, exclude), async () => {
     await launch.writeAvailableSkillsFile(codexAvailableSkillsPath(codexHome), '').catch(() => undefined);
     const { writeCodexPackBlock } = await import('../../lib/skill-packs/mount.js');
     await writeCodexPackBlock(codexHome, null);
   });
+  await writeLaunchRecordFailOpen(options.launchRecord, 'codex', hidden, deft.hideSkills, semgrep.hideSkill, packs);
   // PAN-4852 AD-23/AD-24: pre-trusted SageOx hooks, written last so the trust block ends config.toml. Fail open.
   try {
     const hooks = await import('../../lib/sageox/codex-hooks.js');
@@ -275,12 +290,48 @@ async function applyDeftFailOpen(
   }
 }
 
-async function applyPacksFailOpen(apply: () => Promise<string[]>, clear: () => Promise<void>): Promise<void> {
+/** Returns the mounted packs, or `{}` when the pack step failed open. */
+async function applyPacksFailOpen(
+  apply: () => Promise<{ warnings: string[]; packs: Record<string, string[]> }>,
+  clear: () => Promise<void>,
+): Promise<Record<string, string[]>> {
   try {
-    for (const warning of await apply()) console.error(warning);
+    const result = await apply();
+    for (const warning of result.warnings) console.error(warning);
+    return result.packs;
   } catch (error) {
     console.error(`[launcher] WARNING: skill packs not applied: ${error instanceof Error ? error.message : String(error)}`);
     await clear().catch(() => undefined);
+    return {};
+  }
+}
+
+/** PAN-6239 NFR-3: a failed record write prints one warning; it never fails the launch or touches stdout. */
+async function writeLaunchRecordFailOpen(
+  path: string | undefined,
+  harness: 'claude-code' | 'codex',
+  hidden: readonly string[],
+  deftHidden: readonly string[],
+  semgrepHidden: boolean,
+  packs: Record<string, string[]>,
+): Promise<void> {
+  if (!path) return;
+  try {
+    const { writeLaunchRecord } = await import('../../lib/skill-overrides/launch-record.js');
+    const hiddenBy: Record<string, 'deft' | 'semgrep'> = {};
+    for (const name of deftHidden) hiddenBy[name] = 'deft';
+    if (semgrepHidden) hiddenBy['semgrep'] = 'semgrep';
+    await writeLaunchRecord(path, {
+      version: 1,
+      harness,
+      launchedAt: new Date().toISOString(),
+      hidden: [...hidden].sort(),
+      hiddenBy,
+      packs,
+      pendingPacks: null,
+    });
+  } catch (error) {
+    console.error(`[launcher] WARNING: launch record not written: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -759,6 +810,7 @@ export function registerSkillsCommands(program: Command): void {
     .option('--issue <id>', 'Issue id').option('--codex-home <dir>', 'CODEX_HOME to write (codex)')
     .option('--conversation <tmuxSession>', 'Conversation whose skill overrides apply (used by conversation launchers)')
     .option('--plugin-link <path>', 'Per-launch skill pack plugin link to point at the mount (claude-code)')
+    .option('--launch-record <path>', 'Per-launch record of the skills this launch applied')
     .action(skillsLaunchSettingsCommand);
 
   const pack = skills.command('pack').description('Register, update, and cache external skill packs pinned to a commit');
