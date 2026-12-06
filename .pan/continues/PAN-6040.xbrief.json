@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6040",
   "created": "2026-12-05T21:01:33.111Z",
-  "updated": "2026-12-06T01:58:26.391Z",
+  "updated": "2026-12-06T01:59:05.834Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -482,6 +482,14 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T01:58:26.391Z"
+    },
+    "page-world-script.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:59:05.833Z"
+    },
+    "page-world-script.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T01:59:05.833Z"
     }
   }
 }
