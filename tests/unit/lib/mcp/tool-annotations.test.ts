@@ -1,11 +1,13 @@
 /**
  * PAN-4927 W-MCP1: every tool's `scope` and `audience`, and the structural
- * `hasAgentId` check both transports use to set `isAgent`.
+ * `hasAgentId` check both transports use to set `isAgent`. PAN-6237: the
+ * titles and scope-derived hints tools/list carries.
  */
 import { describe, expect, it } from 'vitest';
 
 import { requiredScopeFor } from '../../../../src/dashboard/server/route-scopes.js';
 import { ALL_TOOLS, hasAgentId } from '../../../../src/lib/mcp/server.js';
+import { toolHints } from '../../../../src/lib/mcp/tool.js';
 import { APPROVE_TOOLS } from '../../../../src/lib/mcp/tools-approve.js';
 import { BROWSER_TOOLS } from '../../../../src/lib/mcp/tools-browser.js';
 import { PR_LINK_TOOLS, PR_WATCH_TOOLS } from '../../../../src/lib/mcp/tools-pr.js';
@@ -14,6 +16,7 @@ import { SCHEDULE_TOOLS } from '../../../../src/lib/mcp/tools-schedule.js';
 import { SELF_TOOLS } from '../../../../src/lib/mcp/tools-self.js';
 import { SKILL_PACK_TOOLS } from '../../../../src/lib/mcp/tools-skill-packs.js';
 import { WRITE_TOOLS } from '../../../../src/lib/mcp/tools-write.js';
+import { connectClient, fakeApi } from './harness.js';
 
 const SINGLE_ROUTE_PATHS: Record<string, { method: string; path: string }> = {
   // PAN-6042: agent browser tools.
@@ -125,5 +128,49 @@ describe('MCP tool annotations (PAN-4927 W-MCP1)', () => {
     expect(hasAgentId({ kind: 'token' })).toBe(false);
     expect(hasAgentId({ agentId: '' })).toBe(false);
     expect(hasAgentId({ agentId: 42 })).toBe(false);
+  });
+});
+
+describe('tools/list titles and hints (PAN-6237)', () => {
+  const ALL_SCOPES = ['read:state', 'read:conversations', 'tell', 'operate', 'approve'];
+
+  async function listAll() {
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true);
+    return (await client.listTools()).tools;
+  }
+
+  it('list_conversations is read-only and send_message may modify data', async () => {
+    const tools = await listAll();
+    const list = tools.find((t) => t.name === 'list_conversations');
+    expect(list?.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
+    const send = tools.find((t) => t.name === 'send_message');
+    expect(send?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+  });
+
+  it('lists every tool, each with hints that follow its scope', async () => {
+    const tools = await listAll();
+    expect(tools).toHaveLength(ALL_TOOLS.length);
+    for (const listed of tools) {
+      const tool = ALL_TOOLS.find((t) => t.name === listed.name);
+      expect(tool, listed.name).toBeDefined();
+      expect(listed.annotations?.readOnlyHint, listed.name).toBe(tool!.scope.startsWith('read:'));
+      expect(listed.annotations?.destructiveHint, listed.name).toBe(!listed.annotations?.readOnlyHint);
+    }
+  });
+
+  it('emits a set title both top-level and in annotations.title', async () => {
+    const titled = [{ ...ALL_TOOLS.find((t) => t.name === 'list_machines')!, title: 'List machines' }];
+    const client = await connectClient(fakeApi({}), ALL_SCOPES, true, titled);
+    const [listed] = (await client.listTools()).tools;
+    expect(listed?.title).toBe('List machines');
+    expect(listed?.annotations?.title).toBe('List machines');
+  });
+
+  it('toolHints marks read scopes read-only and every other scope destructive', () => {
+    expect(toolHints('read:state')).toEqual({ readOnlyHint: true, destructiveHint: false });
+    expect(toolHints('read:conversations')).toEqual({ readOnlyHint: true, destructiveHint: false });
+    expect(toolHints('tell')).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(toolHints('operate')).toEqual({ readOnlyHint: false, destructiveHint: true });
+    expect(toolHints('approve')).toEqual({ readOnlyHint: false, destructiveHint: true });
   });
 });
