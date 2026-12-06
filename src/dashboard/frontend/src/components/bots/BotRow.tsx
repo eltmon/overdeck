@@ -39,6 +39,7 @@ import {
   xaiExample,
   type BotPlatform,
 } from '../Settings/anywhere/botSnippets';
+import { HostedAppActions } from '../Settings/anywhere/HostedAppActions';
 import {
   BOTS_ACCESS_REQUESTS_QUERY_KEY,
   BOTS_CONNECTORS_QUERY_KEY,
@@ -172,6 +173,9 @@ function AddressPanel({ platform, flow }: { platform: BotPlatform; flow: Flow })
       </div>
       {isHostedApp(platform) && (
         <>
+          <div className="mt-3">
+            <HostedAppActions app={platform} url={url} name={HOSTED_APP_DEFAULT_NAME} />
+          </div>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-foreground">
             {hostedAppSteps({ app: platform, url, name: HOSTED_APP_DEFAULT_NAME })
               .slice(0, -1)

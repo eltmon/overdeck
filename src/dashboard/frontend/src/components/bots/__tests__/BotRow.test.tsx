@@ -29,7 +29,7 @@ vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
 import { DialogProvider } from '../../DialogProvider';
 import type { McpSignIn, McpSignInApproval } from '../../Settings/anywhere/anywhereApi';
 import type { ConnectorAccessRequestRow, ConnectorRow } from '../../Settings/anywhere/botsApi';
-import { GROK_BOT_PUBLIC_LIVE_STATUS, type BotPlatform } from '../../Settings/anywhere/botSnippets';
+import { claudeAddConnectorLink, GROK_BOT_PUBLIC_LIVE_STATUS, type BotPlatform } from '../../Settings/anywhere/botSnippets';
 import type { BotRowGroup } from '../botAttribution';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
@@ -302,6 +302,15 @@ describe('BotRow', () => {
     expect(screen.getByText(`Under Connection, enter the Server URL ${url}.`)).toBeInTheDocument();
     expect(screen.queryByText(/approve the Needs-you card/)).toBeNull();
     expect(screen.getByText('Waiting for ChatGPT to sign in. You can leave this page.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
+  });
+
+  it('address on claude offers Add to Claude with the address and name filled in (PAN-6236 FR-1)', () => {
+    const url = 'https://desk.mcp.overdeck.ai/mcp';
+    renderRow('claude', { flow: flow({ phase: 'address', value: url }) });
+    const link = screen.getByRole('link', { name: 'Add to Claude' });
+    expect(link).toHaveAttribute('href', claudeAddConnectorLink({ url, name: 'Overdeck' }));
+    expect(link).toHaveAttribute('target', '_blank');
   });
 
   it('address on grok-bot and xai-api show their snippets; a refused clipboard says so', () => {

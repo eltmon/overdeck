@@ -11,7 +11,7 @@ import {
   type McpRelayStatus,
   type PublicMcpStatus,
 } from '../anywhereApi';
-import { GROK_BOT_PUBLIC_LIVE_STATUS, HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
+import { claudeAddConnectorLink, GROK_BOT_PUBLIC_LIVE_STATUS, HOSTED_APPS, type BotPlatform, type HostedApp } from '../botSnippets';
 import { ConnectBotDialog } from '../ConnectBotDialog';
 
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -494,6 +494,7 @@ describe('hosted apps (PAN-5954)', () => {
     expect(stepsText()).toContain('Overdeck');
     expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.chatgpt.docsUrl);
+    expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
     expectNoTokenOrGrokOutput();
   });
 
@@ -535,6 +536,20 @@ describe('hosted apps (PAN-5954)', () => {
     expect(stepsText()).not.toContain(FUNNEL_URL);
     expect(screen.getByText(RELAY_LINE)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Steps from / })).toHaveAttribute('href', HOSTED_APPS.claude.docsUrl);
+  });
+
+  it('offers Add to Claude above the Claude steps while the relay is online (PAN-6236 FR-1)', async () => {
+    mockServer({ relay: relayBody('online') });
+    const { user, queryClient } = await renderDialog({ publicMcp: publicMcpBody(true, FUNNEL_URL) });
+
+    await showHostedSetup(user, queryClient, 'Claude');
+
+    const link = screen.getByRole('link', { name: 'Add to Claude' });
+    expect(link).toHaveAttribute('href', claudeAddConnectorLink({ url: RELAY_URL, name: 'Overdeck' }));
+    expect(link).toHaveAttribute('target', '_blank');
+    const steps = document.querySelector('[role="dialog"] ol');
+    expect(steps).not.toBeNull();
+    expect(link.compareDocumentPosition(steps!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('shows no URL and no steps for Other MCP app while the public URL is unknown', async () => {

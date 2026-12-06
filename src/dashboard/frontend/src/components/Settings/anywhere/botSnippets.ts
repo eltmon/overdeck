@@ -62,6 +62,15 @@ export const HOSTED_APPS: Record<HostedApp, HostedAppInfo> = {
   },
 };
 
+/**
+ * PAN-6236 FR-1: Claude's documented prefill link for its Add custom connector form
+ * (https://claude.com/docs/connectors/building/directory-vs-custom). `encodeURIComponent`, not
+ * `URLSearchParams`, so a space is `%20`, never `+`.
+ */
+export function claudeAddConnectorLink({ url, name }: { url: string; name: string }): string {
+  return `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(name)}&connectorUrl=${encodeURIComponent(url)}`;
+}
+
 /** PAN-6236 FR-5: Grok Bot's Public MCP live result, shown in Connect a bot and on the Bots page. */
 export const GROK_BOT_PUBLIC_LIVE_STATUS = 'Public MCP with Grok Bot was verified live over the overdeck.ai relay on 2026-12-06.';
 

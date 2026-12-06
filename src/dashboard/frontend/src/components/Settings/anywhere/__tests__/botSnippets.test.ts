@@ -8,6 +8,7 @@ import {
   HOSTED_APP_APPROVAL_STEP,
   PUBLIC_MCP_PLACEHOLDER_URL,
   XAI_ALLOWED_TOOLS,
+  claudeAddConnectorLink,
   connectorCommands,
   defaultBotName,
   grokBotMcpJson,
@@ -88,6 +89,12 @@ describe('hosted apps (PAN-5954)', () => {
     expect(text).toContain(`Continue to ${NAME}.`);
     expect(text).not.toContain('plus button');
     expect(text).not.toContain('install the plugin');
+  });
+
+  it("builds Claude's prefill link with %20 for a space (PAN-6236 FR-1)", () => {
+    expect(claudeAddConnectorLink({ url: 'https://abc.mcp.overdeck.ai/mcp', name: 'My Overdeck' })).toBe(
+      'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=My%20Overdeck&connectorUrl=https%3A%2F%2Fabc.mcp.overdeck.ai%2Fmcp',
+    );
   });
 
   it('links ChatGPT to an OpenAI page, Claude to an Anthropic page, and Other MCP app to none', () => {
