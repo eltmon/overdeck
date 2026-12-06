@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6168",
   "created": "2026-12-06T01:42:34.849Z",
-  "updated": "2026-12-06T02:33:15.518Z",
+  "updated": "2026-12-06T02:33:22.026Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,6 +98,11 @@
     "home-row-playwright.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T02:33:15.518Z"
+    },
+    "docs-home-row": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6168",
+      "claimedAt": "2026-12-06T02:33:22.026Z"
     }
   }
 }
