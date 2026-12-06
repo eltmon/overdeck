@@ -16,14 +16,17 @@
  */
 import type { BrowserDesignStateOutput, BrowserDesignStyleProperty, BrowserDesignTheme, BrowserDesignTool, BrowserNote, BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
-import { listBrowserNotes } from '../../../../../lib/browserNotes'
+import { deleteBrowserNote, listBrowserNotes } from '../../../../../lib/browserNotes'
 import type { BrowserStreamControl } from '../../../../../lib/browserStream'
 
 /** The stream's own key field; keys typed there belong to Design Mode, not to a form field. */
 const STREAM_KEY_FIELD = 'textarea[aria-label="Browser page"]'
+
+/** FR-4: an erased note can be undone for this long before its DELETE is sent. */
+export const NOTE_ERASE_UNDO_MS = 5_000
 
 const TOOL_KEYS: Readonly<Record<string, BrowserDesignTool>> = { v: 'select', g: 'grab', r: 'region', d: 'draw', e: 'erase' }
 
@@ -39,6 +42,8 @@ export interface DesignModeState {
   readonly panels: readonly DesignPanel[]
   /** Alt held: the floating UI fades so the element under it can be picked. */
   readonly seeThrough: boolean
+  /** Notes erased but still undoable; hidden from the tray and the pins. */
+  readonly erasingNoteIds: readonly string[]
 }
 
 export interface DesignMode extends DesignModeState {
@@ -54,6 +59,8 @@ export interface DesignMode extends DesignModeState {
   readonly clear: () => void
   /** Sets one Style panel property on every selected element; null restores it. */
   readonly setStyle: (property: BrowserDesignStyleProperty, value: string | null) => void
+  /** Hides a note with an Undo toast and deletes it after NOTE_ERASE_UNDO_MS (FR-4). */
+  readonly eraseNote: (noteId: string) => void
   readonly refreshNotes: () => void
   /** Feed every stream output; Design Mode reads its own. */
   readonly onOutput: (output: BrowserViewerOutput) => void
@@ -87,7 +94,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 const isToggle = (event: ReactKeyboardEvent) =>
   event.ctrlKey && event.altKey && !event.shiftKey && !event.metaKey && toolLetter(event) === 'd'
 
-const OFF: DesignModeState = { on: false, tool: 'select', state: null, notes: [], panels: [], seeThrough: false }
+const OFF: DesignModeState = { on: false, tool: 'select', state: null, notes: [], panels: [], seeThrough: false, erasingNoteIds: [] }
 
 export function useDesignMode(options: {
   readonly tabId: string | null
@@ -220,9 +227,39 @@ export function useDesignMode(options: {
   const clear = () => {
     if (mode.on) send({ type: 'designClear' })
   }
+  const eraseTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
+  const eraseNote = (noteId: string) => {
+    if (!tabId || eraseTimers.current.has(noteId)) return
+    const requested = tabId
+    const forget = () => {
+      eraseTimers.current.delete(noteId)
+      setMode((current) => ({ ...current, erasingNoteIds: current.erasingNoteIds.filter((id) => id !== noteId) }))
+    }
+    setMode((current) => ({ ...current, erasingNoteIds: [...current.erasingNoteIds, noteId] }))
+    eraseTimers.current.set(
+      noteId,
+      setTimeout(() => {
+        deleteBrowserNote(requested, noteId)
+          .then(() => refreshNotes())
+          .catch((error: unknown) => toast(`Couldn't delete the note: ${error instanceof Error ? error.message : String(error)}`))
+          .finally(forget)
+      }, NOTE_ERASE_UNDO_MS),
+    )
+    toast('Note deleted.', {
+      duration: NOTE_ERASE_UNDO_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          clearTimeout(eraseTimers.current.get(noteId))
+          forget()
+        },
+      },
+    })
+  }
+
   const setStyle = (property: BrowserDesignStyleProperty, value: string | null) => {
     if (mode.on) send({ type: 'designStyle', property, value: value === null ? null : value.slice(0, 200) })
   }
 
-  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
+  return { ...mode, tabId, start, stop, setTool, togglePanel, deselect, clear, setStyle, eraseNote, refreshNotes, onOutput, onControl, handleKeyDown, handleKeyUp }
 }

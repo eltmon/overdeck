@@ -12,6 +12,8 @@ import type { StreamBox } from '../BrowserStreamView'
 import styles from './DesignMode.module.css'
 import { DesignPalette } from './DesignPalette'
 import { NoteEditor } from './NoteEditor'
+import { NotePins } from './NotePins'
+import { NotesTray } from './NotesTray'
 import { RegionBar } from './RegionBar'
 import type { DesignMode } from './useDesignMode'
 
@@ -44,11 +46,13 @@ export function DesignLayer({ design, toLocal }: { readonly design: DesignMode; 
 
   return (
     <div className={`${styles.layer} ${design.seeThrough ? styles.seeThrough : ''}`} data-testid="design-layer">
+      <NotePins design={design} toLocal={toLocal} />
       <DesignPalette design={design} />
       {showRegionBar ? (
         <RegionBar elements={elements} regions={regions} anchor={anchor} onAddNote={() => setRegionEditor(true)} onClear={design.clear} />
       ) : null}
       {showEditor ? <NoteEditor design={design} anchor={anchor} /> : null}
+      {design.panels.includes('tray') ? <NotesTray design={design} /> : null}
     </div>
   )
 }
