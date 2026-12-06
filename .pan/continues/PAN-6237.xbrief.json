@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6237",
   "created": "2026-12-06T22:32:37.424Z",
-  "updated": "2026-12-06T23:48:57.631Z",
+  "updated": "2026-12-06T23:49:27.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -165,9 +165,18 @@
       "doneAt": "2026-12-06T23:48:55.538Z"
     },
     "chatgpt-template-request": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6237",
-      "claimedAt": "2026-12-06T23:48:57.631Z"
+      "claimedAt": "2026-12-06T23:48:57.631Z",
+      "doneAt": "2026-12-06T23:49:27.692Z"
+    },
+    "chatgpt-template-request.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:49:27.692Z"
+    },
+    "chatgpt-template-request.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:49:27.692Z"
     }
   }
 }
