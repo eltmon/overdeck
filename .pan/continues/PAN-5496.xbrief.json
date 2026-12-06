@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5496",
   "created": "2026-12-06T20:14:03.727Z",
-  "updated": "2026-12-06T20:25:13.371Z",
+  "updated": "2026-12-06T20:25:14.590Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -128,6 +128,11 @@
     "route-ctalert.ac3": {
       "status": "completed",
       "doneAt": "2026-12-06T20:25:13.370Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-5496",
+      "claimedAt": "2026-12-06T20:25:14.590Z"
     }
   }
 }
