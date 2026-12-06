@@ -28,6 +28,7 @@ import type { NormalizedBrowserConfig } from '../config-yaml/browser.js';
 import type { BrowserEngineFailure } from './engine.js';
 
 import type { RestoredHistory } from './restored-history.js';
+import type { SiteDisplayValue } from './site-store.js';
 import type { SessionControl } from './session-control.js';
 import type { BrowserTabManager, BrowserTabStatusInput } from './tab-manager.js';
 import type { StoredTabPatch, TabStore } from './stored-tabs.js';
@@ -240,6 +241,9 @@ export interface BrowserHostInternals {
   readonly warn: (message: string, error?: unknown) => void;
   /** PAN-6039: the browser config (default viewport, zoom, appearance) the chrome features read. */
   readonly readConfig: () => NormalizedBrowserConfig;
+  /** PAN-6039: a site's stored display (zoom, appearance) in a profile, and its writer. */
+  readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
+  readonly setSiteDisplay: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
 }
 
 /** Hooks the host core calls; later modules supply them (popups, recovery, Memory Saver). */

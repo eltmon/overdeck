@@ -20,6 +20,7 @@ import {
   type ServerBrowserDeps,
 } from '../server-browser.js';
 import { EMPTY_TAB_STORE } from '../stored-tabs.js';
+import type { SiteDisplayValue } from '../site-store.js';
 import type { SitePermissionStore } from '../tab-guards.js';
 import type { CertificateDeps } from '../certificate-trust.js';
 import { layer as tabManagerLayer } from '../tab-manager.js';
@@ -302,6 +303,8 @@ export interface HostHarness {
   readonly createContexts: ReturnType<typeof vi.fn>;
   readonly contextsOptions: () => BrowserContextsOptions | undefined;
   readonly warnings: string[];
+  /** PAN-6039: the site display rows, keyed `<profileId> <site>`, unless the test supplies its own. */
+  readonly displays: Map<string, SiteDisplayValue>;
   readonly run: <A, E>(effect: Effect.Effect<A, E, ServerBrowser>) => Promise<A>;
   readonly host: () => Promise<ServerBrowser['Service']>;
 }
@@ -316,6 +319,7 @@ export function hostHarness(
   const context = new FakeContext();
   const config: NormalizedBrowserConfig = { ...DEFAULT_NORMALIZED_BROWSER, ...options.config };
   const warnings: string[] = [];
+  const displays = new Map<string, SiteDisplayValue>();
   let contextsOptions: BrowserContextsOptions | undefined;
   const contexts = new Map<string, FakeContext>();
   const contextOpens = new Map<string, number>();
@@ -366,7 +370,11 @@ export function hostHarness(
     host: { platform: 'linux', arch: 'x64' },
     resolveProfile: async () => 'default',
     profileExists: async () => true,
-    siteDisplay: async () => null,
+    siteDisplay: async (profileId, site) => displays.get(`${profileId} ${site}`) ?? null,
+    setSiteDisplay: async (profileId, site, value) => {
+      if (value.zoomPercent === null && value.appearance === null) displays.delete(`${profileId} ${site}`);
+      else displays.set(`${profileId} ${site}`, value);
+    },
     sitePermissions: memorySitePermissions(),
     certificates: memoryCertificates(),
     ...options.deps,
@@ -383,7 +391,7 @@ export function hostHarness(
     const service = await host();
     return Effect.runPromise(effect.pipe(Effect.provideService(ServerBrowser, service)));
   };
-  return { context, contexts, contextOpens, deps, createContexts, contextsOptions: () => contextsOptions, warnings, run, host };
+  return { context, contexts, contextOpens, deps, createContexts, contextsOptions: () => contextsOptions, warnings, displays, run, host };
 }
 
 /** Lets queued promise callbacks (status reports) settle. */

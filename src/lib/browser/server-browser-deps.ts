@@ -63,6 +63,8 @@ export interface ServerBrowserDeps {
   readonly profileExists: (profileId: string) => Promise<boolean>;
   /** PAN-6044: the stored display (zoom, appearance) of a site in a profile, for the navigation gate. */
   readonly siteDisplay: (profileId: string, site: string) => Promise<SiteDisplayValue | null>;
+  /** PAN-6039: writes a site's display (the pane's zoom and appearance controls); absent writes nothing. */
+  readonly setSiteDisplay?: (profileId: string, site: string, value: SiteDisplayValue) => Promise<void>;
   /** PAN-6044: stored site permission decisions, for the permission shim and partition grants. */
   readonly sitePermissions: SitePermissionStore;
   /** PAN-6044: certificate trust records and the fingerprint probe (§5.10). */
@@ -92,6 +94,7 @@ export function defaultServerBrowserDeps(overrides: Partial<ServerBrowserDeps> =
     resolveProfile: (owner) => resolveProfileForOwner(owner),
     profileExists: (profileId) => profileExists(profileId),
     siteDisplay: (profileId, site) => sites.getDisplay(profileId, site),
+    setSiteDisplay: (profileId, site, value) => sites.setDisplay(profileId, site, value),
     sitePermissions: sites,
     certificates: { probe: createCertificateProbe() },
     ...overrides,

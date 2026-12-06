@@ -466,6 +466,8 @@ export const make = (deps: ServerBrowserDeps) =>
       persistNewTab,
       warn: deps.warn,
       readConfig: deps.readConfig,
+      siteDisplay: deps.siteDisplay,
+      setSiteDisplay: async (profileId, site, value) => void (await deps.setSiteDisplay?.(profileId, site, value)),
     };
 
     const adoptPopup = createPopupAdopter(internals);
