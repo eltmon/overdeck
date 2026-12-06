@@ -36,6 +36,11 @@ vi.mock('../../../../lib/overdeck/conversations.js', () => ({
   getConversationByName: (...args: unknown[]) => getByNameMock(...args),
 }));
 
+// PAN-6230 FR-3: GET /api/lanes/:name names the lane's project from this map.
+vi.mock('../../../../lib/projects/display-name.js', () => ({
+  projectNameForKey: async (key: string | null | undefined) => (key === 'od-registry' ? 'overdeck' : null),
+}));
+
 const { lanesRouteLayer } = await import('../lanes.js');
 const { LaneLaunchError } = await import('../../../../lib/lanes/types.js');
 
@@ -136,9 +141,17 @@ describe('lanes routes (PAN-4223 WI-5)', () => {
       ? { name, gauntletRun: 'hotel', laneKey: '663', laneRole: 'builder' }
       : { name, gauntletRun: null, laneKey: null, laneRole: null }));
     listMock.mockResolvedValue([{ name: 'lane-1', activity: 'idle' }]);
-    expect(await call('GET', '/api/lanes/conv-lane-1')).toEqual({ status: 200, json: { name: 'lane-1', activity: 'idle' } });
+    expect(await call('GET', '/api/lanes/conv-lane-1')).toEqual({ status: 200, json: { name: 'lane-1', activity: 'idle', projectName: null } });
     expect(listMock).toHaveBeenCalledWith({ run: 'hotel', key: '663', role: 'builder' });
     expect((await call('GET', '/api/lanes/root-1')).status).toBe(404);
+  });
+
+  it('PAN-6230 FR-3: names the lane\'s project beside its projectKey, null when it has none', async () => {
+    getByNameMock.mockReturnValue({ name: 'lane-1', gauntletRun: 'hotel', laneKey: '663', laneRole: 'builder' });
+    listMock.mockResolvedValue([{ name: 'lane-1', projectKey: 'od-registry' }]);
+    expect((await call('GET', '/api/lanes/lane-1')).json).toEqual({ name: 'lane-1', projectKey: 'od-registry', projectName: 'overdeck' });
+    listMock.mockResolvedValue([{ name: 'lane-1', projectKey: null }]);
+    expect((await call('GET', '/api/lanes/lane-1')).json).toEqual({ name: 'lane-1', projectKey: null, projectName: null });
   });
 
   it('reaps with park and keep passed through and the exported archive dependencies', async () => {
