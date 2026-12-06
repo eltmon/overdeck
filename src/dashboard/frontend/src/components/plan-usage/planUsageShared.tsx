@@ -5,13 +5,17 @@
  * on the refresh button).
  */
 import type { PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
-import { ArrowUpDown, ChevronRight } from 'lucide-react';
+import { ArrowUpDown, ChevronRight, Gauge, TrendingDown, TrendingUp } from 'lucide-react';
 
 import { openSettingsSection } from '../../lib/settingsSection';
+import { navigateToUsage } from '../usage/navigateToUsage';
 import { ProviderLogo } from '../shared/branding';
-import { activeAccount, paceTick, shownPercent, type UsageUnit } from './usageFormat';
+import { activeAccount, paceTick, shownPercent, type PaceKey, type UsageUnit } from './usageFormat';
 
 const LOGO_PROVIDER: Record<string, string> = { claude: 'anthropic', codex: 'openai', muse: 'meta' };
+
+/** The pace icon beside a window: ahead, on or under even pace (the popover, the drill-in and the Usage page). */
+export const PACE_ICON: Record<PaceKey, typeof Gauge> = { ahead: TrendingUp, on: Gauge, under: TrendingDown };
 
 export function PlanUsageLogo({ providerId, name, size = 12 }: { providerId: string; name: string; size?: 10 | 12 | 14 }) {
   const box = size === 10 ? 'h-2.5 w-2.5' : size === 14 ? 'h-3.5 w-3.5' : 'h-3 w-3';
@@ -33,6 +37,16 @@ export function visibleProviders(snapshot: PlanUsageSnapshot | null, hidden: rea
 /** True while any account is being read. */
 export function anyFetching(snapshot: PlanUsageSnapshot | null): boolean {
   return snapshot?.providers.some((provider) => provider.accounts.some((account) => account.status === 'fetching')) ?? false;
+}
+
+/** Every account's email from the admin-only `GET /api/plan-usage/emails`; null when it cannot be read. */
+export async function fetchPlanUsageEmails(): Promise<Record<string, string | null> | null> {
+  // No throw inside try/catch: the React Compiler cannot compile it.
+  const res = await fetch('/api/plan-usage/emails').catch(() => null);
+  const body = res?.ok
+    ? ((await res.json().catch(() => null)) as { emails?: Record<string, string | null> } | null)
+    : null;
+  return body ? body.emails ?? {} : null;
 }
 
 /** Ask the server to refresh now. Fire-and-forget: the answer arrives on the read model. */
@@ -77,6 +91,9 @@ export function UnitToggle({ unit, onToggle }: { unit: UsageUnit; onToggle: () =
 export function PopoverFooter({ settingsLink = true }: { settingsLink?: boolean }) {
   return (
     <div className="flex shrink-0 flex-col border-t border-border p-1">
+      <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => navigateToUsage('metric=limits')} data-testid="plan-usage-open-usage">
+        Usage details &amp; history <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+      </button>
       <button type="button" className="list-row flex items-center justify-between rounded-md px-2 py-1.5 text-left text-[12.5px]" onClick={() => openSettingsSection('providers')}>
         Manage accounts <ChevronRight className="h-3.5 w-3.5" aria-hidden />
       </button>

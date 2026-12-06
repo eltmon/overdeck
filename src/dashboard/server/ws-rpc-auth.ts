@@ -82,14 +82,30 @@ export interface RpcHandlerSource<A, E, R> {
 
 const restrictedHandlers = new Map<string, unknown>();
 
-/** Pick (and memoise) the RPC handler whose method set matches the credential's scopes. */
-export function selectRpcHandler<A, E, R>(credential: DashboardCredential, source: RpcHandlerSource<A, E, R>): Effect.Effect<A, E, R> {
+/**
+ * Pick (and memoise) the RPC handler whose method set matches the credential's scopes.
+ * For a phone credential (PAN-6156 FR-6), logs one line naming its allowed tags and how many
+ * were omitted, through `log` (default `console.warn`), so a missing Pipeline tag shows on the
+ * machine instead of only as a silent RPC failure on the phone.
+ */
+export function selectRpcHandler<A, E, R>(
+  credential: DashboardCredential,
+  source: RpcHandlerSource<A, E, R>,
+  log: (message: string) => void = (message) => console.warn(message),
+): Effect.Effect<A, E, R> {
   const omit = omittedRpcTags(credential);
-  if (omit.length === 0) return Effect.succeed(source.full);
-  const key = omit.join(',');
-  const cached = restrictedHandlers.get(key) as A | undefined;
-  if (cached !== undefined) return Effect.succeed(cached);
-  return source.build(omit).pipe(Effect.tap((built) => Effect.sync(() => { restrictedHandlers.set(key, built); })));
+  const build = (): Effect.Effect<A, E, R> => {
+    if (omit.length === 0) return Effect.succeed(source.full);
+    const key = omit.join(',');
+    const cached = restrictedHandlers.get(key) as A | undefined;
+    if (cached !== undefined) return Effect.succeed(cached);
+    return source.build(omit).pipe(Effect.tap((built) => Effect.sync(() => { restrictedHandlers.set(key, built); })));
+  };
+  if (credential.kind !== 'phone') return build();
+  return Effect.sync(() => {
+    const allowed = [...PanRpcGroup.requests.keys()].filter((tag) => !omit.includes(tag)).sort();
+    log(`[ws-rpc] phone ${credential.tokenId.slice(0, 8)} rpc tags: ${allowed.join(', ')}; omitted ${omit.length}`);
+  }).pipe(Effect.andThen(build));
 }
 
 interface ClosableWebSocket {

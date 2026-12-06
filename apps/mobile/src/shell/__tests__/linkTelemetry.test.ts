@@ -13,12 +13,14 @@ import {
 
 function setup(overrides: Partial<LinkTelemetryDeps> = {}) {
   let nowMs = 0;
+  let pageNowMs = 0;
   let phase: ConnectionPhase = 'live';
   let resumedAt: number | null = null;
   let sessionListener: (() => void) | null = null;
   let phaseListener: ((p: ConnectionPhase) => void) | null = null;
   let dialError: ConnectionError | null = null;
   const report = vi.fn();
+  const reportChannelOpen = vi.fn();
 
   const deps: LinkTelemetryDeps = {
     currentEnvironmentId: () => 'env-a',
@@ -34,7 +36,9 @@ function setup(overrides: Partial<LinkTelemetryDeps> = {}) {
     currentPhase: () => phase,
     lastResumedAt: () => resumedAt,
     report,
+    reportChannelOpen,
     now: () => nowMs,
+    pageNow: () => pageNowMs,
     ...overrides,
   };
 
@@ -43,7 +47,9 @@ function setup(overrides: Partial<LinkTelemetryDeps> = {}) {
   return {
     telemetry,
     report,
+    reportChannelOpen,
     setNow: (ms: number) => { nowMs = ms; },
+    setPageNow: (ms: number) => { pageNowMs = ms; },
     setResumedAt: (ms: number | null) => { resumedAt = ms; },
     emitPhase: (p: ConnectionPhase) => { phase = p; phaseListener?.(p); },
     fail: (error: ConnectionError) => { dialError = error; sessionListener?.(); },
@@ -158,5 +164,71 @@ describe('installLinkTelemetry', () => {
     const throwingReport = vi.fn(() => { throw new Error('telemetry blew up'); });
     const { fail } = setup({ report: throwingReport });
     expect(() => fail(new ConnectionError('no-path', connectionText.noPath('desk')))).not.toThrow();
+  });
+});
+
+describe('channelOpened (PAN-6156 FR-1)', () => {
+  it('reports phone_channel_open for the current machine only', () => {
+    const { telemetry, reportChannelOpen } = setup({ currentEnvironmentId: () => 'env-a' });
+
+    telemetry.channelOpened('env-b', { result: 'timeout', route: 'direct', attempt: 'first' });
+    expect(reportChannelOpen).not.toHaveBeenCalled();
+
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    expect(reportChannelOpen).toHaveBeenCalledWith({ result: 'timeout', route: 'direct', attempt: 'first' });
+  });
+
+  it('throttles a repeated failure result per attempt for 60 s', () => {
+    const { telemetry, reportChannelOpen, setNow } = setup();
+
+    setNow(0);
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    setNow(59_999);
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    expect(reportChannelOpen).toHaveBeenCalledTimes(1);
+
+    // A different attempt is not throttled by the first attempt's window.
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'retry' });
+    expect(reportChannelOpen).toHaveBeenCalledTimes(2);
+
+    setNow(60_000);
+    telemetry.channelOpened('env-a', { result: 'timeout', route: 'direct', attempt: 'first' });
+    expect(reportChannelOpen).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports ok once per route', () => {
+    const { telemetry, reportChannelOpen } = setup();
+
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first' });
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'retry' });
+    expect(reportChannelOpen).toHaveBeenCalledTimes(1);
+
+    telemetry.channelOpened('env-a', { result: 'ok', route: 'relay', attempt: 'first' });
+    expect(reportChannelOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('never throws when reportChannelOpen throws', () => {
+    const throwingReport = vi.fn(() => { throw new Error('telemetry blew up'); });
+    const { telemetry } = setup({ reportChannelOpen: throwingReport });
+    expect(() => telemetry.channelOpened('env-a', { result: 'ok', route: 'direct', attempt: 'first' })).not.toThrow();
+  });
+});
+
+describe('firstLinkOpenedAt (PAN-6156 D-7)', () => {
+  it('is null before any routeOpened for the current machine', () => {
+    const { telemetry } = setup();
+    expect(telemetry.firstLinkOpenedAt()).toBeNull();
+  });
+
+  it('is set from the first routeOpened and does not move on a later one', () => {
+    const { telemetry, setPageNow } = setup();
+
+    setPageNow(1_234);
+    telemetry.routeOpened('env-a', 'direct');
+    expect(telemetry.firstLinkOpenedAt()).toBe(1_234);
+
+    setPageNow(9_999);
+    telemetry.routeOpened('env-a', 'relay');
+    expect(telemetry.firstLinkOpenedAt()).toBe(1_234);
   });
 });

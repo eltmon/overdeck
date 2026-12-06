@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { Effect } from 'effect';
 import { extractNumber } from '../../../../lib/issue-id.js';
 import { findPlan } from '../../../../lib/xbrief/io.js';
+import { formatReviewArtifactTitle, readPlanIssueTitle } from '../../../../lib/review-artifact-title.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -54,7 +55,7 @@ export async function buildRichPRBody(issueId: string, workspacePath: string): P
 
 export async function ensurePRExists(
   issueId: string,
-  options?: { cwd?: string; branchName?: string; targetBranch?: string }
+  options?: { cwd?: string; branchName?: string; targetBranch?: string; issueTitle?: string }
 ): Promise<{ created: boolean; prUrl?: string; error?: string }> {
   try {
     const issueLower = issueId.toLowerCase();
@@ -62,6 +63,10 @@ export async function ensurePRExists(
     const targetBranch = options?.targetBranch ?? 'main';
     const execOptions: Parameters<typeof execFileAsync>[2] = { encoding: 'utf-8' };
     if (options?.cwd) execOptions.cwd = options.cwd;
+    const title = formatReviewArtifactTitle(
+      issueId,
+      options?.issueTitle ?? (options?.cwd ? await readPlanIssueTitle(options.cwd) : null),
+    );
 
     // Reuse an open PR for this head/base pair, or a merged PR for terminal reconciliation.
     // A closed unmerged PR must not prevent a fresh PR for new branch commits.
@@ -83,7 +88,7 @@ export async function ensurePRExists(
     await writeFileAsync(bodyFile, prBody, 'utf-8');
 
     try {
-      const { stdout: rawOut } = await execFileAsync('gh', ['pr', 'create', '--head', branchName, '--base', targetBranch, '--title', issueId, '--body-file', bodyFile], execOptions);
+      const { stdout: rawOut } = await execFileAsync('gh', ['pr', 'create', '--head', branchName, '--base', targetBranch, '--title', title, '--body-file', bodyFile], execOptions);
       const createOut = String(rawOut);
       // gh pr create prints the PR URL as the last line of stdout
       const prUrl = createOut.trim().split('\n').pop()?.trim() || createOut.trim();

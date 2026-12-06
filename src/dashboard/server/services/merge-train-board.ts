@@ -47,11 +47,12 @@ import type {
 import { createSettledTtlPromiseCache } from '../../../lib/concurrency.js';
 import { approvalProvenAtHead } from '../../../lib/cloister/approval-at-head.js';
 import { autoMergeFromLabels } from '../../../lib/cloister/auto-merge-eligibility.js';
-import { projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
+import { polyrepoAutoMergeOptedIn, projectAutoMergeDefault, shouldHoldForUat } from '../../../lib/cloister/auto-merge-policy.js';
 import { AUTO_MERGE_COOLDOWN_MS } from '../../../lib/cloister/auto-merge-config.js';
 import { blockerReasonsFor } from '../../../lib/cloister/merge-blocker-types.js';
 import { isHighPriorityMerge, mergeRouteFor } from '../../../lib/cloister/merge-route.js';
 import { recentMergesForProject } from './recent-merges.js';
+import { stripIssueIdPrefix } from '../../../lib/review-artifact-title.js';
 
 /** One open PR or MR on a `feature/<id>` or `strike/<id>` branch, normalized across forges. */
 export interface OpenPr {
@@ -124,6 +125,14 @@ function iso(msValue: number | null | undefined): string | null {
   return typeof msValue === 'number' && Number.isFinite(msValue) ? new Date(msValue).toISOString() : null;
 }
 
+/**
+ * The board's title for a car or strike (PAN-6130): the PR title without its
+ * issue-id prefix when it has one, else the issue title, else the bare id.
+ */
+export function carTitle(issueId: string, prTitle: string | null | undefined, issueTitle: string | null | undefined): string {
+  return stripIssueIdPrefix(prTitle ?? '', issueId) || issueTitle?.trim() || issueId;
+}
+
 function stepOf(run: MergeRun | undefined): MergeStepKey | null {
   return run?.step && (STEP_KEYS as readonly string[]).includes(run.step) ? run.step as MergeStepKey : null;
 }
@@ -188,6 +197,7 @@ function projectIdentity(key: string, config: ProjectConfig, deps: BoardDeps, ma
     env: deps.env ?? process.env,
     workspaceType: config.workspace?.type,
     forge: () => forge ?? 'github',
+    polyrepoAutoMerge: polyrepoAutoMergeOptedIn(config),
   });
   return {
     projectKey: key,
@@ -334,7 +344,7 @@ async function boardProject(
 
     cars.push({
       issueId,
-      title: pr?.title ?? deps.issueTitle(issueId) ?? issueId,
+      title: carTitle(issueId, pr?.title, deps.issueTitle(issueId)),
       branch,
       // FR-20: one link per member repo for a polyrepo issue.
       prs: identity.polyrepo && pr
@@ -444,7 +454,7 @@ async function strikeOf(
 
   return {
     issueId: pr.issueId,
-    title: pr.title ?? deps.issueTitle(pr.issueId) ?? pr.issueId,
+    title: carTitle(pr.issueId, pr.title, deps.issueTitle(pr.issueId)),
     branch: pr.branch,
     prNumber: pr.number,
     prUrl: pr.url ?? '',

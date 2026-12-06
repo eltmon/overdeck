@@ -1,0 +1,1140 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T22:55:23Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6140: Linear agent delegation, part 1: the shared overdeck.ai integration intake on the connect Worker",
+    "updated": "2026-12-05T23:03:50.011Z"
+  },
+  "plan": {
+    "id": "pan-6140",
+    "title": "Linear agent delegation, part 1: the shared overdeck.ai integration intake (connect Worker)",
+    "status": "proposed",
+    "uid": "8b1038e1-3028-4176-8913-88517dfb7f69",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-05T22:55:23Z",
+    "updated": "2026-12-05T23:03:50.011Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6140",
+        "label": "PAN-6140",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/pan-6140.md",
+        "label": "PRD draft (.pan/drafts/pan-6140.md)",
+        "type": "prd"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6139",
+        "label": "Epic PAN-6139",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "connect-service",
+      "linear",
+      "integrations",
+      "cloudflare-worker",
+      "durable-objects",
+      "oauth"
+    ],
+    "metadata": {
+      "canonicalFilename": "2026-12-05-PAN-6140-linear-agent-delegation-part-1-the-shared-overdeck-ai-integration-intake-connect-worker.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Linear users should be able to delegate an issue to Overdeck, or mention it, and have the work run on their own machine. Linear needs one webhook URL for every installing workspace, a 5 s webhook answer, a first agent activity within 10 s, and single-use refresh tokens. The existing overdeck.ai inbox cannot do any of this: it is plan-gated, never holds a signing secret, routes by a per-inbox URL and never answers.",
+      "Proposal": "Build the shared integration intake on the connect Worker (services/connect): a three-step Linear OAuth install bound to the account and the starting machine; one IntegrationInstall Durable Object per Linear workspace holding the AES-GCM-encrypted tokens, the allowlist and the dedupe table, and doing all refreshes; a signed POST /i/linear/webhook that verifies, dedupes, authorizes and forwards each event sealed to the target machine through the account DO, which holds it up to 24 h; fixed status replies posted by the Worker after the webhook answered; and new integration-* directory frames for install, listing, allowlist edits, token fetch, uninstall, ack and nack. The machine side and Linear behavior are sibling issues PAN-6146 to PAN-6150.",
+      "NonGoals": "- No change on the machine: no dashboard server, frontend, CLI or src/lib code (PAN-6146 to PAN-6149).\n- No Slack support (PAN-6141).\n- No Linear behavior beyond the Worker's fixed status replies: no pan start, no question answering, no progress mirroring.\n- No creation of the real Linear OAuth app, no real secrets, no wrangler deploy or rollback, no request to the real Linear API (PAN-6150; deploy is operator-only).\n- No moving an install to another machine without reinstalling.\n- No plan, price or quota check on any integration path.\n- No change to the existing webhook inbox (/h/:id) or its plan gate.\n- No integration frame is ever sent to a phone or connector client."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Split the issue at the deploy boundary: PAN-6140 keeps the connect Worker intake and the shared contract; filed PAN-6146 (machine intake + Settings), PAN-6147 (delegation + stop), PAN-6148 (mirroring), PAN-6149 (replies + mentions), PAN-6150 (Linear app registration + live check).",
+        "rationale": "The full scope is about 60 files in more than 10 subsystems, which plan finalize refuses (25 files, 6 subsystems); the Worker half is testable in Miniflare alone and must deploy before any machine uses it."
+      },
+      {
+        "summary": "One IntegrationInstall Durable Object per Linear workspace, named linear:<organizationId>.",
+        "rationale": "The webhook carries only organizationId; a per-workspace DO needs no global index and is the single place that refreshes, so single-use refresh tokens are never spent twice."
+      },
+      {
+        "summary": "Identify the installer with a user-actor OAuth step before the actor=app install, and revoke that user token at once.",
+        "rationale": "An actor=app token's viewer is the app user, so it cannot name the approving human; the identity step needs no Overdeck screen and cannot pick the wrong person."
+      },
+      {
+        "summary": "Authorize created by agentSession.creatorId and prompted by agentActivity.userId; a missing id is refused.",
+        "rationale": "Linear's SDK schema documents both fields, which resolves the issue's live-payload checkpoint; a different user can reply inside an existing session."
+      },
+      {
+        "summary": "Post fixed status replies inside ctx.waitUntil after the webhook answered 200.",
+        "rationale": "A token refresh can never push the webhook past Linear's 5 s deadline, and the first activity still lands within 10 s."
+      },
+      {
+        "summary": "Forward the raw verified webhook body inside a sealed envelope.",
+        "rationale": "The machine parses Linear's payload, so a new Linear field needs no Worker deploy."
+      },
+      {
+        "summary": "Extend the documented wrangler secret put exception to the four new Linear/encryption secrets; deploy stays operator-only.",
+        "rationale": "The issue's setup checkpoint says the agent sets them through request_secret, while docs/CONNECT-SERVICE.md allowed it only for push secrets; extending the documented exception reconciles both without touching deploy."
+      },
+      {
+        "summary": "Removing a machine (forget or account-page Remove) uninstalls installs that target it; revoke-device changes no install.",
+        "rationale": "An install pointing at a gone machine could only fail; a revoked device keeps its environment id when it signs in again."
+      }
+    ],
+    "items": [
+      {
+        "id": "contract-frames",
+        "title": "Add the integration-* frames, sealed payload types and error codes to the connect contract",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6140",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "packages/contracts/src/connect.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npm run typecheck:contracts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "contracts build, contracts typecheck and connect typecheck complete without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "install-do-core",
+            "install-do-events",
+            "account-control-frames",
+            "account-held-events",
+            "miniflare-e2e"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1, sections 6.1-6.3 and D-6140-21: add IntegrationProvider, INTEGRATION_HOLD_MS, INTEGRATION_MAX_PENDING, INTEGRATION_MAX_SEALED_BYTES, INTEGRATION_BODY_MAX_BYTES, INTEGRATION_ALLOWLIST_MAX, IntegrationInstallStatus, IntegrationUser, IntegrationInstallView, IntegrationEventEnvelope, IntegrationTokenPayload, the five DirectoryToMachineFrame additions and the seven new ConnectErrorCode values exactly as written. Do NOT add the MachineToDirectoryFrame additions here: the reducer switch in directory-state.ts is exhaustive, so account-control-frames and account-held-events add them with their cases. Keep import type only. Do not add any integration frame to the Extract<> list of DirectoryToClientFrame."
+        },
+        "items": [
+          {
+            "id": "contract-frames.ac1",
+            "title": "Given connect.ts after the change, when npm run build:contracts and npm run typecheck:contracts run, then both exit 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac2",
+            "title": "Given the MachineToDirectoryFrame union after this item, when grepped for integration-, then it has no match, and npm run typecheck:connect still exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac3",
+            "title": "Given the DirectoryToMachineFrame union, when grepped, then it contains integration-install-url, integration-installs, integration-token-result, integration-event and integration-changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "contract-frames.ac4",
+            "title": "Given DirectoryToClientFrame, when read, then its Extract list still names exactly directory, signal, ice-servers, relay-status and error, so phones receive no integration frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "env-config",
+        "title": "Wire the INSTALLS binding, Linear secrets, internal paths and the /healthz linear flag",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/env.ts",
+            "services/connect/wrangler.jsonc",
+            "services/connect/.dev.vars.example",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/routes.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck:connect",
+            "npx vitest run tests/unit/services/connect/routes.test.ts tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck:connect completes without errors",
+            "routes.test.ts and miniflare.test.ts pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2 and section 8: extend Env (INSTALLS, INTEGRATION_LIMIT, LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET, INTEGRATION_TOKEN_KEYS), add parseLinearConfig, the five new INTERNAL paths, INSTALL_PATHS and HDR_ACCOUNT_DO in env.ts; add linear: parseLinearConfig(env) !== null to /healthz in routes.ts; add the INSTALLS binding, migration v2 with new_sqlite_classes IntegrationInstall and ratelimit INTEGRATION_LIMIT namespace 1103 (120/60) to wrangler.jsonc; list the four secrets in .dev.vars.example. Update the exact /healthz expectations in routes.test.ts (lines 69, 72, 85) and miniflare.test.ts (line 340) to include linear: false, and add a routes.test.ts case where all four secrets give linear: true without echoing a value."
+        },
+        "items": [
+          {
+            "id": "env-config.ac1",
+            "title": "Given env.ts, when read, then parseLinearConfig returns null unless all four of LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET and INTEGRATION_TOKEN_KEYS are present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "env-config.ac2",
+            "title": "Given wrangler.jsonc, when parsed, then it declares migration v2 with new_sqlite_classes [IntegrationInstall], a DO binding INSTALLS and a ratelimit INTEGRATION_LIMIT with namespace_id 1103",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "env-config.ac3",
+            "title": "Given env.ts, when grepped, then INTERNAL contains integrationState, integrationInstalled, integrationRemoved, integrationNotify and integrationEvent, and INSTALL_PATHS contains install, event, revoked, token, status, allowlist, uninstall and expired",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "env-config.ac4",
+            "title": "Given all four Linear secrets, when GET /healthz runs in routes.test.ts, then the body equals the previous fields plus linear: true and contains none of the secret values; without them it reports linear: false in routes.test.ts and miniflare.test.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "token-crypto",
+        "title": "Encrypt and decrypt integration tokens with AES-GCM under a rotating key set",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/token-crypto.ts",
+            "tests/unit/services/connect/integration-worker-libs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-worker-libs.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-worker-libs.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and D-6140-16: parseTokenKeys (id:base64 of 32 bytes, comma-separated, unique ids, null on any malformed entry), encryptToken (AES-GCM via crypto.subtle, injected randomBytes for the 12-byte IV, output <id>.<b64 iv>.<b64 ct>, AAD argument), decryptToken returning { plaintext, stale } and throwing TokenDecryptError on an unknown id or failed tag."
+        },
+        "items": [
+          {
+            "id": "token-crypto.ac1",
+            "title": "Given a key set, when a token is encrypted and decrypted with the same AAD, then the plaintext round-trips and the stored string does not contain the plaintext",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-crypto.ac2",
+            "title": "Given a ciphertext, when it is decrypted with a different AAD or after one byte is changed, then decryptToken throws TokenDecryptError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-crypto.ac3",
+            "title": "Given a value encrypted under key k2, when k3 is put first in the key set, then decryptToken returns the plaintext with stale true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "token-crypto.ac4",
+            "title": "Given a malformed INTEGRATION_TOKEN_KEYS entry (bad id, 31-byte key or duplicate id), when parseTokenKeys runs, then it returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "linear-api",
+        "title": "Add the Linear OAuth and GraphQL client used by the Worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/linear-api.ts",
+            "tests/unit/services/connect/integration-worker-libs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-worker-libs.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-worker-libs.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-6",
+            "FR-10",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4: exchangeCode, refreshTokens (invalid_grant result for 400/401, LinearUnavailable for network errors and 5xx), revokeToken (best effort), graphql (LinearUnauthorized on 401), viewerIdentity, appIdentity, createActivity, each through the injected fetch with a 5 s AbortController timeout cleared in finally; export the LINEAR_* URL constants and LINEAR_APP_SCOPES = 'read,write,app:assignable,app:mentionable'. Tests go in a describe('linear-api') block of integration-worker-libs.test.ts (created by token-crypto) and use vi.useFakeTimers for the timeout."
+        },
+        "items": [
+          {
+            "id": "linear-api.ac1",
+            "title": "Given a stub fetch, when exchangeCode and refreshTokens run, then each sends a form-encoded POST to https://api.linear.app/oauth/token with the expected grant_type and returns accessToken, refreshToken and expiresIn",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac2",
+            "title": "Given the token endpoint answers 400, when refreshTokens runs, then it returns { error: 'invalid_grant' }; given it answers 503, then it throws LinearUnavailable",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac3",
+            "title": "Given the GraphQL endpoint answers 401, when createActivity runs, then it throws LinearUnauthorized",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "linear-api.ac4",
+            "title": "Given a fetch that never answers, when vi.advanceTimersByTimeAsync(5000) runs, then the call rejects because the request was aborted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-do-core",
+        "title": "Build the IntegrationInstall Durable Object: install record, token custody, single-flight refresh, allowlist and uninstall",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "expert",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": true,
+          "inspectionDepth": "deep",
+          "files_scope": [
+            "services/connect/src/integrations/install.ts",
+            "services/connect/src/index.ts",
+            "tests/unit/services/connect/integration-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-install.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-install.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5",
+            "FR-6",
+            "FR-12",
+            "NFR-1"
+          ],
+          "foundationFor": [
+            "install-do-events",
+            "miniflare-e2e"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5, sections 7.2 and 8, D-6140-1, D-6140-10, D-6140-12, D-6140-13, D-6140-15: IntegrationInstallHost with the install/allowlist/seen_deliveries schema and the paths /install, /token, /status, /allowlist, /uninstall, /revoked; the IntegrationInstall class in index.ts delegating fetch; currentToken with a single in-memory refreshing promise; HDR_ACCOUNT_DO owner check; reconnect status on invalid_grant with both ciphertexts wiped and /integration-notify called on the account DO; /revoked follows D-6140-20 (probe viewer, one forced refresh on 401, wipe only on invalid_grant). The test fake context collects waitUntil promises into an array the test awaits."
+        },
+        "items": [
+          {
+            "id": "install-do-core.ac1",
+            "title": "Given /install with plaintext tokens, when every column of the install table is scanned, then neither token string appears and access_ct/refresh_ct match <keyId>.<iv>.<ct>",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-core.ac2",
+            "title": "Given an access token 4 minutes from expiry, when two /token requests arrive concurrently, then exactly one refresh request reaches the stub Linear token endpoint and both callers receive the new token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-core.ac3",
+            "title": "Given the refresh answers invalid_grant, when /token runs, then it answers 409 reconnect_required, status becomes reconnect, both ciphertexts are null and the account DO receives /integration-notify",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-core.ac4",
+            "title": "Given an install owned by account A, when account B's /install arrives, then account A receives /integration-removed and the allowlist holds no entries",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-core.ac5",
+            "title": "Given /token with an environmentId other than the target machine, when it runs, then it answers 403 not_target_machine; given /revoked with another oauthClientId, or while the stub viewer query still answers 200, then nothing changes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "install-do-events",
+        "title": "Authorize, dedupe and forward Linear AgentSessionEvents in the install DO, and post the fixed status replies",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/install.ts",
+            "tests/unit/services/connect/integration-install.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-install.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-install.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8",
+            "FR-9",
+            "FR-10",
+            "NFR-2"
+          ],
+          "foundationFor": [
+            "webhook-route",
+            "miniflare-e2e"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6, D-6140-4, D-6140-5, D-6140-7, D-6140-9: /event steps 1-5 in order (install check, dedupe by created:<sessionId> or prompted:<activityId> with an in-flight set, actor authorization against installer plus allowlist, forward the IntegrationEventEnvelope to the account DO /integration-event, record the key only after a 200/404/429 or a refusal) and /expired. Every Linear call runs inside this.ctx.waitUntil after the forward; one LinearUnauthorized retry after currentToken(true). Use the exact reply texts of FR-10 and FR-7."
+        },
+        "items": [
+          {
+            "id": "install-do-events.ac1",
+            "title": "Given an allowlisted creatorId on a created event and an online machine labelled Studio, when /event runs, then the account DO receives exactly one /integration-event and the stub Linear API receives a thought activity with body 'Sent to Studio.' after that forward",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-events.ac2",
+            "title": "Given the same created event delivered twice, when /event runs the second time, then it returns outcome duplicate and nothing is forwarded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-events.ac3",
+            "title": "Given a prompted event whose agentActivity.userId is not allowlisted, or a created event with no creatorId, when /event runs, then nothing is forwarded and a response activity naming the installer is posted",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-events.ac4",
+            "title": "Given the account DO answers 500 to the forward, when /event runs, then it answers 500 forward_failed, and a second /event for the same session forwards the event because the dedupe key was not recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "install-do-events.ac5",
+            "title": "Given an offline target, when a created event is forwarded, then the posted thought begins 'Queued: Studio is offline'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-control-frames",
+        "title": "Serve integration install, list, allowlist, token and uninstall frames from the account DO",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/protocol.ts",
+            "services/connect/src/account-view.ts",
+            "tests/unit/services/connect/integration-account.test.ts",
+            "tests/unit/services/connect/account-view.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/directory-state.test.ts tests/unit/services/connect/protocol-client.test.ts tests/unit/services/connect/account-view.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts, directory-state.test.ts, protocol-client.test.ts and account-view.test.ts pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-11",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7, section 7.1, D-6140-2, D-6140-10, D-6140-11, D-6140-19, D-6140-21: add the five request frames (integration-install-start, integration-list, integration-allowlist, integration-token, integration-uninstall) to MachineToDirectoryFrame in connect.ts together with their decoder and reducer cases; IntegrationAccountStore with INTEGRATION_SCHEMA creating all three tables and the state/index methods; decoder cases for the five request frames; the integration-request effect (order 2 in execute); the internal paths /integration-state, /integration-installed, /integration-removed, /integration-notify; handleIntegrationRequest answering integration-install-url, integration-installs, sealed integration-token-result or an error frame with the requestId; ACCOUNT_TABLES gains the three tables and account-view.test.ts line 60 reads [...SCHEMA, ...INBOX_SCHEMA, ...INTEGRATION_SCHEMA]. Keep directory.ts and directory-state.ts under 1000 lines by putting logic in account-store.ts."
+        },
+        "items": [
+          {
+            "id": "account-control-frames.ac1",
+            "title": "Given a machine sends integration-install-start, when the directory answers, then the URL is <PUBLIC_BASE_URL>/i/linear/install?state=<doId>.<32 hex> and /integration-state peek accepts it until 15 minutes of injected time pass",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-control-frames.ac2",
+            "title": "Given the target machine sends integration-token, when the install DO stub returns a token, then the answer is integration-token-result whose sealed field openSealed opens to { accessToken, expiresAt, appUserId }; given another machine sends it, then the answer is error not_target_machine",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-control-frames.ac3",
+            "title": "Given a phone socket sends integration-list, or a machine sends integration-allowlist with 51 add entries or provider slack, when decoded, then the answer is error bad_frame",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-control-frames.ac4",
+            "title": "Given no Linear secrets are configured, when any integration request frame arrives, then the answer is error integration_not_configured with its requestId",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-control-frames.ac5",
+            "title": "Given ACCOUNT_TABLES, when account-view.test.ts compares it with every table SCHEMA, INBOX_SCHEMA and INTEGRATION_SCHEMA create, then the two lists are equal and include integration_installs, integration_states and integration_events",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "account-held-events",
+        "title": "Hold, deliver, expire and tear down sealed integration events in the account DO",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/connect.ts",
+            "services/connect/src/integrations/account-store.ts",
+            "services/connect/src/directory.ts",
+            "services/connect/src/directory-state.ts",
+            "services/connect/src/protocol.ts",
+            "tests/unit/services/connect/integration-account.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run build:contracts",
+            "npx vitest run tests/unit/services/connect/integration-account.test.ts tests/unit/services/connect/directory-state.test.ts tests/unit/services/connect/directory-glue.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-account.test.ts, directory-state.test.ts and directory-glue.test.ts pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "FR-12",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8, D-6140-8, D-6140-9, D-6140-14, D-6140-21: add integration-ack and integration-nack to MachineToDirectoryFrame in connect.ts with their decoder and reducer cases; intake/pendingFor/markSent/ack/nack/expire/dueRetries/nextAlarm/deleteForMachine/deleteForWorkspace on IntegrationAccountStore; the /integration-event internal path; integration-ack and integration-nack frames and effects; integration-deliver after welcome; integration-forget on forget and remove-machine (delete held events, /uninstall installs targeting the machine, remove index rows); alarm expiry posting /expired for created rows; rearm at the earlier of inbox and integration alarms; /delete-account uninstalls every install before emptying tables. No plan check."
+        },
+        "items": [
+          {
+            "id": "account-held-events.ac1",
+            "title": "Given a free-plan account with its machine offline, when /integration-event arrives, then it answers { delivered: false } and the event is delivered as an integration-event frame right after that machine's welcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-held-events.ac2",
+            "title": "Given a delivered event, when the machine sends integration-ack, then the row is deleted; when it sends integration-nack with 60, then alarm() re-sends it after 60 s of injected time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-held-events.ac3",
+            "title": "Given a held created event, when 24 hours of injected time pass and alarm() runs, then the row is deleted and the install DO stub receives exactly one /expired with the machine label",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-held-events.ac4",
+            "title": "Given 500 held events, when another /integration-event arrives, then it answers 429",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "account-held-events.ac5",
+            "title": "Given a machine with an install targeting it, when it sends forget or the account page removes it, then its held events are deleted, the install DO receives /uninstall with revoke true and the index row is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "oauth-routes",
+        "title": "Add the three-step Linear OAuth install routes on the Worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "api",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/linear-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts tests/unit/services/connect/routes.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-routes.test.ts and routes.test.ts pass",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-13",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9 and D-6140-3: in the new file integrations/linear-routes.ts, GET /i/linear/install, /i/linear/identify and /i/linear/callback in ROUTES; 503 linear_not_configured without config; state format <64 hex>.<32 hex> resolved with idFromString and the nonce hashed with sha256Hex before leaving the route; identify step with scope=read, user token revoked right after viewerIdentity; app step with actor=app, prompt=consent and LINEAR_APP_SCOPES; organization mismatch refused; htmlPage with CSP default-src 'none' and escaped text; the four page texts exactly as in the PRD."
+        },
+        "items": [
+          {
+            "id": "oauth-routes.ac1",
+            "title": "Given a fresh state, when the test follows install → identify → callback with stub codes, then exactly one install DO /install call carries the app tokens, the identified installer and the starting environmentId, and the identify step's user token was sent to the revoke endpoint",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-routes.ac2",
+            "title": "Given a state already consumed or older than 15 minutes, when /i/linear/install is requested, then the answer is the 400 expired page and no Linear request is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-routes.ac3",
+            "title": "Given the app authorization returns a different organization than the identify step, when /i/linear/callback runs, then it answers the 400 wrong-workspace page and no /install call is made",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-routes.ac4",
+            "title": "Given ?error=access_denied on identify or callback, when the route runs, then it answers the cancelled page and the state no longer peeks",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "oauth-routes.ac5",
+            "title": "Given the flow ran, when every response body and console.log line is scanned, then none contains the OAuth code, the state nonce or a token",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "webhook-route",
+        "title": "Add the signed POST /i/linear/webhook intake on the Worker",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "services/connect/src/integrations/linear-routes.ts",
+            "services/connect/src/routes.ts",
+            "tests/unit/services/connect/integration-routes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/services/connect/integration-routes.test.ts",
+            "npm run typecheck:connect"
+          ],
+          "expected_outputs": [
+            "integration-routes.test.ts passes",
+            "typecheck:connect completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "NFR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10: linearWebhook handler (config 503, readCapped 256 KiB → 413, HMAC-SHA256 hex compare with timingSafeEqualHex → 401 bad_signature, JSON 400, |now - webhookTimestamp| > 60000 → 401 stale, INTEGRATION_LIMIT keyed by organizationId → 429, dispatch AgentSessionEvent created/prompted to install DO /event, OAuthApp revoked to /revoked, others 200 { ignored: true }; an install DO 500 or throw answers 500 internal_error so Linear retries) in linear-routes.ts (created by oauth-routes); add the POST route to ROUTES; log only through logFrame."
+        },
+        "items": [
+          {
+            "id": "webhook-route.ac1",
+            "title": "Given a body signed with LINEAR_WEBHOOK_SECRET and a fresh webhookTimestamp, when it is posted, then the answer is 200 and the install DO named linear:<organizationId> receives exactly one /event",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-route.ac2",
+            "title": "Given the same body with one byte changed, or a webhookTimestamp 61 s old, when it is posted, then the answer is 401 and no install DO receives a request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-route.ac3",
+            "title": "Given a 300 KiB body, when it is posted, then the answer is 413",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-route.ac4",
+            "title": "Given an OAuthApp revoked event, when it is posted, then the install DO receives /revoked; given an Issue event, then the answer is 200 { ignored: true }; given the install DO answers 500, then the webhook answers 500",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "webhook-route.ac5",
+            "title": "Given any of these requests, when console.log output is scanned, then no body field value, signature or secret appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "miniflare-e2e",
+        "title": "Prove install, forward, hold and refresh end to end on real workerd",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "test",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/integration/services/connect/miniflare-linear.test.ts",
+            "tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npx vitest run tests/integration/services/connect/miniflare-linear.test.ts tests/integration/services/connect/miniflare.test.ts"
+          ],
+          "expected_outputs": [
+            "both Miniflare test files pass"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-5",
+            "FR-6",
+            "FR-9",
+            "FR-10",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-11: a new Miniflare file with DIRECTORY and INSTALLS bindings, both DO exports, the four Linear secrets and an outboundService stubbing api.linear.app; scenarios (a)-(e) from the PRD. Touch miniflare.test.ts only at the stated implementation checkpoint (add the INSTALLS binding and export if the bundle no longer starts), keeping it under 1000 lines."
+        },
+        "items": [
+          {
+            "id": "miniflare-e2e.ac1",
+            "title": "Given a machine starts an install on real workerd, when the test follows the three redirects with stubbed codes, then the machine socket receives integration-changed",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "miniflare-e2e.ac2",
+            "title": "Given a signed created webhook for the online machine, when it is posted, then the machine receives an integration-event whose sealed field openSealed opens to an envelope whose body equals the posted body, and the Linear stub received an agentActivityCreate containing 'Sent to'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "miniflare-e2e.ac3",
+            "title": "Given the machine is offline, when a created webhook is posted, then the Linear stub receives 'Queued:' and the event arrives after the machine reconnects",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "miniflare-e2e.ac4",
+            "title": "Given the access token has expired, when the target machine sends integration-token, then it receives a new token and the Linear stub saw exactly one refresh",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "miniflare-e2e.ac5",
+            "title": "Given every scenario ran, when every byte under the Miniflare persistence directory is scanned, then neither stub token nor the webhook body appears",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-connect",
+        "title": "Document the integration intake in CONNECT-SERVICE.md and the overdeck.ai privacy statement",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T22:55:23Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6140",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/CONNECT-SERVICE.md",
+            "configuration/remote-access.mdx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -c '/i/linear/' docs/CONNECT-SERVICE.md",
+            "grep -n 'Linear installs' configuration/remote-access.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors",
+            "grep prints a count of at least 4",
+            "grep prints the new bullet line"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-3",
+            "FR-5",
+            "FR-12",
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12: in docs/CONNECT-SERVICE.md change the 'carries transport only' bullet to name the integration-intake exception, add the five integrations/* files to the file table, add the section 'Integration intake (PAN-6140)', add the four /i/linear/* endpoints, the integration limits, the INSTALLS binding (migration v2), INTEGRATION_LIMIT (1103), the four secrets and the INTEGRATION_TOKEN_KEYS format, and a Deploy step stating an agent may set the four secrets with values from a secret request while deploy stays operator-only. In configuration/remote-access.mdx add the 'Linear installs' bullet from the PRD under 'What the directory stores'."
+        },
+        "items": [
+          {
+            "id": "docs-connect.ac1",
+            "title": "Given docs/CONNECT-SERVICE.md, when read, then its Endpoints table lists GET /i/linear/install, GET /i/linear/identify, GET /i/linear/callback and POST /i/linear/webhook with their answers",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect.ac2",
+            "title": "Given docs/CONNECT-SERVICE.md, when read, then its Configuration table names LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, LINEAR_WEBHOOK_SECRET and INTEGRATION_TOKEN_KEYS, the INSTALLS binding with migration v2, and its Deploy section says an agent may set those four secrets while wrangler deploy stays operator-only",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect.ac3",
+            "title": "Given configuration/remote-access.mdx, when read, then 'What the directory stores' states that overdeck.ai keeps a Linear install's access and refresh tokens encrypted and holds sealed events for at most 24 hours",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-connect.ac4",
+            "title": "Given both files, when npm run lint:docs runs, then it exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "contract-frames",
+        "to": "install-do-core",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "install-do-events",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "account-control-frames",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "account-held-events",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "miniflare-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "linear-api",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "install-do-core",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "account-control-frames",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "token-crypto",
+        "to": "install-do-core",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-api",
+        "to": "install-do-core",
+        "type": "blocks"
+      },
+      {
+        "from": "linear-api",
+        "to": "oauth-routes",
+        "type": "blocks"
+      },
+      {
+        "from": "install-do-core",
+        "to": "install-do-events",
+        "type": "blocks"
+      },
+      {
+        "from": "account-control-frames",
+        "to": "account-held-events",
+        "type": "blocks"
+      },
+      {
+        "from": "oauth-routes",
+        "to": "webhook-route",
+        "type": "blocks"
+      },
+      {
+        "from": "install-do-events",
+        "to": "miniflare-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "account-held-events",
+        "to": "miniflare-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "webhook-route",
+        "to": "miniflare-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "contract-frames",
+        "to": "webhook-route",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "webhook-route",
+        "type": "blocks"
+      },
+      {
+        "from": "env-config",
+        "to": "miniflare-e2e",
+        "type": "blocks"
+      },
+      {
+        "from": "token-crypto",
+        "to": "linear-api",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}

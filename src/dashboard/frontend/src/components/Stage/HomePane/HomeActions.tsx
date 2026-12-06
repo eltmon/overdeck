@@ -30,7 +30,7 @@ export interface HomeActionsProps {
   onFiles?: () => void
   onChanges?: () => void
   onTerminal: () => void
-  onWebPage: () => void
+  onBrowser: () => void
   onStartIssue?: () => void
   onNewWorkspace?: (projectKey: string) => void
 }
@@ -59,8 +59,8 @@ function openWorkspaceCreation(projectKey: string) {
 /**
  * PAN-5294 G-D4 — the project Home action row: New conversation (split
  * button with the agent menu), Files, Changes on main, Terminal, Open in
- * <editor>, Start an issue…, and More ▾ (Web page, Main checkout, New
- * workspace). It never registers the `N` shortcut: the left column's
+ * <editor>, Start an issue…, Browser, and More ▾ (Main checkout, New workspace).
+ * It never registers the `N` shortcut: the left column's
  * NewConversationButton owns `deck.new-conversation`.
  */
 export function HomeActions({
@@ -75,7 +75,7 @@ export function HomeActions({
   onFiles,
   onChanges,
   onTerminal,
-  onWebPage,
+  onBrowser,
   onStartIssue,
   onNewWorkspace,
 }: HomeActionsProps) {
@@ -170,6 +170,11 @@ export function HomeActions({
           {platform === 'mac' && <Keycap>⌘T</Keycap>}
         </button>
 
+        <button type="button" className={ACT} onClick={onBrowser}>
+          <Globe size={14} aria-hidden />
+          Browser
+        </button>
+
         {editor && projectPath && (
           <button type="button" className={ACT} onClick={() => void openFolderInEditor(projectPath, editor)}>
             <Code2 size={14} aria-hidden />
@@ -206,15 +211,6 @@ export function HomeActions({
                 returnFocusRef={moreRef}
                 className="absolute left-0 top-full z-[1000] mt-1 w-[220px]"
               >
-                <MenuItemButton
-                  onClick={() => {
-                    close()
-                    onWebPage()
-                  }}
-                >
-                  <Globe size={14} aria-hidden />
-                  Web page
-                </MenuItemButton>
                 {projectKey && (
                   <MenuItemButton
                     disabled={mainCheckout.opening}

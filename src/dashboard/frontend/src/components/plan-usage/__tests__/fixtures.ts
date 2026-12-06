@@ -1,5 +1,13 @@
 /** PAN-6054: plan-usage snapshot builders for the frontend tests. */
 import type { PlanUsageAccount, PlanUsageProvider, PlanUsageSnapshot, PlanUsageWindow } from '@overdeck/contracts';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement, type ReactNode } from 'react';
+
+/** PAN-6058: the Usage popover reads the machines query, so widget renders need a QueryClient. */
+export function withQueryClient(node: ReactNode): ReactNode {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return createElement(QueryClientProvider, { client }, node);
+}
 
 export const NOW = Date.parse('2026-12-05T12:00:00.000Z');
 const MIN = 60_000;
@@ -38,6 +46,8 @@ export function account(over: Partial<PlanUsageAccount> & { key: string }): Plan
     credits: null,
     breakdown: [],
     routingRank: null,
+    resetCredits: null,
+    needsSignIn: false,
     ...over,
   };
 }
@@ -51,6 +61,7 @@ export function provider(id: 'claude' | 'codex', accounts: PlanUsageAccount[], o
     planLong: active?.plan ? `${id === 'claude' ? 'Claude' : 'ChatGPT'} ${active.plan}` : null,
     manageUsageUrl: id === 'claude' ? 'https://claude.ai/settings/usage' : 'https://chatgpt.com/#settings/Usage',
     activeAccountKey: active?.key ?? null,
+    preferredAccountKey: null,
     accounts,
     ...over,
   };

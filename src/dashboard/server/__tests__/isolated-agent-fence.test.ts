@@ -58,10 +58,12 @@ describe('isolatedAgentFence (PAN-5754)', () => {
       ['POST', '/api/orders'], ['PATCH', '/api/orders/o1'], ['POST', '/api/orders/o1/start'],
       ['PUT', '/api/skills/overrides'], ['POST', '/api/skills/packs'], ['POST', '/api/versions/self/update'],
       ['POST', '/api/usage-limit-hold/resume-all'], ['POST', '/api/ui/open'],
+      ['POST', '/api/usage-limit-hold/conv-x/auto-continue'], ['POST', '/api/usage-limit-hold/agent-pan-1/resume'],
     ] as const) {
       expect(isolatedAgentFence(work, method, path, deps()), `${method} ${path}`).toBe(ISOLATED_FENCED);
     }
     expect(isolatedAgentFence(work, 'GET', '/api/orders', deps())).toBeNull();
+    expect(isolatedAgentFence(work, 'GET', '/api/usage-limit-hold', deps())).toBeNull();
     expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel', deps())).toBeNull();
   });
 
@@ -178,8 +180,11 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/conversations/:name/skills': 'target',
   'POST /api/conversations/:name/upload-image': 'target',
   'POST /api/conversations/:name/delete-image': 'target',
+  'POST /api/conversation-drafts/:draftId/upload-image': 'fenced',
+  'POST /api/conversation-drafts/:draftId/delete-image': 'fenced',
   'POST /api/conversations/:name/switch-model': 'target',
   'POST /api/conversations/:name/compact': 'target',
+  'POST /api/conversations/:name/compact-and-send': 'target',
   'POST /api/conversations/:name/thinking-level': 'target',
   'POST /api/conversations/:name/resume': 'target',
   'POST /api/lanes/:name/stop': 'target',
@@ -202,6 +207,8 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/backend-restart-recovery/stop': 'fenced',
   'POST /api/usage-limit-hold/resume-all': 'fenced',
   'POST /api/usage-limit-hold/stop': 'fenced',
+  'POST /api/usage-limit-hold/:id/auto-continue': 'fenced',
+  'POST /api/usage-limit-hold/:id/resume': 'fenced',
   'POST /api/plan-usage/refresh': 'fenced',
   'POST /api/versions/self/update': 'fenced',
   'DELETE /api/versions/self/update': 'fenced',

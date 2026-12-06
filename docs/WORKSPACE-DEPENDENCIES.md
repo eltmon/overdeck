@@ -158,7 +158,7 @@ override to match.
 
 When `pan workspace create` runs (or when the planning dialog creates a workspace):
 
-1. **Create git worktree** — `git fetch origin && git worktree add`
+1. **Create git worktree** — Overdeck fetches the configured base branch, then uses `origin/<base>` only to select the new branch's starting commit. `git worktree add --no-track` prevents Git from inferring the base branch as the upstream. Overdeck explicitly configures each monorepo branch and writable polyrepo member to track its same-named branch on `origin`; symlink and read-only members have no feature branch. With Git's normal `push.default=simple` policy, the first plain `git push` creates that remote feature branch without `-u`.
 2. **Install dependencies** — the project's package manager in the worktree root, only when the root has a package.json; then, for polyrepo repos that set repos[].package_manager, an install inside each such repo.
 3. **Build workspace packages** — e.g., `cd packages/contracts && npm run build`
 4. **Install skills & templates** — Overdeck skills, CLAUDE.md, project templates

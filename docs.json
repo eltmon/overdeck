@@ -108,6 +108,7 @@
               "features/flywheel",
               "features/conversations",
               "features/file-explorer",
+              "features/browser",
               "features/mission-control",
               "features/dashboard-views",
               "features/costs",

@@ -76,6 +76,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   onConfirmCommand,
   proposedPlan,
   paneChoice,
+  usageLimitEntry,
   answeredPaneChoices,
   onPaneChoiceAnswered,
   onOpenTerminal,
@@ -206,6 +207,10 @@ export const MessagesTimeline = memo(function MessagesTimeline({
         choice: paneChoice,
       }];
     }
+    // PAN-6057 — a usage-limit hold found in the transcript or pane text pins to the end too.
+    if (usageLimitEntry && usageLimitEntry.detection && usageLimitEntry.detection !== 'pane-menu') {
+      result = [...result, { kind: 'usage-limit' as const, id: `usage-limit-${usageLimitEntry.session}`, createdAt: usageLimitEntry.since, entry: usageLimitEntry }];
+    }
     for (const answered of answeredPaneChoices ?? []) {
       result = [...result, {
         kind: 'answered-choice' as const,
@@ -216,7 +221,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     }
 
     return result;
-  }, [baseRows, proposedPlan, compacting, paneChoice, answeredPaneChoices]);
+  }, [baseRows, proposedPlan, compacting, paneChoice, usageLimitEntry, answeredPaneChoices]);
 
   // Index round markers by the row they should follow. A single row can have
   // multiple markers (e.g. two consecutive rounds without any new messages

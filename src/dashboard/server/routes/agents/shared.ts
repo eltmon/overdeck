@@ -19,6 +19,7 @@ import { normalizeModelOverride } from '../../../../lib/model-validation.js';
 import { buildHostOverrideConfirmation } from '../../../../lib/agents/host-override.js';
 import { claudeSessionTranscriptExists } from '../../../../lib/runtimes/storage/claude-code.js';
 import { resolvePrimaryWorkspaceRepoDir } from '../../../../lib/project-repos.js';
+import { readWorkspaceGitStatus } from '../../services/workspace-status-reader.js';
 import {
   appendAgentLifecycleLog,
   launchPanCommandDetached,
@@ -504,26 +505,16 @@ async function getWorkspaceLocation(issueId: string): Promise<'local' | 'remote'
 }
 
 async function getGitStatusAsync(issueId: string, workspacePath: string): Promise<{ branch: string; uncommittedFiles: number; latestCommit: string } | null> {
-  try {
-    if (!existsSync(workspacePath)) return null;
-    const repoDir = resolvePrimaryWorkspaceRepoDir(issueId, workspacePath);
-    const [branchResult, uncommittedResult, commitResult] = await Promise.all([
-      execAsync('git rev-parse --abbrev-ref HEAD 2>/dev/null || echo ""', { cwd: repoDir }),
-      execAsync('git status --porcelain 2>/dev/null | wc -l', { cwd: repoDir }),
-      execAsync('git log -1 --pretty=format:"%s" 2>/dev/null || echo ""', { cwd: repoDir }),
-    ]);
-    const branch = branchResult.stdout.trim();
-    const uncommitted = uncommittedResult.stdout.trim();
-    const latestCommit = commitResult.stdout.trim();
-    if (!branch) return null;
-    return {
-      branch,
-      uncommittedFiles: parseInt(uncommitted) || 0,
-      latestCommit: latestCommit.slice(0, 60) + (latestCommit.length > 60 ? '...' : ''),
-    };
-  } catch {
-    return null;
-  }
+  if (!existsSync(workspacePath)) return null;
+  // PAN-6174: two execFile git calls, shared with the workspace detail route for 10 s.
+  const status = await readWorkspaceGitStatus(resolvePrimaryWorkspaceRepoDir(issueId, workspacePath));
+  if (!status || !status.branch) return null;
+  const { latestCommit } = status;
+  return {
+    branch: status.branch,
+    uncommittedFiles: status.uncommittedFiles,
+    latestCommit: latestCommit.slice(0, 60) + (latestCommit.length > 60 ? '...' : ''),
+  };
 }
 
 /**

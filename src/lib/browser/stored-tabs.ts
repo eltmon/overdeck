@@ -4,8 +4,11 @@
  * change; `tab-store.ts` implements it on `overdeck.db`.
  *
  * Rows decode one at a time, so a damaged row is skipped and never fails the host.
+ * PAN-6039: `chrome_json` keeps a tab's viewport setting and mute; a damaged value restores the
+ * tab with the defaults instead of skipping it.
  */
-import type { BrowserTabOwner, BrowserViewportSize } from '@overdeck/contracts';
+import { BrowserViewportSetting, FILL_BROWSER_VIEWPORT, type BrowserTabOwner, type BrowserViewportSize } from '@overdeck/contracts';
+import { Option, Schema } from 'effect';
 
 import type { RestoredHistory } from './restored-history.js';
 
@@ -25,11 +28,38 @@ export interface StoredTabRow {
   readonly position: number;
   readonly created_at: number;
   readonly updated_at: number;
+  /** PAN-6039; absent in rows written before the column existed. */
+  readonly chrome_json?: string | null;
 }
 
 export interface StoredTabScroll {
   readonly x: number;
   readonly y: number;
+}
+
+/** PAN-6039: the chrome state the restore list keeps. */
+export interface StoredTabChrome {
+  readonly viewportSetting: BrowserViewportSetting;
+  readonly muted: boolean;
+}
+
+export const DEFAULT_STORED_TAB_CHROME: StoredTabChrome = { viewportSetting: FILL_BROWSER_VIEWPORT, muted: false };
+
+const decodeChrome = Schema.decodeUnknownOption(
+  Schema.Struct({ viewportSetting: BrowserViewportSetting, muted: Schema.Boolean }),
+);
+
+/** The row's chrome state; `damaged` when the column holds something that is not one. */
+export function decodeStoredChrome(text: string | null | undefined): { readonly chrome: StoredTabChrome; readonly damaged: boolean } {
+  if (text === null || text === undefined) return { chrome: DEFAULT_STORED_TAB_CHROME, damaged: false };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { chrome: DEFAULT_STORED_TAB_CHROME, damaged: true };
+  }
+  const decoded = decodeChrome(value);
+  return Option.isSome(decoded) ? { chrome: decoded.value, damaged: false } : { chrome: DEFAULT_STORED_TAB_CHROME, damaged: true };
 }
 
 /** A decoded restore-list entry. */
@@ -47,9 +77,11 @@ export interface StoredTab {
   readonly position: number;
   readonly createdAt: number;
   readonly updatedAt: number;
+  /** PAN-6039: decoded rows always carry it; a new tab's insert may leave it out (defaults). */
+  readonly chrome?: StoredTabChrome;
 }
 
-export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll'>>;
+export type StoredTabPatch = Partial<Pick<StoredTab, 'url' | 'title' | 'history' | 'scroll' | 'viewport' | 'chrome'>>;
 
 /** Where the host keeps its restore list. Every method may reject; the host logs and goes on. */
 export interface TabStore {
@@ -70,13 +102,14 @@ export const EMPTY_TAB_STORE: TabStore = {
 export function ownerColumns(owner: BrowserTabOwner): { owner_kind: string; owner_ref: string | null } {
   if (owner.kind === 'conversation') return { owner_kind: 'conversation', owner_ref: owner.name };
   if (owner.kind === 'issue') return { owner_kind: 'issue', owner_ref: owner.issueId };
-  return { owner_kind: 'floating', owner_ref: null };
+  // PAN-6039 D-18: a floating tab's group rides in owner_ref.
+  return { owner_kind: 'floating', owner_ref: owner.group ?? null };
 }
 
 function ownerOf(row: StoredTabRow): BrowserTabOwner {
   if (row.owner_kind === 'conversation' && row.owner_ref) return { kind: 'conversation', name: row.owner_ref };
   if (row.owner_kind === 'issue' && row.owner_ref) return { kind: 'issue', issueId: row.owner_ref };
-  if (row.owner_kind === 'floating') return { kind: 'floating' };
+  if (row.owner_kind === 'floating') return row.owner_ref ? { kind: 'floating', group: row.owner_ref } : { kind: 'floating' };
   throw new Error(`unknown owner ${row.owner_kind}`);
 }
 
@@ -117,8 +150,11 @@ const finiteNumber = (value: unknown, column: string): number => {
   return value;
 };
 
-/** Decodes one row; throws with the reason when it is damaged. */
-export function decodeStoredTabRow(row: StoredTabRow): StoredTab {
+/**
+ * Decodes one row; throws with the reason when it is damaged. A damaged `chrome_json` alone
+ * decodes to the default chrome and calls `onDamagedChrome`.
+ */
+export function decodeStoredTabRow(row: StoredTabRow, onDamagedChrome?: () => void): StoredTab {
   if (typeof row.tab_id !== 'string' || row.tab_id === '') throw new Error('tab_id is empty');
   const createdAt = finiteNumber(row.created_at, 'created_at');
   if (Number.isNaN(new Date(createdAt).getTime())) throw new Error('created_at is out of range');
@@ -136,7 +172,14 @@ export function decodeStoredTabRow(row: StoredTabRow): StoredTab {
     position: finiteNumber(row.position, 'position'),
     createdAt,
     updatedAt: finiteNumber(row.updated_at, 'updated_at'),
+    chrome: chromeOf(row, onDamagedChrome),
   };
+}
+
+function chromeOf(row: StoredTabRow, onDamaged: (() => void) | undefined): StoredTabChrome {
+  const { chrome, damaged } = decodeStoredChrome(row.chrome_json);
+  if (damaged) onDamaged?.();
+  return chrome;
 }
 
 /** Rows to restore, in position order. Damaged rows are skipped with one warning in all. */
@@ -150,13 +193,17 @@ export async function readStoredTabs(store: TabStore, warn: (message: string) =>
   }
   const tabs: StoredTab[] = [];
   const skipped: string[] = [];
+  const defaultedChrome: string[] = [];
   for (const row of rows) {
     try {
-      tabs.push(decodeStoredTabRow(row));
+      tabs.push(decodeStoredTabRow(row, () => defaultedChrome.push(row.tab_id)));
     } catch (error) {
       skipped.push(`${row.tab_id} (${error instanceof Error ? error.message : String(error)})`);
     }
   }
   if (skipped.length > 0) warn(`[browser] skipped damaged restore-list rows: ${skipped.join(', ')}`);
+  if (defaultedChrome.length > 0) {
+    warn(`[browser] restored tabs with default chrome (damaged chrome_json): ${defaultedChrome.join(', ')}`);
+  }
   return tabs.sort((left, right) => left.position - right.position);
 }

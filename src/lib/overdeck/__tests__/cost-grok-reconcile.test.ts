@@ -18,7 +18,7 @@ function makeWriterLayer(odb: OverdeckTestDb) {
     getLatestSequence: Effect.succeed(0),
     stream: undefined as never,
   }));
-  const archiveLayer = Layer.succeed(CostArchive, CostArchive.of({ append: () => Effect.sync(() => undefined) }));
+  const archiveLayer = Layer.succeed(CostArchive, CostArchive.of({ append: () => Effect.sync(() => undefined), appendMany: () => Effect.sync(() => undefined) }));
   return CostWriterLive.pipe(Layer.provide(odb.dbLayer), Layer.provide(busLayer), Layer.provide(archiveLayer));
 }
 

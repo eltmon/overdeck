@@ -160,6 +160,19 @@ export function launchWiredChange(
   return [...wired].sort();
 }
 
+/**
+ * PAN-6152: true when the live mount holds exactly the selection's skills — the same packs, and per
+ * pack the same skill dir names (the mount writes `<pack>/skills/<name>`). A refresh apply answers
+ * `unchanged` without reloading when this holds.
+ */
+export function mountedMatchesSelection(mounted: Map<string, Set<string>>, selection: MountSelection): boolean {
+  const selected = new Map(selection.packs.map((pack) => [pack.id, new Set(pack.skills.map((skill) => skill.name))]));
+  for (const id of new Set([...selected.keys(), ...mounted.keys()])) {
+    if (!sameSet(selected.get(id) ?? new Set(), mounted.get(id) ?? new Set())) return false;
+  }
+  return true;
+}
+
 const RELOADED_LINE = /Reloaded: (\d+) plugins? · (\d+) skills?/g;
 
 /** D-5: the `Reloaded:` lines on the pane — how many, the last one's text, and its skill count. */

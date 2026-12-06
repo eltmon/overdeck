@@ -11,6 +11,7 @@
  */
 
 import chalk from 'chalk';
+import { cliHeadroomWarnings } from '../../lib/plan-usage/headroom.js';
 import { Command } from 'commander';
 import type { FlywheelDerivedStatus, FlywheelStats } from '@overdeck/contracts';
 
@@ -62,6 +63,8 @@ export async function flywheelStartCommand(options: FlywheelStartOptions = {}): 
     const result = await startFlywheel(options);
     console.log(chalk.green(`✓ Flywheel started in ${result.session} (${result.harness}, ${result.model})`));
     console.log(chalk.dim(`  Running ${result.prompt} in ${result.cwd}`));
+    // PAN-6057: warn-only pre-flight, after the start so it never delays or blocks it.
+    for (const line of await cliHeadroomWarnings('flywheel')) console.log(chalk.yellow(line));
   });
 }
 

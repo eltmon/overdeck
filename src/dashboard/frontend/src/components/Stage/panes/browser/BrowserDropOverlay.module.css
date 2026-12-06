@@ -1,0 +1,36 @@
+/* Drop overlay (PAN-6039 WI-31). A dashed frame and a quiet message; no colour signal. */
+
+.overlay {
+  position: absolute;
+  inset: 6px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--background) 70%, transparent);
+  pointer-events: none;
+}
+
+.message {
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: var(--popover);
+  font-size: 13px;
+  color: var(--foreground);
+}
+
+.notice {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  font-size: 12.5px;
+  color: var(--foreground);
+}

@@ -1,0 +1,29 @@
+/* Page context menu (PAN-6039 WI-29). The shared menu surface; a refused clipboard notice is a
+   quiet line, not a colour. */
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+}
+
+.menu {
+  position: absolute;
+  z-index: 7;
+  min-width: 220px;
+}
+
+.notice {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  font-size: 12.5px;
+  color: var(--foreground);
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}

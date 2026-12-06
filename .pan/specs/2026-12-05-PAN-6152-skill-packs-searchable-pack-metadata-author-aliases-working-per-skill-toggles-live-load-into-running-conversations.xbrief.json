@@ -1,0 +1,1203 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-05T23:55:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6152: Skill packs: searchable pack metadata (author, aliases), working per-skill toggles, live load into running conversations",
+    "updated": "2026-12-05T23:54:34.089Z"
+  },
+  "plan": {
+    "id": "pan-6152",
+    "title": "Skill packs: searchable pack metadata (author, aliases), working per-skill toggles, live load into running conversations",
+    "status": "running",
+    "uid": "43d33277-f050-44db-a287-fe64590d74ae",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-05T23:55:00Z",
+    "updated": "2026-12-05T23:54:34.089Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6152",
+        "label": "PAN-6152",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6159",
+        "label": "PAN-6159 (server latency follow-up)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "skill-packs",
+      "dashboard",
+      "mcp",
+      "search",
+      "live-load"
+    ],
+    "metadata": {
+      "sizeJustification": "One issue by decision D-8: all three gaps edit SkillPacksSection.tsx and the shared PackState type, and the issue's acceptance criteria (one Playwright spec, one docs set) span all three gaps. Splitting into sibling issues would serialize the same file through three PRs; the DAG already lets the independent slices (metadata, matcher, MCP query, alias, refresh apply, route) run in parallel.",
+      "canonicalFilename": "2026-12-05-PAN-6152-skill-packs-searchable-pack-metadata-author-aliases-working-per-skill-toggles-live-load-into-running-conversations.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "Searching 'poteto' on the Skills page does not find the pstack pack, because packs carry no author or alias metadata. Per-skill pack switches look dead for 10-53 s after a click: a headless-browser repro on the live dashboard (2026-12-05) showed every PUT succeeds, but the switch stays disabled at its old position through a 3-33 s PUT and a 5-25 s refetch with no feedback. Turning a pack on reaches only the next launch, and the page does not say so or offer to load it into running conversations.",
+      "Proposal": "Add displayName, author, aliases and summary to KnownPack and expose them on PackState and AvailablePack; one contracts matcher drives search on the Skills page, Available packs, the Add skills modal and list_skill_packs (new query/q); add_skills accepts an alias. Make switches optimistic with a Saving… status and write the PUT response into the query cache instead of refetching; opt-in rows say why the pack switch skips them. Add a refresh mode to applyConversationSkills (hot apply with the conversation's existing map, storing nothing, 'unchanged' when nothing would change), a GET /api/skills/running-conversations route, and a Skills page notice that offers to load the change into running conversations.",
+      "NonGoals": "- Making GET or PUT /api/skills/overrides faster on the server (filed as PAN-6159)\n- Live-loading native (non-pack) skill changes into running conversations\n- Restarting any conversation from the live-load notice, including Codex conversations\n- Storing pack skills on a conversation's own skill map when loading from the Skills page (refresh apply only)\n- Search metadata for registered packs outside KNOWN_PACKS such as impeccable\n- New pan skills CLI flags or CLI search changes\n- Changing pack toggle resolution (resolve.ts) or mount contents"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Gap 2 root cause is unresponsive UI during slow saves, not a broken switch; fix with optimistic toggles and a cache write from the PUT response",
+        "rationale": "Headless Playwright repro on the live dashboard: every per-skill PUT returned 200 and wrote config at global and project level, but the switch stayed disabled at its old position for 10-53 s (click to refetch done) through the PUT and a full refetch, and stale rows during a slow pack save explain why no per-skill key was stored."
+      },
+      {
+        "summary": "Server-side listing latency is out of scope and filed as PAN-6159",
+        "rationale": "The same code runs in about 230 ms standalone; the cost is dashboard threadpool queueing, a separate performance problem with its own history (PAN-5238)."
+      },
+      {
+        "summary": "Live load uses a new refresh apply that stores nothing on the conversation row, instead of add_skills with packs:[id]",
+        "rationale": "packs:[id] would pin pack/skill: true on every conversation row above later global or project changes; refresh re-resolves current settings through the same hot-apply mechanism and also handles turning a pack off."
+      },
+      {
+        "summary": "The notice never restarts conversations; Codex conversations are listed as needing a restart",
+        "rationale": "A restart interrupts work; the operator can restart deliberately or use Add skills…."
+      },
+      {
+        "summary": "list_skill_packs gets an optional query passed as ?q=; the join with manifests lives in src/lib/skill-overrides/pack-search.ts",
+        "rationale": "The tool had no input and the listing had no skills; known.ts may not import skill-overrides (lint:circular)."
+      },
+      {
+        "summary": "add_skills alias resolution: exact id wins, then a unique registered alias or author match, ambiguity is an error",
+        "rationale": "Predictable for agents and testable; a unit test guards against alias/id collisions."
+      },
+      {
+        "summary": "Keep all three gaps in one issue with sizeJustification",
+        "rationale": "The gaps share SkillPacksSection.tsx and PackState and the issue ACs span all three; parallelism comes from the DAG."
+      },
+      {
+        "summary": "Pack summary is display-only; search matches id, displayName, author and aliases",
+        "rationale": "Matching summaries would expand whole packs on common words (skills, video) and break skill-only matches such as unslop."
+      },
+      {
+        "summary": "Alias resolution in add_skills covers id-shaped names only; spaced aliases and authors are search-only",
+        "rationale": "parseSkillFlagList's PACK_ID_PATTERN rejects spaces; widening the request grammar is not needed for 'poteto'."
+      }
+    ],
+    "items": [
+      {
+        "id": "pack-metadata",
+        "title": "Add displayName, author, aliases and summary to KnownPack and expose them on PackState and AvailablePack",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-packs/adapters.ts",
+            "src/lib/skill-packs/pack-metadata.ts",
+            "src/lib/skill-packs/known.ts",
+            "src/lib/skill-overrides/store.ts",
+            "src/lib/skill-packs/__tests__/pack-metadata.test.ts",
+            "src/lib/skill-packs/__tests__/known.test.ts",
+            "src/lib/skill-overrides/__tests__/store.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-packs/__tests__/pack-metadata.test.ts src/lib/skill-packs/__tests__/known.test.ts src/lib/skill-overrides/__tests__/store.test.ts",
+            "npm run typecheck",
+            "npm run lint:circular"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors",
+            "lint:circular reports no new cycle"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-9",
+            "NFR-2",
+            "NFR-6"
+          ],
+          "foundationFor": [
+            "skills-page-search",
+            "available-packs-search",
+            "add-skills-modal-search",
+            "list-skill-packs-query",
+            "add-skills-alias"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. Add the four optional fields to KnownPack in adapters.ts, fill all 10 KNOWN_PACKS entries with the exact values in the PRD WI-1 table, create the leaf module src/lib/skill-packs/pack-metadata.ts (packMetadata, resolvePackAlias, resolvePackAliasFrom per D-4), and spread packMetadata(id) into AvailablePack (known.ts listAvailablePacks) and PackState (store.ts resolvePackStates). skill-packs must not import skill-overrides."
+        },
+        "items": [
+          {
+            "id": "pack-metadata.ac1",
+            "title": "Given KNOWN_PACKS, when pack-metadata.test.ts runs, then every known pack has non-empty displayName, author, summary and at least one alias, and KNOWN_PACKS.pstack has author 'poteto' and aliases containing 'poteto'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-metadata.ac2",
+            "title": "A test asserts no alias of one known pack equals another known pack's id or alias, and resolvePackAlias('Poteto', ['pstack']) returns { ok: true, id: 'pstack' } while an injected two-pack collision returns reason 'ambiguous'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-metadata.ac3",
+            "title": "listAvailablePacks() returns author 'poteto' for pstack and listSkillStates() returns a pstack PackState with author 'poteto'; an unregistered-in-KNOWN_PACKS pack returns aliases [] and author null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-metadata.ac4",
+            "title": "npm run lint:circular exits 0 with no new cycle, and src/lib/skill-packs/pack-metadata.ts imports only ./adapters.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "pack-search-matcher",
+        "title": "Add the shared packMetadataMatches matcher to @overdeck/contracts",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "packages/contracts/src/skill-pack-search.ts",
+            "packages/contracts/src/skill-pack-search.test.ts",
+            "packages/contracts/src/index.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run packages/contracts/src/skill-pack-search.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "skill-pack-search.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Create packages/contracts/src/skill-pack-search.ts with PackSearchFields, packSearchNeedle and packMetadataMatches (substring match, lowercased, on id, displayName, author and each alias; summary is display-only and never matched; empty needle returns false; null fields never throw) and export it from index.ts."
+        },
+        "items": [
+          {
+            "id": "pack-search-matcher.ac1",
+            "title": "packMetadataMatches({ id: 'pstack', author: 'poteto' }, packSearchNeedle('POTETO')) returns true and packMetadataMatches with needle 'pot' returns true",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-search-matcher.ac2",
+            "title": "packMetadataMatches returns false for an empty needle, returns false for { id: 'x', summary: 'video skills' } with needle 'video', and does not throw when displayName, author and aliases are null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "pack-search-matcher.ac3",
+            "title": "import { packMetadataMatches, packSearchNeedle } from '@overdeck/contracts' resolves in a frontend file and typecheck exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skills-page-search",
+        "title": "Skills page search lists a whole pack on a metadata match and shows author and summary on the pack row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillPacksSection.test.tsx src/components/skills/SkillOverridesPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3. Extend the frontend PackState with the four metadata fields, replace the shown/matches filter in SkillPacksSection.tsx with the PRD's after-snippet using packMetadataMatches from @overdeck/contracts, render the D-7 hint (displayName when it differs from id, 'by <author>', license, 'N skills') and a [data-testid=pack-summary] line, and in SkillOverridesPanel.tsx replace the 'No skills match' text with 'No Overdeck or personal skills match “<q>”. Matching skill packs are listed below.' when a pack matches."
+        },
+        "items": [
+          {
+            "id": "skills-page-search.ac1",
+            "title": "Given a pstack fixture with author 'poteto' and skills poteto-mode, unslop and opt-in reflect, when SkillPacksSection renders with search 'poteto', then all three [data-pack-skill] rows render including pstack/unslop and the pack is expanded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-page-search.ac2",
+            "title": "With search 'unslop' only the pstack/unslop row renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-page-search.ac3",
+            "title": "The pstack pack row hint contains 'by poteto' and [data-testid=pack-summary] shows the summary",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skills-page-search.ac4",
+            "title": "When no native skill matches 'poteto' but pstack does, SkillOverridesPanel renders 'Matching skill packs are listed below.' and does not render 'No skills match'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "available-packs-search",
+        "title": "Available packs match not-added known packs by author or alias and show author and summary",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/AvailablePacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/availablePacks.ts",
+            "src/dashboard/frontend/src/components/skills/AvailablePacksSection.test.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/AvailablePacksSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "AvailablePacksSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Add the four metadata fields and optional skills?: string[] to the frontend AvailablePack type, make packMatches use packMetadataMatches (plus disclosure), make groupMatches also match a missing member whose metadata matches, render 'by <author>' and the summary on the pack row, create AvailablePacksSection.test.tsx and append 'src/components/skills/AvailablePacksSection.test.tsx' to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "available-packs-search.ac1",
+            "title": "Given a listing where pstack is not added and has author 'poteto', when AvailablePacksSection renders with search 'poteto', then [data-available-pack=pstack] renders and shows 'by poteto'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "available-packs-search.ac2",
+            "title": "With search 'zzz' the section renders nothing",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "available-packs-search.ac3",
+            "title": "scripts/frontend-test-subset.txt contains the line src/components/skills/AvailablePacksSection.test.tsx",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-skills-modal-search",
+        "title": "Add skills modal and New conversation dialog keep every row of a pack whose metadata matches the filter",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/newConversation/ConversationSkillsField.tsx",
+            "src/dashboard/frontend/src/components/newConversation/__tests__/ConversationSkillsField.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/newConversation/__tests__/ConversationSkillsField.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationSkillsField.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-5. Extend SkillOverridesResponse pack items with the metadata fields, give SkillGroup an optional pack: PackSearchFields set for pack groups in fetchSkillGroups, and in the visible filter keep all rows of a group whose pack metadata matches the needle."
+        },
+        "items": [
+          {
+            "id": "add-skills-modal-search.ac1",
+            "title": "Given a pstack group with author 'poteto' and rows pstack/unslop and pstack/poteto-mode, when the operator types 'poteto' in the filter, then both rows render",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skills-modal-search.ac2",
+            "title": "Typing 'unslop' renders only the pstack/unslop row (existing row matching is preserved)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "list-skill-packs-query",
+        "title": "list_skill_packs takes a query and GET /api/skills/packs/available?q= returns matching packs with their skill ids",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/pack-search.ts",
+            "src/lib/skill-overrides/__tests__/pack-search.test.ts",
+            "src/dashboard/server/routes/misc/skill-packs.ts",
+            "src/dashboard/server/routes/__tests__/skill-packs-route.test.ts",
+            "src/lib/mcp/tools-skill-packs.ts",
+            "tests/unit/lib/mcp/tools-skill-packs.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/pack-search.test.ts src/dashboard/server/routes/__tests__/skill-packs-route.test.ts tests/unit/lib/mcp/tools-skill-packs.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6 and decisions D-5, D-6. Create the pure searchAvailablePacks(listing, catalog, q) in src/lib/skill-overrides/pack-search.ts; make getAvailableRoute read q (absent or empty: today's response; longer than 200 chars: 400 bad-request) and call it with listPackCatalog(); add the optional 'query' property to list_skill_packs and pass it as q."
+        },
+        "items": [
+          {
+            "id": "list-skill-packs-query.ac1",
+            "title": "Given a catalog with cached pstack (unslop, poteto-mode, opt-in reflect), searchAvailablePacks with q 'poteto' returns pstack with skills containing 'pstack/unslop', 'pstack/poteto-mode' and 'pstack/reflect'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-query.ac2",
+            "title": "searchAvailablePacks with q 'unslop' returns pstack with skills exactly ['pstack/unslop'], and a not-added known pack matching by author returns skills []",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-query.ac3",
+            "title": "GET /api/skills/packs/available?q=poteto returns 200 with pstack.skills containing pstack/unslop, and GET without q returns packs with no skills key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "list-skill-packs-query.ac4",
+            "title": "When list_skill_packs runs with { query: 'poteto' }, then it sends GET /api/skills/packs/available?q=poteto and returns that route's JSON",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "add-skills-alias",
+        "title": "Accept a pack alias or author in add_skills, pan skills add --pack and pan handoff --pack",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/skill-overrides/conversation-flags.ts",
+            "src/lib/skill-overrides/__tests__/conversation-flags.test.ts",
+            "src/lib/mcp/tools-write.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/skill-overrides/__tests__/conversation-flags.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-flags.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7 and decision D-4. In expandConversationSkillFlags resolve each packs[] entry and the pack part of each pack/skill id through resolvePackAlias(name, registered ids); ambiguous throws 'pack name <x> matches <a>, <b>; pass the pack id'; none keeps the existing unknown pack error. Stored keys always use the resolved id. Update the add_skills packs description in tools-write.ts."
+        },
+        "items": [
+          {
+            "id": "add-skills-alias.ac1",
+            "title": "expandConversationSkillFlags({ skills: [], packs: ['poteto'] }, catalogWithPstack) returns pstack/<skill>: true for every non-opt-in pstack skill and no poteto/ keys",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skills-alias.ac2",
+            "title": "expandConversationSkillFlags({ skills: ['poteto/unslop'], packs: [] }, catalogWithPstack) returns { 'pstack/unslop': true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "add-skills-alias.ac3",
+            "title": "An unknown pack name still throws an error starting with 'unknown pack:'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toggle-optimistic-packs",
+        "title": "Pack and pack-skill switches flip immediately, show Saving…, and use the PUT response instead of a refetch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/skillOverridesCache.ts",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillPacksSection.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SkillPacksSection.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10",
+            "FR-11"
+          ],
+          "foundationFor": [
+            "toggle-optimistic-native",
+            "playwright-skill-packs"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8 (root cause in PRD 'Reproduction'). Create skillOverridesCache.ts (SKILL_OVERRIDES_QUERY_KEY, skillOverridesKey, applySkillOverridesResponse). In SkillPacksSection add a pending map so the switch or LevelChoice shows the requested value at once, render <span role=status>Saving…</span> beside the control while saving, on success write the PUT body into the level's query via applySkillOverridesResponse (other skill-overrides keys and new-conversation-skills marked stale with refetchType 'none'), and on failure revert and keep the existing RowError. Keep a pending entry until the cached value equals it (setQueryData notifies observers asynchronously); clear it at once only on failure."
+        },
+        "items": [
+          {
+            "id": "toggle-optimistic-packs.ac1",
+            "title": "Given a PUT that has not resolved, when the operator clicks switch 'pstack/unslop global', then aria-checked becomes 'true' and 'Saving…' renders before the PUT resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toggle-optimistic-packs.ac2",
+            "title": "After the PUT resolves 200 with a body listing pstack/unslop enabled, aria-checked stays 'true' on every render, no further GET /api/skills/overrides is sent, and 'Saving…' is gone",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toggle-optimistic-packs.ac3",
+            "title": "When the PUT answers 500, aria-checked returns to 'false' and the row renders 'Save failed:' with Retry",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "toggle-optimistic-native",
+        "title": "Native skill rows flip immediately and use the PUT response instead of a refetch",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillOverridesPanel.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillOverridesPanel.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "SkillOverridesPanel.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-9. Switch SkillOverridesPanel's query key to skillOverridesKey and import SKILL_OVERRIDES_QUERY_KEY from skillOverridesCache.ts (delete the local constant), add a pending map so SkillRow shows the requested value and 'Saving…', and when save's refresh is true call applySkillOverridesResponse with the PUT body instead of invalidateQueries. resetAll keeps one invalidate at the end."
+        },
+        "items": [
+          {
+            "id": "toggle-optimistic-native.ac1",
+            "title": "Given a PUT that has not resolved, when the operator clicks a native skill switch, then its aria-checked flips before the PUT resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toggle-optimistic-native.ac2",
+            "title": "After the PUT resolves 200, no further GET /api/skills/overrides is sent",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "toggle-optimistic-native.ac3",
+            "title": "Reset all still sends one PUT per changed skill and refetches once at the end",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "opt-in-row-reason",
+        "title": "An off opt-in skill in an on pack shows why the pack switch does not turn it on",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/SkillPacksSection.test.tsx"
+          ],
+          "expected_outputs": [
+            "SkillPacksSection.test.tsx passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-13"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-10. In the skill row description cell, when skill.optIn && pack.enabled && !skill.enabled render <p data-testid='opt-in-reason'>Opt-in: the pack switch does not turn this on. Use this skill's own switch.</p>."
+        },
+        "items": [
+          {
+            "id": "opt-in-row-reason.ac1",
+            "title": "Given pack pstack enabled and opt-in pstack/reflect off, the reflect row renders [data-testid=opt-in-reason] with 'Opt-in: the pack switch does not turn this on.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "opt-in-row-reason.ac2",
+            "title": "For a non-opt-in skill row, and for an opt-in row with enabled true, queryByTestId('opt-in-reason') returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "refresh-apply",
+        "title": "POST /api/conversations/:name/skills accepts { refresh: true } and reloads current settings without writing the conversation row",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-skill-apply.ts",
+            "src/lib/overdeck/conversation-skill-hot-apply.ts",
+            "src/lib/overdeck/__tests__/conversation-skill-apply.test.ts",
+            "src/lib/overdeck/__tests__/conversation-skill-hot-apply.test.ts",
+            "src/dashboard/server/routes/conversation-skills.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-skill-apply.test.ts src/lib/overdeck/__tests__/conversation-skill-hot-apply.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-14"
+          ],
+          "foundationFor": [
+            "live-load-notice"
+          ],
+          "parallelSafeReason": "Touches only conversation-skill-apply.ts, conversation-skill-hot-apply.ts and their tests plus a header comment in conversation-skills.ts; the only other item on conversation-skills.ts (running-conversations-route) is ordered after it by a blocks edge."
+        },
+        "narrative": {
+          "Action": "PRD WI-11 and decision D-2. Add refresh to SkillApplyRequest and parseSkillApplyBody (non-boolean: 'Invalid refresh'; refresh with skills, packs or off: 'refresh takes no skills, packs or off'), add the 'unchanged' outcome, skip NOTHING_TO_ADD for refresh, and in applyToHead with refresh: no expansion, merged = current, never call setConversationSkillOverrides; Claude Code runs hotApplyPrecheck with conversationLayer = current and answers 'unchanged' without hotApplyRun when the new exported mountedMatchesSelection(mounted, selection) is true. Update the conversation-skills.ts header comment to document refresh."
+        },
+        "items": [
+          {
+            "id": "refresh-apply.ac1",
+            "title": "Given a running Claude Code conversation whose mount already holds the selected skills, when refresh runs, then it returns outcome 'unchanged', hotApplyRun is not called, and setConversationSkillOverrides is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-apply.ac2",
+            "title": "Given a selection that adds pstack/unslop, refresh calls hotApplyRun with hotApplyPrecheck's conversationLayer equal to the row's existing map and does not write the row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-apply.ac3",
+            "title": "Refresh on a stopped conversation returns 'next-launch' and on a Codex conversation returns 'needs-restart', writing nothing in both cases",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "refresh-apply.ac4",
+            "title": "parseSkillApplyBody rejects { refresh: true, packs: ['x'] } and { refresh: 'yes' } with ConversationSkillFlagError",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "running-conversations-route",
+        "title": "GET /api/skills/running-conversations lists live conversations in scope that can take pack changes",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "api",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/running-skill-conversations.ts",
+            "src/lib/overdeck/__tests__/running-skill-conversations.test.ts",
+            "src/dashboard/server/routes/conversation-skills.ts",
+            "src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts",
+            "src/dashboard/server/route-scopes.ts",
+            "tests/unit/lib/overdeck/no-loss-matrix.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/running-skill-conversations.test.ts src/dashboard/server/routes/__tests__/conversation-skills-route.test.ts tests/unit/lib/overdeck/no-loss-matrix.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-15",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-12. Create listRunningSkillConversations(scope, deps) (active, not superseded, conversationSkillApply 'hot-reload' -> apply 'hot', 'restart' -> 'restart', null excluded, isAlive true, scope by row.projectKey/issueId or resolveLaunchScope, concurrency 8, sorted by name). Register GET /api/skills/running-conversations in conversation-skills.ts with validateOrigin, add a route-scopes.ts row with scope 'read:conversations' and a no-loss-matrix.ts READ row."
+        },
+        "items": [
+          {
+            "id": "running-conversations-route.ac1",
+            "title": "Given rows (stopped, ended, Codex live, Claude Code live in p1, Claude Code live in p2), listRunningSkillConversations({}) returns the two Claude Code rows with apply 'hot' and the Codex row with apply 'restart'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "running-conversations-route.ac2",
+            "title": "listRunningSkillConversations({ projectKey: 'p1' }) returns only the p1 row",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "running-conversations-route.ac3",
+            "title": "GET /api/skills/running-conversations returns 200 with a conversations array, route-scopes.ts maps it to read:conversations, and no-loss-matrix.test.ts passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "live-load-notice",
+        "title": "After a pack save the Skills page offers to load the change into running conversations",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "frontend",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/skills/liveLoad.ts",
+            "src/dashboard/frontend/src/components/skills/LiveLoadNotice.tsx",
+            "src/dashboard/frontend/src/components/skills/LiveLoadNotice.test.tsx",
+            "src/dashboard/frontend/src/components/skills/SkillPacksSection.tsx",
+            "src/dashboard/frontend/src/components/CommandDeck/AddSkillsModal.tsx",
+            "scripts/frontend-test-subset.txt"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "cd src/dashboard/frontend && npx vitest run src/components/skills/LiveLoadNotice.test.tsx src/components/skills/SkillPacksSection.test.tsx src/components/CommandDeck/__tests__/AddSkillsModal.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "the three test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-16",
+            "NFR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-13 and decisions D-2, D-3. Create liveLoad.ts (fetchRunningConversations, refreshConversationSkills posting { refresh: true }, refreshSentence per the PRD table) and LiveLoadNotice.tsx (next-launch sentence, 'Load into N running conversations now' for hot conversations, at most 3 requests in flight, one result line per conversation, Codex rows listed as 'needs a restart to load it' with no request, Dismiss). Open it from SkillPacksSection after every successful pack or pack-skill save. Add 'unchanged' to AddSkillsModal's SkillApplyOutcome and outcomeSentence. Append src/components/skills/LiveLoadNotice.test.tsx to scripts/frontend-test-subset.txt."
+        },
+        "items": [
+          {
+            "id": "live-load-notice.ac1",
+            "title": "Given two hot and one restart running conversations, LiveLoadNotice renders the button 'Load into 2 running conversations now' and lists the Codex conversation as needing a restart",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-load-notice.ac2",
+            "title": "Clicking the button sends exactly two POST /api/conversations/<name>/skills requests with body {\"refresh\":true} and none for the Codex conversation, never more than 3 at once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-load-notice.ac3",
+            "title": "Answers 'hot' and 'unchanged' render 'Loaded into a.' and 'b already has this.'; with zero running conversations only 'Running conversations get this change at their next launch.' renders",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "live-load-notice.ac4",
+            "title": "A successful pack switch save in SkillPacksSection renders the LiveLoadNotice; AddSkillsModal's outcomeSentence returns a sentence for 'unchanged'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "playwright-skill-packs",
+        "title": "Playwright spec: 'poteto' finds pstack, unslop toggles on and off, and launch-settings mounts or drops it",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/tests/pan-6152-skill-packs.spec.ts",
+            "src/dashboard/frontend/package.json"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build",
+            "cd src/dashboard/frontend && npx playwright test tests/pan-6152-skill-packs.spec.ts"
+          ],
+          "expected_outputs": [
+            "build completes",
+            "pan-6152-skill-packs.spec.ts passes against the isolated dashboard"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "FR-10",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-14. Isolated dashboard only (startIsolatedDashboard with a pre-seeded temp home: config.yaml skills.packs.pstack at commit ae5650febf4320793844c12c4adaa937f417f8da and packs/pstack/<commit>/harness/pstack/claude-code/{.claude-plugin/plugin.json,skills/unslop,skills/poteto-mode,skills/reflect}); own browser context. Search 'poteto', toggle pstack/unslop on, run node dist/cli/index.js skills launch-settings --harness claude-code --cwd <tmp> --plugin-link <home>/launch/pw-6152/skill-packs with OVERDECK_HOME=<home>, assert skills/unslop/SKILL.md under realpath(link); toggle off, rerun, assert absent. Follow the PRD's two implementation checkpoints. Append the spec to test:playwright in src/dashboard/frontend/package.json. Build first (npm run build)."
+        },
+        "items": [
+          {
+            "id": "playwright-skill-packs.ac1",
+            "title": "Given the seeded isolated dashboard, when the operator searches 'poteto' on /skills, then [data-pack=pstack] renders with pstack/unslop, pstack/poteto-mode and pstack/reflect rows",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-skill-packs.ac2",
+            "title": "Clicking switch 'pstack/unslop global' sets aria-checked 'true' within 2 s, and launch-settings then produces a plugin link whose target contains skills/unslop/SKILL.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-skill-packs.ac3",
+            "title": "Turning the switch off and rerunning launch-settings produces a link target with no skills/unslop directory",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "playwright-skill-packs.ac4",
+            "title": "The test:playwright script in src/dashboard/frontend/package.json contains tests/pan-6152-skill-packs.spec.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-skill-packs",
+        "title": "Document pack metadata search, responsive switches, refresh apply and live load",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-05T23:55:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6152",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/skill-packs.mdx",
+            "configuration/skills.mdx",
+            "sync-sources/skills/pan-skills/SKILL.md",
+            "docs/SKILL-PACKS.md",
+            "changelog.d/pan-6152.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs",
+            "bash scripts/lint-skills.sh"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "lint-skills.sh exits 0"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-8",
+            "FR-9",
+            "FR-14",
+            "FR-16"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-15. Edit the five files exactly as the PRD lists: features/skill-packs.mdx (authors/aliases, 'Searching for packs', Saving… and opt-in reason, Load into N running conversations now), configuration/skills.mdx (live load stores nothing on the conversation row), pan-skills SKILL.md (Author column, list_skill_packs query, add_skills alias; no CLI flag changes), docs/SKILL-PACKS.md (KnownPack fields rows, refresh body and unchanged outcome, running-conversations route, list_skill_packs q, module map), changelog.d/pan-6152.md (#### Improved and #### Fixed)."
+        },
+        "items": [
+          {
+            "id": "docs-skill-packs.ac1",
+            "title": "features/skill-packs.mdx contains a 'Searching for packs' paragraph stating that searching poteto finds pstack, and contains the text 'Load into'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill-packs.ac2",
+            "title": "docs/SKILL-PACKS.md's KnownPack fields table contains rows for displayName, author, aliases and summary, and its Live apply section documents { refresh: true } and the 'unchanged' outcome",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill-packs.ac3",
+            "title": "sync-sources/skills/pan-skills/SKILL.md states that add_skills packs accepts an alias such as poteto, and scripts/lint-skills.sh exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-skill-packs.ac4",
+            "title": "changelog.d/pan-6152.md has #### Improved and #### Fixed sections and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "pack-metadata",
+        "to": "skills-page-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-metadata",
+        "to": "available-packs-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-metadata",
+        "to": "add-skills-modal-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-metadata",
+        "to": "list-skill-packs-query",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-metadata",
+        "to": "add-skills-alias",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-search-matcher",
+        "to": "skills-page-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-search-matcher",
+        "to": "available-packs-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-search-matcher",
+        "to": "add-skills-modal-search",
+        "type": "blocks"
+      },
+      {
+        "from": "pack-search-matcher",
+        "to": "list-skill-packs-query",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-page-search",
+        "to": "toggle-optimistic-packs",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-page-search",
+        "to": "toggle-optimistic-native",
+        "type": "blocks"
+      },
+      {
+        "from": "toggle-optimistic-packs",
+        "to": "toggle-optimistic-native",
+        "type": "blocks"
+      },
+      {
+        "from": "toggle-optimistic-packs",
+        "to": "opt-in-row-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "opt-in-row-reason",
+        "to": "live-load-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "refresh-apply",
+        "to": "live-load-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "running-conversations-route",
+        "to": "live-load-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "refresh-apply",
+        "to": "running-conversations-route",
+        "type": "blocks"
+      },
+      {
+        "from": "available-packs-search",
+        "to": "live-load-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "toggle-optimistic-packs",
+        "to": "playwright-skill-packs",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-page-search",
+        "to": "opt-in-row-reason",
+        "type": "blocks"
+      },
+      {
+        "from": "skills-page-search",
+        "to": "live-load-notice",
+        "type": "blocks"
+      },
+      {
+        "from": "toggle-optimistic-packs",
+        "to": "live-load-notice",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

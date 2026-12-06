@@ -33,6 +33,17 @@ import type { ConnectIdentity, Deps, Env } from './env.ts';
 import { recheckDevice, recheckIntervalMs } from './device-recheck.ts';
 import { releaseTurnMint, reserveTurnMint } from './turn-mints.ts';
 import { InboxFailureWindow, inboxClientKey } from './inbox-failures.ts';
+import {
+  deliverIntegrationEvents,
+  forgetIntegrationMachine,
+  handleIntegrationInternal,
+  handleIntegrationRequest,
+  INTEGRATION_INTERNAL_PATHS,
+  IntegrationAccountStore,
+  integrationAlarm,
+  uninstallAllIntegrations,
+} from './integrations/account-store.ts';
+import type { IntegrationHost } from './integrations/account-store.ts';
 import { readCapped } from './inbox-intake.ts';
 import { HDR_IDENTITY, HDR_INBOX_CLIENT_IP, HDR_INBOX_HEADERS, HDR_INBOX_SECRET_HASH, INTERNAL, parseConfig, parseTurnConfig } from './env.ts';
 import { keyFingerprint } from './fingerprint.ts';
@@ -150,6 +161,8 @@ export class DirectoryHost {
   private readonly inboxFailures = new InboxFailureWindow();
   private state: DirectoryState = EMPTY_DIRECTORY;
   private inbox!: InboxStore;
+  /** PAN-6140: install states, the install index and held integration events. */
+  private integrations!: IntegrationAccountStore;
 
   constructor(
     private readonly ctx: DurableObjectState,
@@ -161,6 +174,7 @@ export class DirectoryHost {
     void ctx.blockConcurrencyWhile(async () => {
       for (const statement of SCHEMA) ctx.storage.sql.exec(statement);
       this.inbox = new InboxStore(ctx.storage.sql, { ...deps, randomUUID: () => crypto.randomUUID() });
+      this.integrations = new IntegrationAccountStore(ctx.storage.sql, deps);
       this.state = loadDirectory(ctx.storage.sql);
     });
   }
@@ -168,6 +182,7 @@ export class DirectoryHost {
   async fetch(req: Request): Promise<Response> {
     const { pathname } = new URL(req.url);
     if (pathname === INTERNAL.inbox && req.method === 'POST') return this.intake(req);
+    if (INTEGRATION_INTERNAL_PATHS.includes(pathname) && req.method === 'POST') return handleIntegrationInternal(pathname, req, this.integrationHost());
     if (pathname === ACCOUNT_PATHS.view && req.method === 'GET') {
       const online = new Set(this.registered().map((r) => r.environmentId));
       return json(accountView(this.state, online, this.deps.now(), relayCapBytes(this.env.RELAY_CAP_BYTES)));
@@ -282,6 +297,7 @@ export class DirectoryHost {
     const due = this.inbox.dueRetries(now);
     this.sendEvents(due);
     this.inbox.markSent(due.map((e) => e.eventId));
+    await integrationAlarm(this.integrationHost(), now);
     await this.rearm();
   }
 
@@ -299,6 +315,8 @@ export class DirectoryHost {
    * every table and keeps the schema, which only the constructor creates. Idempotent.
    */
   private async deleteAccount(): Promise<Response> {
+    // PAN-6140 FR-12: revoke and wipe every integration install before the tables go.
+    await uninstallAllIntegrations(this.integrationHost());
     for (const ws of this.ctx.getWebSockets(MACHINE_TAG)) safeClose(ws, CONNECT_CLOSE_CODES.unauthorized, 'account deleted');
     for (const table of ACCOUNT_TABLES) this.ctx.storage.sql.exec(`DELETE FROM ${table}`);
     await this.ctx.storage.deleteAlarm();
@@ -356,7 +374,8 @@ export class DirectoryHost {
   }
 
   private async rearm(): Promise<void> {
-    const at = this.inbox.nextAlarm();
+    const times = [this.inbox.nextAlarm(), this.integrations.nextAlarm()].filter((t): t is number => t !== null);
+    const at = times.length === 0 ? null : Math.min(...times);
     if (at === null) await this.ctx.storage.deleteAlarm();
     else await this.ctx.storage.setAlarm(at);
   }
@@ -402,6 +421,28 @@ export class DirectoryHost {
     if (role !== 'machine' || !environmentId) return;
     if (this.registered(ws).some((r) => r.environmentId === environmentId)) return;
     await this.apply(ws, { kind: 'socket-gone', registeredAs: environmentId });
+  }
+
+  /** PAN-6140: what integrations/account-store.ts may use of this DO. */
+  private integrationHost(): IntegrationHost {
+    return {
+      env: this.env,
+      store: this.integrations,
+      accountDoId: this.ctx.id.toString(),
+      broadcastChanged: () => {
+        for (const { ws } of this.registered()) safeSend(ws, { type: 'integration-changed' });
+      },
+      machine: (environmentId) => {
+        const row = this.state.machines.find((m) => m.environmentId === environmentId);
+        return row ? { label: row.label, publicKeyHex: row.publicKeyHex } : null;
+      },
+      sendToMachine: (environmentId, frame) => {
+        const targets = this.registered().filter((r) => r.environmentId === environmentId);
+        for (const { ws } of targets) safeSend(ws, frame);
+        return targets.length > 0;
+      },
+      rearm: () => this.rearm(),
+    };
   }
 
   /** The reducer context for an event on `ws`: who else is online, excluding `ws` itself (null ⇒ every socket). */
@@ -473,6 +514,8 @@ export class DirectoryHost {
       'inbox-ack': 0,
       'inbox-nack': 0,
       'inbox-forget': 0,
+      'integration-ack': 0,
+      'integration-nack': 0,
       'put-client': 0,
       'put-client-push': 0,
       'put-push-window': 0,
@@ -488,6 +531,9 @@ export class DirectoryHost {
       'deliver-activity': 2,
       'inbox-create': 2,
       'inbox-deliver': 2,
+      'integration-request': 2,
+      'integration-deliver': 2,
+      'integration-forget': 2,
       close: 3,
       log: 4,
     };
@@ -575,6 +621,39 @@ export class DirectoryHost {
           const pending = this.inbox.pendingFor(self$);
           for (const event of pending) safeSend(self, inboxEventFrame(event));
           this.inbox.markSent(pending.map((p) => p.eventId));
+          break;
+        }
+        case 'integration-ack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.ack(e.eventId, self$);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-nack': {
+          const self$ = selfEnv();
+          if (self$) this.integrations.nack(e.eventId, self$, e.retryAfterSeconds);
+          inboxChanged = true;
+          break;
+        }
+        case 'integration-deliver': {
+          const self$ = selfEnv();
+          if (self$) deliverIntegrationEvents(this.integrationHost(), self$);
+          break;
+        }
+        case 'integration-forget':
+          await forgetIntegrationMachine(this.integrationHost(), e.environmentId);
+          inboxChanged = true;
+          break;
+        case 'integration-request': {
+          const self$ = selfEnv();
+          if (!self || !self$) break;
+          const machine = this.state.machines.find((m) => m.environmentId === self$);
+          await handleIntegrationRequest(e.frame, {
+            ...this.integrationHost(),
+            environmentId: self$,
+            publicKeyHex: machine?.publicKeyHex ?? null,
+            send: (frame) => safeSend(self, frame),
+          });
           break;
         }
         case 'fetch-turn': {

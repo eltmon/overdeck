@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { publishUsageLimitHold } from '../../../lib/useUsageLimitHoldEntry';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -830,3 +831,27 @@ describe('ConversationRow awaiting-input indicator (PAN-5541 D13)', () => {
   });
 });
 
+// PAN-6057 limited-marks.ac2
+describe('ConversationRow usage-limit mark', () => {
+  afterEach(() => publishUsageLimitHold({ entries: [], run: null, autoResumeEnabled: true }));
+
+  it('marks a held conversation and says when it continues', () => {
+    publishUsageLimitHold({
+      entries: [{
+        id: conversation.name, kind: 'conversation', session: conversation.tmuxSession, label: 'x', issueId: null, role: null,
+        resumeMode: 'auto', window: 'session', headline: 'Codex usage limit reached', resetsAt: '2099-01-01T15:00:00.000Z',
+        resetsAtText: null, resetSource: 'rollout-rate-limits', since: '2026-12-05T11:00:00.000Z', state: 'blocked', detection: 'transcript',
+      }],
+      run: null,
+      autoResumeEnabled: true,
+    });
+    renderRow({});
+    expect(screen.getByTestId('usage-limit-mark').getAttribute('title')).toMatch(/^Continues automatically at /);
+    expect(screen.getByText('Limited')).toBeInTheDocument();
+  });
+
+  it('shows no mark for an unheld conversation', () => {
+    renderRow({});
+    expect(screen.queryByTestId('usage-limit-mark')).toBeNull();
+  });
+});

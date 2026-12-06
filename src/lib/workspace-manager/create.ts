@@ -165,8 +165,8 @@ async function createWorkspaceHoldingReservation(
   // succeeds — for polyrepo, that's the container directory itself (set
   // right after `mkdirSync`, below), since a later sub-repo failing after an
   // earlier one succeeded still leaves real worktrees/symlinks under it. For
-  // monorepo, `createWorktree` either creates the whole thing atomically or
-  // not, so the single post-loop checkpoint is correct there.
+  // monorepo, `createWorktree` removes a worktree when post-add setup fails,
+  // so the single post-loop checkpoint is correct there.
   let createdWorkspaceRowId: string | null = null;
   let worktreeCreated = false;
   if (!getWorkspaceForIssue(issueId)) {

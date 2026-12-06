@@ -19,18 +19,11 @@ Overdeck records the cost of its agents' and conversations' API calls in `~/.ove
 ## What's Inside
 
 This published report is a point-in-time snapshot. For live spend while agents
-and conversations are running, open the dashboard's **Costs** page, titled
-**Cost Tracking** (experimental: turn on Settings → Experimental →
-**Experimental features** to show it). It shows total cost, event count, budget
-warnings, issues over budget, a 30-day cost trend and costs by issue.
+and conversations are running, open the dashboard's
+[Usage page](/features/usage#the-usage-page) on **Cost**: the period's total at
+API prices, a daily chart, and breakdowns by model, project, issue and day.
 
-See [Costs and spend](/features/costs) for what the page shows today.
-
-<ThemedImage
-  light="/images/dashboard/costs-light.png"
-  dark="/images/dashboard/costs-dark.png"
-  alt="Cost Tracking page showing total cost, event count, budget warnings, a 30-day cost-trend chart, and per-issue costs"
-/>
+See [Costs and spend](/features/costs) for how the figures are counted.
 
 The report reads one data source, the cost event log at
 `~/.overdeck/costs/events.jsonl`, after `pan cost backfill` has rebuilt events

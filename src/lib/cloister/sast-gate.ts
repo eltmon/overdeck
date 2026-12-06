@@ -15,7 +15,7 @@
  */
 
 import { basename } from 'path';
-import type { NormalizedSemgrepConfig, SemgrepGateMode, SemgrepSeverity } from '../config-yaml/semgrep.js';
+import type { NormalizedSemgrepConfig, SemgrepGateMode, SemgrepSeverity, SemgrepTier } from '../config-yaml/semgrep.js';
 import { SEMGREP_GATE_MODES } from '../config-yaml/semgrep.js';
 import type { QualityGateResult } from './validation.js';
 
@@ -58,6 +58,7 @@ export interface SastRepoRecord {
 export interface SastLatestRecord {
   version: 1;
   ranAt: string;
+  tier: SemgrepTier;
   mode: 'advisory' | 'blocking';
   severity: SemgrepSeverity;
   configs: string[];
@@ -109,6 +110,22 @@ export function buildSemgrepArgv(configs: readonly string[], targets: readonly s
   ];
 }
 
+function escapeSemgrepInclude(target: string): string {
+  return target.replace(/[\\[\]*?]/g, '\\$&');
+}
+
+/** `semgrep ci` argv for a Platform policy diff scan scoped to the changed files. */
+export function buildSemgrepCiArgv(targets: readonly string[], baselineCommit: string): string[] {
+  return [
+    'ci',
+    '--oss-only',
+    '--json',
+    '--no-suppress-errors',
+    '--baseline-commit', baselineCommit,
+    ...targets.map((target) => `--include=/${escapeSemgrepInclude(target)}`),
+  ];
+}
+
 /** 0 = clean, 1 = findings (with `--error`), anything else = the scanner failed. */
 export function classifySemgrepExit(code: number | null): 'clean' | 'findings' | 'error' {
   if (code === 0) return 'clean';
@@ -137,8 +154,13 @@ export function severityMeetsThreshold(severity: SemgrepSeverity, threshold: Sem
   return SEVERITY_RANK[severity] >= SEVERITY_RANK[threshold];
 }
 
-/** Parse `semgrep scan --json` stdout. Null when it is not a Semgrep report. */
-export function parseSemgrepJson(stdout: string): SastFinding[] | null {
+export interface SemgrepJsonReport {
+  findings: SastFinding[];
+  errors: unknown[];
+}
+
+/** Parse Semgrep JSON stdout, including scanner errors suppressed into the report. */
+export function parseSemgrepJsonReport(stdout: string): SemgrepJsonReport | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(stdout);
@@ -169,7 +191,17 @@ export function parseSemgrepJson(stdout: string): SastFinding[] | null {
       ...(typeof result.extra?.fix === 'string' && result.extra.fix.trim() ? { fix: result.extra.fix.trim() } : {}),
     });
   }
-  return findings;
+  return {
+    findings,
+    errors: Array.isArray((parsed as { errors?: unknown }).errors)
+      ? (parsed as { errors: unknown[] }).errors
+      : [],
+  };
+}
+
+/** Parse `semgrep scan --json` stdout. Null when it is not a Semgrep report. */
+export function parseSemgrepJson(stdout: string): SastFinding[] | null {
+  return parseSemgrepJsonReport(stdout)?.findings ?? null;
 }
 
 // ─── Diff scope ───────────────────────────────────────────────────────────────
@@ -307,6 +339,7 @@ export function detectSuppressionChanges(files: readonly DiffFileChange[], confi
 // ─── Verdict and output ───────────────────────────────────────────────────────
 
 export interface SastGateInput {
+  tier: SemgrepTier;
   mode: 'advisory' | 'blocking';
   severity: SemgrepSeverity;
   configs: readonly string[];
@@ -332,7 +365,9 @@ export function sastScanSkipped(input: Pick<SastGateInput, 'repos' | 'findings'>
 
 export function formatSastOutput(input: SastGateInput): string {
   const lines: string[] = [
-    `Semgrep sast gate: mode ${input.mode}, severity >= ${input.severity}, configs ${input.configs.join(', ')}`,
+    input.tier === 'platform'
+      ? `Semgrep sast gate: mode ${input.mode}, severity >= ${input.severity}, Platform policy`
+      : `Semgrep sast gate: mode ${input.mode}, severity >= ${input.severity}, configs ${input.configs.join(', ')}`,
   ];
   if (sastScanSkipped(input)) {
     lines.push(`SKIPPED: Semgrep did not complete a scan of ${unscannedRepos(input.repos).join(', ')}, so this is not a clean result.`);

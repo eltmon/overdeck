@@ -198,8 +198,19 @@ export function installChannelListener(nodeServer: HttpServer, deps: ChannelList
       const code = (error as { code?: string }).code ?? 'error';
       const mode = (error as { mode?: string | null }).mode ?? 'unknown';
       const line = `channel refused (${code}, ${mode}): ${(error as Error).message}`;
-      if (code === 'closed' || code === 'timeout') debug(line);
-      else log(line);
+      if (code === 'closed' || code === 'timeout') {
+        // PAN-6156 FR-5: an RtcDuplex carries the signalling session id; name it so a bare close on
+        // WebRTC is not invisible in the machine log (PAN-5018 D-3's probe-noise rule stays for everything else).
+        const session = (raw as { session?: unknown }).session;
+        if (typeof session === 'string') {
+          const remoteAddress = (raw as { remoteAddress?: unknown }).remoteAddress;
+          log(`${line} (rtc ${typeof remoteAddress === 'string' ? remoteAddress : 'unknown'}, session ${session.slice(0, 8)})`);
+        } else {
+          debug(line);
+        }
+      } else {
+        log(line);
+      }
       if (!raw.destroyed) raw.destroy();
     } finally {
       pending -= 1;

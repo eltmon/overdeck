@@ -13,9 +13,11 @@ import {
   scheduleConversationMessage,
 } from '../../../lib/overdeck/conversation-scheduled-messages.js';
 import {
+  accountLimitFromHold,
   conversationSupportsScheduledMessages,
   readConversationUsageLimit,
 } from '../../../lib/overdeck/conversation-usage-limit.js';
+import { getUsageLimitHoldSnapshot } from '../services/usage-limit-hold.js';
 import { getConversationByName } from '../../../lib/overdeck/conversations.js';
 import { validateOrigin } from './origin-validation.js';
 
@@ -69,7 +71,10 @@ const postScheduledMessageRoute = HttpRouter.add(
     const params = yield* HttpRouter.params;
     const name = decodeURIComponent(params['name'] ?? '');
     const body = yield* readJsonBody;
-    const result = yield* Effect.promise(() => scheduleConversationMessage(name, body['message']));
+    // PAN-6034 FR-19: a brand-new conversation has no limit record yet; fall back to the hold.
+    const result = yield* Effect.promise(() => scheduleConversationMessage(name, body['message'], {
+      readUsageLimit: async (conv) => (await readConversationUsageLimit(conv)) ?? accountLimitFromHold(getUsageLimitHoldSnapshot(), Date.now()),
+    }));
     switch (result.status) {
       case 'scheduled':
         return jsonResponse({ message: result.message, limit: result.limit }, { status: 201 });

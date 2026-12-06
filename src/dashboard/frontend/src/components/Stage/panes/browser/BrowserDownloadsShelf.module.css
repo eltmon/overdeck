@@ -1,0 +1,103 @@
+/* Downloads shelf (PAN-6039 WI-28, SPEC pane.downloads). Neutral rows; a failure is the one red
+   signal, in the destructive foreground. */
+
+.shelf {
+  flex: 0 0 auto;
+  max-height: 40%;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: var(--card);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+}
+
+.title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.list {
+  margin: 0;
+  padding: 0 6px 6px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.row:hover {
+  background: var(--accent);
+}
+
+.icon {
+  flex: 0 0 auto;
+  color: var(--muted-foreground);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.state {
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 11.5px;
+  color: var(--muted-foreground);
+}
+
+.failure {
+  font-size: 12px;
+  color: var(--destructive-foreground, var(--destructive));
+}
+
+.action {
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+
+.empty {
+  margin: 0 16px 10px;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}

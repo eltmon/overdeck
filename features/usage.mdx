@@ -87,7 +87,8 @@ Every provider is listed, including the ones the widget hides:
   settings**.
 - An error shows **Sign in help** (Settings → Providers).
 
-A prepaid provider's row shows its balance. The footer links to **Manage accounts** (Settings →
+A prepaid provider's row shows its balance. The footer links to **Usage details & history**,
+which opens [the Usage page](#the-usage-page) on Limits, **Manage accounts** (Settings →
 Providers) and **Usage settings** (Settings → Usage).
 
 ## Provider details
@@ -106,9 +107,85 @@ Click a provider row to open its details:
   the same limits; **Manage usage** opens ChatGPT's usage page.
 - **This week by surface** for Claude: how much of the weekly limit Claude Code, chats and other
   surfaces used.
+- **Reset credits**, when the active account has banked rate-limit resets (see
+  [Reset credits](#reset-credits)).
 - **Accounts**: the native sign-in, every CLIProxy pool account for that provider (with its
-  routing rank), and accounts from hubs and HTTP sources, each with its tightest window. The
-  list is read-only.
+  routing rank), and accounts from hubs and HTTP sources, each with a gauge of its fullest window.
+  Click the native sign-in or a pool account to switch to it (see
+  [Accounts and switching](#accounts-and-switching)); hub and HTTP-source accounts are read-only.
+
+## Accounts and switching
+
+The accounts list in the provider details puts a check mark on the account the widget describes.
+Accounts that cannot be used sit in their own groups below the list:
+
+- **Not checked**: the account has not been read yet. It updates on the next read.
+- **Signed out**: the last read failed because the sign-in expired, or the native sign-in is
+  missing. Press **Sign in** to open the provider's own login in a dashboard terminal window.
+- **Usage unavailable**: the account cannot report usage (for example, it is disabled in
+  CLIProxy, or its usage access is turned off), with the reason.
+
+**Add account** opens CLIProxy's login for this provider in a terminal window. The new account
+appears after the next refresh.
+
+Clicking another account **pins** it: Overdeck saves the choice in `~/.overdeck/config.yaml`
+(`usage.preferred_accounts`) and reset-first routing ranks the pinned account first from then on,
+while the other accounts keep their reset-first order. The pinned row says "pinned, routes first".
+**Use automatic order** removes the pin. An account that has hit its limit still goes to the end
+of the order, pinned or not.
+
+A pin means different things for the two providers:
+
+- **Codex**: the pin moves the check mark, and new Codex traffic through CLIProxy (OpenAI models
+  in Claude Code) uses the pinned account first. Pinning the Codex sign-in ranks its CLIProxy copy
+  first.
+- **Claude**: Overdeck starts Claude models with your Claude Code sign-in, never through CLIProxy.
+  A Claude pin changes the pool order for other CLIProxy clients only, so the check mark stays on
+  the Claude Code sign-in.
+
+Running conversations keep the account they started with. After a switch the details list how
+many conversations may still be on the old account, with **Restart N idle conversations**. Only
+conversations that are between turns restart; a busy conversation keeps the old account until it
+restarts. Work agents pick up the new order the next time they start.
+
+The native sign-in row also has **Sign in with another account…**. It opens `claude auth login`
+or `codex login` in a terminal window. Your current sign-in stays until you finish. When you
+press **Done**, Overdeck checks whether the sign-in changed and offers the same restart for idle
+conversations. Overdeck never edits a credential file: the CLI's own login does.
+
+Account actions exist for Claude and Codex only; other providers list their accounts without
+them. Every account action is an operator click in the dashboard. Agent, phone and connector
+tokens cannot switch accounts, sign in or use reset credits.
+
+## Reset credits
+
+A reset credit is a banked grant that clears your rate-limit windows at once.
+
+- **Codex**: the details show "N rate-limit resets available", when the next one expires, and
+  **Reset now**. Reset now asks first ("Reset Codex limits?"), unless you checked **Don't ask
+  again** (turn the question back on in Settings → Usage). One confirmed click uses one credit for
+  your Codex sign-in. If Codex does not answer, the dialog offers **Retry**, and the retry reuses
+  the same request, so a second credit is never used. Overdeck reads the count when you open the
+  widget or press refresh, at most every 5 minutes, and again right after a reset.
+- **Claude**: the details show how many reset credits are banked and when the next one expires.
+  Overdeck shows Claude reset credits but never redeems them; use them in Claude.
+
+Reset credits belong to the Codex sign-in only. CLIProxy pool accounts show no reset block.
+
+## Other machines
+
+When this machine is linked to others (see [Linked machines](/configuration/linked-machines)),
+the Usage popover header has a machine selector. Choose another machine to see its plan usage.
+That view is read-only: open that machine's own dashboard to switch accounts, allow usage
+access or use reset credits. The widget in the sidebar always shows this machine.
+
+## Phone and tray
+
+- **Phone**: the **Usage** tab on `/m` (and in the phone app) shows the limit closest to running
+  out first, then every provider's windows, reset credits and accounts. It is read-only.
+- **Desktop tray**: the tray tooltip and menu show the same tightest limit, for example "Codex
+  5-hour: 92% used · resets in 1h 2m", refreshed once a minute. On macOS the menu bar also shows
+  the percent once it reaches 80 %.
 
 ## Where the numbers come from
 
@@ -272,15 +349,30 @@ Settings → **Usage** has:
 - **Widget style**: Compact or Detailed.
 - **Chip text**: your own chip template (see [Chip text template](#chip-text-template)).
 - **Providers in the widget**: one checkbox per provider. Hidden providers stay in the popover.
+- **Ask before using a Codex reset credit**: on by default. Off means **Reset now** uses a
+  credit at once.
 - **Check Claude usage from the server**: on by default. Off means no request to Anthropic; the
   Claude account then shows only the live readings from Claude Code sessions.
 - **Refresh every**: 5 or 15 minutes.
 - **Usage access per agent**: Allow or Don't allow for each agent (see [Usage access](#usage-access)).
 - **Provider keys**: save or remove a key, and pick the z.ai host (z.ai or bigmodel.cn).
 - **Usage-limit sources**: add or remove hubs and HTTP sources.
+- **Limits readout in the composer**: on by default (see below).
 
-The first four are per browser. The rest are saved in `~/.overdeck/config.yaml`, except keys,
-which go to the usage credential store:
+The card **When a limit is near or reached** has:
+
+- **Near-limit warning**: 50 to 99 % used (default 80).
+- **Notify me near a limit**: a desktop notification and a spoken line with each warning and
+  each session that stops on a limit (default on).
+- **Continue after a limit resets**: conversations continue automatically at the reset, like
+  agents (default on).
+- **Snooze limited conversations until reset** (default off).
+- **Fallback model** (default Off).
+- **Compact idle conversations**: When you return, Before the cache expires, or Never.
+
+The first five and the readout toggle are per browser. The rest are saved in
+`~/.overdeck/config.yaml` (with the pinned accounts that switching writes), except keys, which go
+to the usage credential store:
 
 ```yaml
 usage:
@@ -295,7 +387,147 @@ usage:
       kind: hub          # hub | http
       url: https://hub.example.ts.net:8318
       label: Home hub
+  warn_percent: 80       # 50..99: near-limit warning threshold
+  notify: true           # desktop notification + speech near a limit and on a hold
+  auto_continue: true    # continue held conversations at the reset
+  snooze_limited: false  # snooze a held conversation until its reset
+  fallback_model: null   # model for new conversations when the default is out of usage; null = off
+  idle_compaction: on_return # on_return | before_cache_expiry | never
+  preferred_accounts:    # written by the accounts list; remove a line to unpin
+    codex: codex:pool:work.json
 ```
+
+An invalid value reads as its default.
+
+## The Usage page
+
+The Usage page (`/usage`) puts plan limits, cost and tokens in one place. Open it from the
+**Usage** button in the left column, from the command palette ("Open Usage" or "Open Usage:
+cost"), with the `G U` chord, or from **Usage details & history** in the popover. It is not an
+experimental view. The old Costs page address, `/costs`, now opens the Usage page on Cost.
+
+The header holds four controls:
+
+- **Machines**: this machine only, or linked machines as well. Linked machines' cost and tokens
+  are added to this machine's; a machine that is offline, too old to answer, or slow is named in
+  a notice above the totals. The menu also opens **Model prices**.
+- **Providers**: hide providers from the view.
+- **Period**: Past 24h, 7 days, 30 days or 90 days. Limits have no period, so the period control
+  is hidden there.
+- **Metric**: **Limits**, **Cost** or **Tokens**. On the page, `L`, `C` and `T` switch between
+  them. The page remembers the last metric, period and hidden providers, and every filter is
+  also in the address, so a link opens the same view.
+
+The refresh button re-reads plan limits in Limits and re-reads cost and tokens otherwise.
+
+### Limits
+
+Limits shows one section per provider and one card per window: the 5-hour session, the weekly
+window, and each model-scoped window. A card shows the percentage used (or left, following the
+widget's Used/Left choice), a pace icon, when the window resets, and a bar.
+
+When a provider has more than one account (the native sign-in plus CLIProxy pool accounts), the
+bar is pooled: one segment per account, each as wide as the account's share of the total
+capacity. A Max 20x account is 20 times as wide as a Pro account, so the pooled percentage is
+the capacity-weighted mean of the accounts. The hatched part of a pooled bar is what the
+soonest reset gives back, and the card says how much and when ("↻ +12% in 2h 5m"). An account
+whose weekly window is spent shows its session segment as full, because it cannot serve until
+the weekly reset. Hover or click a segment to see the account: its plan and weight, how it is
+reached, used or left, the reset, even pace and what its reset restores to the pool.
+
+Capacity weights come from a table in Overdeck with a source for each row:
+
+| Provider | Plan | Weight | Source |
+| --- | --- | --- | --- |
+| Claude | Pro, Max 5x, Max 20x | 1, 5, 20 | Published on [claude.com/pricing](https://claude.com/pricing) |
+| Codex | Plus, Pro 100, Pro 200 | 1, 5, 20 | Inferred from an open-source client |
+
+A plan missing from the table, which includes every Claude pool account (the pool does not
+report a plan), weighs 1 and the account popover says "weight 1 · inferred".
+
+**Used by** under each card lists the three issues that spent the most through that provider's
+plan accounts since the window began, from the account each cost event records (see
+[Which account served it](/features/costs#which-account-served-it)). Click an issue to open it.
+A credits card appears when an account has usage credits, and an account with a credit limit
+of `$0` shows a dashed **&#36;0 cap** segment.
+
+When the page opens it asks for fresh limits, at most once every 5 minutes.
+
+### Cost and Tokens
+
+Cost shows what the period's model requests would cost at API prices; Tokens shows the tokens
+processed. Both read the same cost events as [Costs and spend](/features/costs), priced with
+your price overrides, and the 7-day and 30-day totals equal the summary Project Home reads.
+
+- **The total**, with the number of sessions. On Cost, an info tip gives the share of tokens
+  with no known price; set a price for them in **Model prices**.
+- **Spend this week · all projects** and **Today**, the same numbers Project Home shows, and the
+  **cache savings**: what cached input saved against the uncached input price.
+- **Providers ranked** by cost or tokens.
+- **A chart** of cost or processed tokens per day (per hour for Past 24h), one layer per
+  provider, and a totals strip: processed, cached input, uncached input, output and cache
+  savings.
+- **Tokens by type** and, on Cost, **Cost by type**. Recorded cost that the rates cannot split
+  (long-context tiers, 1-hour cache writes) shows as **Other**.
+- **Daily intensity**, a 42-day heatmap with the busiest day marked.
+- **Breakdown** by **Model**, **Project**, **Issue** and **Day** (**Hour** for Past 24h). A model
+  marked `*` has tokens with no known price, and "inferred" means its price came from LiteLLM;
+  click a model for its details and a **Set price** shortcut. A project's **This week** column
+  is the same figure as Project Home's "Spend this week". Issue ids open the issue; spend with
+  no issue sits under Conversations, Flywheel orchestration or Unattributed.
+- **PLAN** marks cost that a plan account served: a subscription covers it, so the figure is
+  what it would have cost at API prices. **PLAN 40%** means plan accounts served 40 % of it.
+- **Recent sessions**: the 20 most recently active sessions, each linking to its issue or
+  conversation.
+- **Overdeck stats**: agents run, conversations, issues with spend, agent time (time between a
+  session's requests, counting gaps of 30 minutes or less) and the date tracking began.
+- **Share** (Cost only): **Copy image** copies a 1200×630 summary card, or downloads it where the
+  browser cannot copy images; **Share on X** opens a post draft in a new tab. Nothing is posted
+  for you.
+- **Machines**: each linked machine's today, week and month spend, with requests recorded on two
+  machines counted once (see [Linked machines](/configuration/linked-machines#fleet-usage)).
+
+Cost surfaces elsewhere link here: Project Home's **Spend this week** opens the project
+breakdown, and an issue's cost breakdown, Costs tab and cockpit cost card offer **Open in
+Usage**, which opens the issue breakdown with that issue highlighted.
+
+## Near-limit warnings
+
+When a window of a provider's active account reaches `usage.warn_percent`, Overdeck writes one
+activity entry for it ("Claude weekly limit at 84% · resets Sat 4:00 PM") and, with
+`usage.notify` on, raises a desktop notification. It writes one more when the window is used up.
+Each window warns once per reset, also across dashboard restarts. Pool accounts never warn; only
+the account the provider is using does.
+
+Needs you shows one non-blocking row per near window ("Claude weekly at 84% · resets …") with
+**Open usage** and **Dismiss**. A dismissed row comes back after the window resets.
+
+## Limits readout in the composer
+
+Left of the context meter, a conversation whose model bills a plan shows a small readout:
+"5h 40% wk 20%". Click it for every window of that plan (each row opens the provider's details
+in the sidebar widget), a **Pool** row when the provider has two or more signed-in accounts, a
+**Set up** row when the provider is not configured, and the conversation's context. Type
+`/usage-limits` in the composer for the same rows as a banner. Turn the readout off in
+Settings → **Usage**.
+
+## Fallback model
+
+With `usage.fallback_model` set, a new conversation whose default model's plan is used up starts
+on the fallback model instead, unless the fallback's plan is used up too. It runs on the harness
+set for the fallback's provider in Settings → Providers, so a GPT fallback launches on Codex when
+that is the OpenAI harness. The draft says so
+("Using gpt-5.6 · Claude is out of usage for claude-opus-5-5 (Weekly) · resets …") and offers
+**Use claude-opus-5-5** to go back. With the setting Off (the default), nothing is ever
+substituted.
+
+## Before a run starts
+
+`pan swarm`, `pan flywheel start` and `pan orders start` (and the dashboard's Start buttons for
+the Flywheel and order books) check the plans the run routes to. For each provider at or above
+`usage.warn_percent` they print one line, for example "Headroom: Claude weekly limit at 84%
+(resets Sat 4:00 PM). The run starts anyway." The warning never stops or delays the run; with
+the dashboard unreachable or no plan data, nothing is printed.
 
 ## From the terminal and MCP
 

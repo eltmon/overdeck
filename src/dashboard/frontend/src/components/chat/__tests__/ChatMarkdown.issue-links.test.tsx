@@ -126,15 +126,16 @@ describe('ChatMarkdown issue links (PAN-4714)', () => {
     expect(openIssueMock).not.toHaveBeenCalled();
   });
 
-  it('keeps the PR link menu and new-tab click for a PR URL', async () => {
+  it('keeps the PR link menu and routes a plain click through the browser policy', async () => {
     renderIn(<ChatMarkdown text="See [the PR](https://github.com/eltmon/overdeck/pull/42) please." />);
     const link = screen.getByRole('link', { name: 'the PR' });
 
     fireEvent.contextMenu(link);
     expect(await screen.findByText('Link to conversation')).toBeInTheDocument();
 
-    expect(fireEvent.click(link)).toBe(true);
+    expect(fireEvent.click(link)).toBe(false);
     expect(openIssueMock).not.toHaveBeenCalled();
+    expect(window.open).toHaveBeenCalledWith('https://github.com/eltmon/overdeck/pull/42', '_blank', 'noopener,noreferrer');
   });
 
   it('keeps a plain link outside a conversation', async () => {

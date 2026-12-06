@@ -24,6 +24,7 @@ import { IssuesSection } from './IssuesSection';
 import { WorkspacesSection } from './WorkspacesSection';
 import { LeftColumnFooter } from './LeftColumnFooter';
 import { PlanUsageWidget } from '../plan-usage/PlanUsageWidget';
+import { useUsageLimitToasts } from '../plan-usage/useUsageLimitToasts';
 import { useDeckNavigation } from './deck/deckNavigation';
 import { DeckDataHost } from './deck/DeckDataHost';
 import { DeckDialogsHost } from './deck/DeckDialogsHost';
@@ -110,6 +111,7 @@ export function LeftColumn({
 
   // Any navigation closes the drawer: a route, project or selection change.
   const selectedConversation = useCommandDeckSelection((s) => s.selectedConversation);
+  useUsageLimitToasts(); // PAN-6057: one toast per newly held session
   const selectedFeature = useCommandDeckSelection((s) => s.selectedFeature);
   useEffect(() => {
     setDrawerOpen(false);

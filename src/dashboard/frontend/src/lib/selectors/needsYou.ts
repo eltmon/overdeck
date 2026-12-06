@@ -240,7 +240,10 @@ export function buildNeedsYouItems(sources: NeedsYouSources, opts?: { projectKey
           ? () => useRestartRecoveryDialogStore.getState().openDialog()
           : decision.usageLimitHold
             ? openActivityFeed
-            : () => navigateToDecisionSubject(decision),
+            // PAN-6057: a near-limit row has no subject; Open shows the provider's usage details.
+            : decision.planUsageAlert
+              ? () => openPlanUsageDetails(decision.planUsageAlert!.provider)
+              : () => navigateToDecisionSubject(decision),
       decision,
       ...(decision.since ? { since: decision.since } : {}),
       ...(projectKey ? { projectKey } : {}),
@@ -268,6 +271,11 @@ export function useFlywheelNeedsYouRows(opts: { poll?: boolean } = {}): NeedsYou
     const tick = needsYouTick({ lastTick, previousRun })
     return tick ? needsYouRows(tick) : []
   }, [lastTick, previousRun])
+}
+
+/** PAN-6057: the plan-usage widget's drill-in for a provider (the event PlanUsageWidget listens to). */
+function openPlanUsageDetails(provider: string): void {
+  window.dispatchEvent(new CustomEvent('overdeck:open-plan-usage', { detail: { provider } }))
 }
 
 /** PAN-5856: the Activity page, whose Needs you list holds the usage-limit hold card. */

@@ -4,7 +4,7 @@
  * as an isolation root and connect over real loopback TCP, so the real /proc decides.
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { request as httpRequest, createServer } from 'node:http';
+import { Agent as HttpAgent, request as httpRequest, createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -138,15 +138,29 @@ describe('peer rule (fake /proc)', () => {
 describe('peer rule at the gate (real /proc, this process as a registered root)', () => {
   let scope: Scope.Closeable;
   let port: number;
+  let setIsolationEnabled: (value: boolean | null) => void;
 
-  function post(path: string, headers: Record<string, string> = {}): Promise<number> {
+  function post(path: string, headers: Record<string, string> = {}, agent: HttpAgent | false = false): Promise<number> {
     return new Promise((resolve, reject) => {
-      const req = httpRequest({ host: '127.0.0.1', port, path, method: 'POST', agent: false, headers: { 'content-type': 'application/json', origin: 'http://localhost:3011', ...headers } }, (res) => {
+      const req = httpRequest({ host: '127.0.0.1', port, path, method: 'POST', agent, headers: { 'content-type': 'application/json', origin: 'http://localhost:3011', ...headers } }, (res) => {
         res.resume();
         res.on('end', () => resolve(res.statusCode ?? 0));
       });
       req.on('error', reject);
       req.end('{}');
+    });
+  }
+
+  function get(path: string, agent: HttpAgent | false = false, targetPort = port): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+      const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method: 'GET', agent }, (res) => {
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk: string) => { body += chunk; });
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+      });
+      req.on('error', reject);
+      req.end();
     });
   }
 
@@ -156,6 +170,9 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     const { _resetDashboardSessionTokenForTests } = await import('../routes/dashboard-auth.js');
     _resetInternalTokenCacheForTests();
     _resetDashboardSessionTokenForTests();
+    // PAN-6136: pin the isolation switch on, whatever config.yaml says, so the peer rule runs.
+    setIsolationEnabled = (await import('../../../lib/agent-isolation/config.js'))._setAgentIsolationEnabledForTests;
+    setIsolationEnabled(true);
     const { remoteRequestGateLayer } = await import('../remote-request-gate.js');
     const { dashboardSessionRouteLayer } = await import('../routes/dashboard-session.js');
     const { jsonResponse } = await import('../http-helpers.js');
@@ -163,6 +180,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
       remoteRequestGateLayer,
       dashboardSessionRouteLayer,
       HttpRouter.add('POST', '/api/agents/:id/lifecycle', Effect.succeed(jsonResponse({ reached: true }))),
+      HttpRouter.add('GET', '/api/health', Effect.succeed(jsonResponse({ status: 'ok' }))),
     );
     const serverLayer = (await import('@effect/platform-node/NodeHttpServer')).layer(() => createServer(), { host: '127.0.0.1', port: 0 });
     scope = await Effect.runPromise(Scope.make());
@@ -174,6 +192,7 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
 
   afterAll(async () => {
     await Effect.runPromise(Scope.close(scope, Exit.void));
+    setIsolationEnabled(null);
     if (originalHome === undefined) delete process.env.OVERDECK_HOME;
     else process.env.OVERDECK_HOME = originalHome;
     rmSync(home, { recursive: true, force: true });
@@ -192,5 +211,40 @@ describe('peer rule at the gate (real /proc, this process as a registered root)'
     expect(await post('/api/dashboard/session')).toBe(401);
     expect(await post('/api/agents/agent-test/lifecycle', { 'x-overdeck-pty-token': 'pty-secret' })).toBe(200);
     expect(await post('/api/agents/agent-test/lifecycle')).toBe(401);
+  });
+
+  it('mints for a registered isolated tree when the isolation switch is off', async () => {
+    setIsolationEnabled(false);
+    try {
+      expect(await post('/api/dashboard/session')).toBe(200);
+    } finally {
+      setIsolationEnabled(true);
+    }
+    expect(await post('/api/dashboard/session')).toBe(401);
+  });
+
+  it('refuses the mint on a keep-alive connection that first called the health probe', async () => {
+    const agent = new HttpAgent({ keepAlive: true, maxSockets: 1 });
+    try {
+      expect((await get('/api/health', agent)).status).toBe(200);
+      expect(await post('/api/dashboard/session', {}, agent)).toBe(401);
+    } finally {
+      agent.destroy();
+    }
+  });
+
+  it('judges the wake host by the peer rule even for /api/health', async () => {
+    const { isTrustedLocalNodeRequestAsync } = await import('../routes/dashboard-auth.js');
+    const wakeHost = createServer((req, res) => {
+      void isTrustedLocalNodeRequestAsync(req).then((trusted) => res.end(String(trusted)), () => res.end('error'));
+    });
+    await new Promise<void>((resolve) => wakeHost.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = wakeHost.address();
+      if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+      expect((await get('/api/health', false, address.port)).body).toBe('false');
+    } finally {
+      await new Promise<void>((resolve) => wakeHost.close(() => resolve()));
+    }
   });
 });

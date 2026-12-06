@@ -1,47 +1,78 @@
-import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
-import { HomeComposerProjectChip } from '../HomeComposerProjectChip';
+import { HomeComposerProjectChip, pickerProjects, type HomeComposerProjectChipProps } from '../HomeComposerProjectChip';
 import { useAddProjectDialog } from '../../project/new/addProjectDialogStore';
+import { useDashboardStore } from '../../../lib/store';
+import type { ProjectData } from '../../CommandDeck/projectsData';
+
+const working: Record<string, number> = {};
+vi.mock('../../../lib/selectors/agentsWorking', () => ({
+  useAgentsWorking: (opts?: { projectKey?: string }) => ({ count: working[opts?.projectKey ?? ''] ?? 0, byRole: {}, rows: [] }),
+}));
 
 const PROJECTS = [
   { key: 'overdeck', name: 'Overdeck', path: '/home/user/Projects/overdeck' },
   { key: 'myn', name: 'MYN', path: '/home/user/Projects/myn' },
 ];
 
+function renderChip(props: Partial<HomeComposerProjectChipProps> = {}, deck: ProjectData[] = []) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+  client.setQueryData(['command-deck-projects'], deck);
+  const onChange = vi.fn();
+  const view = render(
+    <QueryClientProvider client={client}>
+      <HomeComposerProjectChip projects={PROJECTS} value={undefined} onChange={onChange} {...props} />
+    </QueryClientProvider>,
+  );
+  return { onChange, container: view.container };
+}
+
+beforeEach(() => {
+  for (const key of Object.keys(working)) delete working[key];
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json({})));
+  useDashboardStore.setState({
+    issuesRaw: [],
+    agentsById: {},
+    derivedIssueStateByIssueId: {},
+  } as Parameters<typeof useDashboardStore.setState>[0]);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
 describe('HomeComposerProjectChip', () => {
-  it('lists every project, the no-project choice, and Add a project', () => {
-    render(<HomeComposerProjectChip projects={PROJECTS} value={undefined} onChange={() => {}} />);
+  it('lists every project with its status word, the no-project choice, and Add a project', () => {
+    renderChip();
     fireEvent.click(screen.getByTestId('home-composer-project'));
 
-    const items = screen.getAllByRole('menuitem');
-    expect(items.map((i) => i.textContent)).toEqual([
-      'Overdeck',
-      'MYN',
-      "Not in a projectGood for questions that don't touch code",
-      'Add a project…',
-    ]);
+    expect(screen.getByTestId('home-project-row-overdeck')).toHaveTextContent('Overdeck');
+    expect(screen.getByTestId('home-project-row-overdeck')).toHaveTextContent('idle');
+    expect(screen.getByTestId('home-project-row-myn')).toHaveTextContent('MYN');
+    expect(screen.getByTestId('home-project-row-myn')).toHaveTextContent('idle');
+    expect(screen.getByRole('menuitem', { name: /Not in a project/ })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Add a project…' })).toBeInTheDocument();
   });
 
   it('renders the menu outside the chip so overflow cannot clip it, and pointerdown inside keeps it open', () => {
-    const onChange = vi.fn();
-    const { container } = render(
-      <HomeComposerProjectChip projects={PROJECTS} value={undefined} onChange={onChange} />,
-    );
+    const { onChange, container } = renderChip();
     fireEvent.click(screen.getByTestId('home-composer-project'));
 
     const menu = screen.getByRole('menu');
     expect(container.contains(menu)).toBe(false);
     expect(menu.style.position).toBe('fixed');
 
-    const item = screen.getByRole('menuitem', { name: 'MYN' });
+    const item = screen.getByTestId('home-project-row-myn');
     fireEvent.pointerDown(item);
     fireEvent.click(item);
     expect(onChange).toHaveBeenCalledWith('myn');
   });
 
   it('pointerdown outside closes the menu', () => {
-    render(<HomeComposerProjectChip projects={PROJECTS} value={undefined} onChange={() => {}} />);
+    renderChip();
     fireEvent.click(screen.getByTestId('home-composer-project'));
     expect(screen.getByRole('menu')).toBeTruthy();
     fireEvent.pointerDown(document.body);
@@ -49,15 +80,14 @@ describe('HomeComposerProjectChip', () => {
   });
 
   it('choosing no project reports undefined', () => {
-    const onChange = vi.fn();
-    render(<HomeComposerProjectChip projects={PROJECTS} value="overdeck" onChange={onChange} />);
+    const { onChange } = renderChip({ value: 'overdeck' });
     fireEvent.click(screen.getByTestId('home-composer-project'));
     fireEvent.click(screen.getByRole('menuitem', { name: /Not in a project/ }));
     expect(onChange).toHaveBeenCalledWith(undefined);
   });
 
   it('both modes use the catalog copy', () => {
-    render(<HomeComposerProjectChip projects={[]} value={undefined} onChange={() => {}} />);
+    renderChip({ projects: [] });
     expect(screen.getByTestId('home-composer-project')).toHaveTextContent('Not in a project');
     fireEvent.click(screen.getByTestId('home-composer-project'));
     expect(screen.getByRole('menuitem', { name: 'Add a project…' })).toBeTruthy();
@@ -66,7 +96,7 @@ describe('HomeComposerProjectChip', () => {
   it('Add a project opens the Add-project dialog without leaving Home (PAN-4281)', () => {
     useAddProjectDialog.getState().hide();
     const pushStateSpy = vi.spyOn(window.history, 'pushState');
-    render(<HomeComposerProjectChip projects={PROJECTS} value={undefined} onChange={() => {}} />);
+    renderChip();
     fireEvent.click(screen.getByTestId('home-composer-project'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Add a project…' }));
 
@@ -77,73 +107,113 @@ describe('HomeComposerProjectChip', () => {
   });
 
   it('reads "In <project>" when a project is chosen, and avoids pickerBtn classes (PAN-6032)', () => {
-    render(<HomeComposerProjectChip projects={PROJECTS} value="myn" onChange={() => {}} />);
+    renderChip({ value: 'myn' });
     const chip = screen.getByTestId('home-composer-project');
     expect(chip).toHaveTextContent('In MYN');
     expect(chip.className).not.toContain('pickerBtn');
   });
 
-  it('search filters rows by key and name, case-insensitive (PAN-6032)', () => {
-    render(
-      <HomeComposerProjectChip
-        projects={[
-          { key: 'alpha', path: '/p/alpha' },
-          { key: 'beta', path: '/p/beta' },
-        ]}
-        value={undefined}
-        onChange={() => {}}
-      />,
-    );
+  it('filter matches key and name above 8 projects, placeholder "Filter projects"', () => {
+    const projects = [
+      { key: 'p0', path: '/p/p0' },
+      { key: 'p1', path: '/p/p1' },
+      { key: 'p2', path: '/p/p2' },
+      { key: 'p3', path: '/p/p3' },
+      { key: 'p4', path: '/p/p4' },
+      { key: 'p5', path: '/p/p5' },
+      { key: 'p6', path: '/p/p6' },
+      { key: 'p7', path: '/p/p7' },
+      { key: 'zz-target', name: 'Zed', path: '/p/zz' },
+    ];
+    renderChip({ projects });
     fireEvent.click(screen.getByTestId('home-composer-project'));
-    const search = screen.getByRole('textbox', { name: 'Find a project' });
-    expect(search).toHaveFocus();
-    expect(search).toHaveAttribute('placeholder', 'Find a project…');
-    fireEvent.change(search, { target: { value: 'BET' } });
-    expect(screen.queryByRole('menuitem', { name: 'alpha' })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'beta' })).toBeTruthy();
+    const filter = screen.getByTestId('home-project-filter');
+    expect(filter).toHaveAttribute('placeholder', 'Filter projects');
+    fireEvent.change(filter, { target: { value: 'target' } });
+    expect(screen.getByTestId('home-project-row-zz-target')).toBeInTheDocument();
+    expect(screen.queryByTestId('home-project-row-p0')).not.toBeInTheDocument();
   });
 
-  it('shows eight Recent rows and "Show all 10 projects", which expands to all ten (PAN-6032)', () => {
+  it('lists all ten projects with no Show all row', () => {
     const ten = Array.from({ length: 10 }, (_, i) => ({ key: `p${i}`, path: `/p/${i}` }));
-    render(<HomeComposerProjectChip projects={ten} value={undefined} onChange={() => {}} />);
+    renderChip({ projects: ten });
     fireEvent.click(screen.getByTestId('home-composer-project'));
-    expect(screen.getByText('Recent')).toBeTruthy();
-    expect(screen.getAllByRole('menuitem', { name: /^p\d$/ })).toHaveLength(8);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Show all 10 projects' }));
-    expect(screen.getAllByRole('menuitem', { name: /^p\d$/ })).toHaveLength(10);
-    expect(screen.queryByRole('menuitem', { name: /Show all/ })).toBeNull();
+    expect(screen.queryByText('Recent')).toBeNull();
+    expect(screen.queryByText(/Show all/)).toBeNull();
+    for (let i = 0; i < 10; i += 1) expect(screen.getByTestId(`home-project-row-p${i}`)).toBeInTheDocument();
   });
 
-  it('sorts projects with working agents first and shows "<n> active" (PAN-6032)', () => {
-    render(
-      <HomeComposerProjectChip
-        projects={[
-          { key: 'alpha', path: '/p/alpha' },
-          { key: 'beta', path: '/p/beta' },
-        ]}
-        value={undefined}
-        onChange={() => {}}
-        activeCounts={{ beta: 2 }}
-      />,
-    );
+  it('rows show "2 working" / "1 in review" / "idle" through the shared status word', () => {
+    working.alpha = 2;
+    useDashboardStore.setState({
+      derivedIssueStateByIssueId: { 'BET-1': { state: 'in-review' } },
+    } as unknown as Parameters<typeof useDashboardStore.setState>[0]);
+    const deck: ProjectData[] = [
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', features: [{ issueId: 'ALP-1' } as ProjectData['features'][number]] },
+      { key: 'beta', name: 'Beta', path: '/p/beta', features: [{ issueId: 'BET-1' } as ProjectData['features'][number]] },
+      { key: 'gamma', name: 'Gamma', path: '/p/gamma', features: [] },
+    ];
+    renderChip({ projects: [
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha' },
+      { key: 'beta', name: 'Beta', path: '/p/beta' },
+      { key: 'gamma', name: 'Gamma', path: '/p/gamma' },
+    ] }, deck);
     fireEvent.click(screen.getByTestId('home-composer-project'));
-    const rows = screen.getAllByRole('menuitem');
-    expect(rows[0]).toHaveTextContent('beta2 active');
-    expect(rows[1]).toHaveTextContent('alpha');
+    expect(screen.getByTestId('project-status-Alpha')).toHaveTextContent('2 working');
+    expect(screen.getByTestId('project-status-Beta')).toHaveTextContent('1 in review');
+    expect(screen.getByTestId('project-status-Gamma')).toHaveTextContent('idle');
   });
 
-  it('the selected project keeps its active count next to the check (PAN-6032)', () => {
-    render(
-      <HomeComposerProjectChip
-        projects={[{ key: 'beta', path: '/p/beta' }]}
-        value="beta"
-        onChange={() => {}}
-        activeCounts={{ beta: 2 }}
-      />,
-    );
+  it('the selected row shows its status word and the check', () => {
+    working.beta = 2;
+    renderChip({ projects: [{ key: 'beta', name: 'Beta', path: '/p/beta' }], value: 'beta' },
+      [{ key: 'beta', name: 'Beta', path: '/p/beta', features: [] }]);
     fireEvent.click(screen.getByTestId('home-composer-project'));
-    const row = screen.getByRole('menuitem', { name: /^beta/ });
-    expect(row).toHaveTextContent('2 active');
+    const row = screen.getByTestId('home-project-row-beta');
+    expect(row).toHaveTextContent('2 working');
     expect(row.querySelector('svg.lucide-check')).not.toBeNull();
+  });
+
+  it('groups projects by owner with headers', () => {
+    renderChip({ projects: [
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: 'acme/alpha' },
+      { key: 'beta', name: 'Beta', path: '/p/beta', githubRepo: 'zen/beta' },
+    ] });
+    fireEvent.click(screen.getByTestId('home-composer-project'));
+    expect(screen.getByTestId('sidebar-owner-acme')).toBeInTheDocument();
+    expect(screen.getByTestId('sidebar-owner-zen')).toBeInTheDocument();
+  });
+
+  it('Enter in the filter picks the first match and reports its key', () => {
+    const projects = [
+      { key: 'p0', path: '/p/p0' },
+      { key: 'p1', path: '/p/p1' },
+      { key: 'p2', path: '/p/p2' },
+      { key: 'p3', path: '/p/p3' },
+      { key: 'p4', path: '/p/p4' },
+      { key: 'p5', path: '/p/p5' },
+      { key: 'p6', path: '/p/p6' },
+      { key: 'p7', path: '/p/p7' },
+      { key: 'zz-target', name: 'Zed', path: '/p/zz' },
+    ];
+    const { onChange } = renderChip({ projects });
+    fireEvent.click(screen.getByTestId('home-composer-project'));
+    fireEvent.change(screen.getByTestId('home-project-filter'), { target: { value: 'target' } });
+    fireEvent.keyDown(screen.getByTestId('home-project-filter'), { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('zz-target');
+  });
+
+  it('pickerProjects drops issue-only groups and falls back to registered fields when the deck list is empty', () => {
+    const registered = [{ key: 'alpha', name: 'Alpha', path: '/p/alpha' }];
+    expect(pickerProjects(registered, [])).toEqual([
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, features: [] },
+    ]);
+
+    const deckWithIssueOnlyGroup: ProjectData[] = [
+      { key: 'issue-only', name: 'IssueOnly', path: '', features: [{ issueId: 'X-1' } as ProjectData['features'][number]] },
+    ];
+    expect(pickerProjects(registered, deckWithIssueOnlyGroup)).toEqual([
+      { key: 'alpha', name: 'Alpha', path: '/p/alpha', githubRepo: undefined, gitlabRepo: undefined, owner: undefined, features: [] },
+    ]);
   });
 });

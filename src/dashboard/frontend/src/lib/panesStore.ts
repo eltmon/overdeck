@@ -14,7 +14,9 @@
  * under `pan-panes:{workspaceId}` and `pan-active-pane:{workspaceId}`.
  */
 
+import type { BrowserTabOwner } from '@overdeck/contracts'
 import { create } from 'zustand'
+import { closeBrowserTab, listOwnerTabs } from './browserTabsApi'
 import { ALL_PROJECTS_KEY } from './deckKeys'
 
 export type WorkspaceId = string
@@ -63,6 +65,16 @@ export interface WorkspacePane {
   docFilePath?: string
   // browser pane
   browserInitialUrl?: string
+  /** Who the shown tab belongs to (PAN-6038 D-11); absent = floating (every pane before P2). */
+  browserOwner?: BrowserTabOwner
+  /** The server tab this pane streams, written back once a tab is attached or opened. */
+  browserTabId?: string
+  /**
+   * PAN-6039: the pane shows only `browserTabId` (no tab strip) — "Move to its own pane". A
+   * pinned pane is never the owner's one pane, so opening the owner's browser adds or focuses
+   * another.
+   */
+  browserPinnedTab?: boolean
   // editor pane (PAN-3260) — absolute path of the file being edited
   editorFilePath?: string
   // editor pane (PAN-4658) — the conversation whose composer receives citations
@@ -366,8 +378,9 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     // Opening a pane that already exists must focus it, never add a duplicate
     // (PAN-1561). Agent panes key on the conversation; issue tabs on the issue;
     // the issue-scoped singleton panes (files/commits/plan/docs) key on
-    // (type, issueId) so each issue gets at most one. Browser panes are exempt —
-    // multiple are legitimate (different URLs).
+    // (type, issueId) so each issue gets at most one. Browser panes of a
+    // conversation or an issue key on that owner (PAN-6038 D-11); floating ones
+    // are exempt — several are legitimate.
     // Explorer panes key on their root, code panes on (root, path) (PAN-5186).
     const SINGLETON_TYPES: PaneType[] = ['commits', 'plan', 'docs']
     const existingPanes = get().panesByWorkspace[workspaceId] ?? []
@@ -376,6 +389,8 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
         (spec.paneType === 'agent' && p.paneType === 'agent' && !!spec.conversationId && p.conversationId === spec.conversationId) ||
         (spec.paneType === 'issue' && p.paneType === 'issue' && !!spec.issueId && p.issueId === spec.issueId) ||
         (SINGLETON_TYPES.includes(spec.paneType) && p.paneType === spec.paneType && p.issueId === spec.issueId) ||
+        (spec.paneType === 'browser' && p.paneType === 'browser' && !spec.browserPinnedTab && !p.browserPinnedTab &&
+          sameOwnedBrowser(spec.browserOwner, p.browserOwner)) ||
         (spec.paneType === 'files' && p.paneType === 'files' && !!spec.explorerRootId && p.explorerRootId === spec.explorerRootId) ||
         (spec.paneType === 'code' && p.paneType === 'code' && !!spec.explorerRootId && !!spec.explorerPath &&
           p.explorerRootId === spec.explorerRootId && p.explorerPath === spec.explorerPath),
@@ -388,7 +403,16 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
       return dup.paneId
     }
     const paneId = generatePaneId()
-    const newPane: WorkspacePane = { ...spec, paneId, createdAt: Date.now() }
+    // PAN-6039 D-18: a new floating browser pane owns a tab group named after itself.
+    const floatingGroup =
+      spec.paneType === 'browser' && (spec.browserOwner?.kind ?? 'floating') === 'floating' &&
+      (spec.browserOwner?.kind !== 'floating' || spec.browserOwner.group === undefined)
+    const newPane: WorkspacePane = {
+      ...spec,
+      ...(floatingGroup ? { browserOwner: { kind: 'floating', group: paneId } } : {}),
+      paneId,
+      createdAt: Date.now(),
+    }
     set((s) => {
       const existing = s.panesByWorkspace[workspaceId] ?? [makeHomePane()]
       const panes = [...existing, newPane]
@@ -409,6 +433,11 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
       // Refuse to close HOME / permanent panes. A Home-less deck may close its
       // last pane; it then has no active pane.
       if (!target || target.isPermanent || target.paneType === 'home') return s
+      // D-12: a floating tab would otherwise linger with no way back; owned tabs outlive their pane.
+      // PAN-6039 D-18: a floating pane closes its whole tab group; a pinned pane's tab stays in its group.
+      if (target.paneType === 'browser' && (target.browserOwner?.kind ?? 'floating') === 'floating' && !target.browserPinnedTab) {
+        closeFloatingTabs(target)
+      }
       const panes = existing.filter((p) => p.paneId !== paneId)
       const activeId = resolveActiveId(panes, s.activePaneByWorkspace[workspaceId] ?? null)
       schedulePersist(workspaceId, panes, activeId)
@@ -445,6 +474,40 @@ export const usePanesStore = create<PanesStore>((set, get) => ({
     })
   },
 }))
+
+/** Closes a floating browser pane's tabs: its group's tabs, or the one tab of a pane from before P3. */
+function closeFloatingTabs(pane: WorkspacePane): void {
+  const owner = pane.browserOwner
+  const group = owner?.kind === 'floating' ? owner.group : undefined
+  if (owner && group !== undefined) {
+    void listOwnerTabs(owner)
+      .then((tabs) => Promise.all(tabs.map((tab) => closeBrowserTab(tab.tabId).catch(() => undefined))))
+      .catch(() => undefined)
+    return
+  }
+  if (pane.browserTabId) void closeBrowserTab(pane.browserTabId).catch(() => undefined)
+}
+
+/** Whether two browser owners name the same conversation or issue (floating panes never match). */
+function sameOwnedBrowser(left: BrowserTabOwner | undefined, right: BrowserTabOwner | undefined): boolean {
+  if (!left || !right) return false
+  if (left.kind === 'conversation' && right.kind === 'conversation') return left.name === right.name
+  if (left.kind === 'issue' && right.kind === 'issue') return left.issueId.toUpperCase() === right.issueId.toUpperCase()
+  return false
+}
+
+/**
+ * Opens a browser pane for an owner in a deck, or focuses the one already open for that
+ * conversation or issue (PAN-6038 D-11). Returns the pane id.
+ */
+export function openBrowserPane(deckKey: WorkspaceId, owner: BrowserTabOwner, url?: string): PaneId {
+  return usePanesStore.getState().addPane(deckKey, {
+    paneType: 'browser',
+    label: 'Browser',
+    browserOwner: owner,
+    ...(url ? { browserInitialUrl: url } : {}),
+  })
+}
 
 // ─── Selectors ──────────────────────────────────────────────────────────────────
 

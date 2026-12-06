@@ -11,12 +11,12 @@ import {
   transitionToMerging,
   type PendingAutoMerge,
 } from '../../../lib/overdeck/merge-sync.js';
-import { isAutoMergeEligible, type AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
+import type { AutoMergeEligibility } from '../../../lib/cloister/auto-merge-eligibility.js';
 import { isPeerDashboardProcess } from '../../../lib/boot-gates.js';
 import { isShutdownDrainingSync } from '../../../lib/shutdown/drain-record.js';
-import { evaluateIssueMergeGate } from '../../../lib/cloister/merge-gate.js';
 import { deftAutoMergeHold } from '../../../lib/deft/policy.js';
 import type { MergeReadiness, PrFacts } from '../../../lib/cloister/pr-facts.js';
+import { automaticMergeEligibility, automaticMergeGate } from './merge-set-gate.js';
 
 export const AUTO_MERGE_EXECUTOR_INTERVAL_MS = 30_000;
 
@@ -85,7 +85,7 @@ export interface AutoMergeExecutorDeps {
   isEligible?: (issueId: string, options?: { preferBranch?: string }) => Promise<AutoMergeEligibility>;
   /** PAN-4820: the Deft human-merge hold; `deftAutoMergeHold` by default. */
   deftHold?: (issueId: string) => Promise<string | null>;
-  /** The one merge gate (#4040); `evaluateIssueMergeGate` by default. */
+  /** The one merge gate (#4040); `automaticMergeGate` (the merge-set gate for a polyrepo issue, PAN-6070) by default. */
   mergeGate?: (issueId: string, options?: { preferBranch?: string }) => Promise<MergeReadiness & { facts: Pick<PrFacts, 'headSha'> }>;
   hasPendingDeploy?: () => Promise<boolean>;
   transition?: (id: number) => boolean;
@@ -290,8 +290,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // PAN-4753 WI-6: a strike row is read, gated and judged on its own branch.
     const branch = entry.kind === 'strike' ? { preferBranch: `strike/${entry.issueId.toLowerCase()}` } : null;
     const eligibility = branch
-      ? await (deps.isEligible ?? ((id: string, options?: { preferBranch?: string }) => isAutoMergeEligible(id, {}, options)))(entry.issueId, branch)
-      : await (deps.isEligible ?? isAutoMergeEligible)(entry.issueId);
+      ? await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId, branch)
+      : await (deps.isEligible ?? automaticMergeEligibility)(entry.issueId);
     if (!eligibility.eligible) {
       if (!(deps.markBlocked ?? markBlocked)(entry.id, eligibility.reason)) {
         log(`[auto-merge] lost block race for ${entry.issueId} (#${entry.id}), skipping`);
@@ -313,8 +313,8 @@ async function processDueEntries(deps: AutoMergeExecutorDeps): Promise<void> {
     // Re-read on every tick, because a push or a failing check between
     // scheduling and the cooldown expiring must stop the merge.
     const gate = branch
-      ? await (deps.mergeGate ?? ((id: string, options?: { preferBranch?: string }) => evaluateIssueMergeGate(id, {}, options)))(entry.issueId, branch)
-      : await (deps.mergeGate ?? ((id: string) => evaluateIssueMergeGate(id)))(entry.issueId);
+      ? await (deps.mergeGate ?? automaticMergeGate)(entry.issueId, branch)
+      : await (deps.mergeGate ?? automaticMergeGate)(entry.issueId);
     // #3983: the cooldown covered the head that was scheduled. A new head gets
     // its own cooldown: blocking this row lets the scheduler re-arm it.
     const liveHead = gate.facts.headSha;

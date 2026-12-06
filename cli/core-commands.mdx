@@ -163,9 +163,34 @@ pan browser load 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --force
 ```
 
 Flags: `open` takes `--conversation <name>` or `--issue <id>` (neither means a floating tab),
-`--hidden` and `--force` (start a cold engine even under CPU or memory pressure); `navigate` and
-`load` take `--force`; `status`, `tabs` and `open` take `--json`. See
+`--profile <id>`, `--hidden` and `--force` (start a cold engine even under CPU or memory pressure);
+`navigate` and `load` take `--force`; `status`, `tabs` and `open` take `--json`. See
 [Browser](/configuration/browser).
+
+Profiles, site settings, certificates and permission answers:
+
+```bash
+pan browser profiles                                     # every profile: kind, cookies, tabs, bindings (* = default)
+pan browser profile create "ACME staging" --project acme # also --issue <id> or --conversation <name>
+pan browser profile rename p-0a1b2c3d "ACME prod"
+pan browser profile delete p-0a1b2c3d                    # closes its tabs, deletes its cookies and site settings
+pan browser profile clear p-0a1b2c3d --google            # all cookies, or only google.com with --google
+pan browser profile default p-0a1b2c3d                   # the profile new tabs use when no rule picks another
+pan browser profile scope workspace                      # new tabs use: shared | project | workspace
+pan browser profile use issue:PAN-1 incognito            # new tabs of project:KEY, issue:ID or conversation:NAME; inherit removes it
+pan browser open http://localhost:5173 --issue PAN-1 --profile incognito
+pan browser reopen 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 --profile p-0a1b2c3d
+pan browser identity chrome                              # standard | chrome; no argument prints the current mode
+pan browser sites --profile p-0a1b2c3d                   # permissions, zoom and appearance, trusted certificates
+pan browser site permission https://meet.example.com camera allow   # allow | block | ask (ask forgets it)
+pan browser site zoom localhost:6006 125                 # a percent, or reset
+pan browser site appearance localhost:6006 dark          # system | light | dark | reset
+pan browser cert trust 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10  # show the certificate the tab failed on (trusting is not available yet, #6138)
+pan browser cert forget c-3f9a                           # restarts the profile so its tabs check again
+pan browser permission 6f1c2a9e-7b1d-4c3a-9a51-2d8e0f4b7c10 allow --remember   # answer the tab's waiting request
+```
+
+`sites`, `site …` take `--profile <id>` (default: `default`); `profiles` and `sites` take `--json`.
 
 ## pan diagnose
 
@@ -232,7 +257,7 @@ The dashboard provides:
 - Board (Kanban view of issues)
 - Agent monitoring (Agents page, behind Settings → Experimental)
 - Real-time activity logs (behind Settings → Experimental)
-- Cost tracking (Costs page, behind Settings → Experimental)
+- Plan limits, cost and tokens (the Usage page)
 - Skills browser
 - Health checks (Health page, behind Settings → Experimental)
 
@@ -389,7 +414,7 @@ pan cost budget check team-monthly
 | `pan cost budget check <id>` | Checks budget status | none |
 | `pan cost budget delete <id>` | Deletes a budget | none |
 | `pan cost sync` | Imports cost events from per-project WAL files into the local database | none |
-| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events) |
+| `pan cost backfill` | Reconstructs cost events from stored harness session transcripts | `--write` (persists non-duplicate reconstructed events in paced batches; prints the expected write time first, then progress) |
 
 `pan cost` reports Overdeck's own recorded agent cost events; `pan conv cost` instead estimates
 API spend across the Claude Code sessions `pan conv scan` has discovered on this machine. Budget

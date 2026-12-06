@@ -1,0 +1,38 @@
+/* The Region bar (PAN-6040, SPEC design.region): floating, so it carries a shadow. */
+.bar {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+  font-size: 12px;
+  color: var(--body-foreground);
+  white-space: nowrap;
+}
+
+.summary {
+  margin-right: 4px;
+}
+
+.button,
+.ghost {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.ghost {
+  border-color: transparent;
+  background: transparent;
+}

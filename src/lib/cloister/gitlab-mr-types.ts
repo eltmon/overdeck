@@ -15,8 +15,8 @@ export interface GitLabMrView {
   merge_status?: string;
   has_conflicts?: boolean;
   approvals_before_merge?: number | null;
-  head_pipeline?: { status?: string } | null;
-  pipeline?: { status?: string } | null;
+  head_pipeline?: { status?: string; sha?: string; ref?: string } | null;
+  pipeline?: { status?: string; sha?: string; ref?: string } | null;
 }
 
 /**

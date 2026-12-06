@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { toast } from 'sonner';
+
 import { BookHeader } from '../BookHeader';
 import type { OrderBookView } from '../types';
 
@@ -106,6 +108,24 @@ describe('BookHeader', () => {
     fireEvent.click(within(block).getByRole('button', { name: 'Pause pickup' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(lastBody(fetchMock)).toEqual({ settings: { posture: 'drain', postureReason: 'release freeze' } });
+  });
+
+  // PAN-6057 preflight-orders.ac3
+  it('toasts every warning a successful start returns', async () => {
+    const warning = vi.spyOn(toast, 'warning').mockImplementation(() => 1);
+    stubFetch({ ok: true, runId: 'conv-1', warnings: [
+      { code: 'missing-prd', issue: 'PAN-2', message: 'PAN-2 has no PRD' },
+      { code: 'headroom', issue: '', message: 'Headroom: Claude weekly limit at 84%. The run starts anyway.' },
+    ] });
+    const onStarted = vi.fn();
+    render(<BookHeader book={book()} flywheelRunning={false} onStarted={onStarted} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start Flywheel' }));
+    await waitFor(() => expect(onStarted).toHaveBeenCalledWith('conv-1'));
+    expect(warning.mock.calls.map(([message]) => message)).toEqual([
+      'PAN-2 has no PRD',
+      'Headroom: Claude weekly limit at 84%. The run starts anyway.',
+    ]);
+    warning.mockRestore();
   });
 
   it('shows Start Flywheel only when the Flywheel is stopped', async () => {

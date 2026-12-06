@@ -4,8 +4,8 @@
  * Thin wrapper over src/lib/semgrep/settings.ts (the path-scoped config.yaml door),
  * modeled on routes/jev.ts.
  *
- *   GET  /api/semgrep/settings               — current security.semgrep view plus pinnedVersion
- *   PUT  /api/semgrep/settings               — body: a partial patch of security.semgrep keys
+ *   GET  /api/semgrep/settings               — safe view plus pinnedVersion/tokenConfigured/tokenSource; never token text
+ *   PUT  /api/semgrep/settings               — settings patch plus write-only token?: 64-lower-hex | null
  *   GET  /api/projects/:projectKey/sast      — per-project verification.sast value + effective mode
  *   POST /api/projects/:projectKey/sast      — body: { value: 'off'|'advisory'|'blocking'|null }
  */

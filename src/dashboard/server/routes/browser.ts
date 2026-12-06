@@ -7,8 +7,8 @@
  * Every mutation calls the dashboard mutation guard first.
  *
  *   GET    /api/browser/status                  BrowserHostStatus
- *   GET    /api/browser/tabs                    ?conversation=<name> | ?issue=<id> | ?floating=1, &hidden=1
- *   POST   /api/browser/tabs                    { owner, url?, hidden?, force? } → 201 snapshot
+ *   GET    /api/browser/tabs                    ?conversation=<name> | ?issue=<id> | ?floating=1 | ?floatingGroup=<id>, &hidden=1
+ *   POST   /api/browser/tabs                    { owner, url?, hidden?, force?, profileId? } → 201 snapshot
  *   GET    /api/browser/tabs/:tabId             snapshot (counts as a view)
  *   DELETE /api/browser/tabs/:tabId             204
  *   POST   /api/browser/tabs/:tabId/navigate    { url, force? }
@@ -24,9 +24,12 @@ import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import {
+  BrowserCertificateTrustUnavailableError,
   BrowserInvalidUrlError,
   BrowserNoHistoryError,
   BrowserOwnerNotFoundError,
+  BrowserProfileNotFoundError,
+  BrowserRequestNotPendingError,
   BrowserTabLimitError,
   BrowserTabNotFoundError,
   BrowserUnavailableError,
@@ -37,7 +40,7 @@ import { jsonResponse } from '../http-helpers.js';
 import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 
 const readJsonBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
@@ -50,9 +53,9 @@ const readJsonBody = Effect.gen(function* () {
   }
 });
 
-const tabIdParam = Effect.map(HttpRouter.params, (params) => params['tabId'] ?? '');
+export const tabIdParam = Effect.map(HttpRouter.params, (params) => params['tabId'] ?? '');
 
-const badRequest = (message: string) => jsonResponse({ error: 'bad_request', message }, { status: 400 });
+export const badRequest = (message: string) => jsonResponse({ error: 'bad_request', message }, { status: 400 });
 
 /** Maps a host error to its HTTP answer. */
 export function browserErrorResponse(error: ServerBrowserError) {
@@ -69,6 +72,16 @@ export function browserErrorResponse(error: ServerBrowserError) {
     return jsonResponse({ error: 'tab_limit_reached', maxTabs: error.maxTabs, message: error.message }, { status: 409 });
   }
   if (error instanceof BrowserNoHistoryError) return jsonResponse({ error: 'no_history', message: error.message }, { status: 409 });
+  // PAN-6044
+  if (error instanceof BrowserProfileNotFoundError) {
+    return jsonResponse({ error: 'profile_not_found', profileId: error.profileId, message: error.message }, { status: 404 });
+  }
+  if (error instanceof BrowserRequestNotPendingError) {
+    return jsonResponse({ error: 'request_not_pending', message: error.message }, { status: 409 });
+  }
+  if (error instanceof BrowserCertificateTrustUnavailableError) {
+    return jsonResponse({ error: 'certificate_trust_unavailable', message: error.message }, { status: 409 });
+  }
   if (error instanceof BrowserUnavailableError) {
     return jsonResponse(
       {
@@ -91,11 +104,17 @@ const answer = <A, R>(effect: Effect.Effect<A, ServerBrowserError, R>, status = 
     Effect.catch((error: ServerBrowserError) => Effect.succeed(browserErrorResponse(error))),
   );
 
-/** `{ kind: 'conversation', name }`, `{ kind: 'issue', issueId }` or `{ kind: 'floating' }`. */
+/** `{ kind: 'conversation', name }`, `{ kind: 'issue', issueId }` or `{ kind: 'floating', group? }`. */
 export function parseOwner(value: unknown): BrowserTabOwner | null {
   if (typeof value !== 'object' || value === null) return null;
   const owner = value as Record<string, unknown>;
-  if (owner.kind === 'floating') return { kind: 'floating' };
+  if (owner.kind === 'floating') {
+    // PAN-6039 D-18: a floating pane's tab group, 1–128 characters.
+    if (owner.group === undefined) return { kind: 'floating' };
+    return typeof owner.group === 'string' && owner.group.length >= 1 && owner.group.length <= 128
+      ? { kind: 'floating', group: owner.group }
+      : null;
+  }
   if (owner.kind === 'conversation' && typeof owner.name === 'string' && owner.name !== '') {
     return { kind: 'conversation', name: owner.name };
   }
@@ -112,7 +131,7 @@ const optionalBoolean = (body: Body, key: string): boolean | undefined | null =>
 };
 
 /** Mutation guard first, then the body. */
-const guardedBody = Effect.gen(function* () {
+export const guardedBody = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
   const rejection = rejectUnsafeDashboardMutationRequest(request);
   if (rejection) return { rejection, body: {} as Body };
@@ -139,13 +158,21 @@ const listTabsRoute = HttpRouter.add(
     const issue = query.get('issue');
     if (conversation) owners.push({ kind: 'conversation', name: conversation });
     if (issue) owners.push({ kind: 'issue', issueId: issue.toUpperCase() });
-    if (query.get('floating') === '1') owners.push({ kind: 'floating' });
-    if (owners.length > 1) return badRequest('Filter by one owner: conversation, issue or floating.');
+    const floatingGroup = query.get('floatingGroup');
+    if (floatingGroup !== null) {
+      if (floatingGroup === '' || floatingGroup.length > 128) return badRequest('floatingGroup must be 1–128 characters.');
+      owners.push({ kind: 'floating', group: floatingGroup });
+    }
+    const anyFloating = query.get('floating') === '1';
+    if (owners.length + (anyFloating ? 1 : 0) > 1) {
+      return badRequest('Filter by one owner: conversation, issue, floating or floatingGroup.');
+    }
     const hidden = query.get('hidden');
     if (hidden !== null && hidden !== '1' && hidden !== '0') return badRequest('hidden must be 1 or 0.');
     const browser = yield* ServerBrowser;
     const listed = yield* browser.listTabs({
       ...(owners[0] === undefined ? {} : { owner: owners[0] }),
+      ...(anyFloating ? { anyFloating: true } : {}),
       includeHidden: hidden === '1',
     });
     return jsonResponse(listed);
@@ -159,15 +186,21 @@ const openTabRoute = HttpRouter.add(
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
     const owner = parseOwner(body.owner);
-    if (!owner) return badRequest("owner must be { kind: 'conversation', name }, { kind: 'issue', issueId } or { kind: 'floating' }.");
+    if (!owner) {
+      return badRequest("owner must be { kind: 'conversation', name }, { kind: 'issue', issueId } or { kind: 'floating', group? }.");
+    }
     if (body.url !== undefined && typeof body.url !== 'string') return badRequest('url must be a string.');
     const hidden = optionalBoolean(body, 'hidden');
     const force = optionalBoolean(body, 'force');
     if (hidden === null || force === null) return badRequest('hidden and force must be true or false.');
+    if (body.profileId !== undefined && (typeof body.profileId !== 'string' || body.profileId === '')) {
+      return badRequest('profileId must be a profile id.');
+    }
     const browser = yield* ServerBrowser;
     return yield* answer(
       browser.openTab({
         owner,
+        ...(typeof body.profileId === 'string' ? { profileId: body.profileId } : {}),
         ...(typeof body.url === 'string' ? { url: body.url } : {}),
         ...(hidden === undefined ? {} : { hidden }),
         ...(force === undefined ? {} : { force }),

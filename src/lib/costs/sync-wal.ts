@@ -90,7 +90,8 @@ export async function syncWalFromAllProjects(): Promise<SyncResult> {
 
 // ============== Helpers ==============
 
-function toOverdeckCostEvent(event: CostEvent, sourceFile: string): OverdeckCostEvent {
+/** Test seam: exported so tests can check the WAL row mapping (PAN-6056). */
+export function toOverdeckCostEvent(event: CostEvent, sourceFile: string): OverdeckCostEvent {
   return {
     ts: new Date(event.ts),
     issueId: event.issueId ? (event.issueId as IssueId) : null,
@@ -107,6 +108,7 @@ function toOverdeckCostEvent(event: CostEvent, sourceFile: string): OverdeckCost
     requestId: event.requestId ?? null,
     sourceFile,
     effort: event.effort ?? null,
+    accountKey: event.accountKey ?? null,
   };
 }
 

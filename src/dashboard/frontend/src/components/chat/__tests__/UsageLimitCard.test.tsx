@@ -16,6 +16,11 @@ vi.mock('../../../lib/paneChoice', async (importOriginal) => {
 });
 
 import { answerConversationPaneChoice } from '../../../lib/paneChoice';
+import type { UsageLimitHoldEntry } from '@overdeck/contracts';
+
+// PAN-6057: the card reads the usage-limit hold for its actions row; no network in these tests.
+const hold = vi.hoisted(() => ({ entry: null as UsageLimitHoldEntry | null }));
+vi.mock('../../../lib/useUsageLimitHoldEntry', () => ({ useConversationUsageLimitEntry: () => hold.entry }));
 
 const HEADLINE = "You've hit your weekly limit · resets Dec 3, 2pm (America/New_York)";
 
@@ -89,5 +94,22 @@ describe('PaneChoiceCard — usage-limit menu', () => {
     renderWithQuery(<PaneChoiceCard choice={noReset} conversationName="conv-flywheel" />);
     expect(screen.queryByTestId('usage-limit-resets')).toBeNull();
     expect(screen.getByText(/The session is paused until you pick/)).toBeTruthy();
+  });
+
+  // PAN-6057 WI-13: the hold's actions row under Claude Code's menu, without Resume now.
+  it('shows the hold actions under the menu when the hold has the session', () => {
+    hold.entry = {
+      id: 'conv-x', kind: 'conversation', session: 'conv-conv-x', label: 'X', issueId: null, role: null, resumeMode: 'auto',
+      window: 'weekly', headline: HEADLINE, resetsAt: '2099-12-03T19:00:00.000Z', resetsAtText: 'Dec 3, 2pm', resetSource: 'pane-text',
+      since: '2026-12-02T21:00:00.000Z', state: 'blocked',
+    };
+    try {
+      renderWithQuery(<PaneChoiceCard choice={LIMIT} conversationName="conv-x" />);
+      expect(screen.getByTestId('usage-limit-actions')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Copy error' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Resume now' })).toBeNull();
+    } finally {
+      hold.entry = null;
+    }
   });
 });

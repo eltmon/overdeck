@@ -12,6 +12,14 @@ import { UsageSection } from '../UsageSection';
 
 // PAN-6054 WI-17: Settings → Usage.
 
+// PAN-6057: the fallback model picker loads models over the network; a stub keeps these tests offline.
+vi.mock('../../../shared/ModelPicker', () => ({
+  useAvailableModels: () => ({ groups: [] }),
+  ModelSelect: ({ value, onChange }: { value: string; onChange: (id: string) => void }) => (
+    <button type="button" data-testid="model-picker-stub" onClick={() => onChange('claude-sonnet-5-5')}>{value || 'Choose'}</button>
+  ),
+}));
+
 function settings(usage?: SettingsConfig['usage']): SettingsConfig {
   return {
     models: {
@@ -72,12 +80,72 @@ describe('UsageSection (PAN-6054)', () => {
     expect(onSettingsChange.mock.calls[2]![0].usage.claude_polling).toBe(false);
   });
 
+  it('turns the reset-credit confirmation off and on in the viewer prefs (PAN-6058)', () => {
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    const toggle = screen.getByRole('switch', { name: 'Ask before using a Codex reset credit' });
+    fireEvent.click(toggle);
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).confirmResetCredit).toBe(false);
+    fireEvent.click(toggle);
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).confirmResetCredit).toBe(true);
+  });
+
   it('lists Usage in the settings navigation before Currency', () => {
     const ids = SETTINGS_NAV_ITEMS.map((item) => item.id);
     expect(ids.indexOf('usage')).toBe(ids.indexOf('currency') - 1);
   });
 });
 
+// PAN-6057 WI-27
+describe('UsageSection limit settings (PAN-6057)', () => {
+  it('shows the When a limit is near or reached card with six controls (settings-ui.ac1)', () => {
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    const card = screen.getByTestId('usage-limit-settings');
+    expect(within(card).getByText('When a limit is near or reached')).toBeInTheDocument();
+    expect(within(card).getByLabelText('Near-limit warning')).toHaveValue(80);
+    expect(within(card).getByRole('switch', { name: 'Notify me near a limit' })).toBeInTheDocument();
+    expect(within(card).getByRole('switch', { name: 'Continue after a limit resets' })).toBeInTheDocument();
+    expect(within(card).getByRole('switch', { name: 'Snooze limited conversations until reset' })).toBeInTheDocument();
+    expect(within(card).getByTestId('fallback-model-setting')).toBeInTheDocument();
+    expect(within(card).getByRole('radiogroup', { name: 'Compact idle conversations' })).toBeInTheDocument();
+  });
+
+  it('saves a new near-limit warning (settings-ui.ac2)', () => {
+    const onChange = vi.fn();
+    render(<UsageSection formData={settings()} onSettingsChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Near-limit warning'), { target: { value: '85' } });
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ usage: expect.objectContaining({ warn_percent: 85 }) }), { debounce: true });
+    onChange.mockClear();
+    fireEvent.change(screen.getByLabelText('Near-limit warning'), { target: { value: '120' } });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('turns the fallback model off (settings-ui.ac3)', () => {
+    const onChange = vi.fn();
+    render(<UsageSection formData={settings({ fallback_model: 'gpt-5.6' })} onSettingsChange={onChange} />);
+    fireEvent.click(within(screen.getByTestId('fallback-model-setting')).getByRole('button', { name: 'Off' }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ usage: expect.objectContaining({ fallback_model: null }) }), undefined);
+  });
+
+  it('turns the composer limits readout off in the viewer prefs (settings-ui.ac4)', () => {
+    render(<UsageSection formData={settings()} onSettingsChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('switch', { name: 'Limits readout in the composer' }));
+    expect(JSON.parse(window.localStorage.getItem(PLAN_USAGE_PREFS_KEY)!).composerReadout).toBe(false);
+  });
+
+  it('saves the idle compaction mode', () => {
+    const onChange = vi.fn();
+    render(<UsageSection formData={settings()} onSettingsChange={onChange} />);
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Compact idle conversations' })).getByRole('radio', { name: 'Before the cache expires' }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ usage: expect.objectContaining({ idle_compaction: 'before_cache_expiry' }) }), undefined);
+  });
+
+  it('saves a picked fallback model', () => {
+    const onChange = vi.fn();
+    render(<UsageSection formData={settings()} onSettingsChange={onChange} />);
+    fireEvent.click(screen.getByTestId('model-picker-stub'));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ usage: expect.objectContaining({ fallback_model: 'claude-sonnet-5-5' }) }), undefined);
+  });
+});
 describe('UsageSection S2 (PAN-6055)', () => {
   it('lists every snapshot provider in the widget list and the access list from the setup route', async () => {
     const twelve = snapshot([

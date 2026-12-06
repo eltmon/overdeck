@@ -18,6 +18,23 @@ describe('MCP skill-pack tools (PAN-5683 WI-3)', () => {
     expect(api.calls).toEqual([{ method: 'GET', path: '/api/skills/packs/available' }]);
   });
 
+  it('passes query as q and returns the route JSON (PAN-6152)', async () => {
+    const json = { packs: [{ id: 'pstack', skills: ['pstack/unslop'] }], groups: [] };
+    const api = fakeApi({ 'GET /api/skills/packs/available?q=poteto': { status: 200, json } });
+    const client = await connectClient(api, ['read:state']);
+    expect(resultJson(await callTool(client, 'list_skill_packs', { query: 'poteto' }))).toEqual(json);
+    expect(api.calls).toEqual([{ method: 'GET', path: '/api/skills/packs/available?q=poteto' }]);
+  });
+
+  it('encodes a query with spaces and rejects a non-string query', async () => {
+    const api = fakeApi({ 'GET /api/skills/packs/available?q=garry%20tan': { status: 200, json: { packs: [], groups: [] } } });
+    const client = await connectClient(api, ['read:state']);
+    await callTool(client, 'list_skill_packs', { query: 'garry tan' });
+    expect(api.calls).toEqual([{ method: 'GET', path: '/api/skills/packs/available?q=garry%20tan' }]);
+    const bad = await callTool(client, 'list_skill_packs', { query: 5 });
+    expect(bad.isError).toBe(true);
+  });
+
   it('maps a 500 with a code to the route text plus the code', async () => {
     const api = fakeApi({
       'GET /api/skills/packs/available': { status: 500, json: { error: 'boom', code: 'internal' } },

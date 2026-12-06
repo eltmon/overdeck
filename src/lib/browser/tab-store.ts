@@ -4,13 +4,16 @@
  * title, history and scroll position.
  *
  * `infra.ts` is at its size cap, so this module creates the `browser_tabs` table itself, once
- * per database handle, with the idempotent `runSchemaTopUp`.
+ * per database handle, with the idempotent `runSchemaTopUp`. PAN-6039 adds `chrome_json` (the
+ * tab's viewport setting and mute) the same way.
  */
 import { getOverdeckDatabase, runSchemaTopUp } from '../overdeck/infra.js';
 import { ownerColumns, type StoredTab, type StoredTabPatch, type StoredTabRow, type TabStore } from './stored-tabs.js';
 
 const CREATE_BROWSER_TABS =
   'CREATE TABLE IF NOT EXISTS `browser_tabs` (`tab_id` text PRIMARY KEY NOT NULL, `owner_kind` text NOT NULL, `owner_ref` text, `profile_id` text NOT NULL, `url` text, `title` text NOT NULL DEFAULT \'\', `history_json` text, `scroll_json` text, `viewport_json` text NOT NULL, `hidden` integer NOT NULL DEFAULT 0, `opener_tab_id` text, `position` integer NOT NULL, `created_at` integer NOT NULL, `updated_at` integer NOT NULL)';
+
+const ADD_CHROME_JSON = 'ALTER TABLE `browser_tabs` ADD COLUMN `chrome_json` text';
 
 type Database = ReturnType<typeof getOverdeckDatabase>;
 let ensured: Database | null = null;
@@ -19,6 +22,7 @@ function database(): Database {
   const db = getOverdeckDatabase();
   if (ensured !== db) {
     runSchemaTopUp(db, CREATE_BROWSER_TABS);
+    runSchemaTopUp(db, ADD_CHROME_JSON);
     ensured = db;
   }
   return db;
@@ -34,8 +38,8 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
       const owner = ownerColumns(tab.owner);
       database()
         .prepare(
-          `INSERT OR REPLACE INTO browser_tabs (tab_id, owner_kind, owner_ref, profile_id, url, title, history_json, scroll_json, viewport_json, hidden, opener_tab_id, position, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO browser_tabs (tab_id, owner_kind, owner_ref, profile_id, url, title, history_json, scroll_json, viewport_json, hidden, opener_tab_id, position, created_at, updated_at, chrome_json)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           tab.tabId,
@@ -52,6 +56,7 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
           tab.position,
           tab.createdAt,
           tab.updatedAt,
+          json(tab.chrome),
         );
     },
     update: async (tabId: string, patch: StoredTabPatch) => {
@@ -72,6 +77,14 @@ export function createSqliteTabStore(now: () => number = Date.now): TabStore {
       if (patch.scroll !== undefined) {
         sets.push('scroll_json = ?');
         values.push(json(patch.scroll));
+      }
+      if (patch.viewport !== undefined) {
+        sets.push('viewport_json = ?');
+        values.push(JSON.stringify(patch.viewport));
+      }
+      if (patch.chrome !== undefined) {
+        sets.push('chrome_json = ?');
+        values.push(JSON.stringify({ viewportSetting: patch.chrome.viewportSetting, muted: patch.chrome.muted }));
       }
       if (sets.length === 0) return;
       database()

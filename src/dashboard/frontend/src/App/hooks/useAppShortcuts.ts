@@ -18,10 +18,12 @@ export interface AppShortcutActions {
 }
 
 const LENSES: ReadonlyArray<{ id: string; key: string; tab: Tab; label: string }> = [
+  { id: 'app.lens-loop', key: 'G L', tab: 'loop', label: 'Go to Loop' },
   { id: 'app.lens-pipeline', key: 'G P', tab: 'pipeline', label: 'Go to Pipeline' },
   { id: 'app.lens-board', key: 'G B', tab: 'kanban', label: 'Go to Board' },
   { id: 'app.lens-agents', key: 'G A', tab: 'agents', label: 'Go to Agents' },
   { id: 'app.lens-command-deck', key: 'G C', tab: 'command-deck', label: 'Go to Command Deck' },
+  { id: 'app.lens-usage', key: 'G U', tab: 'usage', label: 'Go to Usage' },
 ]
 
 export function useAppShortcuts(actions: AppShortcutActions): void {

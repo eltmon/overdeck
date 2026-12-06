@@ -46,6 +46,25 @@ Changes apply at the next launch; a running agent keeps the skills it launched w
 
 Counts are at the commit in the Source column. The add and update preview shows the counts for your commit. Each pack has its own section under [Packs](#packs).
 
+### Searching for packs
+
+Search on the Skills page matches a pack's id, its name, its author and its aliases, so you can find a pack by who wrote it: `poteto` finds `pstack`. A pack that matches this way is listed with every skill; a search that matches only some skills by name or description lists just those skills. The pack row shows the author and a one-line summary. The same search works in **Available packs**, in the **Add skills…** and **New conversation** skill lists, and for agents through the `list_skill_packs` MCP tool's `query` argument.
+
+| id | Author | Aliases |
+|---|---|---|
+| `mattpocock` | Matt Pocock | `matt pocock`, `pocock` |
+| `deft` | deftai | `directive`, `deftai` |
+| `sageox` | SageOx | `ox` |
+| `gstack` | Garry Tan | `garrytan`, `garry tan` |
+| `pstack` | poteto | `poteto`, `pstack` |
+| `atlassian` | Atlassian | `jira`, `confluence`, `rovo` |
+| `remotion` | Remotion | `remotion-dev` |
+| `hyperframes` | HeyGen | `heygen` |
+| `openmontage` | OpenMontage | `open montage`, `openmontageinc` |
+| `video-use` | Browser Use | `browser-use`, `browser use` |
+
+Wherever you pass a pack id to add skills (`pan skills add --pack`, `pan handoff --pack`, the `add_skills` MCP tool), you can also pass an alias or the author when it has no spaces, for example `pan skills add self --pack poteto`. An exact pack id always wins, and a name that matches two added packs is refused with both ids. Packs outside this table (for example `impeccable`) match on their id and skills only.
+
 ## How packs turn on and off
 
 ### Names: `pack/skill` and `pack:skill`
@@ -72,7 +91,9 @@ A conversation value for a pack skill wins first. Whole-pack toggles have no con
 | `mattpocock/grilling` on | unset | unset | only `grilling` on |
 | pack on | unset | unset | `setup-matt-pocock-skills` off (opt-in) |
 
-**Opt-in skills** are skills that change files Overdeck owns, such as `setup-matt-pocock-skills`, which edits `CLAUDE.md`/`AGENTS.md` and writes tracker docs. The pack toggle never turns them on; only a value for that skill does.
+**Opt-in skills** are skills that change files Overdeck owns, such as `setup-matt-pocock-skills`, which edits `CLAUDE.md`/`AGENTS.md` and writes tracker docs. The pack toggle never turns them on; only a value for that skill does. On the Skills page, an opt-in skill that is off while its pack is on says so on its row: "Opt-in: the pack switch does not turn this on. Use this skill's own switch."
+
+On the Skills page, a pack or pack-skill switch moves the moment you click it and shows **Saving…** beside it until the save finishes. If the save fails, the switch moves back and the row shows the error with **Retry**.
 
 ### For one conversation
 
@@ -117,6 +138,12 @@ Each way stores the new values on the conversation and then tries to load them. 
 Some changes always need a restart, because they take effect only through launch-time settings: the `deft` and `sageox` packs, gstack-runtime packs, packs that bring MCP servers, and native (non-pack) skills.
 
 An agent that adds skills to itself is mid-turn when it asks, so it gets `queued`, and the skills are available from its next turn. An agent cannot restart its own conversation; `--restart` with `self` is refused.
+
+#### Loading a Skills page change into running conversations
+
+A change on the Skills page (turning a pack or a pack skill on or off) reaches new launches only. After each successful pack or pack-skill save, the page says "Running conversations get this change at their next launch." and, when Claude Code conversations in that scope are running, offers **Load into N running conversations now**. The global page lists every running conversation; a project or issue page lists only that project's or issue's.
+
+Accepting sends each listed Claude Code conversation a **refresh**: Overdeck rebuilds its pack mount from the current global, project and issue settings and reloads its plugins in place, as above. A refresh stores nothing on the conversation, unlike `pan skills add`, so the conversation keeps following later changes on the Skills page. It also loads a pack you turned off out of the conversation. Each conversation gets one result line; `unchanged` means the conversation already had exactly these skills, so nothing was reloaded. Codex conversations are listed with "needs a restart to load it" and are never restarted by the notice; restart one yourself, or use **Add skills…**.
 
 ### Pack groups
 

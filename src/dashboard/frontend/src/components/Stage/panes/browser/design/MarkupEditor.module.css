@@ -1,0 +1,163 @@
+/* Draw mode (PAN-6040, SPEC design.draw): the frozen frame, the markup canvas and the tool bar. */
+.frame {
+  position: absolute;
+  z-index: 6;
+  overflow: hidden;
+  background: var(--background);
+}
+
+.image,
+.canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.image {
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+}
+
+.canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.chip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius-sm);
+  background: var(--surface-overlay);
+  color: var(--body-foreground);
+  font-family: 'Geist Mono', var(--font-mono), monospace;
+  font-size: 11px;
+}
+
+.error {
+  position: absolute;
+  inset: auto 12px 12px;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  color: var(--destructive);
+  font-size: 12px;
+}
+
+.textDraft {
+  position: absolute;
+  min-width: 120px;
+  padding: 0 2px;
+  border: 1px dashed var(--ring);
+  background: transparent;
+  font-family: system-ui, sans-serif;
+  outline: none;
+}
+
+.bar {
+  position: absolute;
+  bottom: 12px;
+  left: 0;
+  right: 0;
+  z-index: 8;
+  width: fit-content;
+  max-width: calc(100% - 20px);
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--border-overlay);
+  border-radius: var(--radius);
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-floating);
+}
+
+.tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--body-foreground);
+  cursor: pointer;
+}
+
+.tool:hover {
+  background: var(--accent);
+}
+
+.tool[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--ring) 14%, transparent);
+  color: var(--foreground);
+}
+
+.color {
+  width: 18px;
+  height: 18px;
+  margin: 0 1px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.color[aria-pressed='true'] {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.sep {
+  flex: 0 0 1px;
+  height: 18px;
+  margin: 0 3px;
+  background: var(--border);
+}
+
+.select {
+  height: 26px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 12px;
+}
+
+.button,
+.primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.button:disabled,
+.primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

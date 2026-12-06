@@ -270,6 +270,38 @@ describe('refusal logging (PAN-5018 FR-5)', () => {
     expect(log).not.toHaveBeenCalled();
   });
 
+  it('a closed link handshake on an RTC raw channel is logged at the always-on level with its session (PAN-6156 FR-5)', async () => {
+    const log = vi.fn();
+    const debug = vi.fn();
+    installChannelListener(http.createServer(), deps({ log, debug }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    // Stands in for an RtcDuplex (PAN-6156 FR-5: the duck-typed `session` and `remoteAddress`).
+    Object.assign(responderSide, { session: 'abcdef0123456789abcdef0123456789', remoteAddress: 'rtc:deadbeefcafebabe' });
+    const accepted = acceptRawChannel(responderSide as Duplex);
+    initiatorSide.write(encodePreamble({ linkProtocol: 1, mode: 'link', pairingId: null }));
+    await new Promise((resolve) => setImmediate(resolve));
+    initiatorSide.end();
+    await accepted;
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/^channel refused \(closed, link\): .*\(rtc rtc:deadbeefcafebabe, session abcdef01\)$/));
+    expect(debug).not.toHaveBeenCalled();
+  });
+
+  it('a closed handshake on a plain duplex stays at debug (PAN-6156 FR-5)', async () => {
+    const log = vi.fn();
+    const debug = vi.fn();
+    installChannelListener(http.createServer(), deps({ log, debug }));
+    const [initiatorSide, responderSide] = duplexPair();
+    cleanups.push(() => initiatorSide.destroy());
+    const accepted = acceptRawChannel(responderSide as Duplex);
+    initiatorSide.write(encodePreamble({ linkProtocol: 1, mode: 'link', pairingId: null }));
+    await new Promise((resolve) => setImmediate(resolve));
+    initiatorSide.end();
+    await accepted;
+    expect(debug).toHaveBeenCalledWith(expect.stringMatching(/^channel refused \(closed, link\): /));
+    expect(log).not.toHaveBeenCalled();
+  });
+
   it('logs an internal refusal through log', async () => {
     const log = vi.fn();
     const debug = vi.fn();

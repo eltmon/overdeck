@@ -72,6 +72,18 @@ describe('sameOriginResourceUrl', () => {
     expect(sameOriginResourceUrl('https://example.com/assets/chunk.js')).toBeNull();
   });
 
+  it('ignores blob: URLs, which inherit the page origin but are not server assets (PAN-6182)', () => {
+    const blobUrl = `blob:${window.location.origin}/0b5c1d2e-0000-4000-8000-000000000000`;
+    const script = document.createElement('script');
+    script.src = blobUrl;
+    const link = document.createElement('link');
+    link.href = blobUrl;
+
+    expect(sameOriginResourceUrl(script)).toBeNull();
+    expect(sameOriginResourceUrl(link)).toBeNull();
+    expect(sameOriginResourceUrl(blobUrl)).toBeNull();
+  });
+
   it('accepts the self-hosted font path as a same-origin resource', () => {
     const link = document.createElement('link');
     link.href = `${window.location.origin}/fonts/DMSans-Variable.woff2`;
@@ -93,6 +105,7 @@ describe('recovery reload circuit breaker', () => {
 
 describe('bundle-independent boot watchdog', () => {
   it('shares the same-origin guard and reload circuit breaker', () => {
+    expect(INDEX_HTML).toContain("if (url.protocol !== window.location.protocol) return null;");
     expect(INDEX_HTML).toContain("return url.origin === window.location.origin ? url.href : null;");
     expect(INDEX_HTML).toContain("var reloadCountKey = 'pan.recovery.reloadCount';");
     expect(INDEX_HTML).toContain('var maxConsecutiveReloads = 3;');

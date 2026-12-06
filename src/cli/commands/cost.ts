@@ -27,6 +27,13 @@ import { formatDisplayCost } from '../../lib/currency/display.js';
 import { syncWalFromAllProjects } from '../../lib/costs/sync-wal.js';
 import { reconcile as reconcileClaudeTranscripts, type ReconcileResult } from '../../lib/costs/reconciler.js';
 import { CostDoorLive, CostWriter, type CostReconcileSummary } from '../../lib/overdeck/cost.js';
+import {
+  createCostWritePacer,
+  DEFAULT_COST_WRITE_PACING,
+  estimateCostWriteDurationMs,
+  type CostWritePacer,
+  type CostWriteProgress,
+} from '../../lib/overdeck/cost-batch.js';
 import { getAgentRollup, getCostForIssueAggregate, getEffortRollup, type EffortRollup, type IssueAggregate } from '../../lib/overdeck/cost-sync.js';
 import { codexHome, codexSessionsRoot } from '../../lib/runtimes/storage/codex.js';
 import { piSessionsRoot, piUserAgentDir } from '../../lib/runtimes/storage/pi.js';
@@ -127,13 +134,30 @@ function printBackfillSummary(summaries: BackfillSourceSummary[], write: boolean
   }
 }
 
-export async function runCostBackfill(options: { write?: boolean } = {}): Promise<BackfillSourceSummary[]> {
-  const dryRun = !options.write;
+type BackfillSource = BackfillSourceSummary['source'];
+
+interface BackfillPassHooks {
+  /** The pacer for a source, requested just before that source runs. */
+  pacer?: (source: BackfillSource) => CostWritePacer;
+  /** Called after each source finishes. */
+  done?: (source: BackfillSource, summary: BackfillSourceSummary) => void;
+}
+
+async function runBackfillPass(dryRun: boolean, hooks: BackfillPassHooks = {}): Promise<BackfillSourceSummary[]> {
   const codexSessionRoot = codexSessionsRoot(codexHome());
   const piSessionRoot = piSessionsRoot(piUserAgentDir());
   const legacyPiAgentsRoot = join(homedir(), '.panopticon', 'agents');
-  const claude = await reconcileClaudeTranscripts({ dryRun, includePi: false });
-  const ohmypi = await Effect.runPromise(
+  const summaries: BackfillSourceSummary[] = [];
+  const finish = (summary: BackfillSourceSummary) => {
+    summaries.push(summary);
+    hooks.done?.(summary.source, summary);
+  };
+
+  finish(fromClaudeReconcile(
+    await reconcileClaudeTranscripts({ dryRun, includePi: false, pacer: hooks.pacer?.('claude') }),
+  ));
+  const ohmypiPacer = hooks.pacer?.('ohmypi');
+  finish(fromDoorReconcile('ohmypi', await Effect.runPromise(
     CostWriter.use((writer) => writer.reconcile({
       source: 'ohmypi',
       dryRun,
@@ -141,22 +165,88 @@ export async function runCostBackfill(options: { write?: boolean } = {}): Promis
         { kind: 'ohmypi-global', root: piSessionRoot },
         { kind: 'ohmypi-legacy-agents', root: legacyPiAgentsRoot },
       ],
+      pacer: ohmypiPacer,
     })).pipe(
       Effect.provide(CostDoorLive),
     ),
-  );
-  const codex = await Effect.runPromise(
-    CostWriter.use((writer) => writer.reconcile({ source: 'codex', dryRun, extraRoots: [codexSessionRoot] })).pipe(
+  )));
+  const codexPacer = hooks.pacer?.('codex');
+  finish(fromDoorReconcile('codex', await Effect.runPromise(
+    CostWriter.use((writer) => writer.reconcile({ source: 'codex', dryRun, extraRoots: [codexSessionRoot], pacer: codexPacer })).pipe(
       Effect.provide(CostDoorLive),
     ),
-  );
+  )));
+  return summaries;
+}
 
-  const summaries = [
-    fromClaudeReconcile(claude),
-    fromDoorReconcile('ohmypi', ohmypi),
-    fromDoorReconcile('codex', codex),
-  ];
-  printBackfillSummary(summaries, Boolean(options.write));
+const formatCount = (n: number) => n.toLocaleString('en-US');
+
+/** One progress line of a `pan cost backfill --write` source (PAN-6109). */
+export function formatBackfillProgress(source: BackfillSource, progress: CostWriteProgress, total: number): string {
+  const written = progress.inserted;
+  const percent = total > 0 ? Math.min(100, (written / total) * 100) : 100;
+  const elapsedS = Math.round(progress.elapsedMs / 1000);
+  const left = written === 0
+    ? '?'
+    : written >= total
+      ? '0'
+      : String(Math.round(((total - written) * progress.elapsedMs) / written / 1000));
+  return `[${source}] ${formatCount(written)} / ${formatCount(total)} new events written (${percent.toFixed(1)}%)`
+    + ` · ${elapsedS} s elapsed · about ${left} s left`;
+}
+
+/** The final line of a `pan cost backfill --write` source: actual writes next to the dry-run estimate. */
+export function formatBackfillFinish(source: BackfillSource, totals: CostWriteProgress, estimate: number): string {
+  return `[${source}] finished: ${formatCount(totals.inserted)} new events written`
+    + ` in ${Math.round(totals.elapsedMs / 1000)} s (estimated ${formatCount(estimate)})`;
+}
+
+export async function runCostBackfill(options: { write?: boolean } = {}): Promise<BackfillSourceSummary[]> {
+  if (!options.write) {
+    const summaries = await runBackfillPass(true);
+    printBackfillSummary(summaries, false);
+    return summaries;
+  }
+
+  // Dry pass first: count new events per source. One pacer per source shares
+  // its seenKeys across transcript files, so a repeated request id counts once.
+  const dryRun = await runBackfillPass(true, { pacer: () => createCostWritePacer() });
+  const estimates = new Map(dryRun.map((summary) => [summary.source, summary.eventsImported] as const));
+  const total = dryRun.reduce((sum, summary) => sum + summary.eventsImported, 0);
+  for (const summary of dryRun) {
+    console.log(`  ${summary.source}: ${formatCount(summary.eventsImported)} new cost events`);
+  }
+  if (total === 0) {
+    // Still run the write pass: it records skip verdicts.
+    console.log('No new cost events to write.');
+  } else {
+    const { maxRowsPerTx, maxLockHoldMs, pauseMs } = DEFAULT_COST_WRITE_PACING;
+    console.log(
+      `Writing ${formatCount(total)} new cost events in batches of at most ${formatCount(maxRowsPerTx)} rows`
+      + ` (lock held ≤${maxLockHoldMs} ms, then a ${pauseMs} ms pause).`,
+    );
+    console.log(`Expected database write time: about ${Math.ceil(estimateCostWriteDurationMs(total) / 1000)} s, plus transcript reading.`);
+  }
+
+  const writePacers = new Map<BackfillSource, CostWritePacer>();
+  const summaries = await runBackfillPass(false, {
+    pacer: (source) => {
+      const estimate = estimates.get(source) ?? 0;
+      const pacer = createCostWritePacer({
+        onProgress: (progress) => console.log(formatBackfillProgress(source, progress, estimate)),
+      });
+      writePacers.set(source, pacer);
+      return pacer;
+    },
+    done: (source) => {
+      const pacer = writePacers.get(source);
+      if (!pacer) return;
+      // A final progress line only for a source that wrote; an idle one prints just the finish line.
+      if (pacer.totals.transactions > 0) pacer.finish();
+      console.log(formatBackfillFinish(source, pacer.totals, estimates.get(source) ?? 0));
+    },
+  });
+  printBackfillSummary(summaries, true);
   return summaries;
 }
 
@@ -597,7 +687,7 @@ export function createCostCommand(): Command {
   cost
     .command('backfill')
     .description('Reconstruct cost events from stored harness session transcripts')
-    .option('--write', 'Persist non-duplicate reconstructed cost events')
+    .option('--write', 'Persist non-duplicate reconstructed cost events in paced batches; prints the expected write time first, then progress')
     .action(async (options) => {
       try {
         await runCostBackfill({ write: Boolean(options.write) });

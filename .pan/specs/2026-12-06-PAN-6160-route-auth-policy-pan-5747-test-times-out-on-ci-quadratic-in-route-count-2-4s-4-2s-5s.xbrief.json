@@ -1,0 +1,204 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T00:04:50Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6160: route-auth-policy PAN-5747 test times out on CI (quadratic in route count; 2.4s -> 4.2s -> >5s)",
+    "updated": "2026-12-06T00:14:21.347Z"
+  },
+  "plan": {
+    "id": "pan-6160",
+    "title": "route-auth-policy PAN-5747 test times out on CI (quadratic in route count; 2.4s -> 4.2s -> >5s)",
+    "status": "running",
+    "uid": "a68e55d1-1158-43bc-aaa6-53821ffb34f5",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-06T00:04:50Z",
+    "updated": "2026-12-06T00:14:21.347Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6160",
+        "label": "PAN-6160",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6160.md",
+        "label": "PRD draft (.pan/drafts/PAN-6160.md)",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "test",
+      "ci",
+      "performance",
+      "route-auth-policy",
+      "flaky-timeout"
+    ],
+    "narratives": {
+      "Problem": "The PAN-5747 differential case in src/dashboard/server/__tests__/route-auth-policy.test.ts walks 39,589 targets (17,704 checked) and, per target, linearly scans the 246-row ROUTE_SCOPES table twice: once in the test-local routeScope (two regex shape() calls per row) and once through the production requiredScopeFor via gateScope. Its cost grows roughly quadratically with the route count; CI duration went 2391 ms -> 4180 ms -> over the 5 s default, failing main CI test-shard (4/4) on 2c786781767. A measured probe shows requiredScopeFor is ~1007 ms and routeScope ~377 ms of a ~1561 ms loop, so the issue's suggested routeScope Map alone would not meet its own under-2s-on-CI bar.",
+      "Proposal": "Test-only fix in route-auth-policy.test.ts: (1) build a Map from ROUTE_SCOPES keyed by `${method} ${shape(path)}` once, first row wins, and look routeScope up in it; (2) memoize gateScope per `${method} ${judged}` (only ~1,672 distinct keys among ~17,716 calls), caching null results (a stored null is a hit); (3) give the case an explicit `{ timeout: 30_000 }` options argument with a comment. Measured effect: loop ~270 ms locally (about 1 s on CI). Also add a short docs/TESTING.md subsection describing the technique for CPU-bound differential corpora. Production route-scopes.ts stays unchanged.",
+      "NonGoals": "- Changing requiredScopeFor, pathMatches or ROUTE_SCOPES in src/dashboard/server/route-scopes.ts (production auth boundary; issue marks indexing optional)\n- Any production memoization of route-scope lookups (an unbounded cache keyed by request input)\n- Changing src/dashboard/server/__tests__/gate-router-differential.test.ts or gate-target-variants.ts\n- Raising the global testTimeout in vitest.config.ts, moving the test to a .slow.test.ts file, or shrinking the variant corpus\n- Asserting on the test's own wall-clock duration inside the test\n- Changing the `checked > 10_000` or `disagreements` assertions, the router registration, or the loop body\n- A changelog.d entry (the change is not user-facing)"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Fix both lookups in the test (routeScope Map plus gateScope memo), not only the routeScope Map the issue lists.",
+        "rationale": "Probe on 2c786781767: requiredScopeFor via gateScope costs 898-1007 ms and routeScope 377 ms of a ~1561 ms loop. The Map alone leaves ~1.2 s locally, about 3.5-4 s on CI at the observed 3.1-3.7x CI factor, missing the issue's under-2s acceptance. The memo cuts gateScope to 104 ms with zero mismatches because only 1,672 of 17,716 keys are distinct."
+      },
+      {
+        "summary": "Keep production route-scopes.ts unchanged; do not index ROUTE_SCOPES in requiredScopeFor.",
+        "rationale": "The issue calls production indexing optional and 'not required here', conditional on production profiles. One production call costs ~57 us, negligible per request, and requiredScopeFor is the auth boundary for registry credentials. A probed index (38 ms, zero mismatches) is possible later if profiles ever justify it. The work agent escalates via pan ask only if the test-only fix still measures 500 ms or more locally."
+      },
+      {
+        "summary": "Use the options-object timeout form it(name, { timeout: 30_000 }, fn) instead of a numeric third argument.",
+        "rationale": "docs/TESTING.md ('Real-I/O tests over the 5 s default') documents the options-object form and other tests use it (summary-fork-handoff.test.ts). Same effect as the issue's suggestion, in the repo's convention."
+      },
+      {
+        "summary": "Add a short docs/TESTING.md subsection for CPU-bound differential corpora instead of declaring no docs impact.",
+        "rationale": "The PRD rule requires a docs work item; the technique (precompute/memoize pure lookups, explicit timeout, never memoize production lookups by request input) generalizes to the next differential test that grows with the route table."
+      }
+    ],
+    "items": [
+      {
+        "id": "test-lookups-and-timeout",
+        "title": "Make the PAN-5747 loop's routeScope and gateScope lookups O(1) and give the case an explicit 30 s timeout",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T00:04:50Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "test",
+          "issueLabel": "pan-6160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/route-auth-policy.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/route-auth-policy.test.ts --reporter verbose",
+            "npm run typecheck",
+            "npm run lint",
+            "git diff --name-only origin/main...HEAD"
+          ],
+          "expected_outputs": [
+            "route-auth-policy.test.ts: every case passes, and the verbose line for the PAN-5747 case shows a duration under 500 ms (baseline 1176 ms)",
+            "typecheck completes without errors",
+            "lint completes without errors",
+            "the diff lists only route-auth-policy.test.ts, docs/TESTING.md and .pan/ planning artifacts; src/dashboard/server/route-scopes.ts is absent"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD .pan/drafts/PAN-6160.md WI-1 exactly. In src/dashboard/server/__tests__/route-auth-policy.test.ts only: (1) change the PAN-5747 `it(...)` (grep `it('never lets the gate judge a target by a weaker scope`) to `it(name, { timeout: 30_000 }, () => {...})` with a two-line comment above it saying it walks every hostile variant of every gated route (more than 10k targets) and outgrows the 5 s default on loaded CI runners (PAN-6160). (2) Replace `const gateScope = (method, path) => ... requiredScopeFor(method, path)` with a memoized version: `const gateScopes = new Map<string, AccessTokenScope | null>()`; key = `${method} ${path}`; `const cached = gateScopes.get(key); if (cached !== undefined) return cached;` (values are AccessTokenScope | null, never undefined, so a stored null is a hit; no non-null assertion) then compute exactly the old expression (`!isGatedPath(path) || REMOTE_GATE_ALLOWLIST.has(key) ? null : requiredScopeFor(method, path)`), store it (including null) and return it. (3) Before `routeScope`, build `const ownRowScopes = new Map<string, AccessTokenScope>()` by looping ROUTE_SCOPES in order with key `${row.method} ${shape(row.path)}` and `if (!ownRowScopes.has(key)) ownRowScopes.set(key, row.scope)` (first row wins, as `find` did); in routeScope replace `ROUTE_SCOPES.find(...)?.scope ?? 'admin'` with `ownRowScopes.get(`${method} ${shape(path)}`) ?? 'admin'`, keeping the REMOTE_GATE_ALLOWLIST check and the doc comment. (4) Extend the import line to `import { scopeSatisfies, type AccessTokenScope } from '../../../lib/access-tokens.js';`. Do not touch the loop body, the router registration, or the two expect lines. Then run the uncommitted negative control: delete the `{ method: 'GET', path: '/api/issues/resource-allocated', scope: 'admin' },` row in src/dashboard/server/route-scopes.ts, run `npx vitest run src/dashboard/server/__tests__/route-auth-policy.test.ts -t \"PAN-5747\"`, confirm it fails with a disagreement naming /api/issues/resource-allocated, then `git restore src/dashboard/server/route-scopes.ts`, and record the result (row deleted, disagreement seen) in the body of this item's commit message. If the control shows no effect, purge node_modules/.experimental-vitest-cache (Vitest fsModuleCache can serve a stale transform of route-scopes.ts) and rerun before concluding. If that row produces no disagreement, verify against an unmodified test first and use any row whose removal does change the base result; record which row in the commit message body. If the fixed case still measures 500 ms or more locally, stop and `pan ask` with the number instead of changing production code."
+        },
+        "items": [
+          {
+            "id": "test-lookups-and-timeout.ac1",
+            "title": "Given the diff, when routeScope is read, then it returns `ownRowScopes.get(...)` from a Map built once from ROUTE_SCOPES with an `if (!ownRowScopes.has(key))` guard, and no `ROUTE_SCOPES.find` call remains in the PAN-5747 case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-lookups-and-timeout.ac2",
+            "title": "Given the diff, when gateScope is called twice with the same method and judged path, then the second call returns the cached value (`gateScopes.get(key) !== undefined`) without calling requiredScopeFor, and a null (open) result is stored and returned as null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-lookups-and-timeout.ac3",
+            "title": "The PAN-5747 `it` call passes `{ timeout: 30_000 }` as its second argument under a comment naming more than 10k targets, and `git diff origin/main -- src/dashboard/server/__tests__/route-auth-policy.test.ts` shows no removed or changed line containing `toBeGreaterThan(10_000)` or `expect(disagreements).toEqual([])`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-lookups-and-timeout.ac4",
+            "title": "When `npx vitest run src/dashboard/server/__tests__/route-auth-policy.test.ts --reporter verbose` runs, then it exits 0 with every case passing and reports the PAN-5747 case under 500 ms (baseline 1176 ms on 2c786781767)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "test-lookups-and-timeout.ac5",
+            "title": "Given the route-scopes.ts row `GET /api/issues/resource-allocated` is temporarily deleted, when the PAN-5747 case runs, then it fails with a disagreement naming that path; the item's commit message body records this result and `git diff --name-only origin/main...HEAD` does not list src/dashboard/server/route-scopes.ts",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-testing-differential-corpora",
+        "title": "Add a docs/TESTING.md subsection for CPU-bound differential corpora over the 5 s default",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T00:04:50Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "docs",
+          "issueLabel": "pan-6160",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/TESTING.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "grep -n \"### CPU-bound differential corpora over the 5 s default\" docs/TESTING.md",
+            "grep -n \"### Real-I/O tests over the 5 s default\" docs/TESTING.md"
+          ],
+          "expected_outputs": [
+            "the first grep prints exactly one line, with a line number lower than the line number the second grep prints"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Insert the subsection from PRD .pan/drafts/PAN-6160.md WI-2 verbatim directly before the heading `### Real-I/O tests over the 5 s default` in docs/TESTING.md. It explains that a differential test running every variant of every route grows with routes x table rows, tells readers to build each lookup once as a Map keyed by the compared string (first row wins), memoize pure per-target lookups by input, give the case `it(name, { timeout: 30_000 }, fn)`, never memoize a production lookup keyed by request input, and names the PAN-5747 case in src/dashboard/server/__tests__/route-auth-policy.test.ts (PAN-6160) as the example. Change nothing else in the file."
+        },
+        "items": [
+          {
+            "id": "docs-testing-differential-corpora.ac1",
+            "title": "docs/TESTING.md renders a `### CPU-bound differential corpora over the 5 s default` heading placed immediately before `### Real-I/O tests over the 5 s default`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-testing-differential-corpora.ac2",
+            "title": "The new subsection names `src/dashboard/server/__tests__/route-auth-policy.test.ts`, shows `it(name, { timeout: 30_000 }, fn)`, and states that a production lookup keyed by request input is never memoized",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [],
+    "metadata": {
+      "canonicalFilename": "2026-12-06-PAN-6160-route-auth-policy-pan-5747-test-times-out-on-ci-quadratic-in-route-count-2-4s-4-2s-5s.xbrief.json",
+      "promotionIntent": "automatic"
+    }
+  },
+  "status": "active"
+}

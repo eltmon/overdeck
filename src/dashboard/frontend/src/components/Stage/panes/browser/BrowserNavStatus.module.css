@@ -1,0 +1,47 @@
+/* Navigation status (PAN-6039 WI-23, SPEC pane.page). Quiet overlays; no colour signal. */
+
+.bubble {
+  position: absolute;
+  z-index: 4;
+  left: 6px;
+  bottom: 6px;
+  max-width: 60%;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  color: var(--muted-foreground);
+  font-family: var(--font-mono-ui, var(--font-mono));
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.line {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12.5px;
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}
+
+.action {
+  border: none;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

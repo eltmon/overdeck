@@ -1,7 +1,9 @@
 import type { PlanUsageSetup } from '@overdeck/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { selectPlanUsage, useDashboardStore } from '../../../lib/store';
+import { ModelSelect, useAvailableModels } from '../../shared/ModelPicker';
+import { usageSettingsFrom } from '../../plan-usage/useUsageSettings';
 import { usePlanUsagePrefs } from '../../plan-usage/usePlanUsagePrefs';
 import { Toggle } from '../Shared/Toggle';
 import { type SettingsConfig } from '../types';
@@ -18,6 +20,92 @@ interface UsageSectionProps {
 
 const ROW = 'list-row flex items-center justify-between gap-4 px-4 py-3 rounded-lg';
 const PROVIDERS = [{ id: 'claude', name: 'Claude' }, { id: 'codex', name: 'Codex' }];
+
+function SettingRow({ title, detail, titleId, children }: { title: string; detail: string; titleId?: string; children: React.ReactNode }) {
+  return (
+    <div className={ROW}>
+      <div className="min-w-0">
+        <span id={titleId} className="text-sm font-medium text-foreground">{title}</span>
+        <p className="text-xs text-muted-foreground mt-0.5">{detail}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** PAN-6057 WI-27: the limit settings (`usage:` in config.yaml), mockup lines 187-193. */
+function LimitSettingsCard({ formData, setUsage }: {
+  formData: SettingsConfig;
+  setUsage: (patch: NonNullable<SettingsConfig['usage']>, opts?: { debounce?: boolean }) => void;
+}) {
+  const usage = usageSettingsFrom(formData);
+  const [warnDraft, setWarnDraft] = useState(String(usage.warnPercent));
+  // The shared select, not the composer's ModelPicker: that one re-selects the stored default
+  // model after it loads, which here would overwrite the saved fallback model.
+  const { groups } = useAvailableModels();
+  const fallbackLabelId = useId();
+  return (
+    <div className="mt-6" data-testid="usage-limit-settings">
+      <h3 className="px-4 text-sm font-semibold text-foreground mb-2">When a limit is near or reached</h3>
+      <div className="space-y-1">
+        <SettingRow title="Near-limit warning" detail="Warns in Needs you and the activity log when a plan window reaches this share used.">
+          <label className="inline-flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+            <input
+              type="number"
+              min={50}
+              max={99}
+              aria-label="Near-limit warning"
+              className="w-14 rounded-md border border-border bg-background px-1.5 py-1 font-mono-ui text-foreground"
+              value={warnDraft}
+              onChange={(event) => {
+                setWarnDraft(event.target.value);
+                const value = Number(event.target.value);
+                if (Number.isInteger(value) && value >= 50 && value <= 99) setUsage({ warn_percent: value }, { debounce: true });
+              }}
+            />
+            % used
+          </label>
+        </SettingRow>
+        <SettingRow title="Notify me near a limit" detail="A desktop notification (and speech, when on) when a window crosses the warning or a session stops on a limit.">
+          <Toggle checked={usage.notify} ariaLabel="Notify me near a limit" onChange={(checked) => setUsage({ notify: checked })} />
+        </SettingRow>
+        <SettingRow title="Continue after a limit resets" detail="At the reset, Overdeck sends &quot;The usage limit has reset; continue where you stopped.&quot; to every conversation and agent that stopped on the limit.">
+          <Toggle checked={usage.autoContinue} ariaLabel="Continue after a limit resets" onChange={(checked) => setUsage({ auto_continue: checked })} />
+        </SettingRow>
+        <SettingRow title="Snooze limited conversations until reset" detail="A conversation that stops on a limit leaves your list until the limit resets.">
+          <Toggle checked={usage.snoozeLimited} ariaLabel="Snooze limited conversations until reset" onChange={(checked) => setUsage({ snooze_limited: checked })} />
+        </SettingRow>
+        <SettingRow titleId={fallbackLabelId} title="Fallback model" detail="Used for new conversations when the default model's plan is out of usage. Off: never substituted.">
+          <div className="flex shrink-0 items-center gap-2" data-testid="fallback-model-setting">
+            {usage.fallbackModel === null && <span className="text-xs text-muted-foreground">Off ·</span>}
+            <ModelSelect label="Fallback model" labelId={fallbackLabelId} value={usage.fallbackModel ?? ''} groups={groups} onChange={(modelId) => setUsage({ fallback_model: modelId })} />
+            <button
+              type="button"
+              aria-pressed={usage.fallbackModel === null}
+              disabled={usage.fallbackModel === null}
+              className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-50"
+              onClick={() => setUsage({ fallback_model: null })}
+            >
+              Off
+            </button>
+          </div>
+        </SettingRow>
+        <SettingRow title="Compact idle conversations" detail="A Claude Code conversation idle past its 60-minute prompt cache re-reads its whole history on the next message.">
+          <Segmented
+            label="Compact idle conversations"
+            value={usage.idleCompaction}
+            options={[
+              { value: 'on_return', label: 'When you return' },
+              { value: 'before_cache_expiry', label: 'Before the cache expires' },
+              { value: 'never', label: 'Never' },
+            ]}
+            onChange={(idle_compaction) => setUsage({ idle_compaction })}
+          />
+        </SettingRow>
+      </div>
+    </div>
+  );
+}
 
 function Segmented<T extends string | number>({ label, value, options, onChange }: {
   label: string;
@@ -71,8 +159,8 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
   const claudePolling = formData.usage?.claude_polling ?? true;
   const refreshMinutes = formData.usage?.refresh_minutes ?? 5;
   const zaiSite = formData.usage?.zai_site ?? setup?.zaiSite ?? 'z.ai';
-  const setUsage = (patch: NonNullable<SettingsConfig['usage']>) =>
-    onSettingsChange({ ...formData, usage: { ...formData.usage, ...patch } });
+  const setUsage = (patch: NonNullable<SettingsConfig['usage']>, opts?: { debounce?: boolean }) =>
+    onSettingsChange({ ...formData, usage: { ...formData.usage, ...patch } }, opts);
 
   return (
     <section id="usage" className="py-6 scroll-mt-4">
@@ -108,6 +196,18 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
 
         <div className="list-row rounded-lg px-4 py-3">
           <div className="min-w-0">
+            <span className="text-sm font-medium text-foreground">Limits readout in the composer</span>
+            <p className="text-xs text-muted-foreground mt-0.5">The plan windows beside the context meter in every conversation.</p>
+          </div>
+          <Toggle
+            checked={prefs.composerReadout}
+            ariaLabel="Limits readout in the composer"
+            onChange={(checked) => setPrefs({ composerReadout: checked })}
+          />
+        </div>
+
+        <div className={ROW}>
+          <div className="min-w-0">
             <span className="text-sm font-medium text-foreground">Providers in the widget</span>
             <p className="text-xs text-muted-foreground mt-0.5">Hidden providers, and providers that are not set up, still appear in the Usage popover.</p>
           </div>
@@ -127,6 +227,18 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
               </label>
             ))}
           </div>
+        </div>
+
+        <div className={ROW}>
+          <div className="min-w-0">
+            <span className="text-sm font-medium text-foreground">Ask before using a Codex reset credit</span>
+            <p className="text-xs text-muted-foreground mt-0.5">Reset now in the Codex usage drill-in shows a confirmation first. A credit, once used, cannot be given back.</p>
+          </div>
+          <Toggle
+            checked={prefs.confirmResetCredit}
+            ariaLabel="Ask before using a Codex reset credit"
+            onChange={(checked) => setPrefs({ confirmResetCredit: checked })}
+          />
         </div>
 
         <div className={ROW}>
@@ -169,6 +281,7 @@ export function UsageSection({ formData, onSettingsChange }: UsageSectionProps) 
           </>
         )}
       </div>
+      <LimitSettingsCard formData={formData} setUsage={setUsage} />
     </section>
   );
 }

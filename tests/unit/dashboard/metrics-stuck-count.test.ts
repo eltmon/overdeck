@@ -8,7 +8,7 @@
  * An issue that satisfies BOTH criteria must count as 1, not 2.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mocks — declared before any imports that trigger module resolution
@@ -43,12 +43,24 @@ vi.mock('../../../src/dashboard/server/services/domain-services.js', () => ({
   EventStoreService: {},
 }));
 
+// PAN-6151: the derived stuck set reads panes and per-issue derived state.
+const mockGetBackendPanes = vi.fn();
+vi.mock('../../../src/dashboard/server/services/backend-inventory.js', () => ({
+  getBackendPanes: (...args: unknown[]) => mockGetBackendPanes(...args),
+}));
+const mockGetDerivedIssueState = vi.fn();
+vi.mock('../../../src/dashboard/server/services/derived-issue-state.js', () => ({
+  getDerivedIssueState: (...args: unknown[]) => mockGetDerivedIssueState(...args),
+}));
+
 // Import REAL helpers from the route module so tests exercise actual production
 // code, not copied mirrors.
 import {
+  _resetStuckCacheForTests,
   buildAgentIssueMap,
   buildMetricsSummaryPayload,
   computeStuckCount as realComputeStuckCount,
+  getStuckIssueIdsCached,
 } from '../../../src/dashboard/server/routes/metrics.js';
 
 // ---------------------------------------------------------------------------
@@ -231,5 +243,70 @@ describe('buildMetricsSummaryPayload', () => {
       sampledAt: '2026-07-03T12:00:00.000Z',
       windowMs: 60_000,
     });
+  });
+});
+
+// PAN-6151: the derived stuck set is single-flight and its cache age counts
+// from when the reads settle.
+describe('getStuckIssueIdsCached', () => {
+  const pane = (issue: string) => ({ id: `pane-${issue}`, issue, state: 'running' });
+  const stuckWithOpenPr = (issueId: string) => ({
+    issueId,
+    state: 'in-review',
+    attention: 'stuck',
+    pr: { url: 'https://example.test/pr/1', number: 1, reviewState: 'review-requested', checks: 'green', mergeable: true, merged: false },
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1_800_000_000_000);
+    _resetStuckCacheForTests();
+    mockGetBackendPanes.mockReset();
+    mockGetDerivedIssueState.mockReset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shares one computation between concurrent requests (ac1)', async () => {
+    mockGetBackendPanes.mockResolvedValue([pane('PAN-1'), pane('PAN-2')]);
+    mockGetDerivedIssueState.mockImplementation(async (issueId: string) => ({ issueId, state: 'working' }));
+
+    const [a, b] = await Promise.all([getStuckIssueIdsCached(), getStuckIssueIdsCached()]);
+
+    expect(a).toBe(b);
+    expect(mockGetDerivedIssueState).toHaveBeenCalledTimes(2);
+    expect(mockGetDerivedIssueState.mock.calls.map(([id]) => id).sort()).toEqual(['PAN-1', 'PAN-2']);
+  });
+
+  it('counts a stuck issue with an open PR (ac2)', async () => {
+    mockGetBackendPanes.mockResolvedValue([pane('PAN-7'), pane('PAN-8')]);
+    mockGetDerivedIssueState.mockImplementation(async (issueId: string) => (
+      issueId === 'PAN-7' ? stuckWithOpenPr(issueId) : { issueId, state: 'working' }
+    ));
+
+    const stuck = await getStuckIssueIdsCached();
+
+    expect([...stuck]).toEqual(['PAN-7']);
+  });
+
+  it('dates the cache from when a slow read settles (ac3)', async () => {
+    mockGetBackendPanes.mockResolvedValue([pane('PAN-7')]);
+    mockGetDerivedIssueState.mockImplementation((issueId: string) => new Promise((resolve) => {
+      setTimeout(() => resolve(stuckWithOpenPr(issueId)), 8_000);
+    }));
+
+    const first = getStuckIssueIdsCached();
+    await vi.advanceTimersByTimeAsync(8_000);
+    const firstSet = await first;
+    expect([...firstSet]).toEqual(['PAN-7']);
+    expect(mockGetDerivedIssueState).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(4_000);
+    const second = await getStuckIssueIdsCached();
+
+    expect(second).toBe(firstSet);
+    expect(mockGetDerivedIssueState).toHaveBeenCalledTimes(1);
   });
 });

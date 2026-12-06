@@ -1,0 +1,1193 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-06T04:29:06Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6022: Conversation turn card ('N files changed') missing: change turnIds don't match the turn's assistant ids",
+    "updated": "2026-12-06T06:37:27.718Z"
+  },
+  "plan": {
+    "id": "pan-6022",
+    "title": "Conversation turn card ('N files changed') missing: change turnIds don't match the turn's assistant ids",
+    "status": "running",
+    "uid": "4f852016-6981-4ef7-ab6a-adcd6aad3e90",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 6,
+    "created": "2026-12-06T04:29:06Z",
+    "updated": "2026-12-06T06:37:27.718Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6022",
+        "label": "PAN-6022",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6022.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "conversations",
+      "changes",
+      "checkpoints",
+      "git",
+      "turn-card"
+    ],
+    "metadata": {
+      "sizeJustification": "Inseparable: the turn snapshot capture (WI-1..WI-5) is dead code without the reader (WI-6..WI-9), the reader has no data without the capture, and the operator's acceptance (a Bash-only turn shows its card without a reload while a sibling shows none) needs capture, reader, own-line counts and the freshness path together. Each of the 15 items is small and the DAG fans out after two foundation items; 7 'subsystems' are counted only because docs, changelog and the hook script sit in separate top-level folders.",
+      "canonicalFilename": "2026-12-06-PAN-6022-conversation-turn-card-n-files-changed-missing-change-turnids-don-t-match-the-turn-s-assistant-ids.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "A conversation's changed files come only from its edit records (Edit/Write tool calls). A turn that changes files through shell commands (heredocs, sed, scripts) leaves no record, so it gets no 'N files changed' turn card, the header Changes count, sidebar row and every Changes-tab scope show nothing, and a sibling conversation that once edited the same file is credited with the shell-written lines because uncommitted counts are whole-file git diff HEAD counts. The title's 'turnIds don't match' claim does not reproduce (8 of 8 full-window conversations match); it is the same edit-record gap.",
+      "Proposal": "Snapshot the conversation's folder as hidden git refs at each turn's begin (dashboard send, Claude UserPromptSubmit) and end (conversation idle event) under refs/pan/turn/<tmuxSession>/tb-|te-, in primary checkouts too. Derive each turn's changed paths from its own begin→end diff limited to the cwd subtree, split ownership with siblings using edit records and shell commands that name the file, merge that evidence into the /changes uncommitted list keyed by the turn's anchor id, count only own lines, and keep the answer fresh with a cache generation counter, an awaited pending end capture and one client refetch 3 s after the turn ends. Every surface (header, sidebar, turn card, Changes tab, All turns, gutter) reads /changes, so they all follow.",
+      "NonGoals": "- No change to GET /diffs and GET /diffs/:turnId (per-turn chips in the diff window keep using edit records)\n- No crediting of commits from snapshot diffs; commit attribution stays trailer and tool-output based\n- No new idle emission for non-Claude harnesses; they get git evidence only when a begin snapshot and an idle event both exist\n- No detection of foreign writers outside conversation transcripts (IDE, work agent in the same worktree, dev server) inside a turn's window\n- Concurrent shell edits of one file by two conversations in one window are credited to neither\n- No change to rewind, its rw- refs, restore, or the agent activity checkpoints\n- No speed-up of checkpoint capture (temp index seeding)\n- No naming of other conversations from their git evidence; otherConversations still comes from edit records\n- No parser re-keying change for fileEditsByAssistantId\n- A user-interrupted turn gets no Stop hook and no te- snapshot; it falls back to edit records\n- While a turn is still running only its edit records show; its shell edits appear once its end snapshot exists"
+    },
+    "autoDecisions": [
+      {
+        "summary": "Derive turn changes from per-turn begin/end git snapshots (tb-/te- refs) rather than fixing the transcript parser",
+        "rationale": "The operator's 2026-12-06 issue comment scopes the fix to git in the conversation's cwd with per-turn checkpoint refs as the base; the turnId-mismatch claim did not reproduce on 8 conversations."
+      },
+      {
+        "summary": "Use a new tb-/te- id family captured in primary checkouts too, invisible to rewind",
+        "rationale": "The repro runs in a primary checkout where rw- snapshots are skipped; a separate family needs no rewind change because parseRewindSnapshotId requires rw-."
+      },
+      {
+        "summary": "Strict pairing: a turn needs its own begin and end snapshot; no fallback to the previous end or next begin",
+        "rationale": "Fallbacks would credit edits made between turns by the operator or a sibling, breaking 'never credit a conversation with another's lines'."
+      },
+      {
+        "summary": "Ambiguous overlap (a sibling's edit record or shell command naming the file in the same window) credits neither conversation unless this conversation's own edit record names the file",
+        "rationale": "Directly implements the operator's 'never credit a conversation with another's lines' while sibling reads alone never block attribution."
+      },
+      {
+        "summary": "Uncommitted additions/deletions count own lines only (numstat minus other lines), and files with no own lines are dropped",
+        "rationale": "Needed for the sibling to show none of the shell-written changes; the UI note already promises 'Only this conversation's lines are counted'."
+      },
+      {
+        "summary": "Freshness via an in-process snapshot generation counter in the cache stamp, awaiting a pending end capture, and one client refetch 3 s after isWorking turns false",
+        "rationale": "Avoids a new domain event and contract change while making the card appear without a reload inside and outside a Stage."
+      },
+      {
+        "summary": "The UserPromptSubmit route waits up to 3 s for the begin snapshot and the hook's curl timeout rises to 4 s",
+        "rationale": "The hook blocks Claude Code before the model call, so the begin snapshot precedes the first tool; a typical capture takes under a second (measured ~0.8 s hashing on this repo)."
+      },
+      {
+        "summary": "Per-turn diff chips in the pop-out diff window stay on edit records",
+        "rationale": "Outside the operator's stated surfaces (header count, turn card, Changes panel); All turns is fixed because it reads /changes."
+      },
+      {
+        "summary": "Own-line counting uses unfiltered line sets from edit records and turn diffs, not writtenLinesOf",
+        "rationale": "writtenLinesOf drops new lines also present in the old text, so a re-indent by a file's only editor would look foreign and the file would be dropped; unfiltered sets keep solo counts equal to numstat while still excluding a sibling's lines."
+      },
+      {
+        "summary": "A sibling shell call that names a file excludes it even if it only reads the file",
+        "rationale": "Telling shell reads from writes is unreliable; the cost is a missing row, never a wrongly credited one, matching the operator's rule."
+      },
+      {
+        "summary": "Capture a begin snapshot in startConversationRuntime before the first message",
+        "rationale": "The first message bypasses the dashboard-send path; Claude's hook covers it, but other harnesses would otherwise have no begin snapshot for turn 1."
+      }
+    ],
+    "items": [
+      {
+        "id": "turn-snapshots-module",
+        "title": "Add the turn snapshot module (tb-/te- refs, capture, list, prune, delete, idle listener)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/conversations/turn-snapshots.ts",
+            "tests/unit/lib/conversations/turn-snapshots.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/conversations/turn-snapshots.test.ts tests/unit/lib/conversations/rewind-snapshots.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "turn-snapshots.test.ts and rewind-snapshots.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "NFR-1",
+            "NFR-2",
+            "NFR-4"
+          ],
+          "foundationFor": [
+            "begin-on-dashboard-send",
+            "begin-on-user-prompt-submit",
+            "end-on-conversation-idle",
+            "delete-turn-snapshots-with-conversation",
+            "turn-evidence-module",
+            "shell-edit-regression-test",
+            "begin-on-first-message"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-1 exactly: new src/lib/conversations/turn-snapshots.ts with the listed exports and rules 1-8 (id regex /^t([be])-(\\d+)-([0-9a-z]{4})$/, non-safety rw- ids parse as 'begin', capture via captureCheckpoint wrapped in an Effect.timeout budget, never throws, works in primary checkouts, begin dedup, end coalescing + 2 s cooldown, per-session generation counter, pendingTurnEnd, prune keeps newest 400 tb-/te- and never touches rw-, delete removes only tb-/te-, handleConversationActivityForSnapshots(event, { lookupConversation }) captures an end snapshot for idle activity of conv-* sessions then prunes; the lookup is a required injected dep so turn-snapshots.ts never imports src/lib/overdeck/conversations.ts). Async execFile only. Tests on a real temp repo with the isolated git fixture env; fake timers for cooldown and budget cases."
+        },
+        "items": [
+          {
+            "id": "turn-snapshots-module.ac1",
+            "title": "Given a git repo with no linked worktrees, when captureTurnSnapshot({tmuxSession:'conv-x',cwd},'begin') runs, then a ref matching refs/pan/turn/conv-x/tb-<ms>-<rand4> exists and the function returns that id; for a non-git folder it returns null and spawns no git",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshots-module.ac2",
+            "title": "Given an end capture in flight for a session, when captureTurnSnapshot(conv,'end') is called again, then both calls resolve to the same id and exactly one te- ref is written; a third call within 2,000 ms (fake timers) returns null",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshots-module.ac3",
+            "title": "Given an injected capture that never settles, when captureTurnSnapshot runs with budgetMs 3000 and fake timers advance 3,000 ms, then it resolves null and does not throw",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshots-module.ac4",
+            "title": "Given 401 tb-/te- refs and 3 rw- refs for a session, when pruneTurnSnapshots runs, then 400 tb-/te- refs remain and all 3 rw- refs are preserved; deleteTurnSnapshots then removes every tb-/te- ref and keeps the rw- refs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-snapshots-module.ac5",
+            "title": "When handleConversationActivityForSnapshots receives agent.activity_changed {agentId:'conv-x', activity:'idle'} and the injected lookupConversation returns a row, it calls capture(conv,'end') once; for activity 'working', for agentId 'agent-pan-1', or when the lookup returns null it calls nothing; parseRewindSnapshotId returns null for tb-/te- ids; turn-snapshots.ts contains no import of overdeck/conversations",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "begin-on-dashboard-send",
+        "title": "Take the turn's begin snapshot on dashboard sends in primary checkouts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-message.ts",
+            "src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-message-rewind-snapshot.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-message-rewind-snapshot.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-2: replace the rewind snapshot block (search '// PAN-5852: the \"before this message\" snapshot') with the after-snippet: keep the rw- id, call noteTurnBegin with its capturedAtMs and prune as today; when there is no rw- id and isRewindSnapshotTarget(conv.cwd) resolves false, await captureTurnSnapshot(conv,'begin'). A worktree whose rw- capture failed does not retry with tb-. Simulate a primary checkout in tests by mocking isRewindSnapshotTarget to resolve false."
+        },
+        "items": [
+          {
+            "id": "begin-on-dashboard-send.ac1",
+            "title": "Given isRewindSnapshotTarget resolves false for a git repo, when a dashboard message is sent, then exactly one refs/pan/turn/<session>/tb-* ref and no rw-* ref exist at delivery time",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-dashboard-send.ac2",
+            "title": "Given a worktree target, when a dashboard message is sent, then exactly one rw-* ref and no tb-* ref exist, and noteTurnBegin is called with the rw- id's capturedAtMs",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-dashboard-send.ac3",
+            "title": "Given a begin capture that never settles, when fake timers advance 5,000 ms, then the message is still delivered exactly once",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "begin-on-user-prompt-submit",
+        "title": "Take the turn's begin snapshot on Claude Code UserPromptSubmit before answering the hook",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/routes/hooks.ts",
+            "sync-sources/hooks/user-prompt-submit-hook*",
+            "src/dashboard/server/routes/__tests__/hooks-user-prompt.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/routes/__tests__/hooks-user-prompt.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "hooks-user-prompt.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-2",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-3: HandleUserPromptSubmitBodyOptions gains captureTurnBegin (default captureTurnSnapshot(conv,'begin',{budgetMs:3000, skipIfBeganWithinMs:TURN_BEGIN_DEDUP_MS})); after healFailedForkVerdictOnLiveActivity(conv) in handleUserPromptSubmitBody, await it with .catch(() => undefined). In sync-sources/hooks/user-prompt-submit-hook change only the /api/hooks/user-prompt-submit curl from '-m 1' to '-m 4' and add the PAN-6022 comment."
+        },
+        "items": [
+          {
+            "id": "begin-on-user-prompt-submit.ac1",
+            "title": "Given a body whose session_id maps to a conversation, when handleUserPromptSubmitBody runs, then the injected captureTurnBegin is called once with that conversation and the returned promise resolves only after the capture resolves",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-user-prompt-submit.ac2",
+            "title": "Given an unknown session_id, when handleUserPromptSubmitBody runs, then captureTurnBegin is never called and the result is { ok: true }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-user-prompt-submit.ac3",
+            "title": "Given captureTurnBegin rejects, when handleUserPromptSubmitBody runs, then it still resolves { ok: true, conversationName }",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-user-prompt-submit.ac4",
+            "title": "Given sync-sources/hooks/user-prompt-submit-hook, grep for the /api/hooks/user-prompt-submit curl returns a line containing 'curl -s -m 4', and every other curl in that script still contains '-m 1'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "end-on-conversation-idle",
+        "title": "Subscribe the idle-edge end snapshot listener in domain services",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/services/domain-services.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "npx vitest run tests/unit/dashboard/domain-services.test.ts"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "domain-services.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-4: directly before the '// PAN-1635: bridge Claude-native compaction' block add store.subscribe((event) => handleConversationActivityForSnapshots(event, { lookupConversation: getConversationByTmuxSession })) with the PAN-6022 comment. No other change; the listener's behavior is tested in turn-snapshots.test.ts."
+        },
+        "items": [
+          {
+            "id": "end-on-conversation-idle.ac1",
+            "title": "grep -n 'handleConversationActivityForSnapshots' src/dashboard/server/services/domain-services.ts returns one import line and one store.subscribe call line that passes lookupConversation: getConversationByTmuxSession, placed before the PAN-1635 comment",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "end-on-conversation-idle.ac2",
+            "title": "The diff preserves the existing activity checkpoint subscription and the compaction bridge subscription byte-for-byte",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "delete-turn-snapshots-with-conversation",
+        "title": "Delete a conversation's tb-/te- refs when the conversation is deleted",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5: inside the existing 'if (!isSupersededConversation(conv))' block of the delete handler, after the deleteRewindSnapshots line, await deleteTurnSnapshots(conv.cwd, conv.tmuxSession) with the same .catch warning shape. Add the import. The file must stay within its allowlist cap (at most +2 lines)."
+        },
+        "items": [
+          {
+            "id": "delete-turn-snapshots-with-conversation.ac1",
+            "title": "grep -n 'deleteTurnSnapshots(conv.cwd, conv.tmuxSession)' src/lib/overdeck/conversation-runtime.ts returns exactly one call inside the isSupersededConversation guard, right after deleteRewindSnapshots",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "delete-turn-snapshots-with-conversation.ac2",
+            "title": "bash scripts/lint-file-size.sh exits 0 and conversation-runtime.ts grows by at most 2 lines versus origin/main",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "begin-on-first-message",
+        "title": "Take a begin snapshot before a new conversation's first message",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-runtime.ts",
+            "src/lib/overdeck/__tests__/conversation-runtime-first-message-snapshot.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/overdeck/__tests__/conversation-runtime-first-message-snapshot.test.ts",
+            "npm run typecheck",
+            "bash scripts/lint-file-size.sh"
+          ],
+          "expected_outputs": [
+            "conversation-runtime-first-message-snapshot.test.ts passes",
+            "typecheck completes without errors",
+            "file-size guard passed"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "NFR-2",
+            "NFR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-5b: StartConversationRuntimeDeps gains captureTurnBegin (default (c) => captureTurnSnapshot(c, 'begin')); inside the 'if (message || contextInFirstMessage)' block of startConversationRuntime, before the deliver(...) call, await captureTurnBegin({ tmuxSession, cwd }).catch(() => undefined). At most 3 lines plus the import; conversation-runtime.ts must stay within its allowlist cap. New test file uses the existing spawn/waitReady/deliver stubs."
+        },
+        "items": [
+          {
+            "id": "begin-on-first-message.ac1",
+            "title": "Given a first message, when startConversationRuntime runs with stubbed spawn/waitReady/deliver, then the injected captureTurnBegin is called once with { tmuxSession, cwd } and it resolves before deliver is called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-first-message.ac2",
+            "title": "Given no message and no context envelope, when startConversationRuntime runs, then captureTurnBegin is not called",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "begin-on-first-message.ac3",
+            "title": "Given captureTurnBegin rejects, when startConversationRuntime runs, then deliver is still called exactly once and no spawn_error is recorded",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "turn-evidence-module",
+        "title": "Add the turn evidence module (turn windows, strict snapshot pairing, batched cwd-scoped diff, ownership rule)",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "complex",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-turn-evidence.ts",
+            "tests/unit/lib/overdeck/conversation-turn-evidence.test.ts",
+            "src/lib/overdeck/conversation-change-uncommitted.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-turn-evidence.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-turn-evidence.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "NFR-1",
+            "NFR-3"
+          ],
+          "foundationFor": [
+            "uncommitted-uses-turn-evidence",
+            "changes-route-turn-evidence-and-freshness",
+            "gutter-lines-turn-evidence",
+            "shell-edit-regression-test"
+          ],
+          "parallelSafeReason": "Creates a new module and test file; its only edit to a shared file is one export keyword, ordered by the blocks edge to uncommitted-uses-turn-evidence."
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-6 rules 1-6: turnWindows (userTurns-compatible grouping, firstActivityMs/lastActivityMs from assistant messages and work-log entries), pairTurnSnapshots (strict: begin kind only, latest <= firstActivityMs and >= previous lastActivityMs; end kind only, earliest >= lastActivityMs and <= next firstActivityMs), one 'git -c core.quotePath=false diff-tree --stdin --always -r -p -U0 --no-color --no-renames --no-ext-diff [-- <cwd pathspec>]' spawn for all uncached pairs (stdin '<end> <begin>'), LRU cache of 512 keyed by begin:end:pathspec, ownership rule (own edit record in window credits; else a sibling edit record or a sibling shell-tool entry whose JSON input names the basename in the window excludes; else credit). The only change to conversation-change-uncommitted.ts is adding 'export' to editEntryPath. Never throws: a failed listing or diff yields an empty map."
+        },
+        "items": [
+          {
+            "id": "turn-evidence-module.ac1",
+            "title": "Given a parse with two user turns, when turnWindows runs, then it returns two windows whose anchorId is each turn's last assistant id and whose firstActivityMs is the earliest assistant or work-log time after that turn's user message; a user turn with no assistant message produces no window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-evidence-module.ac2",
+            "title": "Given begin/end snapshots around both windows, when pairTurnSnapshots runs, then it pairs each window with the latest begin before its first activity and the earliest end after its last activity, and it returns no pair for a window whose only begin predates the previous window's last activity or whose only end follows the next window's first activity",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-evidence-module.ac3",
+            "title": "Given a real temp repo where a file inside the cwd subtree and a file outside it change between a tb- and a te- snapshot, when conversationTurnEvidence runs, then the result contains only the inside file with turnIds equal to [anchorId] and writtenLines equal to the file's added trimmed lines",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-evidence-module.ac4",
+            "title": "Given a sibling parse whose Bash entry inside the window is 'cat src/cli.js' (a read naming the file), when conversationTurnEvidence runs, then src/cli.js is absent; a sibling Read tool call on the file, or a Bash entry naming a different file, leaves it present; when the conversation itself has an Edit record for the file inside the window, the file is present",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "turn-evidence-module.ac5",
+            "title": "Given the same snapshots, including a pair whose diff is empty, when conversationTurnEvidence runs a second time, then no diff-tree process is spawned (cache hit)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "uncommitted-uses-turn-evidence",
+        "title": "Merge turn evidence into the uncommitted file list and count only own lines",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-uncommitted.ts",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts",
+            "tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-uncommitted.test.ts tests/unit/lib/overdeck/conversation-change-uncommitted-shared.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "both uncommitted test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-7 steps 1-7: listUncommittedFiles accepts turnEvidence; EditEvidence gains removedLines/removalKnown/binary; merge turn evidence into the edited map (hasText and removalKnown true); collect '-' lines alongside '+' lines from the -U0 patch (changedLinesByPath); parseNumstat flags binary rows; counts follow D-6, matched against unfiltered ownPlus/ownMinus sets built from every trimmed non-empty line of the edit records' new/old text plus turn-evidence lines (not writtenLinesOf) (additions = numstat additions minus other '+' lines; deletions = numstat deletions minus other '-' lines when removal is known, else numstat deletions; otherLines unchanged); drop a non-binary 'lines' file whose own additions and deletions are both 0 while its numstat total is above 0; rewrite the module header to describe turn evidence and own-line counts. Update the existing expectations that asserted whole-file additions for shared files."
+        },
+        "items": [
+          {
+            "id": "uncommitted-uses-turn-evidence.ac1",
+            "title": "Given a dirty file known only from turnEvidence with turnIds ['a1'], when listUncommittedFiles runs, then it returns that file with attribution 'lines' and turnIds ['a1']",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-uses-turn-evidence.ac2",
+            "title": "Given a shared file with 6 added lines of which 2 were not written by this conversation, when listUncommittedFiles runs, then the row has additions 4 and otherLines 2",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-uses-turn-evidence.ac3",
+            "title": "Given a file whose uncommitted added lines all come from another session (no written line matches), when listUncommittedFiles runs, then the file is not returned",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-uses-turn-evidence.ac4",
+            "title": "Given a binary file with edit evidence, when listUncommittedFiles runs, then the file is returned with its numstat counts; given Write-only evidence with no turn evidence, deletions equal the numstat deletions",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "uncommitted-uses-turn-evidence.ac5",
+            "title": "Given a solo conversation whose only record is an Edit that re-indents a 4-line block and no turn evidence, when listUncommittedFiles runs, then the file is returned with additions and deletions equal to its numstat counts and otherLines 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "changes-route-turn-evidence-and-freshness",
+        "title": "Compute turn evidence in /changes and invalidate its cache on new turn snapshots",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-changes.ts",
+            "tests/unit/lib/overdeck/conversation-changes.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-changes.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-8 steps 1-5: export othersFor as otherConversationParses and memoize it per fullResult call; await pendingTurnEnd(conv.tmuxSession) before computing; add snapshots: turnSnapshotGeneration(conv.tmuxSession) to CacheEntry and to the cache hit condition; compute conversationTurnEvidence and pass it to listUncommittedFiles. turnResult, mainResult, totals and stampChangeTotals stay unchanged."
+        },
+        "items": [
+          {
+            "id": "changes-route-turn-evidence-and-freshness.ac1",
+            "title": "Given a cached /changes answer younger than 30 s, when a turn snapshot for the conversation is captured (generation bump), then the next getConversationChanges call recomputes and returns the newly evidenced file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-route-turn-evidence-and-freshness.ac2",
+            "title": "Given a pending end capture (injected promise), when getConversationChanges is called, then it resolves only after that promise settles (fake timers)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "changes-route-turn-evidence-and-freshness.ac3",
+            "title": "Given unchanged transcript, HEAD and generation within 30 s, when getConversationChanges is called twice, then the second call returns the cached object (existing cache test still passes)",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "gutter-lines-turn-evidence",
+        "title": "Mark shell-written lines in the code-pane gutter from turn evidence",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/overdeck/conversation-change-lines.ts",
+            "tests/unit/lib/overdeck/conversation-change-lines.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-change-lines.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "conversation-change-lines.test.ts passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-10"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-9: replace the 'written = editedFiles(...)' line with the union of edit-record written lines and conversationTurnEvidence(...).get(file)?.writtenLines, using otherConversationParses for others; add turnSnapshotGeneration(conv.tmuxSession) to stampNow()."
+        },
+        "items": [
+          {
+            "id": "gutter-lines-turn-evidence.ac1",
+            "title": "Given a file changed only between a tb-/te- pair of the conversation, when GET /changes/lines is computed for it, then the response lists exactly the line numbers of the lines added in that window",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "gutter-lines-turn-evidence.ac2",
+            "title": "Given a cached /changes/lines answer, when a new turn snapshot bumps the generation, then the next call recomputes instead of returning the cached body",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "client-refetch-after-turn",
+        "title": "Refetch conversation changes 3 s and 10 s after the conversation stops working",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "frontend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/useConversationChanges.ts",
+            "src/dashboard/frontend/src/components/dock/__tests__/useConversationChanges.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/dock/__tests__/useConversationChanges.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "useConversationChanges.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-9",
+            "NFR-4"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-10: export CHANGES_SETTLE_REFETCH_MS = [3000, 10000] as const; track the previous isWorking in a ref; on a true→false transition while the query is enabled, schedule one setTimeout(refresh, ms) per entry, all cleared on unmount or the next transition. refresh is the existing exact-key invalidation. Tests use vi.useFakeTimers()."
+        },
+        "items": [
+          {
+            "id": "client-refetch-after-turn.ac1",
+            "title": "Given an enabled query and isWorking changing from true to false, when fake timers advance 2,999 ms then no refetch has happened, at 3,000 ms one refetch of the same query key happens, and at 10,000 ms a second one happens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-refetch-after-turn.ac2",
+            "title": "Given isWorking changing from false to true, when timers advance 10,000 ms, then no extra refetch happens beyond the existing refetchInterval behavior",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "client-refetch-after-turn.ac3",
+            "title": "Given the hook unmounts 1,000 ms after a true→false transition, when timers advance past 3,000 ms, then no refetch happens",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "file-attribution-note-text",
+        "title": "Reword the 'file' attribution note in the Changes list",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "frontend",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/frontend/src/components/dock/changes/ConversationChangesList.tsx",
+            "src/dashboard/frontend/src/components/dock/__tests__/ConversationChangesList.test.tsx"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm --prefix ./src/dashboard/frontend run test -- src/components/dock/__tests__/ConversationChangesList.test.tsx",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "ConversationChangesList.test.tsx passes",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-11"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-11: sharedFileNote returns 'Edited by this conversation. Its +/− counts are for the whole file: this edit has no turn snapshot to tell its lines apart.' for attribution 'file'; update the test expectation."
+        },
+        "items": [
+          {
+            "id": "file-attribution-note-text.ac1",
+            "title": "Given an UncommittedFile with attribution 'file', sharedFileNote returns exactly 'Edited by this conversation. Its +/− counts are for the whole file: this edit has no turn snapshot to tell its lines apart.'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "file-attribution-note-text.ac2",
+            "title": "grep -rn 'which only Claude Code writes' src/dashboard/frontend/src returns no match",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "shell-edit-regression-test",
+        "title": "Add the Bash-only turn and sibling regression test",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "tests/unit/lib/overdeck/conversation-changes-shell-edits.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/overdeck/conversation-changes-shell-edits.test.ts"
+          ],
+          "expected_outputs": [
+            "conversation-changes-shell-edits.test.ts passes all five cases"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "FR-6",
+            "FR-7",
+            "FR-8"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-12 with its fixture and five assertions: conversation A's only work-log entry is a Bash heredoc naming src/tasks.js, src/cli.js and test/tasks.test.js; the test captures tb- and te- through captureTurnSnapshot around writeFileSync rewrites; sibling B has an earlier Edit record adding one uncommitted line to src/cli.js. Use the isolation pattern of conversation-changes.test.ts (own OVERDECK_HOME via vi.hoisted, git-guard PATH removed, createConversation, injected getCachedMessages)."
+        },
+        "items": [
+          {
+            "id": "shell-edit-regression-test.ac1",
+            "title": "Given conversation A whose only edits are a Bash heredoc between a tb- and a te- snapshot, when getConversationChanges(A, scope conversation) runs, then it lists the three files with totals.files 3 and totals.uncommittedFiles 3, each with turnIds equal to [A's anchor id]",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-edit-regression-test.ac2",
+            "title": "Given A's parse, when userTurns groups its messages, then exactly 3 uncommitted files carry a turnIds entry among that turn's assistantIds",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-edit-regression-test.ac3",
+            "title": "Given sibling B with an earlier one-line Edit of src/cli.js, when getConversationChanges(B) runs, then it lists only src/cli.js with additions 1 and otherLines 20, and lists neither src/tasks.js nor test/tasks.test.js",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-edit-regression-test.ac4",
+            "title": "Given both answers, every turnIds value and commit turnId is an assistant message id of its own parse",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shell-edit-regression-test.ac5",
+            "title": "Given a second fixture with no te- snapshot, when getConversationChanges(A) runs, then A lists no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-git-derived-attribution",
+        "title": "Document git-derived change attribution in user and developer docs",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "features/conversations.mdx",
+            "docs/DASHBOARD-ARCHITECTURE.md",
+            "changelog.d/pan-6022.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-12"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-13: replace the 'Uncommitted edits are best effort' paragraph in features/conversations.mdx with the PRD text; replace the All turns shell-command sentence; add the shell-command sentence to The turn card; extend the 'Snapshot refs' bullet and the 'Conversation changes (PAN-5288)' section of docs/DASHBOARD-ARCHITECTURE.md as specified; add changelog.d/pan-6022.md with the PRD's Fixed bullet."
+        },
+        "items": [
+          {
+            "id": "docs-git-derived-attribution.ac1",
+            "title": "grep -c 'Edits made only through shell commands' features/conversations.mdx returns 0 and grep -c \"snapshots the conversation's folder\" features/conversations.mdx returns 1",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-git-derived-attribution.ac2",
+            "title": "docs/DASHBOARD-ARCHITECTURE.md contains the tb- and te- ref names, the 400-ref retention, conversation-turn-evidence.ts and the 3 s client refetch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-git-derived-attribution.ac3",
+            "title": "changelog.d/pan-6022.md has one '#### Fixed' heading with one bullet linking issue #6022, and npm run lint:docs exits 0",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "browser-verification-screenshots",
+        "title": "Verify the Bash-only repro in an isolated Playwright browser and attach screenshots to the PR",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-06T04:29:06Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6022",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "docs/screenshots/pan-6022/*.png"
+          ],
+          "files_scope_confidence": "medium",
+          "verify_commands": [
+            "npm run build"
+          ],
+          "expected_outputs": [
+            "build completes without errors; four PNGs exist under docs/screenshots/pan-6022/"
+          ],
+          "readiness": "sequential",
+          "traces": [
+            "FR-7",
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "Implement PRD WI-14 after every other item: build, run the workspace dashboard, and in an isolated Playwright browser profile (no shared browser state, login reproducible inside the session) reproduce the issue: conversation A whose only edits are a Bash heredoc over 2-3 files, sibling B in the same checkout with an earlier Edit-tool change. Save screenshots to docs/screenshots/pan-6022/ and embed them in the PR description."
+        },
+        "items": [
+          {
+            "id": "browser-verification-screenshots.ac1",
+            "title": "docs/screenshots/pan-6022/ contains turn-card.png showing the 'N files changed' card under A's reply with N equal to the files the heredoc wrote",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verification-screenshots.ac2",
+            "title": "docs/screenshots/pan-6022/ contains header-and-changes-tab.png showing A's header Changes count and the Changes tab listing those files with one diff open",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verification-screenshots.ac3",
+            "title": "docs/screenshots/pan-6022/ contains sibling.png showing B's sidebar row and Changes tab without A's files",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "browser-verification-screenshots.ac4",
+            "title": "The PR description shows the three screenshots inline and states they were taken in an isolated Playwright profile",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "turn-snapshots-module",
+        "to": "begin-on-dashboard-send",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshots-module",
+        "to": "begin-on-user-prompt-submit",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshots-module",
+        "to": "end-on-conversation-idle",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshots-module",
+        "to": "delete-turn-snapshots-with-conversation",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-snapshots-module",
+        "to": "turn-evidence-module",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-evidence-module",
+        "to": "uncommitted-uses-turn-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "turn-evidence-module",
+        "to": "changes-route-turn-evidence-and-freshness",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommitted-uses-turn-evidence",
+        "to": "changes-route-turn-evidence-and-freshness",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-route-turn-evidence-and-freshness",
+        "to": "gutter-lines-turn-evidence",
+        "type": "blocks"
+      },
+      {
+        "from": "changes-route-turn-evidence-and-freshness",
+        "to": "shell-edit-regression-test",
+        "type": "blocks"
+      },
+      {
+        "from": "begin-on-dashboard-send",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "begin-on-user-prompt-submit",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "end-on-conversation-idle",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "delete-turn-snapshots-with-conversation",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "gutter-lines-turn-evidence",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "client-refetch-after-turn",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "file-attribution-note-text",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "shell-edit-regression-test",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "docs-git-derived-attribution",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      },
+      {
+        "from": "uncommitted-uses-turn-evidence",
+        "to": "docs-git-derived-attribution",
+        "type": "informs"
+      },
+      {
+        "from": "turn-snapshots-module",
+        "to": "begin-on-first-message",
+        "type": "blocks"
+      },
+      {
+        "from": "delete-turn-snapshots-with-conversation",
+        "to": "begin-on-first-message",
+        "type": "blocks"
+      },
+      {
+        "from": "begin-on-first-message",
+        "to": "browser-verification-screenshots",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

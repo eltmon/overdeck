@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loop · Issues → Queue → PRs (PAN-6143 mockup)</title>
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="loop.css">
+</head>
+<body data-state="busy">
+<header class="topbar">
+  <div class="brand"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" stroke-width="3"/><circle cx="16" cy="16" r="4" fill="currentColor"/><circle cx="24.5" cy="9" r="3.2" fill="currentColor"/></svg><span>Overdeck</span></div>
+  <span class="crumb">Loop</span>
+  <div class="search"><span>Search issues, conversations, commands…</span><span class="keycap">Ctrl K</span></div>
+  <div class="topbar-right">
+    <button class="tb-btn not-fresh"><span class="dot live"></span>9 <span class="long">agents working</span></button>
+    <button class="tb-btn needs not-fresh not-quiet" data-jump="queue"><span class="dot needs"></span><span class="long">Needs you ·</span> <span data-needs-count>6</span></button>
+    <button class="icon-btn" id="theme" aria-label="Switch light or dark">◐</button>
+  </div>
+</header>
+
+<nav class="sidebar" aria-label="Navigation">
+  <div class="side-project"><span class="sq">–</span>Choose a project</div>
+  <a class="side-item" href="#">Home</a>
+  <a class="side-item active" href="#">Loop <span class="tail not-fresh not-quiet"><span class="dot needs"></span> <span data-needs-count>6</span></span></a>
+  <a class="side-item" href="#">Flywheel</a>
+  <a class="side-item" href="#">Order books</a>
+  <a class="side-item" href="#">More</a>
+  <div class="side-new"><b>+ New conversation</b><small>fable-5 · High</small></div>
+  <div class="side-foot">New: Loop sits under Home with the Needs-you count. <span class="keycap">G</span> <span class="keycap">L</span> opens it from anywhere.</div>
+</nav>
+
+<main class="main">
+  <div class="loop">
+    <div class="loop-head">
+      <div class="titles">
+        <h1 class="page-title">Loop</h1>
+        <p class="lede">Issues go in. Agents ask you things. Pull requests come out. Every connected project, on one screen.</p>
+      </div>
+      <div class="tools">
+        <button class="chip">All projects <span class="chev">▾</span></button>
+      </div>
+    </div>
+
+    <div class="col-tabs" role="tablist">
+      <button data-tab="0">Issues <span class="n" data-cnt="0"></span></button>
+      <button data-tab="1">Queue <span class="n" data-cnt="1"></span></button>
+      <button data-tab="2">PRs <span class="n" data-cnt="2"></span></button>
+    </div>
+
+    <div class="cols">
+      <section class="col" data-col="0" aria-label="Issues">
+        <div class="col-head"><h2><span class="step">1</span>Issues <span class="count" data-cnt="0"></span></h2><p>From GitHub and Linear. Pick one and press <span class="kc">S</span> to start it.</p></div>
+        <div class="col-body" id="issues"></div>
+      </section>
+      <section class="col" data-col="1" aria-label="Queue">
+        <div class="col-head"><h2><span class="step">2</span>Queue <span class="count" data-cnt="1"></span></h2><p>Every question, plan and permission waiting on you. Answer here; the agent carries on.</p></div>
+        <div class="col-body" id="queue"></div>
+      </section>
+      <section class="col" data-col="2" aria-label="Pull requests">
+        <div class="col-head"><h2><span class="step">3</span>PRs <span class="count" data-cnt="2"></span></h2><p>Every run ends in a pull request. Open one for its diff, checks, terminal and conversation.</p></div>
+        <div class="col-body" id="prs"></div>
+      </section>
+    </div>
+
+    <div class="keys" aria-label="Keyboard shortcuts">
+      <span><span class="keycap">←</span><span class="keycap">→</span> column</span>
+      <span><span class="keycap">↑</span><span class="keycap">↓</span> or <span class="keycap">J</span><span class="keycap">K</span> move</span>
+      <span><span class="keycap">↵</span> open</span>
+      <span><span class="keycap">S</span> start issue</span>
+      <span><span class="keycap">1</span>–<span class="keycap">9</span> pick an answer</span>
+      <span><span class="keycap">R</span> type a reply</span>
+      <span><span class="keycap">A</span> allow once / approve plan</span>
+      <span><span class="keycap">Esc</span> back</span>
+      <span style="margin-left:auto" class="faint">Merge is a button with a confirm, never a single key.</span>
+    </div>
+  </div>
+</main>
+
+<div class="scrim" data-close></div>
+<aside class="drawer" aria-label="Issue view">
+  <div class="drawer-head">
+    <div class="k" id="dv-kind"></div>
+    <h3 id="dv-title"></h3>
+    <div class="tabs"><a class="on">Conversation</a><a>Terminal</a><a>Changes</a><a>Checks</a><a>Plan</a></div>
+  </div>
+  <div class="drawer-body">
+    <div class="ph">This is the <b>existing issue view</b> (<span class="code">/issues/&lt;ID&gt;</span>), unchanged. The Loop page only opens it. Advanced mode opens the drawer with Conversation, Terminal, Changes, Checks and Plan tabs. Simple mode opens the simple issue page.</div>
+    <ul class="checks-list" id="dv-checks"></ul>
+    <p style="margin-top:16px"><button class="btn" data-close>Back to the loop <span class="kc">Esc</span></button></p>
+  </div>
+</aside>
+
+<div class="confirm" id="confirm" role="dialog" aria-modal="true">
+  <h4 id="cf-title">Merge #6107 into main?</h4>
+  <p id="cf-body">Checks passed and review approved. This goes through the merge door, the same as the Merge button on the issue page.</p>
+  <div class="row-actions"><button class="btn quiet" data-cancel>Cancel</button><button class="btn primary" data-ok>Merge</button></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="mock-bar">
+  <a href="#busy" data-st="busy">Busy day</a><a href="#quiet" data-st="quiet">Nothing waiting</a><a href="#fresh" data-st="fresh">Fresh install</a>
+  <span class="sep"></span><a href="index.html">Notes</a>
+</div>
+
+<script src="loop.js"></script>
+</body>
+</html>

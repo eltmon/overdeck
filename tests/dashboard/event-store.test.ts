@@ -446,6 +446,123 @@ describe('EventStore.compact idempotency keys (PAN-3092)', () => {
   })
 })
 
+// ─── issue title stamping (PAN-6118) ────────────────────────────────────────
+
+describe('issue title stamping (PAN-6118)', () => {
+  it('stamps activity.entry message on appendOnce, seen by queryByType and the subscriber, and dedupes a second appendOnce', () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Browser stream protocol',
+    })
+    const seen: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.entry') seen.push((event.payload as { message: string }).message)
+    })
+
+    const first = store.appendOnce(
+      {
+        type: 'activity.entry',
+        timestamp: ts(),
+        payload: { id: 'verdict:PAN-6038:typecheck', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+      } as never,
+      'episode-1',
+    )
+    const second = store.appendOnce(
+      {
+        type: 'activity.entry',
+        timestamp: ts(),
+        payload: { id: 'verdict:PAN-6038:typecheck', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+      } as never,
+      'episode-1',
+    )
+
+    expect(first.outcome).toBe('appended')
+    expect(second).toEqual({ outcome: 'duplicate', sequence: first.sequence })
+
+    const stored = store.queryByType('activity.entry', 10)
+    expect(stored).toHaveLength(1)
+    expect((stored[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 (Browser stream protocol) at typecheck',
+    )
+    expect(seen).toEqual(['Verification failed for PAN-6038 (Browser stream protocol) at typecheck'])
+  })
+
+  it('stamps the same message on append and emitOnly, and stamps the spoken title on appendAsync', async () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Browser stream protocol',
+    })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect((store.queryByType('activity.entry', 10)[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 (Browser stream protocol) at typecheck',
+    )
+
+    const seenEmitOnly: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.entry' && event.sequence === -1) {
+        seenEmitOnly.push((event.payload as { message: string }).message)
+      }
+    })
+    store.emitOnly({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a2', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect(seenEmitOnly).toEqual(['Verification failed for PAN-6038 (Browser stream protocol) at typecheck'])
+
+    const seenTts: string[] = []
+    store.subscribe((event) => {
+      if (event.type === 'activity.tts') seenTts.push((event.payload as { utterance: string }).utterance)
+    })
+    await store.appendAsync({
+      type: 'activity.tts',
+      timestamp: ts(),
+      payload: { id: 't1', utterance: 'pan 6038 has been merged', issueId: 'PAN-6038' },
+    } as never)
+    expect(seenTts).toEqual(['pan 6038, Browser stream protocol, has been merged'])
+  })
+
+  it('stores the message unchanged when resolveIssueTitle returns undefined, and never calls the resolver for a non-activity event', () => {
+    const resolveIssueTitle = vi.fn(() => undefined)
+    const store = createEventStore(makeDb(), { resolveWorkspaceId: () => undefined, resolveIssueTitle })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'Verification failed for PAN-6038 at typecheck', issueId: 'PAN-6038' },
+    } as never)
+    expect((store.queryByType('activity.entry', 10)[0]!.payload as { message: string }).message).toBe(
+      'Verification failed for PAN-6038 at typecheck',
+    )
+
+    resolveIssueTitle.mockClear()
+    store.append({ type: 'agent.started', timestamp: ts(), payload: { agentId: 'a1', issueId: 'PAN-6038' } } as any)
+    expect(resolveIssueTitle).not.toHaveBeenCalled()
+  })
+
+  it('stamps a MIN-* id and preserves the payload id field', () => {
+    const store = createEventStore(makeDb(), {
+      resolveWorkspaceId: () => undefined,
+      resolveIssueTitle: () => 'Kaia onboarding',
+    })
+
+    store.append({
+      type: 'activity.entry',
+      timestamp: ts(),
+      payload: { id: 'a1', message: 'MIN-663 merged', issueId: 'MIN-663' },
+    } as never)
+
+    const stored = store.queryByType('activity.entry', 10)[0]!.payload as { id: string; message: string }
+    expect(stored.message).toBe('MIN-663 (Kaia onboarding) merged')
+    expect(stored.id).toBe('a1')
+  })
+})
+
 describe('EventStore.queryRuntimeHistory', () => {
   let store: ReturnType<typeof createEventStore>
 

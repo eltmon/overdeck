@@ -10,6 +10,11 @@
  * any write (D-13); a hot-apply refusal stores nothing (NFR-3). One apply runs
  * at a time per terminal session (NFR-5).
  *
+ * PAN-6152 FR-14: a refresh apply (`{ refresh: true }`) re-resolves the
+ * mount from the current global, project and issue settings with the row's
+ * existing skill map, and never writes the row (D-2). When the mount already
+ * holds exactly that selection it answers `unchanged` without a reload.
+ *
  * `readConversationSkills` answers FR-7 for the dashboard dialog. Every effect
  * is injectable through `SkillApplyDeps`.
  */
@@ -26,16 +31,18 @@ import { isCoreSkill, isPackSkillId } from '../skill-overrides/resolve.js';
 import { SHUTDOWN_REFUSAL, isShutdownDrainingSync } from '../shutdown/drain-record.js';
 import { isSupersededConversation, resolveClearChainHead } from './conversation-clear-chain.js';
 import { conversationWriteRefusalBody } from './conversation-release.js';
-import type { hotApplyPrecheck, hotApplyRun } from './conversation-skill-hot-apply.js';
+import { mountedMatchesSelection, type hotApplyPrecheck, type hotApplyRun } from './conversation-skill-hot-apply.js';
 import { getConversationByName, setConversationSkillOverrides, type LegacyConversation } from './conversations.js';
 
-export type SkillApplyOutcome = 'hot' | 'sent' | 'queued' | 'needs-restart' | 'restarted' | 'next-launch';
+export type SkillApplyOutcome = 'hot' | 'sent' | 'queued' | 'needs-restart' | 'restarted' | 'next-launch' | 'unchanged';
 
 export interface SkillApplyRequest {
   skills: string[];
   packs: string[];
   off: string[];
   restart: boolean;
+  /** PAN-6152: reload current settings with the existing map; takes no skills, packs or off. */
+  refresh: boolean;
 }
 
 export type SkillApplyErrorBody = { error: string; code?: string };
@@ -123,7 +130,12 @@ export function parseSkillApplyBody(body: Record<string, unknown>): SkillApplyRe
   }
   const restart = body['restart'];
   if (restart !== undefined && typeof restart !== 'boolean') throw new ConversationSkillFlagError('Invalid restart');
-  return { skills, packs, off, restart: restart === true };
+  const refresh = body['refresh'];
+  if (refresh !== undefined && typeof refresh !== 'boolean') throw new ConversationSkillFlagError('Invalid refresh');
+  if (refresh === true && (skills.length > 0 || packs.length > 0 || off.length > 0)) {
+    throw new ConversationSkillFlagError('refresh takes no skills, packs or off');
+  }
+  return { skills, packs, off, restart: restart === true, refresh: refresh === true };
 }
 
 function errorResponse(status: number, error: string, code?: string): SkillApplyResponse {
@@ -146,8 +158,8 @@ export async function applyConversationSkills(
   opts: { self: boolean },
   depsOverride?: Partial<SkillApplyDeps>,
 ): Promise<SkillApplyResponse> {
-  // a. D-13 / FR-8.
-  if (request.skills.length === 0 && request.packs.length === 0 && request.off.length === 0) {
+  // a. D-13 / FR-8 (a refresh carries nothing by design).
+  if (!request.refresh && request.skills.length === 0 && request.packs.length === 0 && request.off.length === 0) {
     return errorResponse(400, NOTHING_TO_ADD);
   }
   if (opts.self && request.restart) return errorResponse(400, SELF_RESTART_REFUSAL);
@@ -181,23 +193,28 @@ async function applyToHead(
   const skillApply = getHarnessBehavior(head.harness).capabilities.conversationSkillApply;
   if (skillApply === null) return errorResponse(409, HARNESS_REFUSAL);
 
-  // e. Expand and validate against one catalog before anything is stored (D-13).
-  let entries: Record<string, boolean>;
-  let offEntries: Record<string, boolean>;
-  try {
-    const catalog = await deps.listCatalog(head.cwd);
-    entries = expandConversationSkillFlags({ skills: request.skills, packs: request.packs }, catalog);
-    offEntries = Object.fromEntries(
-      Object.keys(expandConversationSkillFlags({ skills: request.off, packs: [] }, catalog)).map((id) => [id, false]),
-    );
-  } catch (error) {
-    if (error instanceof ConversationSkillFlagError) return errorResponse(400, error.message);
-    throw error;
+  // e. Expand and validate against one catalog before anything is stored (D-13). A refresh expands nothing.
+  let entries: Record<string, boolean> = {};
+  let offEntries: Record<string, boolean> = {};
+  if (!request.refresh) {
+    try {
+      const catalog = await deps.listCatalog(head.cwd);
+      entries = expandConversationSkillFlags({ skills: request.skills, packs: request.packs }, catalog);
+      offEntries = Object.fromEntries(
+        Object.keys(expandConversationSkillFlags({ skills: request.off, packs: [] }, catalog)).map((id) => [id, false]),
+      );
+    } catch (error) {
+      if (error instanceof ConversationSkillFlagError) return errorResponse(400, error.message);
+      throw error;
+    }
   }
   const current = head.skillOverrides ?? {};
   const merged = { ...current, ...entries, ...offEntries };
   const added = Object.keys({ ...entries, ...offEntries }).filter((id) => current[id] !== merged[id]).sort();
-  const write = () => deps.setConversationSkillOverrides(head.name, merged);
+  // D-2: a refresh never stores anything on the row.
+  const write = () => {
+    if (!request.refresh) deps.setConversationSkillOverrides(head.name, merged);
+  };
   const answer = (outcome: SkillApplyOutcome, warnings: string[] = []): SkillApplyResponse =>
     ({ status: 200, body: { outcome, added, warnings } });
 
@@ -234,6 +251,7 @@ async function applyToHead(
       : NO_PLUGIN_DIR_WARNING;
     return restartOrAsk([warning]);
   }
+  if (request.refresh && mountedMatchesSelection(precheck.mounted, precheck.selection)) return answer('unchanged', precheck.warnings);
   write();
   const result = await deps.hotApplyRun(head, precheck, { link, assumeBusy: opts.self });
   return answer(result.outcome, [...precheck.warnings, ...result.warnings]);
