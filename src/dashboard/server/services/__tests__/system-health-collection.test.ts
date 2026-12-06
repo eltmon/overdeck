@@ -3,10 +3,11 @@
  *
  * `specialistLifecycles` answers synchronously from the last completed
  * background read, starts at most one refresh at a time, and reads through
- * the git-free batch door for live specialist panes only.
+ * the git-free batch door for live specialist panes only. A collection that
+ * runs 5 s or longer logs each phase's duration, or `pending`.
  */
 import type { BackendPane, DerivedIssueState } from '@overdeck/contracts';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   getDerivedIssueState: vi.fn(() => {
@@ -21,7 +22,10 @@ vi.mock('../derived-issue-state.js', async (importOriginal) => {
 
 import {
   _resetSpecialistLifecycleCacheForTests,
+  type CollectionPhases,
   specialistLifecycles,
+  trackCollectionPhase,
+  watchSlowCollection,
 } from '../system-health-service.js';
 
 type Loader = NonNullable<Parameters<typeof specialistLifecycles>[1]>;
@@ -112,5 +116,87 @@ describe('specialistLifecycles', () => {
     expect(specialistLifecycles(panes, failing).get('review-1')).toBe('orphaned');
     expect(failing).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe('watchSlowCollection', () => {
+  let clock: number;
+  let warn: ReturnType<typeof vi.fn<(message: string) => void>>;
+  const now = () => clock;
+
+  function deferred() {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => { resolve = r; });
+    return { promise, resolve };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    clock = 0;
+    warn = vi.fn<(message: string) => void>();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('names the pending phase once while a collection is still running (ac1)', async () => {
+    const phases: CollectionPhases = new Map();
+    const host = deferred();
+    watchSlowCollection(phases, 0, { now, warn });
+    const tracked = trackCollectionPhase(phases, 'host', host.promise, 0, now);
+    trackCollectionPhase(phases, 'agents', new Promise<void>(() => {}), 0, now);
+
+    clock = 12;
+    host.resolve();
+    await tracked;
+    clock = 5_000;
+    await vi.advanceTimersByTimeAsync(5_000);
+    clock = 20_000;
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    expect(warn.mock.calls).toEqual([
+      ['[system-health] collection still running after 5000ms: host=12ms agents=pending'],
+    ]);
+  });
+
+  it('logs every phase duration when a collection finishes slow (ac2)', async () => {
+    const phases: CollectionPhases = new Map();
+    const host = deferred();
+    const agents = deferred();
+    const finish = watchSlowCollection(phases, 0, { now, warn });
+    trackCollectionPhase(phases, 'host', host.promise, 0, now);
+    trackCollectionPhase(phases, 'agents', agents.promise, 0, now);
+
+    clock = 12;
+    host.resolve();
+    await flush();
+    clock = 5_000;
+    await vi.advanceTimersByTimeAsync(5_000);
+    clock = 7_100;
+    agents.resolve();
+    await flush();
+    clock = 7_250.4;
+    finish();
+
+    expect(warn.mock.calls).toEqual([
+      ['[system-health] collection still running after 5000ms: host=12ms agents=pending'],
+      ['[system-health] slow collection 7250ms: host=12ms agents=7100ms'],
+    ]);
+  });
+
+  it('stays silent for a collection under 5 s and clears its timer (ac3)', async () => {
+    const phases: CollectionPhases = new Map();
+    const finish = watchSlowCollection(phases, 0, { now, warn });
+    trackCollectionPhase(phases, 'host', Promise.resolve(), 0, now);
+
+    clock = 4_999;
+    await vi.advanceTimersByTimeAsync(4_999);
+    finish();
+    expect(vi.getTimerCount()).toBe(0);
+    clock = 60_000;
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(warn).not.toHaveBeenCalled();
   });
 });
