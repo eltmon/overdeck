@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:00:47.714Z",
+  "updated": "2026-12-06T02:08:10.997Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -98,9 +98,26 @@
       "doneAt": "2026-12-06T02:00:38.143Z"
     },
     "chrome-probe": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T02:00:47.713Z"
+      "claimedAt": "2026-12-06T02:00:47.713Z",
+      "doneAt": "2026-12-06T02:08:10.997Z"
+    },
+    "chrome-probe.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:08:10.997Z"
+    },
+    "chrome-probe.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:08:10.997Z"
+    },
+    "chrome-probe.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:08:10.997Z"
+    },
+    "chrome-probe.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T02:08:10.997Z"
     }
   }
 }
