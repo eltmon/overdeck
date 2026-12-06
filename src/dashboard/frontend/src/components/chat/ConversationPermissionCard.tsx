@@ -1,5 +1,5 @@
 /**
- * PAN-6014 — a conversation's pending Claude Code permission prompt, answered
+ * PAN-6195 — a conversation's pending Claude Code permission prompt, answered
  * inside its conversation view.
  *
  * This replaces the PAN-4278 `TerminalPermissionDialog` modal, which popped
@@ -7,11 +7,15 @@
  * a long, wrapped or clipped prompt came out unreadable. The card sits above
  * the composer:
  *
- *  - a short, whole prompt (`permissionPromptView` → 'inline') shows its
- *    command with one-click Allow once / Allow always / Deny, sent as arrows +
- *    Enter through POST /api/conversations/:id/permission;
- *  - anything else ('terminal') offers only "Open terminal", where Claude Code
- *    draws the prompt exactly and the operator answers it there.
+ *  - a whole, signed, unclipped prompt (`permissionPromptView` → 'inline')
+ *    shows every row the pane drew, Claude Code's safety reason verbatim
+ *    (when it has one) and the allow-always scope, with one-click Allow once /
+ *    Allow always / Deny, sent as arrows + Enter through
+ *    POST /api/conversations/:id/permission;
+ *  - anything the server could not parse in full ('terminal': unanswerable,
+ *    unsigned, clipped, or with no detail lines) offers only "Open terminal",
+ *    where Claude Code draws the prompt exactly and the operator answers it
+ *    there.
  *
  * After a successful answer the card stays in "Confirming…" until a later poll
  * stops reporting that prompt — it never hides a prompt optimistically. The
@@ -100,6 +104,7 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
   // The pane's own lines, which the signature covers; never the hook's preview, which may be cut off.
   const command = permission.detailLines.join('\n');
   const asker = [permission.agentLabel, permission.toolName ?? permission.header].filter(Boolean).join(' · ');
+  const alwaysOption = permission.options.find((o) => o.choice === 'allow-always');
 
   return (
     // Same column as the composer box below it (760px, centred).
@@ -116,11 +121,23 @@ export function ConversationPermissionCard({ conversationName, onOpenTerminal }:
           </div>
           {view === 'inline' ? (
             <>
-              <p className={styles.prompt}>Claude Code is waiting for your answer before it continues.</p>
+              <p className={styles.prompt}>
+                {permission.reason
+                  ? 'Claude Code is waiting for your answer. Read the command and the warning before you answer.'
+                  : 'Claude Code is waiting for your answer before it continues.'}
+              </p>
               {command && (
-                <pre className="m-0 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
+                <pre data-testid="permission-command" className="m-0 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-sm)] border border-border bg-background px-[10px] py-[8px] font-mono text-[11.5px] text-foreground">
                   {command}
                 </pre>
+              )}
+              {permission.reason && (
+                <div data-testid="permission-reason" className={styles.permissionWarning}>{permission.reason}</div>
+              )}
+              {alwaysOption && (
+                <p data-testid="permission-always-scope" className={styles.meta}>
+                  Allow always answers &ldquo;{alwaysOption.label}&rdquo;.
+                </p>
               )}
             </>
           ) : (

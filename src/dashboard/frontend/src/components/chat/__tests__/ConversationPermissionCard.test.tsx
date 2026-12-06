@@ -1,7 +1,8 @@
 /**
- * PAN-6014 — a conversation's pending permission prompt is answered from a
- * card inside its conversation view: a short, whole prompt inline with
- * one-click answers, anything else only through the terminal.
+ * PAN-6195 — a conversation's pending permission prompt is answered from a
+ * card inside its conversation view: every whole, signed, unclipped prompt
+ * inline with its command, its reason and one-click answers; anything the
+ * server could not parse in full only through the terminal.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
@@ -14,6 +15,7 @@ vi.mock('../../../lib/terminalPermissionAnswer', () => ({ respondToTerminalPermi
 vi.mock('../../../lib/useDecisions', () => ({ fetchConversationPendingInput: () => Promise.resolve(feed.rows) }));
 vi.mock('sonner', () => ({ toast: { info: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
 
+import { toast } from 'sonner';
 import { ConversationPermissionCard } from '../ConversationPermissionCard';
 import { usePermissionDismissals } from '../../../lib/permissionDismissals';
 import type { TerminalPendingPermission } from '../../../lib/permissionPromptView';
@@ -40,12 +42,19 @@ const SHORT: TerminalPendingPermission = {
   since: '2026-09-27T15:32:21.000Z',
 };
 
-const DANGEROUS_RM: TerminalPendingPermission = {
+// PAN-6195: the operator's prompt — a multi-line command with Claude Code
+// 2.1.336's "can't be sure" safety reason, both shown inline now.
+const CARELESS_READ: TerminalPendingPermission = {
   ...SHORT,
-  signature: 'Bash command · from the general-purpose agent::rm::1:Yes|2:No',
+  signature: 'Bash command · from the general-purpose agent::careless-read::1:Yes|2:No',
   agentLabel: 'Subagent: Research Orca onboarding flow',
-  detailLines: ['Q=$(pwd)/queue; rm -f "$Q"/*', 'Clear scratch queue files'],
-  reason: 'Dangerous rm operation on possibly-empty variable path: "$Q"/*',
+  detailLines: [
+    'while read -r f; do',
+    'rm -f "$f"',
+    "done < <(awk '{print $1}' list.txt)",
+    'Clean up stale files from list',
+  ],
+  reason: "Claude Code can't be sure it read this command the way the shell will, so it can't rule out a dangerous removal.",
   options: [{ choice: 'allow-once', label: 'Yes' }, { choice: 'deny', label: 'No' }],
 };
 
@@ -69,6 +78,7 @@ beforeEach(() => {
   usePermissionDismissals.setState({ keys: new Set() });
   queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   respondToTerminalPermission.mockReset();
+  vi.mocked(toast.info).mockClear();
 });
 
 describe('ConversationPermissionCard', () => {
@@ -97,21 +107,49 @@ describe('ConversationPermissionCard', () => {
     expect(screen.queryByRole('button', { name: 'Allow always' })).toBeNull();
   });
 
-  it('sends a safety-warning prompt to the terminal instead of rendering its parse', () => {
-    setFeed(DANGEROUS_RM);
-    const onOpenTerminal = vi.fn();
-    renderCard(onOpenTerminal);
-    expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'terminal');
-    expect(screen.getByText(/needs a careful read/)).toBeInTheDocument();
-    expect(screen.queryByText(/rm -f/)).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Deny' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Open terminal' }));
-    expect(onOpenTerminal).toHaveBeenCalled();
+  it('shows a reason-bearing multi-line Bash prompt inline with its warning and answers', () => {
+    setFeed(CARELESS_READ);
+    renderCard(vi.fn());
+    const card = screen.getByTestId('conversation-permission-card');
+    expect(card).toHaveAttribute('data-permission-view', 'inline');
+    const command = screen.getByTestId('permission-command');
+    expect(command.textContent).toBe(CARELESS_READ.detailLines.join('\n'));
+    const reasonBlock = screen.getByTestId('permission-reason');
+    expect(reasonBlock.textContent).toBe(CARELESS_READ.reason);
+    const allowOnce = screen.getByRole('button', { name: 'Allow once' });
+    const deny = screen.getByRole('button', { name: 'Deny' });
+    expect(allowOnce).toBeInTheDocument();
+    expect(deny).toBeInTheDocument();
+    const position = reasonBlock.compareDocumentPosition(allowOnce);
+    expect(Boolean(position & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
   });
 
-  it('shows no answer buttons for a terminal prompt where no terminal can be opened (the phone)', () => {
-    setFeed(DANGEROUS_RM);
+  it('focuses no answer button', () => {
+    setFeed(SHORT);
+    renderCard(vi.fn());
+    const card = screen.getByTestId('conversation-permission-card');
+    expect(card.contains(document.activeElement)).toBe(false);
+  });
+
+  it('shows the allow-always scope verbatim', () => {
+    setFeed(SHORT);
+    renderCard();
+    expect(screen.getByTestId('permission-always-scope').textContent).toBe(
+      `Allow always answers “${SHORT.options[1]!.label}”.`,
+    );
+  });
+
+  it('refuses a changed prompt', async () => {
+    respondToTerminalPermission.mockResolvedValue({ ok: false, status: 409, code: 'prompt-changed' });
+    setFeed(CARELESS_READ);
+    renderCard();
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }));
+    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('The permission prompt changed — review it again'));
+    expect(screen.queryByText('Confirming…')).toBeNull();
+  });
+
+  it('shows no answer buttons for a clipped prompt where no terminal can be opened (the phone)', () => {
+    setFeed({ ...SHORT, clipped: true, header: null });
     renderCard();
     expect(screen.getByTestId('conversation-permission-card')).toHaveAttribute('data-permission-view', 'terminal');
     expect(screen.getByText(/Answer it from the dashboard on a computer/)).toBeInTheDocument();
