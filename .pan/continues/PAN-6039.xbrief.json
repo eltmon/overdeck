@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T07:25:34.646Z",
+  "updated": "2026-12-06T07:25:39.400Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -810,6 +810,11 @@
     "link-routing.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T07:25:34.645Z"
+    },
+    "settings-engine-general": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6039",
+      "claimedAt": "2026-12-06T07:25:39.400Z"
     }
   }
 }
