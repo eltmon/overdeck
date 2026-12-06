@@ -82,15 +82,15 @@ describe('buildSemgrepArgv', () => {
 });
 
 describe('buildSemgrepCiArgv', () => {
-  it('uses Platform policy mode with root-anchored includes and no positional roots', () => {
+  it('uses Platform diff mode with root-anchored includes and no positional roots', () => {
     expect(buildSemgrepCiArgv([
       'index.js',
       'app/[id]/page.js',
       '-leading.ts',
       'src/a*b?.ts',
       String.raw`win\path[1].js`,
-    ])).toEqual([
-      'ci', '--oss-only', '--json', '--no-suppress-errors',
+    ], 'basesha')).toEqual([
+      'ci', '--oss-only', '--json', '--no-suppress-errors', '--baseline-commit', 'basesha',
       '--include=/index.js',
       String.raw`--include=/app/\[id\]/page.js`,
       '--include=/-leading.ts',
@@ -100,8 +100,10 @@ describe('buildSemgrepCiArgv', () => {
   });
 
   it('never supplies Local configs, dry-run, a separator, or positional targets', () => {
-    const argv = buildSemgrepCiArgv(['src/app.py']);
-    expect(argv).toEqual(['ci', '--oss-only', '--json', '--no-suppress-errors', '--include=/src/app.py']);
+    const argv = buildSemgrepCiArgv(['src/app.py'], 'basesha');
+    expect(argv).toEqual([
+      'ci', '--oss-only', '--json', '--no-suppress-errors', '--baseline-commit', 'basesha', '--include=/src/app.py',
+    ]);
     expect(argv).not.toContain('--config');
     expect(argv).not.toContain('--dry-run');
     expect(argv).not.toContain('--');

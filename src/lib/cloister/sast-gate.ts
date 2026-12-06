@@ -114,13 +114,14 @@ function escapeSemgrepInclude(target: string): string {
   return target.replace(/[\\[\]*?]/g, '\\$&');
 }
 
-/** `semgrep ci` argv for a Platform policy scan scoped to the changed files. */
-export function buildSemgrepCiArgv(targets: readonly string[]): string[] {
+/** `semgrep ci` argv for a Platform policy diff scan scoped to the changed files. */
+export function buildSemgrepCiArgv(targets: readonly string[], baselineCommit: string): string[] {
   return [
     'ci',
     '--oss-only',
     '--json',
     '--no-suppress-errors',
+    '--baseline-commit', baselineCommit,
     ...targets.map((target) => `--include=/${escapeSemgrepInclude(target)}`),
   ];
 }

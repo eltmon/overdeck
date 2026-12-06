@@ -324,7 +324,10 @@ describe('SecuritySection (PAN-4594)', () => {
     expect(disclosure).toHaveTextContent('fetches your organization\'s policies');
     expect(disclosure).toHaveTextContent('finding data and surrounding code context');
     expect(disclosure).toHaveTextContent('author name and email');
-    expect(disclosure).toHaveTextContent('repository, branch, and commit metadata');
+    expect(disclosure).toHaveTextContent('repository identity from origin');
+    expect(disclosure).toHaveTextContent('feature branch, head and merge-base commits');
+    expect(disclosure).toHaveTextContent('pull request number and URL');
+    expect(disclosure).toHaveTextContent('diff scan against that merge base');
     expect(disclosure).toHaveTextContent('Supply Chain');
     expect(disclosure).toHaveTextContent('Local mode sends none');
     expect(disclosure).toHaveTextContent('disposable isolated clone');

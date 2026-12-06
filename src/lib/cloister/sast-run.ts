@@ -14,12 +14,13 @@
 import { execFile, spawn } from 'child_process';
 import { access, cp, mkdir, mkdtemp, rm, writeFile } from 'fs/promises';
 import { constants } from 'fs';
-import { dirname, isAbsolute, join, relative, resolve } from 'path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'path';
 import { promisify } from 'util';
 import { getAgentTmpDir } from '../agent-tmpdir.js';
 import { buildChildEnv, redactEnvValues } from '../child-env.js';
 import type { SemgrepTier } from '../config-yaml/semgrep.js';
-import type { WorkspaceRepoRoot } from '../project-repos.js';
+import { forgeFromRemoteUrl, type WorkspaceRepoRoot } from '../project-repos.js';
+import { getForgeAdapter } from '../forge.js';
 import { SEMGREP_QUIET_ENV, managedSemgrepPath, semgrepToolsDir } from '../semgrep/install.js';
 import { loadSemgrepPlatformContext, type SemgrepPlatformContext } from '../semgrep/platform.js';
 import { acquireQualityGateAdmission } from './quality-gate-admission.js';
@@ -135,6 +136,7 @@ export interface SastRunDeps {
   git?: (cwd: string, args: string[]) => Promise<string>;
   runScanner?: RunScanner;
   createPlatformClone?: (input: PlatformCloneInput) => Promise<PlatformClone>;
+  resolvePlatformArtifact?: (input: PlatformArtifactInput) => Promise<PlatformArtifact | undefined>;
   acquireAdmission?: typeof acquireQualityGateAdmission;
   writeRecord?: (path: string, record: SastLatestRecord) => Promise<void>;
   scannerBaseEnv?: NodeJS.ProcessEnv;
@@ -173,21 +175,58 @@ async function defaultWriteRecord(path: string, record: SastLatestRecord): Promi
   await writeFile(path, `${JSON.stringify(record, null, 2)}\n`);
 }
 
+export interface PlatformScanMetadata {
+  repoName: string;
+  repoUrl?: string;
+  branch: string;
+  commit: string;
+  prId?: string;
+  jobUrl?: string;
+}
+
+const SEMGREP_CI_DETECTOR_KEYS = [
+  'GITHUB_ACTIONS',
+  'GITLAB_CI',
+  'CIRCLECI',
+  'JENKINS_URL',
+  'BITBUCKET_BUILD_NUMBER',
+  'BUILD_BUILDID',
+  'BUILDKITE',
+  'TRAVIS',
+] as const;
+
 /** Child env: sanitized, quiet, metrics-off, and authenticated only for Platform scans. */
 export function sastScannerEnv(
   tier: SemgrepTier,
   token?: string,
   appUrl?: string,
   base: NodeJS.ProcessEnv = process.env,
+  metadata?: PlatformScanMetadata,
 ): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = buildChildEnv(base, {
+  const overrides = {
     ...SEMGREP_QUIET_ENV,
     SEMGREP_SETTINGS_FILE: join(semgrepToolsDir(), 'settings.yml'),
     SEMGREP_LOG_FILE: join(semgrepToolsDir(), 'semgrep.log'),
     OVERDECK_GATE_ADMITTED: '1',
     ...(tier === 'platform' && token ? { SEMGREP_APP_TOKEN: token } : {}),
     ...(tier === 'platform' && appUrl ? { SEMGREP_APP_URL: appUrl } : {}),
-  });
+    ...(tier === 'platform' && metadata ? {
+      SEMGREP_REPO_NAME: metadata.repoName,
+      ...(metadata.repoUrl ? { SEMGREP_REPO_URL: metadata.repoUrl } : {}),
+      SEMGREP_BRANCH: metadata.branch,
+      SEMGREP_COMMIT: metadata.commit,
+      ...(metadata.prId ? { SEMGREP_PR_ID: metadata.prId } : {}),
+      ...(metadata.jobUrl ? { SEMGREP_JOB_URL: metadata.jobUrl } : {}),
+    } : {}),
+  };
+  const env: NodeJS.ProcessEnv = buildChildEnv(base, tier === 'platform' ? {} : overrides);
+  if (tier === 'platform') {
+    for (const key of Object.keys(env)) {
+      if (key.startsWith('SEMGREP_')) delete env[key];
+    }
+    for (const key of SEMGREP_CI_DETECTOR_KEYS) delete env[key];
+    Object.assign(env, overrides);
+  }
   delete env.SEMGREP_RULES;
   return env;
 }
@@ -196,12 +235,53 @@ export interface PlatformCloneInput {
   root: WorkspaceRepoRoot;
   head: string;
   targets: readonly string[];
+  originUrl?: string;
   git: (cwd: string, args: string[]) => Promise<string>;
 }
 
 export interface PlatformClone {
   dir: string;
   cleanup: () => Promise<void>;
+}
+
+export interface PlatformArtifactInput {
+  root: WorkspaceRepoRoot;
+  repoName: string;
+  repoUrl: string;
+}
+
+export interface PlatformArtifact {
+  id: string;
+  url?: string;
+}
+
+function remoteRepositoryPath(remoteUrl: string): string | null {
+  const trimmed = remoteUrl.trim();
+  if (!trimmed) return null;
+  let path: string | null = null;
+  try {
+    const parsed = new URL(trimmed);
+    if (['http:', 'https:', 'ssh:', 'git:'].includes(parsed.protocol)) path = parsed.pathname;
+  } catch {
+    path = /^(?:[^@/]+@)?[^/:]+:(.+)$/.exec(trimmed)?.[1] ?? null;
+  }
+  const normalized = path?.replace(/^\/+|\/+$/g, '').replace(/\.git$/, '');
+  return normalized && normalized.includes('/') ? normalized : null;
+}
+
+export function semgrepRepositoryName(remoteUrl: string, repoRoot: string): string {
+  return remoteRepositoryPath(remoteUrl) ?? basename(resolve(repoRoot));
+}
+
+async function defaultResolvePlatformArtifact(input: PlatformArtifactInput): Promise<PlatformArtifact | undefined> {
+  const forge = forgeFromRemoteUrl(input.repoUrl);
+  if (!forge) return undefined;
+  const artifact = await getForgeAdapter(forge).discoverArtifact({
+    sourceBranch: input.root.sourceBranch,
+    cwd: input.root.dir,
+    repository: input.repoName,
+  });
+  return artifact?.id ? { id: artifact.id, ...(artifact.url ? { url: artifact.url } : {}) } : undefined;
 }
 
 function assertContainedPath(parent: string, candidate: string): void {
@@ -234,7 +314,8 @@ export async function createSemgrepPlatformClone(input: PlatformCloneInput): Pro
   try {
     await input.git(scratchRoot, ['clone', '--no-local', '--no-checkout', input.root.dir, cloneDir]);
     await input.git(cloneDir, ['checkout', '--detach', input.head]);
-    const originUrl = await input.git(input.root.dir, ['remote', 'get-url', 'origin']).then((value) => value.trim()).catch(() => '');
+    const originUrl = input.originUrl?.trim()
+      ?? await input.git(input.root.dir, ['remote', 'get-url', 'origin']).then((value) => value.trim()).catch(() => '');
     if (originUrl) await input.git(cloneDir, ['remote', 'set-url', 'origin', originUrl]);
     for (const target of input.targets) {
       const source = targetPath(input.root.dir, target);
@@ -289,6 +370,7 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
     let binaryAvailable: boolean | undefined;
     const runScanner = deps.runScanner ?? ((b, a, o) => runScannerProcess(b, a, o));
     const createPlatformClone = deps.createPlatformClone ?? createSemgrepPlatformClone;
+    const resolvePlatformArtifact = deps.resolvePlatformArtifact ?? defaultResolvePlatformArtifact;
     const acquire = deps.acquireAdmission ?? acquireQualityGateAdmission;
     const isPolyrepo = opts.repoRoots.some((root) => root.isPolyrepo);
 
@@ -297,6 +379,7 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
       const record: SastRepoRecord = { repoKey: root.repoKey, head: '', status: 'error' };
       repos.push(record);
       let platformClone: PlatformClone | undefined;
+      let platformMetadata: PlatformScanMetadata | undefined;
       try {
         record.head = (await git(root.dir, ['rev-parse', 'HEAD'])).trim();
         const base = (await git(root.dir, ['merge-base', `origin/${root.targetBranch}`, 'HEAD'])).trim();
@@ -327,7 +410,22 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
         }
 
         if (semgrep.tier === 'platform') {
-          platformClone = await createPlatformClone({ root, head: record.head, targets, git });
+          const originUrl = await git(root.dir, ['remote', 'get-url', 'origin'])
+            .then((value) => value.trim())
+            .catch(() => '');
+          const repoName = semgrepRepositoryName(originUrl, root.dir);
+          const artifact = originUrl
+            ? await resolvePlatformArtifact({ root, repoName, repoUrl: originUrl }).catch(() => undefined)
+            : undefined;
+          platformMetadata = {
+            repoName,
+            ...(originUrl ? { repoUrl: originUrl } : {}),
+            branch: root.sourceBranch,
+            commit: record.head,
+            ...(artifact?.id ? { prId: artifact.id } : {}),
+            ...(artifact?.url ? { jobUrl: artifact.url } : {}),
+          };
+          platformClone = await createPlatformClone({ root, head: record.head, targets, originUrl, git });
         }
 
         opts.onAdmissionPhase?.({ phase: 'queued', gateName: SAST_GATE_NAME, attempt: 1 });
@@ -341,11 +439,11 @@ export async function runSastGate(opts: SastRunOptions, deps: SastRunDeps = {}):
         try {
           opts.onAdmissionPhase?.({ phase: 'running', gateName: SAST_GATE_NAME, attempt: 1, admittedAt: admission.admittedAt });
           const argv = semgrep.tier === 'platform'
-            ? buildSemgrepCiArgv(targets)
+            ? buildSemgrepCiArgv(targets, base)
             : buildSemgrepArgv(semgrep.configs, targets);
           outcome = await runScanner(binary, argv, {
             cwd: platformClone?.dir ?? root.dir,
-            env: sastScannerEnv(semgrep.tier, token, appUrl, deps.scannerBaseEnv),
+            env: sastScannerEnv(semgrep.tier, token, appUrl, deps.scannerBaseEnv, platformMetadata),
             timeoutMs: semgrep.timeout_seconds * 1000,
           });
         } finally {

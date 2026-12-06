@@ -106,10 +106,14 @@ the live issue workspace or against the shared repository metadata.
 The exact Platform command is:
 
 ```text
-semgrep ci --oss-only --json --no-suppress-errors --include=/<changed-path> ...
+semgrep ci --oss-only --json --no-suppress-errors --baseline-commit <merge-base> --include=/<changed-path> ...
 ```
 
 Each include is anchored at the clone root and escapes Semgrep glob characters in the path.
+The merge base makes this a Semgrep diff scan. Overdeck identifies it with the origin repository
+name and URL, the live feature branch, the captured head commit, and the open pull or merge request
+number and URL when one exists. Inherited Semgrep metadata and CI-detector variables are removed,
+so the disposable clone name and the dashboard process environment cannot replace that identity.
 Overdeck still filters the JSON findings to lines the branch added and to the configured minimum
 severity. Platform owns the policy selection; `security.semgrep.configs` remains the Local-mode
 rule-pack list. `--oss-only` disables Semgrep Secrets and proprietary-engine downloads. Supply
@@ -200,7 +204,8 @@ launch while Semgrep is off (`security.semgrep.enabled: false`).
 
 With `enabled: true`, every verification run ends with a built-in `sast` check. It scans the
 files the branch added, modified or renamed, and counts only findings on lines the branch added
-at or above `severity`. It never uses Semgrep's `--baseline-commit` mode.
+at or above `severity`. Local scans use explicit targets without baseline mode. Platform scans use
+`--baseline-commit <merge-base>` inside the disposable clone so Semgrep reports a diff scan.
 
 | `gate` | A counted finding | Semgrep missing or failing |
 | --- | --- | --- |
@@ -356,7 +361,7 @@ turn Semgrep on.
 | MCP `semgrep_rule_schema` | `semgrep.dev` | Rule-schema request; no token or project code |
 | Local post-edit scan | `semgrep.dev` | Registry download of `p/default`; no project code |
 | Local verification `sast` scan | `semgrep.dev` | Registry download of each registry id in `configs`; no project code or findings |
-| Platform verification `sast` scan | Resolved Semgrep app URL | Policy lookup; finding data and surrounding code context; author name and email; repository, branch, and commit metadata; dependency inventory when the Semgrep deployment enables Supply Chain |
+| Platform verification `sast` scan | Resolved Semgrep app URL | Policy lookup; finding data and surrounding code context; author name and email; origin repository name and URL; feature branch; head and merge-base commits; open pull or merge request number and URL; diff-scan type; dependency inventory when the Semgrep deployment enables Supply Chain |
 | Generated CI workflow | `semgrep.dev` from GitHub's runner; optionally GitHub code scanning | Registry download; code stays on GitHub's runner; `--sarif-upload` sends findings to GitHub code scanning. Platform tier does not change or regenerate this workflow |
 | Version check / metrics | Disabled (`SEMGREP_ENABLE_VERSION_CHECK=0`, `SEMGREP_SEND_METRICS=off`) | n/a |
 
@@ -367,7 +372,8 @@ generated-CI changes. It does not install or run Semgrep Guardian.
 MCP tracing is disabled (`SEMGREP_MCP_DISABLE_TRACING=true`), and every in-session and gate
 Semgrep process writes its state to `~/.overdeck/tools/semgrep/` instead of the default
 `~/.semgrep/`. Local scans remove `SEMGREP_APP_TOKEN` and `SEMGREP_RULES`; an isolated Platform
-gate adds only its resolved token and app URL back to the scanner process and still removes
+gate adds its resolved token, app URL, and explicit repository/branch/commit/review metadata to
+the scanner process, removes other inherited `SEMGREP_*` and CI-detector variables, and still removes
 `SEMGREP_RULES`.
 
 ## Licensing

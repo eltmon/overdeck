@@ -451,7 +451,8 @@ export function SecuritySection() {
           <div data-testid="semgrep-consent-disclosure" className="space-y-3 text-xs leading-relaxed text-foreground">
             <p>
               Semgrep Platform fetches your organization&apos;s policies. The OSS-only scan sends finding data and surrounding code context,
-              author name and email, and repository, branch, and commit metadata to Semgrep. If Supply Chain is enabled there, dependency
+              author name and email, the repository identity from origin, feature branch, head and merge-base commits, and the pull request
+              number and URL when one exists. It reports a diff scan against that merge base. If Supply Chain is enabled there, dependency
               inventory can also be sent. Local mode sends none of this data.
             </p>
             <p>

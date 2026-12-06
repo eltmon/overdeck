@@ -54,6 +54,7 @@ function harness(opts: {
   git?: SastRunDeps['git'];
   token?: string;
   appUrl?: string;
+  artifact?: { id: string; url?: string };
 } = {}) {
   const release = vi.fn(async () => undefined);
   const acquire = vi.fn(async () => ({
@@ -63,6 +64,7 @@ function harness(opts: {
   const git = vi.fn(opts.git ?? (async (_cwd: string, args: string[]) => {
     if (args[0] === 'rev-parse') return 'headsha\n';
     if (args[0] === 'merge-base') return 'basesha\n';
+    if (args[0] === 'remote') return 'git@github.com:eltmon/overdeck.git\n';
     if (args.includes('--name-only')) return opts.targets ?? 'src/app.py\0';
     return opts.diff ?? DIFF;
   }));
@@ -71,6 +73,7 @@ function harness(opts: {
   const writeRecord = vi.fn(async (_path: string, _record: SastLatestRecord) => undefined);
   const cleanupPlatformClone = vi.fn(async () => undefined);
   const createPlatformClone = vi.fn(async () => ({ dir: '/home/u/.overdeck/tmp/semgrep-platform/scan-abc', cleanup: cleanupPlatformClone }));
+  const resolvePlatformArtifact = vi.fn(async () => opts.artifact ?? { id: '6192', url: 'https://github.com/eltmon/overdeck/pull/6192' });
   const binaryExists = vi.fn(async () => opts.binary ?? true);
   const deps: SastRunDeps = {
     loadPlatformContext: async () => ({
@@ -85,12 +88,26 @@ function harness(opts: {
     git,
     runScanner,
     createPlatformClone,
+    resolvePlatformArtifact,
     acquireAdmission: acquire as unknown as SastRunDeps['acquireAdmission'],
     writeRecord,
-    scannerBaseEnv: { PATH: '/bin', SEMGREP_APP_TOKEN: 'ambient-secret', SEMGREP_RULES: 'p/ambient', TMUX: '/tmp/tmux' },
+    scannerBaseEnv: {
+      PATH: '/bin',
+      SEMGREP_APP_TOKEN: 'ambient-secret',
+      SEMGREP_RULES: 'p/ambient',
+      SEMGREP_REPO_NAME: 'wrong/repo',
+      SEMGREP_REPO_URL: 'https://wrong.example/repo',
+      SEMGREP_BRANCH: 'wrong-branch',
+      SEMGREP_COMMIT: 'wrong-commit',
+      SEMGREP_PR_ID: '999',
+      SEMGREP_JOB_URL: 'https://wrong.example/job',
+      GITHUB_ACTIONS: 'true',
+      GITLAB_CI: 'true',
+      TMUX: '/tmp/tmux',
+    },
     log: () => undefined,
   };
-  return { deps, git, runScanner, createPlatformClone, cleanupPlatformClone, binaryExists, acquire, release, writeRecord };
+  return { deps, git, runScanner, createPlatformClone, cleanupPlatformClone, resolvePlatformArtifact, binaryExists, acquire, release, writeRecord };
 }
 
 const run = (deps: SastRunDeps, over: { repoRoots?: WorkspaceRepoRoot[]; projectOverride?: unknown } = {}) =>
@@ -209,24 +226,55 @@ describe('runSastGate: Platform policy', () => {
     expect(h.createPlatformClone).toHaveBeenCalledWith(expect.objectContaining({
       root: ROOT,
       head: 'headsha',
+      originUrl: 'git@github.com:eltmon/overdeck.git',
       targets: ['index.js', 'app/[id]/page.js', '-leading.ts', 'src/a*b?.ts'],
     }));
+    expect(h.resolvePlatformArtifact).toHaveBeenCalledWith({
+      root: ROOT,
+      repoName: 'eltmon/overdeck',
+      repoUrl: 'git@github.com:eltmon/overdeck.git',
+    });
     expect(h.runScanner).toHaveBeenCalledWith(
       '/home/u/.overdeck/bin/semgrep',
       [
-        'ci', '--oss-only', '--json', '--no-suppress-errors', '--include=/index.js',
+        'ci', '--oss-only', '--json', '--no-suppress-errors', '--baseline-commit', 'basesha', '--include=/index.js',
         String.raw`--include=/app/\[id\]/page.js`, '--include=/-leading.ts', String.raw`--include=/src/a\*b\?.ts`,
       ],
       {
         cwd: '/home/u/.overdeck/tmp/semgrep-platform/scan-abc',
         env: expect.objectContaining({
-          PATH: '/bin', SEMGREP_APP_TOKEN: TOKEN, SEMGREP_APP_URL: 'https://semgrep.example', OVERDECK_GATE_ADMITTED: '1',
+          PATH: '/bin',
+          SEMGREP_APP_TOKEN: TOKEN,
+          SEMGREP_APP_URL: 'https://semgrep.example',
+          SEMGREP_REPO_NAME: 'eltmon/overdeck',
+          SEMGREP_REPO_URL: 'git@github.com:eltmon/overdeck.git',
+          SEMGREP_BRANCH: 'feature/pan-1',
+          SEMGREP_COMMIT: 'headsha',
+          SEMGREP_PR_ID: '6192',
+          SEMGREP_JOB_URL: 'https://github.com/eltmon/overdeck/pull/6192',
+          OVERDECK_GATE_ADMITTED: '1',
         }),
         timeoutMs: 60_000,
       },
     );
     const scannerEnv = h.runScanner.mock.calls[0]![2].env;
+    expect(Object.fromEntries(Object.entries(scannerEnv).filter(([key]) => key.startsWith('SEMGREP_')))).toEqual({
+      SEMGREP_ENABLE_VERSION_CHECK: '0',
+      SEMGREP_SEND_METRICS: 'off',
+      SEMGREP_SETTINGS_FILE: expect.stringMatching(/\/tools\/semgrep\/settings\.yml$/),
+      SEMGREP_LOG_FILE: expect.stringMatching(/\/tools\/semgrep\/semgrep\.log$/),
+      SEMGREP_APP_TOKEN: TOKEN,
+      SEMGREP_APP_URL: 'https://semgrep.example',
+      SEMGREP_REPO_NAME: 'eltmon/overdeck',
+      SEMGREP_REPO_URL: 'git@github.com:eltmon/overdeck.git',
+      SEMGREP_BRANCH: 'feature/pan-1',
+      SEMGREP_COMMIT: 'headsha',
+      SEMGREP_PR_ID: '6192',
+      SEMGREP_JOB_URL: 'https://github.com/eltmon/overdeck/pull/6192',
+    });
     expect(scannerEnv.SEMGREP_RULES).toBeUndefined();
+    expect(scannerEnv.GITHUB_ACTIONS).toBeUndefined();
+    expect(scannerEnv.GITLAB_CI).toBeUndefined();
     expect(scannerEnv.TMUX).toBeUndefined();
     expect(h.cleanupPlatformClone).toHaveBeenCalledTimes(1);
     expect(result?.output).toContain('Platform policy');
