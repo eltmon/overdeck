@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-06T09:22:16Z · model: claude-opus-5-5 · open: 773_
+_Last sequenced: 2026-12-06T09:41:09Z · model: claude-opus-5-5 · open: 772_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -336,7 +336,6 @@ _Last sequenced: 2026-12-06T09:22:16Z · model: claude-opus-5-5 · open: 773_
 | 296 | PAN-6035 | XL | medium | ok | ✓ |  | Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next. |
 | 299 | PAN-1766 | S | high | ok |  |  | work agents hang on Claude Code settings-file protection when editing .claude/** |
 | 300 | PAN-4853 | M | low | ok |  |  | SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint |
-| 300 | PAN-6039 | L | medium | ok |  |  | Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream. |
 | 300 | PAN-6041 | M | medium | ok |  |  | Deliver Design Mode annotations to conversations and issue agents (chips, envelope, Send-to); P4 merged, so it can start. |
 | 301 | PAN-2266 | M | high | ok |  |  | feat: add zcode harness and make it the default for glm-5.2 |
 | 302 | PAN-1578 | M | high | ok |  |  | GitHub Copilot CLI as a first-class harness (pipeline peer to Claude Code, Pi, Codex) |
@@ -357,7 +356,7 @@ _Last sequenced: 2026-12-06T09:22:16Z · model: claude-opus-5-5 · open: 773_
 | 318 | PAN-4886 | S | medium | ok |  |  | Live relay check on Fly unrun three times: device codes expire unapproved. Needs an operator present to approve one code. |
 | 319 | PAN-1435 | XS | high | ok |  |  | API keys in ~/.panopticon/config.yaml stored as plaintext |
 | 320 | PAN-6049 | M | low | ok |  |  | DevTools docked in the browser pane; needs P2 stream. |
-| 320 | PAN-6071 | M | medium | ok |  | PAN-6039 | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land. |
+| 320 | PAN-6071 | M | medium | ok |  |  | Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed. |
 | 322 | PAN-4297 | L | medium | ok |  |  | Hosted encrypted vault on overdeck.ai in tester mode; account service built 2026-10-02, billing no longer a prerequisite |
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
@@ -1108,10 +1107,10 @@ New substrate issue: tiny observability change that makes admission-queue cost m
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-06T09:22:16Z",
+  "generatedAt": "2026-12-06T09:41:09Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 773,
+  "openCount": 772,
   "nodes": [
     {
       "issue": "PAN-5567",
@@ -5351,7 +5350,7 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "condition": "ok",
       "dependsOn": [],
       "why": "Epic: Overdeck Browser parity, 17 pillars P0-P16 with PRD; P0 mockup and P1 browser host merged, P2 is next.",
-      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed.",
+      "rationale": "The epic now has a committed PRD and 17 pillar issues with explicit build order, and the operator pre-approved porting Orca and t3code code, so it moves up from the placeholder band to sit just ahead of its next workable pillar (P2). It also supersedes PAN-2295, PAN-1550 and PAN-2685, which closed. P3 browser chrome (PAN-6039) merged and closed on 2026-12-06.",
       "gate": "auto",
       "planning": "auto",
       "isEpic": true
@@ -5378,19 +5377,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "dependsOn": [],
       "why": "SageOx dashboard views (session tab, context trace, project panel); blocked by PAN-4852; session-to-issue mapping is a checkpoint",
       "rationale": "Its blocker PAN-4852 has closed, so the dependency is cleared; rank holds because nothing else about the issue changed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6039",
-      "rank": 300,
-      "size": "L",
-      "importance": "medium",
-      "score": 54,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Browser chrome: tabs, omnibox, history, find, zoom, viewport, downloads, PiP; P0 mockup merged, needs P2 stream.",
-      "rationale": "Rank unchanged; dropped PAN-6036 from dependsOn because the browser mockup merged (#6060); other open dependencies still gate it.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -5657,11 +5643,9 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "importance": "medium",
       "score": 48,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6039"
-      ],
-      "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane once P2, P3 and P8 land.",
-      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
+      "dependsOn": [],
+      "why": "Browser P8b: render profile chip menu, cert interstitial and permission prompt in the stream pane; P2, P3 and P8 have landed.",
+      "rationale": "Rank unchanged; dropped PAN-6039 from dependsOn because P3 browser chrome merged (#6189) and closed, so no open blocker remains.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -11886,13 +11870,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6039",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6041",
       "type": "contains",
       "source": "github-ref",
@@ -11979,13 +11956,6 @@ New substrate issue: tiny observability change that makes admission-queue cost m
       "from": "PAN-6035",
       "to": "PAN-6138",
       "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6039",
-      "to": "PAN-6071",
-      "type": "unblocks",
       "source": "github-ref",
       "confidence": 1
     },
