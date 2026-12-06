@@ -4,6 +4,7 @@
  * ~/.overdeck/browser, the real profile lock or a real Chromium.
  */
 import { EventEmitter } from 'node:events';
+import { writeFile } from 'node:fs/promises';
 
 import { Effect, Layer } from 'effect';
 import type { BrowserContext, Page } from 'playwright-core';
@@ -400,3 +401,24 @@ export async function settle(): Promise<void> {
 }
 
 export { stopServerBrowser };
+
+/** PAN-6039: A Playwright Download whose save writes `bytes`, or waits for cancel when `hold` is set. */
+export function fakeDownload(name: string, bytes = 'data', hold = false) {
+  let cancel: () => void = () => undefined;
+  let failure: string | null = null;
+  return {
+    suggestedFilename: () => name,
+    url: () => `https://a.test/${name}`,
+    saveAs: (path: string) =>
+      hold
+        ? new Promise<void>((_resolve, reject) => {
+            cancel = () => {
+              failure = 'canceled';
+              reject(new Error('canceled'));
+            };
+          })
+        : writeFile(path, bytes),
+    failure: async () => failure,
+    cancel: async () => cancel(),
+  };
+}
