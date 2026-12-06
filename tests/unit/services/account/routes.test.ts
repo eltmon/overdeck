@@ -14,20 +14,28 @@ describe('account service route table (PAN-4293 account-scaffold)', () => {
   it('GET /healthz returns 200 with configured=true when every required value is set', async () => {
     const res = await track(call('GET', '/healthz'));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false });
+    expect(await res.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false });
   });
 
   it('GET /healthz reports mcpRelay=true only for a 32-byte MCP_RELAY_TICKET_KEY (PAN-5490)', async () => {
     const full = await track(call('GET', '/healthz', { env: makeEnv({ MCP_RELAY_TICKET_KEY: Buffer.alloc(32, 3).toString('base64') }) }));
-    expect(await full.json()).toEqual({ ok: true, configured: true, mcpRelay: true });
+    expect(await full.json()).toEqual({ ok: true, configured: true, mcpRelay: true, gtsEab: false });
     const short = await track(call('GET', '/healthz', { env: makeEnv({ MCP_RELAY_TICKET_KEY: Buffer.alloc(16, 3).toString('base64') }) }));
-    expect(await short.json()).toEqual({ ok: true, configured: true, mcpRelay: false });
+    expect(await short.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false });
+  });
+
+  it('GET /healthz reports gtsEab=true only for a usable GTS_SERVICE_ACCOUNT_JSON (PAN-5495)', async () => {
+    const account = JSON.stringify({ project_id: 'overdeck-gts-test', client_email: 'eab@overdeck-gts-test.iam.gserviceaccount.com', private_key: '-----BEGIN PRIVATE KEY-----\\nAAAA\\n-----END PRIVATE KEY-----' });
+    const usable = await track(call('GET', '/healthz', { env: makeEnv({ GTS_SERVICE_ACCOUNT_JSON: account }) }));
+    expect(await usable.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: true });
+    const broken = await track(call('GET', '/healthz', { env: makeEnv({ GTS_SERVICE_ACCOUNT_JSON: '{"project_id":"overdeck-gts-test"}' }) }));
+    expect(await broken.json()).toEqual({ ok: true, configured: true, mcpRelay: false, gtsEab: false });
   });
 
   it('GET /healthz reports configured=false without revealing which value is missing', async () => {
     const res = await track(call('GET', '/healthz', { env: makeEnv({ GITHUB_CLIENT_SECRET: undefined }) }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, configured: false, mcpRelay: false });
+    expect(await res.json()).toEqual({ ok: true, configured: false, mcpRelay: false, gtsEab: false });
   });
 
   it('an unknown path returns 404 not_found', async () => {

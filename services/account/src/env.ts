@@ -42,6 +42,8 @@ export interface Env {
   SIGNUP_MODE?: string;
   /** Secret, optional (PAN-5490): 32 random bytes, standard base64; signs MCP relay tickets. The relay holds the same value. */
   MCP_RELAY_TICKET_KEY?: string;
+  /** Secret, optional (PAN-5495): a Google Cloud service-account JSON key with the Public CA External Account Key Creator role; mints Google Trust Services EAB keys for the MCP relay fallback CA. */
+  GTS_SERVICE_ACCOUNT_JSON?: string;
 }
 
 /** Time and outbound HTTP are injected so tests control both without waiting (D-24). */
