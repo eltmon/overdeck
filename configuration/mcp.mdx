@@ -524,8 +524,16 @@ hostname. The relay sees the hostname, the bot's IP address, timing and byte
 counts, as the TURN relay does. Overdeck controls the `mcp.overdeck.ai` DNS
 zone, so it could obtain a certificate for your hostname; every public
 certificate appears in Certificate Transparency logs, so that would be visible
-(search your hostname on crt.sh). Relay hostnames are public in those logs; the
+(this machine checks crt.sh for you; see below). Relay hostnames are public in those logs; the
 random label reveals nothing about you.
+
+**Certificate Transparency warning.** Once a day this machine searches crt.sh
+for its relay hostname and for `*.mcp.overdeck.ai`, and compares each
+certificate it finds with the ones it obtained itself. A certificate it did not
+obtain shows a warning in Settings → Anywhere and an error in the activity
+feed. If you see it, turn the relay off, then report it in the Overdeck Discord
+or a GitHub issue with the serial from the activity entry. The warning clears
+when that certificate expires. A crt.sh outage only delays the check.
 
 **Prerequisites:** an overdeck.ai account signed in on this machine (Settings →
 Anywhere → Account) with the relay add-on, and the primary dashboard on this
