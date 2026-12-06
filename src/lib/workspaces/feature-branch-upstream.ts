@@ -11,6 +11,11 @@ interface ProcessError extends Error {
   stderr?: string;
 }
 
+interface UpstreamState {
+  remote: string[];
+  merge: string[];
+}
+
 function errorText(error: unknown): string {
   if (!(error instanceof Error)) return String(error);
   const processError = error as ProcessError;
@@ -52,9 +57,10 @@ async function ensureConfigValue(
   repoRoot: string,
   key: string,
   expected: string,
+  initialValues: string[],
 ): Promise<void> {
+  let values = initialValues;
   for (let attempt = 1; attempt <= CONFIG_WRITE_ATTEMPTS; attempt += 1) {
-    const values = await readConfigValues(repoRoot, key);
     if (isExpectedValue(values, expected)) return;
 
     try {
@@ -73,8 +79,35 @@ async function ensureConfigValue(
         );
       }
       await delay(CONFIG_LOCK_RETRY_DELAY_MS);
+      values = await readConfigValues(repoRoot, key);
     }
   }
+}
+
+async function readUpstreamState(repoRoot: string, branch: string): Promise<UpstreamState> {
+  return {
+    remote: await readConfigValues(repoRoot, `branch.${branch}.remote`),
+    merge: await readConfigValues(repoRoot, `branch.${branch}.merge`),
+  };
+}
+
+function isExpectedState(state: UpstreamState, branch: string): boolean {
+  return isExpectedValue(state.remote, 'origin')
+    && isExpectedValue(state.merge, `refs/heads/${branch}`);
+}
+
+async function configureFromState(
+  repoRoot: string,
+  branch: string,
+  state: UpstreamState,
+): Promise<void> {
+  await ensureConfigValue(repoRoot, `branch.${branch}.remote`, 'origin', state.remote);
+  await ensureConfigValue(
+    repoRoot,
+    `branch.${branch}.merge`,
+    `refs/heads/${branch}`,
+    state.merge,
+  );
 }
 
 /** Ensure a feature branch tracks the same-named branch on origin. */
@@ -82,6 +115,48 @@ export async function configureFeatureBranchUpstream(
   repoRoot: string,
   branch: string,
 ): Promise<void> {
-  await ensureConfigValue(repoRoot, `branch.${branch}.remote`, 'origin');
-  await ensureConfigValue(repoRoot, `branch.${branch}.merge`, `refs/heads/${branch}`);
+  await configureFromState(repoRoot, branch, await readUpstreamState(repoRoot, branch));
+}
+
+/** Repair writable issue-workspace roots that are on their expected feature branch. */
+export async function repairWorkspaceFeatureBranchUpstreams(
+  issueId: string,
+  workspacePath: string,
+): Promise<void> {
+  const { resolveWorkspaceRepoRoots } = await import('../project-repos.js');
+  const roots = resolveWorkspaceRepoRoots(issueId, workspacePath);
+
+  for (const root of roots) {
+    if (root.degradedPolyrepo) continue;
+
+    let currentBranch: string;
+    try {
+      const { stdout } = await execFileAsync(
+        'git',
+        ['branch', '--show-current'],
+        { cwd: root.dir, encoding: 'utf-8' },
+      );
+      currentBranch = stdout.trim();
+    } catch {
+      continue;
+    }
+    if (currentBranch !== root.sourceBranch) continue;
+
+    let state: UpstreamState;
+    try {
+      state = await readUpstreamState(root.dir, root.sourceBranch);
+    } catch {
+      continue;
+    }
+    if (isExpectedState(state, root.sourceBranch)) continue;
+
+    try {
+      await configureFromState(root.dir, root.sourceBranch, state);
+    } catch (error) {
+      throw new Error(
+        `Failed to repair feature upstream for ${root.repoKey} (${root.dir}): ${errorText(error).trim()}`,
+        { cause: error },
+      );
+    }
+  }
 }
