@@ -4,17 +4,17 @@
     "created": "2026-12-06T14:51:58Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6195: Permission prompts that 'need a careful read' can't be read or answered from the conversation view (no command, no buttons, no Open terminal)",
-    "updated": "2026-12-06T14:52:10.549Z"
+    "updated": "2026-12-06T14:53:19.601Z"
   },
   "plan": {
     "id": "pan-6195",
     "title": "Permission prompts that 'need a careful read' can't be read or answered from the conversation view (no command, no buttons, no Open terminal)",
-    "status": "proposed",
+    "status": "running",
     "uid": "cb368960-22a9-4719-b313-f28070ee2d6a",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T14:51:58Z",
-    "updated": "2026-12-06T14:52:10.549Z",
+    "updated": "2026-12-06T14:53:19.601Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6195",
@@ -828,5 +828,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
