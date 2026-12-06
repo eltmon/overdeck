@@ -119,7 +119,8 @@ export type GuardedReviewRequestOutcome =
 
 export type GuardedReviewRequester = (
   issueId: string,
-  options: { message?: string; source: RequestReviewSource },
+  /** `overdeckInitiated`: see `RequestReviewStartOptions` (PAN-5925). */
+  options: { message?: string; source: RequestReviewSource; overdeckInitiated?: boolean },
 ) => Promise<GuardedReviewRequestOutcome>;
 
 let guardedReviewRequester: GuardedReviewRequester | null = null;

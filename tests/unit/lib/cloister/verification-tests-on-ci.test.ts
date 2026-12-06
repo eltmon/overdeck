@@ -95,7 +95,7 @@ vi.mock('../../../../src/lib/work/done-preflight.js', () => ({ checkIncompletePl
 
 import { runVerificationForIssueInProcess } from '../../../../src/lib/cloister/verification-runner.js';
 import { ciVerdictHead8 } from '../../../../src/lib/cloister/verified-head.js';
-import { isCiTestGateRed } from '../../../../src/lib/cloister/verification-decided-stop.js';
+import { ciTestGateVerdict } from '../../../../src/lib/cloister/verification-decided-stop.js';
 import type { HeadAnchor } from '../../../../src/lib/git-utils.js';
 import { readVerificationArtifact, writeVerificationArtifact } from '../../../../src/lib/cloister/verification-artifact.js';
 import { readPipelineJournal } from '../../../../src/lib/cloister/pipeline-journal.js';
@@ -536,22 +536,25 @@ describe('a polyrepo workspace whose member repo CI test job is red (PAN-4624)',
   });
 });
 
-describe('isCiTestGateRed (PAN-6178: the newest CI result decides)', () => {
+describe('ciTestGateVerdict (PAN-6178: the newest CI result decides)', () => {
   const base = { stoppedCiRed: false, newestCiTestFailed: false, notRunCount: 0, localFailed: false };
 
-  it('a ci-red stop whose head re-ran green fails nothing when every local gate ran', () => {
-    expect(isCiTestGateRed({ ...base, stoppedCiRed: true })).toBe(false);
+  it('a ci-red stop whose head re-ran green is clear when every local gate ran', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true })).toBe('clear');
   });
 
-  it('a ci-red stop keeps the failure while its head is still red or gates were skipped', () => {
-    expect(isCiTestGateRed({ ...base, stoppedCiRed: true, newestCiTestFailed: true })).toBe(true);
-    expect(isCiTestGateRed({ ...base, stoppedCiRed: true, notRunCount: 1 })).toBe(true);
+  it('a ci-red stop whose head re-ran green after skipping gates reruns on the same head', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true, notRunCount: 1 })).toBe('rerun');
+  });
+
+  it('a ci-red stop whose head is still red stays red', () => {
+    expect(ciTestGateVerdict({ ...base, stoppedCiRed: true, newestCiTestFailed: true, notRunCount: 1 })).toBe('red');
   });
 
   it('without a stop, red CI replaces only a clean local run', () => {
-    expect(isCiTestGateRed({ ...base, newestCiTestFailed: true })).toBe(true);
-    expect(isCiTestGateRed({ ...base, newestCiTestFailed: true, localFailed: true })).toBe(false);
-    expect(isCiTestGateRed(base)).toBe(false);
+    expect(ciTestGateVerdict({ ...base, newestCiTestFailed: true })).toBe('red');
+    expect(ciTestGateVerdict({ ...base, newestCiTestFailed: true, localFailed: true })).toBe('clear');
+    expect(ciTestGateVerdict(base)).toBe('clear');
   });
 });
 

@@ -424,7 +424,8 @@ the **CI test job on the PR head is the test gate**:
   plain CI FAILED message, which reaches only a live work agent); a test job
   whose failing checks all ended `CANCELLED`, `TIMED_OUT`, `STARTUP_FAILURE`,
   `STALE` or `ACTION_REQUIRED` (only `FAILURE`/`ERROR` are verdicts on the
-  code); a test job whose failing checks are all failing on the default
+  code); an aggregate test check that failed only because the test jobs it
+  needs were cancelled (PAN-6178); a test job whose failing checks are all failing on the default
   branch too (inherited from a red `main`); and a failure while the default
   branch's test verdict is unknown. The default branch's verdict is its newest
   commit (of the last 10) whose test checks all finished decisively: main's CI
@@ -879,11 +880,12 @@ attempt, and once after the last gate, including a gate that failed:
 With CI passed or unknown, every gate runs as before.
 
 The stop is sticky, but the verdict is not: at the end of the run the newest
-CI test result for the verified head decides. If the failed job was re-run
-green after the stop and every local gate still ran (`notRun` is empty), the
-run drops the CI failure and goes on to its other checks. If gates were
-skipped, the failure stands; the green webhook re-verifies the head (next
-section).
+CI test result for the verified head decides (`ciTestGateVerdict`). If the
+failed job was re-run green after the stop and every local gate still ran
+(`notRun` is empty), the run drops the CI failure and goes on to its other
+checks. If gates were skipped, nothing proved them, so the run ends as
+`superseded` on the same head and the supervisor starts a fresh run, which
+reads the green result and runs every gate.
 
 ### A CI test job re-run green (PAN-6178)
 
@@ -905,11 +907,17 @@ rule: the newest completed CI test result per head wins.
   again.
 - **Close-out.** DoD row 3 reads the PR's newest test checks for a verdict
   failed this way; see "Close-out's DoD row 3" in
-  [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md).
+  [MERGE-WORKFLOW.md](MERGE-WORKFLOW.md). A row that passes this way never
+  ran the acceptance-criteria or checklist checks, which follow the gates;
+  the review and the merge are the evidence for those.
 
-A red check that is not a test check (the `integrations` job) fails the
-aggregate `test` job that needs it, so its re-run also re-runs `test`, and
-that green `test` check run is the event that re-opens the verdict.
+A cancelled workflow run is not a red test job. Its jobs end `CANCELLED`,
+but the aggregate `test` job, which needs the test shards, runs anyway and
+concludes `FAILURE`. The relay does not count that failure when every
+same-prefix test check that failed with it (`test-…`, `test (…)`,
+`test / …`) ended without a verdict (PAN-6178). This is what failed PAN-6151:
+its first CI run was cancelled at 01:46, the aggregate `test` failed, and the
+re-run went green.
 
 ### Verification survives a dashboard restart (PAN-4532)
 

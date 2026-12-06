@@ -738,7 +738,10 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       expect(requestReview).toHaveBeenCalledWith('PAN-1801', {
         message: expect.stringContaining('re-ran green on abc123de'),
         source: 'webhook',
+        overdeckInitiated: true,
       });
+      // The red run's stuck pause is lifted before the re-verify starts.
+      expect(mockLiftStuckPause.mock.invocationCallOrder[0]).toBeLessThan(requestReview.mock.invocationCallOrder[0]!);
     });
 
     it('asks again on the next green webhook when the door refused the first re-verify', async () => {
@@ -934,6 +937,44 @@ describe('PAN-3965: the CI test job is the verification test gate', () => {
       expect(readDefaultBranchFailingTestChecks).not.toHaveBeenCalled();
     },
   );
+
+  it('does not count an aggregate test check that failed only because the jobs it needs were cancelled (PAN-6178)', async () => {
+    makeGhMocks();
+    const readPrFacts = vi.fn(async () => facts({
+      checks: 'red',
+      testChecks: 'red',
+      testCheckFailures: [
+        { name: 'test-shard (1/4)', conclusion: 'CANCELLED' },
+        { name: 'test-e2e', conclusion: 'CANCELLED' },
+        { name: 'test', conclusion: 'FAILURE' },
+      ],
+    }));
+    const readDefaultBranchFailingTestChecks = vi.fn(async () => new Set<string>());
+
+    const result = await relayCiFailureFeedback(relayOpts, { readPrFacts, readDefaultBranchFailingTestChecks });
+
+    expect(result.testGateFailed).toBeUndefined();
+    expect(failedEntries()).toEqual([]);
+    expect(runArtifacts()).toEqual([]);
+    expect(mockDeliverVerificationFeedback).not.toHaveBeenCalled();
+  });
+
+  it('still counts the aggregate when a job it needs failed, or when it failed alone', async () => {
+    const readDefaultBranchFailingTestChecks = vi.fn(async () => new Set<string>());
+    for (const testCheckFailures of [
+      [{ name: 'test-shard (1/4)', conclusion: 'FAILURE' }, { name: 'test-shard (2/4)', conclusion: 'CANCELLED' }, { name: 'test', conclusion: 'FAILURE' }],
+      [{ name: 'test', conclusion: 'FAILURE' }],
+    ]) {
+      resetCiFailureFeedbackStateForTests();
+      rmSync(join(workspacePath, '.overdeck'), { recursive: true, force: true });
+      makeGhMocks();
+      const readPrFacts = vi.fn(async () => facts({ checks: 'red', testChecks: 'red', testCheckFailures }));
+
+      const result = await relayCiFailureFeedback(relayOpts, { readPrFacts, readDefaultBranchFailingTestChecks });
+
+      expect(result.testGateFailed).toBe(true);
+    }
+  });
 
   it('does not count a test failure that is also failing on the default branch (review of #3993, M3)', async () => {
     makeGhMocks();

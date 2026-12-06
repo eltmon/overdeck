@@ -33,7 +33,7 @@ export function isCiTestHead(ciTestHead: string, head: string | undefined): bool
 
 export interface ReverifyDeps {
   /** The guarded review request; defaults to the one the review route registers. */
-  requestReview?: (issueId: string, options: { message: string; source: 'webhook' }) => Promise<{ kind: string }>;
+  requestReview?: (issueId: string, options: { message: string; source: 'webhook'; overdeckInitiated: true }) => Promise<{ kind: string }>;
 }
 
 /**
@@ -52,6 +52,8 @@ export async function reverifyAfterCiTestGreen(issueId: string, head8: string, d
     const outcome = await requestReview(issueId, {
       message: `The CI test job re-ran green on ${head8}; re-verifying the head its earlier failure blocked (PAN-6178)`,
       source: 'webhook',
+      // Overdeck asks, not the agent: the issue's own continue file is not dirt (PAN-5925).
+      overdeckInitiated: true,
     });
     console.log(`[ci-test-reverify] ${issueId} @ ${head8}: CI test job green after a CI-red verdict; re-verify ${outcome.kind}`);
     return outcome.kind;
