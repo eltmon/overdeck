@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-5602",
   "created": "2026-12-06T20:13:17.098Z",
-  "updated": "2026-12-06T20:15:39.579Z",
+  "updated": "2026-12-06T20:16:02.790Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,9 @@
     "publishing-xai-form.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T20:15:39.579Z"
+    },
+    "cp1-record": {
+      "status": "blocked"
     }
   }
 }
