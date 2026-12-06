@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6022",
   "created": "2026-12-06T04:46:39.999Z",
-  "updated": "2026-12-06T06:49:55.717Z",
+  "updated": "2026-12-06T06:55:27.591Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -152,9 +152,30 @@
       "doneAt": "2026-12-06T06:49:34.285Z"
     },
     "uncommitted-uses-turn-evidence": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6022",
-      "claimedAt": "2026-12-06T06:49:55.717Z"
+      "claimedAt": "2026-12-06T06:49:55.717Z",
+      "doneAt": "2026-12-06T06:55:27.591Z"
+    },
+    "uncommitted-uses-turn-evidence.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:55:27.591Z"
+    },
+    "uncommitted-uses-turn-evidence.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:55:27.591Z"
+    },
+    "uncommitted-uses-turn-evidence.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:55:27.591Z"
+    },
+    "uncommitted-uses-turn-evidence.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:55:27.591Z"
+    },
+    "uncommitted-uses-turn-evidence.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T06:55:27.591Z"
     }
   },
   "agentModel": "claude-opus-5-5"
