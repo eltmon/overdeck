@@ -4,17 +4,17 @@
     "created": "2026-12-05T21:30:00Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6040: Browser P4: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks, element context, screenshot crop)",
-    "updated": "2026-12-05T20:47:47.061Z"
+    "updated": "2026-12-05T20:58:52.070Z"
   },
   "plan": {
     "id": "pan-6040",
     "title": "Browser P4: Design Mode on streamed tabs (grab, annotate, region, draw, style tweaks, element context, screenshot crop)",
-    "status": "proposed",
+    "status": "running",
     "uid": "1567b623-ccea-4e29-b78d-ad2357ca84b1",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-05T21:30:00Z",
-    "updated": "2026-12-05T20:47:47.061Z",
+    "updated": "2026-12-05T20:58:52.070Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6040",
@@ -2271,5 +2271,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
