@@ -33,6 +33,7 @@ const consoleMessage = (text: string, options: { args?: number; type?: string; u
 const request = (url: string, errorText?: string) => ({
   url: () => url,
   method: () => 'GET',
+  resourceType: () => 'fetch',
   failure: () => (errorText === undefined ? null : { errorText }),
 });
 
@@ -65,6 +66,7 @@ describe('installTabDiagnostics', () => {
       status: null,
       failed: true,
       errorText: 'net::ERR_ABORTED',
+      resourceType: 'fetch',
     });
     expect(JSON.stringify(tab.networkEntries)).not.toContain('PHNjcmlwdD5zZWNyZXQ8L3NjcmlwdD4');
   });
@@ -75,11 +77,11 @@ describe('installTabDiagnostics', () => {
       page.emit('response', {
         url: () => `https://example.com/${i}`,
         status: () => 200 + (i % 2),
-        request: () => ({ method: () => 'POST' }),
+        request: () => ({ method: () => 'POST', resourceType: () => 'xhr' }),
       });
     }
     expect(tab.networkEntries).toHaveLength(200);
-    expect(tab.networkEntries[0]).toMatchObject({ url: 'https://example.com/5', method: 'POST', status: 201, failed: false });
+    expect(tab.networkEntries[0]).toMatchObject({ url: 'https://example.com/5', method: 'POST', status: 201, failed: false, resourceType: 'xhr' });
   });
 });
 

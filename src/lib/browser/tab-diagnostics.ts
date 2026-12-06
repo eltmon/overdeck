@@ -90,12 +90,15 @@ export function installTabDiagnostics(tab: TabDiagnostics): void {
     });
   });
   tab.page.on('response', (response: Response) => {
+    const request = response.request();
     pushBounded(tab.networkEntries, {
       url: withoutDataPayload(response.url()).slice(0, URL_LIMIT),
-      method: response.request().method(),
+      method: request.method(),
       status: response.status(),
       failed: false,
       timestamp: new Date().toISOString(),
+      // PAN-6043 (P7): browser_network filters by it.
+      resourceType: request.resourceType(),
     });
   });
   tab.page.on('requestfailed', (request: Request) => {
@@ -106,6 +109,7 @@ export function installTabDiagnostics(tab: TabDiagnostics): void {
       failed: true,
       errorText: request.failure()?.errorText ?? '',
       timestamp: new Date().toISOString(),
+      resourceType: request.resourceType(),
     });
   });
 }

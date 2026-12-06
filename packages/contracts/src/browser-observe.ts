@@ -111,7 +111,7 @@ export const BrowserNetworkInput = Schema.Struct({
   failedOnly: Schema.optional(Schema.Boolean),
   urlIncludes: Schema.optional(Schema.String).annotate({ description: "Only URLs containing this text." }),
   resourceType: Schema.optional(Schema.String).annotate({
-    description: "Only this CDP resource type (Document, XHR, Fetch, Script, …).",
+    description: "Only this resource type: document, xhr, fetch, script, stylesheet, image, …",
   }),
 })
 export type BrowserNetworkInput = typeof BrowserNetworkInput.Type

@@ -660,7 +660,7 @@ export const BrowserAutomationNetworkEntry = Schema.Struct({
   failed: Schema.Boolean,
   errorText: Schema.optional(Schema.String),
   timestamp: Schema.String,
-  /** CDP resource type (`Document`, `XHR`, `Fetch`, `Script`, …) when known. */
+  /** Playwright's resource type (`document`, `xhr`, `fetch`, `script`, …) when known. */
   resourceType: Schema.optional(Schema.String),
 })
 export type BrowserAutomationNetworkEntry = typeof BrowserAutomationNetworkEntry.Type
