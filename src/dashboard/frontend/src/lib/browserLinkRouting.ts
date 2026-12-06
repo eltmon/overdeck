@@ -1,0 +1,111 @@
+/** Routes transcript and terminal web links into Overdeck's browser or the system browser (PAN-6039, D-17). */
+import type { BrowserOpenLinksIn, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts'
+
+import type { OpenBrowserBesideInput } from '../components/Stage/StageDeckContext'
+import { sameBrowserTabOwner } from '@overdeck/contracts'
+import { listOwnerTabs, openBrowserTab } from './browserTabsApi'
+import { usePanesStore, type WorkspacePane } from './panesStore'
+
+export interface BrowserLinkDeck {
+  readonly deckKey: string
+  readonly openBrowserBeside: (input: OpenBrowserBesideInput) => string
+  readonly revealPane?: (paneId: string, besidePaneId?: string) => void
+}
+
+export interface BrowserLinkRoutingInput {
+  readonly url: string
+  readonly owner: BrowserTabOwner
+  readonly modifiers: { readonly shift: boolean; readonly mod: boolean }
+  readonly deck: BrowserLinkDeck | null
+}
+
+export interface BrowserLinkRoutingDeps {
+  readonly readOpenLinksIn: () => Promise<BrowserOpenLinksIn>
+  readonly listOwnerTabs: (owner: BrowserTabOwner) => Promise<readonly BrowserTabSnapshot[]>
+  readonly openBrowserTab: (input: { readonly owner: BrowserTabOwner; readonly url?: string }) => Promise<BrowserTabSnapshot>
+  readonly openSystem: (url: string) => Promise<void>
+}
+
+const tabUrl = (tab: BrowserTabSnapshot): string | null => (tab.navStatus._tag === 'Idle' ? null : tab.navStatus.url)
+const normalizedUrl = (url: string): string | null => {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null
+  } catch {
+    return null
+  }
+}
+
+async function readOpenLinksIn(): Promise<BrowserOpenLinksIn> {
+  try {
+    const response = await fetch('/api/browser/settings', { credentials: 'include' })
+    if (!response.ok) return 'overdeck'
+    const body = (await response.json()) as { openLinksIn?: unknown }
+    return body.openLinksIn === 'system' ? 'system' : 'overdeck'
+  } catch {
+    return 'overdeck'
+  }
+}
+
+async function openSystem(url: string): Promise<void> {
+  const bridge = window.overdeckBridge
+  if (bridge?.isDesktopApp()) await bridge.openExternal(url)
+  else window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+const DEFAULT_DEPS: BrowserLinkRoutingDeps = { readOpenLinksIn, listOwnerTabs, openBrowserTab, openSystem }
+
+function ownerPane(deckKey: string, owner: BrowserTabOwner): WorkspacePane | undefined {
+  return (usePanesStore.getState().panesByWorkspace[deckKey] ?? []).find(
+    (pane) => pane.paneType === 'browser' && !pane.browserPinnedTab && sameBrowserTabOwner(pane.browserOwner ?? { kind: 'floating' }, owner),
+  )
+}
+
+/** Returns false only when `url` is not HTTP(S); handled links always suppress the anchor default. */
+export async function routeBrowserLink(
+  input: BrowserLinkRoutingInput,
+  deps: BrowserLinkRoutingDeps = DEFAULT_DEPS,
+): Promise<boolean> {
+  const url = normalizedUrl(input.url)
+  if (!url) return false
+  if (!input.deck) {
+    await deps.openSystem(url)
+    return true
+  }
+
+  const configured = await deps.readOpenLinksIn()
+  const target = input.modifiers.shift ? (configured === 'overdeck' ? 'system' : 'overdeck') : configured
+  if (target === 'system') {
+    await deps.openSystem(url)
+    return true
+  }
+
+  const tabs = await deps.listOwnerTabs(input.owner)
+  const existing = tabs.find((tab) => normalizedUrl(tabUrl(tab) ?? '') === url)
+  let pane = ownerPane(input.deck.deckKey, input.owner)
+  if (existing) {
+    if (!pane) {
+      const paneId = input.deck.openBrowserBeside({ owner: input.owner })
+      pane = (usePanesStore.getState().panesByWorkspace[input.deck.deckKey] ?? []).find((candidate) => candidate.paneId === paneId)
+    }
+    if (pane) {
+      usePanesStore.getState().updatePane(input.deck.deckKey, pane.paneId, { browserTabId: existing.tabId })
+      input.deck.revealPane?.(pane.paneId)
+      usePanesStore.getState().setActivePane(input.deck.deckKey, pane.paneId)
+    }
+    return true
+  }
+
+  if (pane) {
+    const opened = await deps.openBrowserTab({ owner: input.owner, url })
+    if (!input.modifiers.mod) {
+      usePanesStore.getState().updatePane(input.deck.deckKey, pane.paneId, { browserTabId: opened.tabId })
+      input.deck.revealPane?.(pane.paneId)
+      usePanesStore.getState().setActivePane(input.deck.deckKey, pane.paneId)
+    }
+    return true
+  }
+
+  input.deck.openBrowserBeside({ owner: input.owner, url })
+  return true
+}

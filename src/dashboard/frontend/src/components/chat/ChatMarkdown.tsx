@@ -407,6 +407,7 @@ function makeComponents(
   issueId: string | null | undefined,
   conversationRefs: ConversationRefMap,
   docLocation: ChatMarkdownDocLocation | undefined,
+  ownerConversation: string | undefined,
 ): Components & StreamdownComponents {
   const conversationRefsByRouteKey = new Map<string, ConversationRef>();
   for (const ref of conversationRefs.values()) conversationRefsByRouteKey.set(ref.routeKey, ref);
@@ -498,7 +499,7 @@ function makeComponents(
           ? href
           : undefined;
       // PAN-3822 / PAN-4714: inside a conversation, PR/MR URLs get a link/unlink menu and issue URLs open the issue drawer.
-      return <TranscriptLink href={safeHref} className={styles.mdLink}>{children}</TranscriptLink>;
+      return <TranscriptLink href={safeHref} className={styles.mdLink} ownerConversation={ownerConversation}>{children}</TranscriptLink>;
     },
     ...(docLocation
       ? {
@@ -519,6 +520,8 @@ interface ChatMarkdownProps {
   useStreamdown?: boolean;
   /** The file this markdown is (PAN-5337): document-relative links resolve against it. */
   docLocation?: ChatMarkdownDocLocation;
+  /** Conversation owner for links when no ConversationPullRequestProvider is mounted. */
+  ownerConversation?: string;
 }
 
 interface ChatMarkdownBodyProps extends ChatMarkdownProps {
@@ -567,10 +570,11 @@ const ChatMarkdownBody = memo(function ChatMarkdownBody({
   useStreamdown,
   conversationRefs,
   docLocation,
+  ownerConversation,
 }: ChatMarkdownBodyProps) {
   const components = useMemo(
-    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation),
-    [isStreaming, cwd, issueId, conversationRefs, docLocation?.rootId, docLocation?.path],
+    () => makeComponents(isStreaming, cwd, issueId, conversationRefs, docLocation, ownerConversation),
+    [isStreaming, cwd, issueId, conversationRefs, docLocation?.rootId, docLocation?.path, ownerConversation],
   );
   // Streamdown's internal processor cache keys a plugin's options via
   // JSON.stringify, and JSON.stringify(Map) always serializes to "{}" — so
