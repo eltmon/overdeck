@@ -16,6 +16,17 @@ function gitWith(count: string): GitRunner {
   return vi.fn<GitRunner>(async (args) => ({ stdout: args[0] === 'rev-list' ? count : args[0] === 'rev-parse' ? 'feature/pan-9' : '' }));
 }
 
+function gitWithUnborn(count: string): GitRunner {
+  return vi.fn<GitRunner>(async (args) => {
+    if (args[0] === 'rev-list' && args.includes('@{u}..HEAD')) throw new Error('unknown revision @{u}');
+    if (args[0] === 'rev-list') return { stdout: count };
+    if (args[0] === 'branch') return { stdout: 'feature/pan-9' };
+    if (args[0] === 'config') return { stdout: 'refs/heads/feature/pan-9' };
+    if (args[0] === 'push') return { stdout: '' };
+    return { stdout: 'feature/pan-9' };
+  });
+}
+
 function makeDeps(git: GitRunner) {
   const out: string[] = [];
   const err: string[] = [];
@@ -65,6 +76,17 @@ describe('pan worker run --machine (PAN-4651 WI-13)', () => {
     expect(deps.waitForWorkerReport).toHaveBeenCalledWith('agent-pan-9-worker-2', { afterSeq: 0, timeoutMs: null });
     expect(out).toEqual(['remote findings']);
     expect(deps.startWorker).not.toHaveBeenCalled();
+  });
+
+  it('refuses remote work when the configured unborn upstream has a local-only commit', async () => {
+    const git = gitWithUnborn('1');
+    const { deps, err, calls } = makeDeps(git);
+
+    const code = await workerRunCommand({ issue: 'pan-9', prompt: 'Run it.', machine: 'desk' }, deps);
+
+    expect(code).toBe(WORKER_EXIT.usage);
+    expect(err).toContain('1 commit on feature/pan-9 is not pushed; desk starts from origin. Re-run with --push-first to push them, or --ignore-unpushed.');
+    expect(calls.some((call) => call.path === '/api/fleet/workers')).toBe(false);
   });
 
   it('--machine naming this machine runs the local path', async () => {

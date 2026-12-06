@@ -6,8 +6,9 @@
  * Counts `git rev-list --count @{u}..HEAD` in the parent's working directory.
  * More than zero refuses with the exact re-run choices, unless `--push-first`
  * (runs `git push` and proceeds only on exit 0) or `--ignore-unpushed`. A
- * branch with no upstream counts as zero, with a one-line note. Every git call
- * is an async `execFile` with a timeout.
+ * configured branch whose remote ref is unborn falls back to commits absent
+ * from origin. A truly unconfigured branch counts as zero, with a one-line
+ * note. Every git call is an async `execFile` with a timeout.
  */
 import { execFile as nodeExecFile } from 'node:child_process';
 
@@ -33,13 +34,32 @@ export type PushCheckResult = { ok: true; note: string | null } | { ok: false; m
 export async function checkUnpushedCommits(cwd: string, options: PushCheckOptions, git: GitRunner = runGit): Promise<PushCheckResult> {
   if (options.ignoreUnpushed) return { ok: true, note: null };
   let count: number;
+  let branch: string | null = null;
   try {
     count = Number.parseInt((await git(['rev-list', '--count', '@{u}..HEAD'], cwd, 10_000)).stdout.trim(), 10) || 0;
   } catch {
-    return { ok: true, note: `This branch has no upstream; ${options.label} starts from origin's default branch state.` };
+    try {
+      branch = (await git(['branch', '--show-current'], cwd, 10_000)).stdout.trim();
+      if (!branch) {
+        return { ok: true, note: `This branch has no upstream; ${options.label} starts from origin's default branch state.` };
+      }
+      const merge = (await git(['config', '--get-all', `branch.${branch}.merge`], cwd, 10_000)).stdout.trim();
+      if (!merge) {
+        return { ok: true, note: `This branch has no upstream; ${options.label} starts from origin's default branch state.` };
+      }
+      count = Number.parseInt(
+        (await git(['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'], cwd, 10_000)).stdout.trim(),
+        10,
+      ) || 0;
+    } catch (error) {
+      return {
+        ok: false,
+        message: `Could not check commits absent from origin, so nothing was started on ${options.label}: ${(error as Error).message.split('\n')[0]}`,
+      };
+    }
   }
   if (count === 0) return { ok: true, note: null };
-  const branch = (await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd, 10_000).catch(() => ({ stdout: 'HEAD' }))).stdout.trim() || 'HEAD';
+  branch ??= (await git(['rev-parse', '--abbrev-ref', 'HEAD'], cwd, 10_000).catch(() => ({ stdout: 'HEAD' }))).stdout.trim() || 'HEAD';
   if (options.pushFirst) {
     try {
       await git(['push'], cwd, 120_000);
