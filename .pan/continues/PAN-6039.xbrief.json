@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T04:22:59.984Z",
+  "updated": "2026-12-06T04:27:15.894Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -538,9 +538,22 @@
       "doneAt": "2026-12-06T04:22:59.007Z"
     },
     "zoom-appearance-ui": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T04:22:59.984Z"
+      "claimedAt": "2026-12-06T04:22:59.984Z",
+      "doneAt": "2026-12-06T04:27:15.894Z"
+    },
+    "zoom-appearance-ui.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:27:15.894Z"
+    },
+    "zoom-appearance-ui.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:27:15.894Z"
+    },
+    "zoom-appearance-ui.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T04:27:15.894Z"
     }
   }
 }
