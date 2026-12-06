@@ -227,8 +227,9 @@ dialer sends an ICE-restart offer on the same session, which the machine answers
 peer connection, so open channels survive. Only a restart that is not connected 10 s after its
 offer, or a `failed` connection, makes the next dial send a fresh offer. When the open machine's
 link comes back and the machine view's stream is not live, the shell reconnects that stream at once
-(`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`, `identity-refused`,
-`unsupported`) and `busy` keep the connection. A web bundle built with
+(`installLinkRecovery`), so held composer messages send. Definitive refusals (`unknown-peer`, `pairing-refused`,
+`unsupported`) and `busy` keep the connection; a link-mode `identity-refused` closes it and retries
+on a new one (below, PAN-6220). A web bundle built with
 `VITE_OVERDECK_DEBUG_ERRORS=1` appends the code to the on-screen text, for example
 "Could not open a secure channel to desk. (timeout)". The phone retries a `responder-closed`
 open once on a new peer connection on the same route. A responder-closed failure never shows
