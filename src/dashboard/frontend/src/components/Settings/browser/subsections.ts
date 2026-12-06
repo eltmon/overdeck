@@ -4,6 +4,7 @@
  * under an `h3` with their id and links to each from its in-page nav.
  */
 import type { ComponentType } from 'react';
+import { AgentsPanel } from './AgentsPanel';
 import { CookiesPanel } from './CookiesPanel';
 import { EnginePanel } from './EnginePanel';
 import { GeneralPanel } from './GeneralPanel';
@@ -24,4 +25,6 @@ export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] 
   { id: 'browser-cookies', label: 'Session & cookies', Component: CookiesPanel },
   { id: 'browser-sites', label: 'Site settings', Component: SiteSettingsPanel },
   { id: 'browser-identity', label: 'Browser identity', Component: IdentityPanel },
+  // PAN-6042 (design state 48): agent browser use.
+  { id: 'browser-agents', label: 'Agents & memory', Component: AgentsPanel },
 ];
