@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6220",
   "created": "2026-12-06T20:41:20.243Z",
-  "updated": "2026-12-06T21:12:43.965Z",
+  "updated": "2026-12-06T21:18:08.500Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -206,6 +206,11 @@
     "docs.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T21:12:43.965Z"
+    },
+    "live-verification": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6220",
+      "claimedAt": "2026-12-06T21:18:08.500Z"
     }
   }
 }
