@@ -131,8 +131,10 @@ tab in your pane, not on a hidden copy, so you watch every step.
 - **What you see.** The blue strip names the agent, a blue badge on the toolbar shows who drives
   the tab, and a blue arrow with the agent's name moves to each spot just before the agent clicks.
 - **New tabs.** A tab an agent opens appears in a browser pane beside its conversation (or in the
-  issue's deck) without taking focus from what you are doing. In another deck you get a toast with
-  **Show**.
+  issue's deck). Overdeck never raises or focuses its window for it, and in another deck it stays
+  out of the way: you get a toast with **Show**. When the pane splits the conversation you are
+  typing in, click the message box again to keep typing
+  ([#6213](https://github.com/eltmon/overdeck/issues/6213)).
 - **Cookies.** Agents open their tabs in the built-in **Agents** profile (or the profile your
   [profile scope](/configuration/browser#profiles) gives the workspace), never in your Default
   profile. An agent can use one of your tabs only while you have it open in a pane, and it can
@@ -244,8 +246,6 @@ a later release. Use **Copy all** for now.
 
 ## Limits in this release
 
-- Service workers do not run in Overdeck's browser: pages that need one for offline use or push
-  work as if offline caching were unavailable.
 - Decisions about external-app links are not remembered per site.
 - Design Mode notes cannot be sent to an agent yet; copy them with **Copy all**. Design Mode does not
   reach inside cross-origin frames or closed shadow roots, and a note cannot be edited after it is
