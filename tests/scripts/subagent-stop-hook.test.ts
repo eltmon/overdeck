@@ -4,8 +4,8 @@
  * hook payload to the cost script only under the per-session lock (PAN-6221).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -125,6 +125,28 @@ describe('subagent-stop-hook (PAN-6221)', () => {
       holder.stdin.end()
       await holderExited
     }
+  })
+})
+
+describe('pan_record_cost_event without a flock binary (PAN-6221)', () => {
+  it('still runs the cost script when flock is not on PATH', async () => {
+    // A PATH holding only bash, node, jq and the coreutils the hooks use, without flock.
+    const toolDir = join(tempDir, 'tools')
+    mkdirSync(toolDir)
+    for (const tool of ['bash', 'node', 'jq', 'cat', 'dirname', 'mkdir', 'tr', 'git']) {
+      const found = spawnSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf-8' }).stdout.trim()
+      if (found) symlinkSync(found, join(toolDir, tool))
+    }
+    const payload = subagentStopPayload()
+
+    const code = await runHook(
+      'subagent-stop-hook',
+      payload,
+      { ...hookEnv({ OVERDECK_AGENT_ID: 'agent-test' }), PATH: toolDir },
+    )
+
+    expect(code).toBe(0)
+    expect(readFileSync(stubInput(), 'utf-8')).toBe(payload)
   })
 })
 

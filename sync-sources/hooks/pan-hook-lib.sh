@@ -451,7 +451,8 @@ pan__drain_pending() {
 # heartbeat-hook (PostToolUse) and subagent-stop-hook (SubagentStop). Runs
 # record-cost-event.js under the per-session lock, and only when the lock is
 # acquired: a run that times out records nothing, and the next run on the
-# session catches up from the saved offsets. OVERDECK_COST_LOCK_WAIT_SECONDS
+# session catches up from the saved offsets. Without a flock binary it runs
+# unlocked. OVERDECK_COST_LOCK_WAIT_SECONDS
 # exists for tests. Uses the caller's SCRIPT_DIR. Always returns 0.
 pan_record_cost_event() {
   local session_id="$1"
@@ -486,6 +487,11 @@ pan_record_cost_event() {
   local state_dir="$HOME/.overdeck/costs/state"
   mkdir -p "$state_dir" 2>/dev/null
   local lock_file="$state_dir/${session_id}.lock"
+  # No flock(1) (stock macOS): run unlocked, as this path always has there.
+  if ! command -v flock >/dev/null 2>&1; then
+    printf '%s' "$payload" | node "$cost_script" 2>/dev/null || true
+    return 0
+  fi
   {
     if flock -x -w "${OVERDECK_COST_LOCK_WAIT_SECONDS:-30}" 200; then
       printf '%s' "$payload" | node "$cost_script" 2>/dev/null || true
