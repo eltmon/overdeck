@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6039",
   "created": "2026-12-05T22:08:50.695Z",
-  "updated": "2026-12-06T02:59:36.063Z",
+  "updated": "2026-12-06T03:05:31.972Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -260,9 +260,22 @@
       "doneAt": "2026-12-06T02:59:30.687Z"
     },
     "tab-audio": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6039",
-      "claimedAt": "2026-12-06T02:59:36.063Z"
+      "claimedAt": "2026-12-06T02:59:36.063Z",
+      "doneAt": "2026-12-06T03:05:31.972Z"
+    },
+    "tab-audio.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:05:31.972Z"
+    },
+    "tab-audio.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:05:31.972Z"
+    },
+    "tab-audio.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T03:05:31.972Z"
     }
   }
 }
