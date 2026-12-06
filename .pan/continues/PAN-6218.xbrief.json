@@ -1,0 +1,330 @@
+{
+  "version": "1",
+  "issueId": "PAN-6218",
+  "created": "2026-12-06T20:03:13.677Z",
+  "updated": "2026-12-06T21:38:49.148Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T21:29Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-06T21:29:19.725Z"
+    },
+    {
+      "reason": "resume",
+      "agentModel": "claude-opus-5-5",
+      "timestamp": "2026-12-06T21:34:28.969Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T21:35Z] review-agent → CHANGES-REQUESTED — seq 2",
+      "timestamp": "2026-12-06T21:35:51.911Z"
+    },
+    {
+      "reason": "feedback",
+      "note": "[2026-12-06T21:38Z] ci-monitor → FAILED — seq 3",
+      "timestamp": "2026-12-06T21:38:49.147Z"
+    }
+  ],
+  "items": {
+    "approve-scopes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:03:13.677Z",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "approve-scopes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "approve-scopes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "approve-scopes.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "approve-scopes.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "approve-scopes.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:05:33.645Z"
+    },
+    "stringless-message": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:05:45.700Z",
+      "doneAt": "2026-12-06T20:06:47.052Z"
+    },
+    "stringless-message.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:06:47.052Z"
+    },
+    "stringless-message.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:06:47.052Z"
+    },
+    "stringless-message.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:06:47.052Z"
+    },
+    "bot-model": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:06:50.844Z",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-model.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-model.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-model.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-model.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-model.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:11:36.014Z"
+    },
+    "bot-attribution": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:11:41.433Z",
+      "doneAt": "2026-12-06T20:13:21.279Z"
+    },
+    "bot-attribution.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:13:21.279Z"
+    },
+    "bot-attribution.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:13:21.279Z"
+    },
+    "bot-attribution.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:13:21.279Z"
+    },
+    "bot-attribution.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:13:21.279Z"
+    },
+    "flow-store": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:13:27.881Z",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "flow-store.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "flow-store.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "flow-store.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "flow-store.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "flow-store.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:19:35.136Z"
+    },
+    "connect-dialog": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:19:46.536Z",
+      "doneAt": "2026-12-06T20:28:45.385Z"
+    },
+    "connect-dialog.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:45.385Z"
+    },
+    "connect-dialog.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:45.385Z"
+    },
+    "connect-dialog.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:45.385Z"
+    },
+    "connect-dialog.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:28:45.385Z"
+    },
+    "bot-row": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:28:51.526Z",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bot-row.ac6": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:36:40.849Z"
+    },
+    "bots-page": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:36:46.113Z",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-page.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-page.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-page.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-page.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-page.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:41:17.861Z"
+    },
+    "bots-route": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:41:25.397Z",
+      "doneAt": "2026-12-06T20:47:38.521Z"
+    },
+    "bots-route.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:38.521Z"
+    },
+    "bots-route.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:38.521Z"
+    },
+    "bots-route.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:47:38.521Z"
+    },
+    "footer-icon": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:47:43.837Z",
+      "doneAt": "2026-12-06T20:57:22.291Z"
+    },
+    "footer-icon.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:57:22.291Z"
+    },
+    "footer-icon.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:57:22.291Z"
+    },
+    "footer-icon.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:57:22.291Z"
+    },
+    "footer-icon.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:57:22.291Z"
+    },
+    "docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:57:28.761Z",
+      "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T20:59:02.148Z"
+    },
+    "test-subset": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6218",
+      "claimedAt": "2026-12-06T20:59:09.562Z",
+      "doneAt": "2026-12-06T21:00:24.301Z"
+    },
+    "test-subset.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:00:24.301Z"
+    },
+    "test-subset.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:00:24.301Z"
+    }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T21:29:19Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6218\n\nPull request: https://github.com/eltmon/overdeck/pull/6226 (head `d6e946e9`)\n\nSource: check_run:test-shard (1/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (1/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146251861091/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47703249648/job/146251861091  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/unit/dashboard/no-loss-audit.test.ts\u001b[2m > \u001b[22mno-loss audit (PAN-1990 ac1, ac2)\u001b[2m > \u001b[22mPAN-1990 and PAN-3411 add workspace routes without removing any tab\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected 27 to be 26 // Object.is equality\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- 26\u001b[39m\n\u001b[31m+ 27\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m tests/unit/dashboard/no-loss-audit.test.ts:\u001b[2m59:43\u001b[22m\u001b[39m\n    \u001b[90m 57|\u001b[39m     // +3 workspace routes, +1 for `usage`, which replaced `costs` (PA…\n    \u001b[90m 58|\u001b[39m     \u001b[90m// +1 for `loop` (PAN-6143).\u001b[39m\n    \u001b[90m 59|\u001b[39m     expect(Object.keys(TAB_PATHS).length).toBe(Object.keys(PRE_PAN_199…\n    \u001b[90m   |\u001b[39m                                           \u001b[31m^\u001b[39m\n    \u001b[90m 60|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m\u001b[33m.\u001b[39mloop)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/loop'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 61|\u001b[39m     \u001b[34mexpect\u001b[39m(\u001b[33mTAB_PATHS\u001b[39m\u001b[33m.\u001b[39mworkspace)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/workspace'\u001b[39m)\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m846 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m2 skipped\u001b[39m\u001b[90m (849)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    },
+    {
+      "seq": 2,
+      "specialist": "review-agent",
+      "outcome": "changes-requested",
+      "timestamp": "2026-12-06T21:35:51Z",
+      "markdownBody": "# Review CHANGES REQUESTED for PAN-6218\n\n# Review — PAN-6218\n## Verdict: CHANGES REQUESTED — the in-row approval keeps the previous request's access level, so a second queued request can open with `operate` checked instead of `read` (FR-7 / AC-7)\n\n## Context\n- Run ID: agent-pan-6218-review-37cdb8c4\n- Manifest: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6218/.pan/review/agent-pan-6218-review-37cdb8c4/context.json\n- Branch / workspace: feature/pan-6218 / /home/eltmon/Projects/overdeck/workspaces/feature-pan-6218\n- PR: https://github.com/eltmon/overdeck/pull/6226\n- HEAD reviewed: 37cdb8c45c62a0d23bb6d4bc718fd00f2bebf895\n- Base / prior cycle SHA: merge-base b7b6d64c83a0b4211b2706c86bf93a180799f051. The run agent-pan-6218-review-d6e946e9 read the whole diff at d6e946e9 and wrote no verdict, because the head moved during that review. Since d6e946e9 the branch adds only `tests/unit/dashboard/no-loss-audit.test.ts` (tab count +6, `TAB_PATHS.bots`) and a `.pan/continues` update; no source file changed. This report covers the full diff at 37cdb8c4.\n\n## Blocking Findings\n\n### [correctness] The in-row approval keeps the previous request's access level — `src/dashboard/frontend/src/components/bots/BotRow.tsx:394`\n- Severity: !\n- Classification / requirement scope: implementation defect; in_pr_scope. FR-7: \"the access level as three radio choices (`read`, `message`, `operate`) … `read` preselected\". AC-7: \"A pending connector request renders its code and three radios with `read` checked\".\n- Trigger and changed-code connection: `BotRow` renders `<ApprovalPanel platform={platform} pending={pending} forbidden={forbidden} />` for `group.pending[0]`, with no `key`. `ApprovalPanel` keeps `level` (`useState<OfferedAccessLevel>('read')`, line 221), `sending` and `error` in local state. When a row has two pending requests and the person approves the first, the refetch changes `group.pending[0]` from the first request to the second in one step. React reuses the same component instance at the same position, so the state of the first request carries over. Two requests in one row happen by design: `other-mcp` is the catch-all row (FR-13), and two bots of one platform (two Hermes bots) both go to the `hermes` row (D-4 rule 5).\n- Expected / observed / impact: Expected: the second request opens with `read` checked and no error. Observed: it opens with the level chosen for the first request (for example `operate`, which can start agents and spend the plan), and an error from the first decision also stays on screen. A person who approves the second request without looking at the radio grants more than the default the requirement promises. The radio is visible, so the grant is not silent, but the safe default fails on an access grant.\n- Evidence: static trace of `BotRow.tsx` lines 217–254 (state), 365 (`const pending = group.pending[0]`) and 394 (render with no key). This is standard React reconciliation: an element of the same type at the same position keeps its state. The refetch replaces `[req1, req2]` with `[req2]` with no render in between where `pending` is undefined. The tests cover only one pending request (`BotRow.test.tsx` \"pending connector request…\" and \"approving a connector request at operate…\"), so they cannot show it. Not reproduced in a browser.\n- Fix: render `<ApprovalPanel key={pending.row.id} … />` so each request gets fresh state. Add a `BotRow` test: two pending requests, approve the first at `operate`, rerender with only the second, and assert `Read conversations` is checked and no alert shows.\n\n## Non-blocking Findings\n\n### [requirements/UX] The Bots page does not poll the account while a sign-in is pending — `src/dashboard/frontend/src/components/bots/BotsPage.tsx:90`\n- Severity: ~\n- Classification / requirement scope: implementation defect; in_pr_scope (FR-9 sign-in gate, FR-11 reuse).\n- Trigger: `AccountCard.tsx` line 95 refetches `ACCOUNT_QUERY_KEY` every 2 s while `signIn.state === 'pending'`. `BotsPage` uses the same key and function without that `refetchInterval`, so it falls back to the global 60 s poll (`main.tsx` line 61, `staleTime` 30 s). Both the status line and the `sign-in` dialog render `SignInArea`, which starts a sign-in from this page.\n- Impact: after the overdeck.ai sign-in finishes, the page can show \"Waiting for sign-in…\" and the sign-in dialog can stay open for up to about 60 s. It recovers without action.\n- Fix: `refetchInterval: (query) => (query.state.data?.signIn.state === 'pending' ? 2000 : false)` on the page's account query.\n\n### [UX] Turn off failures are only announced to screen readers — `src/dashboard/frontend/src/components/bots/botsFlowStore.ts:369`\n- Severity: ~\n- `turnOffAddress` reports a refused relay or Public MCP save only through `announce`, which renders in the `sr-only` live region (`BotsPage.tsx` line 249). A sighted person who clicks Turn off and gets a 403 or an error sees nothing change and no message. Show the failure next to the status line as well.\n\n### [correctness] A decision in a row during a turn-on can lose the rollback — `src/dashboard/frontend/src/components/bots/botsFlowStore.ts:378`\n- Severity: ?\n- Classification: unconfirmed hypothesis.\n- Trigger: a pending request is attributed to a row whose turn-on (`progress`) is still running (the pending panel wins the display). Deny calls `markDecided(…, 'deny')`, which deletes the flow without cancelling the run in `runs`. If the run then fails, `fail()` reads `turnedOn` from the deleted flow, finds nothing, skips the rollback, and announces \"Overdeck turned Public MCP off again\" while Public MCP stays on. If the run succeeds, `copyAddress` recreates an `address` flow and an approved state is overwritten. Reaching this needs a request for a hosted row before its address is online, which is unlikely. What would establish impact: a reproduction where a connector request with platform `grok-bot` arrives during a `grok-bot` turn-on.\n\n### [requirements] A `?connect=` link runs for a viewer the page will call forbidden — `src/dashboard/frontend/src/components/bots/BotsPage.tsx:166`\n- Severity: ?\n- `ready` does not wait for the connectors query, so a paired device opening `/bots?connect=claude` gets the consent dialog. Its confirm reaches `PUT /api/mcp/public`, the server refuses with 403, and the row shows \"Only a browser on this machine can turn this on.\" Nothing turns on; the server stays the authority. Gating the link on `!forbidden` after the connectors query settles would match the hidden buttons (D-16).\n\n### Specification and documentation notes\n- Specification concern (WI-7 as written): a row with any connection shows only Manage, never Connect. Because `other-mcp` is the catch-all and `xai-api`/`chatgpt` rows hold every matching sign-in, a person cannot start a second connection from those rows once one exists. The code follows WI-7; a follow-up should decide whether a connected row also offers Connect.\n- Specification limit (D-4): an approval with a generic client name, approved in Needs you instead of the row, produces a sign-in that D-4 rule 3 places in `other-mcp`, so the hosted row that copied its address stays on \"Waiting for sign-in\" until Cancel.\n- `≉` `docs/DASHBOARD-AUTH.md` and `docs/ANYWHERE-ARCHITECTURE.md` say a non-root caller gets 403 \"before the body is read\". The route reads the body text first (`routes/connector-access-requests.ts`, `const text = … yield* request.text`) and the handler checks root before it parses or acts on it. Say \"before the body is parsed\".\n- `?` The footer ring uses `motion-safe:animate-ping` with `motion-safe:[animation-iteration-count:3]` (`LeftColumnFooter.tsx`). If Tailwind emits the arbitrary property before the `animation` shorthand, the ring pings until the page is opened, not three times. Not checked in a browser.\n- `≉` NFR-2 limits `font-mono` to the address, the code and the prompt; the `Block` component also sets the Grok Bot JSON, the `pan mcp oauth issue` command and the xAI example in mono. They are code, so this is a deviation from the letter only.\n- PRD WI-9 named `ContinueOnDeviceDialog.tsx` `TAB_LABELS` as `Record<Tab, …>`. That file has its own local `Tab` type, so no change was needed.\n\n## Coverage\n\n### Changed-file ledger\n| File | Status |\n| --- | --- |\n| `src/dashboard/server/connector-access-requests.ts` | Reviewed. `scopes` replaces the requested scopes only on approve. |\n| `src/dashboard/server/routes/connector-access-requests.ts` | Reviewed. Shared `normalizeConnectorScopes`; `parseApprovalScopes`; 403 before parsing; 400 leaves the request pending; deny ignores the body. Mint traced to `request.scopes`. |\n| `src/dashboard/server/__tests__/connector-access-requests-routes.test.ts` | Reviewed; ran (44 pass). |\n| `Settings/anywhere/botsApi.ts` (+ `botsApi.test.ts`) | Reviewed. Sends `{ scopes }` only on approve with scopes, else `{}`. |\n| `Settings/anywhere/connectMessage.ts` (+ `botSnippets.test.ts`) | Reviewed. Pairing-string output asserted byte-identical; stringless form drops the pairing paragraph and names the machine. |\n| `Settings/anywhere/AccountCard.tsx` | Reviewed. Only `export` added. |\n| `components/bots/botModel.ts` (+ test) | Reviewed against WI-3 strings, D-3, D-5. |\n| `components/bots/botAttribution.ts` (+ test) | Reviewed against D-4; every input lands in exactly one row. |\n| `components/bots/botsFlowStore.ts` (+ test) | Reviewed. D-8 order and rollback, D-9 polling, D-10 cancel races (`cancelledAfter`), retry ownership, D-15/D-15a. Fake timers used (NFR-3). One `~`, one `?`. |\n| `components/bots/BotConnectDialog.tsx` (+ test) | Reviewed. Built on `Modal`; `onSubmit` for Enter; no price; no Funnel on `claude`; consent waits for loaded facts. |\n| `components/bots/BotRow.tsx` (+ test) | Reviewed; the blocking finding. The three stub-UI `useState(false)` hits (lines 109 `copied`, 222 `sending`, 362 `manageOpen`) are real UI state with writers (`setCopied`, `setSending`, `setManageOpen`), not stubs. |\n| `components/bots/BotsPage.tsx` (+ test) | Reviewed; account-poll `~` and forbidden-link `?`. |\n| `components/bots/botsHint.ts` | Reviewed. `useSyncExternalStore` over localStorage plus a same-tab event. |\n| `components/frame/LeftColumnFooter.tsx` (+ test) | Reviewed. |\n| `App.tsx`, `App/AppRoutes.tsx`, `App/routes.ts`, `App/appChromeLabels.ts` (+ test), `App/routes.bots.test.tsx`, `components/Header.tsx` | Reviewed. `bots` tab added; telemetry skips `bots` as it skips `loop`. |\n| `tests/unit/dashboard/no-loss-audit.test.ts` | Reviewed (new since d6e946e9). Tab count +6 and `TAB_PATHS.bots === '/bots'`; ran (11 pass). Fixes the red `test-shard (1/4)` on d6e946e9. |\n| `scripts/frontend-test-subset.txt` | Reviewed. Six new bots tests and `routes.bots.test.tsx` listed; the other touched frontend tests were already listed. |\n| `configuration/bots.mdx`, `configuration/mcp.mdx`, `docs/ANYWHERE-ARCHITECTURE.md`, `docs/DASHBOARD-AUTH.md`, `changelog.d/pan-6218.md` | Reviewed against WI-11; stale multi-machine sentence replaced. One wording nit. |\n| `.pan/continues/PAN-6218.xbrief.json`, `.pan/drafts/PAN-6218.md`, `.pan/specs/…xbrief.json` | Not applicable: planning artifacts. The PRD was read as the requirements source. |\n\nManifest extras: `codeRabbitFindings` empty (rate limited); `semgrepFindings` status `absent`; `policyNotes` empty.\n\n### Dimensions\n- **Correctness:** server approval traced to the mint; flow-store races traced; D-15a finish relies on the OAuth family `createdAt`, set at code exchange (`src/lib/mcp/oauth-service.ts` line 252), so it follows the approval. One blocker (approval state carry-over), one hypothesis (decision during turn-on).\n- **Security:** the route parses the approval body only after the root-only check; scopes are validated against `CONNECTOR_SCOPE_CHOICES` and root may pick any of them (FR-12). A `?connect=` link can only copy text or open the consent dialog; it never turns anything on (FR-10). External links use `rel=\"noreferrer\"`. No new route. No security findings.\n- **Performance:** the page's queries use the same keys and query functions as Needs you (`lib/useDecisions.ts` lines 731 and 738), Settings (`PublicMcpPanel`, `PublicMcpRelayPanel`, `BotsPanel`, `McpSignInsList`) and Home, so they share cache. The relay polls only while turning on. Effects that run on each render (`finishIfConnected`, the link effect) are guarded and set state only on change. No findings.\n- **Requirements/UX:** AC matrix below; FR-7 fails in the queued-request case.\n\n### Acceptance criteria\n| AC | Status | Evidence |\n| --- | --- | --- |\n| AC-1 (WI-1) | Met | Route tests \"approve with scopes (PAN-6218 FR-12)\": chosen scopes minted; `{}`/empty keep requested; `admin`/`forward`/non-array/non-JSON → 400 and still pending; non-root 403 first. |\n| AC-2 (WI-2) | Met | `botSnippets.test.ts` stringless cases and the byte-identical pairing case. |\n| AC-3 (WI-3) | Met | `botModel.test.ts` cost lines, claude Funnel gate, \"never returns two non-neutral items\". |\n| AC-4 (WI-4) | Met | `botAttribution.test.ts` per D-4 rule and FR-13 count. |\n| AC-5 (WI-5) | Met | `botsFlowStore.test.ts` (fake timers): happy path ends in `address` with the relay URL; `relay_addon_required` rolls back once and sets `addonRefused`; 180 s timeout fails with rollback. |\n| AC-6 (WI-6) | Met | `BotConnectDialog.test.tsx`: Enter → `turnOnAndConnect`; no claude Funnel; add-on href; no price text. |\n| AC-7 (WI-7) | Unmet in one reachable case | Single-request assertions pass (`BotRow.test.tsx` lines 115–148: code, `read` checked, operate scopes, approved text). A second request queued in the same row does not open with `read` checked (blocking finding). |\n| AC-8 (WI-8) | Met | `BotsPage.test.tsx` `?connect=hermes`, `?connect=claude`, `?connect=nope` cases. |\n| AC-9 (WI-9) | Met | `appChromeLabels.test.ts`, `routes.bots.test.tsx`, `no-loss-audit.test.ts`; typecheck in the `overdeck/test` verification gate. |\n| AC-10 (WI-10) | Met | `LeftColumnFooter.test.tsx` Bots cases. |\n| AC-11 (WI-11) | Met | Docs diff read. `lint-group (core)` (which runs the docs lint) is still pending for this head. |\n| AC-12 (WI-12) | Met | `scripts/frontend-test-subset.txt` diff. |\n| AC-13 (UAT, browser) | Unverified | Browser UAT is outside this review; the D-19 link-capture checkpoint is covered only by unit tests that set the boot link directly. |\n\n## Verification\n- Frontend `npx vitest run` on the 11 changed test files (at d6e946e9; no source changed since): 11 files, 189 tests passed.\n- `npx vitest run src/dashboard/server/__tests__/connector-access-requests-routes.test.ts`: 44 passed.\n- `npx vitest run tests/unit/dashboard/no-loss-audit.test.ts` at 37cdb8c4: 11 passed.\n- CI on PR #6226 at 37cdb8c4 (run 47704359270), read at review time: passed — `overdeck/test` (verification gate: typecheck + lint), `Clean install + server smoke test`, `integrations`, `mobile-android`, `lint-group (skills)`, `lint-group (state)`, `Prompt change trailer gate`, `bare-host-changes`. Pending — `test-shard (1/4)`–`(4/4)`, `test-e2e`, `build (22)`, `lint-group (core)`, `lint-group (effect)`, non-blocking flake lane. The CI test job is therefore unverified. The earlier run on d6e946e9 was cancelled after `test-shard (1/4)` failed on the no-loss audit, which 37cdb8c4 fixes.\n- `npm run lint:effect-diagnostics`: not run locally; `lint-group (effect)` is pending for this head. The only Effect code touched is one `yield* request.text` in an existing route generator.\n- Full test suite not run (role rule).\n\nSource: /home/eltmon/Projects/overdeck/workspaces/feature-pan-6218/.pan/review/agent-pan-6218-review-37cdb8c4/review.md\n\n## Required action\n\nFix every blocking review finding, commit the fixes, then re-request review with:\n\n`pan review request PAN-6218 -m \"Fixed review issues\"`"
+    },
+    {
+      "seq": 3,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-06T21:38:49Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6218\n\nPull request: https://github.com/eltmon/overdeck/pull/6226 (head `37cdb8c4`)\n\nSource: check_run:test-e2e\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-e2e\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146255420575/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47704359270/job/146255420575  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m src/components/knowledge/KnowledgePage.test.tsx\u001b[2m > \u001b[22mKnowledgePage\u001b[2m > \u001b[22mregisters /knowledge without changing existing tab paths\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected { home: '/', loop: '/loop', …(22) } to deeply equal { home: '/', loop: '/loop', …(21) }\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[33m@@ -2,10 +2,11 @@\u001b[39m\n\u001b[2m    \"activity\": \"/activity\",\u001b[22m\n\u001b[2m    \"agents\": \"/agents\",\u001b[22m\n\u001b[2m    \"autopreso\": \"/autopreso\",\u001b[22m\n\u001b[2m    \"awaiting-merge\": \"/awaiting-merge\",\u001b[22m\n\u001b[2m    \"backlog\": \"/backlog\",\u001b[22m\n\u001b[31m+   \"bots\": \"/bots\",\u001b[39m\n\u001b[2m    \"command-deck\": \"/command-deck\",\u001b[22m\n\u001b[2m    \"context\": \"/context\",\u001b[22m\n\u001b[2m    \"deacon\": \"/deacon\",\u001b[22m\n\u001b[2m    \"flywheel\": \"/flywheel\",\u001b[22m\n\u001b[2m    \"god-view\": \"/god-view\",\u001b[22m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/components/knowledge/KnowledgePage.test.tsx:\u001b[2m64:25\u001b[22m\u001b[39m\n    \u001b[90m 62|\u001b[39m     \u001b[34mexpect\u001b[39m(workspaceNew)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/workspaces/new'\u001b[39m)\u001b[33m;\u001b[39m\n\n    \u001b[90m 63|\u001b[39m     \u001b[34mexpect\u001b[39m(projectNew)\u001b[33m.\u001b[39m\u001b[34mtoBe\u001b[39m(\u001b[32m'/projects/new'\u001b[39m)\u001b[33m;\u001b[39m\n    \u001b[90m 64|\u001b[39m     \u001b[34mexpect\u001b[39m(legacyPaths)\u001b[33m.\u001b[39m\u001b[34mtoEqual\u001b[39m({\n    \u001b[90m   |\u001b[39m                         \u001b[31m^\u001b[39m\n    \u001b[90m 65|\u001b[39m       home\u001b[33m:\u001b[39m \u001b[32m'/'\u001b[39m\u001b[33m,\u001b[39m\n    \u001b[90m 66|\u001b[39m       loop\u001b[33m:\u001b[39m \u001b[32m'/loop'\u001b[39m\u001b[33m,\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m814 passed\u001b[39m\u001b[22m\u001b[90m (815)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ],
+  "agentModel": "claude-opus-5-5"
+}

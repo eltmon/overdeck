@@ -2,8 +2,9 @@
  * The agent browser control seams in the browser host (PAN-6042 D-27): kept here so
  * server-browser.ts stays under its file-size ceiling, as design/host-seam.ts does for P4.
  *
- * - `installAgentTabHooks`: every page's console/network diagnostics and its per-tab address
- *   blocks (navigation policy layer 2), called once from `createTabNow`.
+ * - `installAgentTabHooks`: every page's console/network diagnostics, its per-tab address
+ *   blocks (navigation policy layer 2) and the dashboard hand-off script (PAN-6219,
+ *   `dashboard-handoff.ts`), called once from `createTabNow`.
  * - `agentPolicyArgs`: the navigation-policy PAC for each browser process (layer 1).
  * - `makeContextBlocks`: request-level blocks on every context (CP-6A fallback 1). Chromium never
  *   sends loopback addresses through a PAC, so layer 1 alone cannot keep pages off the dashboard;
@@ -21,6 +22,7 @@ import { AGENT_BROWSER_PROFILE_ID, type BrowserAppearance, type BrowserViewportS
 import type { BrowserContext, Page, Route } from 'playwright-core';
 
 import { dispatchChromeInput } from './chrome-input.js';
+import { installDashboardHandoff } from './dashboard-handoff.js';
 import type { BrowserHostInternals, ChromeInput, ServerTab, ViewerHandle } from './host-types.js';
 import {
   applyTabBlocks,
@@ -44,10 +46,16 @@ const policyOf = (deps: SeamDeps) => (deps.navigationPolicy ?? defaultNavigation
 
 const blocksFailed = (deps: SeamDeps) => (error: unknown) => deps.warn('[browser] address blocks failed:', error);
 
-/** Diagnostics and layer-2 address blocks for a new page. */
+/** Diagnostics, layer-2 address blocks and the dashboard hand-off for a new page. */
 export async function installAgentTabHooks(tab: ServerTab, deps: SeamDeps): Promise<void> {
   installTabDiagnostics(tab);
-  await policyOf(deps).then((input) => applyTabBlocks(tab, input)).catch(blocksFailed(deps));
+  await policyOf(deps)
+    .then(async (input) => {
+      await applyTabBlocks(tab, input);
+      // PAN-6219: a viewer's click on an allow-listed dashboard link becomes a hand-off prompt.
+      await installDashboardHandoff(tab, input).catch((error: unknown) => deps.warn('[browser] dashboard hand-off failed:', error));
+    })
+    .catch(blocksFailed(deps));
 }
 
 /** Layer 1: the PAC arguments for one browser process; `privateNetwork` for the agents profile. */

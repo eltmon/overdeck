@@ -22,6 +22,8 @@ export const LIMITS = {
   'billing-action': { limit: 20, windowMs: 900_000 },
   // PAN-5490: the three MCP relay routes, counted per device inside the handler (key sha256('device:' + deviceId)), never by IP.
   'mcp-relay': { limit: 30, windowMs: 60_000 },
+  // PAN-5495: GTS EAB keys, per device (key sha256('device:' + deviceId)), counted after every other check.
+  'mcp-relay-eab': { limit: 10, windowMs: 86_400_000 },
   // PAN-5455 D-6: new accounts in open sign-up mode, per IP and in total. Sign-ins of existing accounts never count.
   signup: { limit: 5, windowMs: 86_400_000 },
   'signup-global': { limit: 200, windowMs: 86_400_000 },

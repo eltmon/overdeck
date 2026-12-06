@@ -80,6 +80,7 @@ export type McpRelayFailure =
 export type McpHostnameResult = { ok: true; hostname: string } | McpRelayFailure;
 export type McpReleaseResult = { ok: true } | McpRelayFailure;
 export type McpRelayTicketResult = { ok: true; ticket: string; hostname: string; expiresAt: number } | McpRelayFailure;
+export type McpRelayEabResult = { ok: true; keyId: string; hmacKey: string } | McpRelayFailure;
 
 /** D-2: flag > OVERDECK_ACCOUNT_URL > default; https only, http only for loopback hosts, no path/query/fragment. */
 export function resolveBaseUrl(flag: string | undefined, env: NodeJS.ProcessEnv): string {
@@ -427,4 +428,13 @@ export async function getMcpRelayTicket(baseUrl: string, token: string, opts: Cl
   const { ticket, hostname, expiresAt } = result.body;
   if (typeof ticket !== 'string' || typeof hostname !== 'string' || typeof expiresAt !== 'number') return INVALID_RESPONSE;
   return { ok: true, ticket, hostname, expiresAt };
+}
+
+/** POST /v1/mcp-relay/eab: a one-time Google Trust Services EAB key (PAN-5495). Never log the result. */
+export async function getMcpRelayEab(baseUrl: string, token: string, opts: ClientOptions = {}): Promise<McpRelayEabResult> {
+  const result = await relayCall(baseUrl, 'POST', '/v1/mcp-relay/eab', token, opts.fetch ?? fetch);
+  if (!result.ok) return result;
+  const { keyId, hmacKey } = result.body;
+  if (typeof keyId !== 'string' || keyId === '' || typeof hmacKey !== 'string' || hmacKey === '') return INVALID_RESPONSE;
+  return { ok: true, keyId, hmacKey };
 }

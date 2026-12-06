@@ -113,10 +113,11 @@ The machine gets and renews its own Let's Encrypt certificate for its relay host
 | File | Contents |
 | --- | --- |
 | `acme-account.pem` | The ACME account key (ECDSA P-256), created on the first order. |
+| `acme-account-gts.pem` | The Google Trust Services ACME account key (ECDSA P-256), created on the first fallback order (PAN-5495). |
 | `cert-key.pem` | The serving certificate's private key (ECDSA P-256, new for every order). |
 | `cert.pem` | The serving certificate chain. The key and certificate are replaced as a pair (key first); a mismatched pair loads as "no certificate". |
 | `issued.json` | Every certificate this machine obtained (schema below). |
-| `acme-state.json` | The back-off after a failed order: `{ "v": 1, "hostname", "failures", "retryAt" }` (ms). Deleted after a success. |
+| `acme-state.json` | The back-off after a failed order: `{ "v": 1, "hostname", "failures", "retryAt", "primaryFailures", "primaryRateLimited" }` (ms). `primaryFailures` and `primaryRateLimited` are the fallback counters (PAN-5495); a file without them reads as `0` and `false`. Deleted after a success. |
 | `ct-watch.json` | The last successful Certificate Transparency check and every unknown certificate seen (PAN-5496). |
 
 **When it orders.** The manager checks when the tunnel goes `online` (the first `ready` frame, and every reconnect) and every 12 h. It orders only while the tunnel is online, because validation reaches the machine only through it. A stored certificate that parses, covers the hostname, matches its key and has not expired is served. It is renewed (and still served until the replacement arrives) when either holds:
@@ -149,17 +150,33 @@ Every order asks for exactly one identifier, the relay hostname (common name and
   state: 'none' | 'valid' | 'ordering' | 'waiting';
   expiresAt: string | null;      // ISO notAfter of the serving certificate
   nextAttemptAt: string | null;  // ISO retry time while a back-off is pending
-  error: { code: 'rate_limited' | 'order_failed' | 'bad_acme_directory' | 'order_timeout' | 'store_failed'; message: string } | null;
+  error: { code: 'rate_limited' | 'order_failed' | 'bad_acme_directory' | 'fallback_unavailable' | 'order_timeout' | 'store_failed'; message: string } | null;
 }
 ```
 
 An order running is `ordering`; otherwise a pending back-off is `waiting`; otherwise a serving certificate is `valid`; otherwise `none`. `error` keeps the last failure until the next success. With no manager running the status is `none`.
 
-**Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering`, `cert=issued expiresAt=<iso>`, and `cert=failed code=<code> retryAt=<iso> message=<first 200 characters of the CA's error>`. A failed write of `acme-state.json` logs `cert=state-write-failed message=<first 200 characters>` and does not stop the manager.
+**Logs.** One line per transition, never a key, certificate or key authorization: `[mcp-relay] cert=loaded expiresAt=<iso>`, `cert=ordering ca=<primary|fallback>`, `cert=issued expiresAt=<iso> ca=<CA id>`, and `cert=failed code=<code> ca=<primary|fallback> retryAt=<iso> message=<first 200 characters of the CA's error>`. A failed write of `acme-state.json` logs `cert=state-write-failed message=<first 200 characters>` and does not stop the manager.
 
 **Wiring.** `startAnywhere` passes `createDefaultRelayCertificates` to `startMcpRelayTunnel` as `deps.certificates`; without it the service orders nothing. `restartMcpRelayTunnel()` reuses the last deps, so the routes call `applyMcpRelayConfig()`, never a bare `startMcpRelayTunnel()`, after a config write.
 
 `tests/unit/lib/mcp/relay/cert-alpn-loopback.test.ts` runs a real manager and the real TLS ingress with a fake CA: during the order an `acme-tls/1` handshake gets the challenge certificate, and afterwards the issued certificate answers `http/1.1`.
+
+## Fallback CA: Google Trust Services (PAN-5495)
+
+Let's Encrypt allows 50 new certificates per 7 days for all of `overdeck.ai`, and every relay hostname is under `mcp.overdeck.ai`. When Let's Encrypt refuses, the machine gets its certificate from Google Trust Services (GTS), a second free ACME CA with its own limits. GTS directory: `https://dv.acme-v02.api.pki.goog/directory`; its CA id in `issued.json` is `dv.acme-v02.api.pki.goog`. The deploy runbook's CAA records already allow `pki.goog`.
+
+**When the fallback is on.** Only with the default primary: the fallback is off while `OVERDECK_ACME_DIRECTORY` is set, so a check against Let's Encrypt staging or a local Pebble never ends in a real GTS certificate. No variable points the fallback at another directory.
+
+**When it is used.** An order goes to GTS when the primary has answered `rate_limited`, or has failed three orders in a row (any failure code) since the last success. The primary failure that switches to GTS waits 60 seconds before the first GTS order, instead of the 1 h back-off, so a new user at the weekly limit gets a certificate in about a minute. Every other failure keeps the 1 h doubling back-off above, and `failures` keeps counting. After any successful order the next order goes to Let's Encrypt again. A GTS failure with `fallback_unavailable` also sends the next order to Let's Encrypt; any other GTS failure (for example `order_failed`) sends it to GTS again. The counters live in `acme-state.json` (`primaryFailures`, `primaryRateLimited`), so a restart keeps them.
+
+**EAB keys.** GTS refuses a new ACME account without External Account Binding (EAB). The machine has no Google credential, so it asks the account service for one EAB key (`POST /v1/mcp-relay/eab`, `docs/ACCOUNT-SERVICE.md`) with its device token. Before each GTS order the machine asks GTS whether its account key, `acme-account-gts.pem`, already has an account; that request sends no EAB. Only when it has none does the machine fetch an EAB key and register. An EAB key registers one account, and a GTS account does not expire, so a machine normally uses one EAB key ever. The key stays in memory for that one request and is never written to disk or logged.
+
+**GTS certificates are kept.** A stored certificate whose `issued.json` entry has `"ca": "dv.acme-v02.api.pki.goog"` is served and renewed on the normal schedule; it is not re-ordered because its CA is not the primary. With the fallback off (`OVERDECK_ACME_DIRECTORY` set), only the configured directory's certificates count, so a GTS certificate is replaced from that directory, the same rule as for a staging certificate.
+
+**`fallback_unavailable`.** The EAB key could not be obtained: the machine is signed out, the account has no relay add-on, the account service has no `GTS_SERVICE_ACCOUNT_JSON` (`/healthz` shows `"gtsEab":false`), Google refused, or the network failed. The Settings panel shows the message as is: the add-on message, or `Google Trust Services is unavailable: <reason>`, never a token or key.
+
+**Logs.** `cert=ordering ca=<primary|fallback>`, `cert=issued expiresAt=<iso> ca=<CA id>` and `cert=failed code=<code> ca=<primary|fallback> retryAt=<iso> message=…`.
 
 ## Certificate Transparency watch (PAN-5496)
 
@@ -315,6 +332,9 @@ Point the step 4 `A` records at the VPS. For the `AAAA` records, either point th
 Operator only. Agents never run these steps (PAN-5058 NFR-9, D-17). Prerequisites: Deploy steps 1-9 done, CP-3 passed, an overdeck.ai account with the relay add-on signed in on the machine.
 
 0. **Staging certificate (operator, CP-D).** Start the dashboard with `OVERDECK_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory` and turn the relay on. Within a minute of `state=online` the dashboard log shows `[mcp-relay] cert=issued`, and `~/.overdeck/mcp-relay/issued.json` has an entry with `"ca": "acme-staging-v02.api.letsencrypt.org"`. `openssl s_client -connect <label>.mcp.overdeck.ai:443 -servername <label>.mcp.overdeck.ai </dev/null` shows a staging issuer. Then restart the dashboard without the override: the staging certificate has no production record, so the machine orders a production certificate.
+
+   **0b. Google Trust Services certificate (operator, CP-F, PAN-5495).** Needs the account service deployed with `GTS_SERVICE_ACCOUNT_JSON` (`/healthz` shows `"gtsEab":true`). Start the dashboard without `OVERDECK_ACME_DIRECTORY`, stop it, delete `~/.overdeck/mcp-relay/cert.pem`, and write `~/.overdeck/mcp-relay/acme-state.json` as `{ "v":1, "hostname":"<host>", "failures":3, "retryAt":<now in ms>, "primaryFailures":3, "primaryRateLimited":false }`. Start the dashboard. Pass: the log shows `cert=ordering ca=fallback`, then `cert=issued expiresAt=<iso> ca=dv.acme-v02.api.pki.goog`, and `openssl s_client -connect <host>:443 -servername <host> </dev/null` shows a Google Trust Services issuer. The GTS account is registered without a contact email; if GTS refuses that (the log shows `cert=failed code=order_failed ca=fallback` with GTS's message), record the message here and file a follow-up issue for an operator-configured contact.
+
 1. Settings → Anywhere → "Public MCP through overdeck.ai": turn the switch on. Pass: the panel shows `Connecting to the overdeck.ai relay…`, then `Connected. Getting a certificate for <label>.mcp.overdeck.ai…`, then `Online.` with the URL and `Certificate expires <date>.`; `fly logs` shows `tunnel_open` for the hostname.
 2. `openssl s_client -connect <label>.mcp.overdeck.ai:443 -servername <label>.mcp.overdeck.ai </dev/null`. Pass: the issuer is Let's Encrypt (production), and the certificate's serial is in `~/.overdeck/mcp-relay/issued.json`.
 3. From a computer without Tailscale: `curl -s https://<label>.mcp.overdeck.ai/.well-known/oauth-authorization-server`. Pass: JSON whose `issuer` is `https://<label>.mcp.overdeck.ai`. Then `curl -s -o /dev/null -w '%{http_code}' https://<label>.mcp.overdeck.ai/api/health`. Pass: `404`.
@@ -330,6 +350,7 @@ Record each check with its date and pass or fail here. CP-4 cannot gate `pan don
 - **`bad_proxy` on every connection.** A client that does not send a PROXY header reached a relay in `v2` mode, or `MCP_RELAY_PROXY_PROTOCOL=v2` is set on a VPS with no proxy in front. On a VPS set `off`. On Fly, check that `services/mcp-relay/fly.toml` still has `handlers = ["proxy_proto"]` with `version = "v2"`.
 - **`cert_failed`.** Check DNS (step 4), the CAA records, and Let's Encrypt rate limits; the `outcome` field holds the first 200 characters of the ACME error. Orders back off 1 h, 2 h, 4 h and so on up to 24 h. After fixing DNS, `fly machine restart <machine id> --app overdeck-mcp-relay` retries the order at once instead of waiting for the back-off.
 - **Machine certificate `waiting`.** The dashboard log shows `[mcp-relay] cert=failed code=<code> retryAt=<iso> message=…`. Usual causes: no DNS record for `*.mcp.overdeck.ai` (the local challenge check fails before Let's Encrypt is asked), the relay is down, the tunnel went offline during the order, or `rate_limited` from Let's Encrypt. After fixing the cause, delete `~/.overdeck/mcp-relay/acme-state.json` and turn the relay off and on (or restart the dashboard) to retry at once.
+- **Machine certificate error `fallback_unavailable`.** The machine tried Google Trust Services and could not get an EAB key. Check that the machine is signed in (`pan account status`), that the account has the relay add-on, and that `https://account.overdeck.ai/healthz` shows `"gtsEab":true`; when it shows `false`, set `GTS_SERVICE_ACCOUNT_JSON` (`docs/ACCOUNT-SERVICE.md` "Deploy"). The next order goes to Let's Encrypt again.
 - **Tunnels refused `bad_ticket`.** The relay's `MCP_RELAY_TICKET_KEY` differs from the account Worker's. Set the same value on both (`docs/ACCOUNT-SERVICE.md` "Deploy", step 5 here).
 - **Tunnels refused `expired`.** The machine's clock or the account Worker's ticket clock is off, or the machine did not refresh in time.
 - **Bots get a closed connection.** `fly logs` shows `conn_refused` with `no_tunnel` (the machine's tunnel is down) or `busy` (32 streams already open for that hostname).

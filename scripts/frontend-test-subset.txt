@@ -21,6 +21,7 @@ src/App/hooks/usePendingInputAnnouncements.test.tsx
 src/App/hooks/usePendingInputDialogs.loop-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-hold.test.tsx
 src/App/hooks/usePendingInputDialogs.permission-notify.test.tsx
+src/App/routes.bots.test.tsx
 src/App/routes.legacy-redirect.test.ts
 src/App/routes.linked.test.ts
 src/App/routes.loop.test.tsx
@@ -220,6 +221,7 @@ src/components/Settings/anywhere/__tests__/TriggersPanel.test.tsx
 src/components/Settings/anywhere/__tests__/TailscalePeersPanel.test.tsx
 src/components/Settings/anywhere/__tests__/TailscalePhoneQr.test.tsx
 src/components/Settings/anywhere/__tests__/TailscaleSetupDialog.test.tsx
+src/components/Settings/anywhere/__tests__/botPlatformIds.test.ts
 src/components/Settings/anywhere/__tests__/botSnippets.test.ts
 src/components/Settings/anywhere/__tests__/botsApi.test.ts
 src/components/Settings/anywhere/__tests__/mcpOAuthApi.test.ts
@@ -331,6 +333,12 @@ src/components/backlog/__tests__/BacklogIssueActions.test.tsx
 src/components/backlog/__tests__/BacklogReadyCell.test.tsx
 src/components/backlog/__tests__/PickupGateControls.test.tsx
 src/components/backlog/__tests__/backlogTableSort.test.ts
+src/components/bots/__tests__/BotConnectDialog.test.tsx
+src/components/bots/__tests__/BotRow.test.tsx
+src/components/bots/__tests__/BotsPage.test.tsx
+src/components/bots/__tests__/botAttribution.test.ts
+src/components/bots/__tests__/botModel.test.ts
+src/components/bots/__tests__/botsFlowStore.test.ts
 src/components/chat/SubagentRail.test.tsx
 src/components/chat/TranscriptPullRequestLink.test.tsx
 src/components/chat/__tests__/ChatMarkdown.conversation-links.test.tsx

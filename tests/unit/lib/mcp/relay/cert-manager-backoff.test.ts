@@ -145,7 +145,7 @@ describe('RelayCertificateManager back-off', () => {
       error: { code: 'order_failed', message: 'dns' },
     });
     const raw = JSON.parse(await readFile(join(dir, ACME_STATE_FILE), 'utf8')) as unknown;
-    expect(raw).toEqual({ v: 1, hostname: HOST, failures: 1, retryAt });
+    expect(raw).toEqual({ v: 1, hostname: HOST, failures: 1, retryAt, primaryFailures: 1, primaryRateLimited: false });
   });
 
   it('keeps a restarted manager waiting until retryAt, then continues the doubling', async () => {
@@ -166,7 +166,7 @@ describe('RelayCertificateManager back-off', () => {
     await vi.advanceTimersByTimeAsync(1);
     await until(() => ca.calls === 1 && m.status().state === 'waiting');
 
-    expect(await readAcmeState(dir)).toEqual({ hostname: HOST, failures: 2, retryAt: Date.now() + 2 * HOUR_MS });
+    expect(await readAcmeState(dir)).toEqual({ hostname: HOST, failures: 2, retryAt: Date.now() + 2 * HOUR_MS, primaryFailures: 2, primaryRateLimited: false });
   });
 
   it('orders nothing from a check that runs before start has restored the back-off', async () => {

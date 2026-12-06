@@ -11,6 +11,7 @@ import { decodeRelayTicketKey } from '../../../packages/contracts/src/mcp-relay.
 import type { Deps, Env, Handler, RequestContext } from './env.ts';
 import { parseConfig } from './env.ts';
 import { guardBody, json } from './http.ts';
+import { parseGtsConfig } from './gts-eab.ts';
 import { rateLimitedPage } from './pages.ts';
 import { hit, type Bucket } from './rate-limit.ts';
 import * as pkce from './pkce.ts';
@@ -41,11 +42,17 @@ interface Route {
 }
 
 /**
- * GET /healthz: liveness plus whether the required configuration is present, and whether MCP relay
- * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11); reveals no value (FR-14).
+ * GET /healthz: liveness plus whether the required configuration is present, whether MCP relay
+ * tickets can be signed (MCP_RELAY_TICKET_KEY decodes to 32 bytes, PAN-5490 FR-11), and whether
+ * GTS_SERVICE_ACCOUNT_JSON parses into a usable service account (gtsEab, PAN-5495 FR-3); reveals no value (FR-14).
  */
 function healthz(env: Env): Response {
-  return json({ ok: true, configured: parseConfig(env).ok, mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null });
+  return json({
+    ok: true,
+    configured: parseConfig(env).ok,
+    mcpRelay: decodeRelayTicketKey(env.MCP_RELAY_TICKET_KEY) !== null,
+    gtsEab: parseGtsConfig(env) !== null,
+  });
 }
 
 const ROUTES: Route[] = [
@@ -68,6 +75,7 @@ const ROUTES: Route[] = [
   { method: 'POST', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.claimHostnameHandler },
   { method: 'DELETE', pattern: '/v1/mcp-hostname', handler: mcpRelayApi.releaseHostnameHandler },
   { method: 'POST', pattern: '/v1/mcp-relay/ticket', handler: mcpRelayApi.issueTicketHandler },
+  { method: 'POST', pattern: '/v1/mcp-relay/eab', handler: mcpRelayApi.issueEabHandler },
   { method: 'GET', pattern: '/admin', handler: adminScreen.page },
   { method: 'POST', pattern: '/admin/login', handler: adminSession.login, bucket: 'admin-login' },
   { method: 'POST', pattern: '/admin/logout', handler: adminSession.logout },

@@ -408,6 +408,11 @@ Tailscale Funnel is one of two ways to publish it. The other, for accounts with
 the relay add-on, is [Public MCP through overdeck.ai](#public-mcp-through-overdeckai),
 which needs no Tailscale.
 
+The [Bots page](/configuration/bots#the-bots-page) does this for you: when you
+connect a hosted bot, it asks for consent, then turns on Public MCP and the
+overdeck.ai address. Its status line shows the address while it is on, and its
+**Turn off** turns both off.
+
 Public MCP is **off** by default. Turn it on in Settings → Anywhere → "Public MCP
 for hosted bots", or with `PUT /api/mcp/public` and the body `{ "enabled": true }`
 (root credentials only). The switch is `mcp.public.enabled` in
@@ -517,6 +522,10 @@ The overdeck.ai relay gives this machine a fixed public address for hosted bots,
 `https://<label>.mcp.overdeck.ai/mcp`, with no Tailscale. overdeck.ai chooses
 `<label>`, 12 random characters, and it stays the same when you turn the relay
 off and on again.
+
+You do not have to turn it on here: connecting a hosted bot on the
+[Bots page](/configuration/bots#the-bots-page) turns on Public MCP and the relay
+after a consent dialog, and the page's status line turns both off again.
 
 overdeck.ai forwards the encrypted bytes and cannot read MCP traffic without a
 detectable attack. TLS ends on this machine, which holds the only key for the

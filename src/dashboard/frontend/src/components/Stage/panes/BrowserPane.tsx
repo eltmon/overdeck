@@ -34,7 +34,12 @@ import { BrowserFindBar } from './browser/BrowserFindBar'
 import { BrowserHistoryDialog } from './browser/BrowserHistoryDialog'
 import { BrowserNavStatus } from './browser/BrowserNavStatus'
 import { BrowserNewTabPage } from './browser/BrowserNewTabPage'
-import { BrowserPagePrompt, type BrowserExternalAppOffer, type BrowserFileChooserOffer } from './browser/BrowserPagePrompt'
+import {
+  BrowserPagePrompt,
+  type BrowserDashboardHandoffOffer,
+  type BrowserExternalAppOffer,
+  type BrowserFileChooserOffer,
+} from './browser/BrowserPagePrompt'
 import styles from './browser/BrowserPane.module.css'
 import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/BrowserPaneMessage'
 import { BrowserPdfView } from './browser/BrowserPdfView'
@@ -97,6 +102,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const [latencyMs, setLatencyMs] = useState<number | null>(null)
   const [fileChooser, setFileChooser] = useState<BrowserFileChooserOffer | null>(null)
   const [externalApp, setExternalApp] = useState<BrowserExternalAppOffer | null>(null)
+  const [dashboardHandoff, setDashboardHandoff] = useState<BrowserDashboardHandoffOffer | null>(null)
   const [promptError, setPromptError] = useState<string | null>(null)
   const [selectMenu, setSelectMenu] = useState<{ readonly menu: BrowserSelectMenuOffer; readonly anchor: StreamBox | null } | null>(null)
   const [closed, setClosed] = useState(false)
@@ -114,6 +120,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     setLatencyMs(null)
     setFileChooser(null)
     setExternalApp(null)
+    setDashboardHandoff(null)
     setSelectMenu(null)
     setReconnecting(false)
     setClosed(false)
@@ -181,6 +188,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
     else if (output.type === 'fileChooserClosed') setFileChooser((open) => (open?.id === output.id ? null : open))
     else if (output.type === 'externalApp') setExternalApp({ id: output.id, url: output.url, scheme: output.scheme, origin: output.origin })
     else if (output.type === 'externalAppClosed') setExternalApp((open) => (open?.id === output.id ? null : open))
+    else if (output.type === 'dashboardHandoff') {
+      setDashboardHandoff({ id: output.id, route: output.route, connect: output.connect, origin: output.origin })
+    } else if (output.type === 'dashboardHandoffClosed') setDashboardHandoff((open) => (open?.id === output.id ? null : open))
     else if (output.type === 'selectMenu') {
       const menu: BrowserSelectMenuOffer = {
         id: output.id,
@@ -260,6 +270,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                   if (connected) return
                   setFileChooser(null)
                   setExternalApp(null)
+                  setDashboardHandoff(null)
                   setSelectMenu(null)
                 }}
                 onUnavailable={(unavailable) =>
@@ -310,9 +321,11 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                       control={control}
                       fileChooser={fileChooser}
                       externalApp={externalApp}
+                      dashboardHandoff={dashboardHandoff}
                       send={send}
                       onFileChooserDone={() => setFileChooser(null)}
                       onExternalAppDone={() => setExternalApp(null)}
+                      onDashboardHandoffDone={() => setDashboardHandoff(null)}
                       onError={setPromptError}
                     />
                     <BrowserNavStatus />

@@ -246,3 +246,59 @@ describe('operator routes (PAN-5686 FR-10, FR-11)', () => {
   });
 });
 
+describe('approve with scopes (PAN-6218 FR-12)', () => {
+  it('mints the scopes root chose, normalized with read:state first', async () => {
+    await post();
+    const approved = await read(
+      handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve', JSON.stringify({ scopes: ['read:conversations', 'tell', 'operate'] })),
+    );
+    expect(approved).toMatchObject({ status: 200, json: { ok: true } });
+
+    const minted = await post();
+    expect(minted).toMatchObject({ status: 200, json: { v: 1, status: 'approved', scopes: ['read:state', 'read:conversations', 'tell', 'operate'] } });
+    expect(listActiveRecordsOfKind('connector').map((record) => record.scopes)).toEqual([['read:state', 'read:conversations', 'tell', 'operate']]);
+  });
+
+  it('deduplicates and orders the chosen scopes', async () => {
+    await post();
+    const text = JSON.stringify({ scopes: ['operate', 'tell', 'tell', 'read:state'] });
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve', text))).status).toBe(200);
+    expect((await post()).json.scopes).toEqual(['read:state', 'tell', 'operate']);
+  });
+
+  it.each(['', '{}'])('mints the requested scopes for an approval body of %j', async (text) => {
+    await post();
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve', text))).status).toBe(200);
+    expect((await post()).json.scopes).toEqual(['read:state', 'read:conversations', 'tell']);
+  });
+
+  it.each<[string, string]>([
+    ['admin scope', JSON.stringify({ scopes: ['admin'] })],
+    ['forward scope', JSON.stringify({ scopes: ['tell', 'forward'] })],
+    ['scopes not an array', JSON.stringify({ scopes: 'tell' })],
+    ['body not an object', JSON.stringify(['tell'])],
+    ['not JSON', 'nope'],
+  ])('answers 400 for a bad %s and leaves the request pending', async (_label, text) => {
+    await post();
+    const refused = await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'approve', text));
+    expect(refused.status).toBe(400);
+    expect(typeof refused.json.error).toBe('string');
+    expect(refused.cacheControl).toBe('no-store');
+    expect((await post()).status).toBe(202);
+    expect((await read(handleConnectorAccessRequestList('root-session'))).json.requests).toHaveLength(1);
+  });
+
+  it.each(['device', 'token', 'connector', null, undefined] as const)('refuses credential kind %s with 403 before reading the body', async (kind) => {
+    await post();
+    const text = JSON.stringify({ scopes: ['read:conversations', 'tell', 'operate'] });
+    expect((await read(handleConnectorAccessRequestDecision(kind, REQUEST_ID, 'approve', text))).status).toBe(403);
+    expect((await read(handleConnectorAccessRequestDecision(kind, REQUEST_ID, 'approve', 'nope'))).status).toBe(403);
+    expect((await post()).status).toBe(202);
+  });
+
+  it('ignores the body on deny', async () => {
+    await post();
+    expect((await read(handleConnectorAccessRequestDecision('root-session', REQUEST_ID, 'deny', 'nope'))).status).toBe(200);
+    expect(await post()).toMatchObject({ status: 403, json: { code: 'request-denied' } });
+  });
+});
