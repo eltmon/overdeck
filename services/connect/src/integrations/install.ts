@@ -154,6 +154,13 @@ export class IntegrationInstallHost {
       logFrame('install-refresh', row.environment_id, 'upstream_unavailable');
       return { ok: false, error: 'upstream_unavailable' };
     }
+    // Encrypt before the re-read, so no await separates the check below from the UPDATE.
+    const fresh = 'error' in answer
+      ? null
+      : {
+        accessCt: await encryptToken(linear.keys, answer.accessToken, aad(row.workspace_id, 'access'), this.deps.randomBytes),
+        refreshCt: await encryptToken(linear.keys, answer.refreshToken, aad(row.workspace_id, 'refresh'), this.deps.randomBytes),
+      };
     const current = this.row();
     if (current === null) return { ok: false, error: 'unknown_install' };
     if (current.refresh_ct !== refreshCt) {
@@ -165,18 +172,19 @@ export class IntegrationInstallHost {
       const access = await decryptToken(linear.keys, current.access_ct, aad(current.workspace_id, 'access'));
       return { ok: true, accessToken: access.plaintext, expiresAt: current.access_expires_at, appUserId: current.app_user_id };
     }
-    if ('error' in answer) {
+    if ('error' in answer || fresh === null) {
       await this.markReconnect(current);
       return { ok: false, error: 'invalid_grant' };
     }
     const now = this.deps.now();
     const expiresAt = now + answer.expiresIn * 1000;
     this.ctx.storage.sql.exec(
-      'UPDATE install SET access_ct = ?, access_expires_at = ?, refresh_ct = ?, updated_at = ? WHERE id = 1',
-      await encryptToken(linear.keys, answer.accessToken, aad(current.workspace_id, 'access'), this.deps.randomBytes),
+      'UPDATE install SET access_ct = ?, access_expires_at = ?, refresh_ct = ?, updated_at = ? WHERE id = 1 AND refresh_ct = ?',
+      fresh.accessCt,
       expiresAt,
-      await encryptToken(linear.keys, answer.refreshToken, aad(current.workspace_id, 'refresh'), this.deps.randomBytes),
+      fresh.refreshCt,
       now,
+      refreshCt,
     );
     logFrame('install-refresh', current.environment_id, 'refreshed');
     return { ok: true, accessToken: answer.accessToken, expiresAt, appUserId: current.app_user_id };
@@ -240,6 +248,10 @@ export class IntegrationInstallHost {
     if (row === null) return json({ error: 'unknown_install' }, 404);
     if (row.environment_id !== environmentId) return json({ error: 'not_target_machine' }, 403);
     const result = await this.currentToken(linear, forceRefresh);
+    // The install may have been replaced or moved while a refresh was in flight: check again.
+    const after = this.owned(caller);
+    if (after === null) return json({ error: 'unknown_install' }, 404);
+    if (after.environment_id !== environmentId) return json({ error: 'not_target_machine' }, 403);
     if (result.ok) return json({ accessToken: result.accessToken, expiresAt: result.expiresAt, appUserId: result.appUserId });
     const status = result.error === 'unknown_install' ? 404 : result.error === 'reconnect_required' ? 409 : 502;
     return json({ error: result.error }, status);

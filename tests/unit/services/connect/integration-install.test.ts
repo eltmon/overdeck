@@ -276,6 +276,45 @@ describe('IntegrationInstallHost tokens (PAN-6140 WI-5)', () => {
     expect(row?.access_expires_at).toBe(t.clock.now + DAY_S * 1000);
   });
 
+  it('a caller whose account was replaced during its refresh gets 404, and the new install keeps its tokens', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    let answer!: (res: Response) => void;
+    t.linear.token.push(new Promise<Response>((resolve) => { answer = resolve; }));
+    const pending = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
+    await settle();
+    expect(t.linear.tokenRequests).toHaveLength(1);
+    await post(t.h, INSTALL_PATHS.install, installBody({ accountDoId: ACCOUNT_B, environmentId: ENV_2, accessToken: 'ACCESS-B', refreshToken: 'REFRESH-B' }));
+    answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+
+    expect(await pending).toEqual({ status: 404, body: { error: 'unknown_install' } });
+    const keys = parseTokenKeys(`k1:${KEY_1}`);
+    if (keys === null) throw new Error('keys');
+    const row = installRow(t.db);
+    expect(row?.account_do_id).toBe(ACCOUNT_B);
+    expect((await decryptToken(keys, row?.access_ct ?? '', 'linear:org-1:access')).plaintext).toBe('ACCESS-B');
+    expect((await decryptToken(keys, row?.refresh_ct ?? '', 'linear:org-1:refresh')).plaintext).toBe('REFRESH-B');
+  });
+
+  it('a caller whose install moved to another machine during its refresh gets 403', async () => {
+    const t = setup();
+    await post(t.h, INSTALL_PATHS.install, installBody());
+    let answer!: (res: Response) => void;
+    t.linear.token.push(new Promise<Response>((resolve) => { answer = resolve; }));
+    const pending = post(t.h, INSTALL_PATHS.token, { environmentId: ENV_1, forceRefresh: true }, ACCOUNT_A);
+    await settle();
+    await post(t.h, INSTALL_PATHS.install, installBody({ environmentId: ENV_2, accessToken: 'ACCESS-MOVED', refreshToken: 'REFRESH-MOVED' }));
+    answer(tokenAnswer('ACCESS-PLAIN-2', 'REFRESH-PLAIN-2'));
+
+    expect(await pending).toEqual({ status: 403, body: { error: 'not_target_machine' } });
+    const keys = parseTokenKeys(`k1:${KEY_1}`);
+    if (keys === null) throw new Error('keys');
+    const row = installRow(t.db);
+    expect(row?.environment_id).toBe(ENV_2);
+    expect((await decryptToken(keys, row?.refresh_ct ?? '', 'linear:org-1:refresh')).plaintext).toBe('REFRESH-MOVED');
+    expect((await post(t.h, INSTALL_PATHS.token, { environmentId: ENV_2, forceRefresh: false }, ACCOUNT_A)).body).toMatchObject({ accessToken: 'ACCESS-MOVED' });
+  });
+
   it('forceRefresh refreshes a token that is not yet expiring', async () => {
     const t = setup();
     await post(t.h, INSTALL_PATHS.install, installBody());
