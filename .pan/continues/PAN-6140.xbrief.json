@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6140",
   "created": "2026-12-06T00:01:55.843Z",
-  "updated": "2026-12-06T00:16:49.136Z",
+  "updated": "2026-12-06T00:17:00.240Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "env-config.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T00:16:49.136Z"
+    },
+    "token-crypto": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6140",
+      "claimedAt": "2026-12-06T00:17:00.240Z"
     }
   }
 }
