@@ -1,0 +1,91 @@
+{
+  "version": "1",
+  "issueId": "PAN-6223",
+  "created": "2026-12-06T21:16:22.565Z",
+  "updated": "2026-12-06T21:53:48.308Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "readout-icon": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:16:22.564Z",
+      "doneAt": "2026-12-06T21:18:52.838Z"
+    },
+    "readout-icon.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:18:52.838Z"
+    },
+    "readout-icon.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:18:52.838Z"
+    },
+    "readout-box": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:19:22.645Z",
+      "doneAt": "2026-12-06T21:20:18.658Z"
+    },
+    "readout-box.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:20:18.658Z"
+    },
+    "readout-box.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:20:18.658Z"
+    },
+    "readout-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:20:28.571Z",
+      "doneAt": "2026-12-06T21:21:26.346Z"
+    },
+    "readout-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:21:26.346Z"
+    },
+    "readout-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:21:26.346Z"
+    },
+    "readout-geometry-spec": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:21:31.193Z",
+      "doneAt": "2026-12-06T21:52:14.230Z"
+    },
+    "readout-geometry-spec.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:52:14.230Z"
+    },
+    "readout-geometry-spec.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:52:14.230Z"
+    },
+    "readout-geometry-spec.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:52:14.230Z"
+    },
+    "readout-screenshots": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6223",
+      "claimedAt": "2026-12-06T21:52:25.047Z",
+      "doneAt": "2026-12-06T21:53:48.308Z"
+    },
+    "readout-screenshots.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:48.308Z"
+    },
+    "readout-screenshots.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:48.308Z"
+    },
+    "readout-screenshots.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T21:53:48.308Z"
+    }
+  }
+}
