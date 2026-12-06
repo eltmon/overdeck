@@ -116,6 +116,16 @@ describe('clipboard against real Chromium (PAN-6039, WI-18)', () => {
     };
 
     await page().evaluate(() => {
+      for (const type of ['copy', 'cut']) {
+        const data = new DataTransfer();
+        data.setData('text/plain', `synthetic ${type}`);
+        window.dispatchEvent(new ClipboardEvent(type, { clipboardData: data, bubbles: true, cancelable: true }));
+      }
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await clipboards()).toEqual([]);
+
+    await page().evaluate(() => {
       const range = document.createRange();
       range.selectNodeContents(document.getElementById('text')!);
       getSelection()!.removeAllRanges();

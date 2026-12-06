@@ -12,7 +12,9 @@
  * - `{k:'media',audible}` when unmuted media starts or stops playing.
  *
  * `defaultPrevented` is read one task after the event, so page listeners added after this
- * script still win. Only the top frame reports: an iframe's coordinates are not the page's.
+ * script still win. Context-menu, shortcut and clipboard events must be trusted browser input;
+ * page-dispatched events never cross into host chrome. Only the top frame reports: an iframe's
+ * coordinates are not the page's.
  * Plain ES2020, no imports: it runs as given.
  */
 import { BROWSER_CLIPBOARD_MAX_TEXT, BROWSER_CONTEXT_MENU_SELECTION_MAX, BROWSER_URL_MAX_LENGTH } from '@overdeck/contracts';
@@ -71,6 +73,7 @@ export const CHROME_PROBE_SCRIPT = `(() => {
   };
 
   window.addEventListener("contextmenu", (event) => {
+    if (!event.isTrusted) return;
     const payload = {
       k: "contextmenu",
       x: event.clientX,
@@ -96,7 +99,7 @@ export const CHROME_PROBE_SCRIPT = `(() => {
   };
   const KEYS = { f: "find", "=": "zoomIn", "+": "zoomIn", "-": "zoomOut", "0": "zoomReset" };
   window.addEventListener("keydown", (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (!event.isTrusted || !(event.ctrlKey || event.metaKey) || event.altKey) return;
     const action = SHORTCUTS[event.code] ?? KEYS[String(event.key).toLowerCase()];
     if (action === undefined) return;
     setTimeout(() => {
@@ -105,6 +108,7 @@ export const CHROME_PROBE_SCRIPT = `(() => {
   });
 
   const copied = (event) => {
+    if (!event.isTrusted) return;
     const data = event.clipboardData ? event.clipboardData.getData("text/plain") : "";
     const text = (data !== "" ? data : selectedText()).slice(0, ${BROWSER_CLIPBOARD_MAX_TEXT});
     if (text !== "") send({ k: "copy", text });
