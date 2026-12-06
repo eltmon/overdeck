@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6174",
   "created": "2026-12-06T02:59:54.772Z",
-  "updated": "2026-12-06T03:11:14.438Z",
+  "updated": "2026-12-06T03:11:32.254Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -60,6 +60,11 @@
     "stash-list-per-repo.ac4": {
       "status": "completed",
       "doneAt": "2026-12-06T03:11:14.437Z"
+    },
+    "container-status-shared-ps": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6174",
+      "claimedAt": "2026-12-06T03:11:32.253Z"
     }
   }
 }
