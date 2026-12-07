@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T02:38:28.180Z",
+  "updated": "2026-12-07T03:49:59.361Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T03:49Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T03:49:59.361Z"
+    }
+  ],
   "items": {
     "observe-contract": {
       "status": "completed",
@@ -535,5 +541,14 @@
       "status": "completed",
       "doneAt": "2026-12-07T02:38:28.180Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T03:49:59Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6043\n\nPull request: https://github.com/eltmon/overdeck/pull/6269 (head `7e046fae`)\n\nSource: check_run:test-shard (2/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (2/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146382130631/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47744196510/job/146382130631  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mhas a class for each row, and no class without a row\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m src/dashboard/server/__tests__/link-fence.test.ts\u001b[2m > \u001b[22mevery write a machine token can reach is classified for an agent actor (PAN-6231)\u001b[2m > \u001b[22mhas a class for each row, and no class without a row\n\u001b[31m\u001b[1mAssertionError\u001b[22m: expected [ …(11) ] to deeply equal []\u001b[39m\n\n\u001b[32m- Expected\u001b[39m\n\u001b[31m+ Received\u001b[39m\n\n\u001b[32m- []\u001b[39m\n\u001b[31m+ [\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/console\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/network\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/capture\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/intercept\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/emulate\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/cookies\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/storage\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/clipboard\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/pdf\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/download\",\u001b[39m\n\u001b[31m+   \"POST /api/browser/agent/recording\",\u001b[39m\n\u001b[31m+ ]\u001b[39m\n\n\u001b[36m \u001b[2m❯\u001b[22m src/dashboard/server/__tests__/link-fence.test.ts:\u001b[2m463:79\u001b[22m\u001b[39m\n    \u001b[90m461|\u001b[39m\n    \u001b[90m462|\u001b[39m   \u001b[34mit\u001b[39m(\u001b[32m'has a class for each row, and no class without a row'\u001b[39m\u001b[33m,\u001b[39m () \u001b[33m=>\u001b[39m {\n\n    \u001b[90m463|\u001b[39m     expect(rows.map(keyOf).filter((key) => !(key in LINK_AGENT_ROUTE_C…\n    \u001b[90m   |\u001b[39m                                                                               \u001b[31m^\u001b[39m\n    \u001b[90m464|\u001b[39m     expect(Object.keys(LINK_AGENT_ROUTE_CLASS).filter((key) => !rows.s…\n    \u001b[90m465|\u001b[39m   })\u001b[33m;\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯\u001b[22m\u001b[39m\n\n\u001b[41m\u001b[1m FAIL \u001b[22m\n…\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m859 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (861)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
