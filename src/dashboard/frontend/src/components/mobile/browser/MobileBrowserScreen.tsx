@@ -3,7 +3,9 @@
  * screen when the route names it.
  */
 import type { BrowserTabOwner } from '@overdeck/contracts';
+import { useState } from 'react';
 
+import { MobileBrowserNewTab } from './MobileBrowserNewTab';
 import { MobileBrowserTab } from './MobileBrowserTab';
 import { MobileBrowserTabs } from './MobileBrowserTabs';
 
@@ -16,6 +18,23 @@ export interface MobileBrowserScreenProps {
 }
 
 export function MobileBrowserScreen({ tabId, owner, onOpen, onBack }: MobileBrowserScreenProps) {
-  if (tabId === null) return <MobileBrowserTabs owner={owner} onOpen={onOpen} />;
+  const [newTab, setNewTab] = useState(false);
+  if (tabId === null) {
+    return (
+      <>
+        <MobileBrowserTabs owner={owner} onOpen={onOpen} onNewTab={() => setNewTab(true)} />
+        {newTab && (
+          <MobileBrowserNewTab
+            owner={owner}
+            onClose={() => setNewTab(false)}
+            onOpened={(opened) => {
+              setNewTab(false);
+              onOpen(opened);
+            }}
+          />
+        )}
+      </>
+    );
+  }
   return <MobileBrowserTab key={tabId} tabId={tabId} onBack={onBack} />;
 }

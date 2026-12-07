@@ -3,8 +3,9 @@
  * which the phone shares with the desktop. In the phone app every call rides the secure channel
  * (the shim routes `/api/`); the server admits a paired phone to these routes by kind (D-1).
  */
-import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import type { BrowserDevServer, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 
+import { loadBrowserDevServerListing } from '../../../lib/browserDevServers';
 import { BrowserTabsApiError, listOwnerTabs } from '../../../lib/browserTabsApi';
 
 export { BrowserTabsApiError, closeBrowserTab, getBrowserTab, openBrowserTab } from '../../../lib/browserTabsApi';
@@ -47,4 +48,17 @@ export function ownerLabel(owner: BrowserTabOwner): string {
   if (owner.kind === 'conversation') return owner.name;
   if (owner.kind === 'issue') return owner.issueId;
   return owner.group ? `Floating · ${owner.group}` : 'Floating';
+}
+
+/**
+ * The dev servers a new tab may open (D-9): an owner's (discovered rows and, for an issue, its
+ * workspace's), or every server on the machine for a floating tab (`all=1`, which the server
+ * answers for a phone as for the operator).
+ */
+export async function listPhoneDevServers(owner: BrowserTabOwner | null): Promise<readonly BrowserDevServer[]> {
+  if (owner !== null && owner.kind !== 'floating') return (await loadBrowserDevServerListing(owner)).servers;
+  const response = await fetch('/api/browser/dev-servers?all=1', { credentials: 'include' });
+  if (!response.ok) return [];
+  const body = (await response.json().catch(() => null)) as { servers?: unknown } | null;
+  return Array.isArray(body?.servers) ? (body.servers as BrowserDevServer[]) : [];
 }
