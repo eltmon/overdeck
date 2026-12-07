@@ -83,6 +83,11 @@ export function McpSignInsList() {
                     headless
                   </span>
                 )}
+                {signIn.sharedAddress && (
+                  <span className="ml-2 inline-flex items-center rounded-md border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                    via mcp.overdeck.ai
+                  </span>
+                )}
                 <p className="text-xs text-muted-foreground mt-0.5">
                   {MCP_OAUTH_LEVEL_LABELS[signIn.level as keyof typeof MCP_OAUTH_LEVEL_LABELS] ?? signIn.level}
                   {' · '}created {formatRelativeTime(signIn.createdAt)}

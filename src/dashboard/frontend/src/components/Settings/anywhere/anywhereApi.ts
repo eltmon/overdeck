@@ -115,6 +115,8 @@ export interface McpSignInApproval {
   approvalCode: string;
   createdAt: string;
   expiresAt: string;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 
 /** Mirrors `SignInView` in src/lib/mcp/oauth-service.ts. */
@@ -129,6 +131,8 @@ export interface McpSignIn {
   accessExpiresAt: string | null;
   refreshExpiresAt: string;
   headless: boolean;
+  /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
+  sharedAddress: boolean;
 }
 
 export const MCP_OAUTH_APPROVALS_QUERY_KEY = ['mcp-oauth-approvals'] as const;

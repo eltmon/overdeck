@@ -33,6 +33,7 @@ const decision: Decision = {
     approvalCode: 'KQZT-MWRB',
     createdAt: '2026-11-04T00:00:00.000Z',
     expiresAt: '2026-11-04T00:10:00.000Z',
+    sharedAddress: false,
   },
 };
 
@@ -67,6 +68,16 @@ describe('McpSignInCard', () => {
     expect(select).toHaveValue('operate');
     expect(screen.getAllByRole('option')).toHaveLength(4);
     expect(screen.getByRole('option', { name: 'Can operate' })).toBeInTheDocument();
+  });
+
+  it('names the shared address only for a sign-in through it (PAN-6240)', () => {
+    const { unmount } = renderCard();
+    expect(screen.queryByTestId('mcp-sign-in-shared-address')).toBeNull();
+    unmount();
+    renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, sharedAddress: true } }} />);
+    expect(screen.getByTestId('mcp-sign-in-shared-address')).toHaveTextContent(
+      "Through mcp.overdeck.ai. overdeck.ai can read this sign-in's MCP traffic.",
+    );
   });
 
   it('defaults the select to Read only when the requested level is not one of the four', () => {

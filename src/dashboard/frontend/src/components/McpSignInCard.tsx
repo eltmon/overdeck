@@ -64,6 +64,11 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
           <span className={`${styles.badge} ${styles.badgeBlocking}`}>{describePendingInput(decision.kinds)}</span>
           <span className={styles.subject}>{approval.clientName} wants access to Overdeck</span>
         </div>
+        {approval.sharedAddress && (
+          <p data-testid="mcp-sign-in-shared-address" className={styles.prompt}>
+            Through mcp.overdeck.ai. overdeck.ai can read this sign-in&apos;s MCP traffic.
+          </p>
+        )}
         <p data-testid="mcp-sign-in-code" className={styles.approvalCode}>{approval.approvalCode}</p>
         <p className={styles.prompt}>Approve only if the page you opened shows this code.</p>
         <div className={styles.meta}>

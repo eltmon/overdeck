@@ -27,6 +27,7 @@ const SIGN_INS = [
     accessExpiresAt: '2026-10-31T00:00:00.000Z',
     refreshExpiresAt: '2026-12-01T00:00:00.000Z',
     headless: false,
+    sharedAddress: false,
   },
   {
     familyId: 'fam-2',
@@ -39,6 +40,20 @@ const SIGN_INS = [
     accessExpiresAt: null,
     refreshExpiresAt: '2026-12-05T00:00:00.000Z',
     headless: true,
+    sharedAddress: false,
+  },
+  {
+    familyId: 'fam-3',
+    clientId: 'odc_3',
+    clientName: 'ChatGPT',
+    level: 'read',
+    scopes: ['read:state', 'read:conversations'],
+    createdAt: '2026-10-06T00:00:00.000Z',
+    lastUsedAt: null,
+    accessExpiresAt: null,
+    refreshExpiresAt: '2026-12-06T00:00:00.000Z',
+    headless: false,
+    sharedAddress: true,
   },
 ];
 
@@ -74,6 +89,15 @@ describe('McpSignInsList (PAN-4946)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('shows a "via mcp.overdeck.ai" badge only on a sign-in through the shared address (PAN-6240)', async () => {
+    renderList();
+    const shared = (await screen.findByText('ChatGPT')).closest('li') as HTMLElement;
+    expect(within(shared).getByText('via mcp.overdeck.ai')).toBeInTheDocument();
+    expect(within(shared).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
+    expect(within(screen.getByText('Claude Desktop').closest('li') as HTMLElement).queryByText('via mcp.overdeck.ai')).toBeNull();
+    expect(within(screen.getByText('CI bot').closest('li') as HTMLElement).queryByText('via mcp.overdeck.ai')).toBeNull();
   });
 
   it('ac1: renders both client names, the level label and a headless chip only on the headless row', async () => {
