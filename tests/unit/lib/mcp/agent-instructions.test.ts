@@ -35,6 +35,11 @@ describe('agent-instructions (PAN-4935 W-1)', () => {
     expect(OVERDECK_CLI_INSTRUCTIONS.length).toBeLessThanOrEqual(1500);
   });
 
+  it('PAN-6304: says a missing tool is not available to the token, not out of role scope', () => {
+    expect(OVERDECK_MCP_INSTRUCTIONS).toContain('A tool missing from your list is not available to your token.');
+    expect(OVERDECK_MCP_INSTRUCTIONS).not.toContain("outside your role's scope");
+  });
+
   it('every INSTRUCTION_TOOL_NAMES entry is a real ALL_TOOLS name and appears backticked in the MCP block', () => {
     const allToolNames = new Set(ALL_TOOLS.map((tool) => tool.name));
     for (const name of INSTRUCTION_TOOL_NAMES) {
