@@ -3,6 +3,7 @@ import { Effect, Exit, Queue, Scope } from 'effect';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { CHROME_PROBE_BINDING } from '../chrome-probe-script.js';
+import { lastClipboardText } from '../tab-clipboard.js';
 import type { ViewerOutput } from '../host-types.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from './browser-host-fakes.js';
 
@@ -45,7 +46,8 @@ async function setup(harness: HostHarness, handled: boolean) {
   };
   const controller = await attach();
   const watcher = await attach();
-  return { cdp, pastes, controller, watcher, close: () => Effect.runPromise(Scope.close(scope, Exit.void)) };
+  const lastText = () => Effect.runPromise(host.withLiveTab(snapshot.tabId, async (tab) => lastClipboardText(tab)));
+  return { cdp, pastes, controller, watcher, lastText, close: () => Effect.runPromise(Scope.close(scope, Exit.void)) };
 }
 
 describe('clipboard on the host', () => {
@@ -55,6 +57,15 @@ describe('clipboard on the host', () => {
     await settle();
     expect(await controller.clipboard()).toEqual([{ type: 'clipboard', text: 'Order 1042' }]);
     expect(await watcher.clipboard()).toEqual([]);
+    await close();
+  });
+
+  it("records the page's last copied text for browser_clipboard (PAN-6043 D-11)", async () => {
+    const { cdp, lastText, close } = await setup(hostHarness(), false);
+    expect(await lastText()).toBeNull();
+    cdp.emit('Runtime.bindingCalled', { name: CHROME_PROBE_BINDING, payload: JSON.stringify({ k: 'copy', text: 'y' }), executionContextId: 3 });
+    await settle();
+    expect(await lastText()).toBe('y');
     await close();
   });
 
