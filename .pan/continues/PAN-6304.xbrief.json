@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T22:01:03.117Z",
+  "updated": "2026-12-07T22:01:10.189Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "mcp-visibility-filter.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T22:01:03.116Z"
+    },
+    "transports-isolated-flag": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6304",
+      "claimedAt": "2026-12-07T22:01:10.189Z"
     }
   }
 }
