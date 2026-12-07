@@ -80,6 +80,15 @@ describe('McpSignInCard', () => {
     );
   });
 
+  it('names the product a known client stands for (PAN-6236 FR-6)', () => {
+    const { unmount } = renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, clientName: 'Cursor' } }} />);
+    expect(screen.getByText('Cursor (Grok Bot registers as Cursor) wants access to Overdeck')).toBeInTheDocument();
+    unmount();
+    renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, clientName: 'Claude' } }} />);
+    expect(screen.getByText('Claude wants access to Overdeck')).toBeInTheDocument();
+    expect(screen.queryByText(/registers as/)).not.toBeInTheDocument();
+  });
+
   it('defaults the select to Read only when the requested level is not one of the four', () => {
     renderCard(<McpSignInCard decision={{ ...decision, mcpSignIn: { ...decision.mcpSignIn!, requestedLevel: 'admin' } }} />);
     expect(screen.getByRole('combobox', { name: 'Access level' })).toHaveValue('read');

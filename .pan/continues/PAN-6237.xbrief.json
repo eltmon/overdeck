@@ -1,0 +1,268 @@
+{
+  "version": "1",
+  "issueId": "PAN-6237",
+  "created": "2026-12-06T22:32:37.424Z",
+  "updated": "2026-12-07T00:00:51.100Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "tool-hints-in-tools-list": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:32:37.424Z",
+      "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "shared-address-design": {
+      "status": "cancelled"
+    },
+    "tool-hints-in-tools-list.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "tool-hints-in-tools-list.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "tool-hints-in-tools-list.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "tool-hints-in-tools-list.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:36:20.837Z"
+    },
+    "titles-hosted-tools": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:36:27.679Z",
+      "doneAt": "2026-12-06T22:38:21.496Z"
+    },
+    "titles-hosted-tools.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:38:21.496Z"
+    },
+    "titles-hosted-tools.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:38:21.496Z"
+    },
+    "titles-hosted-tools.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:38:21.496Z"
+    },
+    "titles-orders-skill-packs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:38:22.923Z",
+      "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-orders-skill-packs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-orders-skill-packs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:42:26.685Z"
+    },
+    "titles-self-delegate-lanes": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:42:28.217Z",
+      "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-self-delegate-lanes.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-self-delegate-lanes.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:43:25.008Z"
+    },
+    "titles-browser": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:43:26.663Z",
+      "doneAt": "2026-12-06T22:52:43.565Z"
+    },
+    "titles-browser.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:52:43.565Z"
+    },
+    "titles-browser.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T22:52:43.565Z"
+    },
+    "title-required": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T22:52:45.459Z",
+      "doneAt": "2026-12-06T23:31:25.348Z"
+    },
+    "title-required.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:31:25.348Z"
+    },
+    "title-required.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:31:25.348Z"
+    },
+    "title-required.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:31:25.348Z"
+    },
+    "title-required.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:31:25.348Z"
+    },
+    "grok-bot-remote-url": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:31:35.672Z",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "claude-submission": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:38:12.608Z",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "grok-bot-remote-url.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "grok-bot-remote-url.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:39:08.420Z"
+    },
+    "claude-submission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "claude-submission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:48:55.538Z"
+    },
+    "chatgpt-template-request": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:48:57.631Z",
+      "doneAt": "2026-12-06T23:49:27.692Z"
+    },
+    "chatgpt-template-request.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:49:27.692Z"
+    },
+    "chatgpt-template-request.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:49:27.692Z"
+    },
+    "grok-bot-logo": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:49:37.772Z",
+      "doneAt": "2026-12-06T23:53:37.823Z"
+    },
+    "grok-bot-logo.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:53:37.823Z"
+    },
+    "grok-bot-logo.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:53:37.823Z"
+    },
+    "grok-bot-label-variant": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:53:40.223Z",
+      "doneAt": "2026-12-06T23:57:03.096Z"
+    },
+    "grok-bot-label-variant.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:57:03.096Z"
+    },
+    "grok-bot-label-variant.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:57:03.096Z"
+    },
+    "grok-bot-label-variant.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:57:03.096Z"
+    },
+    "grok-bot-publishing-docs": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:57:05.701Z",
+      "doneAt": "2026-12-06T23:58:55.737Z"
+    },
+    "grok-bot-publishing-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:55.737Z"
+    },
+    "grok-bot-publishing-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:55.737Z"
+    },
+    "grok-bot-publishing-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:58:55.737Z"
+    },
+    "integrations-readme-rows": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:58:57.334Z",
+      "doneAt": "2026-12-06T23:59:51.626Z"
+    },
+    "integrations-readme-rows.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:59:51.626Z"
+    },
+    "integrations-readme-rows.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-06T23:59:51.626Z"
+    },
+    "bots-docs-changelog-map": {
+      "status": "completed",
+      "claimedBy": "agent-pan-6237",
+      "claimedAt": "2026-12-06T23:59:53.114Z",
+      "doneAt": "2026-12-07T00:00:51.099Z"
+    },
+    "bots-docs-changelog-map.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:00:51.099Z"
+    },
+    "bots-docs-changelog-map.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:00:51.099Z"
+    },
+    "bots-docs-changelog-map.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:00:51.099Z"
+    },
+    "bots-docs-changelog-map.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:00:51.099Z"
+    }
+  }
+}

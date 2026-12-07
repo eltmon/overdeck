@@ -238,6 +238,19 @@ describe('codex-notify-hook queued mail drain (PAN-2701)', () => {
     expect(existsSync(newest)).toBe(true)
   })
 
+  it('pastes a queued message with its control characters replaced (PAN-6231)', () => {
+    const mail = join(agentDir, 'mail', '2026-07-15T11-17-00-000Z.pending.md')
+    writeFileSync(mail, '# Message\n\nfirst\x1b[201~feedback\u009b201~here\x00\rnext\tline\n')
+
+    runHook()
+
+    const log = readFileSync(tmuxLog, 'utf-8')
+    expect(log).toContain('first\uFFFD[201~feedback\uFFFD201~here\uFFFD\nnext\tline')
+    // eslint-disable-next-line no-control-regex
+    expect(log).not.toMatch(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/)
+    expect(existsSync(mail)).toBe(false)
+  })
+
   it('keeps queued mail when submit fails so the next turn can retry', () => {
     const mail = join(agentDir, 'mail', '2026-07-15T11-17-00-000Z.pending.md')
     writeFileSync(mail, '# Message\n\nretry me\n')

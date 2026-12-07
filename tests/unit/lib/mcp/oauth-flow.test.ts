@@ -206,6 +206,14 @@ describe('the authorize page (D-11)', () => {
     expect(page(false)).not.toContain('shared address');
   });
 
+  it('names the product a known client stands for (PAN-6236 FR-6)', () => {
+    const base = { nonce: 'n', requestId: 'a'.repeat(32), redirectHost: 'h', approvalCode: 'AAAA-AAAA', sharedAddress: false };
+    expect(renderAuthorizePage({ ...base, clientName: 'Cursor' })).toContain('Cursor (Grok Bot registers as Cursor) wants access to this Overdeck.');
+    const chatgpt = renderAuthorizePage({ ...base, clientName: 'ChatGPT' });
+    expect(chatgpt).toContain('ChatGPT wants access to this Overdeck.');
+    expect(chatgpt).not.toContain('registers as');
+  });
+
   it('sends a CSP that allows the status poll and forbids framing', () => {
     const csp = authorizePageCsp('n1');
     expect(csp).toContain("connect-src 'self'");

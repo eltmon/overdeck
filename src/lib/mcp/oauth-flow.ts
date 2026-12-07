@@ -14,6 +14,8 @@
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+import { mcpClientLabel } from '@overdeck/contracts';
+
 import { OAUTH_REFRESH_WINDOW_MS, type AccessTokenScope } from '../access-token-records.js';
 
 export const OAUTH_LEVELS = ['read', 'message', 'operate', 'approve'] as const;
@@ -285,7 +287,7 @@ export function renderAuthorizePage(input: {
 </head>
 <body>
 <h1>Sign in to Overdeck</h1>
-<p>${escapeHtml(input.clientName)} wants access to this Overdeck.</p>
+<p>${escapeHtml(mcpClientLabel(input.clientName))} wants access to this Overdeck.</p>
 <p>It will send you back to ${escapeHtml(input.redirectHost)}.</p>
 ${input.sharedAddress ? `<p>${escapeHtml(SHARED_ADDRESS_NOTICE)}</p>\n` : ''}<p class="code">${escapeHtml(input.approvalCode)}</p>
 <p id="status">Approve this in your Overdeck dashboard. Approve only if the dashboard shows this same code.</p>

@@ -230,7 +230,7 @@ export function remoteGateRejection(
   const headers = request.headers as HeaderMap;
   const credential = resolveDashboardCredential(headers, channel);
   if (credential !== null) {
-    // PAN-4650 D-4650-7: an agent on a linked machine reads conversations but never changes them.
+    // PAN-4650 D-4650-7, PAN-6231: an agent on a linked machine reads here and writes only through the fence's open doors.
     if (linkActorFence(credential, request.method, casedPath)) return { status: 403, code: 'agent-fenced' };
     // PAN-5754: an isolated agent's token never drives an unisolated session.
     if (isolatedAgentFence(credential, request.method, casedPath)) return { status: 403, code: 'isolated-fenced' };

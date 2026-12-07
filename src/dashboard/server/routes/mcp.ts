@@ -24,14 +24,21 @@
  * An authenticated request is labelled `dashboard_http`, or `public_http` over
  * either public ingress, and noted for MCP usage telemetry before the SDK transport runs, so a
  * protocol revision the transport refuses is still recorded (PAN-5083).
+ *
+ * When the transport refuses a request (a 4xx answer), the route writes one activity entry,
+ * `MCP POST /mcp <status> refused: <reason>`, whose details give the reason code, the request's
+ * shape (`mcp-refusal.ts`), the ingress and the OAuth client id (PAN-6236 FR-8). It never carries
+ * the SDK's message, a header value or a value from the body (NFR-1).
  */
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
+import { emitActivityEntry, type EmitActivityOptions } from '../../../lib/activity-logger.js';
 import { getDashboardLoopbackApiUrl } from '../../../lib/config.js';
 import { getInternalToken } from '../../../lib/internal-token.js';
 import { createFetchDashboardApi, type DashboardApi } from '../../../lib/mcp/dashboard-api.js';
+import { mcpRequestShape, refusalReason } from '../../../lib/mcp/mcp-refusal.js';
 import { gatewayBindingRefused } from '../../../lib/mcp/public-mcp.js';
 import { createOverdeckMcpServer, hasAgentId } from '../../../lib/mcp/server.js';
 import { mcpUsageTelemetry, type McpUsageLabel, type McpUsageTelemetry } from '../../../lib/telemetry/mcp.js';
@@ -47,6 +54,14 @@ export interface McpRouteDeps {
   makeApi(token: string): DashboardApi;
   /** PAN-5083: MCP usage telemetry; defaults to the process tracker. */
   usage?: McpUsageTelemetry;
+  /** PAN-6236 FR-8: where the refusal entry goes; defaults to the activity feed. */
+  audit?: (entry: EmitActivityOptions) => void;
+}
+
+/** Who sent the request, for the refusal entry. */
+interface McpRequestOrigin {
+  ingress: string;
+  clientId: string | null;
 }
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -71,8 +86,10 @@ async function serveMcpRequest(
   headers: Headers,
   body: string,
   label: McpUsageLabel,
+  origin: McpRequestOrigin,
 ) {
   const usage = deps.usage ?? mcpUsageTelemetry;
+  const audit = deps.audit ?? emitActivityEntry;
   try {
     usage.noteRequest(label, JSON.parse(body), headers.get('mcp-protocol-version') ?? undefined);
   } catch {
@@ -80,9 +97,23 @@ async function serveMcpRequest(
   }
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   const server = createOverdeckMcpServer({ api: deps.makeApi(token), scopes, isAgent }, undefined, { label, telemetry: usage });
+  // Set before connect, so the server's own handler wraps it rather than replacing it.
+  let sdkError: string | undefined;
+  transport.onerror = (error) => {
+    sdkError ??= error.message;
+  };
   try {
     await server.connect(transport);
     const webResponse = await transport.handleRequest(new Request('http://localhost/mcp', { method: 'POST', headers, body }));
+    if (webResponse.status >= 400 && webResponse.status < 500) {
+      const reason = refusalReason(sdkError);
+      audit({
+        source: 'dashboard',
+        level: 'warn',
+        message: `MCP POST /mcp ${webResponse.status} refused: ${reason}`,
+        details: JSON.stringify({ reason, ...mcpRequestShape(body, headers.get('mcp-protocol-version')), ...origin }),
+      });
+    }
     const text = await webResponse.text();
     const responseHeaders: Record<string, string> = { ...NO_STORE };
     webResponse.headers.forEach((value, name) => {
@@ -139,7 +170,8 @@ export function makeMcpRouteLayer(deps: McpRouteDeps) {
         callerKey: credential.oauthClientId ?? credential.tokenId,
       };
       const body = yield* request.text;
-      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), headersOf(request), body, label));
+      const origin: McpRequestOrigin = { ingress: ingress ?? 'local', clientId: credential.oauthClientId ?? null };
+      return yield* Effect.promise(() => serveMcpRequest(deps, token, credential.scopes, hasAgentId(credential), headersOf(request), body, label, origin));
     })),
   );
 

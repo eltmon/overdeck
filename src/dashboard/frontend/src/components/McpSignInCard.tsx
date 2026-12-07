@@ -9,6 +9,7 @@
  */
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import type { Decision } from '../lib/useDecisions';
 import { describePendingInput } from '../lib/pendingInput';
@@ -62,7 +63,7 @@ export function McpSignInCard({ decision }: { decision: Decision }) {
       <div className={styles.rowMain}>
         <div className={styles.rowTop}>
           <span className={`${styles.badge} ${styles.badgeBlocking}`}>{describePendingInput(decision.kinds)}</span>
-          <span className={styles.subject}>{approval.clientName} wants access to Overdeck</span>
+          <span className={styles.subject}>{mcpClientLabel(approval.clientName)} wants access to Overdeck</span>
         </div>
         {approval.sharedAddress && (
           <p data-testid="mcp-sign-in-shared-address" className={styles.prompt}>

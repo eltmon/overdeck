@@ -975,7 +975,8 @@ door that does not exist; a real record read door would be a separate change.
   clears a bubble whose full text is contained in a later user record (a merged
   queued prompt with extra content) — the red "Not found in transcript" state now
   appears only when no landed or queued record matches or contains the bubble's text
-  at all. Composer delivery still pastes the raw, unwrapped text: every delivery path
+  at all. Composer delivery still pastes the unwrapped text, with control characters other than tab
+  and newline replaced by U+FFFD first (PAN-6231): every delivery path
   (tmux `paste-buffer -p`, Herdr `pane.send_text`, Herdr `agent.prompt` for non-Claude
   harnesses) submits with bracketed paste because raw typed bytes submit a multi-line
   message at its first newline, so the agent sees a long composer message inside

@@ -98,20 +98,50 @@ export function parseLinkedConversationPath(rawPath: string): LinkedTarget | nul
 const LINKED_JUDGED_PREFIX = '/api/conversations/@';
 
 /**
- * The linked target and query of a request target, or null when the request is not for a linked
- * conversation. The path is the one the router reads and the gate judges (`routerRawPath`,
+ * How the proxy reads a request target (PAN-6231):
+ *  - `not-linked`: the gate does not judge this a linked conversation path, so the proxy leaves it
+ *    to the router.
+ *  - `unparseable`: the gate judges it a linked conversation path, but the proxy cannot parse it
+ *    into a target (for example a case or encoding the gate's lowercased, normalized reading
+ *    accepts but `parseLinkedConversationPath` does not). The proxy must refuse such a request,
+ *    never pass it to the router, because the router would run a local route that the gate scored
+ *    under the weaker linked-conversation mapping.
+ *  - `linked`: a target the proxy will forward.
+ */
+export type LinkedRequestReading =
+  | { kind: 'not-linked' }
+  | { kind: 'unparseable' }
+  | { kind: 'linked'; target: LinkedTarget; query: string };
+
+/**
+ * Read a request target the way the router reads it and the gate judges it (`routerRawPath`,
  * `gatePathnameCased`): a target the gate judges as any other path is never a linked request,
  * whatever a URL parser would make of it. A target whose path ends at `;` or `#` is not one either.
  */
-export function linkedRequestTarget(requestUrl: string): { target: LinkedTarget; query: string } | null {
-  const rawPath = routerRawPath(requestUrl);
-  if (rawPath === null) return null;
-  const after = requestUrl.slice(rawPath.length);
-  if (after !== '' && !after.startsWith('?')) return null;
+export function readLinkedRequest(requestUrl: string): LinkedRequestReading {
+  // The gate's judgement decides whether this is a linked path, so the proxy and the gate never
+  // disagree. A target the gate judges as any other path is not a linked request here, whatever a
+  // URL parser would make of it.
   const judged = gatePathnameCased(requestUrl);
-  if (judged === null || !judged.toLowerCase().startsWith(LINKED_JUDGED_PREFIX)) return null;
+  if (judged === null || !judged.toLowerCase().startsWith(LINKED_JUDGED_PREFIX)) return { kind: 'not-linked' };
+  // From here the proxy owns the request: it forwards it or refuses it, and never falls through to
+  // the router (which would run a local route the gate scored under the linked-conversation mapping).
+  const rawPath = routerRawPath(requestUrl);
+  if (rawPath === null) return { kind: 'unparseable' };
+  const after = requestUrl.slice(rawPath.length);
+  // A linked request carries only an optional query after its path. Anything else (a `;` matrix
+  // segment, for instance) the router would drop, so the proxy refuses it rather than guess.
+  if (after !== '' && !after.startsWith('?')) return { kind: 'unparseable' };
   const target = parseLinkedConversationPath(rawPath);
-  return target === null ? null : { target, query: after.split('#', 1)[0] ?? '' };
+  if (target === null) return { kind: 'unparseable' };
+  // `after` is '' or a query; drop any fragment a query carries, which the owner never sees.
+  return { kind: 'linked', target, query: after.split('#', 1)[0] ?? '' };
+}
+
+/** The linked target and query of a request, or null when it is not a linked conversation request. */
+export function linkedRequestTarget(requestUrl: string): { target: LinkedTarget; query: string } | null {
+  const reading = readLinkedRequest(requestUrl);
+  return reading.kind === 'linked' ? { target: reading.target, query: reading.query } : null;
 }
 
 /** D-4650-6: the browser and operator CLIs act as `operator`; any other sender as that agent. */
@@ -199,9 +229,14 @@ export const linkedConversationProxyLayer = HttpRouter.middleware(
   (httpEffect) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
-      const linked = linkedRequestTarget(request.url);
-      if (!linked) return yield* httpEffect;
-      const { target, query } = linked;
+      const reading = readLinkedRequest(request.url);
+      if (reading.kind === 'not-linked') return yield* httpEffect;
+      // PAN-6231: the gate judged this a linked path. If the proxy cannot parse it, refuse it here
+      // rather than let the router run a local route under the linked-conversation scope mapping.
+      if (reading.kind === 'unparseable') {
+        return jsonResponse({ error: 'bad linked conversation path', code: 'bad-linked-path' }, { status: 400 });
+      }
+      const { target, query } = reading;
       // PAN-4651 D-4651-17: first, because token scopes now reach this prefix — no chained hops.
       const chained = chainedHopRefusal(channelOfRequest(request));
       if (chained) return chained;

@@ -1,0 +1,12 @@
+{
+  "name": "overdeck",
+  "owner": { "name": "Overdeck", "url": "https://overdeck.ai" },
+  "description": "Overdeck plugins for Claude Code.",
+  "plugins": [
+    {
+      "name": "overdeck",
+      "source": "./integrations/claude-code",
+      "description": "See and steer your Overdeck coding agents from Claude Code."
+    }
+  ]
+}
