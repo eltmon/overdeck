@@ -365,7 +365,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     const timer = setTimeout(() => {
       const current = approvals.get(approval.id);
       if (current?.status === 'pending') onApprovalExpired(viewOf(current));
-    }, APPROVAL_TTL_MS);
+    }, Math.max(0, approval.expiresAt - now())); // From the stored expiry: the store read above may have taken a while.
     timer.unref?.();
     approval.timer = timer;
     return { kind: 'page', requestId: approval.id, approvalCode: approval.approvalCode, clientName: client.name, redirectHost: new URL(redirectUri).host };

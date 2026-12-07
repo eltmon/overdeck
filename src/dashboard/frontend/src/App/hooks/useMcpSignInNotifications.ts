@@ -5,6 +5,10 @@
  * row with Approve. The notification is dismissed when the sign-in leaves the waiting list
  * (approved, denied or expired).
  *
+ * The shared approvals query answers `[]` on any failure (PAN-4946), so a failed poll looks like an
+ * empty list. An approval id is therefore announced at most once per page load: a blip can close
+ * its notification early, but the next successful poll never raises it a second time.
+ *
  * Only a root viewer can decide a sign-in, so only a root viewer polls and is notified, the same
  * rule `useDecisions` applies. The approvals query shares its cache with `useDecisions`; this
  * observer also polls while the tab is hidden, which is when the desktop notification matters.
@@ -48,10 +52,14 @@ export function useMcpSignInNotifications(): void {
     refetchIntervalInBackground: true,
     enabled: canSee,
   });
+  /** Every tag ever announced; approval ids are unique, so a returning id is never new. */
   const announcedRef = useRef<Set<string>>(new Set());
+  /** Tags whose notification may still be open. */
+  const shownRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     const announced = announcedRef.current;
+    const shown = shownRef.current;
     const live = new Set<string>();
     if (canSee) {
       for (const row of approvals) {
@@ -59,6 +67,7 @@ export function useMcpSignInNotifications(): void {
         live.add(tag);
         if (announced.has(tag)) continue;
         announced.add(tag);
+        shown.add(tag);
         showPendingInputNotification(
           tag,
           `${mcpClientLabel(row.clientName)} wants to sign in`,
@@ -67,10 +76,10 @@ export function useMcpSignInNotifications(): void {
         );
       }
     }
-    for (const tag of [...announced]) {
+    for (const tag of [...shown]) {
       if (live.has(tag)) continue;
       dismissPendingInputNotification(tag);
-      announced.delete(tag);
+      shown.delete(tag);
     }
   }, [approvals, canSee]);
 }

@@ -82,6 +82,16 @@ describe('useMcpSignInNotifications', () => {
     await waitFor(() => expect(notify.dismiss).toHaveBeenCalledWith('mcp-sign-in::approval-1'));
   });
 
+  it('never announces the same sign-in twice after a failed poll empties the list (CodeRabbit)', async () => {
+    renderNotifications();
+    await waitFor(() => expect(notify.show).toHaveBeenCalledTimes(1));
+    act(() => { client.setQueryData(MCP_OAUTH_APPROVALS_QUERY_KEY, []); });
+    await waitFor(() => expect(notify.dismiss).toHaveBeenCalledTimes(1));
+    act(() => { client.setQueryData(MCP_OAUTH_APPROVALS_QUERY_KEY, [CURSOR]); });
+    await act(() => client.refetchQueries({ queryKey: MCP_OAUTH_APPROVALS_QUERY_KEY }));
+    expect(notify.show).toHaveBeenCalledTimes(1);
+  });
+
   it('never notifies a paired device, and polls in the background for a root viewer', async () => {
     api.loadAnywhereStatus.mockResolvedValue({ viewer: { kind: 'device' } });
     renderNotifications();

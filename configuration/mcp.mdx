@@ -520,8 +520,10 @@ the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
 writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
 details give the reason code and the request's shape: the JSON-RPC method
 names, the top-level key names, the id type and the `MCP-Protocol-Version`
-header when it is a date. No entry carries a token, a code, a request body or a
-value from the request body. See
+header when it is a date. No entry carries a token, a code or a request body.
+The refusal entry keeps only the JSON-RPC method names that match a safe pattern
+from the body; parameter values, ids and every other body value are left out.
+See
 [docs/DASHBOARD-AUTH.md](https://github.com/eltmon/overdeck/blob/main/docs/DASHBOARD-AUTH.md)
 for what each reason means. The sign-in page checks its status every 2 seconds,
 so a sign-in that waits for you writes one entry each time.

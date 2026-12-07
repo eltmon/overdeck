@@ -390,11 +390,25 @@ describe('ConnectBotDialog (PAN-4951 WI-3, WI-4)', () => {
     const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
     expect(steps.textContent).toContain('Paste the address https://box.tail1.ts.net:8443/mcp.');
     expect(steps.textContent).toContain('Add a custom connector');
-    expect(steps.textContent).toContain('Remote HTTPS');
+    expect(steps.textContent).toContain('Enter the name Overdeck and choose the type Remote HTTPS.');
     expect(screen.queryByLabelText('Grok Bot mcp.json')).toBeNull();
     expect(document.querySelector('[role="dialog"]')?.textContent).not.toContain('mcpServers');
     expect(postedTo('/api/access-tokens')).toBe(false);
     expect(postedTo('/api/connectors/pairing')).toBe(false);
+  });
+
+  it("puts a typed name in Grok Bot's steps (PAN-6236, CodeRabbit)", async () => {
+    mockServer();
+    const { user } = await renderDialog({ publicMcp: publicMcpBody(true, 'https://box.tail1.ts.net:8443/mcp') });
+
+    await user.click(screen.getByLabelText('Grok Bot'));
+    await user.click(screen.getByLabelText('Public MCP'));
+    await user.clear(screen.getByLabelText('Name'));
+    await user.type(screen.getByLabelText('Name'), 'Research');
+    await user.click(screen.getByRole('button', { name: 'Show setup' }));
+
+    const steps = await screen.findByRole('list', { name: 'Grok Bot steps' });
+    expect(steps.textContent).toContain('Enter the name Research and choose the type Remote HTTPS.');
   });
 
   it('shows Grok Bot no steps while the public URL is unknown, so no placeholder reaches them (PAN-6236)', async () => {

@@ -10,6 +10,7 @@ import {
   BOT_PLATFORMS,
   CONNECTOR_LOCAL_URL,
   connectorCommands,
+  defaultBotName,
   grokBotSteps,
   grokBuildMcpJson,
   HOSTED_APP_DEFAULT_NAME,
@@ -25,6 +26,14 @@ import {
 import { HostedAppSetup } from './HostedAppSetup';
 import { CopyField } from './McpUrlDialog';
 import formStyles from '../../shared/ModalForm.module.css';
+
+/**
+ * The connector name for Grok Bot's steps: a name the user typed, or Overdeck while the Name field
+ * still holds the platform's default bot name ("Grok Bot"), as in the 2026-12-06 live run.
+ */
+function grokBotConnectorName(name: string): string {
+  return name && name !== defaultBotName('grok-bot') ? name : HOSTED_APP_DEFAULT_NAME;
+}
 
 export type ConnectBotResult =
   | { kind: 'connector'; pairingString: string; expiresAt: string; message: string; copied: boolean }
@@ -120,7 +129,7 @@ export function ConnectBotOutput({ platform, result, onDone }: ConnectBotOutputP
           {platform === 'grok-bot' ? (
             !result.urlUnknown && (
               <ol aria-label="Grok Bot steps" className="list-decimal space-y-1 pl-5 text-xs text-foreground">
-                {grokBotSteps({ url: result.url, name: HOSTED_APP_DEFAULT_NAME }).map((step) => (
+                {grokBotSteps({ url: result.url, name: grokBotConnectorName(result.name) }).map((step) => (
                   <li key={step}>{step}</li>
                 ))}
               </ol>

@@ -211,7 +211,8 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
   /** Register with real timers (the store writes files), then fake setTimeout and Date for the approvals. */
   async function expiringService(): Promise<string> {
     expired = vi.fn();
-    service = serviceModule.createMcpOAuthService({ onApprovalExpired: expired });
+    // Read the clock at call time, so the fake Date installed below applies.
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now(), onApprovalExpired: expired });
     const clientId = await register('Cursor');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     return clientId;
@@ -226,6 +227,17 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
     await vi.advanceTimersByTimeAsync(TTL);
     expect(expired).toHaveBeenCalledTimes(1);
     expect(expired).toHaveBeenCalledWith(expect.objectContaining({ id: outcome.requestId, clientName: 'Cursor', approvalCode: outcome.approvalCode }));
+  });
+
+  it('counts the expiry from the stored expiresAt, not from when the timer was set (CodeRabbit)', async () => {
+    const clientId = await expiringService();
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    const expiresAt = Date.parse(service.listApprovals()[0]!.expiresAt);
+    await vi.advanceTimersByTimeAsync(expiresAt - Date.now() - 1);
+    expect(expired).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(expired).toHaveBeenCalledTimes(1);
   });
 
   it('reports nothing for an approval approved or denied before it expires', async () => {
@@ -273,7 +285,8 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
     }) as typeof setTimeout);
     const outcome = await service.authorize(authorizeParams(clientId));
     if (outcome.kind !== 'page') throw new Error(outcome.kind);
-    expect(unrefs).toContain(TTL);
+    // The delay runs to the stored expiresAt, so it is the TTL less the real time authorize took.
+    expect(unrefs.some((ms) => ms > TTL - 60_000 && ms <= TTL)).toBe(true);
     await vi.advanceTimersByTimeAsync(TTL);
     expect(emitActivityEntry).toHaveBeenCalledTimes(1);
     const entry = emitActivityEntry.mock.calls[0]![0] as { level: string; message: string; details: string };
