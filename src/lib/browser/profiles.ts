@@ -60,6 +60,12 @@ import { createSqliteSiteStore, type SiteStore } from './site-store.js';
 import { documentUrlForAddress } from './documents/document-address.js';
 import { documentAddressOf } from './documents/document-grants.js';
 import {
+  browserExtensionsDir,
+  createSqliteExtensionInstallStore,
+  preparedProfileDirectory,
+  type ExtensionInstallStore,
+} from './extensions/install-store.js';
+import {
   BrowserOperationError,
   BrowserProfileNotFoundError,
   ServerBrowser,
@@ -183,6 +189,10 @@ export interface BrowserProfilesDeps {
   readonly readSettings: () => Promise<BrowserProfileSettings>;
   readonly saveSettings: (input: unknown) => Promise<BrowserProfileSettings>;
   readonly profilesDir: () => string;
+  /** PAN-6048: extension rows and prepared folders go with a deleted profile. */
+  readonly extensions: Pick<ExtensionInstallStore, 'deleteProfileRows'>;
+  /** `~/.overdeck/browser/extensions`; a profile's prepared folder is `prepared/<enc(profileId)>` under it. */
+  readonly extensionsDir: () => string;
   /**
    * The linked machines' environment ids, or null when they cannot be told (no machine-link file,
    * an unreadable one, or no links): the partition sweep then deletes nothing.
@@ -246,6 +256,8 @@ export function defaultBrowserProfilesDeps(overrides: Partial<BrowserProfilesDep
     readSettings: () => readBrowserProfileSettings(),
     saveSettings: (input) => saveBrowserProfileSettings(input),
     profilesDir: browserProfilesDir,
+    extensions: createSqliteExtensionInstallStore(),
+    extensionsDir: browserExtensionsDir,
     linkedEnvironmentIds: async () => {
       // listLinks answers [] for a missing, unreadable or corrupt file alike, so no links means unknown.
       const { listLinks } = await import('../anywhere/link-store.js');
@@ -442,7 +454,7 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
     recordingShowInput: settings.recordingShowInput,
   });
 
-  /** Deletes a profile: tabs, partition, directories, rows, and the default setting naming it. */
+  /** Deletes a profile: tabs, partition, directories, rows (extension rows and prepared folder too), and the default setting naming it. */
   const deleteProfile = async (profileId: string): Promise<number> => {
     const closedTabs = await run(browser.closeProfileTabs(profileId));
     await run(browser.restartPartition(profileId));
@@ -452,6 +464,8 @@ export const make = (browser: ServerBrowser['Service'], deps: BrowserProfilesDep
       if (isPartitionOfProfile(entry, profileId)) await deps.rm(NodePath.join(profilesDir, entry), { recursive: true, force: true });
     }
     await deps.profiles.deleteProfileRows(profileId);
+    await deps.extensions.deleteProfileRows(profileId);
+    await deps.rm(preparedProfileDirectory(deps.extensionsDir(), profileId), { recursive: true, force: true });
     if (deps.readConfig().defaultProfile === profileId) {
       await deps.saveSettings({ defaultProfile: DEFAULT_BROWSER_PROFILE_ID });
     }
