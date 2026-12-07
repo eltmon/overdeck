@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:10:28Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6041: Browser P5: deliver annotations to conversations and issue agents (context chips, envelope, Send-to popover)",
-    "updated": "2026-12-06T22:19:37.143Z"
+    "updated": "2026-12-06T22:21:12.127Z"
   },
   "plan": {
     "id": "pan-6041",
     "title": "Browser P5: deliver annotations to conversations and issue agents (context chips, envelope, Send-to popover)",
-    "status": "proposed",
+    "status": "running",
     "uid": "37bb3d3c-b7ff-437c-81b0-5991cce8d1e2",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:10:28Z",
-    "updated": "2026-12-06T22:19:37.143Z",
+    "updated": "2026-12-06T22:21:12.127Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6041",
@@ -1498,5 +1498,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
