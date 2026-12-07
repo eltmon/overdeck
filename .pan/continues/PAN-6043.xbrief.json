@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6043",
   "created": "2026-12-06T22:35:11.920Z",
-  "updated": "2026-12-07T00:01:49.720Z",
+  "updated": "2026-12-07T00:10:13.655Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -106,9 +106,30 @@
       "doneAt": "2026-12-07T00:01:47.697Z"
     },
     "intercept": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6043",
-      "claimedAt": "2026-12-07T00:01:49.720Z"
+      "claimedAt": "2026-12-07T00:01:49.720Z",
+      "doneAt": "2026-12-07T00:10:13.655Z"
+    },
+    "intercept.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:10:13.655Z"
+    },
+    "intercept.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:10:13.655Z"
+    },
+    "intercept.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:10:13.655Z"
+    },
+    "intercept.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:10:13.655Z"
+    },
+    "intercept.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:10:13.655Z"
     }
   }
 }
