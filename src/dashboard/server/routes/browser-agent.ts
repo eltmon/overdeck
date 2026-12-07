@@ -62,6 +62,7 @@ import {
   type AgentAccessSettingsDeps,
 } from '../../../lib/browser/agent-access-settings.js';
 import { AgentBrowser, type AgentBrowserHost, type RevealRequest } from '../../../lib/browser/agent-browser.js';
+import { environmentOf } from '../../../lib/browser/agent-environment.js';
 import {
   BROWSER_AGENT_HEADER,
   resolveBrowserCaller,
@@ -173,7 +174,14 @@ function runtimeFor(service: ServerBrowser['Service'], deps: BrowserAgentRouteDe
       () => deps.publish({ id: randomUUID(), type: 'reveal-browser-tab', ...request, deckKey: null }),
     );
   };
-  const browser = new AgentBrowser({ host, sessions, policy: defaultNavigationPolicyInput, publishReveal, agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)) });
+  const browser = new AgentBrowser({
+    host,
+    sessions,
+    policy: defaultNavigationPolicyInput,
+    publishReveal,
+    agentProfile: deps.agentProfile ?? ((owner) => agentProfileFor(owner)),
+    environmentOf,
+  });
   const pages = new AgentPageOps({ browser, sessions, overdeckHome: getOverdeckHome });
   const observe: ObserveRuntime = { browser, sessions, overdeckHome: getOverdeckHome, secretDir: secretDirFor };
   // PAN-6043 D-17: a person taking control never drives an offline or intercepted page.

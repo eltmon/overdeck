@@ -28,6 +28,7 @@ import { credentialsOriginOf, credentialsOwnerOf, endCredentials, setAgentCreden
 import { harCaptureOf } from './agent-har.js';
 import { interceptRuleCount } from './agent-intercept.js';
 import { agentMediaFor, storeAgentMedia } from './agent-media.js';
+import { recordingOf } from './agent-recording-state.js';
 import { checkHeaderNames, denyForeignData, type ObserveRuntime } from './agent-observe-runtime.js';
 import { BrowserAgentError } from './agent-refs.js';
 import { evaluateInChromeWorld } from './chrome-probe.js';
@@ -65,7 +66,7 @@ export function environmentOf(tab: ServerTab): BrowserAgentEnvironment {
     media: agentMediaFor(tab),
     interceptRules: interceptRuleCount(tab),
     capture: harCaptureOf(tab),
-    recording: null,
+    recording: recordingOf(tab),
   };
 }
 

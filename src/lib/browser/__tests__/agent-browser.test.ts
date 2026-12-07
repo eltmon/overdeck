@@ -1,4 +1,7 @@
 import { EventEmitter } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
 import { fixedViewportSize, type BrowserAppearance, type BrowserTabOwner, type BrowserTabSnapshot, type BrowserViewportSetting } from '@overdeck/contracts';
@@ -6,7 +9,12 @@ import { fixedViewportSize, type BrowserAppearance, type BrowserTabOwner, type B
 import { AgentBrowser, type AgentBrowserHost } from '../agent-browser.js';
 import type { BrowserCaller } from '../agent-caller.js';
 import { AgentSessions } from '../agent-sessions.js';
-import type { ServerTab } from '../host-types.js';
+import { emulate, environmentOf } from '../agent-environment.js';
+import { harCapture } from '../agent-har.js';
+import { intercept } from '../agent-intercept.js';
+import { runningRecordings } from '../agent-recording-state.js';
+import type { BrowserHostInternals, ServerTab } from '../host-types.js';
+import { feature as tabDownloads, saveBufferAsDownload } from '../tab-downloads.js';
 import { buildNavigationPolicyInput } from '../navigation-policy.js';
 import { SessionControl } from '../session-control.js';
 import { claimForAgent } from '../tab-control.js';
@@ -265,5 +273,82 @@ describe('close and release', () => {
   it('reports no tab in status instead of failing', async () => {
     const fake = fakeHost();
     await expect(fake.browser.status(agentA)).resolves.toEqual({ tabId: null, url: null, title: null, loading: false, tabs: [] });
+  });
+});
+
+describe('status downloads and environment (PAN-6043 D-18)', () => {
+  const withEnvironment = (fake: ReturnType<typeof fakeHost>) =>
+    new AgentBrowser({
+      host: fake.host,
+      sessions: fake.sessions,
+      policy: async () => POLICY,
+      lookup: async () => ['93.184.215.14'],
+      publishReveal: vi.fn(),
+      agentProfile: async () => 'agents',
+      environmentOf,
+    });
+
+  it('lists the tab downloads, and omits them for an agent on a tab of another profile', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'pan-6043-status-'));
+    try {
+      const fake = fakeHost();
+      const internals = { readConfig: () => ({ downloadsDir: dir }), now: Date.now, warn: () => undefined } as unknown as BrowserHostInternals;
+      const own = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+      const foreign = fake.add({ kind: 'issue', issueId: 'PAN-1' }, 'default');
+      fake.viewers.set(foreign, 1);
+      for (const tabId of [own, foreign]) {
+        const { tab } = fake.live.get(tabId)!;
+        await tabDownloads.install!(tab, internals);
+        await saveBufferAsDownload(tab, internals, 'a.pdf', Buffer.from('a'));
+        await saveBufferAsDownload(tab, internals, 'b.pdf', Buffer.from('b'));
+      }
+      const status = await fake.browser.status(agentA, own);
+      expect(status.downloads?.map((item) => item.fileName)).toEqual(['a.pdf', 'b.pdf']);
+      expect((await fake.browser.status(agentA, foreign)).downloads).toBeUndefined();
+      expect((await fake.browser.status({ kind: 'operator', label: 'Operator' }, foreign)).downloads).toHaveLength(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('reports what is live: header names and the credentials origin only', async () => {
+    const fake = fakeHost();
+    const browser = withEnvironment(fake);
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    const live = fake.live.get(tabId)!;
+    Object.assign(live.page, { route: vi.fn(async () => undefined), unroute: vi.fn(async () => undefined) });
+    const rt = { browser, overdeckHome: () => '/unused' };
+    await emulate(rt, agentA, { offline: true, headers: { 'X-Test': 'header-secret' }, credentials: { username: 'u', password: 'pw-secret' } });
+    await intercept(rt, agentA, { action: 'enable', patterns: ['**/a', '**/b'] });
+    await harCapture(rt, agentA, { action: 'start' });
+    runningRecordings.set(live.tab, { owner: 'agent-pan-1', encoder: {} as never, session: {} as never, startedAt: 'rec-start', framesInFlight: new Set() });
+    const status = await browser.status(agentA, tabId);
+    expect(status.environment).toEqual({
+      offline: true,
+      headers: ['X-Test'],
+      geolocation: null,
+      credentials: { origin: 'https://example.com' },
+      media: null,
+      interceptRules: 2,
+      capture: { startedAt: expect.any(String), entries: 0 },
+      recording: { startedAt: 'rec-start' },
+    });
+    expect(JSON.stringify(status)).not.toMatch(/header-secret|pw-secret/);
+    runningRecordings.delete(live.tab);
+  });
+
+  it('reports nothing live on an untouched tab', async () => {
+    const fake = fakeHost();
+    const tabId = fake.add({ kind: 'issue', issueId: 'PAN-1' });
+    expect((await withEnvironment(fake).status(agentA, tabId)).environment).toEqual({
+      offline: false,
+      headers: [],
+      geolocation: null,
+      credentials: null,
+      media: null,
+      interceptRules: 0,
+      capture: null,
+      recording: null,
+    });
   });
 });

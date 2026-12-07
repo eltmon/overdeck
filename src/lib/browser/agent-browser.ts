@@ -29,6 +29,7 @@ import {
   type BrowserTabSnapshot,
   type BrowserViewportSetting,
   type BrowserAppearance,
+  type BrowserAgentEnvironment,
 } from '@overdeck/contracts';
 
 import { callerReaches, type BrowserCaller } from './agent-caller.js';
@@ -41,6 +42,7 @@ import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.j
 import { resolveDialog } from './page-dialogs.js';
 import { BrowserControlInterrupted } from './session-control.js';
 import { runOnSystemLane } from './tab-control.js';
+import { listTabDownloads } from './tab-downloads.js';
 import { blockedPrints } from './tab-print.js';
 
 /** What the operations need from the browser host (the routes adapt `ServerBrowser`). */
@@ -71,6 +73,12 @@ export interface AgentBrowserDeps {
   readonly publishReveal: (request: RevealRequest) => void;
   /** The profile agents of an owner use (`agentProfileFor`, D-9); injected so tests need no profile store. */
   readonly agentProfile: ResolveOwnerProfile;
+  /**
+   * PAN-6043 (D-18): what agents changed or started on a tab (`agent-environment.ts`
+   * `environmentOf`). Injected by the routes, since importing the observe modules here would make
+   * an import cycle; status omits `environment` without it.
+   */
+  readonly environmentOf?: (tab: ServerTab) => BrowserAgentEnvironment;
 }
 
 /** A resolved target tab. */
@@ -256,6 +264,9 @@ export class AgentBrowser {
       fileChooser: tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null,
       ...(viewport ? { viewport } : {}),
       profileId: snapshot.profileId,
+      // D-13: download URLs can carry signed tokens, so an agent never sees another profile's.
+      ...(caller.kind === 'agent' && target.foreignProfile ? {} : { downloads: listTabDownloads(snapshot.tabId) }),
+      ...(this.deps.environmentOf ? { environment: this.deps.environmentOf(tab) } : {}),
       tabs,
     };
   }
