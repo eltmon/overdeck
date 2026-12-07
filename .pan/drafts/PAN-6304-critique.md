@@ -1,0 +1,9 @@
+plan-digest: ddf833b1988ebe43b5a82ce10ee85e35b6d15c7876e43ac222c3289d13cdb4cb
+
+## blocks-the-design: One sample cannot prove every route is fenced
+
+PRD WI-4 and `fence-drift-guard-test` call each tool once with one `SAMPLE_ARGS[name]` value and a fixed `200 {}` response, then claim to prove `fencedForIsolated` if and only if *every* route the tool can call is fenced. Existing tools already have branches that this misses: `src/lib/mcp/tools-write.ts`, lines 260-277, sends `add_skills` to `/api/self/skills` when `conversation` is absent and `/api/conversations/<name>/skills` when it is present; `src/lib/mcp/tools-pr.ts`, lines 29-40, has the same self-versus-named split for `link_pull_request`; `src/lib/mcp/tools-schedule.ts`, lines 145-171, sends `update_scheduled` to distinct routes for `once` and `recurring`. A future route change on an unsampled branch can make a visible tool always fail, while the proposed drift test stays green. Require a table of valid argument and response cases for every route branch, and judge each case against the fence. Keep the catalog completeness check so a new tool still requires classification.
+
+## sharpens-framing: Agent instructions will give the wrong reason for a hidden tool
+
+`src/lib/mcp/agent-instructions.ts`, line 9, tells every managed MCP agent: “A tool missing from your list is outside your role's scope.” The plan's `visibleTools` filter removes the fourteen tools even though `AGENT_TOKEN_SCOPES.work` includes their `read:conversations` or `operate` scopes (`src/lib/mcp/agent-token.ts`, lines 39-54; tool declarations in `src/lib/mcp/tools-read.ts`, lines 81-86, and `src/lib/mcp/tools-write.ts`, lines 70-75). PRD D-9 and the xBRIEF say this sentence remains true, but the new reason is isolation rather than scope. Change that one instruction sentence to say a missing tool is unavailable to the token, then update the stated non-goal and instruction test accordingly.

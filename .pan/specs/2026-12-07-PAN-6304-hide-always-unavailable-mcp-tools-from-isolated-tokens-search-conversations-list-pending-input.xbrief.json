@@ -1,0 +1,495 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T21:32:46Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6304: Hide always-unavailable MCP tools from isolated tokens (search_conversations, list_pending_input)",
+    "updated": "2026-12-07T21:41:25.859Z"
+  },
+  "plan": {
+    "id": "pan-6304",
+    "title": "Hide always-unavailable MCP tools from isolated tokens (search_conversations, list_pending_input)",
+    "status": "proposed",
+    "uid": "318f43c5-115f-450d-8086-fd9f547ffe2d",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 2,
+    "created": "2026-12-07T21:32:46Z",
+    "updated": "2026-12-07T21:41:25.859Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6304",
+        "label": "PAN-6304",
+        "type": "issue"
+      },
+      {
+        "uri": ".pan/drafts/PAN-6304.md",
+        "label": "PRD",
+        "type": "prd"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "agent-isolation",
+      "security-followup"
+    ],
+    "narratives": {
+      "Problem": "visibleTools (src/lib/mcp/server.ts) lists audience-any tools to an isolated agent token even when every route the tool calls is refused by isolatedAgentFence (src/dashboard/server/isolated-agent-fence.ts). search_conversations and list_pending_input call fenced cross-conversation feeds, and twelve more tools (start_conversation, start_worker, start_issue, six order-book writes, three skill-pack writes) call fenced write prefixes, so an isolated agent is offered fourteen tools that always answer HTTP 403.",
+      "Proposal": "Extract the credential half of isolatedCallerOf into isIsolatedAgentCredential in src/lib/agent-isolation/config.ts and share it. Add an optional OverdeckTool.fencedForIsolated marker on exactly the fourteen always-fenced tools and an optional McpToolContext.isolated flag; visibleTools hides marked tools when ctx.isolated is true. pan mcp serve computes isolated once at start (isIsolatedAgentCredential(record) && agentIsolationEnabled()); POST /mcp computes it per request with isolatedCallerOf. A behavioural test runs every audience-any, non-approve tool through the real fence and asserts marker <=> always fenced. Docs and changelog name the hidden tools.",
+      "NonGoals": "- No change to which routes isolatedAgentFence allows or refuses.\n- No change to any tool's audience value and no new 'operator' audience.\n- No change to tool lists for non-isolated callers: operator tokens, OAuth sign-ins, the connector, conversation-role and flywheel-role agent tokens, and any agent token while agents.isolation.enabled is false.\n- No live refresh of a running pan mcp serve tool list when agents.isolation.enabled changes; the list refreshes at the agent's next launch.\n- No change to OVERDECK_MCP_INSTRUCTIONS beyond the one sentence in item agent-instruction-sentence, and no change to OVERDECK_CLI_INSTRUCTIONS.\n- No change to pan CLI equivalents of these tools.\n- No change to src/lib/mcp/connector/serve.ts."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Mark all fourteen always-fenced audience-any tools, not only search_conversations and list_pending_input.",
+        "rationale": "The issue's first fix option ('drop audience-any tools whose routes an isolated token can never reach') covers all fourteen, and the other twelve fail in the same way (HTTP 403 on every call). A behavioural drift test makes the set provable rather than hand-picked."
+      },
+      {
+        "summary": "Hide by an isolated-caller flag plus a per-tool fencedForIsolated marker, not by an 'operator-only' audience.",
+        "rationale": "conversation-role and flywheel-role tokens carry an agentId but are not fenced, and the conversation role uses list_pending_input to find prompts it answers with the approve scope; hiding by isAgent would break them and agents with isolation off."
+      },
+      {
+        "summary": "pan mcp serve computes the isolated flag once at start; POST /mcp computes it per request.",
+        "rationale": "The stdio server lives for the session and the fence still judges every call, so a stale list after a config flip only offers or hides a tool until relaunch. Re-reading config per tools/list adds complexity for no safety gain."
+      },
+      {
+        "summary": "Change the MCP instruction sentence 'A tool missing from your list is outside your role's scope.' to 'A tool missing from your list is not available to your token.'",
+        "rationale": "Plan critique round 1: isolation now hides tools whose scope the role holds, so 'outside your role's scope' would give a false reason. The new sentence fits the 1500-character cap (1484 today, +2)."
+      }
+    ],
+    "metadata": {
+      "sizeJustification": "The change is one small behaviour (about 60 changed source lines) whose files are spread across many directories by repo layout: the MCP tool files, the shared isolation predicate, the two transports (CLI and dashboard route), their tests, and the user and developer docs. Splitting it into sibling issues would ship a marker nobody reads, or a flag nobody sets; the pieces are not independently useful.",
+      "canonicalFilename": "2026-12-07-PAN-6304-hide-always-unavailable-mcp-tools-from-isolated-tokens-search-conversations-list-pending-input.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "items": [
+      {
+        "id": "shared-isolated-predicate",
+        "title": "Extract isIsolatedAgentCredential and make isolatedCallerOf use it",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6304",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "foundationFor": [
+            "transports-isolated-flag"
+          ],
+          "files_scope": [
+            "src/lib/agent-isolation/config.ts",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "src/lib/agent-isolation/__tests__/config.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/lib/agent-isolation/__tests__/config.test.ts src/dashboard/server/__tests__/isolated-agent-fence.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "config.test.ts and isolated-agent-fence.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-4",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-1. Add isIsolatedAgentCredential(credential: { kind?, agentId?, agentKind?, role? }) to src/lib/agent-isolation/config.ts after isIsolatedTokenRole: true only for kind 'token', a non-empty agentId, agentKind 'agent' or 'conversation', and a role that is undefined or passes isIsolatedTokenRole. Rewrite isolatedCallerOf in src/dashboard/server/isolated-agent-fence.ts (lines 93-99) to call it and then deps.isolationEnabled(), with no other fence change. Add unit cases to config.test.ts. This is a security-boundary refactor: the fence's behaviour must be identical before and after."
+        },
+        "items": [
+          {
+            "id": "shared-isolated-predicate.ac1",
+            "title": "isIsolatedAgentCredential returns true for { kind: 'token', agentId: 'agent-pan-1', agentKind: 'agent', role: 'work' } and for the same record without role",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-isolated-predicate.ac2",
+            "title": "isIsolatedAgentCredential returns false for role 'conversation', role 'flywheel', kind 'device', an empty agentId and agentKind 'connector'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "shared-isolated-predicate.ac3",
+            "title": "isolatedCallerOf calls isIsolatedAgentCredential, and the existing isolated-agent-fence.test.ts passes with no test edits",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "mcp-visibility-filter",
+        "title": "Add the fencedForIsolated marker and hide marked tools from isolated contexts",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/tool.ts",
+            "src/lib/mcp/server.ts",
+            "src/lib/mcp/tools-read.ts",
+            "src/lib/mcp/tools-approve.ts",
+            "src/lib/mcp/tools-write.ts",
+            "src/lib/mcp/tools-orders.ts",
+            "src/lib/mcp/tools-skill-packs.ts",
+            "tests/unit/lib/mcp/harness.ts",
+            "tests/unit/lib/mcp/visibility.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/visibility.test.ts tests/unit/lib/mcp/tools-read.test.ts tests/unit/lib/mcp/tools-approve.test.ts tests/unit/lib/mcp/tools-write.test.ts tests/unit/lib/mcp/tools-orders.test.ts tests/unit/lib/mcp/tools-skill-packs.test.ts tests/unit/lib/mcp/tool-annotations.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "all listed MCP test files pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3",
+            "NFR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-2. Add optional isolated?: boolean to McpToolContext and optional fencedForIsolated?: true to OverdeckTool in src/lib/mcp/tool.ts. Change visibleTools in src/lib/mcp/server.ts to also drop a tool when tool.fencedForIsolated === true and ctx.isolated === true; server.ts gains no import. Set fencedForIsolated: true on exactly these fourteen tools: searchConversations, listPendingInput, startConversation, startWorker, startIssue, createOrderBook, updateOrderBook, addOrderBookIssues, updateOrderBookIssue, removeOrderBookIssue, startOrderBook, previewSkillPack, addSkillPack, setSkillPack. Update the server.ts and tool.ts header comments. Let tests/unit/lib/mcp/harness.ts connectClient pass isolated, and add the PRD's new visibility.test.ts cases."
+        },
+        "items": [
+          {
+            "id": "mcp-visibility-filter.ac1",
+            "title": "Given an MCP context with AGENT_TOKEN_SCOPES.work, isAgent true and isolated true, tools/list returns none of the fourteen marked tool names and still contains list_conversations, read_conversation, send_message, list_skill_packs, add_skills and delegate_task",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-visibility-filter.ac2",
+            "title": "Given that isolated context, calling search_conversations or list_pending_input returns isError with text 'Unknown tool <name>' and the fake API records zero requests",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-visibility-filter.ac3",
+            "title": "Given the same scopes with isolated false or absent, tools/list contains search_conversations and list_pending_input, and every pre-existing visibility.test.ts case passes unchanged",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "mcp-visibility-filter.ac4",
+            "title": "ALL_TOOLS contains exactly fourteen tools with fencedForIsolated true, named as in the PRD Problem table",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "transports-isolated-flag",
+        "title": "Compute the isolated flag in pan mcp serve and POST /mcp",
+        "status": "pending",
+        "priority": "high",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "backend",
+          "issueLabel": "pan-6304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/cli/commands/mcp.ts",
+            "src/dashboard/server/routes/mcp.ts",
+            "tests/unit/cli/mcp.test.ts",
+            "src/dashboard/server/__tests__/mcp-route.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/cli/mcp.test.ts src/dashboard/server/__tests__/mcp-route.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "mcp.test.ts and mcp-route.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-1",
+            "FR-2",
+            "FR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-3. In runMcpServe (src/cli/commands/mcp.ts) dynamically import ../../lib/agent-isolation/config.js with the other imports and pass isolated: isIsolatedAgentCredential(record) && agentIsolationEnabled() into createOverdeckMcpServer; note in a comment that the flag is computed once at start. In src/dashboard/server/routes/mcp.ts add an isolated parameter to serveMcpRequest, pass it into the server context, and at the call site pass isolatedCallerOf(credential) !== null. Pin isolation in tests with _setAgentIsolationEnabledForTests and reset it to null in afterEach."
+        },
+        "items": [
+          {
+            "id": "transports-isolated-flag.ac1",
+            "title": "Given isolation pinned on, pan mcp serve tools/list for a work-role agent token omits search_conversations and list_pending_input, and for a conversation-role agent token contains both",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transports-isolated-flag.ac2",
+            "title": "Given isolation pinned off, pan mcp serve tools/list for a work-role agent token contains search_conversations and list_pending_input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "transports-isolated-flag.ac3",
+            "title": "Given isolation pinned on, POST /mcp tools/list returns a list without the fourteen marked tools for a work-role agent token, and returns the full list for a non-agent token with the same scopes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fence-drift-guard-test",
+        "title": "Add a per-branch behavioural test that fencedForIsolated matches the real fence",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "test",
+          "issueLabel": "pan-6304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/dashboard/server/__tests__/isolated-mcp-tools.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run src/dashboard/server/__tests__/isolated-mcp-tools.test.ts"
+          ],
+          "expected_outputs": [
+            "isolated-mcp-tools.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-5",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-4. Create src/dashboard/server/__tests__/isolated-mcp-tools.test.ts. Build an isolated conversation-kind credential for 'lane-a' (role worker) and fence deps with isolationEnabled true and lane-a in the conversation table. Define CASES with one case per route branch for every audience-any, non-approve tool in ALL_TOOLS (conversation arguments name lane-a); include the branches the PRD names: add_skills with and without conversation, link_pull_request with and without conversation, update_scheduled and delete_scheduled for kind once and kind recurring, and 200 and 422 cases for start_issue and start_order_book. Assert the CASES key set equals that tool set and no case list is empty. Run each case with a recording API answering the case status and json {}, strip the query, and judge each request with isolatedAgentFence. A marked tool must have every request in every case fenced; an unmarked tool must have at least one unfenced request. Assert no INSTRUCTION_TOOL_NAMES entry is marked. Read no source files."
+        },
+        "items": [
+          {
+            "id": "fence-drift-guard-test.ac1",
+            "title": "The test fails when an audience-any, non-approve tool in ALL_TOOLS has no CASES entry or an empty case list",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-drift-guard-test.ac2",
+            "title": "CASES contains two cases each for add_skills, link_pull_request, update_scheduled, delete_scheduled, start_issue and start_order_book, and every case records at least one dashboard request",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-drift-guard-test.ac3",
+            "title": "The test fails, naming the tool, case and path, when a marked tool has any unfenced request in any case",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-drift-guard-test.ac4",
+            "title": "The test fails when an unmarked tool has every request in every case fenced",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "fence-drift-guard-test.ac5",
+            "title": "The test fails when any INSTRUCTION_TOOL_NAMES tool has fencedForIsolated true, and passes on the finished branch",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-isolated-tool-visibility",
+        "title": "Document which MCP tools isolated agents do not see",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "configuration/mcp.mdx",
+            "configuration/agent-isolation.mdx",
+            "docs/AGENT-ISOLATION.md",
+            "src/dashboard/server/isolated-agent-fence.ts",
+            "changelog.d/pan-6304.md",
+            ".overdeck/context/codebase/architecture.md"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npm run lint:docs"
+          ],
+          "expected_outputs": [
+            "lint:docs completes without errors"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-6"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-5 with the exact text it gives. Add the isolated-token sentence to the visibility paragraph of configuration/mcp.mdx (near line 86), one sentence to the 'A fenced token.' bullet of configuration/agent-isolation.mdx, the isIsolatedAgentCredential / fencedForIsolated / drift-test / stdio-snapshot notes to 'Who is isolated' in docs/AGENT-ISOLATION.md, the PAN-6304 clause to the ISOLATED_GET_ALLOWLIST comment in isolated-agent-fence.ts (comment only), the changelog.d/pan-6304.md Fixed entry, and the fencedForIsolated clause to both visibleTools sentences in .overdeck/context/codebase/architecture.md without touching its last-verified line."
+        },
+        "items": [
+          {
+            "id": "docs-isolated-tool-visibility.ac1",
+            "title": "configuration/mcp.mdx contains a sentence that names search_conversations, list_pending_input, start_conversation, start_worker and start_issue as hidden from an isolated agent's token and points to delegate_task and lane_start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-isolated-tool-visibility.ac2",
+            "title": "configuration/agent-isolation.mdx 'A fenced token.' bullet contains a sentence saying the MCP tool list leaves out tools the token can never use, naming search_conversations and list_pending_input",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-isolated-tool-visibility.ac3",
+            "title": "docs/AGENT-ISOLATION.md contains isIsolatedAgentCredential, fencedForIsolated and isolated-mcp-tools.test.ts, and a sentence saying pan mcp serve computes the isolated flag once at start",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-isolated-tool-visibility.ac4",
+            "title": "changelog.d/pan-6304.md contains one '#### Fixed' bullet linking issue #6304, and npm run lint:docs passes",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-instruction-sentence",
+        "title": "Reword the MCP instruction sentence about missing tools",
+        "status": "pending",
+        "priority": "low",
+        "created": "2026-12-07T21:32:46Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "backend",
+          "issueLabel": "pan-6304",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope": [
+            "src/lib/mcp/agent-instructions.ts",
+            "tests/unit/lib/mcp/agent-instructions.test.ts"
+          ],
+          "files_scope_confidence": "high",
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/agent-instructions.test.ts"
+          ],
+          "expected_outputs": [
+            "agent-instructions.test.ts passes"
+          ],
+          "readiness": "ready",
+          "traces": [
+            "FR-7"
+          ]
+        },
+        "narrative": {
+          "Action": "Follow PRD WI-6. In OVERDECK_MCP_INSTRUCTIONS in src/lib/mcp/agent-instructions.ts (line 9), replace the sentence 'A tool missing from your list is outside your role's scope.' with 'A tool missing from your list is not available to your token.' and change nothing else in either instruction block. Add an assertion to tests/unit/lib/mcp/agent-instructions.test.ts that OVERDECK_MCP_INSTRUCTIONS contains the new sentence."
+        },
+        "items": [
+          {
+            "id": "agent-instruction-sentence.ac1",
+            "title": "OVERDECK_MCP_INSTRUCTIONS contains 'A tool missing from your list is not available to your token.' and no longer contains 'outside your role's scope'",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "agent-instruction-sentence.ac2",
+            "title": "agent-instructions.test.ts passes, including the existing check that the MCP block stays at or under 1500 characters",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "shared-isolated-predicate",
+        "to": "transports-isolated-flag",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-visibility-filter",
+        "to": "transports-isolated-flag",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-visibility-filter",
+        "to": "fence-drift-guard-test",
+        "type": "blocks"
+      },
+      {
+        "from": "shared-isolated-predicate",
+        "to": "docs-isolated-tool-visibility",
+        "type": "blocks"
+      },
+      {
+        "from": "mcp-visibility-filter",
+        "to": "docs-isolated-tool-visibility",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "proposed"
+}
