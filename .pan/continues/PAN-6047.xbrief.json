@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T06:41:49.967Z",
+  "updated": "2026-12-07T06:42:13.692Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -392,9 +392,26 @@
       "doneAt": "2026-12-07T06:36:32.145Z"
     },
     "egress-chip": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T06:41:49.967Z"
+      "claimedAt": "2026-12-07T06:41:49.967Z",
+      "doneAt": "2026-12-07T06:42:13.691Z"
+    },
+    "egress-chip.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:42:13.691Z"
+    },
+    "egress-chip.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:42:13.691Z"
+    },
+    "egress-chip.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:42:13.691Z"
+    },
+    "egress-chip.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T06:42:13.691Z"
     }
   }
 }
