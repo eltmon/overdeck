@@ -96,6 +96,8 @@ interface PasswordTabState {
   rendererRequested: boolean;
   prompt: PendingPrompt | null;
   field: FocusedField | null;
+  /** The field a navigation or blur closed, so a late fill for it answers why (origin-changed). */
+  lastField: FocusedField | null;
   readonly fills: Map<string, PendingFill>;
   disposed: boolean;
 }
@@ -167,6 +169,7 @@ function clearField(tab: ServerTab, state: PasswordTabState): void {
   const field = state.field;
   if (!field) return;
   state.field = null;
+  state.lastField = field;
   for (const viewer of tab.viewerSet) {
     if (viewer.id === field.viewerId) viewer.push({ type: 'passwordField', field: null });
   }
@@ -346,6 +349,7 @@ async function install(
     rendererRequested: false,
     prompt: null,
     field: null,
+    lastField: null,
     fills: new Map(),
     disposed: false,
   };
@@ -434,10 +438,12 @@ async function fill(
   if (port.settings().fillRequiresReauth && !port.takeFillTicket(message.fillTicket, tab.tabId)) {
     return answer(false, 'reauth-required');
   }
-  const field = state.field;
-  if (!field || field.fieldToken !== message.fieldToken) return answer(false, 'field-gone');
+  const current = state.field?.fieldToken === message.fieldToken ? state.field : null;
+  const field = current ?? (state.lastField?.fieldToken === message.fieldToken ? state.lastField : null);
+  if (!field) return answer(false, 'field-gone');
   // The page may have navigated between showing the list and the click (Orca).
   if (pageOriginOf(tab) !== field.origin) return answer(false, 'origin-changed');
+  if (!current) return answer(false, 'field-gone');
   const vault = port.vaultFor(tab.profileId);
   const matches = vault ? await vault.findForOrigin(field.origin) : null;
   const entry = matches?.ok
