@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$3
+		projectKey: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$3
+		issueId: NonEmptyString$4
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$3
+		name: NonEmptyString$4
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$2 = String$1.check(isMinLength(1));
+const NonEmptyString$3 = String$1.check(isMinLength(1));
 const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$1 = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$2.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$3.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17960,7 +17960,7 @@ const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:imag
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
 	url: Url$1,
-	fileName: NonEmptyString$2.check(isMaxLength(255))
+	fileName: NonEmptyString$3.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
@@ -18003,20 +18003,20 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$2
+		name: NonEmptyString$3
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$2
+		issueId: NonEmptyString$3
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$2.check(isMaxLength(128)))
+		group: optional(NonEmptyString$3.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$2,
+	id: NonEmptyString$3,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
@@ -18036,7 +18036,7 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$2,
+	profileId: NonEmptyString$3,
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,13 +18075,13 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$2,
+	serverEpoch: NonEmptyString$3,
 	revision: NonNegativeInt$3
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$2,
+	serverEpoch: NonEmptyString$3,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
 	revision: PositiveInt$3
 });
@@ -18143,7 +18143,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$2,
+	serverEpoch: NonEmptyString$3,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -20765,10 +20765,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$1 = String$1.check(isMinLength(1));
+const NonEmptyString$2 = String$1.check(isMinLength(1));
 const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url = NonEmptyString$2.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,12 +20952,12 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$1,
+		entryId: NonEmptyString$2,
 		url: Url,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$1,
+		profileId: NonEmptyString$2,
 		visitCount: PositiveInt$2,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
@@ -20966,8 +20966,8 @@ Struct({
 	nextCursor: NullOr(String$1)
 });
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$1,
-	fileName: NonEmptyString$1,
+	id: NonEmptyString$2,
+	fileName: NonEmptyString$2,
 	url: Url,
 	state: Literals([
 		"inProgress",
@@ -21007,7 +21007,7 @@ Struct({
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$1
+	downloadsDir: NonEmptyString$2
 });
 //#endregion
 //#region ../../packages/contracts/src/dashboard-handoff.ts
@@ -21327,7 +21327,7 @@ const BrowserNoteImage = Struct({
 	mimeType: String$1
 });
 const Comment = maxString(BROWSER_DESIGN_LIMITS.commentMaxLength);
-Struct({
+const BrowserNote = Struct({
 	id: String$1,
 	tabId: BrowserTabId,
 	kind: BrowserNoteKind,
@@ -21361,7 +21361,7 @@ const BROWSER_STREAM_DIALOG_TEXT_LIMIT = 4e3;
 const BROWSER_SELECT_MENU_OPTION_LIMIT = 1e4;
 /** Most characters of a file chooser `accept` list. */
 const BROWSER_FILE_CHOOSER_ACCEPT_LIMIT = 1024;
-const NonEmptyString = String$1.check(isMinLength(1));
+const NonEmptyString$1 = String$1.check(isMinLength(1));
 const NonNegativeInt = Int.check(isGreaterThanOrEqualTo(0));
 const PositiveInt = Int.check(isGreaterThanOrEqualTo(1));
 const Modifiers = Int.check(isBetween({
@@ -21442,7 +21442,7 @@ Union([
 	}),
 	Struct({
 		type: Literal("navigate"),
-		url: NonEmptyString.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
+		url: NonEmptyString$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH))
 	}),
 	Struct({
 		type: Literal("history"),
@@ -21741,6 +21741,14 @@ const BrowserAutomationTabSummary = Struct({
 	openerTabId: optional(BrowserTabId),
 	openedByCaller: Boolean$1
 });
+Struct({ tabs: ArraySchema(Struct({
+	tabId: BrowserTabId,
+	url: String$1,
+	title: String$1,
+	notes: ArraySchema(BrowserNote),
+	/** The notes as Design Feedback markdown, page details included. */
+	markdown: String$1
+})) });
 const BrowserAutomationDialogState = Struct({
 	type: String$1,
 	message: String$1,
@@ -22249,6 +22257,53 @@ Literals(Object.keys({
 	browser_unavailable: 503,
 	bad_request: 400
 }));
+//#endregion
+//#region ../../packages/contracts/src/context-envelope.ts
+const CONTEXT_ENVELOPE_TAG = "overdeck_context";
+const CONTEXT_ENTRY_TAG = "context";
+`${CONTEXT_ENVELOPE_TAG}`;
+`${CONTEXT_ENVELOPE_TAG}`;
+`${CONTEXT_ENTRY_TAG}`;
+new RegExp(String.raw`<(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`, "gi");
+new RegExp(String.raw`&lt;(?=/?(?:${CONTEXT_ENVELOPE_TAG}|${CONTEXT_ENTRY_TAG})\b)`, "gi");
+new RegExp(String.raw`^<${CONTEXT_ENTRY_TAG} kind="([^"]*)"((?: [a-z][a-z0-9_-]*="[^"]*")*)>$`);
+//#endregion
+//#region ../../packages/contracts/src/browser-note-delivery.ts
+/**
+* PAN-6041 (browser P5, PRD §5.2): the notes prepare route's request and answer.
+*
+* `POST /api/browser/tabs/:tabId/notes/prepare` copies a set of notes' screenshots and pasted
+* images into the send target's durable folder and returns the notes with the copied paths, so a
+* delivered message never points at `browser/notes/<tabId>/`, which deleting a note empties.
+*/
+const NonEmptyString = String$1.check(isMinLength(1));
+const BrowserNotesPrepareTarget = Union([
+	Struct({
+		kind: Literal("conversation"),
+		name: NonEmptyString
+	}),
+	Struct({
+		kind: Literal("draft"),
+		draftId: NonEmptyString
+	}),
+	Struct({
+		kind: Literal("agent"),
+		agentId: NonEmptyString
+	})
+]);
+Struct({
+	noteIds: ArraySchema(String$1).check(isMinLength(1), isMaxLength(400)),
+	target: BrowserNotesPrepareTarget
+});
+Struct({
+	/** The found notes in request order, with screenshot and image paths rewritten to the copies. */
+	notes: ArraySchema(BrowserNote),
+	/** Requested ids that no longer exist on the tab. */
+	missingNoteIds: ArraySchema(String$1),
+	/** Every copied path, in note order, for conversation and draft targets; `[]` for agents. */
+	attachmentPaths: ArraySchema(String$1),
+	warnings: ArraySchema(String$1)
+});
 //#endregion
 //#region ../../node_modules/.bun/js-yaml@4.3.2/node_modules/js-yaml/dist/js-yaml.mjs
 function getDefaultExportFromCjs(x) {
