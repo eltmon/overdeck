@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6238",
   "created": "2026-12-07T14:31:49.231Z",
-  "updated": "2026-12-07T14:37:40.595Z",
+  "updated": "2026-12-07T14:38:34.915Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -93,6 +93,11 @@
       "status": "in_progress",
       "claimedBy": "agent-pan-6238",
       "claimedAt": "2026-12-07T14:37:40.594Z"
+    },
+    "dev-docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6238",
+      "claimedAt": "2026-12-07T14:38:34.915Z"
     }
   }
 }
