@@ -370,7 +370,7 @@ name; `pan project rename-key` changes the key and moves every store keyed
 by it.
 
 ```bash
-pan project rename-key <oldKey> <newKey> --dry-run   # one "would move <step>: <count>" line per step; writes nothing
+pan project rename-key <oldKey> <newKey> --dry-run   # one "would move <step>: <count>" line per step, plus an indented "stale lock: …" line per stale record lock; writes nothing
 pan down                                             # a real run refuses while the dashboard answers GET /api/health
 pan project rename-key <oldKey> <newKey>
 pan up
@@ -416,8 +416,17 @@ before a write.
    map of `specialists/registry.json`, and the directories
    `specialists/<key>`, `packs/sageox/bindings/<key>`, `locks/records/<key>`
    and `state/<key>`. Preflight refuses when a target already exists, and
-   while `locks/records/<old>` holds an entry (a pipeline write is in
-   progress).
+   when `locks/records/<old>` holds a **live** record lock: its `owner.json`
+   pid is running, or it has no usable `owner.json` and is younger than the
+   record lock's acquire retry budget (the sum of
+   `RECORD_LOCK_RETRY_DELAYS_MS`, about 1 s). The refusal says a pipeline
+   write is in progress and names each live lock's issue and pid. A **stale**
+   lock (its pid is not running, or it has no usable `owner.json` and is
+   older than that budget) does not refuse: the dry run prints it as
+   `stale lock: <ISSUE>.lock (pid <n> not running, acquired <date>)`, and the
+   real run removes it just before the directory moves. Entries not named
+   `*.lock` move with the directory. `inspectRecordLock` in
+   `src/lib/pan-dir/fs-lock.ts` decides live or stale (PAN-6290).
 
 **Resume mode.** Every step matches only the old key, so it is idempotent. When
 a step after the first fails, the command names the steps still to run;
