@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:21:36.269Z",
+  "updated": "2026-12-07T15:26:05.237Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -334,6 +334,11 @@
     "route-token.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T15:21:36.268Z"
+    },
+    "route-mcp-forward": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6243",
+      "claimedAt": "2026-12-07T15:26:05.237Z"
     }
   }
 }
