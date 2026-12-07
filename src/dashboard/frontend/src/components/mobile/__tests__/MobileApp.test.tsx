@@ -24,6 +24,12 @@ vi.mock('../MobileIssueSheet', () => ({
   ),
 }));
 vi.mock('../../push/TurnOnNotificationsButton', () => ({ TurnOnNotificationsButton: () => null }));
+// PAN-6264: MobileApp mounts useNotificationPauseSync() (D-11), which fetches on mount; the
+// shell's own behavior is under test here, not the pause poller, which has its own suite.
+vi.mock('../../../lib/notificationPause', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/notificationPause')>()),
+  useNotificationPauseSync: () => {},
+}));
 vi.mock('../../NewBuildBanner', () => ({
   NewBuildBanner: ({ safeAreaTop }: { safeAreaTop?: boolean }) => (
     <div data-component="new-build-banner" data-safe-area-top={safeAreaTop ? 'true' : 'false'} />

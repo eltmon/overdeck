@@ -73,6 +73,8 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'GET /api/usage-limit-hold',                       kind: 'http', disposition: 'READ',       door: 'getUsageLimitHoldSnapshot (PAN-5856): sessions stopped on the usage-limit menu and the latest resume run' },
   { surface: 'POST /api/usage-limit-hold/resume-all',           kind: 'http', disposition: 'WRITE',      door: 'startUsageLimitResumeAll (PAN-5856): answer "Stop and wait", then send the continue message, one at a time behind the pressure wait' },
   { surface: 'POST /api/usage-limit-hold/stop',                 kind: 'http', disposition: 'WRITE',      door: 'stopUsageLimitResumeAll (PAN-5856): cancel before the next entry' },
+  { surface: 'GET /api/notifications/pause',  kind: 'http', disposition: 'READ',  door: 'readNotificationPause (PAN-6264): the machine-wide notification pause, expiry evaluated on read' },
+  { surface: 'POST /api/notifications/pause', kind: 'http', disposition: 'WRITE', door: 'writeNotificationPause (PAN-6264): pause until an instant or until resumed, or resume' },
   { surface: 'POST /api/usage-limit-hold/:id/auto-continue',   kind: 'http', disposition: 'WRITE',      door: 'setHoldAutoContinue (PAN-6057): cancel or re-enable one held session\'s auto-continue; persisted across restarts' },
   { surface: 'POST /api/usage-limit-hold/:id/resume',          kind: 'http', disposition: 'WRITE',      door: 'resumeHoldEntryNow (PAN-6057): resume one held session now as the operator' },
   { surface: 'POST /api/conversations/:name/compact-and-send', kind: 'http', disposition: 'WRITE',      door: 'startCompactAndSend (PAN-6057): send /compact to an idle Claude Code conversation, then the message once the compact boundary moves' },

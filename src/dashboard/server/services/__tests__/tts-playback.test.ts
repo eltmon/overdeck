@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   initEventStore: vi.fn(),
   resolveAndSpeak: vi.fn(),
   getTtsRuntimeConfig: vi.fn(),
+  isNotificationsPaused: vi.fn(() => false),
 }));
 
 vi.mock('../../event-store.js', () => ({
@@ -33,6 +34,10 @@ vi.mock('../../../../lib/tts-speak.js', () => ({
 
 vi.mock('../tts-runtime-config.js', () => ({
   getTtsRuntimeConfig: mocks.getTtsRuntimeConfig,
+}));
+
+vi.mock('../../../../lib/notifications/pause.js', () => ({
+  isNotificationsPaused: mocks.isNotificationsPaused,
 }));
 
 import { startTtsPlayback, stopTtsPlayback } from '../tts-playback.js';
@@ -56,6 +61,7 @@ describe('TtsPlaybackService', () => {
     mocks.getTtsRuntimeConfig.mockImplementation(() => config);
     mocks.initEventStore.mockResolvedValue({ subscribe });
     mocks.resolveAndSpeak.mockResolvedValue('spoken');
+    mocks.isNotificationsPaused.mockReturnValue(false);
   });
 
   afterEach(() => {
@@ -229,5 +235,54 @@ describe('TtsPlaybackService', () => {
     });
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('[tts-playback] TTS daemon unavailable'));
+  });
+
+  describe('notification pause (PAN-6264)', () => {
+    it('never reaches resolveAndSpeak while paused', async () => {
+      mocks.isNotificationsPaused.mockReturnValue(true);
+      await startTtsPlayback();
+
+      subscribers[0]({
+        sequence: 1,
+        type: 'activity.tts',
+        timestamp: '2026-05-16T00:00:00.000Z',
+        payload: { utterance: 'paused' },
+      });
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mocks.resolveAndSpeak).not.toHaveBeenCalled();
+    });
+
+    it('drops the rest of the queue when the pause starts mid-queue', async () => {
+      await startTtsPlayback();
+
+      subscribers[0]({ sequence: 1, type: 'activity.tts', timestamp: '2026-05-16T00:00:00.000Z', payload: { utterance: 'first' } });
+      subscribers[0]({ sequence: 2, type: 'activity.tts', timestamp: '2026-05-16T00:00:01.000Z', payload: { utterance: 'second' } });
+      subscribers[0]({ sequence: 3, type: 'activity.tts', timestamp: '2026-05-16T00:00:02.000Z', payload: { utterance: 'third' } });
+
+      await vi.waitFor(() => expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1));
+      mocks.isNotificationsPaused.mockReturnValue(true);
+
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1);
+      expect(mocks.resolveAndSpeak.mock.calls.map(([input]) => input.text)).toEqual(['first']);
+    });
+
+    it('speaks the next new event on resume, never a dropped one', async () => {
+      await startTtsPlayback();
+
+      subscribers[0]({ sequence: 1, type: 'activity.tts', timestamp: '2026-05-16T00:00:00.000Z', payload: { utterance: 'first' } });
+      await vi.waitFor(() => expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1));
+
+      mocks.isNotificationsPaused.mockReturnValue(true);
+      subscribers[0]({ sequence: 2, type: 'activity.tts', timestamp: '2026-05-16T00:00:01.000Z', payload: { utterance: 'dropped' } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(1);
+
+      mocks.isNotificationsPaused.mockReturnValue(false);
+      subscribers[0]({ sequence: 3, type: 'activity.tts', timestamp: '2026-05-16T00:00:02.000Z', payload: { utterance: 'resumed' } });
+      await vi.waitFor(() => expect(mocks.resolveAndSpeak).toHaveBeenCalledTimes(2));
+      expect(mocks.resolveAndSpeak.mock.calls.map(([input]) => input.text)).toEqual(['first', 'resumed']);
+    });
   });
 });
