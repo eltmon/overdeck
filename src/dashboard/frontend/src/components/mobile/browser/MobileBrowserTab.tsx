@@ -21,7 +21,9 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from '../../Stage/pa
 import { BrowserStreamView, type BrowserStreamHandle } from '../../Stage/panes/browser/BrowserStreamView';
 import { MobileScreenHeader } from '../brand';
 import { machineLabelOf, usePhoneCapabilities } from '../phoneCapabilities';
+import { desktopSiteResize, readDesktopSite, writeDesktopSite } from './desktopSite';
 import { MobileBrowserBar } from './MobileBrowserBar';
+import { MobileBrowserMenu } from './MobileBrowserMenu';
 import { getBrowserTab, tabTitle, tabUrl } from './mobileBrowserApi';
 
 /** D-17: the phone streams at quality 50, frames at most 1280×1280 device px. */
@@ -51,6 +53,8 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const [ended, setEnded] = useState<BrowserPaneMessageState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [streamKey, setStreamKey] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [desktopSite, setDesktopSite] = useState(readDesktopSite);
 
   const snapshot = live ?? initial.data ?? null;
   const gone = initial.isSuccess && initial.data === null;
@@ -61,6 +65,16 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
   const onOutput = (output: BrowserViewerOutput) => {
     if (output.type === 'tab') setLive(output.snapshot);
     if (output.type === 'stats') setLatencyMs(output.latencyMs);
+  };
+
+  /** D-7: stores the toggle and, while this phone controls the tab, resizes the page at once. */
+  const changeDesktopSite = (on: boolean) => {
+    writeDesktopSite(on);
+    setDesktopSite(on);
+    const rect = streamRef.current?.canvas()?.parentElement?.getBoundingClientRect();
+    if (!rect || rect.width < 1 || rect.height < 1) return;
+    const size = { width: Math.round(rect.width), height: Math.round(rect.height) };
+    send({ type: 'resize', ...(on ? desktopSiteResize(size) : size) });
   };
 
   const go = (text: string) => {
@@ -104,6 +118,7 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
             quality={PHONE_STREAM_QUALITY}
             maxFrameSize={PHONE_MAX_FRAME}
             isLinkLive={phoneLinkLive}
+            {...(desktopSite ? { resizeFor: desktopSiteResize } : {})}
             onOutput={onOutput}
             onControl={setControl}
             onGone={() => setEnded({ kind: 'closed' })}
@@ -142,7 +157,21 @@ export function MobileBrowserTab({ tabId, onBack }: MobileBrowserTabProps) {
         onStop={() => send({ type: 'stopLoading' })}
         onGo={go}
         onTypeOnPage={() => streamRef.current?.focusKeyboard()}
+        onMore={() => setMenuOpen(true)}
       />
+      {menuOpen && (
+        <MobileBrowserMenu
+          tabId={tabId}
+          url={snapshot ? tabUrl(snapshot) : ''}
+          control={control}
+          desktopSite={desktopSite}
+          onDesktopSite={changeDesktopSite}
+          onTakeControl={() => send({ type: 'takeControl' })}
+          onReleaseControl={() => send({ type: 'releaseControl' })}
+          onTabClosed={onBack}
+          onClose={() => setMenuOpen(false)}
+        />
+      )}
     </div>
   );
 }
