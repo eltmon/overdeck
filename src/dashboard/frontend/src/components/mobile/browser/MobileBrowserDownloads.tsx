@@ -28,14 +28,12 @@ export async function shareDownload(capabilities: PhoneCapabilities | null, name
     return;
   }
   const url = URL.createObjectURL(data);
-  try {
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    link.click();
-  } finally {
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }
+  // Revoked later, whatever the click does: the browser may still be reading the file.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
 }
 
 export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items: readonly BrowserDownloadItem[] }) {
@@ -44,19 +42,21 @@ export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items:
   const [error, setError] = useState<string | null>(null);
   const latest = [...items].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
   if (!latest) return null;
-  const share = async () => {
+  // A promise chain, not try/throw: the React Compiler skips components with either.
+  const share = () => {
     setBusy(true);
     setError(null);
-    try {
-      const response = await fetch(browserDownloadPath(tabId, latest.id), { credentials: 'include' });
-      if (!response.ok) throw new Error(`The file could not be fetched (${response.status}).`);
-      await shareDownload(capabilities, latest.fileName, await response.blob());
-    } catch (cause) {
-      // Closing the share sheet without choosing is not an error.
-      if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
+    void fetch(browserDownloadPath(tabId, latest.id), { credentials: 'include' })
+      .then((response) =>
+        response.ok
+          ? response.blob().then((blob) => shareDownload(capabilities, latest.fileName, blob))
+          : Promise.reject(new Error(`The file could not be fetched (${response.status}).`)),
+      )
+      .catch((cause: unknown) => {
+        // Closing the share sheet without choosing is not an error.
+        if (!(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : String(cause));
+      })
+      .then(() => setBusy(false));
   };
   return (
     <div data-component="mobile-browser-downloads" className="flex shrink-0 items-center gap-2 border-t border-border bg-card px-4 py-1">
@@ -65,7 +65,7 @@ export function MobileBrowserDownloads({ tabId, items }: { tabId: string; items:
         <span className="block text-xs text-muted-foreground">{error ?? latest.error ?? STATE_TEXT[latest.state]}</span>
       </span>
       {latest.state === 'completed' && (
-        <button type="button" disabled={busy} onClick={() => void share()} className="min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground">
+        <button type="button" disabled={busy} onClick={share} className="min-h-11 shrink-0 rounded-md border border-border px-3 text-sm font-medium text-foreground">
           Share
         </button>
       )}
