@@ -284,8 +284,10 @@ describe('recordingKeyLabel', () => {
     ...extra,
   });
 
-  it('uses the macOS glyphs in Apple order and the PC names joined with +', () => {
-    expect(recordingKeyLabel(press('k', { shiftKey: true, metaKey: true }), true)).toBe('⇧⌘K');
+  it('uses the macOS glyphs with ⌘ first and the PC names joined with +', () => {
+    expect(recordingKeyLabel(press('k', { shiftKey: true, metaKey: true }), true)).toBe('⌘⇧K');
+    expect(recordingKeyLabel(press('k', { shiftKey: true, ctrlKey: true, altKey: true }), true)).toBe('⌃⌥⇧K');
+    expect(recordingKeyLabel(press('k', { metaKey: true, ctrlKey: true }), false)).toBe('Ctrl + Win + K');
     expect(recordingKeyLabel(press('k', { shiftKey: true, ctrlKey: true }), false)).toBe('Ctrl + Shift + K');
     expect(recordingKeyLabel(press('Enter', {}), true)).toBe('↵');
     expect(recordingKeyLabel(press(' ', {}), false)).toBe('Space');

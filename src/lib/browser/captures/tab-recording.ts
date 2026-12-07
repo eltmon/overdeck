@@ -16,7 +16,8 @@
 // which appends them to a `.part` file and counts bytes, so the encoder never holds more than a
 // few seconds of video (D-6); the encoder draws a person's arrow as well as the agent cursor, and a
 // person's click ring and key badge (D-7); one key/mouse toggle (`showInput`); key labels are
-// never drawn in sensitive focus, when the check fails, or after 250 ms (fail closed); state lives
+// never drawn in sensitive focus, when the check fails, or after 250 ms (fail closed); mac key
+// labels put ⌘ first (PRD WI-A5); state lives
 // in a WeakMap keyed by the tab, so a crash replacement starts clean. t3code's download path and
 // capture lock are dropped (Overdeck's viewers own their screencast sessions).
 import { appendFile, unlink } from 'node:fs/promises';
@@ -332,14 +333,20 @@ export interface RecordingKeyPress {
   readonly shiftKey: boolean;
 }
 
-/** The label of a key press: `⇧⌘K` (mac) or `Ctrl + Shift + K` (pc); null for keys with no label. */
+/**
+ * The label of a key press: `⌘⇧K` (mac) or `Ctrl + Shift + K` (pc); null for keys with no label.
+ * PAN-6052 adaptation: mac labels put ⌘ first, as PRD WI-A5 specifies (t3code and macOS menus
+ * order ⌃⌥⇧⌘, which would give `⇧⌘K`).
+ */
 export function recordingKeyLabel(input: RecordingKeyPress, isMac: boolean): string | null {
   if (['Dead', 'Process', 'Unidentified', ''].includes(input.key)) return null;
+  const meta = input.metaKey || input.key === 'Meta' ? (isMac ? '⌘' : 'Win') : null;
   const modifiers = [
+    isMac ? meta : null,
     input.ctrlKey || input.key === 'Control' ? (isMac ? '⌃' : 'Ctrl') : null,
     input.altKey || input.key === 'Alt' ? (isMac ? '⌥' : 'Alt') : null,
     input.shiftKey || input.key === 'Shift' ? (isMac ? '⇧' : 'Shift') : null,
-    input.metaKey || input.key === 'Meta' ? (isMac ? '⌘' : 'Win') : null,
+    isMac ? null : meta,
   ].filter((value) => value !== null);
   const labels: Record<string, string> = {
     Enter: '↵',

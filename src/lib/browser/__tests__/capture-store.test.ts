@@ -154,6 +154,12 @@ describe('pruneCaptures', () => {
     expect((await stat(outside)).isFile()).toBe(true);
   });
 
+  it('deletes every part file at dashboard start (allParts)', async () => {
+    const part = await newCapturePartFile(home);
+    await writeFile(part, 'x');
+    expect(await pruneCaptures({ home, now: NOW, retentionDays: 30, allParts: true })).toEqual({ removed: 1 });
+  });
+
   it('answers zero when no folder exists yet', async () => {
     expect(await pruneCaptures({ home, now: NOW, retentionDays: 1 })).toEqual({ removed: 0 });
   });

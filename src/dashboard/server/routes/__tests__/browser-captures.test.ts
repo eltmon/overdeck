@@ -172,7 +172,7 @@ describe('captures folder routes', () => {
     expect(file.status).toBe(200);
     expect(file.bytes.toString()).toBe('0123456789abcdef');
     expect(file.headers['x-content-type-options']).toBe('nosniff');
-    expect(file.headers['content-security-policy']).toBe("default-src 'none'");
+    expect(file.headers['content-security-policy']).toBe("default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'");
     expect(file.headers['content-type']).toBe('image/png');
 
     const ranged = await callRoute(null, deps, 'GET', `/api/browser/captures/${capture.name}`, { headers: { ...AUTHED, Range: 'bytes=0-9' } });

@@ -233,15 +233,17 @@ async function unlinkIfOlder(path: string, cutoff: number): Promise<boolean> {
 
 /**
  * Retention (D-3): deletes user captures and agent captures older than `retentionDays`, and
- * `.part` files older than one hour.
+ * `.part` files older than one hour. At dashboard start no recording runs, so `allParts` deletes
+ * every `.part` file: a recording running at shutdown is lost (D-8).
  */
 export async function pruneCaptures(input: {
   readonly home: string;
   readonly now: number;
   readonly retentionDays: number;
+  readonly allParts?: boolean;
 }): Promise<{ removed: number }> {
   const cutoff = input.now - input.retentionDays * DAY_MS;
-  const partCutoff = input.now - BROWSER_CAPTURE_PART_MAX_AGE_MS;
+  const partCutoff = input.allParts ? Number.POSITIVE_INFINITY : input.now - BROWSER_CAPTURE_PART_MAX_AGE_MS;
   let removed = 0;
 
   const dir = await capturesDir(input.home);

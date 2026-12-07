@@ -24,7 +24,7 @@ import {
   type BrowserCapture,
   type BrowserRecordingFrameRate,
 } from '@overdeck/contracts';
-import { Effect, Layer, Option, Schema, Stream } from 'effect';
+import { Data, Effect, Layer, Option, Schema, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstable/http';
 
 import { readBrowserConfig } from '../../../lib/browser/config.js';
@@ -91,15 +91,22 @@ const STATUS: Record<string, number> = {
   capture_failed: 503,
 };
 
-const failure = (code: string, message: string) => jsonResponse({ error: code, message }, { status: STATUS[code] ?? 500 });
+const failWith = (code: string, message: string) => jsonResponse({ error: code, message }, { status: STATUS[code] ?? 500 });
+
+/** A rejected promise from a capture operation, carried to {@link captureErrorResponse}. */
+class CaptureRouteFailure extends Data.TaggedError('CaptureRouteFailure')<{ readonly cause: unknown }> {}
 
 /** Maps a capture or host failure to its HTTP answer. */
-export function captureErrorResponse(error: unknown): HttpServerResponse.HttpServerResponse {
-  if (error instanceof BrowserCaptureError) return failure(error.code, error.message);
-  if (error instanceof BrowserTabNotFoundError) return failure('tab_not_found', browserCaptureFailureMessage('tab_not_found'));
-  if (error instanceof BrowserTabNotLiveError) return failure('tab_not_live', browserCaptureFailureMessage('tab_not_live'));
-  return failure('capture_failed', browserCaptureFailureMessage('capture_failed', { reason: error instanceof Error ? error.message : String(error) }));
+export function captureErrorResponse(failure: unknown): HttpServerResponse.HttpServerResponse {
+  const error = failure instanceof CaptureRouteFailure ? failure.cause : failure;
+  if (error instanceof BrowserCaptureError) return failWith(error.code, error.message);
+  if (error instanceof BrowserTabNotFoundError) return failWith('tab_not_found', browserCaptureFailureMessage('tab_not_found'));
+  if (error instanceof BrowserTabNotLiveError) return failWith('tab_not_live', browserCaptureFailureMessage('tab_not_live'));
+  return failWith('capture_failed', browserCaptureFailureMessage('capture_failed', { reason: error instanceof Error ? error.message : String(error) }));
 }
+
+/** A capture opened in a browser tab may only show itself. */
+export const CAPTURE_CONTENT_SECURITY_POLICY = "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'";
 
 const decodeRecording = Schema.decodeUnknownOption(BrowserRecordingRequest);
 const nameParam = Effect.map(HttpRouter.params, (params) => params['name'] ?? '');
@@ -114,7 +121,7 @@ const onLiveTab = (
   Effect.gen(function* () {
     const browser = yield* ServerBrowser;
     return yield* browser
-      .withTab(tabId, (tab) => Effect.tryPromise({ try: () => work(tab), catch: (cause) => cause }), { lane })
+      .withTab(tabId, (tab) => Effect.tryPromise({ try: () => work(tab), catch: (cause) => new CaptureRouteFailure({ cause }) }), { lane })
       .pipe(Effect.catch((error: unknown) => Effect.succeed(captureErrorResponse(error))));
   });
 
@@ -130,7 +137,9 @@ async function streamCapture(home: string, name: string, method: string, range: 
     'Content-Type': capture.mimeType,
     'Content-Disposition': `inline; filename="${capture.name}"`,
     'X-Content-Type-Options': 'nosniff',
-    'Content-Security-Policy': "default-src 'none'",
+    // `default-src 'none'` alone blocks Chromium's own media document from playing the video
+    // (checked 2026-12-07, chromium-1243); its viewer also needs inline styles.
+    'Content-Security-Policy': CAPTURE_CONTENT_SECURITY_POLICY,
     'Accept-Ranges': 'bytes',
     'Cache-Control': 'no-store',
   };
@@ -282,10 +291,11 @@ export function makeBrowserCapturesRouteLayer(deps: CaptureRouteDeps = defaultDe
     })),
   );
 
-  // D-3: retention once at dashboard start; never blocks the start.
+  // D-3: retention once at dashboard start; never blocks the start. D-8: no recording survives a
+  // restart, so every `.part` file goes.
   const pruneAtStart = Layer.effectDiscard(
     Effect.sync(() => {
-      void pruneCaptures({ home: deps.home(), now: deps.now(), retentionDays: deps.settings().retentionDays }).catch((error: unknown) =>
+      void pruneCaptures({ home: deps.home(), now: deps.now(), retentionDays: deps.settings().retentionDays, allParts: true }).catch((error: unknown) =>
         deps.warn('[browser] capture retention failed:', error),
       );
     }),
