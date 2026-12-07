@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActivityEmitOutcome, EmitActivityOptions } from '../../../../../src/lib/activity-logger.js';
 import { recordIssuedCertificate } from '../../../../../src/lib/mcp/relay/cert-store.js';
 import type { CtLogEntry, CtLookup } from '../../../../../src/lib/mcp/relay/ct-log.js';
-import { CT_WATCH_FILE, readCtWatchState, writeCtWatchState } from '../../../../../src/lib/mcp/relay/ct-state.js';
+import { CT_WATCH_FILE, readCtWatchState, readRelayCtAlert, writeCtWatchState } from '../../../../../src/lib/mcp/relay/ct-state.js';
 import { runCtCheck, type CtWatchDeps } from '../../../../../src/lib/mcp/relay/ct-watch.js';
 
 const HOST = 'abcdefghijk2.mcp.overdeck.ai';
@@ -142,5 +142,19 @@ describe('runCtCheck', () => {
     expect(await runCtCheck(deps())).toBe('clean');
     expect(emit).toHaveBeenCalledTimes(1);
     expect((await readCtWatchState(dir, HOST)).unknown).toHaveLength(1);
+  });
+});
+
+describe('the shared address certificate (PAN-6240 D-20)', () => {
+  it.each([
+    ['only mcp.overdeck.ai', ['mcp.overdeck.ai']],
+    ['mcp-relay.overdeck.ai and mcp.overdeck.ai', ['mcp-relay.overdeck.ai', 'mcp.overdeck.ai']],
+  ])('is not an unknown certificate for this machine when it names %s', async (_name, names) => {
+    answers[HOST] = { ok: true, entries: [entry('dd03', names)] };
+    answers[WILDCARD] = { ok: true, entries: [entry('dd04', names)] };
+    expect(await runCtCheck(deps())).toBe('clean');
+    expect(emit).not.toHaveBeenCalled();
+    expect((await readCtWatchState(dir, HOST)).unknown).toEqual([]);
+    expect(await readRelayCtAlert(dir, HOST, NOW)).toBe(false);
   });
 });
