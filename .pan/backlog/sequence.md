@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T08:28:04Z · model: claude-opus-5-5 · open: 782_
+_Last sequenced: 2026-12-07T09:06:29Z · model: claude-opus-5-5 · open: 781_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -371,7 +371,6 @@ _Last sequenced: 2026-12-07T08:28:04Z · model: claude-opus-5-5 · open: 782_
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
 | 325 | PAN-6046 | L | low | ok |  |  | Password manager and passkeys/security keys in browser profiles; needs P8. |
-| 325 | PAN-6052 | M | low | ok |  |  | User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
@@ -1117,10 +1116,10 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T08:28:04Z",
+  "generatedAt": "2026-12-07T09:06:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 782,
+  "openCount": 781,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -5836,19 +5835,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "dependsOn": [],
       "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
       "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6052",
-      "rank": 325,
-      "size": "M",
-      "importance": "low",
-      "score": 38,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "User screenshots and recordings, capture storage, local HTML preview, Share as artifact; needs P2.",
-      "rationale": "Rank unchanged; dropped PAN-6038 from dependsOn because it closed.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12052,13 +12038,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
     {
       "from": "PAN-6035",
       "to": "PAN-6051",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
-      "to": "PAN-6052",
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
