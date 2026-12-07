@@ -502,3 +502,140 @@ describe('headless issue and the sign-in list (D-12)', () => {
     await expect(service.issueHeadless('x'.repeat(101), 'read')).resolves.toMatchObject({ ok: false, status: 400 });
   });
 });
+
+describe('gateway sign-ins (PAN-6240 D-8)', () => {
+  async function registerGateway(): Promise<string> {
+    const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, { ingress: 'gateway' });
+    if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
+    return result.body.client_id as string;
+  }
+
+  it('stores ingress gateway on the client and publicIngress gateway on its access tokens', async () => {
+    const clientId = await registerGateway();
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result.ok).toBe(true);
+    const body = (result as { body: { access_token: string; refresh_token: string } }).body;
+    const data = await store.readMcpOAuthData(Date.now());
+    expect(data.clients.find((c) => c.clientId === clientId)).toMatchObject({ ingress: 'gateway' });
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { oauthClientId: clientId, publicIngress: 'gateway' } });
+    // The binding survives a reload from disk, so it cannot fail open after a restart.
+    await registry._settleAccessTokenWritesForTests();
+    registry._resetAccessTokensForTests();
+    await registry.refreshAccessTokens();
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    expect(JSON.parse(await readFile(join(home, 'mcp-oauth.json'), 'utf8')).clients).toEqual(
+      expect.arrayContaining([expect.objectContaining({ clientId, ingress: 'gateway' })]),
+    );
+
+    const refreshed = await service.refresh(new URLSearchParams({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId }));
+    expect(refreshed.ok).toBe(true);
+    const next = (refreshed as { body: { access_token: string } }).body.access_token;
+    expect(registry.verifyAccessToken(next)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    await expect(service.listSignIns()).resolves.toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('marks the authorize page and the pending approval as through the shared address', async () => {
+    const clientId = await registerGateway();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: true });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: true }]);
+  });
+
+  it('leaves an ordinary client unmarked', async () => {
+    const clientId = await register();
+    await expect(service.authorize(authorizeParams(clientId))).resolves.toMatchObject({ kind: 'page', sharedAddress: false });
+    expect(service.listApprovals()).toMatchObject([{ clientId, sharedAddress: false }]);
+    const code = await approvedCode(clientId, 'read');
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    const token = (result as { body: { access_token: string } }).body.access_token;
+    const verified = registry.verifyAccessToken(token) as { ok: true; record: Record<string, unknown> };
+    expect('publicIngress' in verified.record).toBe(false);
+    expect((await store.readMcpOAuthData(Date.now())).clients.find((c) => c.clientId === clientId)).not.toHaveProperty('ingress');
+  });
+});
+
+describe('standing approval of gateway sign-ins (PAN-6240 D-16)', () => {
+  const emitted = vi.fn();
+  let level: 'read' | 'message' | 'operate' | null;
+
+  beforeEach(async () => {
+    emitted.mockReset();
+    level = 'read';
+    vi.resetModules();
+    vi.doMock('../../../../src/lib/activity-logger.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../../../src/lib/activity-logger.js')>()),
+      emitActivityEntry: emitted,
+    }));
+    registry = await import('../../../../src/lib/access-tokens.js');
+    store = await import('../../../../src/lib/mcp/oauth-store.js');
+    serviceModule = await import('../../../../src/lib/mcp/oauth-service.js');
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now() + offset, sharedAutoApprove: () => level });
+  });
+
+  afterEach(() => {
+    vi.doUnmock('../../../../src/lib/activity-logger.js');
+  });
+
+  /** Start a sign-in as if the authorize request arrived over `ingress` (gateway by default). */
+  async function signInVia(clientId: string, extra: Record<string, string> = {}, ingress: 'gateway' | 'relay' | 'funnel' | null = 'gateway'): Promise<string> {
+    const outcome = await service.authorize(authorizeParams(clientId, extra), { ingress });
+    if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
+    return outcome.requestId;
+  }
+
+  async function registerClient(opts?: { ingress: 'gateway' }): Promise<string> {
+    const result = await service.registerClient({ client_name: 'ChatGPT', redirect_uris: [REDIRECT] }, opts);
+    if (!result.ok) throw new Error(`register failed: ${JSON.stringify(result.body)}`);
+    return result.body.client_id as string;
+  }
+
+  it('approves a gateway sign-in at the standing level, and the token has that level', async () => {
+    const clientId = await registerClient({ ingress: 'gateway' });
+    const requestId = await signInVia(clientId, { scope: 'operate' });
+    const status = service.approvalStatus(requestId);
+    expect(status.status).toBe('approved');
+    expect(service.listApprovals()).toEqual([]);
+    const code = new URL((status as { redirect: string }).redirect).searchParams.get('code')!;
+    const result = await service.exchangeCode(exchangeForm(clientId, code));
+    expect(result).toMatchObject({ ok: true, body: { scope: 'read' } });
+    const token = (result as { body: { access_token: string } }).body.access_token;
+    expect(registry.verifyAccessToken(token)).toMatchObject({ ok: true, record: { scopes: ['read:state', 'read:conversations'], publicIngress: 'gateway' } });
+  });
+
+  it('emits exactly one warn activity entry with no client id or token', async () => {
+    const clientId = await registerClient({ ingress: 'gateway' });
+    await signInVia(clientId);
+    expect(emitted).toHaveBeenCalledTimes(1);
+    const entry = emitted.mock.calls[0]![0] as { level: string; message: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toContain('approved automatically through the shared address');
+    expect(entry.message).toContain('(level read)');
+    expect(JSON.stringify(entry)).not.toContain(clientId);
+    expect(JSON.stringify(entry)).not.toMatch(/odk_|odr_|odc_/);
+  });
+
+  it('never approves a client registered outside the gateway', async () => {
+    const clientId = await registerClient();
+    const requestId = await signInVia(clientId);
+    expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+    expect(emitted).not.toHaveBeenCalled();
+  });
+
+  it.each(['relay', 'funnel', null] as const)(
+    'leaves a gateway client pending when its authorize request arrived over %s ingress',
+    async (ingress) => {
+      const clientId = await registerClient({ ingress: 'gateway' });
+      const requestId = await signInVia(clientId, {}, ingress);
+      expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+      expect(emitted).not.toHaveBeenCalled();
+    },
+  );
+
+  it('leaves a gateway sign-in pending when no standing level is set', async () => {
+    level = null;
+    const clientId = await registerClient({ ingress: 'gateway' });
+    const requestId = await signInVia(clientId);
+    expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
+    expect(emitted).not.toHaveBeenCalled();
+  });
+});

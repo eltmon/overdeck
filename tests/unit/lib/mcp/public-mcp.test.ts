@@ -14,9 +14,11 @@ import {
   isPublicIngressOpen,
   isPublicMcpEnabled,
   isPublicMcpRelayEnabled,
+  isPublicMcpSharedEnabled,
   publicMcpFunnelCommands,
   publicMcpFunnelOffCommands,
   publicMcpRelayHostname,
+  publicMcpSharedAutoApprove,
   publicMcpSurface,
 } from '../../../../src/lib/mcp/public-mcp.js';
 import { savePublicMcpEnabled, savePublicMcpRelay } from '../../../../src/lib/mcp/public-mcp-write.js';
@@ -105,9 +107,17 @@ describe('savePublicMcpEnabled', () => {
 
 const HOST = 'abcdefghijk2.mcp.overdeck.ai';
 
-function relayYaml(opts: { publicEnabled: boolean; relayEnabled: boolean; hostname: string | null }): string {
+function relayYaml(opts: {
+  publicEnabled: boolean;
+  relayEnabled: boolean;
+  hostname: string | null;
+  shared?: boolean;
+  sharedAutoApprove?: string;
+}): string {
   const hostname = opts.hostname === null ? 'null' : JSON.stringify(opts.hostname);
-  return `mcp:\n  public:\n    enabled: ${opts.publicEnabled}\n    relay:\n      enabled: ${opts.relayEnabled}\n      hostname: ${hostname}\n`;
+  const shared = opts.shared === undefined ? '' : `      shared: ${opts.shared}\n`;
+  const level = opts.sharedAutoApprove === undefined ? '' : `      shared_auto_approve: ${opts.sharedAutoApprove}\n`;
+  return `mcp:\n  public:\n    enabled: ${opts.publicEnabled}\n    relay:\n      enabled: ${opts.relayEnabled}\n      hostname: ${hostname}\n${shared}${level}`;
 }
 
 describe('relay config readers (PAN-5492 W-1)', () => {
@@ -224,5 +234,68 @@ describe('Funnel commands', () => {
       'tailscale funnel --https=8443 --set-path=/.well-known off',
       'tailscale funnel --https=8443 --set-path=/oauth off',
     ]);
+  });
+});
+
+describe('shared address config (PAN-6240)', () => {
+  it.each([
+    [{ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: true }, true],
+    [{ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: false }, false],
+    [{ publicEnabled: true, relayEnabled: true, hostname: HOST }, false],
+    [{ publicEnabled: false, relayEnabled: true, hostname: HOST, shared: true }, false],
+    [{ publicEnabled: true, relayEnabled: false, hostname: HOST, shared: true }, false],
+    [{ publicEnabled: true, relayEnabled: true, hostname: null, shared: true }, false],
+  ])('isPublicIngressOpen(gateway) for %j is %s', async (opts, open) => {
+    await writeFile(configPath(), relayYaml(opts));
+    expect(isPublicIngressOpen('gateway')).toBe(open);
+  });
+
+  it('the shared switch does not change relay or funnel admission', async () => {
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: false }));
+    expect(isPublicIngressOpen('relay')).toBe(true);
+    expect(isPublicIngressOpen('funnel')).toBe(true);
+  });
+
+  it('reads the shared switch and the standing-approval level', async () => {
+    expect(isPublicMcpSharedEnabled()).toBe(false);
+    expect(publicMcpSharedAutoApprove()).toBeNull();
+    await writeFile(
+      configPath(),
+      relayYaml({ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: true, sharedAutoApprove: 'message' }),
+    );
+    invalidatePublicMcpConfig();
+    expect(isPublicMcpSharedEnabled()).toBe(true);
+    expect(publicMcpSharedAutoApprove()).toBe('message');
+  });
+
+  it('reads an approve standing-approval level as null', async () => {
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: true, hostname: HOST, sharedAutoApprove: 'approve' }));
+    expect(publicMcpSharedAutoApprove()).toBeNull();
+  });
+
+  it('savePublicMcpRelay writes shared only when given', async () => {
+    await savePublicMcpRelay({ enabled: true, hostname: HOST, shared: true });
+    expect(isPublicMcpSharedEnabled()).toBe(true);
+    expect(isPublicIngressOpen('gateway')).toBe(true);
+
+    await savePublicMcpRelay({ enabled: false });
+    expect(isPublicMcpSharedEnabled()).toBe(true);
+    expect(isPublicIngressOpen('gateway')).toBe(false);
+
+    await savePublicMcpRelay({ enabled: true });
+    expect(isPublicIngressOpen('gateway')).toBe(true);
+
+    await savePublicMcpRelay({ shared: false });
+    expect(isPublicMcpSharedEnabled()).toBe(false);
+    expect(isPublicMcpRelayEnabled()).toBe(true);
+    expect(isPublicIngressOpen('relay')).toBe(true);
+    expect(isPublicIngressOpen('gateway')).toBe(false);
+  });
+
+  it('savePublicMcpRelay keeps a hand-set shared_auto_approve', async () => {
+    await writeFile(configPath(), relayYaml({ publicEnabled: true, relayEnabled: true, hostname: HOST, sharedAutoApprove: 'read' }));
+    await savePublicMcpRelay({ shared: true });
+    expect(await readFile(configPath(), 'utf8')).toContain('shared_auto_approve: read');
+    expect(publicMcpSharedAutoApprove()).toBe('read');
   });
 });

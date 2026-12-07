@@ -42,6 +42,7 @@ import {
   loadConnectors,
 } from '../Settings/anywhere/botsApi';
 import { writeClipboard } from '../Settings/anywhere/connectMessage';
+import { SharedAddressRow, showsSharedAddressRow } from '../Settings/anywhere/SharedAddressRow';
 import formStyles from '../shared/ModalForm.module.css';
 import { groupByRow } from './botAttribution';
 import { BotConnectDialog } from './BotConnectDialog';
@@ -218,6 +219,12 @@ export function BotsPage() {
           </span>
         ))}
       </section>
+
+      {facts.relay && !forbidden && showsSharedAddressRow(facts.relay) && (
+        <section aria-label="Shared address" className="mt-3 rounded-lg border border-border px-4 pb-3">
+          <SharedAddressRow data={facts.relay} onChanged={() => queryClient.invalidateQueries({ queryKey: ANYWHERE_STATUS_QUERY_KEY })} />
+        </section>
+      )}
 
       {turnOffError && (
         <p role="alert" className="mt-2 text-sm text-destructive">

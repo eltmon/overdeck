@@ -38,7 +38,8 @@ let sockets: FakeSocket[];
 let tickets: McpRelayTicketResult[];
 let fetchTicket: ReturnType<typeof vi.fn<() => Promise<McpRelayTicketResult>>>;
 let openStream: ReturnType<typeof vi.fn<(url: string) => Promise<Duplex>>>;
-let onStream: ReturnType<typeof vi.fn<(stream: Duplex, open: { clientIp: string }) => void>>;
+let onStream: ReturnType<typeof vi.fn<(stream: Duplex, open: { clientIp: string; via?: 'gateway' }) => void>>;
+let shared: ReturnType<typeof vi.fn<() => Promise<{ label: string } | null>>>;
 let ticketCount: number;
 
 function okTicket(hostname = HOST): McpRelayTicketResult {
@@ -58,6 +59,7 @@ function client(): RelayTunnelClient {
     },
     openStream,
     onStream,
+    shared,
     random: () => 0.5,
   });
 }
@@ -83,6 +85,7 @@ beforeEach(() => {
   fetchTicket = vi.fn(async () => tickets.shift() ?? okTicket());
   openStream = vi.fn(async () => new PassThrough());
   onStream = vi.fn();
+  shared = vi.fn(async () => null);
 });
 
 afterEach(() => {
@@ -99,7 +102,7 @@ describe('RelayTunnelClient', () => {
     socket.emit('open');
     expect(socket.sent()).toEqual([{ type: 'hello', v: 1, ticket: 'ticket-1' }]);
     socket.frame({ type: 'ready', hostname: HOST });
-    expect(c.status()).toEqual({ state: 'online', error: null, hostname: HOST });
+    expect(c.status()).toEqual({ state: 'online', error: null, hostname: HOST, gatewayAvailable: false });
 
     await vi.advanceTimersByTimeAsync(299_999);
     expect(fetchTicket).toHaveBeenCalledTimes(1);
@@ -263,7 +266,7 @@ describe('RelayTunnelClient', () => {
     await flush();
     const stream = onStream.mock.calls[0]![0];
     c.stop();
-    expect(c.status()).toEqual({ state: 'off', error: null, hostname: HOST });
+    expect(c.status()).toEqual({ state: 'off', error: null, hostname: HOST, gatewayAvailable: false });
     expect(socket.close).toHaveBeenCalledWith(1000);
     expect(stream.destroyed).toBe(true);
     socket.emit('close', 1000);
@@ -323,4 +326,77 @@ describe('resolveRelayControlUrl', () => {
       expect(resolveRelayControlUrl({ OVERDECK_MCP_RELAY_URL: value })).toEqual({ ok: false });
     },
   );
+});
+
+describe('RelayTunnelClient shared address (PAN-6240)', () => {
+  it('declares the shared label in the first frame when shared() returns one', async () => {
+    shared.mockResolvedValue({ label: 'Ed desk' });
+    const c = client();
+    c.start();
+    await flush();
+    last().emit('open');
+    expect(last().sent()).toEqual([{ type: 'hello', v: 1, ticket: 'ticket-1', shared: { label: 'Ed desk' } }]);
+    expect(shared).toHaveBeenCalledTimes(1);
+    c.stop();
+  });
+
+  it('sends hello without a shared key when shared() returns null or rejects', async () => {
+    const c = client();
+    c.start();
+    await flush();
+    last().emit('open');
+    expect(last().sent()[0]).toEqual({ type: 'hello', v: 1, ticket: 'ticket-1' });
+    expect('shared' in last().sent()[0]!).toBe(false);
+    c.stop();
+
+    shared.mockRejectedValue(new Error('no identity'));
+    const d = client();
+    d.start();
+    await flush();
+    last().emit('open');
+    expect('shared' in last().sent()[0]!).toBe(false);
+    d.stop();
+  });
+
+  it('asks shared() again on every reconnect', async () => {
+    shared.mockResolvedValueOnce(null).mockResolvedValueOnce({ label: 'Ed desk' });
+    const c = client();
+    const first = await online(c);
+    first.emit('close', 1006);
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().emit('open');
+    expect(last().sent()[0]).toEqual({ type: 'hello', v: 1, ticket: 'ticket-2', shared: { label: 'Ed desk' } });
+    c.stop();
+  });
+
+  it('hands a gateway stream to onStream with via gateway', async () => {
+    const c = client();
+    const socket = await online(c);
+    socket.frame({ type: 'open', streamId: streamId(1), clientIp: '198.51.100.7', clientPort: 40000, via: 'gateway' });
+    socket.frame({ type: 'open', streamId: streamId(2), clientIp: '198.51.100.8', clientPort: 40001 });
+    await flush();
+    expect(onStream.mock.calls[0]![1]).toEqual({ clientIp: '198.51.100.7', via: 'gateway' });
+    expect(onStream.mock.calls[1]![1]).toEqual({ clientIp: '198.51.100.8' });
+    c.stop();
+  });
+
+  it('reports gatewayAvailable from ready while online and false after a disconnect', async () => {
+    const c = client();
+    c.start();
+    await flush();
+    last().emit('open');
+    last().frame({ type: 'ready', hostname: HOST, gateway: true });
+    expect(c.status()).toEqual({ state: 'online', error: null, hostname: HOST, gatewayAvailable: true });
+
+    last().emit('close', 1006);
+    expect(c.status().state).toBe('connecting');
+    expect(c.status().gatewayAvailable).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    last().emit('open');
+    last().frame({ type: 'ready', hostname: HOST });
+    expect(c.status().gatewayAvailable).toBe(false);
+    c.stop();
+    expect(c.status().gatewayAvailable).toBe(false);
+  });
 });

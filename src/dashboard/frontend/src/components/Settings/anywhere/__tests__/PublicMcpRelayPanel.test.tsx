@@ -28,6 +28,7 @@ function off(): McpRelayStatus {
   return {
     enabled: false, hostname: null, url: null, state: 'off', error: null,
     certificateExpiresAt: null, certificateRetryAt: null, ctAlert: null,
+    shared: false, sharedAvailable: false, sharedUrl: 'https://mcp.overdeck.ai/mcp', sharedAutoApprove: null,
   };
 }
 
@@ -49,6 +50,11 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
       if (url === '/api/mcp/relay' && !init?.method) return Promise.resolve(jsonResponse(200, state));
       if (url === '/api/mcp/relay' && init?.method === 'PUT') {
         if (putAnswer) return Promise.resolve(jsonResponse(putAnswer.status, putAnswer.body));
+        const patch = JSON.parse(init.body as string) as { enabled?: boolean; shared?: boolean };
+        if (patch.shared !== undefined) {
+          state = { ...state, shared: patch.shared };
+          return Promise.resolve(jsonResponse(200, state));
+        }
         state = { ...state, enabled: true, hostname: HOST, url: URL_, state: 'online' };
         return Promise.resolve(jsonResponse(200, state));
       }
@@ -66,6 +72,9 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
     expect(await screen.findByText('Off. The relay sends nothing to this machine.')).toBeInTheDocument();
     expect(screen.queryByText('Public URL:')).toBeNull();
     expect(screen.getByText(/TLS ends on this machine/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/At this machine's own address overdeck\.ai forwards the encrypted connection and cannot read MCP traffic/),
+    ).toBeInTheDocument();
   });
 
   it('sends PUT /api/mcp/relay with {"enabled":true} when the switch is clicked', async () => {
@@ -143,5 +152,83 @@ describe('PublicMcpRelayPanel (PAN-5494)', () => {
     fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(404, { error: 'not found' })));
     renderPanel();
     expect(await screen.findByText('Could not load the relay: not found')).toBeInTheDocument();
+  });
+});
+
+describe('PublicMcpRelayPanel shared address (PAN-6240)', () => {
+  const SHARED_TITLE = 'Reachable through mcp.overdeck.ai';
+  const online = (extra: Partial<McpRelayStatus> = {}): McpRelayStatus => ({
+    ...off(), enabled: true, hostname: HOST, url: URL_, state: 'online', ...extra,
+  });
+
+  beforeEach(() => {
+    state = off();
+    putAnswer = null;
+    fetchMock = vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/mcp/relay' && !init?.method) return Promise.resolve(jsonResponse(200, state));
+      if (url === '/api/mcp/relay' && init?.method === 'PUT') {
+        if (putAnswer) return Promise.resolve(jsonResponse(putAnswer.status, putAnswer.body));
+        const patch = JSON.parse(init.body as string) as { shared?: boolean };
+        state = { ...state, ...(patch.shared === undefined ? {} : { shared: patch.shared }) };
+        return Promise.resolve(jsonResponse(200, state));
+      }
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('shows the shared row when the relay offers it, and its switch sends {"shared":true}', async () => {
+    state = online({ sharedAvailable: true });
+    const user = userEvent.setup();
+    renderPanel();
+    expect(await screen.findByText(SHARED_TITLE)).toBeInTheDocument();
+    await user.click(screen.getByRole('switch', { name: SHARED_TITLE }));
+    await waitFor(() => {
+      const put = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'PUT');
+      expect(put?.[0]).toBe('/api/mcp/relay');
+      expect((put?.[1] as RequestInit).body).toBe('{"shared":true}');
+    });
+    expect(await screen.findByRole('button', { name: 'Copy shared MCP URL' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['the relay off', () => ({ ...off(), sharedAvailable: true, shared: true })],
+    ['the relay on without the shared address offered or saved', () => online()],
+  ])('shows no shared row with %s', async (_name, arrange) => {
+    state = arrange();
+    renderPanel();
+    expect(await screen.findByText('Public MCP through overdeck.ai', { selector: 'p' })).toBeInTheDocument();
+    expect(screen.queryByText(SHARED_TITLE)).toBeNull();
+  });
+
+  it('shows the readable-traffic text and the shared URL copy button while shared is on', async () => {
+    state = online({ shared: true });
+    renderPanel();
+    expect(await screen.findByText(/overdeck\.ai can read the MCP traffic that comes through that shared address/)).toBeInTheDocument();
+    expect(screen.getByText('Shared URL:')).toBeInTheDocument();
+    expect(screen.getByText('https://mcp.overdeck.ai/mcp')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy shared MCP URL' })).toBeInTheDocument();
+  });
+
+  it('warns about a standing approval level', async () => {
+    state = online({ shared: true, sharedAutoApprove: 'read' });
+    renderPanel();
+    const warning = await screen.findByRole('status');
+    expect(warning).toHaveTextContent('approved automatically at level read');
+    expect(warning).toHaveTextContent('review machine with sample data');
+  });
+
+  it('shows a refused shared PUT message', async () => {
+    state = online({ sharedAvailable: true });
+    putAnswer = { status: 409, body: { error: 'relay_off', message: 'Turn on Public MCP through overdeck.ai first. The shared address reaches this machine through it.' } };
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(await screen.findByRole('switch', { name: SHARED_TITLE }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Turn on Public MCP through overdeck.ai first.');
   });
 });

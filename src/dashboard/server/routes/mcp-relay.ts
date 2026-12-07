@@ -7,6 +7,11 @@
  * - `PUT /api/mcp/relay` with `{ enabled: true }` reads the signed-in account, claims the
  *   relay hostname from the account service, saves `mcp.public.relay` and applies it to the
  *   relay service. `{ enabled: false }` saves the switch off and never reads the account.
+ * - PAN-6240: the status also carries the shared-address switch (`shared`, reported even while
+ *   the relay is off), whether the relay offers the shared address (`sharedAvailable`, D-23),
+ *   `sharedUrl` and the standing-approval level (`sharedAutoApprove`). `PUT` takes
+ *   `{ enabled?, shared? }` with at least one; `shared: true` needs the relay on after the
+ *   request (409 `relay_off` otherwise, nothing written).
  *
  * Root-only: the remote request gate keeps these `admin` (no `route-scopes.ts` row), and each
  * handler further admits only the internal token or the root session. Primary-only: a peer
@@ -19,7 +24,16 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/unstab
 import { claimMcpHostname, type McpHostnameResult } from '../../../lib/account/client.js';
 import { readAccount, type AccountRecord } from '../../../lib/account/store.js';
 import { hostsMachineLinks } from '../../../lib/boot-gates.js';
-import { isPublicMcpEnabled, isPublicMcpRelayEnabled, publicMcpRelayHostname } from '../../../lib/mcp/public-mcp.js';
+import { SHARED_MCP_URL } from '@overdeck/contracts';
+
+import type { SharedAutoApproveLevel } from '../../../lib/config-yaml/mcp-config.js';
+import {
+  isPublicMcpEnabled,
+  isPublicMcpRelayEnabled,
+  isPublicMcpSharedEnabled,
+  publicMcpRelayHostname,
+  publicMcpSharedAutoApprove,
+} from '../../../lib/mcp/public-mcp.js';
 import { savePublicMcpRelay } from '../../../lib/mcp/public-mcp-write.js';
 import type { RelayCertificateStatus } from '../../../lib/mcp/relay/cert-manager.js';
 import { relayCertDir } from '../../../lib/mcp/relay/cert-store.js';
@@ -45,16 +59,22 @@ export interface McpRelayRouteStatus {
   certificateExpiresAt: string | null; // ISO notAfter of the serving certificate
   certificateRetryAt: string | null; // ISO time of the next certificate attempt during a back-off
   ctAlert: boolean | null; // PAN-5496: null = no Certificate Transparency check on record, true = an unexpired certificate this machine did not obtain
+  shared: boolean; // PAN-6240: mcp.public.relay.shared, the saved switch, also while the relay is off
+  sharedAvailable: boolean; // PAN-6240 D-23: the relay's last ready offered the shared address
+  sharedUrl: string; // SHARED_MCP_URL
+  sharedAutoApprove: SharedAutoApproveLevel | null; // PAN-6240 D-16: mcp.public.relay.shared_auto_approve
 }
 
 export interface McpRelayRouteDeps {
   readAccount: () => Promise<AccountRecord | null>;
   claim: (baseUrl: string, token: string) => Promise<McpHostnameResult>;
-  save: (patch: { enabled: boolean; hostname?: string }) => Promise<void>;
+  save: (patch: { enabled?: boolean; hostname?: string; shared?: boolean }) => Promise<void>;
   apply: () => Promise<boolean>;
   hostsRelay: () => boolean;
   isEnabled: () => boolean; // isPublicMcpEnabled() && isPublicMcpRelayEnabled()
   hostname: () => string | null;
+  shared: () => boolean;
+  sharedAutoApprove: () => SharedAutoApproveLevel | null;
   tunnel: () => McpRelayTunnelStatus;
   certificate: () => RelayCertificateStatus;
   ctAlert: (hostname: string) => Promise<boolean | null>;
@@ -68,7 +88,8 @@ export const UNAUTHORIZED_MESSAGE = 'The account service no longer accepts this 
 export const UNREACHABLE_MESSAGE = 'The account service could not be reached. Try again.';
 export const CONFIG_WRITE_MESSAGE = 'Could not save the relay setting in ~/.overdeck/config.yaml.';
 export const ROOT_ONLY = 'only the internal token or the root session can change the MCP relay';
-export const BAD_BODY = 'body must be { enabled: boolean }';
+export const BAD_BODY = 'body must be { enabled?: boolean, shared?: boolean } with at least one';
+export const RELAY_OFF_MESSAGE = 'Turn on Public MCP through overdeck.ai first. The shared address reaches this machine through it.';
 
 function json(data: unknown, status = 200): HttpServerResponse.HttpServerResponse {
   return HttpServerResponse.setHeader(jsonResponse(data, { status }), 'Cache-Control', 'no-store');
@@ -85,12 +106,14 @@ function rejectRequest(request: HttpServerRequest.HttpServerRequest, mutation: b
 /** D-4: the first matching row wins. */
 export function relayRouteStatus(input: {
   enabled: boolean; hostname: string | null; hostsRelay: boolean; tunnel: McpRelayTunnelStatus; cert: RelayCertificateStatus;
-  ctAlert: boolean | null;
+  ctAlert: boolean | null; shared: boolean; sharedAutoApprove: SharedAutoApproveLevel | null;
 }): McpRelayRouteStatus {
   const { enabled, hostname, tunnel, cert } = input;
   const at = (state: McpRelayRouteState, error: string | null): McpRelayRouteStatus => ({
     enabled, hostname, url: hostname ? `https://${hostname}/mcp` : null, state, error,
     certificateExpiresAt: cert.expiresAt, certificateRetryAt: cert.nextAttemptAt, ctAlert: input.ctAlert,
+    shared: input.shared, sharedAvailable: tunnel.gatewayAvailable, sharedUrl: SHARED_MCP_URL,
+    sharedAutoApprove: input.sharedAutoApprove,
   });
   if (!enabled) return at('off', null);
   if (!input.hostsRelay) return at('error', NOT_PRIMARY_MESSAGE);
@@ -102,6 +125,17 @@ export function relayRouteStatus(input: {
 }
 
 type PutOutcome = { status: number; body: unknown };
+type RelayPut = { enabled?: boolean; shared?: boolean };
+
+/** `{ enabled?: boolean, shared?: boolean }` with at least one, or null. */
+function parseRelayPut(body: unknown): RelayPut | null {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return null;
+  const { enabled, shared } = body as { enabled?: unknown; shared?: unknown };
+  if (enabled !== undefined && typeof enabled !== 'boolean') return null;
+  if (shared !== undefined && typeof shared !== 'boolean') return null;
+  if (enabled === undefined && shared === undefined) return null;
+  return { ...(enabled === undefined ? {} : { enabled }), ...(shared === undefined ? {} : { shared }) };
+}
 
 const refusal = (status: number, error: string, message: string): PutOutcome => ({ status, body: { error, message } });
 
@@ -128,6 +162,8 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
     hostsRelay: () => hostsMachineLinks(),
     isEnabled: () => isPublicMcpEnabled() && isPublicMcpRelayEnabled(),
     hostname: publicMcpRelayHostname,
+    shared: isPublicMcpSharedEnabled,
+    sharedAutoApprove: publicMcpSharedAutoApprove,
     tunnel: getMcpRelayTunnelStatus,
     certificate: getMcpRelayCertificateStatus,
     ctAlert: (hostname) => readRelayCtAlert(relayCertDir(), hostname, Date.now()),
@@ -140,14 +176,19 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
     return relayRouteStatus({
       enabled: deps.isEnabled(), hostname, hostsRelay: deps.hostsRelay(),
       tunnel: deps.tunnel(), cert: deps.certificate(), ctAlert,
+      shared: deps.shared(), sharedAutoApprove: deps.sharedAutoApprove(),
     });
   }
 
   /** The D-6 sequence after validation. Never rejects: every failure maps to a row. */
-  async function change(enabled: boolean): Promise<PutOutcome> {
+  async function change(request: RelayPut): Promise<PutOutcome> {
     if (!deps.hostsRelay()) return refusal(409, 'not_primary', NOT_PRIMARY_MESSAGE);
-    let patch: { enabled: boolean; hostname?: string } = { enabled: false };
-    if (enabled) {
+    const { enabled, shared } = request;
+    // PAN-6240: the shared address reaches this machine through the relay, so it needs the relay on.
+    const relayOnAfter = enabled ?? deps.isEnabled();
+    if (shared === true && !relayOnAfter) return refusal(409, 'relay_off', RELAY_OFF_MESSAGE);
+    let patch: { enabled?: boolean; hostname?: string; shared?: boolean } = enabled === undefined ? {} : { enabled: false };
+    if (enabled === true) {
       let account: AccountRecord | null;
       try {
         account = await deps.readAccount();
@@ -160,6 +201,7 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
       if (!claimed.ok) return claimRefusal(claimed);
       patch = { enabled: true, hostname: claimed.hostname };
     }
+    if (shared !== undefined) patch = { ...patch, shared };
     try {
       await deps.save(patch);
     } catch {
@@ -171,8 +213,8 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
 
   // Single flight: each PUT waits for the previous one, so claim, save and apply never interleave.
   let chain: Promise<unknown> = Promise.resolve();
-  const serialized = (enabled: boolean): Promise<PutOutcome> => {
-    const next = chain.then(() => change(enabled));
+  const serialized = (request: RelayPut): Promise<PutOutcome> => {
+    const next = chain.then(() => change(request));
     chain = next.catch(() => undefined);
     return next;
   };
@@ -195,9 +237,9 @@ export function makeMcpRelayRouteLayer(overrides: Partial<McpRelayRouteDeps> = {
     } catch {
       body = null;
     }
-    const enabled = body && typeof body === 'object' ? (body as { enabled?: unknown }).enabled : undefined;
-    if (typeof enabled !== 'boolean') return json({ error: BAD_BODY }, 400);
-    const outcome = yield* Effect.promise(() => serialized(enabled));
+    const parsed = parseRelayPut(body);
+    if (parsed === null) return json({ error: BAD_BODY }, 400);
+    const outcome = yield* Effect.promise(() => serialized(parsed));
     return json(outcome.body, outcome.status);
   })));
 

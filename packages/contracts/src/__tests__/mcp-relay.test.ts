@@ -4,6 +4,8 @@ import {
   decodeControlFrame,
   decodeRelayTicketKey,
   isAllocatableRelayLabel,
+  isSharedLabel,
+  MAX_SHARED_LABEL_CHARS,
   RELAY_CONTROL_HOST,
   relayHostnameFor,
   relayLabelOf,
@@ -170,5 +172,82 @@ describe("relay ticket key and hostnames", () => {
   it("reads the label of a relay hostname case-insensitively", () => {
     expect(relayLabelOf("ABCDEFGHIJK2.MCP.OVERDECK.AI")).toBe("abcdefghijk2")
     expect(relayLabelOf(RELAY_CONTROL_HOST)).toBeNull()
+  })
+})
+
+describe("shared address frames (PAN-6240)", () => {
+  const STREAM_ID = "0123456789abcdef0123456789abcdef"
+  const hello = (shared?: unknown) =>
+    JSON.stringify({ type: "hello", v: 1, ticket: "t.s", ...(shared === undefined ? {} : { shared }) })
+  const open = (via?: unknown) =>
+    JSON.stringify({
+      type: "open",
+      streamId: STREAM_ID,
+      clientIp: "203.0.113.5",
+      clientPort: 443,
+      ...(via === undefined ? {} : { via }),
+    })
+  const ready = (gateway?: unknown) =>
+    JSON.stringify({ type: "ready", hostname: PAYLOAD.hostname, ...(gateway === undefined ? {} : { gateway }) })
+
+  it("keeps a valid shared declaration in hello and drops its other keys", () => {
+    expect(decodeControlFrame(hello({ label: "Ed desk", extra: 1 }), "relay")).toEqual({
+      type: "hello",
+      v: 1,
+      ticket: "t.s",
+      shared: { label: "Ed desk" },
+    })
+    const plain = decodeControlFrame(hello(), "relay")
+    expect(plain).toEqual({ type: "hello", v: 1, ticket: "t.s" })
+    expect(plain !== null && "shared" in plain).toBe(false)
+  })
+
+  it("rejects a hello whose shared declaration is malformed", () => {
+    expect(decodeControlFrame(hello({ label: "" }), "relay")).toBeNull()
+    expect(decodeControlFrame(hello({ label: "a".repeat(MAX_SHARED_LABEL_CHARS + 1) }), "relay")).toBeNull()
+    expect(decodeControlFrame(hello({ label: "bell\u0007" }), "relay")).toBeNull()
+    expect(decodeControlFrame(hello({}), "relay")).toBeNull()
+    expect(decodeControlFrame(hello("Ed desk"), "relay")).toBeNull()
+    expect(decodeControlFrame(hello(null), "relay")).toBeNull()
+    expect(decodeControlFrame(hello([{ label: "Ed desk" }]), "relay")).toBeNull()
+  })
+
+  it("passes open.via through only when it is gateway", () => {
+    expect(decodeControlFrame(open("gateway"), "machine")).toEqual({
+      type: "open",
+      streamId: STREAM_ID,
+      clientIp: "203.0.113.5",
+      clientPort: 443,
+      via: "gateway",
+    })
+    expect(decodeControlFrame(open("other"), "machine")).toBeNull()
+    expect(decodeControlFrame(open(true), "machine")).toBeNull()
+    const plain = decodeControlFrame(open(), "machine")
+    expect(plain).not.toBeNull()
+    expect(plain !== null && "via" in plain).toBe(false)
+  })
+
+  it("passes ready.gateway through only when it is exactly true", () => {
+    expect(decodeControlFrame(ready(true), "machine")).toEqual({
+      type: "ready",
+      hostname: PAYLOAD.hostname,
+      gateway: true,
+    })
+    expect(decodeControlFrame(ready("yes"), "machine")).toBeNull()
+    expect(decodeControlFrame(ready(false), "machine")).toBeNull()
+    const plain = decodeControlFrame(ready(), "machine")
+    expect(plain).not.toBeNull()
+    expect(plain !== null && "gateway" in plain).toBe(false)
+  })
+
+  it("isSharedLabel accepts 1 to 64 characters without control characters or surrounding whitespace", () => {
+    expect(isSharedLabel("a".repeat(MAX_SHARED_LABEL_CHARS))).toBe(true)
+    expect(isSharedLabel("Ed desk")).toBe(true)
+    expect(isSharedLabel(" Ed desk")).toBe(false)
+    expect(isSharedLabel("Ed desk ")).toBe(false)
+    expect(isSharedLabel("Ed\tdesk")).toBe(false)
+    expect(isSharedLabel("Ed\u0085desk")).toBe(false)
+    expect(isSharedLabel("")).toBe(false)
+    expect(isSharedLabel(42)).toBe(false)
   })
 })

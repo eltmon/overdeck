@@ -9,6 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { DialogProvider } from '../../../DialogProvider';
 import { McpSignInsList } from '../McpSignInsList';
+import { toast } from 'sonner';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('../../../../lib/wsTransport', () => ({
@@ -27,6 +28,7 @@ const SIGN_INS = [
     accessExpiresAt: '2026-10-31T00:00:00.000Z',
     refreshExpiresAt: '2026-12-01T00:00:00.000Z',
     headless: false,
+    sharedAddress: false,
   },
   {
     familyId: 'fam-2',
@@ -39,6 +41,20 @@ const SIGN_INS = [
     accessExpiresAt: null,
     refreshExpiresAt: '2026-12-05T00:00:00.000Z',
     headless: true,
+    sharedAddress: false,
+  },
+  {
+    familyId: 'fam-3',
+    clientId: 'odc_3',
+    clientName: 'ChatGPT',
+    level: 'read',
+    scopes: ['read:state', 'read:conversations'],
+    createdAt: '2026-10-06T00:00:00.000Z',
+    lastUsedAt: null,
+    accessExpiresAt: null,
+    refreshExpiresAt: '2026-12-06T00:00:00.000Z',
+    headless: false,
+    sharedAddress: true,
   },
 ];
 
@@ -74,6 +90,46 @@ describe('McpSignInsList (PAN-4946)', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  it('shows a "via mcp.overdeck.ai" badge only on a sign-in through the shared address (PAN-6240)', async () => {
+    renderList();
+    const shared = (await screen.findByText('ChatGPT')).closest('li') as HTMLElement;
+    expect(within(shared).getByText('via mcp.overdeck.ai')).toBeInTheDocument();
+    expect(within(shared).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
+    expect(within(screen.getByText('Claude Desktop').closest('li') as HTMLElement).queryByText('via mcp.overdeck.ai')).toBeNull();
+    expect(within(screen.getByText('CI bot').closest('li') as HTMLElement).queryByText('via mcp.overdeck.ai')).toBeNull();
+  });
+
+  it('revokes a sign-in through the shared address like any other (PAN-6240)', async () => {
+    const user = userEvent.setup();
+    renderList();
+
+    let revoked = false;
+    fetchMock.mockImplementation((input: string | URL | Request, init?: RequestInit) => {
+      const url = input.toString();
+      if (url === '/api/mcp-oauth/sign-ins' && !init?.method) {
+        const signIns = revoked ? SIGN_INS.filter((signIn) => signIn.familyId !== 'fam-3') : SIGN_INS;
+        return Promise.resolve(jsonResponse(200, { signIns }));
+      }
+      if (url === '/api/mcp-oauth/sign-ins/fam-3' && init?.method === 'DELETE') {
+        revoked = true;
+        return Promise.resolve(jsonResponse(200, { revoked: true }));
+      }
+      return Promise.resolve(jsonResponse(404, { error: 'not found' }));
+    });
+
+    const row = (await screen.findByText('ChatGPT')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Revoke' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    expect(deleteCalls()[0]?.[0]).toBe('/api/mcp-oauth/sign-ins/fam-3');
+    // The revoke succeeded: no error toast, and the refetched list no longer shows the sign-in.
+    await waitFor(() => expect(screen.queryByText('ChatGPT')).toBeNull());
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByText('Claude Desktop')).toBeInTheDocument();
   });
 
   it('ac1: renders both client names, the level label and a headless chip only on the headless row', async () => {
