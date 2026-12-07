@@ -2,18 +2,19 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import type { BrowserCapture } from '@overdeck/contracts';
+import { BROWSER_NATIVE_UNSUPPORTED_COPY, type BrowserCapture } from '@overdeck/contracts';
 import { Effect, Stream } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { BrowserAgentError } from '../../../../lib/browser/agent-refs.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { BrowserCaptureError, captureName, writeCapture } from '../../../../lib/browser/captures/capture-store.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
 import { INTERNAL_TOKEN_HEADER, _resetInternalTokenCacheForTests } from '../../../../lib/internal-token.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { PanOpen } from '../../services/open.js';
-import { makeBrowserCapturesRouteLayer, type CaptureRouteDeps } from '../browser-captures.js';
+import { captureErrorResponse, makeBrowserCapturesRouteLayer, type CaptureRouteDeps } from '../browser-captures.js';
 import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
@@ -217,5 +218,14 @@ describe('captures folder routes', () => {
     ] as const) {
       expect(requiredScopeFor(method, path), `${method} ${path}`).toBe('admin');
     }
+  });
+});
+
+describe('a native tab that cannot record (PAN-6050 WI-24 ac2)', () => {
+  it('answers 409 browser_native_unsupported with the exact D-8 sentence the pane matches', async () => {
+    const response = captureErrorResponse(new BrowserAgentError('browser_native_unsupported', BROWSER_NATIVE_UNSUPPORTED_COPY.recordingNeedsEngine));
+    expect(response.status).toBe(409);
+    const body = JSON.parse(new TextDecoder().decode((response.body as { body: Uint8Array }).body)) as { error: string; message: string };
+    expect(body).toEqual({ error: 'browser_native_unsupported', message: BROWSER_NATIVE_UNSUPPORTED_COPY.recordingNeedsEngine });
   });
 });
