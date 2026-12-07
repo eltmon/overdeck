@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:35:59.363Z",
+  "updated": "2026-12-07T17:36:00.920Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -118,6 +118,11 @@
     "wi-5-healthz.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T17:35:59.363Z"
+    },
+    "wi-6-retention": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:36:00.920Z"
     }
   }
 }
