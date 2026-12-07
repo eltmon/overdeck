@@ -106,13 +106,14 @@ const NO_LOSS: Record<string, Home> = {
 let flywheelRouteLayer: typeof import('../../../src/dashboard/server/routes/flywheel.js')['flywheelRouteLayer'];
 let flywheelCommand: Command;
 
+// Cold-imports the Flywheel route layer and the CLI command tree; under CI load that can exceed the 5 s hookTimeout (PAN-6270).
 beforeAll(async () => {
   ({ flywheelRouteLayer } = await import('../../../src/dashboard/server/routes/flywheel.js'));
   const { registerFlywheelCommands } = await import('../../../src/cli/commands/flywheel.js');
   const program = new Command();
   registerFlywheelCommands(program);
   flywheelCommand = program.commands.find((command) => command.name() === 'flywheel')!;
-});
+}, 60_000);
 
 /** GETs run against the mocked derivers; POSTs from an untrusted origin must hit the origin gate, not 404. */
 async function routeStatus(route: string): Promise<number> {
