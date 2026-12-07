@@ -10,7 +10,10 @@
  *   writes: order books, shared skill packs and overrides, recovery holds, self-update, UI open,
  *   the machine-wide notification pause;
  * - on a write to a conversation, a message to an agent, or a worker or lane stop, that is not an
- *   allowed target.
+ *   allowed target;
+ * - on a read of a specific conversation's content that is not an allowed target (PAN-6231): the
+ *   list, the named sub-collections (`archived`, `pending-input`) and the caller's own and its
+ *   targets' conversations stay readable, but another conversation's messages do not.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -255,13 +258,26 @@ export function isolatedAgentFence(
   const lower = pathname.toLowerCase();
   if (FENCED_SOCKETS.has(lower)) return ISOLATED_FENCED;
   if (FENCED_ROUTES.has(`${method} ${lower}`)) return ISOLATED_FENCED;
+
+  // PAN-6231: a read of a specific conversation's content is fenced to the caller's own targets,
+  // like a write is. For GET/HEAD it is fenced only when the first segment names a real
+  // conversation the caller may not reach, so `GET /api/conversations` (the list), the
+  // `archived`/`pending-input` sub-collections, a read of the caller's own or same-issue
+  // conversation, and a 404 for an unknown name all stay open. A write keeps its stricter rule:
+  // a name that resolves to nothing is still refused.
+  if (lower.startsWith(CONVERSATION_PREFIX)) {
+    const name = decodeSegment(pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '');
+    if (method === 'GET' || method === 'HEAD') {
+      return name !== null && deps.conversation(name) !== null && !isolatedTargetAllowed(caller, name, deps)
+        ? ISOLATED_FENCED
+        : null;
+    }
+    return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
+  }
+
   if (method === 'GET' || method === 'HEAD') return null;
   if (FENCED_WRITE_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))) return ISOLATED_FENCED;
 
-  if (lower.startsWith(CONVERSATION_PREFIX)) {
-    const name = decodeSegment(pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '');
-    return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
-  }
   if (AGENT_TARGET_PATH.test(lower) || LANE_STOP_PATH.test(lower)) {
     const target = decodeSegment(pathname.split('/')[3] ?? '');
     return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;

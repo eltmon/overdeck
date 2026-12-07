@@ -64,7 +64,21 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     }
     expect(isolatedAgentFence(work, 'GET', '/api/orders', deps())).toBeNull();
     expect(isolatedAgentFence(work, 'GET', '/api/usage-limit-hold', deps())).toBeNull();
-    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel', deps())).toBeNull();
+  });
+
+  it('fences a read of another conversation, but allows the list, sub-collections and its own (PAN-6231)', () => {
+    const worker7 = token('agent-pan-1-worker-7', 'agent', 'worker'); // parent is the `lead` conversation
+    // Another conversation's content is refused, by metadata or by any sub-path.
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel/messages', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(work, 'HEAD', '/api/conversations/pan-1-chat/messages', deps())).toBe(ISOLATED_FENCED);
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel/about', deps())).toBe(ISOLATED_FENCED);
+    // The caller's own target (its parent conversation) stays readable.
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/lead/messages', deps())).toBeNull();
+    // The list, the named sub-collections and an unknown name (a 404) are not fenced.
+    for (const path of ['/api/conversations', '/api/conversations/archived', '/api/conversations/pending-input', '/api/conversations/no-such/messages']) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
+    }
   });
 
   it('refuses a message to, or a write on, a conversation that is not an allowed target', () => {
