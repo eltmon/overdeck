@@ -63,6 +63,7 @@ function healthz(env: Env): Response {
 const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
+  { method: 'POST', pattern: '/auth/confirm', handler: pkce.confirmSignIn, bucket: 'auth-confirm' },
   { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
   { method: 'GET', pattern: '/auth/github/callback', handler: githubCallback.handle, bucket: 'github-callback' },
   { method: 'POST', pattern: '/oauth/token', handler: tokenEndpoint.handle, bucket: 'token' },

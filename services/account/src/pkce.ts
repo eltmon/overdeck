@@ -9,15 +9,22 @@
  */
 import type { RedeemResult, RedeemWebCodeInput } from './contract.ts';
 import { randomHex, s256Challenge, sha256Hex } from './crypto.ts';
-import { CLIENT_UPDATE_REQUIRED, CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { CLIENT_UPDATE_REQUIRED, CLIENT_UPDATE_REQUIRED_DESCRIPTION, currentTokenOf, defaultLabel, isValidEnvironmentId, isValidPlatform, mintDevice } from './devices.ts';
+import { requestAge, requestPlace, sameOrigin, TOKEN_POWER_MESSAGE } from './device-flow.ts';
 import type { Config, Handler, RequestContext } from './env.ts';
 import type { GitHubIdentity } from './github.ts';
 import { isAllowed } from './grants.ts';
-import { json, redirect } from './http.ts';
-import { errorPage } from './pages.ts';
+import { html, json, readForm, redirect } from './http.ts';
+import { errorPage, escapeHtml, layout } from './pages.ts';
 import { resolveSignIn, startGitHubLeg, type Payload } from './sign-in.ts';
 
 export const AUTH_CODE_TTL_MS = 300_000;
+/** How long the Authorize step of a local sign-in stays valid before the person must start again (PAN-6231). */
+export const SIGN_IN_CONFIRM_TTL_MS = 600_000;
+export const CONFIRM_EXPIRED_MESSAGE = 'This sign-in expired or was already used. Start it again from Overdeck.';
+export const SIGN_IN_REJECTED_MESSAGE = 'Request rejected.';
+export const LOCAL_SIGN_IN_WARNING =
+  'Authorize only if you just started this sign-in yourself on this computer or device. If you did not, close this tab.';
 export const CODE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 export const CODE_VERIFIER_RE = /^[A-Za-z0-9._~-]{43,128}$/;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
@@ -62,6 +69,10 @@ interface StartParams {
   codeChallenge: string;
   platform: string;
   environmentId: string;
+  /** Where the sign-in was started, from the /auth/start request's Cloudflare location; shown on the Authorize step (PAN-6231). */
+  requestPlace?: string | null;
+  /** When /auth/start ran, for the Authorize step's "N minutes ago" (PAN-6231). */
+  startedAt?: number;
 }
 
 function parseStart(url: URL, config: Config): { ok: true; params: StartParams } | { ok: false; param: string } {
@@ -88,23 +99,96 @@ export const start: Handler = async (req, rc) => {
   if (!parsed.ok) {
     return errorPage(400, `The sign-in request has an invalid or missing ${parsed.param} parameter. Start again from Overdeck.`, 'Invalid sign-in request');
   }
-  return startGitHubLeg(rc, 'pkce', { ...parsed.params });
+  // Capture where and when the sign-in started here, where the request still carries Cloudflare's location, so the
+  // Authorize step can show it after the GitHub leg (PAN-6231); the callback request is the person's browser, not the client.
+  return startGitHubLeg(rc, 'pkce', { ...parsed.params, requestPlace: requestPlace(req), startedAt: rc.deps.now() });
 };
 
 function readPayload(payload: Payload, config: Config): StartParams | null {
   const { redirectUri, clientState, codeChallenge, platform, environmentId } = payload;
   if ([redirectUri, clientState, codeChallenge, platform, environmentId].some((v) => typeof v !== 'string')) return null;
   if (!validateClientRedirect(redirectUri as string, config)) return null;
-  return { redirectUri, clientState, codeChallenge, platform, environmentId } as StartParams;
+  const requestPlace = typeof payload.requestPlace === 'string' ? payload.requestPlace : null;
+  const startedAt = typeof payload.startedAt === 'number' ? payload.startedAt : undefined;
+  return { redirectUri, clientState, codeChallenge, platform, environmentId, requestPlace, startedAt } as StartParams;
 }
 
-function redirectToClient(redirectUri: string, params: Record<string, string>): Response {
+function clientUrl(redirectUri: string, params: Record<string, string>): string {
   const url = new URL(redirectUri);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
-  return redirect(url.toString(), 302);
+  return url.toString();
 }
 
-/** GitHub leg continuation for purpose 'pkce' (§7.6 step 2). */
+/** A 302 to the client. Used where the response is not a form submission: the share mint, a refusal, a GitHub cancel. */
+function redirectToClient(redirectUri: string, params: Record<string, string>): Response {
+  return redirect(clientUrl(redirectUri, params), 302);
+}
+
+/**
+ * The page that ends the Authorize step. It is the response to the POST /auth/confirm form, so it must not be a
+ * redirect: the CSP `form-action` would block a 302 to a loopback or private-use-scheme client. A meta refresh is
+ * a top-level navigation, which `form-action` does not govern, and it reaches both a loopback port and the native
+ * app scheme (PAN-6231). `url` carries the authorization code or the error, exactly as the 302 path would.
+ */
+function completionPage(url: string): Response {
+  const safe = escapeHtml(url);
+  return html(
+    layout(
+      'Signing in',
+      `<h1>Signing you in…</h1>
+<meta http-equiv="refresh" content="0; url=${safe}">
+<p>Return to your app or terminal. If it does not continue on its own, <a href="${safe}">continue here</a>.</p>`,
+    ),
+  );
+}
+
+async function mintAuthCode(rc: RequestContext, params: StartParams, userId: string): Promise<string> {
+  const code = `odc_${randomHex(32)}`;
+  await rc.env.DB.prepare(
+    'INSERT INTO auth_codes (code_hash, user_id, code_challenge, redirect_uri, platform, environment_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(await sha256Hex(code), userId, params.codeChallenge, params.redirectUri, params.platform, params.environmentId, rc.deps.now() + AUTH_CODE_TTL_MS)
+    .run();
+  return code;
+}
+
+/** The Authorize page for a local sign-in: who is connecting, from where and when, what the token can do, and the warning. */
+function confirmPage(confirmToken: string, platform: string, place: string | null, startedAt: number, now: number): string {
+  const device = escapeHtml(defaultLabel(platform));
+  const where = place === null ? 'an unknown location' : `<strong>${escapeHtml(place)}</strong>`;
+  return layout(
+    'Confirm sign-in',
+    `<h1>Finish signing in</h1>
+<p>A <strong>${device}</strong> is signing in to your Overdeck account.</p>
+<p>Requested from ${where} ${escapeHtml(requestAge(startedAt, now))}.</p>
+<p>${escapeHtml(TOKEN_POWER_MESSAGE)}</p>
+<p class="warn">${escapeHtml(LOCAL_SIGN_IN_WARNING)}</p>
+<form method="post" action="/auth/confirm">
+  <input type="hidden" name="confirm_token" value="${escapeHtml(confirmToken)}">
+  <button type="submit">Authorize</button>
+</form>`,
+  );
+}
+
+/** Holds the resolved sign-in until the person confirms, then renders the Authorize page (PAN-6231). */
+async function startConfirmation(rc: RequestContext, params: StartParams, userId: string): Promise<Response> {
+  const confirmToken = randomHex(32);
+  const now = rc.deps.now();
+  const startedAt = params.startedAt ?? now;
+  await rc.env.DB.prepare(
+    'INSERT INTO sign_in_confirmations (confirm_token_hash, user_id, redirect_uri, client_state, code_challenge, platform, environment_id, request_place, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+    .bind(await sha256Hex(confirmToken), userId, params.redirectUri, params.clientState, params.codeChallenge, params.platform, params.environmentId, params.requestPlace ?? null, startedAt, now + SIGN_IN_CONFIRM_TTL_MS)
+    .run();
+  return html(confirmPage(confirmToken, params.platform, params.requestPlace ?? null, startedAt, now));
+}
+
+/**
+ * GitHub leg continuation for purpose 'pkce' (§7.6 step 2). The hosted share page (platform=web) redirects to a
+ * fixed overdeck.ai https origin, so no bystander can point it at a listener they control, and it mints at once.
+ * Every local client — a loopback port or the native app scheme — first gets an explicit Authorize step, so a
+ * sign-in the person did not start cannot mint a token on its own (PAN-6231).
+ */
 export async function onGitHubIdentity(rc: RequestContext, payload: Payload, identity: GitHubIdentity): Promise<Response> {
   const params = readPayload(payload, rc.config);
   if (!params) return errorPage(400, 'This sign-in link is malformed. Start again from Overdeck.', 'Invalid sign-in request');
@@ -114,14 +198,54 @@ export async function onGitHubIdentity(rc: RequestContext, payload: Payload, ide
     return redirectToClient(params.redirectUri, { error: 'access_denied', error_description: resolution.reason, state: params.clientState });
   }
 
-  const code = `odc_${randomHex(32)}`;
-  await rc.env.DB.prepare(
-    'INSERT INTO auth_codes (code_hash, user_id, code_challenge, redirect_uri, platform, environment_id, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  )
-    .bind(await sha256Hex(code), resolution.userId, params.codeChallenge, params.redirectUri, params.platform, params.environmentId, rc.deps.now() + AUTH_CODE_TTL_MS)
-    .run();
-  return redirectToClient(params.redirectUri, { code, state: params.clientState });
+  if (validateShareRedirect(params.redirectUri, rc.config) !== null) {
+    const code = await mintAuthCode(rc, params, resolution.userId);
+    return redirectToClient(params.redirectUri, { code, state: params.clientState });
+  }
+  return startConfirmation(rc, params, resolution.userId);
 }
+
+interface ConfirmationRow {
+  user_id: string;
+  redirect_uri: string;
+  client_state: string;
+  code_challenge: string;
+  platform: string;
+  environment_id: string;
+  expires_at: number;
+}
+
+/**
+ * POST /auth/confirm: the Authorize button of a local sign-in. Same-origin only, so a cross-site form cannot drive a
+ * victim's browser through it (as /activate/confirm is protected). The confirmation is single-use, the allowlist is
+ * re-checked before minting (D-11), and the authorization code is delivered to the client with a meta refresh.
+ */
+export const confirmSignIn: Handler = async (req, rc) => {
+  if (!sameOrigin(req, rc)) return errorPage(403, SIGN_IN_REJECTED_MESSAGE, 'Request rejected');
+  const form = await readForm(req);
+  const token = form?.get('confirm_token') ?? '';
+  if (!/^[0-9a-f]{64}$/.test(token)) return errorPage(400, CONFIRM_EXPIRED_MESSAGE, 'Sign-in expired');
+
+  const row = await rc.env.DB.prepare('DELETE FROM sign_in_confirmations WHERE confirm_token_hash = ? RETURNING *').bind(await sha256Hex(token)).first<ConfirmationRow>();
+  if (!row || row.expires_at <= rc.deps.now()) return errorPage(400, CONFIRM_EXPIRED_MESSAGE, 'Sign-in expired');
+
+  const params: StartParams = {
+    redirectUri: row.redirect_uri,
+    clientState: row.client_state,
+    codeChallenge: row.code_challenge,
+    platform: row.platform,
+    environmentId: row.environment_id,
+  };
+
+  // D-11: the identity was allowed when the GitHub leg ran; re-check before issuing the code in case it was revoked since.
+  const user = await rc.env.DB.prepare('SELECT github_id, deleted_at FROM users WHERE user_id = ?').bind(row.user_id).first<{ github_id: number; deleted_at: number | null }>();
+  if (!user || user.deleted_at !== null || !(await isAllowed(rc, user.github_id))) {
+    return completionPage(clientUrl(params.redirectUri, { error: 'access_denied', error_description: 'access_denied', state: params.clientState }));
+  }
+
+  const code = await mintAuthCode(rc, params, row.user_id);
+  return completionPage(clientUrl(params.redirectUri, { code, state: params.clientState }));
+};
 
 /** The user cancelled on github.com. */
 export async function onGitHubDenied(rc: RequestContext, payload: Payload): Promise<Response> {

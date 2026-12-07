@@ -34,7 +34,7 @@ export const NAMES_ARE_CLAIMS_MESSAGE = 'These names come from the device that a
  * The /activate POSTs must come from the activate page itself: a cross-site form post could otherwise walk a
  * victim's browser through the GitHub leg and approve an attacker's device code with the victim's account.
  */
-function sameOrigin(req: Request, rc: RequestContext): boolean {
+export function sameOrigin(req: Request, rc: RequestContext): boolean {
   return req.headers.get('Origin') === new URL(rc.config.publicBaseUrl).origin;
 }
 
