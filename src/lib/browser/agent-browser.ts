@@ -15,6 +15,7 @@ import {
   BROWSER_AUTOMATION_DEFAULT_TIMEOUT_MS,
   BROWSER_AUTOMATION_MAX_TIMEOUT_MS,
   formatBrowserNotesAsMarkdown,
+  formatBrowserPasskeyRequest,
   resolveBrowserViewport,
   type BrowserAutomationDialogInput,
   type BrowserAutomationEffects,
@@ -47,6 +48,7 @@ import { checkAgentUrl, type NavigationPolicyInput } from './navigation-policy.j
 import { resolveDialog } from './page-dialogs.js';
 import { BrowserControlInterrupted } from './session-control.js';
 import { runOnSystemLane } from './tab-control.js';
+import { cancelPasskeyRequest, passkeyRequestOf } from './tab-passkeys.js';
 import { listTabDownloads } from './tab-downloads.js';
 import { blockedPrints } from './tab-print.js';
 
@@ -119,6 +121,12 @@ export function controlError(cause: unknown): unknown {
 
 const titleOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.title);
 const urlOf = (snapshot: BrowserTabSnapshot) => (snapshot.navStatus._tag === 'Idle' ? null : snapshot.navStatus.url);
+
+/** PAN-6046 (§5.9): the pending passkey request as an agent sees it, with what to do about it. */
+const agentPasskeyRequest = (tab: ServerTab) => {
+  const request = passkeyRequestOf(tab);
+  return request ? { origin: request.origin, message: formatBrowserPasskeyRequest(request.origin, 'browser_dialog accept:false') } : null;
+};
 
 export class AgentBrowser {
   constructor(private readonly deps: AgentBrowserDeps) {}
@@ -200,6 +208,7 @@ export class AgentBrowser {
       dialog: () => (tab.dialog ? { type: tab.dialog.type, message: tab.dialog.message } : null),
       fileChooser: () => (tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null),
       blockedPrints: () => blockedPrints(tab),
+      passkeyRequest: () => agentPasskeyRequest(tab),
       ...(pageChange ? { pageChange } : {}),
     };
   }
@@ -295,6 +304,8 @@ export class AgentBrowser {
         ? { type: tab.dialog.type, message: tab.dialog.message, defaultValue: tab.dialog.defaultValue, ...(tab.dialog.authChallengeId ? { authChallengeId: tab.dialog.authChallengeId } : {}) }
         : null,
       fileChooser: tab.fileChooser ? { multiple: tab.fileChooser.multiple, accept: tab.fileChooser.accept } : null,
+      // PAN-6046 (FR-12): a passkey or security key the page waits on, which an agent cannot provide.
+      passkeyRequest: agentPasskeyRequest(tab),
       ...(viewport ? { viewport } : {}),
       profileId: snapshot.profileId,
       // D-13: download URLs can carry signed tokens, so an agent never sees another profile's.
@@ -398,7 +409,19 @@ export class AgentBrowser {
       if (caller.kind === 'agent' && !tab.control.agentCanActNow(caller.agentId)) {
         throw controlError(new BrowserControlInterrupted({ reason: tab.control.controller !== null ? 'humanControl' : 'agentMismatch' }));
       }
-      if (!tab.dialog) throw new BrowserAgentError('bad_request', 'No dialog is open on this tab.');
+      if (!tab.dialog) {
+        // PAN-6046 (FR-12): with no JavaScript dialog, accept:false cancels a pending passkey request.
+        const passkey = passkeyRequestOf(tab);
+        if (!passkey) throw new BrowserAgentError('bad_request', 'No dialog is open on this tab.');
+        if (input.accept) {
+          throw new BrowserAgentError(
+            'bad_request',
+            `${passkey.origin} is waiting for a passkey or security key, which you can't provide. Ask the user to finish it, or dismiss it with accept:false.`,
+          );
+        }
+        await cancelPasskeyRequest(tab, passkey.requestId);
+        return;
+      }
       await resolveDialog(tab, {
         accept: input.accept,
         ...(input.promptText === undefined ? {} : { promptText: input.promptText }),

@@ -272,7 +272,7 @@ const browserDialog = post(
   'browser_dialog',
   'Answer browser dialog',
   '/api/browser/agent/dialog',
-  'Accept or dismiss the pending alert, confirm, prompt or sign-in dialog.',
+  'Accept or dismiss the pending alert, confirm, prompt or sign-in dialog, or cancel a pending passkey request with accept:false.',
   'tell',
   { accept: { type: 'boolean' }, promptText: { type: 'string' }, authChallengeId: { type: 'string' } },
   ['accept'],

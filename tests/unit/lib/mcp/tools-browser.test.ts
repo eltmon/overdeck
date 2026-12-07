@@ -18,6 +18,12 @@ describe('browser tools', () => {
     expect(new Set(BROWSER_TOOLS.map((tool) => tool.audience))).toEqual(new Set(['agent']));
   });
 
+  it('describes browser_dialog as the way to cancel a pending passkey request (PAN-6046)', () => {
+    const dialog = BROWSER_TOOLS.find((tool) => tool.name === 'browser_dialog')!;
+    expect(dialog.description).toContain('passkey');
+    expect(dialog.description).toContain('accept:false');
+  });
+
   it('are hidden from a non-agent token and listed to an agent token with read:state and tell', async () => {
     const connector = await connectClient(fakeApi({}), ['read:state', 'tell'], false);
     expect((await connector.listTools()).tools.map((tool) => tool.name).filter((name) => name.startsWith('browser_'))).toEqual([]);
