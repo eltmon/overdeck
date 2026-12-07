@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6239",
   "created": "2026-12-06T23:26:02.316Z",
-  "updated": "2026-12-07T04:53:32.478Z",
+  "updated": "2026-12-07T04:55:04.960Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -301,9 +301,26 @@
       "doneAt": "2026-12-07T04:53:31.276Z"
     },
     "skills-panel-docs": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6239",
-      "claimedAt": "2026-12-07T04:53:32.478Z"
+      "claimedAt": "2026-12-07T04:53:32.478Z",
+      "doneAt": "2026-12-07T04:55:04.960Z"
+    },
+    "skills-panel-docs.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:55:04.960Z"
+    },
+    "skills-panel-docs.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:55:04.960Z"
+    },
+    "skills-panel-docs.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:55:04.960Z"
+    },
+    "skills-panel-docs.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T04:55:04.960Z"
     }
   }
 }
