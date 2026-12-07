@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6052",
   "created": "2026-12-07T04:34:02.978Z",
-  "updated": "2026-12-07T06:53:40.217Z",
+  "updated": "2026-12-07T06:53:45.622Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -304,6 +304,11 @@
     "capture-pane-ui.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T06:53:40.216Z"
+    },
+    "captures-settings-ui": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6052",
+      "claimedAt": "2026-12-07T06:53:45.622Z"
     }
   }
 }
