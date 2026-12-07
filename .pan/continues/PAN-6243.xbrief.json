@@ -2,12 +2,18 @@
   "version": "1",
   "issueId": "PAN-6243",
   "created": "2026-12-07T14:38:10.877Z",
-  "updated": "2026-12-07T15:38:23.862Z",
+  "updated": "2026-12-07T16:13:21.387Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
   "resumePoint": null,
-  "sessionHistory": [],
+  "sessionHistory": [
+    {
+      "reason": "feedback",
+      "note": "[2026-12-07T16:13Z] ci-monitor → FAILED — seq 1",
+      "timestamp": "2026-12-07T16:13:21.387Z"
+    }
+  ],
   "items": {
     "registry-account-shared": {
       "status": "completed",
@@ -463,5 +469,14 @@
       "status": "completed",
       "doneAt": "2026-12-07T15:38:23.861Z"
     }
-  }
+  },
+  "feedback": [
+    {
+      "seq": 1,
+      "specialist": "ci-monitor",
+      "outcome": "failed",
+      "timestamp": "2026-12-07T16:13:21Z",
+      "markdownBody": "# CI Failure Feedback for PAN-6243\n\nPull request: https://github.com/eltmon/overdeck/pull/6298 (head `e1e5a23b`)\n\nSource: check_run:test-shard (3/4)\n\nFailed check: test — this project runs its tests on CI (`verification.tests: ci`), so the CI test job is the verification test gate. Reproduce with the project's test runner scoped to the failing test files; do not run the full suite locally.\n\n## Failing checks (1)\n\n### test-shard (3/4)\n\nJob log: `gh api repos/eltmon/overdeck/actions/jobs/146778101936/logs`  \nCheck: https://github.com/eltmon/overdeck/actions/runs/47861953248/job/146778101936  \n```\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/mcp-relay/gateway-loopback.test.ts\u001b[2m > \u001b[22mthe shared address through the relay gateway, loopback end to end (PAN-6243)\u001b[2m > \u001b[22msigns in through mcp.overdeck.ai, calls /mcp, and refuses after the switch goes off\n\u001b[41m\u001b[1m FAIL \u001b[22m\u001b[49m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m tests/integration/mcp-relay/gateway-loopback.test.ts\u001b[2m > \u001b[22mthe shared address through the relay gateway, loopback end to end (PAN-6243)\u001b[2m > \u001b[22msigns in through mcp.overdeck.ai, calls /mcp, and refuses after the switch goes off\n\u001b[31m\u001b[1mTypeError\u001b[22m: Cannot read properties of undefined (reading 'id')\u001b[39m\n\u001b[36m \u001b[2m❯\u001b[22m browserSignIn tests/integration/mcp-relay/gateway-loopback.test.ts:\u001b[2m365:76\u001b[22m\u001b[39m\n    \u001b[90m363|\u001b[39m   const { approvals } = await (await fetch(machine('/api/mcp-oauth/app…\n    \u001b[90m364|\u001b[39m   const approval = approvals.find((row) => row.approvalCode === approv…\n    \u001b[90m365|\u001b[39m   const decided = await fetch(machine(`/api/mcp-oauth/approvals/${appr…\n    \u001b[90m   |\u001b[39m                                                                            \u001b[31m^\u001b[39m\n    \u001b[90m366|\u001b[39m     method: 'POST', headers: asInternal, body: JSON.stringify({ decisi…\n    \u001b[90m367|\u001b[39m   })\u001b[33m;\u001b[39m\n\u001b[90m \u001b[2m❯\u001b[22m tests/integration/mcp-relay/gateway-loopback.test.ts:\u001b[2m416:22\u001b[22m\u001b[39m\n\n\u001b[31m\u001b[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯\u001b[22m\u001b[39m\n\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[31m1 failed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[1m\u001b[32m889 passed\u001b[39m\u001b[22m\u001b[2m | \u001b[22m\u001b[33m1 skipped\u001b[39m\u001b[90m (891)\u001b[39m\n```\n\n## Required action\n\nFix the failing checks, commit the fixes, and push an update. If a failure is marked [INHERITED FROM MAIN], it is not caused by your PR and does not need to be fixed in this branch.\n"
+    }
+  ]
 }
