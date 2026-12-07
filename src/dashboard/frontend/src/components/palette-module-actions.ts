@@ -1,0 +1,21 @@
+/**
+ * PAN-6264 (WI-9, D-14): aggregates the small per-module palette action hooks
+ * that previously spread directly into CommandPalette.tsx's static list, so
+ * adding a module's palette row never grows that file past its size cap.
+ */
+import { useMemo } from 'react';
+
+import { computerUsePaletteActions } from './palette-computer-use-actions';
+import { useNotificationPausePaletteActions } from './palette-notification-actions';
+import { restartRecoveryPaletteActions } from './palette-restart-recovery-actions';
+import { usagePaletteActions } from './palette-usage-actions';
+
+export function useModulePaletteActions(onNavigate: (tab: string) => void) {
+  const notificationRows = useNotificationPausePaletteActions();
+  return useMemo(() => [
+    ...usagePaletteActions(onNavigate),
+    ...computerUsePaletteActions(onNavigate),
+    ...restartRecoveryPaletteActions(),
+    ...notificationRows,
+  ], [onNavigate, notificationRows]);
+}
