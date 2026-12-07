@@ -11,7 +11,7 @@ import { isAllowed, isBlocked, recordPendingAttempt, type SignInFlow } from './g
 import { redirect, setCookie } from './http.ts';
 import { admitOpenSignup } from './signup.ts';
 
-export type Purpose = 'pkce' | 'device' | 'admin' | 'account';
+export type Purpose = 'pkce' | 'device' | 'admin' | 'account' | 'mcp-gateway';
 export const STATE_COOKIE = '__Host-od_state';
 export const AUTH_REQUEST_TTL_MS = 600_000;
 

@@ -12,6 +12,7 @@ import * as deviceFlow from './device-flow.ts';
 import type { Handler, RequestContext } from './env.ts';
 import { exchangeCode, fetchPrimaryVerifiedEmail, fetchUser, type EmailResult, type GitHubIdentity } from './github.ts';
 import { clearCookie, parseCookies } from './http.ts';
+import * as mcpGateway from './mcp-gateway.ts';
 import { errorPage } from './pages.ts';
 import * as pkce from './pkce.ts';
 import { STATE_COOKIE, type AuthRequestRow, type Payload, type Purpose } from './sign-in.ts';
@@ -33,6 +34,7 @@ export const defaultHandlers: PurposeHandlers = {
   device: { onIdentity: deviceFlow.onGitHubIdentity, onDenied: deviceFlow.onGitHubDenied },
   admin: { onIdentity: adminSession.onGitHubIdentity, onDenied: adminSession.onGitHubDenied },
   account: { onIdentity: accountSession.onGitHubIdentity, onDenied: accountSession.onGitHubDenied },
+  'mcp-gateway': { onIdentity: mcpGateway.onGitHubIdentity, onDenied: mcpGateway.onGitHubDenied },
 };
 
 export const EXPIRED_LINK_MESSAGE = 'This sign-in link expired or was already used. Start again.';

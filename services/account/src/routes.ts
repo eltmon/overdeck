@@ -21,6 +21,7 @@ import * as deviceFlow from './device-flow.ts';
 import * as api from './api.ts';
 import * as deletion from './deletion.ts';
 import * as mcpRelayApi from './mcp-relay-api.ts';
+import * as mcpGateway from './mcp-gateway.ts';
 import * as adminScreen from './admin/screen.ts';
 import * as adminSession from './admin/session.ts';
 import * as adminBlocks from './admin/blocks.ts';
@@ -58,6 +59,7 @@ function healthz(env: Env): Response {
 const ROUTES: Route[] = [
   { method: 'GET', pattern: '/healthz', handler: async (_req, rc) => healthz(rc.env) },
   { method: 'GET', pattern: '/auth/start', handler: pkce.start, bucket: 'auth-start' },
+  { method: 'GET', pattern: '/auth/mcp-gateway', handler: mcpGateway.start, bucket: 'auth-start' },
   { method: 'GET', pattern: '/auth/github/callback', handler: githubCallback.handle, bucket: 'github-callback' },
   { method: 'POST', pattern: '/oauth/token', handler: tokenEndpoint.handle, bucket: 'token' },
   { method: 'POST', pattern: '/oauth/device/code', handler: deviceFlow.issueCode, bucket: 'device-code' },
