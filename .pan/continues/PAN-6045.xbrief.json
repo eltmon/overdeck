@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T01:02:21.528Z",
+  "updated": "2026-12-07T01:05:56.160Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -461,6 +461,11 @@
     "upstream-ledger.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T01:02:21.527Z"
+    },
+    "entry-palette-newtab": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6045",
+      "claimedAt": "2026-12-07T01:05:56.159Z"
     }
   }
 }
