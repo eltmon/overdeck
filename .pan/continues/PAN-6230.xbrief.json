@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6230",
   "created": "2026-12-06T22:16:49.831Z",
-  "updated": "2026-12-07T00:06:09.042Z",
+  "updated": "2026-12-07T00:12:11.641Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -438,9 +438,30 @@
       "doneAt": "2026-12-07T00:05:58.507Z"
     },
     "legacy-name-guard": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6230",
-      "claimedAt": "2026-12-07T00:06:09.042Z"
+      "claimedAt": "2026-12-07T00:06:09.042Z",
+      "doneAt": "2026-12-07T00:12:11.640Z"
+    },
+    "legacy-name-guard.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:12:11.640Z"
+    },
+    "legacy-name-guard.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:12:11.640Z"
+    },
+    "legacy-name-guard.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:12:11.640Z"
+    },
+    "legacy-name-guard.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:12:11.640Z"
+    },
+    "legacy-name-guard.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:12:11.640Z"
     }
   }
 }
