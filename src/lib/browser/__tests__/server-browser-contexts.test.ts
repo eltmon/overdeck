@@ -11,9 +11,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getOverdeckHome } from "../../paths.js";
 import { browserProfilesDir } from "../host-lock.js";
+import { environmentHash } from "../partitions.js";
 import {
   CONTEXT_CLOSING_HOOK_MS,
   INCOGNITO_BROWSER_PROFILE_ID,
+  LINKED_PROXY_UNAVAILABLE_MESSAGE,
   presentIdentity,
   ServerBrowserContexts,
 } from "../server-browser-contexts.js";
@@ -24,10 +26,11 @@ const launches = vi.hoisted(() => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
   chmod: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
+  readdir: vi.fn().mockResolvedValue([]),
 }));
 vi.spyOn(chromium, "launch").mockImplementation(launches.launch);
 vi.spyOn(chromium, "launchPersistentContext").mockImplementation(launches.persistent);
-vi.mock("node:fs/promises", () => ({ mkdir: launches.mkdir, chmod: launches.chmod, rm: launches.rm }));
+vi.mock("node:fs/promises", () => ({ mkdir: launches.mkdir, chmod: launches.chmod, rm: launches.rm, readdir: launches.readdir }));
 
 const makeContext = () => {
   const events = new NodeEvents.EventEmitter();
@@ -585,6 +588,60 @@ describe("ServerBrowserContexts", () => {
     expect(await closing).toBe(true);
     await reopening;
     expect(launches.persistent).toHaveBeenCalledTimes(2);
+    await pool.close();
+  });
+});
+
+// PAN-6047 (WI-9b, D-2, D-3, D-4): linked partitions.
+describe("ServerBrowserContexts linked partitions (PAN-6047)", () => {
+  const LINKED = { kind: "linked", environmentId: "env-fly" } as const;
+  const linkedDir = `/test/profiles/default@${environmentHash("env-fly")}`;
+
+  it("launches a linked partition through the SOCKS proxy without the PAC, after preparing its directory", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    const policyArgs = vi.fn(async () => ["--proxy-pac-url=data:pac", "--proxy-bypass-list=<-loopback>"]);
+    const linkedProxy = vi.fn(async () => 41_080);
+    const prepareLinkedPartition = vi.fn(async () => {});
+    const onContextOpen = vi.fn();
+    const pool = new ServerBrowserContexts({ ...options(), policyArgs, linkedProxy, prepareLinkedPartition, onContextOpen });
+    const local = await pool.contextFor("default");
+    const linked = await pool.contextFor("default", undefined, LINKED);
+    expect(linked).not.toBe(local);
+    const [, linkedCall] = launches.persistent.mock.calls;
+    expect(linkedCall?.[0]).toBe(linkedDir);
+    const args = linkedCall?.[1]?.args ?? [];
+    expect(args).toContain("--proxy-server=socks5://127.0.0.1:41080");
+    expect(args).toContain("--proxy-bypass-list=<-loopback>");
+    expect(args.some((arg) => arg.startsWith("--proxy-pac-url"))).toBe(false);
+    expect(linkedProxy).toHaveBeenCalledWith("env-fly", "default");
+    expect(prepareLinkedPartition).toHaveBeenCalledWith(linkedDir);
+    // The session-cookie hook is for local partitions only.
+    expect(onContextOpen).toHaveBeenCalledTimes(1);
+    await pool.contextFor("agents", undefined, LINKED);
+    expect(linkedProxy).toHaveBeenLastCalledWith("env-fly", "agents");
+    await pool.close();
+  });
+
+  it("refuses incognito and isolated contexts on a linked host, and a linked launch without a proxy", async () => {
+    const pool = new ServerBrowserContexts(options());
+    await expect(pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID, undefined, LINKED)).rejects.toThrow(
+      "Incognito tabs browse from this machine only.",
+    );
+    await expect(pool.contextFor("default", "agent-1", LINKED)).rejects.toThrow("browse from this machine only");
+    await expect(pool.contextFor("default", undefined, LINKED)).rejects.toThrow(LINKED_PROXY_UNAVAILABLE_MESSAGE);
+    expect(launches.persistent).not.toHaveBeenCalled();
+    await pool.close();
+  });
+
+  it("clears every partition directory of a profile, closing its linked context too", async () => {
+    const linkedContext = makeContext();
+    launches.persistent.mockImplementation(async () => linkedContext as unknown as BrowserContext);
+    launches.readdir.mockResolvedValueOnce(["default", `default@${environmentHash("env-fly")}`, "other", "default@zz"]);
+    const pool = new ServerBrowserContexts({ ...options(), linkedProxy: async () => 1080, prepareLinkedPartition: async () => {} });
+    await pool.contextFor("default", undefined, LINKED);
+    await pool.clearProfile("default");
+    expect(linkedContext.close).toHaveBeenCalled();
+    expect(launches.rm.mock.calls.map(([path]) => path)).toEqual(["/test/profiles/default", linkedDir]);
     await pool.close();
   });
 });
