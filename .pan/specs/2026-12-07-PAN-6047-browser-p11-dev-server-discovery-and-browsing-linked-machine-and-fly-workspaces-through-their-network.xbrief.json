@@ -4,17 +4,17 @@
     "created": "2026-12-07T04:00:23.050Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6047: Browser P11: dev-server discovery and browsing linked-machine and Fly workspaces through their network",
-    "updated": "2026-12-07T04:00:37.776Z"
+    "updated": "2026-12-07T04:02:02.450Z"
   },
   "plan": {
     "id": "pan-6047",
     "title": "Browser P11: dev-server discovery and browsing linked-machine and Fly workspaces through their network",
-    "status": "proposed",
+    "status": "running",
     "uid": "2a9ba170-dc11-4d28-af5c-5c3323810367",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T04:00:23.050Z",
-    "updated": "2026-12-07T04:00:37.776Z",
+    "updated": "2026-12-07T04:02:02.450Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6047",
@@ -2489,5 +2489,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
