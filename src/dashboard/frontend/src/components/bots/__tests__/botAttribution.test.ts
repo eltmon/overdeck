@@ -93,6 +93,12 @@ describe('rowForApproval (D-4 rule 4)', () => {
     expect(rowForApproval({ clientName: 'MCP Client' }, ['grok-bot', 'grok-bot'])).toBe('grok-bot');
   });
 
+  it('puts a known client in the row of the product it stands for (PAN-6236 FR-6)', () => {
+    expect(rowForApproval({ clientName: 'Cursor' }, [])).toBe('grok-bot');
+    expect(rowForSignIn({ headless: false, clientName: 'Cursor' })).toBe('grok-bot');
+    expect(rowForApproval({ clientName: 'Some App' }, [])).toBe('other-mcp');
+  });
+
   it('gives it to other-mcp when no hosted row or more than one is in the address phase', () => {
     expect(rowForApproval({ clientName: 'MCP Client' }, [])).toBe('other-mcp');
     expect(rowForApproval({ clientName: 'MCP Client' }, ['chatgpt', 'claude'])).toBe('other-mcp');

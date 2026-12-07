@@ -117,6 +117,20 @@ describe('runWithActionEffects', () => {
     expect(effects.page).toBeUndefined();
   });
 
+  it('reports the window.print() calls refused during the action (PAN-6043 D-12)', async () => {
+    const fake = fakePage();
+    let refused = 3;
+    const { value } = host(fake, { blockedPrints: () => refused });
+    const running = runWithActionEffects(value, async () => {
+      refused += 2;
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await running).effects.blockedPrints).toBe(2);
+    const without = runWithActionEffects(host(fakePage()).value, async () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await without).effects.blockedPrints).toBe(0);
+  });
+
   it('refuses before the first step when the tab is not at expectUrl', async () => {
     const fake = fakePage();
     const action = vi.fn(async () => undefined);
@@ -182,14 +196,15 @@ describe('agent file chooser (PAN-6042 §5.6)', () => {
     return { tab, page, chooser };
   }
 
-  it('holds a chooser for the assigned agent and lets it answer with paths', async () => {
+  it('holds a chooser for the assigned agent and lets it answer with files', async () => {
     vi.useRealTimers();
     const { tab, page, chooser } = chooserTab({ controller: null, agentId: 'agent-1' });
     page.emit('filechooser', chooser);
     await vi.waitFor(() => expect(tab.fileChooser).not.toBeNull());
-    expect(await answerAgentFileChooser(tab as never, 'agent-2', ['/a'])).toBe(false);
-    expect(await answerAgentFileChooser(tab as never, 'agent-1', ['/w/a.png', '/w/b.png'])).toBe(true);
-    expect(chooser.setFiles).toHaveBeenCalledWith(['/w/a.png']);
+    const file = (name: string) => ({ name, mimeType: '', buffer: Buffer.from(name) });
+    expect(await answerAgentFileChooser(tab as never, 'agent-2', [file('a.png')])).toBe(false);
+    expect(await answerAgentFileChooser(tab as never, 'agent-1', [file('a.png'), file('b.png')])).toBe(true);
+    expect(chooser.setFiles).toHaveBeenCalledWith([file('a.png')]);
     expect(tab.fileChooser).toBeNull();
   });
 

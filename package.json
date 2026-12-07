@@ -205,6 +205,7 @@
     "commander": "^12.1.0",
     "conf": "^12.0.0",
     "croner": "10.0.1",
+    "dbus-next": "0.10.2",
     "drizzle-kit": "^0.31.11",
     "drizzle-orm": "^0.45.3",
     "effect": "4.0.0-beta.73",

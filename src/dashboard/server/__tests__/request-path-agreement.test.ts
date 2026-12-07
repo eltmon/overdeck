@@ -26,7 +26,7 @@ const { invalidateRemoteAccessConfig } = await import('../../../lib/remote-acces
 const { _resetDashboardSessionTokenForTests, isTrustedLocalCaller, rejectUnauthorizedDashboardSessionMintRequest } = await import('../routes/dashboard-auth.js');
 const { isSocketMarkedIsolated, markIsolatedPeer } = await import('../isolated-peer.js');
 const { _resetTrustedOriginsForTests } = await import('../routes/origin-validation.js');
-const { linkedConversationProxyLayer, linkedRequestTarget } = await import('../linked-conversation-proxy.js');
+const { linkedConversationProxyLayer, linkedRequestTarget, readLinkedRequest } = await import('../linked-conversation-proxy.js');
 const { remoteGateRejection, remoteRequestGateLayer } = await import('../remote-request-gate.js');
 const { gatePathname, routerRawPath } = await import('../route-scopes.js');
 const { variants } = await import('./gate-target-variants.js');
@@ -201,6 +201,91 @@ describe('the linked conversation proxy acts only on the path the gate judged (P
       }
     }
     expect(checked).toBeGreaterThan(1_000);
+  });
+
+  // PAN-6231 follow-up: the gate judges a linked path by its lowercased, normalized reading, so a
+  // case or encoding the proxy's own parse does not accept must be refused, never passed to the
+  // router (which would run a local route the gate scored under the linked-conversation mapping).
+  it('refuses a path the gate judges linked but the proxy cannot parse, and never falls through', async () => {
+    const unparseable = [
+      '/API/conversations/@desk/conv-x/messages',          // the gate lowercases; the proxy prefix is lower-case
+      '/api/Conversations/@desk/conv-x/messages',
+      '//api/conversations/@desk/conv-x/messages',          // the gate collapses the leading slashes
+      '/api//conversations/@desk/conv-x/messages',
+    ];
+    for (const target of unparseable) {
+      // The gate judges it linked.
+      expect(gatePathname(target)?.startsWith('/api/conversations/@'), target).toBe(true);
+      // The proxy neither forwards it nor leaves it to the router.
+      expect(readLinkedRequest(target), target).toMatchObject({ kind: 'unparseable' });
+      expect(linkedRequestTarget(target), target).toBeNull();
+      // Through the real middleware, from this machine, it is a 400 — not the local route (299).
+      const response = await send('GET', target, { host: 'localhost:3011' }, '127.0.0.1');
+      expect(response, target).toMatchObject({ status: 400, json: { code: 'bad-linked-path' } });
+    }
+  });
+
+  // PAN-6231 follow-up: the reverse direction of the forwarding test. If the gate judges a target
+  // linked, the proxy must own it (forward or refuse) and never fall through, whatever the router
+  // would otherwise run for it.
+  it('never falls through to the router for any target the gate judges linked', () => {
+    const bases = [
+      '/api/conversations/@desk/conv-x/messages', '/api/conversations/@desk/conv-x', '/api/conversations',
+      '/API/conversations/@desk/conv-x/messages', '/api/health', '/x', '/conv/@desk/conv-x',
+    ];
+    let judgedLinked = 0;
+    for (const base of bases) {
+      for (const variant of variants(base)) {
+        for (const suffix of ['', ';/../conversations/@desk/conv-x/messages', '/%2e%2e/conversations/@desk/conv-x/messages', ';x']) {
+          const target = `${variant}${suffix}`;
+          if (!gatePathname(target)?.startsWith('/api/conversations/@')) continue;
+          judgedLinked++;
+          // Never `not-linked`: the proxy forwards it or refuses it, so no local route runs under
+          // the linked-conversation scope mapping.
+          expect(readLinkedRequest(target).kind, target).not.toBe('not-linked');
+        }
+      }
+    }
+    expect(judgedLinked).toBeGreaterThan(50);
+  });
+});
+
+describe('id handlers take the router param, not a re-parse of the raw path (PAN-6231)', () => {
+  // The planning, confirmation and health-ping handlers used to read the id from
+  // `new URL(request.url).pathname`, which resolves `..` and does not end the path at `;`. The
+  // router does neither. These routes match only when the id segment is literal, so no divergent
+  // id was found today; reading the router's own param removes the class of bug regardless.
+  const idRoutes = [
+    { pattern: '/api/planning/:issueId/status', key: 'issueId', clean: '/api/planning/PAN-1/status' },
+    { pattern: '/api/planning/:issueId/message', key: 'issueId', clean: '/api/planning/PAN-1/message' },
+    { pattern: '/api/planning/:issueId', key: 'issueId', clean: '/api/planning/PAN-1' },
+    { pattern: '/api/confirmations/:id/respond', key: 'id', clean: '/api/confirmations/CONF-1/respond' },
+    { pattern: '/api/health/agents/:id/ping', key: 'id', clean: '/api/health/agents/AG-1/ping' },
+  ];
+
+  it('the router param is the clean routed id for every hostile variant that still matches the route', async () => {
+    for (const { pattern, key, clean } of idRoutes) {
+      const routedId = clean.split('/').find((s) => s === 'PAN-1' || s === 'CONF-1' || s === 'AG-1')!;
+      const capture = HttpRouter.add('*', pattern, Effect.gen(function* () {
+        const params = yield* HttpRouter.params;
+        return HttpServerResponse.text(JSON.stringify({ param: params[key] ?? '' }), { status: 200 });
+      })) as unknown as Layer.Layer<never, never, never>;
+      let matched = 0;
+      for (const suffix of ['', ';x', ';/../evil', '/%2e%2e/evil', ';foo=bar']) {
+        const target = `${clean}${suffix}`;
+        const req = rawRequest('POST', target, {}, '127.0.0.1');
+        const response = await Effect.runPromise(Effect.scoped(Effect.flatMap(
+          HttpRouter.toHttpEffect(capture),
+          (h) => Effect.provideService(h, HttpServerRequest.HttpServerRequest, req),
+        ))).catch(() => ({ status: 404, body: {} })) as unknown as { status: number; body: { body?: Uint8Array } };
+        if (response.status !== 200) continue; // the router did not match this variant to the route
+        matched++;
+        const body = JSON.parse(new TextDecoder().decode(response.body.body ?? new Uint8Array())) as { param: string };
+        expect(body.param, target).toBe(routedId);
+        expect(body.param, target).not.toContain('evil');
+      }
+      expect(matched, pattern).toBeGreaterThan(0);
+    }
   });
 });
 

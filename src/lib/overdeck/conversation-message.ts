@@ -27,9 +27,11 @@ import {
 } from '../composer-commands/confirmations.js';
 import { ComposerCommandParseError } from '../composer-commands/parser.js';
 import {
+  ComposerCommandRefusedError,
   composerCommandResultHttpStatus,
   handleComposerCommandMessage,
   isComposerCommandMessage,
+  type ComposerCommandAuthorizer,
 } from '../composer-commands/router.js';
 import {
   extractConversationAttachmentPaths,
@@ -205,6 +207,8 @@ export interface ConversationMessageDependencies {
   deliverAgentMessage?: typeof deliverAgentMessage;
   /** PAN-5237: the receipt's cancel gate; absent = always deliver. */
   deliveryGate?: ConversationDeliveryGate;
+  /** PAN-6231: the HTTP route's decision on composer commands; absent = the sender runs none. */
+  authorizeComposerCommand?: ComposerCommandAuthorizer;
 }
 
 export function safeUploadExtension(filename: string, mimeType: string): string {
@@ -469,6 +473,7 @@ async function deliverConversationMessage(
     const result = await handleComposerCommandMessage({
       message,
       confirmation: composerCommandConfirmationFromBody(body),
+      authorize: deps.authorizeComposerCommand,
       target: {
         kind: 'conversation',
         id: conv.name,
@@ -486,6 +491,10 @@ async function deliverConversationMessage(
         error: error.message,
         code: error.code,
       }, { status: 422 });
+    }
+    // PAN-6231: a refused composer command is not run and is not delivered as text.
+    if (error instanceof ComposerCommandRefusedError) {
+      return jsonResponse({ error: error.message, code: error.code }, { status: 403 });
     }
     if (!(error instanceof ComposerCommandParseError)) throw error;
     const status = error.code === 'unknown-command' ? 404 : error.code === 'unknown-flag' ? 422 : 400;

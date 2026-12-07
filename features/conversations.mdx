@@ -296,6 +296,21 @@ credits**. To turn off the automatic resumes on a machine, start the dashboard
 with `OVERDECK_DISABLE_USAGE_LIMIT_AUTO_RESUME=1`; the row and **Resume all
 now** still work.
 
+#### The account dialog
+
+If the machine's Claude Code login is not the account that started a
+conversation, resuming it shows another menu: "This session belongs to
+another account" with three choices — **Exit Claude Code**, **Change
+login**, and **Copy to `<login>` and continue**. Change login signs the
+whole machine in as that other account, which affects every session running
+there, not just this one. Copy shares the conversation's history and the
+files Claude read with the account you copy to, and continues in the copy;
+the conversation then follows the session the copy writes. Overdeck never
+answers this menu, or the "Copy this session to …?" confirmation that
+follows a Copy, for you — it only shows the card. If Claude Code exits while
+a resume is waiting on either of these, the resume fails with an error that
+says so.
+
 #### Usage limits on every harness
 
 Overdeck detects a usage limit for Claude Code, Codex, OpenCode, Grok, ACP and
@@ -565,6 +580,15 @@ files such as `md`, `json`, `ts`, `py`, `log`, `csv`, `yaml`, and `pdf`. Files a
 uploaded to the conversation's private attachment folder,
 `~/.overdeck/conversation-attachments/<conversation>/`, and the message the agent
 receives refers to each one as `@<absolute path>`.
+
+Notes can be attached too. **Attach to the composer instead** in a browser pane's
+**Send to** popover, or in a diff's review notes bar, adds a chip to the composer
+("3 notes · host/path" or "2 review notes · PAN-1"); browser notes also add a card
+for each screenshot. Click a chip to preview **What the agent receives**. When you
+send, the message carries the notes after your text as one block, and the timeline
+shows it as a collapsed "3 notes from the browser" (or "2 review notes") block you
+can expand. A message with notes holds at most 50,000 characters; a longer one is
+refused and the chip stays. Chips do not survive a dashboard reload.
 
 ### Viewing images
 
@@ -1265,6 +1289,12 @@ is not available in the diff window; inside a Command Deck tab, use the turn
 card's rows or a file path in the reply to open a file beside the chat.
 Relative links in the preview show as plain text in the diff window, which has
 no pane to open a file in; a link to a file that does not exist shows as not found.
+
+### Review notes
+
+The diff window does not take review notes. To leave notes on a conversation's or an
+issue's changes and send them to an agent, open the file's diff from the work dock's
+**Changes** tab; see [Review notes](/features/file-explorer#review-notes).
 
 ## Settling and snoozing conversations
 

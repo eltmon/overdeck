@@ -196,6 +196,29 @@ describe('adoptForkedClaudeSessions — session index (PAN-2652 W7)', () => {
     expect(adopted).toEqual([['conv-a', C]]);
   });
 
+  it('adopts the session Claude Code writes when the operator copies a session from another account (PAN-6224)', async () => {
+    await writeJsonl(projectDir, A, [entry('u1'), entry('u2'), entry('u3')]);
+    const sessionOwner = JSON.stringify({
+      type: 'session-owner',
+      accountUuid: '00000000-0000-4000-8000-000000000002',
+      organizationUuid: '00000000-0000-4000-8000-000000000003',
+      via: 'copy',
+      sessionId: 'copy-id',
+    });
+    await writeJsonl(projectDir, 'copy-id', [
+      sessionOwner,
+      meta('api-request-route'),
+      meta('api-request-route'),
+      entry('u1'),
+      entry('u2'),
+    ]);
+    await writeIndex('conv-a', [A, 'copy-id']);
+
+    await adoptForkedClaudeSessions([conv()], deps());
+
+    expect(adopted).toEqual([['conv-a', 'copy-id']]);
+  });
+
   it('a failure for one conversation does not stop the others', async () => {
     await writeJsonl(projectDir, A, currentLines);
     await writeJsonl(projectDir, B, [...forkHead(), entry('u1')]);

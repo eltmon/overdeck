@@ -111,5 +111,13 @@ describe('pan mcp oauth (PAN-4945)', () => {
     expect(stdout[0]).toBe(`${'2'.repeat(32)}  message  xAI  last used never  refresh expires 2027-02-02`);
     expect(stdout[1]).toMatch(/^KQZT-MWRB {2}Claude {2}→ 127\.0\.0\.1:53682 {2}wants read {2}expires /);
   });
+
+  it('pending names the product a known client stands for (PAN-6236 FR-6)', async () => {
+    answer = () => json({ approvals: [{ ...APPROVAL, clientName: 'Cursor' }, { ...APPROVAL, id: 'b'.repeat(32), clientName: 'ChatGPT' }] });
+    await runMcpOAuthPending(deps);
+    expect(stdout[0]).toContain('Cursor (Grok Bot registers as Cursor)');
+    expect(stdout[1]).toContain('ChatGPT');
+    expect(stdout[1]).not.toContain('registers as');
+  });
 });
 

@@ -3,7 +3,10 @@ import { join } from 'node:path';
 
 import { Effect, Exit, Scope } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { BrowserNote } from '@overdeck/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { insertNote } from '../../../../lib/browser/design/note-store.js';
 
 import { closeOverdeckDatabase } from '../../../../lib/overdeck/infra.js';
 import { ServerBrowser } from '../../../../lib/browser/server-browser.js';
@@ -12,7 +15,7 @@ import { getOverdeckHome } from '../../../../lib/paths.js';
 import { hostHarness, settle, stopServerBrowser, type HostHarness } from '../../../../lib/browser/__tests__/browser-host-fakes.js';
 import { requiredScopeFor } from '../../route-scopes.js';
 import { browserDesignRouteLayer } from '../browser-design.js';
-import { _resetDashboardSessionTokenForTests } from '../dashboard-auth.js';
+import { _resetDashboardSessionTokenForTests, DASHBOARD_SESSION_COOKIE } from '../dashboard-auth.js';
 import { _resetTrustedOriginsForTests } from '../origin-validation.js';
 
 // PAN-6040 (WI-16, PRD §5.5): Design Mode's routes.
@@ -103,6 +106,7 @@ describe('Design Mode routes (PAN-6040)', () => {
       ['DELETE', '/api/browser/tabs/t1/notes/n1'],
       ['GET', '/api/browser/tabs/t1/notes/n1/screenshot'],
       ['POST', '/api/browser/tabs/t1/note-images'],
+      ['POST', '/api/browser/tabs/t1/notes/prepare'],
     ] as const) {
       expect(requiredScopeFor(method, path)).toBe('admin');
     }
@@ -198,5 +202,90 @@ describe('Design Mode routes (PAN-6040)', () => {
     const refused = await callRoute(harness, 'DELETE', `/api/browser/tabs/${tabId}/notes`, undefined, {});
     expect(refused.status).toBeGreaterThanOrEqual(400);
     expect(refused.status).toBeLessThan(500);
+  });
+});
+
+describe('notes prepare route (PAN-6041)', () => {
+  // The notes table outlives a test, so each test stores its note under the tab's own id.
+  const storedNote = (tabId: string): BrowserNote => ({
+    id: `note-${tabId}`,
+    tabId,
+    kind: 'region',
+    page: {
+      sanitizedUrl: 'https://a.test/',
+      title: 'A',
+      viewportWidth: 1280,
+      viewportHeight: 800,
+      scrollX: 0,
+      scrollY: 0,
+      devicePixelRatio: 1,
+      capturedAt: '2026-12-06T12:00:00.000Z',
+    },
+    comment: 'Move this',
+    intent: 'change',
+    priority: 'suggestion',
+    elements: [],
+    regions: [{ x: 0, y: 0, width: 10, height: 10 }],
+    styleChanges: [],
+    screenshot: null,
+    screenshotFailed: false,
+    images: [],
+    createdAt: '2026-12-06T12:00:00.000Z',
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    _resetDashboardSessionTokenForTests();
+  });
+
+  it('refuses a dashboard session without the CSRF header', async () => {
+    vi.stubEnv('OVERDECK_DASHBOARD_SESSION_TOKEN', 'prepare-test-session');
+    _resetDashboardSessionTokenForTests();
+    const harness = hostHarness();
+    const tabId = await openTab(harness);
+    const refused = await callRoute(
+      harness,
+      'POST',
+      `/api/browser/tabs/${tabId}/notes/prepare`,
+      { noteIds: ['note-1'], target: { kind: 'agent', agentId: 'agent-pan-1' } },
+      { cookie: `${DASHBOARD_SESSION_COOKIE}=prepare-test-session` },
+    );
+    expect(refused).toMatchObject({ status: 403, json: { error: 'Invalid CSRF token' } });
+  });
+
+  it('answers 400 for a bad body, 404 for an unknown tab or conversation, 409 when the notes are gone', async () => {
+    const harness = hostHarness();
+    const tabId = await openTab(harness);
+    const path = `/api/browser/tabs/${tabId}/notes/prepare`;
+    expect((await callRoute(harness, 'POST', path, { noteIds: [], target: { kind: 'agent', agentId: 'a' } })).status).toBe(400);
+    expect((await callRoute(harness, 'POST', path, { noteIds: ['note-1'], target: { kind: 'mail' } })).status).toBe(400);
+    expect(
+      await callRoute(harness, 'POST', '/api/browser/tabs/nope/notes/prepare', { noteIds: ['note-1'], target: { kind: 'conversation', name: 'c' } }),
+    ).toMatchObject({ status: 404, json: { error: 'tab_not_found' } });
+    expect(await callRoute(harness, 'POST', path, { noteIds: ['note-1'], target: { kind: 'conversation', name: 'nope' } })).toMatchObject({
+      status: 409,
+      json: { error: 'notes_gone' },
+    });
+    await insertNote(storedNote(tabId));
+    expect(await callRoute(harness, 'POST', path, { noteIds: [`note-${tabId}`], target: { kind: 'conversation', name: 'nope' } })).toMatchObject({
+      status: 404,
+      json: { error: 'conversation_not_found' },
+    });
+    expect(await callRoute(harness, 'POST', path, { noteIds: [`note-${tabId}`], target: { kind: 'draft', draftId: 'not-a-uuid' } })).toMatchObject({
+      status: 400,
+      json: { error: 'bad_request' },
+    });
+  });
+
+  it('prepares a note for a new conversation draft', async () => {
+    const harness = hostHarness();
+    const tabId = await openTab(harness);
+    await insertNote(storedNote(tabId));
+    const prepared = await callRoute(harness, 'POST', `/api/browser/tabs/${tabId}/notes/prepare`, {
+      noteIds: [`note-${tabId}`, 'gone'],
+      target: { kind: 'draft', draftId: '0f8fad5b-d9cb-469f-a165-70867728950e' },
+    });
+    expect(prepared).toMatchObject({ status: 200, json: { missingNoteIds: ['gone'], attachmentPaths: [], warnings: [] } });
+    expect((prepared.json.notes as BrowserNote[]).map((entry) => entry.id)).toEqual([`note-${tabId}`]);
   });
 });

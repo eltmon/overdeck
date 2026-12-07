@@ -29,7 +29,7 @@ vi.mock('../../Settings/anywhere/anywhereApi', async (importOriginal) => ({
 import { DialogProvider } from '../../DialogProvider';
 import type { McpSignIn, McpSignInApproval } from '../../Settings/anywhere/anywhereApi';
 import type { ConnectorAccessRequestRow, ConnectorRow } from '../../Settings/anywhere/botsApi';
-import type { BotPlatform } from '../../Settings/anywhere/botSnippets';
+import { claudeAddConnectorLink, GROK_BOT_PUBLIC_LIVE_STATUS, type BotPlatform } from '../../Settings/anywhere/botSnippets';
 import type { BotRowGroup } from '../botAttribution';
 import type { MachineFacts } from '../botModel';
 import { BotRow, type BotRowProps } from '../BotRow';
@@ -196,6 +196,14 @@ describe('BotRow', () => {
     expect(useBotsFlowStore.getState().flows.chatgpt).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'ChatGPT' } });
   });
 
+  it('labels a known client in the heading and still records its raw name (PAN-6236 FR-6)', async () => {
+    api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
+    renderRow('grok-bot', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: { ...approval, clientName: 'Cursor' } }] } });
+    expect(screen.getByText('Cursor (Grok Bot registers as Cursor) wants to connect')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(useBotsFlowStore.getState().flows['grok-bot']).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'Cursor' } });
+  });
+
   it('deny sends the deny call, returns the row to idle and announces it', async () => {
     api.decideConnectorAccessRequest.mockResolvedValue({ status: 200, body: { ok: true } });
     useBotsFlowStore.setState({ flows: { hermes: flow({ phase: 'prompt', value: 'prompt' }) } });
@@ -294,14 +302,29 @@ describe('BotRow', () => {
     expect(screen.getByText(`Under Connection, enter the Server URL ${url}.`)).toBeInTheDocument();
     expect(screen.queryByText(/approve the Needs-you card/)).toBeNull();
     expect(screen.getByText('Waiting for ChatGPT to sign in. You can leave this page.')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Add to Claude' })).toBeNull();
+  });
+
+  it('address on claude offers Add to Claude with the address and name filled in (PAN-6236 FR-1)', () => {
+    const url = 'https://desk.mcp.overdeck.ai/mcp';
+    renderRow('claude', { flow: flow({ phase: 'address', value: url }) });
+    const link = screen.getByRole('link', { name: 'Add to Claude' });
+    expect(link).toHaveAttribute('href', claudeAddConnectorLink({ url, name: 'Overdeck' }));
+    expect(link).toHaveAttribute('target', '_blank');
   });
 
   it('address on grok-bot and xai-api show their snippets; a refused clipboard says so', () => {
     const url = 'https://desk.mcp.overdeck.ai/mcp';
     const { unmount } = renderRow('grok-bot', { flow: flow({ phase: 'address', value: url, copied: false }) });
     expect(screen.getByText('Could not copy automatically. Use Copy.')).toBeInTheDocument();
-    expect(screen.getByText(/"mcpServers"/)).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Grok Bot steps' });
+    expect(steps).toHaveTextContent(`Paste the address ${url}.`);
+    expect(steps).toHaveTextContent('Select Add plugin, then Connect.');
+    expect(steps).not.toHaveTextContent('approve the Needs-you card');
+    expect(screen.queryByText(/"mcpServers"/)).toBeNull();
     expect(screen.getByText('Grok Bot signs in with OAuth on first use. Approve it here.')).toBeInTheDocument();
+    expect(screen.getByText(GROK_BOT_PUBLIC_LIVE_STATUS)).toBeInTheDocument();
+    expect(screen.queryByText(/has not been verified live/)).not.toBeInTheDocument();
     unmount();
     renderRow('xai-api', { flow: flow({ phase: 'address', value: url }) });
     expect(screen.getByText(/pan mcp oauth issue --name 'xAI API' --level read/)).toBeInTheDocument();

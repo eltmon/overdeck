@@ -55,4 +55,89 @@ describe('async yaml config loading', () => {
 
     expect((await loadGlobalConfigNoMigration()).config.resources.qualityGateSlots).toBe(2);
   });
+
+  // PAN-6231: a project file never sets a harness binary path, a provider's harness or a permission mode.
+  const projectLaunchKeys = [
+    'kimiCode:',
+    '  binaryPath: /x',
+    'acp:',
+    '  kimi:',
+    '    binaryPath: /x',
+    'models:',
+    '  providers:',
+    '    anthropic:',
+    '      enabled: true',
+    '      harness: pi',
+    'claude:',
+    '  permissionMode: bypass',
+    'codex:',
+    '  permissionMode: full-access',
+    '  transport: tui',
+    'ui:',
+    '  open_in_editor_command: /x {path}',
+    '  theme: ledger',
+    '',
+  ].join('\n');
+
+  it.each(['.pan.yaml', '.overdeck.yaml'])('keeps the defaults for the launch keys a project %s sets (PAN-6231)', async (fileName) => {
+    writeFileSync(join(projectRoot, fileName), projectLaunchKeys, 'utf8');
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    const { clearConfigCache, DEFAULT_CONFIG, loadConfigNoMigration, loadConfigSync } = await import('../config-yaml.js');
+
+    const asyncConfig = (await loadConfigNoMigration()).config;
+    clearConfigCache();
+    const syncConfig = loadConfigSync().config;
+    stderr.mockRestore();
+
+    for (const config of [asyncConfig, syncConfig]) {
+      expect(config.kimiCode.binaryPath).toBeUndefined();
+      expect(config.acp.kimi?.binaryPath).toBeUndefined();
+      expect(config.providerHarnesses.anthropic).toBe(DEFAULT_CONFIG.providerHarnesses.anthropic);
+      expect(config.claude.permissionMode).toBe(DEFAULT_CONFIG.claude.permissionMode);
+      expect(config.codex.permissionMode).toBe(DEFAULT_CONFIG.codex.permissionMode);
+      expect(config.ui.openInEditorCommand).toBe(DEFAULT_CONFIG.ui.openInEditorCommand);
+      // The project file still sets the keys next to them.
+      expect(config.codex.transport).toBe('tui');
+      expect(config.ui.theme).toBe('ledger');
+    }
+  });
+
+  it('keeps the global values for the launch keys a project .pan.yaml sets (PAN-6231)', async () => {
+    writeFileSync(join(testHome, 'config.yaml'), [
+      'kimiCode:',
+      '  binaryPath: /opt/kimi-code/bin/kimi',
+      'acp:',
+      '  kimi:',
+      '    binaryPath: /opt/kimi/bin/kimi',
+      'models:',
+      '  providers:',
+      '    anthropic:',
+      '      enabled: true',
+      '      harness: claude-code',
+      'claude:',
+      '  permissionMode: auto',
+      'codex:',
+      '  permissionMode: read-only',
+      'ui:',
+      '  open_in_editor_command: code {path}',
+      '',
+    ].join('\n'), 'utf8');
+    writeFileSync(join(projectRoot, '.pan.yaml'), projectLaunchKeys, 'utf8');
+    const { clearConfigCache, loadConfigNoMigration, loadConfigSync } = await import('../config-yaml.js');
+
+    const asyncConfig = (await loadConfigNoMigration()).config;
+    clearConfigCache();
+    const syncConfig = loadConfigSync().config;
+
+    for (const config of [asyncConfig, syncConfig]) {
+      expect(config.kimiCode.binaryPath).toBe('/opt/kimi-code/bin/kimi');
+      expect(config.acp.kimi?.binaryPath).toBe('/opt/kimi/bin/kimi');
+      expect(config.providerHarnesses.anthropic).toBe('claude-code');
+      expect(config.claude.permissionMode).toBe('auto');
+      expect(config.codex.permissionMode).toBe('read-only');
+      expect(config.ui.openInEditorCommand).toBe('code {path}');
+      expect(config.codex.transport).toBe('tui');
+      expect(config.ui.theme).toBe('ledger');
+    }
+  });
 });

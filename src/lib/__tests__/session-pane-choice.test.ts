@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 
 import { paneChoiceMenuSignature, parsePaneChoiceMenu } from '../pane-choice-menu.js'
-import { answerSessionPaneChoice, captureSessionPaneChoice } from '../session-pane-choice.js'
+import { answerSessionPaneChoice, captureSessionPaneChoice, paneChoiceFromText } from '../session-pane-choice.js'
+import { CLAUDE_ACCOUNT_DIALOG, CLAUDE_COPY_CONFIRMATION } from '../../../tests/fixtures/claude-account-dialog.js'
 
 const MENU = [
   'This session is 4h 5m old and 146.9k tokens.',
@@ -121,5 +122,50 @@ describe('answerSessionPaneChoice', () => {
     expect(result).toEqual({
       body: { ok: true, answeredLabel: "Don't ask me again" },
     })
+  })
+
+  it('answers the account dialog\'s Copy row (PAN-6224)', async () => {
+    let captures = 0
+    const deps = answerDeps(async () => {
+      captures += 1
+      return captures === 1 ? CLAUDE_ACCOUNT_DIALOG : CLAUDE_COPY_CONFIRMATION
+    })
+
+    const result = await answerSessionPaneChoice(
+      SESSION,
+      { selectedIndex: 2, signature: paneChoiceFromText(CLAUDE_ACCOUNT_DIALOG)!.signature },
+      deps,
+    )
+
+    expect(deps.sendKey.mock.calls.map(([, key]) => key)).toEqual(['Down', 'Down', 'Enter'])
+    expect(result).toEqual({
+      body: { ok: true, answeredLabel: 'Copy to operator@example.com and continue' },
+    })
+  })
+
+  it('answers the copy confirmation\'s Continue row (PAN-6224)', async () => {
+    let captures = 0
+    const deps = answerDeps(async () => {
+      captures += 1
+      return captures === 1 ? CLAUDE_COPY_CONFIRMATION : 'working'
+    })
+
+    const result = await answerSessionPaneChoice(
+      SESSION,
+      { selectedIndex: 0, signature: paneChoiceFromText(CLAUDE_COPY_CONFIRMATION)!.signature },
+      deps,
+    )
+
+    expect(deps.sendKey.mock.calls.map(([, key]) => key)).toEqual(['Up', 'Enter'])
+    expect(result.body.ok).toBe(true)
+  })
+})
+
+describe('paneChoiceFromText — Claude Code account dialog (PAN-6224)', () => {
+  it('parses the account dialog with three options, high confidence and no usageLimit', () => {
+    const result = paneChoiceFromText(CLAUDE_ACCOUNT_DIALOG)
+    expect(result?.options).toHaveLength(3)
+    expect(result?.confidence).toBe('high')
+    expect(result?.usageLimit).toBeUndefined()
   })
 })

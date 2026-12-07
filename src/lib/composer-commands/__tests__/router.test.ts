@@ -80,7 +80,7 @@ vi.mock('../../overdeck/conversation-delivery.js', () => ({
 
 import { handleConversationMessage } from '../../overdeck/conversation-message.js';
 import { parseOverdeckComposerCommand } from '../parser.js';
-import { handleComposerCommand } from '../router.js';
+import { ComposerCommandRefusedError, handleComposerCommand } from '../router.js';
 
 function decodeJsonResponse(response: { body: unknown }) {
   const payload = response.body as { body: Uint8Array } | null;
@@ -104,6 +104,8 @@ function dependencies() {
     shouldInterceptManualCompact: vi.fn(() => false),
     transformMessageForHarness: vi.fn((message: string) => message),
     ensureMainInputTarget: vi.fn(async () => ({ ok: true as const, check: 'no-selector' as const })),
+    // PAN-6231: these cases send as a caller the route has authorized.
+    authorizeComposerCommand: () => true,
   };
 }
 
@@ -300,6 +302,7 @@ describe('conversation composer command routing', () => {
 
     await expect(handleComposerCommand({
       parsed: parsed!,
+      authorize: () => true,
       target: {
         kind: 'conversation',
         id: conversation.name,
@@ -319,6 +322,7 @@ describe('conversation composer command routing', () => {
 
     await expect(handleComposerCommand({
       parsed: parsed!,
+      authorize: () => true,
       target: {
         kind: 'conversation',
         id: conversation.name,
@@ -331,4 +335,111 @@ describe('conversation composer command routing', () => {
     });
     expect(mocks.runDetachedCommand).toHaveBeenCalledWith(['start', 'PAN-42']);
   });
+});
+
+describe('composer command authorization (PAN-6231)', () => {
+  const REFUSED = {
+    error: 'This command needs an operator at the dashboard',
+    code: 'composer-command-refused',
+  };
+
+  /** The dependencies an internal caller passes: no authorization. */
+  function internalCallerDependencies() {
+    const { authorizeComposerCommand: _authorize, ...deps } = dependencies();
+    return deps;
+  }
+
+  function expectNothingRan() {
+    expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
+    expect(mocks.runDetachedCommand).not.toHaveBeenCalled();
+    expect(mocks.runComposerReload).not.toHaveBeenCalled();
+    expect(mocks.deliverAgentMessage).not.toHaveBeenCalled();
+    expect(mocks.deliverControl).not.toHaveBeenCalled();
+  }
+
+  it.each([
+    '/pan tell conv-x hi',
+    '/pan start PAN-1',
+    '/pan plan PAN-1',
+    '/pan reload',
+    '/pan status',
+    '/pan',
+    '/pan bogus',
+    '/pan doctor',
+    '/handoff make it fast',
+    '/pan-handoff make it fast',
+    '/pan fork summarize',
+  ])('answers 403 to %s from a caller that passes no authorization, and runs and delivers nothing', async message => {
+    const response = await handleConversationMessage(conversation.name, { message }, internalCallerDependencies());
+
+    expect(response.status).toBe(403);
+    expect(decodeJsonResponse(response)).toEqual(REFUSED);
+    expectNothingRan();
+  });
+
+  it.each([
+    ['/pan tell conv-x hi', ['tell']],
+    ['/pan start PAN-1', ['start']],
+    ['/pan reload', ['reload']],
+    ['/pan', ['help']],
+    ['/handoff make it fast', ['handoff']],
+    ['/pan-handoff make it fast', ['handoff']],
+    ['/pan fork summarize', ['fork']],
+  ])('answers 403 to %s when the route\'s decision refuses its manifest path', async (message, path) => {
+    const authorizeComposerCommand = vi.fn(() => false);
+    const response = await handleConversationMessage(
+      conversation.name,
+      { message },
+      { ...dependencies(), authorizeComposerCommand },
+    );
+
+    expect(response.status).toBe(403);
+    expect(decodeJsonResponse(response)).toEqual(REFUSED);
+    expect(authorizeComposerCommand).toHaveBeenCalledWith(path);
+    expectNothingRan();
+  });
+
+  it('runs only the commands the route\'s decision accepts', async () => {
+    const authorizeComposerCommand = (path: readonly string[]) => path.join(' ') === 'status';
+    const deps = { ...dependencies(), authorizeComposerCommand };
+
+    const status = await handleConversationMessage(conversation.name, { message: '/pan status' }, deps);
+    const tell = await handleConversationMessage(conversation.name, { message: '/pan tell conv-x hi' }, deps);
+
+    expect(status.status).toBe(200);
+    expect(tell.status).toBe(403);
+    expect(mocks.runCapturedCommand.mock.calls).toEqual([[['status']]]);
+  });
+
+  it.each([
+    'ordinary prompt text',
+    '/panel is ordinary text',
+    'pan start PAN-42',
+  ])('still delivers ordinary text from a caller that passes no authorization: %s', async message => {
+    const response = await handleConversationMessage(conversation.name, { message }, internalCallerDependencies());
+
+    expect(response.status).toBe(200);
+    expect(mocks.deliverAgentMessage).toHaveBeenCalledWith(
+      conversation.tmuxSession,
+      message,
+      'conversation-message',
+      'auto',
+    );
+    expect(mocks.runCapturedCommand).not.toHaveBeenCalled();
+    expect(mocks.runDetachedCommand).not.toHaveBeenCalled();
+  });
+
+  it.each(['/pan status', '/pan start PAN-42', '/pan', '/pan handoff'])(
+    'refuses %s in the router itself when no authorization is passed',
+    async message => {
+      const parsed = parseOverdeckComposerCommand(message);
+      expect(parsed).not.toBeNull();
+
+      await expect(handleComposerCommand({
+        parsed: parsed!,
+        target: { kind: 'conversation', id: conversation.name, harness: conversation.harness },
+      })).rejects.toBeInstanceOf(ComposerCommandRefusedError);
+      expectNothingRan();
+    },
+  );
 });

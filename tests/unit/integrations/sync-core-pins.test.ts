@@ -141,6 +141,55 @@ describe('sync-core-pins.mjs (fixture root)', () => {
     expect(read(root, MCP_JSON)).toBe(FIXTURE_FILES[MCP_JSON]);
   });
 
+  // PAN-6235 D-4: Claude Code and Codex manifests follow the core version; other manifests keep theirs.
+  const CLAUDE_MANIFEST = 'integrations/claude-code/.claude-plugin/plugin.json';
+  const CODEX_MANIFEST = 'integrations/codex/plugin.json';
+  const OPENCLAW_PACKAGE = 'integrations/openclaw/package.json';
+  const GROK_MANIFEST = 'integrations/grok-build/plugin.json';
+  const manifest = (version: string) => `{\n  "name": "overdeck",\n  "version": "${version}"\n}\n`;
+  const MANIFEST_FILES: Record<string, string> = {
+    ...FIXTURE_FILES,
+    [CLAUDE_MANIFEST]: manifest('0.1.0'),
+    [CODEX_MANIFEST]: manifest('0.1.0'),
+    [OPENCLAW_PACKAGE]: manifest('0.1.0'),
+    [GROK_MANIFEST]: manifest('0.1.0'),
+  };
+
+  it('sync stamps the Claude Code and Codex manifest versions', () => {
+    const root = makeRoot('1.2.3', MANIFEST_FILES);
+
+    const result = run(['--root', root]);
+
+    expect(result.status).toBe(0);
+    expect(read(root, CLAUDE_MANIFEST)).toBe(manifest('1.2.3'));
+    expect(read(root, CODEX_MANIFEST)).toBe(manifest('1.2.3'));
+    expect(result.stdout).toContain('core pins: 4 at 1.2.3, 4 file(s) updated');
+  });
+
+  it('sync leaves other manifest versions untouched', () => {
+    const root = makeRoot('1.2.3', MANIFEST_FILES);
+    const openclaw = readFileSync(join(root, OPENCLAW_PACKAGE));
+    const grok = readFileSync(join(root, GROK_MANIFEST));
+
+    expect(run(['--root', root]).status).toBe(0);
+
+    expect(readFileSync(join(root, OPENCLAW_PACKAGE))).toEqual(openclaw);
+    expect(readFileSync(join(root, GROK_MANIFEST))).toEqual(grok);
+  });
+
+  it('check fails and names a stale Codex manifest version', () => {
+    const root = makeRoot('1.2.3', MANIFEST_FILES);
+    run(['--root', root]);
+    write(root, CODEX_MANIFEST, manifest('0.1.0'));
+
+    const result = run(['--check', '--root', root]);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`✗ ${CODEX_MANIFEST}:3 pins 0.1.0, expected 1.2.3`);
+    expect(result.stderr).not.toContain(CLAUDE_MANIFEST);
+    expect(result.stderr).not.toContain(OPENCLAW_PACKAGE);
+  });
+
   it('rejects an unknown flag', () => {
     const result = run(['--bogus']);
 

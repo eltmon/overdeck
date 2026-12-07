@@ -75,7 +75,11 @@ try {
     .sort()[0];
   if (mailFile) {
     const mailPath = join(mailDir, mailFile);
-    const queued = readFileSync(mailPath, 'utf8').replace(/^# Message\r?\n\r?\n/, '').replace(/\r?\n$/, '');
+    // PAN-6231: the pane receives the message with its control characters replaced. This is the
+    // rule of sanitizePanePasteText (src/lib/terminal-backends/pane-paste-text.ts), which a
+    // standalone hook cannot import.
+    const queued = readFileSync(mailPath, 'utf8').replace(/^# Message\r?\n\r?\n/, '').replace(/\r?\n$/, '')
+      .replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g, '\uFFFD');
     const tmpFile = join(tmpdir(), `codex-mail-${agentId}-${process.pid}-${Date.now()}`);
     let delivered = false;
     try {

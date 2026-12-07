@@ -47,6 +47,7 @@ import {
 import { herdrPaneReadText } from './herdr-pane-read.js';
 import { controlTerminal, observeTerminal, sizeHerdrTerminal } from './herdr-stream.js';
 import { HERDR_BLOCKED_AFTER_PASTE, pasteAndSubmitHerdrPane } from './herdr-submit.js';
+import { sanitizePanePasteText } from './pane-paste-text.js';
 import { adoptIssueWorkspace, listIssueWorkspaces, type HerdrWorkspaceInfo } from './herdr-workspaces.js';
 import { checkPrompt } from './prompt-guard.js';
 import { registerTerminalBackend } from './registry.js';
@@ -807,7 +808,7 @@ export class HerdrBackend implements TerminalBackend {
         if (info.agent.agent_status === 'blocked') return { refused: true, reason: 'agent_blocked' };
         const outcome = await pasteAndSubmitHerdrPane(this.api, info.agent.pane_id, text, options.submit ?? 'enter');
         // PAN-4242: blocked after the paste leaves the text unsent in the composer — not the pre-paste refusal above.
-        return outcome === 'blocked' ? { refused: true, reason: HERDR_BLOCKED_AFTER_PASTE } : { delivered: true, messageId: options.messageId };
+        return outcome === 'blocked' ? { refused: true, reason: HERDR_BLOCKED_AFTER_PASTE } : outcome === 'menu-before-paste' ? { refused: true, reason: 'agent_blocked' } : { delivered: true, messageId: options.messageId };
       }
 
       const wait = options.wait
@@ -819,7 +820,7 @@ export class HerdrBackend implements TerminalBackend {
       try {
         const result = await this.api.call<{ agent?: HerdrPaneInfo }>(
           'agent.prompt',
-          { target: handle, text, ...(wait ? { wait } : {}) },
+          { target: handle, text: sanitizePanePasteText(text), ...(wait ? { wait } : {}) },
           { timeoutMs: (options.wait?.timeoutMs ?? 30_000) + 10_000 },
         );
         return {

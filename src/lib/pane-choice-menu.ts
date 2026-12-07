@@ -43,6 +43,17 @@
  * this folder" as the other row and the harness footer directly below. It is
  * matched by its exact labels only, so the numbered rules above stay as
  * strict as they were; its options are numbered 1 and 2 in rendered order.
+ * It is also the fallback whenever the numbered-menu parse finds no menu —
+ * including when a numbered-looking run earlier in the pane (e.g. leftover
+ * plan prose) fails the numbered rules — so a trust dialog below such a run
+ * is still recognised (PAN-6224).
+ *
+ * Two more unnumbered screens are recognised the same way (PAN-6224): Claude
+ * Code's account dialog ("This session belongs to another account" — ❯ Exit
+ * Claude Code / Change login / Copy to … and continue), shown on resume when
+ * the machine's login differs from the one that started the session, and the
+ * copy confirmation that follows ("Copy this session to …?" — Continue /
+ * ❯ Go Back). Overdeck never answers either screen automatically.
  */
 
 const ANSI_PATTERN = /\x1b\[[0-9;?]*[ -/]*[@-~]/g
@@ -161,6 +172,21 @@ export function parsePaneChoiceMenu(
   while (end >= 0 && lines[end]!.trim() === '') end -= 1
   if (end < 0) return null
 
+  return parseNumberedMenu(lines, end, mode) ?? parseClaudeTrustDialog(lines, end) ?? parseClaudeAccountDialog(lines, end)
+}
+
+/**
+ * Parse the last numbered-choice menu in `lines` (see the module header's
+ * acceptance rules), or null when none is present or it fails them —
+ * including when `lastOption < 0`. The caller falls back to
+ * `parseClaudeTrustDialog` on any null, so this never reaches for that
+ * fallback itself.
+ */
+function parseNumberedMenu(
+  lines: string[],
+  end: number,
+  mode: 'card' | 'guard',
+): PaneChoiceMenu | null {
   // Find the last line that parses as a numbered option — the candidate
   // menu's final row — then walk upward collecting the contiguous option run.
   let lastOption = -1
@@ -170,7 +196,7 @@ export function parsePaneChoiceMenu(
     // look back through what trailing chrome we would accept anyway.
     if (end - i > MAX_TRAILING_LINES + MAX_OPTIONS) break
   }
-  if (lastOption < 0) return parseClaudeTrustDialog(lines, end)
+  if (lastOption < 0) return null
 
   const optionLines: ParsedOptionLine[] = []
   let firstOption = lastOption
@@ -316,6 +342,64 @@ function parseClaudeTrustDialog(lines: string[], end: number): PaneChoiceMenu | 
   return {
     title: kept[0] ?? TRUST_DIALOG_TITLE,
     contextLines: kept,
+    options: labels.map((label, index) => ({ number: index + 1, label, recommended: false })),
+    selectedIndex: cursorRows[0]!,
+    footerHint: footer,
+    confidence: 'high',
+  }
+}
+
+const ACCOUNT_DIALOG_TITLE_PREFIX = 'This session belongs to another '
+const ACCOUNT_DIALOG_FIRST_ROW = 'Exit Claude Code'
+const COPY_CONFIRM_TITLE = /^(?:Copy this session to|Continue this session as) .+\?$/
+const COPY_CONFIRM_LABELS = ['Continue', 'Go Back']
+const MAX_ACCOUNT_DIALOG_ROWS = 4
+
+/**
+ * PAN-6224: Claude Code's account dialog ("This session belongs to another
+ * account" — ❯ Exit Claude Code / Change login / Copy to … and continue) and
+ * the copy confirmation that follows ("Copy this session to …?" — Continue /
+ * ❯ Go Back). Rows carry no numbers; the footer is the last line, blank lines
+ * may sit between it and the rows, and a ▔ rule tops the dialog. Matched by
+ * exact anchors only. Overdeck never answers either screen by itself: Change
+ * login changes the machine's login under every session, and Copy shares the
+ * history with another account.
+ */
+function parseClaudeAccountDialog(lines: string[], end: number): PaneChoiceMenu | null {
+  const footer = lines[end]!.trim()
+  if (!looksLikeHarnessFooterHint(footer)) return null
+
+  let bottom = end - 1
+  while (bottom >= 0 && lines[bottom]!.trim() === '') bottom -= 1
+  let top = bottom
+  while (top - 1 >= 0 && lines[top - 1]!.trim() !== '' && !SEPARATOR_LINE.test(lines[top - 1]!)) top -= 1
+  if (bottom < 0 || bottom - top + 1 > MAX_ACCOUNT_DIALOG_ROWS) return null
+
+  const rows = lines.slice(top, bottom + 1).map((line) => UNNUMBERED_OPTION_LINE.exec(line))
+  if (rows.some((row) => row === null)) return null
+  const parsed = rows.map((row) => ({ cursor: Boolean(row![1]), label: row![2]!.trim() }))
+  const cursorRows = parsed.map((row, index) => (row.cursor ? index : -1)).filter((index) => index >= 0)
+  if (cursorRows.length !== 1) return null
+  const labels = parsed.map((row) => row.label)
+
+  // Context: up to the dialog's top rule, skipping blank rows, top-down.
+  const contextLines: string[] = []
+  for (let i = top - 1; i >= 0 && top - i <= MAX_TRUST_CONTEXT_SCAN; i -= 1) {
+    const line = lines[i]!.trim()
+    if (SEPARATOR_LINE.test(line)) break
+    if (line === '') continue
+    contextLines.unshift(line)
+  }
+
+  const isAccountDialog = contextLines[0]?.startsWith(ACCOUNT_DIALOG_TITLE_PREFIX) && labels[0] === ACCOUNT_DIALOG_FIRST_ROW
+  const isCopyConfirmation = COPY_CONFIRM_TITLE.test(contextLines[0] ?? '')
+    && labels.length === 2
+    && COPY_CONFIRM_LABELS.every((label) => labels.includes(label))
+  if (!isAccountDialog && !isCopyConfirmation) return null
+
+  return {
+    title: contextLines[0]!,
+    contextLines: contextLines.slice(0, MAX_TRUST_CONTEXT_LINES),
     options: labels.map((label, index) => ({ number: index + 1, label, recommended: false })),
     selectedIndex: cursorRows[0]!,
     footerHint: footer,

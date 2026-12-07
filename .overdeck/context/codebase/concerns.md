@@ -857,7 +857,7 @@ Live landmines a change in this repo can step on. Verified 2026-09-26 (Fly, link
 - **Codex blocks un-annotated MCP tools** (PAN-4933 planning, Codex CLI 0.159.0) — an MCP tool without a
   `readOnlyHint` annotation needs approval: under `approval_policy = "never"` the call fails with "MCP tool call
   requires approval, but approval policy is never" (observed through `codex exec`), and under `on-request` the TUI
-  would prompt (inferred; `codex exec` forces `never`), which wedges an unattended agent. Overdeck's tools carry no annotations, so a server Overdeck provisions into a Codex
+  would prompt (inferred; `codex exec` forces `never`), which wedges an unattended agent. Overdeck's read tools carry `readOnlyHint: true` and its write tools `readOnlyHint: false` (PAN-6237), so write calls still need approval and a server Overdeck provisions into a Codex
   `config.toml` must set `default_tools_approval_mode = "approve"` in its `[mcp_servers.<name>]` table. Codex
   refuses the whole config (the agent never starts) if that key holds anything but `auto`, `prompt`, `writes` or
   `approve`; unknown keys in the table are ignored.

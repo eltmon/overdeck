@@ -30,6 +30,7 @@ function input(overrides: Partial<IsolationPolicyInput> = {}): IsolationPolicyIn
     extraAllowWrite: [],
     agentCacheDir: `${OD}/agent-caches/agent/agent-pan-1`,
     homeSecretPaths: [],
+    overdeckSecretPaths: [],
     homeAllowReadPaths: [],
     ...overrides,
   };
@@ -169,6 +170,17 @@ describe('buildIsolationPolicy (PAN-5754 D-8)', () => {
     expect(policy.denyRead).not.toContain('/home/op/.config/gh');
   });
 
+  it('read-denies the Overdeck home secrets found at launch, and none that is absent (PAN-6231)', () => {
+    const found = [`${OD}/mcp-relay`, `${OD}/push/vapid.json`, `${OD}/browser/profiles`];
+    const policy = buildIsolationPolicy(input({ overdeckSecretPaths: found }));
+    for (const path of found) {
+      expect(policy.denyRead).toContain(path);
+      expect(policy.denyWrite).toContain(path);
+    }
+    const without = buildIsolationPolicy(input());
+    for (const path of found) expect(without.denyRead).not.toContain(path);
+  });
+
   it('serializes the guard hook view of the policy', () => {
     const policy = buildIsolationPolicy(input());
     expect(JSON.parse(serializePolicy(policy))).toEqual({ version: 1, allowWrite: policy.allowWrite, denyWrite: policy.denyWrite });
@@ -228,6 +240,63 @@ describe('resolveIsolationPolicyInput', () => {
     } finally {
       if (previousHome === undefined) delete process.env.HOME;
       else process.env.HOME = previousHome;
+    }
+  });
+
+  it('read-denies browser profiles, keyrings and Overdeck home secrets present at launch, and only those (PAN-6231)', async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), 'pan-6231-home-')));
+    const home = join(dir, 'home');
+    const overdeckHome = join(dir, 'overdeck');
+    const homeEntries = [
+      'snap/firefox/common/.mozilla', 'snap/chromium/common/chromium', '.config/BraveSoftware', '.config/microsoft-edge-beta',
+      '.config/Overdeck', '.var/app/org.mozilla.firefox', '.var/app/com.google.ChromeDev', '.local/share/keyrings', '.netrc',
+      'Library/Application Support/Google/Chrome Canary', 'Library/Application Support/Overdeck',
+    ];
+    const overdeckEntries = ['mcp-relay', 'push/vapid.json', 'browser/profiles', 'triggers.json'];
+    // Entries no list names: a sibling flatpak app, the rest of a snap, and files beside a secret.
+    const unlisted = ['.var/app/org.example.Editor', 'snap/firefox/common/notes', '.config/gh', '.git-credentials'];
+    const overdeckUnlisted = ['push/subscriptions.json', 'browser/host.lock', 'config.yaml'];
+    await mkdir(home);
+    await mkdir(overdeckHome);
+    for (const [root, entries] of [[home, [...homeEntries, ...unlisted]], [overdeckHome, [...overdeckEntries, ...overdeckUnlisted]]] as const) {
+      for (const entry of entries) {
+        await mkdir(join(root, entry, '..'), { recursive: true });
+        await writeFile(join(root, entry), 'secret');
+      }
+    }
+    const emptyHome = join(dir, 'empty-home');
+    const emptyOverdeckHome = join(dir, 'empty-overdeck');
+    await mkdir(emptyHome);
+    await mkdir(emptyOverdeckHome);
+
+    const previous = { HOME: process.env.HOME, OVERDECK_HOME: process.env.OVERDECK_HOME };
+    try {
+      process.env.HOME = home;
+      process.env.OVERDECK_HOME = overdeckHome;
+      const resolved = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, {});
+      expect([...resolved.homeSecretPaths].sort()).toEqual(homeEntries.map((entry) => join(home, entry)).sort());
+      expect([...resolved.overdeckSecretPaths].sort()).toEqual(overdeckEntries.map((entry) => join(overdeckHome, entry)).sort());
+      const policy = buildIsolationPolicy(resolved);
+      for (const entry of homeEntries) expect(policy.denyRead, entry).toContain(join(home, entry));
+      for (const entry of overdeckEntries) expect(policy.denyRead, entry).toContain(join(overdeckHome, entry));
+      // No ancestor of an unlisted entry is denied.
+      for (const path of [...unlisted.map((entry) => join(home, entry)), ...overdeckUnlisted.map((entry) => join(overdeckHome, entry))]) {
+        expect(policy.denyRead.some((denied) => under(path, denied)), path).toBe(false);
+      }
+
+      process.env.HOME = emptyHome;
+      process.env.OVERDECK_HOME = emptyOverdeckHome;
+      const bare = await resolveIsolationPolicyInput({ kind: 'agent', id: 'agent-pan-1' }, dir, {});
+      expect(bare.homeSecretPaths).toEqual([]);
+      expect(bare.overdeckSecretPaths).toEqual([]);
+      const barePolicy = buildIsolationPolicy(bare);
+      for (const entry of homeEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyHome, entry));
+      for (const entry of overdeckEntries) expect(barePolicy.denyRead, entry).not.toContain(join(emptyOverdeckHome, entry));
+    } finally {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
     }
   });
 

@@ -1,29 +1,41 @@
 /**
- * The agent fence on the owner machine (PAN-4650 D-4650-7, widened by PAN-4651 D-4651-2).
+ * The agent fence on the owner machine (PAN-4650 D-4650-7, widened by PAN-4651 D-4651-2,
+ * closed by default in PAN-6231).
  *
- * A `machine` credential whose actor is an agent may start work here only
- * through the work doors (`POST /api/machines/work/conversations`, `/workers`,
- * `/issues/:id/start`), which stamp the asking machine on what they create.
- * It may change a conversation only when that conversation's provenance
- * (`started_by_environment_id`) is the credential's own environment. It stays
- * refused on bare creates (`POST /api/conversations`, `/api/workers`,
- * `/api/lanes`), on `POST /api/machines/work/projects` (operator only), on
- * every other conversation write, on `POST /api/lanes/<name>/reap` (PAN-4638
- * FR-11: the owner's lane reap door checks provenance instead), on
- * `POST /api/lanes/<name>/stop` unless its environment started that lane
- * (a lane stop is a conversation write), on
- * `/ws/terminal` and on `/ws/forward`.
- * `POST /api/workers/:id/stop` passes here: the stop route itself checks the
- * worker's `worker.json` provenance, which is an async read. Operator actors
- * and every other credential pass. The remote request gate and the upgrade
- * handlers call it right after the credential resolves, so it stays
+ * A `machine` credential whose actor is an agent reads here. Every request that
+ * is not `GET` or `HEAD` is refused unless it is one of the doors below, and
+ * `/ws/terminal` and `/ws/forward` are refused outright.
+ *
+ * Doors whose handler judges the caller itself (`OPEN_ROUTES`, `OPEN_PATTERNS`):
+ * - the work doors `POST /api/machines/work/conversations`, `/workers`,
+ *   `/issues/:id/start` and `/lanes`, which stamp the asking machine on what they
+ *   create, and `POST /api/machines/work/lanes/:name/reap`, which checks that stamp;
+ * - `POST /api/workers/:id/stop`: the stop route checks the worker's `worker.json`
+ *   provenance, which is an async read;
+ * - `DELETE /api/machines/self`: a linked machine revokes its own token;
+ * - `POST` and `DELETE /api/versions/self/update`: the handler answers every
+ *   non-operator actor `fleet-update-forbidden`, which Update all reads.
+ *
+ * Doors judged here by provenance (`started_by_environment_id` is the credential's
+ * own environment): a write under `/api/conversations/<name>`, a message to that
+ * conversation as `POST /api/agents/conv-<name>/(message|tell|send-now)`, and
+ * `POST /api/lanes/<name>/stop` (a lane stop is a conversation write).
+ *
+ * So bare creates (`POST /api/conversations`, `/api/workers`, `/api/lanes`),
+ * `POST /api/machines/work/projects` (operator only), `POST /api/lanes/<name>/reap`
+ * (PAN-4638 FR-11: the owner's lane reap door checks provenance instead) and every
+ * other write a machine token's scopes reach stay refused. A new route is refused
+ * until it is added here and classified in `link-fence.test.ts`.
+ *
+ * Operator actors and every other credential pass. The remote request gate and the
+ * upgrade handlers call it right after the credential resolves, so it stays
  * synchronous: the provenance lookup is a synchronous `overdeck.db` read.
  */
 import { conversationStartedBy } from '../../lib/overdeck/conversation-provenance.js';
 import type { DashboardCredential } from './routes/dashboard-auth.js';
 
 export const AGENT_FENCED = 'agent-fenced';
-export const AGENT_FENCED_MESSAGE = 'An agent on a linked machine cannot change conversations on this machine';
+export const AGENT_FENCED_MESSAGE = 'An agent on a linked machine can only read this machine and work with what its own machine started here';
 
 export interface LinkActorFenceDeps {
   /** The environment id that started a conversation through a work door; null when it started here or is unknown. */
@@ -34,21 +46,31 @@ const DEFAULT_DEPS: LinkActorFenceDeps = { conversationStartedBy };
 
 const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward']);
 
-/** Creates an agent actor must route through a work door so the new work is stamped. */
-const FENCED_CREATES: ReadonlySet<string> = new Set([
-  'POST /api/conversations',
-  'POST /api/workers',
-  'POST /api/lanes',
-  'POST /api/machines/work/projects',
+/** `METHOD path` pairs open to an agent actor: each handler judges the caller itself (see the module header). */
+const OPEN_ROUTES: ReadonlySet<string> = new Set([
+  'POST /api/machines/work/conversations',
+  'POST /api/machines/work/workers',
+  'POST /api/machines/work/lanes',
+  'DELETE /api/machines/self',
+  'POST /api/versions/self/update',
+  'DELETE /api/versions/self/update',
 ]);
+
+/** The open doors that carry a name; one segment per name, as the router matches. */
+const OPEN_PATTERNS: readonly RegExp[] = [
+  /^POST \/api\/machines\/work\/issues\/[^/]+\/start$/,
+  /^POST \/api\/machines\/work\/lanes\/[^/]+\/reap$/,
+  /^POST \/api\/workers\/[^/]+\/stop$/,
+];
 
 const CONVERSATION_PREFIX = '/api/conversations/';
 
-/** PAN-4638 FR-11: home's lane reap; an agent on a link reaps through the owner's provenance-checked door. */
-const LANE_REAP_PATH = /^\/api\/lanes\/[^/]+\/reap$/;
-
 /** PAN-4638: home's lane stop, a conversation write judged by the lane's provenance. */
 const LANE_STOP_PATH = /^\/api\/lanes\/([^/]+)\/stop$/;
+
+/** A message to an agent; `conv-<name>` as the agent names a conversation (PAN-6231). */
+const AGENT_MESSAGE_PATH = /^\/api\/agents\/[^/]+\/(?:message|tell|send-now)$/;
+const CONVERSATION_AGENT_PREFIX = 'conv-';
 
 /** `'/api/lanes/<ref>/stop'` → the names the route may resolve `<ref>` to (it strips a `conv-` prefix); null otherwise. */
 function laneStopNamesOf(pathname: string): string[] | null {
@@ -63,6 +85,19 @@ function laneStopNamesOf(pathname: string): string[] | null {
 function conversationNameOf(pathname: string): string | null {
   if (!pathname.toLowerCase().startsWith(CONVERSATION_PREFIX)) return null;
   const name = pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '';
+  return name === '' ? null : name;
+}
+
+/**
+ * `'/api/agents/conv-<name>/(message|tell|send-now)'` → `<name>`, the one conversation whose
+ * session the route writes to; null for any other path and for an agent that is not a conversation.
+ */
+function messagedConversationOf(pathname: string): string | null {
+  if (!AGENT_MESSAGE_PATH.test(pathname.toLowerCase())) return null;
+  // The route's param keeps its case, so the id comes from the path as sent.
+  const id = pathname.split('/')[3] ?? '';
+  if (!id.startsWith(CONVERSATION_AGENT_PREFIX)) return null;
+  const name = id.slice(CONVERSATION_AGENT_PREFIX.length);
   return name === '' ? null : name;
 }
 
@@ -89,13 +124,16 @@ export function linkActorFence(
   if (credential?.kind !== 'machine' || credential.actor === 'operator') return null;
   const lower = pathname.toLowerCase();
   if (FENCED_SOCKETS.has(lower)) return AGENT_FENCED;
-  if (FENCED_CREATES.has(`${method} ${lower}`)) return AGENT_FENCED;
   if (method === 'GET' || method === 'HEAD') return null;
-  if (lower === '/api/conversations') return AGENT_FENCED;
-  if (method === 'POST' && LANE_REAP_PATH.test(lower)) return AGENT_FENCED;
-  const laneStop = method === 'POST' ? laneStopNamesOf(pathname) : null;
-  if (laneStop) return laneStop.some((candidate) => startedByCaller(candidate, credential.environmentId, deps)) ? null : AGENT_FENCED;
+  const surface = `${method} ${lower}`;
+  if (OPEN_ROUTES.has(surface) || OPEN_PATTERNS.some((pattern) => pattern.test(surface))) return null;
+  const ownWork = (name: string): boolean => startedByCaller(name, credential.environmentId, deps);
+  if (method === 'POST') {
+    const laneStop = laneStopNamesOf(pathname);
+    if (laneStop) return laneStop.some(ownWork) ? null : AGENT_FENCED;
+    const messaged = messagedConversationOf(pathname);
+    if (messaged !== null) return ownWork(messaged) ? null : AGENT_FENCED;
+  }
   const name = conversationNameOf(pathname);
-  if (name === null) return null;
-  return startedByCaller(name, credential.environmentId, deps) ? null : AGENT_FENCED;
+  return name !== null && ownWork(name) ? null : AGENT_FENCED;
 }

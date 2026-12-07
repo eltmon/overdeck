@@ -204,6 +204,99 @@ describe('authorize and approvals (D-5, D-6)', () => {
   });
 });
 
+describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
+  const TTL = 10 * 60_000;
+  let expired: ReturnType<typeof vi.fn>;
+
+  /** Register with real timers (the store writes files), then fake setTimeout and Date for the approvals. */
+  async function expiringService(): Promise<string> {
+    expired = vi.fn();
+    // Read the clock at call time, so the fake Date installed below applies.
+    service = serviceModule.createMcpOAuthService({ now: () => Date.now(), onApprovalExpired: expired });
+    const clientId = await register('Cursor');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    return clientId;
+  }
+
+  it('reports a pending approval once when it expires', async () => {
+    const clientId = await expiringService();
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    await vi.advanceTimersByTimeAsync(TTL - 1);
+    expect(expired).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(expired).toHaveBeenCalledTimes(1);
+    expect(expired).toHaveBeenCalledWith(expect.objectContaining({ id: outcome.requestId, clientName: 'Cursor', approvalCode: outcome.approvalCode }));
+  });
+
+  it('counts the expiry from the stored expiresAt, not from when the timer was set (CodeRabbit)', async () => {
+    const clientId = await expiringService();
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    const expiresAt = Date.parse(service.listApprovals()[0]!.expiresAt);
+    await vi.advanceTimersByTimeAsync(expiresAt - Date.now() - 1);
+    expect(expired).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(expired).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing for an approval approved or denied before it expires', async () => {
+    const clientId = await expiringService();
+    const approved = await startSignIn(clientId);
+    const denied = await startSignIn(clientId);
+    expect(service.decideApproval(approved, 'approve', 'read')).toEqual({ ok: true, status: 'approved' });
+    expect(service.decideApproval(denied, 'deny', undefined)).toEqual({ ok: true, status: 'denied' });
+    await vi.advanceTimersByTimeAsync(TTL * 2);
+    expect(expired).not.toHaveBeenCalled();
+  });
+
+  it('reports nothing for the approval the 20-approval cap evicts', async () => {
+    const clientId = await expiringService();
+    const first = await startSignIn(clientId);
+    for (let i = 0; i < 20; i += 1) await startSignIn(clientId);
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(expired).toHaveBeenCalledTimes(20);
+    expect(expired.mock.calls.some(([view]) => (view as { id: string }).id === first)).toBe(false);
+  });
+
+  it('the default instance writes an activity entry, from an unref\'d timer', async () => {
+    const emitActivityEntry = vi.fn();
+    vi.resetModules();
+    vi.doMock('../../../../src/lib/activity-logger.js', async (importOriginal) => ({
+      ...(await importOriginal<typeof import('../../../../src/lib/activity-logger.js')>()),
+      emitActivityEntry,
+    }));
+    registry = await import('../../../../src/lib/access-tokens.js');
+    store = await import('../../../../src/lib/mcp/oauth-store.js');
+    serviceModule = await import('../../../../src/lib/mcp/oauth-service.js');
+    service = serviceModule.mcpOAuthService;
+    const clientId = await register('Cursor');
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const fakeSetTimeout = globalThis.setTimeout;
+    const unrefs: number[] = [];
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((handler: () => void, ms?: number) => {
+      const timer = fakeSetTimeout(handler, ms);
+      const unref = timer.unref;
+      timer.unref = () => {
+        unrefs.push(ms ?? 0);
+        return unref?.call(timer) ?? timer;
+      };
+      return timer;
+    }) as typeof setTimeout);
+    const outcome = await service.authorize(authorizeParams(clientId));
+    if (outcome.kind !== 'page') throw new Error(outcome.kind);
+    // The delay runs to the stored expiresAt, so it is the TTL less the real time authorize took.
+    expect(unrefs.some((ms) => ms > TTL - 60_000 && ms <= TTL)).toBe(true);
+    await vi.advanceTimersByTimeAsync(TTL);
+    expect(emitActivityEntry).toHaveBeenCalledTimes(1);
+    const entry = emitActivityEntry.mock.calls[0]![0] as { level: string; message: string; details: string };
+    expect(entry.level).toBe('warn');
+    expect(entry.message).toBe(`MCP sign-in from Cursor (Grok Bot registers as Cursor) expired unapproved (code ${outcome.approvalCode})`);
+    expect(JSON.parse(entry.details)).toEqual({ clientId, redirectHost: '127.0.0.1:8123', approvalCode: outcome.approvalCode });
+    vi.doUnmock('../../../../src/lib/activity-logger.js');
+  });
+});
+
 describe('code exchange (D-7)', () => {
   it('consumes a code on a wrong verifier, so the right verifier then fails too', async () => {
     const clientId = await register();

@@ -2,6 +2,18 @@ import { render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DomainEvent } from '@overdeck/contracts';
+const showPendingInputNotification = vi.hoisted(() => vi.fn());
+vi.mock('./hooks/usePermissionNotifications', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./hooks/usePermissionNotifications')>();
+  return {
+    ...actual,
+    showPendingInputNotification: (...args: Parameters<typeof actual.showPendingInputNotification>) => {
+      showPendingInputNotification(...args);
+      actual.showPendingInputNotification(...args);
+    },
+  };
+});
+
 import { AppLiveStoreHost, countRunningAgents } from './AppLiveStoreHost';
 import { useDashboardStore } from '../lib/store';
 import { NOTHING_SETTLED, settleAgentPendingInput, useAgentPendingInputGate } from '../lib/agentPendingInputGate';
@@ -75,6 +87,21 @@ describe('AppLiveStoreHost', () => {
     applyStoreEvents([nonTitleIssueEvent(2)]);
 
     expect(counter.count('host')).toBe(0);
+  });
+
+  it('announces a waiting MCP sign-in for a root viewer (PAN-6236 FR-7)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/anywhere/status')) return Response.json({ viewer: { kind: 'root-session' } });
+      if (url.includes('/api/mcp-oauth/approvals')) {
+        return Response.json({ approvals: [{ id: 'approval-1', clientId: 'c', clientName: 'Cursor', redirectHost: 'grok.com', requestedLevel: 'read', approvalCode: 'XKWS-YKCA', createdAt: TIMESTAMP, expiresAt: TIMESTAMP }] });
+      }
+      return Response.json([]);
+    }));
+    renderWithClient(<AppLiveStoreHost />);
+    await vi.waitFor(() => expect(showPendingInputNotification).toHaveBeenCalledWith(
+      'mcp-sign-in::approval-1', 'Cursor (Grok Bot registers as Cursor) wants to sign in', expect.stringContaining('XKWS-YKCA'), expect.any(Function),
+    ));
   });
 
   it('opens the AskUserQuestion dialog for an agent whose enrichment carries one', async () => {

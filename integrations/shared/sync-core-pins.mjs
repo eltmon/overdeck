@@ -3,6 +3,8 @@
 // root package.json version. A pin is the core package name, an "@" and a semver, or the
 // OVERDECK_CORE_VERSION:-<semver>} shell default. Placeholders such as "@<version>" and
 // "@<pin>" are never pins, so they are never changed.
+// PAN-6235 D-4: the script also stamps the "version" of the Claude Code and Codex plugin
+// manifests (VERSION_MANIFESTS), and each such version counts as one pin.
 // --check writes nothing and exits 1 when a pin differs or when no pin exists.
 // --root <dir> runs against another repository root (tests).
 import { readdir, readFile, writeFile } from 'node:fs/promises';
@@ -17,6 +19,15 @@ const PIN_PATTERNS = [
   { pattern: new RegExp(String.raw`(@overdeck\/core@)(${SEMVER})`, 'g'), replace: (v) => (_pin, prefix) => `${prefix}${v}` },
   { pattern: new RegExp(String.raw`(OVERDECK_CORE_VERSION:-)(${SEMVER})(\})`, 'g'), replace: (v) => (_pin, prefix, _found, suffix) => `${prefix}${v}${suffix}` },
 ];
+// PAN-6235 D-4: Claude Code and Codex cache a plugin by its manifest version, so it follows the core version.
+const VERSION_MANIFESTS = new Set([
+  'integrations/claude-code/.claude-plugin/plugin.json',
+  'integrations/codex/plugin.json',
+]);
+const MANIFEST_VERSION = {
+  pattern: new RegExp(String.raw`("version"\s*:\s*")(${SEMVER})(")`, 'g'),
+  replace: (v) => (_pin, prefix, _found, suffix) => `${prefix}${v}${suffix}`,
+};
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'build', '.venv', 'venv', '__pycache__', '.pytest_cache', '.git']);
 const SKIP_FILES = new Set(['package-lock.json']);
 
@@ -61,15 +72,15 @@ async function listFiles(dir) {
 const lineOf = (text, index) => text.slice(0, index).split('\n').length;
 
 /** Returns each pin found in text and the text with every pin set to version. */
-function scan(text, version) {
+function scan(text, version, patterns) {
   const pins = [];
-  for (const { pattern } of PIN_PATTERNS) {
+  for (const { pattern } of patterns) {
     for (const match of text.matchAll(pattern)) {
       pins.push({ line: lineOf(text, match.index), found: match[2] });
     }
   }
   let next = text;
-  for (const { pattern, replace } of PIN_PATTERNS) {
+  for (const { pattern, replace } of patterns) {
     next = next.replace(pattern, replace(version));
   }
   return { pins, next };
@@ -90,9 +101,11 @@ if (!parsed) {
     const results = [];
     for (const fullPath of (await listFiles(join(root, 'integrations'))).sort()) {
       const text = await readFile(fullPath, 'utf-8');
-      const { pins, next } = scan(text, version);
+      const path = relative(root, fullPath).split(sep).join('/');
+      const patterns = VERSION_MANIFESTS.has(path) ? [...PIN_PATTERNS, MANIFEST_VERSION] : PIN_PATTERNS;
+      const { pins, next } = scan(text, version, patterns);
       if (pins.length > 0) {
-        results.push({ fullPath, path: relative(root, fullPath).split(sep).join('/'), pins, text, next });
+        results.push({ fullPath, path, pins, text, next });
       }
     }
     const total = results.reduce((sum, { pins }) => sum + pins.length, 0);

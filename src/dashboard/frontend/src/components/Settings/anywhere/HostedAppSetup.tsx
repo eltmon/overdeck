@@ -7,6 +7,7 @@
  */
 import { HOSTED_APPS, HOSTED_APP_DEFAULT_NAME, hostedAppSteps, type HostedApp } from './botSnippets';
 import { CopyField } from './McpUrlDialog';
+import { HostedAppActions } from './HostedAppActions';
 
 interface HostedAppSetupProps {
   app: HostedApp;
@@ -37,6 +38,7 @@ export function HostedAppSetup({ app, result }: HostedAppSetupProps) {
           {result.viaRelay && (
             <p className="text-xs text-muted-foreground">This URL goes through the overdeck.ai relay. No Tailscale needed.</p>
           )}
+          <HostedAppActions app={app} url={result.url} name={result.name || HOSTED_APP_DEFAULT_NAME} />
           <ol className="list-decimal space-y-1 pl-5 text-xs text-foreground">
             {hostedAppSteps({ app, url: result.url, name: result.name || HOSTED_APP_DEFAULT_NAME }).map((step) => (
               <li key={step}>{step}</li>

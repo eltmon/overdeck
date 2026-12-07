@@ -189,7 +189,11 @@ describe('remote request gate with channels', () => {
       .toEqual({ status: 401 });
     expect(remoteGateRejection(request('GET', '/api/issues', bearer(machineToken)), LINK)).toBeNull();
     expect(remoteGateRejection(request('GET', '/api/conversations', bearer(machineToken)), LINK)).toBeNull();
-    expect(remoteGateRejection(request('POST', '/api/access-tokens', bearer(machineToken)), LINK)).toEqual({ status: 403, missingScope: 'admin' });
+    expect(remoteGateRejection(request('GET', '/api/access-tokens', bearer(machineToken)), LINK)).toEqual({ status: 403, missingScope: 'admin' });
+    expect(remoteGateRejection(request('POST', '/api/access-tokens', { ...bearer(machineToken), 'x-overdeck-link-actor': 'operator' }), LINK))
+      .toEqual({ status: 403, missingScope: 'admin' });
+    // PAN-6231: a request with no actor stamp is an agent's, and the fence refuses its writes.
+    expect(remoteGateRejection(request('POST', '/api/access-tokens', bearer(machineToken)), LINK)).toEqual({ status: 403, code: 'agent-fenced' });
     expect(remoteGateRejection(request('GET', '/api/issues', bearer(machineToken)), OTHER_LINK)).toEqual({ status: 401 });
     // The same bearer on a plain LAN socket is nobody.
     expect(remoteGateRejection(request('GET', '/api/issues', bearer(machineToken)), null)).toEqual({ status: 401 });

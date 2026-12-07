@@ -5,8 +5,8 @@ const { capturePaneTextMock, deliverAgentMessageMock } = vi.hoisted(() => ({
   deliverAgentMessageMock: vi.fn(),
 }));
 
-vi.mock('../../../../src/lib/tmux.js', () => ({
-  capturePane: capturePaneTextMock,
+vi.mock('../../../../src/lib/terminal-backends/agent-pane-io.js', () => ({
+  readAgentPaneText: capturePaneTextMock,
 }));
 
 vi.mock('../../../../src/lib/agents.js', () => ({
@@ -74,6 +74,13 @@ describe('deliverResumeContractUnlessGated', () => {
       .resolves.toBe('delivered');
     expect(deliverAgentMessageMock).toHaveBeenCalledOnce();
     expect(deliverAgentMessageMock).toHaveBeenCalledWith(SESSION, CONTRACT, CALLER, METHOD);
+  });
+
+  it('reads the pane through readAgentPaneText with the visible source (PAN-6224)', async () => {
+    capturePaneTextMock.mockResolvedValue(CLEAR_COMPOSER);
+
+    await deliverResumeContractUnlessGated(SESSION, CONTRACT, CALLER, METHOD);
+    expect(capturePaneTextMock).toHaveBeenCalledWith(SESSION, 90, undefined, 'visible');
   });
 
   it('fails open and attempts delivery when pane capture rejects', async () => {

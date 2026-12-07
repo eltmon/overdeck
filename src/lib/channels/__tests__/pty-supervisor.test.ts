@@ -212,6 +212,24 @@ describe.skipIf(isBun)('injectPtyMessage', () => {
     expect(fake.writes).toEqual(['hello   world', '\r']);
   });
 
+  it('writes the content with its control characters replaced and only its own Enter (PAN-6231)', async () => {
+    vi.useFakeTimers();
+    const fake = createFakePty();
+    const sanitized = 'first part\uFFFD[201~second\uFFFD201~part\uFFFD\uFFFD\uFFFD\nnext\tline\nlast line';
+
+    const delivered = injectPtyMessage(
+      fake.child,
+      'agent-unit-control',
+      { content: 'first part\x1b[201~second\u009b201~part\x00\x03\x7f\r\nnext\tline\rlast line', echo: false },
+    );
+    expect(fake.writes).toEqual([sanitized]);
+    fake.emit('last line');
+    await vi.advanceTimersByTimeAsync(400);
+
+    await expect(delivered).resolves.toBeUndefined();
+    expect(fake.writes).toEqual([sanitized, '\r']);
+  });
+
   it('retries Enter when the payload remains in the active composer', async () => {
     vi.useFakeTimers();
     const fake = createFakePty();

@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "overdeck": {
+      "url": "https://${OVERDECK_LABEL}.mcp.overdeck.ai/mcp"
+    }
+  }
+}

@@ -68,14 +68,29 @@ export function toSharedMessage(message: ChatMessage): SharedMessage {
   return shared
 }
 
+// eslint-disable-next-line no-control-regex
+const PROMPT_CONTROL_CHARACTER = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/
+
+/**
+ * True when `text` holds a C0 control other than tab, newline and carriage return, DEL or a C1
+ * control (PAN-6231). These are the characters the host replaces before text reaches a terminal
+ * (`sanitizePanePasteText` in `src/lib/terminal-backends/pane-paste-text.ts`); a shared prompt or
+ * draft that holds one is refused instead of altered. Line endings are normalized there, not refused.
+ */
+export function hasPromptControlCharacter(text: string): boolean {
+  return PROMPT_CONTROL_CHARACTER.test(text)
+}
+
 /**
  * `null` when a shared prompt may be delivered; the refusal reason otherwise (D-9). A leading `/`, `!`
- * or `#` would reach a composer command, a shell command or a memory note, so it is refused.
+ * or `#` would reach a composer command, a shell command or a memory note, so it is refused. A prompt
+ * that holds a control character (`hasPromptControlCharacter`) is refused too.
  */
 export function sharedPromptRefusal(text: string): "invalid_prompt" | "too_long" | null {
   const trimmed = text.trim()
   if (trimmed.length === 0) return "invalid_prompt"
   if (text.length > SHARED_PROMPT_MAX_CHARS) return "too_long"
+  if (hasPromptControlCharacter(text)) return "invalid_prompt"
   const first = trimmed[0]
   return first === "/" || first === "!" || first === "#" ? "invalid_prompt" : null
 }
@@ -86,7 +101,7 @@ export function readDraftPayload(value: unknown): DraftPayload | null {
   const { authorGithubId, authorLogin, text, updatedAt } = value
   if (!isPositiveInteger(authorGithubId)) return null
   if (typeof authorLogin !== "string") return null
-  if (typeof text !== "string" || text.length > SHARED_PROMPT_MAX_CHARS) return null
+  if (typeof text !== "string" || text.length > SHARED_PROMPT_MAX_CHARS || hasPromptControlCharacter(text)) return null
   if (typeof updatedAt !== "number" || !Number.isFinite(updatedAt)) return null
   return { authorGithubId, authorLogin, text, updatedAt }
 }

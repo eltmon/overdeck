@@ -14,12 +14,19 @@
  * family revocation run through one serialized queue, so two refreshes of the
  * same sign-in never interleave.
  *
+ * An approval left pending until it expires calls `deps.onApprovalExpired`
+ * from a per-approval timer (PAN-6236 FR-7); the default instance writes an
+ * activity entry naming the client and the approval code. A restart drops
+ * in-flight approvals with their timers, so it records no expiry.
+ *
  * `createMcpOAuthService(deps)` takes the clock and the random source so tests
  * can move time; `mcpOAuthService` is the default instance. A store or
  * registry failure becomes a 500 `server_error` and one `console.error` line
  * that names the file, never a token.
  */
 import { createHash, randomBytes as cryptoRandomBytes, timingSafeEqual } from 'node:crypto';
+
+import { mcpClientLabel } from '@overdeck/contracts';
 
 import {
   ACCESS_TOKEN_PREFIX,
@@ -29,6 +36,7 @@ import {
   revokeAccessToken,
   revokeAccessTokensMatching,
 } from '../access-tokens.js';
+import { emitActivityEntry } from '../activity-logger.js';
 import {
   ACCESS_TOKEN_TTL_MS,
   APPROVAL_TTL_MS,
@@ -52,6 +60,8 @@ import { MAX_PRIOR_REFRESH_HASHES, mutateMcpOAuthData, readMcpOAuthData, type OA
 export interface McpOAuthServiceDeps {
   now(): number;
   randomBytes(size: number): Buffer;
+  /** PAN-6236 FR-7 (c): an approval reached its expiry still pending. */
+  onApprovalExpired(approval: PendingApprovalView): void;
 }
 
 type ErrorBody = { error: string; error_description?: string };
@@ -133,6 +143,8 @@ interface Approval {
   expiresAt: number;
   status: 'pending' | 'approved' | 'denied';
   code?: string;
+  /** Fires at expiry to record an approval nobody decided; cleared by a decision or eviction. */
+  timer?: ReturnType<typeof setTimeout>;
 }
 
 interface AuthorizationCode {
@@ -174,6 +186,7 @@ function logFailure(error: unknown): void {
 export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): McpOAuthService {
   const now = deps.now ?? Date.now;
   const randomBytes = deps.randomBytes ?? cryptoRandomBytes;
+  const onApprovalExpired = deps.onApprovalExpired ?? (() => undefined);
   const approvals = new Map<string, Approval>();
   const codes = new Map<string, AuthorizationCode>();
   let queue: Promise<unknown> = Promise.resolve();
@@ -331,7 +344,10 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       return { kind: 'redirect', location: redirectWith(redirectUri, { error: checked.error, error_description: checked.description, state: echo }) };
     }
     const pending = [...approvals.values()].filter((approval) => approval.status === 'pending');
-    if (pending.length >= MAX_PENDING_APPROVALS) approvals.delete(pending[0]!.id);
+    if (pending.length >= MAX_PENDING_APPROVALS) {
+      clearTimeout(pending[0]!.timer);
+      approvals.delete(pending[0]!.id);
+    }
     const approval: Approval = {
       id: randomBytes(16).toString('hex'),
       approvalCode: formatApprovalCode(randomBytes(8)),
@@ -346,6 +362,12 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       status: 'pending',
     };
     approvals.set(approval.id, approval);
+    const timer = setTimeout(() => {
+      const current = approvals.get(approval.id);
+      if (current?.status === 'pending') onApprovalExpired(viewOf(current));
+    }, Math.max(0, approval.expiresAt - now())); // From the stored expiry: the store read above may have taken a while.
+    timer.unref?.();
+    approval.timer = timer;
     return { kind: 'page', requestId: approval.id, approvalCode: approval.approvalCode, clientName: client.name, redirectHost: new URL(redirectUri).host };
   }
 
@@ -363,22 +385,26 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     return { status: 'approved', redirect: redirectWith(approval.redirectUri, { code: code.value, state: approval.state }) };
   }
 
+  function viewOf(approval: Approval): PendingApprovalView {
+    return {
+      id: approval.id,
+      clientId: approval.clientId,
+      clientName: approval.clientName,
+      redirectHost: new URL(approval.redirectUri).host,
+      requestedLevel: approval.requestedLevel,
+      approvalCode: approval.approvalCode,
+      createdAt: iso(approval.createdAt),
+      expiresAt: iso(approval.expiresAt),
+    };
+  }
+
   function listApprovals(): PendingApprovalView[] {
     const at = now();
     cleanup(at);
     return [...approvals.values()]
       .filter((approval) => approval.status === 'pending' && at < approval.expiresAt)
       .sort((a, b) => a.createdAt - b.createdAt)
-      .map((approval) => ({
-        id: approval.id,
-        clientId: approval.clientId,
-        clientName: approval.clientName,
-        redirectHost: new URL(approval.redirectUri).host,
-        requestedLevel: approval.requestedLevel,
-        approvalCode: approval.approvalCode,
-        createdAt: iso(approval.createdAt),
-        expiresAt: iso(approval.expiresAt),
-      }));
+      .map(viewOf);
   }
 
   function decideApproval(id: string, decision: unknown, level: unknown): DecideResult {
@@ -388,6 +414,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     if (!approval || (approval.status === 'pending' && at >= approval.expiresAt)) return { ok: false, status: 404, error: 'unknown or expired sign-in request' };
     if (approval.status !== 'pending') return { ok: false, status: 409, error: `this sign-in request was already ${approval.status}` };
     if (decision === 'deny') {
+      clearTimeout(approval.timer);
       approval.status = 'denied';
       return { ok: true, status: 'denied' };
     }
@@ -403,6 +430,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       expiresAt: at + CODE_TTL_MS,
       used: false,
     });
+    clearTimeout(approval.timer);
     approval.status = 'approved';
     approval.code = value;
     return { ok: true, status: 'approved' };
@@ -581,4 +609,14 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
   return { registerClient, authorize, approvalStatus, listApprovals, decideApproval, exchangeCode, refresh, revokeToken, revokeFamily, issueHeadless, listSignIns };
 }
 
-export const mcpOAuthService: McpOAuthService = createMcpOAuthService();
+/** PAN-6236 FR-7 (c): the activity entry for a sign-in that expired before anyone approved it. */
+export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
+  emitActivityEntry({
+    source: 'dashboard',
+    level: 'warn',
+    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved (code ${approval.approvalCode})`,
+    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost, approvalCode: approval.approvalCode }),
+  });
+}
+
+export const mcpOAuthService: McpOAuthService = createMcpOAuthService({ onApprovalExpired: emitApprovalExpiredEntry });

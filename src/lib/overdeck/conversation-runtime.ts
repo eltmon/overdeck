@@ -1184,15 +1184,14 @@ export async function handleConversationResume(
       if (caps.contextChannel === 'initial-message-envelope' && !conv.bareContext) {
         await deliverMandatoryKimiResumeContext(conv.tmuxSession, conv.cwd, method);
       }
-      // The harness may open its own blocking gate on resume. The operator owns
-      // that answer, so the contract delivery seam skips rather than races it.
+      // PAN-6224: delivery waits for the composer or a known dialog and never types into a dialog.
       const resumeContractResult = await deliverResumeNoticeOrKickoff(conv, {
         text: `CONVERSATION RESUME: ${buildResumeContract(resumeCause)}`, caller: 'conversation-resume', method, send: sendResumeContract,
       }, deps.deliverKickoff);
       if (caps.resumeContractMustLand) assertKimiResumeContractResult(resumeContractResult);
       markConversationActive(name);
       clearConversationStop(name); // PAN-5673
-      return jsonResponse({ ...conv, status: 'active', model: model ?? conv.model, effort: getConversationByName(name)?.effort ?? conv.effort, harness, reattached: false, sessionAlive: true, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
+      return jsonResponse({ ...conv, status: 'active', model: model ?? conv.model, effort: getConversationByName(name)?.effort ?? conv.effort, harness, reattached: false, sessionAlive: true, resumeNotice: resumeContractResult, ...(requestedName !== name ? { redirectedFrom: requestedName } : {}) });
     } catch (error) {
       // PAN-1837: a failed capture must not leave a running session with no owned native identity.
       if (caps.stopRuntimeOnStartFailure) await stopConversationRuntime(conv, name);

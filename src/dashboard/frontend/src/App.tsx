@@ -12,6 +12,7 @@ import { sharedRouteCode } from './components/chat/sharing/joinApi';
 import { SharedConversationRoute } from './components/chat/sharing/SharedConversationView';
 import { SearchModal } from './components/search/SearchModal';
 import { CommandPalette, type ConversationPaletteOpenRequest } from './components/CommandPalette';
+import { CookieImportWizardHost } from './components/browser-import/CookieImportWizardHost';
 import { NO_PROJECT_KEY } from './components/CommandDeck/projectsData';
 import { clearLastProjectKey, initialProjectKey, isKnownProjectKey, readAllProjectsDeck, readLastProjectKey, rememberDeckSelection } from './lib/lastProject';
 import { IssueDrawer } from './components/drawer/IssueDrawer';
@@ -919,6 +920,9 @@ export default function App() {
         includeCompletedFilter={false}
         projectPrefix={activeTab === 'command-deck' ? searchProjectPrefix : null}
       />
+
+      {/* PAN-6045: the cookie-import wizard, opened from Settings, the palette, the new-tab page and New profile. */}
+      <CookieImportWizardHost onNavigate={(tab) => setActiveTab(tab as Tab)} />
 
       {/* Command Palette — Cmd+K / Ctrl+K */}
       <CommandPalette

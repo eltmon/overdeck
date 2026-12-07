@@ -370,6 +370,26 @@ describe('HerdrBackend.prompt steer submit (PAN-4292)', () => {
     expect(log.map((call) => call.method)).toEqual(['agent.get', 'agent.prompt']);
   });
 
+  it('sends agent.prompt the text with its control characters replaced (PAN-6231)', async () => {
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'agent.get') return { agent: { pane_id: 'w1:p2', agent_status: 'working', tokens: {} } };
+      return {};
+    });
+
+    const result = await Effect.runPromise(
+      new HerdrBackend(api as never).prompt(
+        { agentName: 'a' },
+        'queue this\x1b[201~and that\u009b201~too\x00\r\nnext\tline\rlast',
+        { messageId: 's4', sender },
+      ),
+    );
+
+    expect(result).toMatchObject({ delivered: true, messageId: 's4' });
+    expect(log.filter((call) => call.method === 'agent.prompt').map((call) => call.params['text'])).toEqual([
+      'queue this\uFFFD[201~and that\uFFFD201~too\uFFFD\nnext\tline\nlast',
+    ]);
+  });
+
   it('routes an idle Claude Code pane through the paste-verify-submit routine instead of agent.prompt (PAN-4492)', async () => {
     const text = 'queue this';
     let submitted = false;

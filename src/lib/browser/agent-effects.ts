@@ -8,8 +8,9 @@
 // navigation; `domcontentloaded`, a main-frame `requestfailed` that is not ERR_ABORTED, or a
 // `download` ends it); popups and blocked popups come from the host's tab events; the effects
 // shape is Overdeck's `BrowserAutomationEffects` (url/title as from→to, counts for blocked
-// popups and downloads, the pending dialog and file chooser); Orca's passkey and print effects
-// are not ported (P10, P7); `expectUrl` refuses a step whose tab URL differs.
+// popups and downloads, the pending dialog and file chooser); Orca's passkey effect is not
+// ported (P10); PAN-6043 (P7) adds `blockedPrints`, the `window.print()` calls refused during the
+// action, from tab-print.ts; `expectUrl` refuses a step whose tab URL differs.
 import type { BrowserAutomationEffects, BrowserTabEvent } from '@overdeck/contracts';
 import type { ConsoleMessage, Page, Request } from 'playwright-core';
 
@@ -36,6 +37,8 @@ export interface ActionEffectsHost {
   readonly fileChooser: () => { readonly multiple: boolean; readonly accept: string } | null;
   /** The page's change against the agent's snapshot baseline; null when it cannot be read. */
   readonly pageChange?: () => Promise<{ readonly added: string[]; readonly removed: string[] } | null>;
+  /** PAN-6043 (D-12): how many `window.print()` calls the tab has refused so far. */
+  readonly blockedPrints?: () => number;
 }
 
 export interface ActionEffectsOptions {
@@ -67,7 +70,7 @@ export async function runWithActionEffects<T>(
 ): Promise<{ readonly result: T; readonly effects: BrowserAutomationEffects }> {
   const expected = options.expectUrl;
   if (expected !== undefined && host.page.url() !== expected) throw urlMismatch(host.page.url(), expected, false);
-  const start = { url: host.page.url(), title: await host.page.title().catch(() => '') };
+  const start = { url: host.page.url(), title: await host.page.title().catch(() => ''), blockedPrints: host.blockedPrints?.() ?? 0 };
   const watch = watchPage(host.page);
   const events: BrowserTabEvent[] = [];
   const unobserve = host.observeTabEvents((event) => events.push(event));
@@ -91,7 +94,7 @@ async function settle(
   host: ActionEffectsHost,
   watch: PageWatch,
   events: readonly BrowserTabEvent[],
-  start: { readonly url: string; readonly title: string },
+  start: { readonly url: string; readonly title: string; readonly blockedPrints: number },
 ): Promise<BrowserAutomationEffects> {
   const navigationDeadline = Date.now() + NAVIGATION_SETTLE_MS;
   await delay(NAVIGATION_START_GRACE_MS);
@@ -123,6 +126,7 @@ async function settle(
     newTabs: newTabs.slice(0, LIST_ITEMS),
     blockedPopups: events.filter((event) => event.type === 'popupBlocked' && event.tabId === host.tabId).length,
     downloads: watch.downloads(),
+    blockedPrints: (host.blockedPrints?.() ?? 0) - start.blockedPrints,
     consoleErrors: watch.consoleErrors.map((error) => clip(error)),
     dialog: host.dialog(),
     fileChooser: host.fileChooser(),

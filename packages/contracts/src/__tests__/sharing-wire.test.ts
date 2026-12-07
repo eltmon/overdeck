@@ -11,6 +11,7 @@ import {
   SharedChannelReader,
   decodeEnvelope,
   encodeSharedMessage,
+  hasPromptControlCharacter,
   negotiateHello,
   readDraftPayload,
   sharedPromptRefusal,
@@ -220,6 +221,34 @@ describe("sharedPromptRefusal", () => {
   it.each(["Fix the bug", "see /tmp/x"])("accepts %j", (text) => {
     expect(sharedPromptRefusal(text)).toBeNull()
   })
+
+  it.each([
+    ["ESC", "ok\x1b[201~x"],
+    ["the C1 CSI", "ok\u009b201~x"],
+    ["NUL", "a\x00b"],
+    ["ETX", "a\x03b"],
+    ["DEL", "a\x7fb"],
+    ["backspace", "a\x08b"],
+    ["NEL", "a\u0085b"],
+  ])("refuses a prompt that holds the control character %s as invalid_prompt", (_name, text) => {
+    expect(sharedPromptRefusal(text)).toBe("invalid_prompt")
+  })
+
+  it("accepts multi-line text with tabs, either line ending and non-ASCII characters", () => {
+    expect(sharedPromptRefusal("Fix the bug:\n\t1. read café.ts\r\n\t2. run the tests 🛠️\n")).toBeNull()
+  })
+})
+
+describe("hasPromptControlCharacter", () => {
+  it("is false for tab, newline, carriage return and printable text", () => {
+    expect(hasPromptControlCharacter("a\tb\nc\rd é 日本 🛠️")).toBe(false)
+  })
+
+  it("is true for a C0 control, DEL and a C1 control", () => {
+    expect(hasPromptControlCharacter("a\x1bb")).toBe(true)
+    expect(hasPromptControlCharacter("a\x7fb")).toBe(true)
+    expect(hasPromptControlCharacter("a\u009bb")).toBe(true)
+  })
 })
 
 describe("readDraftPayload", () => {
@@ -234,6 +263,11 @@ describe("readDraftPayload", () => {
     const { text: _text, ...withoutText } = draft
     expect(readDraftPayload(withoutText)).toBeNull()
     expect(readDraftPayload({ ...draft, text: "a".repeat(SHARED_PROMPT_MAX_CHARS + 1) })).toBeNull()
+  })
+
+  it("rejects a text that holds a control character and keeps tabs and line breaks", () => {
+    expect(readDraftPayload({ ...draft, text: "hi\x1b[201~there" })).toBeNull()
+    expect(readDraftPayload({ ...draft, text: "hi\n\tthere\r\n" })).toEqual({ ...draft, text: "hi\n\tthere\r\n" })
   })
 
   it("rejects a non-finite updatedAt and a non-object", () => {

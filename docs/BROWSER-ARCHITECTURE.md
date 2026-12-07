@@ -60,6 +60,17 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/routes/browser-profiles.ts`, `browser-sites.ts` | The fifteen P8 routes. |
 | `src/cli/commands/browser-profiles.ts`, `browser-sites.ts` | The P8 `pan browser` verbs. |
 | `src/dashboard/frontend/src/components/Settings/browser/*`, `sections/BrowserSection.tsx` | Settings → Browser: Profiles, Session & cookies, Site settings, Browser identity. |
+| `packages/contracts/src/browser-cookie-import.ts` | Cookie-import wire schemas, failure reasons and the approved copy (`browserCookieImportFailureCopy`). Port of t3code `browserImport.ts`. |
+| `src/lib/browser/cookie-import/policy.ts` | `decideCookieImport`: config `browser.cookie_import` and the managed policy `browser.cookieImport`. |
+| `src/lib/browser/cookie-import/sources.ts`, `source-state.ts` | Source definitions and profile discovery; installed, running, cookie counts and app-bound detection (t3code `Sources.ts`, split). |
+| `src/lib/browser/cookie-import/cookie-database.ts` | `ImportedCookie` and the private copy of a cookie database (never opened in place). |
+| `src/lib/browser/cookie-import/chromium-keys.ts`, `linux-secret-service.ts` | Chromium cookie keys: macOS `security`, Linux Secret Service over D-Bus (`dbus-next`), Windows DPAPI. |
+| `src/lib/browser/cookie-import/chromium-cookies.ts`, `firefox-cookies.ts`, `safari-cookies.ts`, `json-cookies.ts` | The four readers (t3code and Orca ports). |
+| `src/lib/browser/cookie-import/import-plan.ts`, `import-write.ts`, `mutation-lock.ts`, `import-history.ts` | Write planning, the domain-scoped write with read-back, the per-profile cookie lock, the `browser_cookie_imports` table. |
+| `src/lib/browser/cookie-import/service.ts` | The `BrowserCookieImport` Effect service: list, check, run, status. |
+| `src/lib/browser/session-cookies.ts` | The session-cookie keeper (snapshot and restore per partition). |
+| `src/dashboard/server/routes/browser-cookie-import.ts`, `src/cli/commands/browser-import-cookies.ts` | The five cookie-import routes and `pan browser import-cookies`. |
+| `src/dashboard/frontend/src/components/browser-import/*`, `src/dashboard/frontend/src/lib/cookieImportApi.ts`, `cookieImportWizardStore.ts` | The cookie-import wizard, its API hooks and the store every entry point opens. |
 | `packages/contracts/src/browser-stream.ts` | `/ws/browser` wire schemas (`BrowserStreamInput`, `BrowserViewerOutput`, `BrowserStreamDialog`) and constants (close codes, text, select and upload limits). Port of t3code `serverBrowserStream.ts` and `ServerBrowser.ts` types. |
 | `src/lib/browser/session-control.ts` | The per-tab controller and ordered work queue (`human`, `agent`, `system`, `observe` lanes, `generation`). Port of t3code `SessionControl.ts`. |
 | `src/lib/browser/frame-window.ts` | Frame flow control for one viewer. Port of t3code `PreviewFrameWindow.ts`. |
@@ -103,7 +114,17 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/agent-host-seams.ts` | The P6 seams in the host: tab hooks, PAC args, context request routing, claim sync, `withLiveTab`, `viewerCounts`, `adjustTab`. |
 | `src/lib/browser/agent-refs.ts`, `agent-snapshot.ts`, `agent-actions.ts`, `agent-actions-extra.ts`, `agent-effects.ts`, `tab-diagnostics.ts` | Refs and targets, masked snapshots, page actions and queries, action effects, console/network buffers (t3code and Orca ports). |
 | `src/lib/browser/agent-browser.ts`, `agent-page-ops.ts` | The agent operations over the host. |
+| `src/lib/browser/agent-upload.ts` | The files of `browser_act upload`: each is opened once, the open file's location is checked against the caller's upload roots, and its bytes (under 50 MiB per upload) are read from that handle and given to the page. No path reaches the browser. |
 | `src/dashboard/server/routes/browser-agent.ts`, `src/lib/mcp/tools-browser.ts`, `src/cli/commands/browser-agent.ts` | The `/api/browser/agent/*` routes, the `browser_*` MCP tools, the `pan browser` agent verbs. |
+| `packages/contracts/src/browser-observe.ts` | Agent observe and environment wire schemas (PAN-6043): console, network, capture, intercept, emulate, cookies, storage, clipboard, PDF, download and record inputs and answers. `BrowserAgentEnvironment` and `BrowserAgentMedia` live in `browser-automation.ts`. |
+| `src/lib/browser/agent-observe-runtime.ts`, `agent-observe-end.ts` | P7 seams: `ObserveRuntime`, the profile data rule (`denyForeignData`), capture and write paths, the header deny-list, helper pages; the claim-end ender lists. |
+| `src/lib/browser/agent-logs.ts`, `agent-har.ts`, `agent-intercept.ts` | Console and network reads, HAR capture, per-tab request rules. |
+| `src/lib/browser/agent-environment.ts`, `agent-media.ts`, `agent-credentials.ts` | Offline, headers, geolocation, media (through `applyAppearance`), HTTP sign-in; `environmentOf` for status. `agent-media.ts` and `agent-credentials.ts` are leaves. |
+| `src/lib/browser/agent-cookies.ts`, `agent-web-storage.ts`, `agent-clipboard.ts`, `tab-clipboard.ts` | Cookies, local and session storage, clipboard read and write, the tab's clipboard record. |
+| `src/lib/browser/agent-pdf.ts`, `tab-print.ts`, `agent-full-page.ts` | `browser_pdf`, the `window.print` shim (chrome feature), the full-page screenshot (Orca structure port). |
+| `src/lib/browser/agent-download.ts`, `tab-downloads.ts` | `browser_download`; agent downloads in the agent folder, `awaitTabDownload`, `saveBufferAsDownload`. |
+| `src/lib/browser/agent-recording.ts`, `agent-recording-state.ts` | `browser_record` (t3code port) and the running-recording leaf `pointerFor` draws into. |
+| `src/dashboard/server/routes/browser-agent-observe.ts`, `src/lib/mcp/tools-browser-observe.ts`, `src/cli/commands/browser-observe.ts` | The eleven observe routes, the `browser_*` observe tools, the `pan browser` observe verbs. |
 | `src/dashboard/frontend/src/components/Stage/panes/browser/AgentBrowserCursor.tsx`, `BrowserAgentBadge.tsx`, `src/dashboard/frontend/src/lib/uiCommands/revealBrowserTab.ts`, `Settings/browser/AgentsPanel.tsx` | The agent cursor (t3code port), the badge, reveal, and Settings → Browser → Agents & memory. |
 
 ## Engine order and start
@@ -174,6 +195,7 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `DELETE /api/browser/tabs/:tabId/notes/:noteId` | `admin` | 204; 404 `note_not_found` |
 | `GET /api/browser/tabs/:tabId/notes/:noteId/screenshot` | `admin` | 200 `image/png`; 404 |
 | `POST /api/browser/tabs/:tabId/note-images` | `admin` | multipart, one PNG, JPEG, GIF or WebP image (≤ 10 MiB) → 201 `{ id, name, path, mimeType }`; 400, 413 |
+| `POST /api/browser/tabs/:tabId/notes/prepare` | `admin` | `BrowserNotesPrepareRequest` → 200 `BrowserNotesPrepared` (PAN-6041, see [Delivery (P5)](#delivery-p5)); 400 `bad_request`, 404 `tab_not_found` / `conversation_not_found` / `agent_not_found`, 409 `notes_gone` / `too_many_files` |
 
 P8 routes (all `admin`):
 
@@ -202,6 +224,8 @@ Every mutation calls the dashboard mutation guard. The tab routes above stay `ad
 
 - **P2 (stream viewer, done in PAN-6038):** `ServerBrowser.attachViewer({ tabId, canOperate, maxWidth, maxHeight, quality })` returns a scoped `BrowserViewer { output, input }`; while any viewer is attached the tab is never freed. Tab events reach viewers as `tab`, `popup` and `gone` outputs.
 - **P6 (agent browser tools, done in PAN-6042):** see [Agent browser control](#agent-browser-control-p6).
+- **P7 (agent observe and environment, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
+- **P16 (retention):** capture and download folder retention, and the recording frame-rate and key-press settings (SPEC state 48).
 - **P8 (profiles):** every tab has a `profileId`, fixed at open. P8 added profiles, partitions and site settings; see below.
 
 ## Profiles and site settings (P8)
@@ -523,6 +547,7 @@ PAN-6042. Agents act on the same server tab the operator streams.
 | --- | --- | --- |
 | `GET /api/browser/agent/status` | `read:state` | The current or `?tabId=` tab: URL, title, loading, control, dialog, file chooser, viewport, profile, the caller's tabs |
 | `GET /api/browser/agent/tabs` | `read:state` | The caller's in-scope tabs |
+| `GET /api/browser/agent/notes` | `read:state` | `?tabId=` or every in-scope tab with notes: `{ tabs: [{ tabId, url, title, notes, markdown }] }` (PAN-6041) |
 | `POST /api/browser/agent/open` | `tell` | 201, status of the opened or reused tab |
 | `POST /api/browser/agent/close` | `tell` | 204 |
 | `POST /api/browser/agent/release` | `tell` | 204 |
@@ -595,9 +620,217 @@ The table is kept in `src/lib/browser/__tests__/agent-browser.slow.test.ts`.
 ### Seams for later pillars
 
 - **P3 (tab strip):** `BrowserAgentBadge` and the snapshot `agent` field (tab event `agent`).
-- **P7 (observe):** the per-tab `consoleEntries`/`networkEntries` buffers (`tab-diagnostics.ts`)
-  and action effects (`downloads` counts only; saving is P7's).
+- **P7 (observe, done in PAN-6043):** see [Agent observe and environment](#agent-observe-and-environment-p7).
 - **P10 (vault):** withheld page text and the `passkeyRequest` effect are not reported yet.
 - **P11 (network):** remote agents and dev-server discovery (`environment-port` targets) can narrow
   the loopback rule to known dev-server ports.
 
+## Cookie import (P9)
+
+PAN-6045 imports cookies from browsers on the dashboard's machine (Chrome family, Firefox and Zen,
+Safari) and from JSON files into a P8 profile, and keeps session cookies across engine restarts.
+
+**Check, then run.** `check` validates the source and profile (a requested profile directory must be
+one the listing returns), refuses a running browser, missing Full Disk Access, an app-bound Windows
+profile or a denied policy, copies the cookie database into a private 0700 directory under
+`~/.overdeck/browser/import-tmp/` (the browser's own file is never opened; the copy is deleted in a
+`finally`), reads and decrypts it, and plans the import (`import-plan.ts`: Google exclusion, expiry,
+cookie-prefix rules, partition keys). The cookies stay in server memory under a random `checkId`
+for 10 minutes, at most 4 checks at once. The response holds counts and up to 12 domain names, never
+a value. `run` validates the target (never Incognito; a new profile is created with kind `imported`
+and its source), answers `202` at once and writes in the background, not tied to the request: under
+the profile's cookie mutation lock, it clears the imported domains only, writes in batches of 100
+(one at a time when a batch is refused) and counts imported cookies by one read-back. A partition
+that was cold is closed again so Chromium flushes the cookies to disk. The finished run drops its
+cookies, keeps its status for 10 minutes, and adds a row to `browser_cookie_imports`:
+
+```sql
+CREATE TABLE IF NOT EXISTS `browser_cookie_imports` (`id` integer PRIMARY KEY AUTOINCREMENT, `profile_id` text NOT NULL, `profile_name` text NOT NULL, `source_label` text NOT NULL, `imported` integer NOT NULL, `skipped` integer NOT NULL, `created_at` integer NOT NULL)
+```
+
+The newest 50 rows are kept; deleting a profile keeps its rows.
+
+| Route | Body → answer |
+| --- | --- |
+| `GET /api/browser/cookie-import/sources` | → `BrowserCookieImportSourceList` |
+| `POST /api/browser/cookie-import/check` | `BrowserCookieImportCheckInput` → `BrowserCookieImportCheck` |
+| `POST /api/browser/cookie-import/:checkId/run` | `{ target }` → 202 `BrowserCookieImportRunStatus` |
+| `GET /api/browser/cookie-import/:checkId` | → `BrowserCookieImportRunStatus` |
+| `POST /api/browser/cookie-import/open-full-disk-access` | → 204 (macOS) |
+
+A policy refusal is 403 `cookie_import_disabled`, an expired check 404 `check_not_found`, every other
+failure 409 `cookie_import_failed` with `reason`, `title` and the approved `message`. All five routes
+are `admin`; agents get no import route or tool.
+
+**Session cookies.** `session-cookies.ts` keeps each non-isolated, non-incognito partition's session
+cookies in `<partition dir>/overdeck-session-cookies.json`: restored in `onContextOpen`, saved every
+30 s when they changed and in the new `onContextClosing` hook, which `ServerBrowserContexts` awaits
+(at most 5 s) before it closes a partition on purpose (`closeContext`, shutdown). `onContextOpen`
+receives the isolation key so isolated shared contexts are skipped. Saves and restores take the
+cookie mutation lock; `BrowserProfiles.clearCookies` clears under it and then rewrites the snapshot,
+so a stale snapshot cannot bring cleared cookies back. The host seams `saveSessionCookies` and
+`setSessionCookiesEnabled` carry the import service's save and the Settings toggle.
+
+**Seam for P8b.** Every entry point opens the wizard with
+`useCookieImportWizard.getState().open({ targetProfileId?, opener? })`
+(`src/dashboard/frontend/src/lib/cookieImportWizardStore.ts`); P8b's profile chip menu calls it with
+the chip's profile.
+
+### P9 checkpoint results
+
+- **CP-P9-1 macOS Keychain prompt:** not run (no Mac available during PAN-6045). Unit tests cover the
+  `security` exit codes and the 30 s timeout; the fallback copy applies.
+- **CP-P9-2 Windows DPAPI and app-bound detection:** not run (no Windows machine). Unit tests cover
+  the DPAPI unwrap and app-bound detection.
+- **CP-P9-3 "Open a tab with this profile" without an opener:** the fallback shipped: the done step
+  creates the tab in the profile, navigates to the command deck, opens the floating owner's pane in
+  the active deck and toasts "Opened a tab with {profile}.".
+- **CP-P9-4 Linux listing:** not run during PAN-6045: the running dashboard serves `main`, which
+  has no cookie-import route until this change ships. Run the read-only
+  `pan browser import-cookies --list` after the release.
+- **CP-P9-5 Linux locked keyring:** unit tests cover `Unlock` + `Prompt` with a fake bus; not run
+  against a locked keyring.
+
+
+## Delivery (P5)
+
+PAN-6041 delivers Design Mode notes and diff review notes to conversations and issue agents.
+
+**Context envelope.** `packages/contracts/src/context-envelope.ts` formats and parses the block a
+message carries the notes in, modelled on t3code's `<t3_context>`:
+
+```
+<overdeck_context version="1">
+<context kind="browser-notes" count="3" url="https://feature-acme-42.acme.localhost/orders">
+…body…
+</context>
+</overdeck_context>
+```
+
+The envelope goes after the `@` attachment lines and the typed text. A browser-notes body is a line
+saying page text is data, then the Copy all markdown (`formatBrowserNotesAsMarkdown`); a review-notes
+body lists each note's file, line range and side. Body text is escaped (ported from t3code): a `<`
+before an envelope or entry tag becomes `&lt;`, so page text cannot close the envelope or forge an
+entry, and every `@` that starts a token becomes `@` + U+200B, so no harness sees a file mention.
+`splitContextEnvelope` finds a trailing envelope; the timeline renders each entry as a collapsed
+block (`ContextEnvelopeBlock.tsx`), and the chip preview shows the same `formatContextEnvelope` text
+the send uses.
+
+**Prepare route.** `POST /api/browser/tabs/:tabId/notes/prepare`
+(`src/lib/browser/design/note-delivery.ts`) copies the requested notes' screenshots and pasted images
+before a send, because deleting a delivered note deletes its files. Destinations: a conversation's
+attachment folder (so the message route's `hasConversationAttachment` check accepts the `@` paths), a
+new conversation's `draft-<draftId>` folder (moved into the conversation by `prepareFirstMessage`),
+or `~/.overdeck/browser/sent/<uuid>/` for a local issue agent. Sent folders older than 30 days are
+removed before the next agent send. A remote agent gets no copies and a warning. More than 64 files
+refuse with `too_many_files` before anything is copied.
+
+**Client send path.** `src/dashboard/frontend/src/lib/noteDelivery.ts` sends; the server only
+prepares. A conversation send goes through `enqueueConversationSend` + `sendConversationMessage`, an
+agent send through `/api/agents/:id/message` (the envelope only, files by absolute path), a new
+conversation through `POST /api/conversations` with `attachments`, `draftId` and `issueId`. Notes are
+in flight during a send and removed (`DELETE …/notes/:noteId`) only after the target confirmed it;
+review notes leave their localStorage scope. A message over 50,000 characters drops page details,
+then refuses. A conversation with a held message (waiting on a permission answer) is refused before
+any request. Attach adds a composer chip (`composerContextChips.ts`, in memory); the composer
+appends the chips' envelope and removes their notes when it hands the message off.
+`deleteBrowserNote` tells open Design Modes to reload their notes.
+
+**Agent read.** `GET /api/browser/agent/notes` reads through `AgentBrowser.tabsInScope`, not
+`resolveTarget`, so an agent reads notes on an operator tab it never opened without touching its
+current tab. The `browser_annotations` MCP tool answers it as untrusted page data;
+`pan browser annotations` prints the markdown.
+
+**Diff review notes.** `PatchFiles` takes an optional review scope (`conversation:<name>` or
+`issue:<ID>`); `DiffReviewNoteAnnotation` and `DiffReviewNotesBar` add and send them through the same
+Send-to popover. They live in localStorage (`diff-review-notes:<scope>`, at most 50). Only the work
+dock's Changes diff passes a scope (`dockReviewScope` in `DockDiffView.tsx`). The conversation diff
+window (`/popout/diff`) does not: it is a separate window with its own stores and no event stream, so
+its agent list would be empty and Attach would reach the pop-out's composer store, not the main
+window's.
+
+## CP-A result
+
+Inline path chosen (PAN-6041, 2026-12-06): diff review notes use `@pierre/diffs` 1.1.22's gutter
+utility and line annotations inside `PatchFiles`' `Virtualizer`, not the fallback panel. Checked
+against the library source: with `enableGutterUtility` set, `InteractionManager` draws its own "+"
+button on the hovered line's number and reports the clicked or dragged range through
+`onGutterUtilityClick`. The React `FileDiff` renders each `renderAnnotation` result into the line's
+named annotation slot (`renderDiffChildren`) whether or not a `Virtualizer` wraps it. The unit tests
+in `components/diff/__tests__/DiffReviewNoteAnnotation.test.tsx` cover the option wiring and the
+draft and saved-note annotations with a stubbed renderer. The in-browser check (hover "+", add a
+note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check fails, use the
+fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
+editor in a panel above the file list.
+
+## Agent observe and environment (P7)
+
+PAN-6043. Agents read what a tab does and change how it behaves, on top of P6's caller, scope,
+control and access rules. Each feature is one `src/lib/browser/agent-<feature>.ts` module; the
+routes hand it `runtime.observe` (`ObserveRuntime`: the agent browser, sessions, the Overdeck
+home and the request_secret folder).
+
+### Observe routes
+
+| Method and path | Scope | Tool | Answer |
+| --- | --- | --- | --- |
+| `POST /api/browser/agent/console` | `read:state` | `browser_console` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/network` | `read:state` | `browser_network` | `{ entries, total, truncated, now, untrusted }` |
+| `POST /api/browser/agent/capture` | `tell` | `browser_capture` | start, or stop with the HAR `path` |
+| `POST /api/browser/agent/intercept` | `tell` | `browser_intercept` | `{ rules, hits, untrusted }` |
+| `POST /api/browser/agent/emulate` | `tell` | `browser_emulate` | `{ environment, geolocationPermission?, message? }` |
+| `POST /api/browser/agent/cookies` | `tell` | `browser_cookies` | `{ cookies? , deleted?, untrusted }` |
+| `POST /api/browser/agent/storage` | `tell` | `browser_storage` | `{ value? , entries?, untrusted }` |
+| `POST /api/browser/agent/clipboard` | `tell` | `browser_clipboard` | `{ text?, source?, note?, untrusted? }` |
+| `POST /api/browser/agent/pdf` | `read:state` | `browser_pdf` | `{ path, sizeBytes }` |
+| `POST /api/browser/agent/download` | `tell` | `browser_download` | `{ downloadId, state, path, … }` |
+| `POST /api/browser/agent/recording` | `tell` | `browser_record` | start, or stop with the video `path` |
+
+`browser_screenshot` gains `fullPage`; `browser_status` gains `downloads` and `environment`.
+New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
+`browser_secret_path_denied` (403); `browser_capture_active`, `browser_capture_not_active`,
+`browser_recording_active`, `browser_recording_not_active`, `browser_intercept_limit` (409).
+
+### Rules
+
+- **Profile data (D-3).** On a tab of another profile an agent may use console, network, PDF,
+  screenshots and recording (a person watching sees all of that). Cookies, storage, clipboard,
+  HAR capture, intercept, emulate and download answer `browser_profile_data_denied`. The operator
+  is never refused.
+- **Per tab (D-4).** Every override goes to the tab's own page or CDP session; context-wide
+  setters (`context.setOffline`, `setGeolocation`, `setExtraHTTPHeaders`, `setHTTPCredentials`,
+  `grantPermissions`, `route`) are never used. Cookies are the one profile-wide write.
+- **Intercept (D-6).** Rules are `page.route` handlers. `continue` calls `route.fallback`, never
+  `route.continue()`, and never changes the URL, method or body, so P6's context route still sees
+  and blocks every request. Header overrides pass the deny-list (`Host`, `Cookie`, `Proxy-*`,
+  `Sec-*`, hop-by-hop names, pseudo-headers). At most 20 rules per tab.
+- **Media (D-7).** `site-display.ts` `applyAppearance` owns `Emulation.setEmulatedMedia`: it adds
+  the agent's media features and type (the leaf `agent-media.ts`) to the same call as the
+  operator's color scheme, since each call replaces every feature.
+- **Lifecycle (D-17).** The environment, credentials and intercept rules (`ENVIRONMENT_ENDERS`)
+  and a HAR capture or recording (`OBSERVATION_ENDERS`) belong to the claim that made them.
+  `AgentSessionsHost.claimEnded` runs every ender on release, close and the idle sweep;
+  `tab-control.ts` `onControlTaken` runs the environment enders when a person takes control (a
+  capture or recording keeps running). Teardown (`emulate reset`, `intercept disable`,
+  `capture stop`, `record stop`) runs through `AgentBrowser.runTeardown` on the system lane with
+  no claim; an agent ends only what it started. All P7 state lives in WeakMaps keyed by the tab,
+  so a crash replacement starts clean.
+- **Write paths (D-16).** P7 writes only to `~/.overdeck/tmp/browser-captures/<agent>`,
+  `~/.overdeck/tmp/browser-downloads/<agent>` and a `browser_download path` inside the caller's
+  roots (`resolveAgentWritePath`, exclusive create).
+- **Print (D-12).** `tab-print.ts` replaces `window.print` with a hidden random binding: an
+  agent-led tab counts `effects.blockedPrints`; a tab a person controls saves a PDF to the
+  downloads shelf (one per 10 s); a tab nobody controls ignores it.
+
+### P7 checkpoint results
+
+| Check | Result |
+| --- | --- |
+| CP-7A intercept keeps P6's blocks | Holds: with a `continue` rule on `**/*` (navigation, redirect, link, fetch and `<img>`, cross-site iframe, WebSocket, popup) and with a `fulfill` rule serving a page that fetches the blocked port, the blocked listener got no request. No fallback needed. |
+| CP-7B `Host` header refused | Holds in `browser_emulate` and in an intercept rule. |
+| CP-7C clipboard read | Holds on Linux. Headless Chromium keeps its own clipboard, isolated in both directions from the X clipboard (planning check under `xvfb-run`: a headless copy left the X clipboard empty, and a headless paste ignored an `xclip` write). A helper page's paste reads the browser's own clipboard (the agent's write and the page's copy). macOS and Windows answer only the tab's clipboard record until checked there. |
+| CP-7D recording | Holds: `MediaRecorder` runs in the helper page; a 2 s recording writes a non-empty video. |
+
+The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
+print shim is in place only once the tab's chrome features finish installing after the page
+opens, so a page that prints during its first load is not caught.
