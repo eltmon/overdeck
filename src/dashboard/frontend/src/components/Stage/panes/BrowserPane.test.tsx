@@ -415,7 +415,7 @@ describe('native desktop tabs (PAN-6050 WI-9)', () => {
 
   it('shows the native slot instead of the stream in the desktop app (ac3)', async () => {
     const browser = { onCreateTab: () => () => {}, onCloseTab: () => () => {}, onPointer: () => () => {}, onViewerSize: () => () => {}, onPainting: () => () => {}, reportHostReady: () => {}, registerGuest: () => {}, reportShown: () => {} }
-    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser })
+    vi.stubGlobal('overdeckBridge', { isDesktopApp: () => true, browser, onMenuAction: () => () => undefined })
     const { container } = await showNative()
     await waitFor(() => expect(container.querySelector('[data-native-slot="tab-7"]')).not.toBeNull())
     expect(container.querySelector('canvas')).toBeNull()

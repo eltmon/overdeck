@@ -44,6 +44,7 @@ import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-brow
 import { getOverdeckHome } from '../../paths.js';
 import { createCookieMirror, setActiveCookieMirror, type MirrorContext } from './cookie-mirror.js';
 import { setNativeChromePort } from './native-chrome.js';
+import { setNativeScratchPage } from './native-unsupported.js';
 import { recordNativeDownload } from '../tab-downloads.js';
 import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
@@ -114,6 +115,8 @@ export interface DesktopTabsDeps {
   };
   /** P1's crash replacement (recovery.ts `onCrash`), which reopens a native tab natively. */
   readonly onCrash: (tab: ServerTab) => void;
+  /** D-8: the engine's scratch page (starting an installed engine), for a native tab's helper pages. */
+  readonly scratchPage?: () => Promise<Page>;
   /** D-11: opens a host tab (the host's `openTab`), for a guest's new-tab request. */
   readonly openTab: (input: { readonly owner: BrowserTabOwner; readonly profileId: string; readonly executionHost: BrowserExecutionHost; readonly url: string; readonly hidden: boolean }) => Promise<unknown>;
   /** CP-14.6; defaults to {@link AGENT_TABS_RENDER_NATIVELY}. */
@@ -355,6 +358,8 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
         ),
       )
     : null;
+  // D-8: helper pages of native tabs come from the engine's scratch context.
+  setNativeScratchPage(deps.scratchPage ?? null);
   // D-12: zoom, viewer size and mute of native tabs go to the desktop.
   if (channel.available) setNativeChromePort((command) => void run(channel.send(command)));
   // D-9: an agent's lead on a native tab locks the person's input out of the guest.
@@ -401,6 +406,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
       cookieMirror.dispose();
       setActiveCookieMirror(null);
       setNativeChromePort(null);
+      setNativeScratchPage(null);
       if (watching) Effect.runFork(Fiber.interrupt(watching));
       if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
       stopLeadWatch();
@@ -413,7 +419,7 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
 export function desktopTabsOf(
   internals: BrowserHostInternals,
   deps: ServerBrowserDeps,
-  hooks: Pick<DesktopTabsDeps, 'onCrash' | 'openTab'>,
+  hooks: Pick<DesktopTabsDeps, 'onCrash' | 'openTab' | 'scratchPage'>,
 ): DesktopTabs {
   return createDesktopTabs(internals, {
     channel: deps.desktopChannel ?? unavailableDesktopBrowserChannel,

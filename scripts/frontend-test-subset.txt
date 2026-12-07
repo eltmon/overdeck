@@ -336,6 +336,7 @@ src/components/Stage/panes/browser/BrowserStreamView.test.tsx
 src/components/Stage/panes/browser/BrowserTabStrip.test.tsx
 src/components/Stage/panes/browser/BrowserToolbar.test.tsx
 src/components/Stage/panes/browser/BrowserZoomIndicator.test.tsx
+src/components/Stage/panes/browser/NativeUnsupportedNotice.test.tsx
 src/components/Stage/panes/browser/browserOmniboxSuggestions.test.ts
 src/components/Stage/panes/browser/browserPictureInPicture.test.ts
 src/components/Stage/panes/browser/native/DesktopWebviewHost.test.tsx
