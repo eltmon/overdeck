@@ -1,0 +1,18 @@
+{
+  "version": "1",
+  "issueId": "PAN-6290",
+  "created": "2026-12-07T14:27:04.343Z",
+  "updated": "2026-12-07T14:27:04.343Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "inspect-record-lock": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6290",
+      "claimedAt": "2026-12-07T14:27:04.343Z"
+    }
+  }
+}
