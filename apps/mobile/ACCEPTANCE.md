@@ -630,3 +630,48 @@ rtc 00000000 ice restart recovered
 3. Record here: the phone's `ice restart sent` / `ice restart recovered` lines, the dashboard's
    `ice restart from` lines and the count of `a new offer replaced it` for the phone (expected 0),
    and whether the typed message sent within 15 s of `ice restart recovered`.
+
+## PAN-6051 CP-15A byte bridge and covered WebView
+
+Checkpoint CP-15A of the phone browser ([PAN-6051](https://github.com/eltmon/overdeck/issues/6051),
+PRD WI-17). Open on this device relays each loopback connection's bytes between a native SOCKS
+listener and a `/ws/browser-device-tunnel` socket in JavaScript, because the secure channel exists
+only in the WebView. The relay is viable when the Capacitor bridge carries at least 4 MiB/s and the
+WebView keeps running while the native preview screen covers it.
+
+Run on 2026-12-07 on the Android emulator: AVD `galaxyA16d`, Android 16, Android System WebView
+133.0.6943.137, debug build of this branch with a throwaway `SpikeEcho` plugin (not committed). The
+page was driven over the WebView's DevTools socket.
+
+### Method
+
+- 64 KiB chunks of random bytes, base64-encoded in JavaScript, for 10 s each.
+- **call/resolve:** `echo` decodes the bytes in Java, re-encodes them and resolves the call with them.
+- **pump shape:** `echoEvent` resolves at once and sends the bytes back as a `data` event, which is
+  how the byte pump's `write` and `data` work. "Outstanding" is the number of chunks in flight.
+- **covered:** `cover` adds a full-screen native view over the activity content (the D-12
+  presentation; a screenshot showed only the cover). For 60 s a `setInterval` ticked once a second
+  and sent 1 KiB on a WebSocket to an echo server on the host (`adb reverse`) and on a WebRTC data
+  channel between two peers in the page. Then the bridge ran `echo` for 5 s, still covered. The
+  WebSocket needed cleartext to `localhost` in the throwaway build; the real tunnel socket rides the
+  secure channel, which is WebRTC.
+
+### Results
+
+| Measure | Result |
+| --- | --- |
+| call/resolve, 1 outstanding | 1370 chunks, 8.56 MiB/s |
+| pump shape, 1 outstanding | 956 chunks, 5.97 MiB/s |
+| pump shape, 4 outstanding | 1658 chunks, 10.36 MiB/s |
+| covered 60 s: timer ticks | 60 of 60 |
+| covered 60 s: WebSocket echoes | 60 of 60 |
+| covered 60 s: WebRTC data-channel messages | 60 of 60 |
+| covered: bridge call/resolve | 6.61 MiB/s |
+| `document.visibilityState` while covered | `visible` |
+
+### Decision
+
+**Proceed.** The pump shape carries 5.97 MiB/s with one chunk in flight, above the 4 MiB/s bar, and
+the covered WebView kept its timers, its WebSocket and its WebRTC channel running for the whole 60 s.
+The Android and iOS plugins (WI-19, WI-20) ship. The iOS half of this check is CP-15C (WI-20):
+`.overFullScreen` must keep the WebView's JavaScript and WebRTC running for 60 s on the Simulator.
