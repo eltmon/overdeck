@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6242",
   "created": "2026-12-07T17:24:03.623Z",
-  "updated": "2026-12-07T17:28:09.251Z",
+  "updated": "2026-12-07T17:28:15.085Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -52,6 +52,11 @@
     "wi-2-github-email.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T17:28:09.251Z"
+    },
+    "wi-3-gateway-start-callback": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6242",
+      "claimedAt": "2026-12-07T17:28:15.085Z"
     }
   }
 }
