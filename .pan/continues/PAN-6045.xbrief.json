@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6045",
   "created": "2026-12-06T22:29:17.929Z",
-  "updated": "2026-12-07T01:06:43.622Z",
+  "updated": "2026-12-07T01:54:21.108Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -540,6 +540,10 @@
     "docs.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T01:06:43.622Z"
+    },
+    "wizard-import.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T01:54:21.107Z"
     }
   }
 }
