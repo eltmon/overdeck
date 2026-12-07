@@ -15,17 +15,20 @@ let server: Server;
 let port: number;
 /** When true, the server tags each new TCP connection as a relay socket. */
 let markRelay = false;
+/** PAN-6240: the via the tag carries when `markRelay` is true. */
+let relayVia: 'passthrough' | 'gateway' = 'passthrough';
 const upgradeSpy = vi.fn();
 const requestSpy = vi.fn();
 
 beforeEach(async () => {
   markRelay = false;
+  relayVia = 'passthrough';
   upgradeSpy.mockReset();
   requestSpy.mockReset();
   server = createServer();
   installRawNodeHandlers(server);
   server.prependListener('connection', (socket: Socket) => {
-    if (markRelay) markRelaySocket(socket, { clientIp: '198.51.100.7' });
+    if (markRelay) markRelaySocket(socket, { clientIp: '198.51.100.7', via: relayVia });
   });
   server.on('upgrade', (_request, socket) => {
     upgradeSpy();
@@ -74,6 +77,14 @@ describe('setupRelayIngressGuard', () => {
   it.each(['/ws/terminal', '/ws/link', '/ws/rpc'])('answers a relay upgrade to %s with 403 and runs no later listener', async (path) => {
     markRelay = true;
     const response = await upgrade(path);
+    expect(response.startsWith('HTTP/1.1 403 Forbidden\r\n')).toBe(true);
+    expect(upgradeSpy).not.toHaveBeenCalled();
+  });
+
+  it('answers an upgrade on a gateway-tagged socket with 403 (PAN-6240)', async () => {
+    markRelay = true;
+    relayVia = 'gateway';
+    const response = await upgrade('/ws/rpc');
     expect(response.startsWith('HTTP/1.1 403 Forbidden\r\n')).toBe(true);
     expect(upgradeSpy).not.toHaveBeenCalled();
   });

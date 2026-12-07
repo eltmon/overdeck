@@ -476,8 +476,9 @@ export function isLoopbackPeer(request: HttpServerRequest.HttpServerRequest): bo
  * (a peer on the attached networks of a dashboard that runs in a container).
  */
 function localPeerKind(request: HttpServerRequest.HttpServerRequest): 'loopback' | 'traefik' | 'container' | null {
-  // PAN-5492 NFR-1: a relay socket is a public visitor, whatever address it reports.
-  if (publicIngressOf(request) === 'relay') return null;
+  // PAN-5492 NFR-1: a relay socket (gateway included, PAN-6240) is a public visitor, whatever address it reports.
+  const ingress = publicIngressOf(request);
+  if (ingress === 'relay' || ingress === 'gateway') return null;
   // PAN-5754: a request carrying an agent token is judged by that token, whatever its peer
   // (a local process that relays an agent's request is not a local caller).
   if (carriesAgentToken(request)) return null;

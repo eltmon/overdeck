@@ -49,7 +49,7 @@ import {
 } from '../../../lib/mcp/relay/tunnel-client.js';
 import { deliverHttpSocket } from '../channel-listener.js';
 import { directoryLabel } from './directory-client.js';
-import { markRelaySocket } from '../public-ingress.js';
+import { markRelaySocket, type RelaySocketTag } from '../public-ingress.js';
 
 /** The process-wide certificate slot. S-D sets the serving and challenge contexts. */
 export const relayCertificateSlot = createRelayCertificateSlot();
@@ -154,8 +154,8 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
 
   const fetchTicket = deps.fetchTicket ?? ((baseUrl: string, token: string) => getMcpRelayTicket(baseUrl, token));
   const send = deps.deliverHttpSocket ?? deliverHttpSocket;
-  const deliver = (socket: tls.TLSSocket, clientIp: string): void => {
-    markRelaySocket(socket, { clientIp });
+  const deliver = (socket: tls.TLSSocket, clientIp: string, via: RelaySocketTag['via']): void => {
+    markRelaySocket(socket, { clientIp, via });
     delivered.add(socket);
     socket.once('close', () => delivered.delete(socket));
     if (!send(socket)) socket.destroy();
@@ -205,7 +205,20 @@ export async function startMcpRelayTunnel(deps: Partial<McpRelayServiceDeps> = {
     },
     ...factories,
     shared,
-    onStream: (stream, open) => acceptRelayStream(stream, open, { hostname, certs: relayCertificateSlot, deliver }),
+    onStream: (stream, open) => {
+      // PAN-6240: a gateway stream while the shared switch is off is refused before a byte is read.
+      if (open.via === 'gateway' && !isPublicIngressOpen('gateway')) {
+        stream.destroy();
+        console.warn('[mcp-relay] gateway stream refused: shared off');
+        return;
+      }
+      const via = open.via ?? 'passthrough';
+      acceptRelayStream(stream, open, {
+        hostname,
+        certs: relayCertificateSlot,
+        deliver: (socket, clientIp) => deliver(socket, clientIp, via),
+      });
+    },
     onStatus: (status) => {
       logState(status.state, status.error?.code ?? null);
       // TLS-ALPN-01 reaches this machine only through the tunnel, so orders wait for online.

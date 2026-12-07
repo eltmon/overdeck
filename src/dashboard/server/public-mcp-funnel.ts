@@ -21,7 +21,7 @@
  * `client_id` query value that is not a minted client id is logged as null.
  * A `POST /mcp` entry also carries `authScheme` (`authSchemeOf`), the shape of
  * the authorization header without its value (PAN-5058). Every entry's
- * details carry `ingress` (`funnel` or `relay`, PAN-5492 D-15).
+ * details carry `ingress` (`funnel`, `relay` or `gateway`; PAN-5492 D-15, PAN-6240).
  */
 import { Effect, Exit } from 'effect';
 import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';

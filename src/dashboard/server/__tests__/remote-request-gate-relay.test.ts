@@ -30,9 +30,9 @@ const reachedRoute = HttpRouter.add('*', '*', Effect.succeed(HttpServerResponse.
 const app = Layer.mergeAll(remoteRequestGateLayer, reachedRoute);
 
 /** A request on a relay-tagged socket; its reported peer is 127.0.0.1. */
-function relayRequest(method: string, rawUrl: string, headers: Record<string, string>, clientIp: string) {
+function relayRequest(method: string, rawUrl: string, headers: Record<string, string>, clientIp: string, via?: 'gateway') {
   const socket = new PassThrough();
-  markRelaySocket(socket, { clientIp });
+  markRelaySocket(socket, { clientIp, via });
   const request = HttpServerRequest.fromWeb(new Request('http://dashboard.test/', { method, headers }));
   Object.defineProperty(request.source, 'socket', { value: socket });
   return request.modify({ url: rawUrl, remoteAddress: Option.some('127.0.0.1') });
@@ -54,11 +54,12 @@ const funnel = (method: string, rawUrl: string) => status(
     .modify({ url: rawUrl, remoteAddress: Option.some('127.0.0.1') }),
 );
 
-async function setConfig(opts: { publicEnabled: boolean; relayEnabled: boolean; hostname: string | null }): Promise<void> {
+async function setConfig(opts: { publicEnabled: boolean; relayEnabled: boolean; hostname: string | null; shared?: boolean }): Promise<void> {
   const hostname = opts.hostname === null ? '' : `\n      hostname: ${opts.hostname}`;
+  const shared = opts.shared === undefined ? '' : `\n      shared: ${opts.shared}`;
   await writeFile(
     join(home, 'config.yaml'),
-    `mcp:\n  public:\n    enabled: ${opts.publicEnabled}\n    relay:\n      enabled: ${opts.relayEnabled}${hostname}\n`,
+    `mcp:\n  public:\n    enabled: ${opts.publicEnabled}\n    relay:\n      enabled: ${opts.relayEnabled}${hostname}${shared}\n`,
     'utf8',
   );
   invalidatePublicMcpConfig();
@@ -118,5 +119,28 @@ describe('remote request gate: Public MCP through the relay (PAN-5492)', () => {
     await setConfig({ publicEnabled: false, relayEnabled: false, hostname: null });
     expect(await funnel('POST', '/hooks/x')).toBe(200);
     expect(await funnel('GET', '/api/health')).toBe(404);
+  });
+});
+
+describe('remote request gate: the shared-address gateway (PAN-6240)', () => {
+  const gateway = (method: string, rawUrl: string, headers: Record<string, string> = {}) =>
+    status(relayRequest(method, rawUrl, headers, '198.51.100.7', 'gateway'));
+
+  it('admits every Public MCP surface on a gateway socket while the shared switch is on', async () => {
+    await setConfig({ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: true });
+    for (const [method, path] of SURFACES) expect(await gateway(method, path), `${method} ${path}`).toBe(200);
+  });
+
+  it('answers 404 for /api/health, /hooks/* and the SPA on a gateway socket with the shared switch on', async () => {
+    await setConfig({ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: true });
+    expect(await gateway('GET', '/api/health')).toBe(404);
+    expect(await gateway('POST', '/hooks/x', FUNNEL)).toBe(404);
+    expect(await gateway('GET', '/')).toBe(404);
+  });
+
+  it('answers 404 on every surface while the shared switch is off, and the relay still admits them', async () => {
+    await setConfig({ publicEnabled: true, relayEnabled: true, hostname: HOST, shared: false });
+    for (const [method, path] of SURFACES) expect(await gateway(method, path), `${method} ${path}`).toBe(404);
+    expect(await relay('POST', '/mcp')).toBe(200);
   });
 });

@@ -20,7 +20,7 @@ import { savePublicMcpRelay } from '../../../lib/mcp/public-mcp-write.js';
 import type { RelayCertificatesFactory, RelayCertificateStatus } from '../../../lib/mcp/relay/cert-manager.js';
 import type { RelayCertificateSlot } from '../../../lib/mcp/relay/tls-ingress.js';
 import type { RelayControlSocket } from '../../../lib/mcp/relay/tunnel-client.js';
-import { isRelaySocket } from '../public-ingress.js';
+import { isRelaySocket, relayTagOf } from '../public-ingress.js';
 import {
   applyMcpRelayConfig,
   getMcpRelayCertificateStatus,
@@ -126,14 +126,18 @@ async function online(d: Partial<McpRelayServiceDeps>, hostname = HOST): Promise
 }
 
 /** Open one relayed stream and complete a TLS handshake through it; resolves with the delivered socket. */
-async function relayedSocket(socket: FakeSocket, deliverHttpSocket: ReturnType<typeof vi.fn>): Promise<tls.TLSSocket> {
+async function relayedSocket(
+  socket: FakeSocket,
+  deliverHttpSocket: ReturnType<typeof vi.fn>,
+  via?: 'gateway',
+): Promise<tls.TLSSocket> {
   const delivered = new Promise<tls.TLSSocket>((resolve) => {
     deliverHttpSocket.mockImplementation((s: tls.TLSSocket) => {
       resolve(s);
       return true;
     });
   });
-  socket.frame({ type: 'open', streamId: '0'.repeat(31) + '1', clientIp: '198.51.100.7', clientPort: 40000 });
+  socket.frame({ type: 'open', streamId: '0'.repeat(31) + '1', clientIp: '198.51.100.7', clientPort: 40000, ...(via ? { via } : {}) });
   await flush();
   const client = tls.connect({ socket: relaySides.at(-1)!, servername: HOST, ca: ca.caPem, ALPNProtocols: ['http/1.1'] });
   client.on('error', () => undefined);
@@ -487,5 +491,41 @@ describe('mcp-relay-service shared address (PAN-6240)', () => {
     expect(getMcpRelayTunnelStatus().gatewayAvailable).toBe(false);
     stopMcpRelayTunnel();
     expect(getMcpRelayTunnelStatus().gatewayAvailable).toBe(false);
+  });
+});
+
+describe('mcp-relay-service gateway streams (PAN-6240)', () => {
+  it('destroys a gateway stream unread while the shared switch is off and never delivers it', async () => {
+    await setRelay(true);
+    relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
+    const deliverHttpSocket = vi.fn(() => true);
+    const machineSides: Duplex[] = [];
+    const socket = await online(deps({
+      deliverHttpSocket,
+      openStream: async () => {
+        const [machineSide, clientSide] = duplexPair();
+        relaySides.push(clientSide);
+        machineSides.push(machineSide);
+        return machineSide;
+      },
+    }));
+    socket.frame({ type: 'open', streamId: '0'.repeat(31) + '3', clientIp: '198.51.100.7', clientPort: 40000, via: 'gateway' });
+    await flush();
+    expect(machineSides).toHaveLength(1);
+    expect(machineSides[0]!.destroyed).toBe(true);
+    expect(deliverHttpSocket).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledWith('[mcp-relay] gateway stream refused: shared off');
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('198.51.100.7');
+  });
+
+  it('tags a gateway stream via gateway while the shared switch is on, and a plain stream passthrough', async () => {
+    await setRelay(true, HOST, true);
+    relayCertificateSlot.setServing(tls.createSecureContext({ key: servingCert.keyPem, cert: servingCert.certPem }));
+    const deliverHttpSocket = vi.fn(() => true);
+    const socket = await online(deps({ deliverHttpSocket, environmentIdentity: async () => ({ v: 1, environmentId: '0123abcd-0000-4000-8000-000000000000', label: 'desk', createdAt: '2026-12-06T00:00:00Z' }) }));
+    const gateway = await relayedSocket(socket, deliverHttpSocket, 'gateway');
+    expect(relayTagOf(gateway)).toEqual({ clientIp: '198.51.100.7', via: 'gateway' });
+    const plain = await relayedSocket(socket, deliverHttpSocket);
+    expect(relayTagOf(plain)).toEqual({ clientIp: '198.51.100.7', via: 'passthrough' });
   });
 });

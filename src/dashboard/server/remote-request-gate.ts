@@ -20,7 +20,9 @@
  *      `mcp.public.enabled`, `mcp.public.relay.enabled` and a valid relay hostname
  *      all hold (`isPublicIngressOpen('relay')`). Every other path, `POST /hooks/*`
  *      included, gets 404. The tag is read before any header, because a relay
- *      visitor can send the Funnel header itself.
+ *      visitor can send the Funnel header itself. A socket the shared-address
+ *      gateway opened (`gateway`, PAN-6240) follows the same rule and also needs
+ *      `mcp.public.relay.shared` (`isPublicIngressOpen('gateway')`).
  *  0b. With `OVERDECK_PUBLIC_LINK_ONLY=1` (a linked Fly machine, PAN-4652
  *      FR-5), a request that is neither a secure-channel request nor a
  *      loopback peer without a proxy forwarding header gets 404 on every
@@ -201,9 +203,10 @@ export function remoteGateRejection(
   if (casedPath === null) return { status: 400 };
   const pathname = casedPath.toLowerCase();
   const ingress = publicIngressOf(request);
-  if (ingress === 'relay') {
+  if (ingress === 'relay' || ingress === 'gateway') {
     // PAN-5492 FR-3: the relay serves Public MCP only, never /hooks/*, and only while all three switches hold.
-    return isPublicIngressOpen('relay') && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
+    // PAN-6240: the gateway also needs the shared switch.
+    return isPublicIngressOpen(ingress) && publicMcpSurface(request.method, request.url) !== null ? null : { status: 404 };
   }
   if (ingress === 'funnel') {
     if (request.method === 'POST' && pathname.startsWith('/hooks/')) return null;

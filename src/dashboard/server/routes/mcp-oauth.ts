@@ -81,7 +81,8 @@ export function issuerFor(request: HttpServerRequest.HttpServerRequest): string 
   const relayHostname = publicMcpRelayHostname();
   return resolveIssuer({
     funnel: ingress === 'funnel',
-    relay: ingress === 'relay',
+    // PAN-6240: a gateway request gets the machine's own relay issuer too.
+    relay: ingress === 'relay' || ingress === 'gateway',
     relayBase: relayHostname ? `https://${relayHostname}` : null,
     hostHeaders: [getHeaderFromMap(headers, 'host'), getHeaderFromMap(headers, 'x-forwarded-host')],
     trustedOrigins,
