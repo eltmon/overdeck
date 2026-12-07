@@ -3,16 +3,17 @@
  * registration key move to the new key. A temp home holds one file or
  * directory per PRD section 6.D store; nothing touches ~/.overdeck.
  */
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { overdeckFileSteps } from '../../../../src/lib/projects/rename-key/overdeck-files.js';
-import type { RenameKeyContext } from '../../../../src/lib/projects/rename-key/types.js';
+import type { RenameKeyContext, RenameKeyStep } from '../../../../src/lib/projects/rename-key/types.js';
 
 const OLD = 'old-key';
 const NEW = 'new-key';
+const DEAD_PID = 2_147_483_647;
 let home: string;
 
 function ctx(): RenameKeyContext {
@@ -62,6 +63,28 @@ function snapshot(): string[] {
   return out.sort();
 }
 
+/** Create `<issue>.lock` under the old key's record-lock directory, with owner.json when `owner` is an object. */
+function lock(issue: string, owner?: object | null): string {
+  const path = join(home, 'locks', 'records', OLD, `${issue}.lock`);
+  mkdirSync(path, { recursive: true });
+  if (owner) writeFileSync(join(path, 'owner.json'), JSON.stringify(owner), 'utf-8');
+  return path;
+}
+
+function liveOwner(): object {
+  return { writerId: 'w', pid: process.pid, acquiredAt: '2026-12-07T00:00:00.000Z' };
+}
+
+function deadOwner(acquiredAt = '2026-07-19T04:18:40.217Z'): object {
+  return { writerId: 'w', pid: DEAD_PID, acquiredAt };
+}
+
+function stepNamed(name: string): RenameKeyStep {
+  const step = overdeckFileSteps().find((candidate) => candidate.name === name);
+  if (!step) throw new Error(`no step named ${name}`);
+  return step;
+}
+
 async function applyAll(): Promise<void> {
   for (const step of overdeckFileSteps()) await step.apply(ctx());
 }
@@ -98,11 +121,59 @@ describe('overdeckFileSteps (PAN-6230 W20)', () => {
     expect(readFileSync(join(home, 'state', NEW, 'marker.txt'), 'utf-8')).toBe('old state');
   });
 
-  it('refuses while locks/records/<old> holds a lock entry: a pipeline write is in progress', async () => {
+  it('refuses on a live lock and names its issue and pid', async () => {
     seedStores();
-    writeFileSync(join(home, 'locks', 'records', OLD, 'PAN-1.lock'), '', 'utf-8');
+    lock('PAN-1', liveOwner());
     const rows = await Promise.all(overdeckFileSteps().map((step) => step.preflight(ctx())));
-    expect(rows.find((row) => row.step === 'record-lock directory')?.refusal).toContain('a pipeline write is in progress');
+    const refusal = rows.find((row) => row.step === 'record-lock directory')?.refusal;
+    expect(refusal).toContain('a pipeline write is in progress');
+    expect(refusal).toContain(`PAN-1 held by pid ${process.pid}`);
+  });
+
+  it('does not refuse on a dead-pid lock and lists it as a stale note', async () => {
+    seedStores();
+    lock('PAN-2897', deadOwner('2026-07-19T04:18:40.217Z'));
+    const row = await stepNamed('record-lock directory').preflight(ctx());
+    expect(row.refusal).toBeUndefined();
+    expect(row.notes).toEqual([`stale lock: PAN-2897.lock (pid ${DEAD_PID} not running, acquired 2026-07-19)`]);
+  });
+
+  it('refuses on mixed live and stale locks and names only the live one', async () => {
+    seedStores();
+    lock('PAN-1', liveOwner());
+    lock('PAN-2', deadOwner());
+    const row = await stepNamed('record-lock directory').preflight(ctx());
+    expect(row.refusal).toContain('a pipeline write is in progress; wait for it to finish');
+    expect(row.refusal).toContain('PAN-1 held by pid');
+    expect(row.refusal).not.toContain('PAN-2');
+    expect(row.notes).toHaveLength(1);
+    expect(row.notes?.[0]).toContain('PAN-2.lock');
+  });
+
+  it('apply removes stale locks and moves the directory', async () => {
+    seedStores();
+    lock('PAN-2', deadOwner());
+    const ownerless = lock('PAN-3', null);
+    const past = new Date(Date.now() - 60 * 60 * 1000);
+    utimesSync(ownerless, past, past);
+    writeFileSync(join(home, 'locks', 'records', OLD, 'README'), 'keep me', 'utf-8');
+
+    await stepNamed('record-lock directory').apply(ctx());
+
+    const moved = join(home, 'locks', 'records', NEW);
+    expect(existsSync(join(home, 'locks', 'records', OLD))).toBe(false);
+    expect(readdirSync(moved)).toEqual(['README']);
+    expect(readFileSync(join(moved, 'README'), 'utf-8')).toBe('keep me');
+  });
+
+  it('apply refuses on a live lock and deletes nothing', async () => {
+    seedStores();
+    const live = lock('PAN-1', liveOwner());
+    const dead = lock('PAN-2', deadOwner());
+    await expect(stepNamed('record-lock directory').apply(ctx())).rejects.toThrow('a pipeline write is in progress');
+    expect(existsSync(live)).toBe(true);
+    expect(existsSync(dead)).toBe(true);
+    expect(existsSync(join(home, 'locks', 'records', NEW))).toBe(false);
   });
 
   it('refuses when state/<new> already exists, naming the directory', async () => {

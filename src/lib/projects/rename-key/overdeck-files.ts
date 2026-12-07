@@ -5,13 +5,15 @@
  * own write doors resolve their paths from the environment and serialize
  * writes inside the dashboard process, which is stopped during a rename, so
  * these steps rewrite JSON with temp file + rename(2) (keeping each file's
- * mode) and move directories with rename(2). Nothing is deleted; every
- * rewrite matches only the old key, so a second run changes nothing.
+ * mode) and move directories with rename(2). Nothing is deleted except stale
+ * record locks, which guard no write (PAN-6290); every rewrite matches only
+ * the old key, so a second run changes nothing.
  */
 import { existsSync, statSync } from 'node:fs';
-import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { inspectRecordLock } from '../../pan-dir/fs-lock.js';
 import type { RenameKeyContext, RenameKeyStep, RenameKeyStepPreflight } from './types.js';
 
 type Json = Record<string, unknown>;
@@ -88,22 +90,84 @@ function jsonStep(store: JsonStore): RenameKeyStep {
   };
 }
 
-function directoryStep(name: string, parent: (home: string) => string, opts: { mustBeEmpty?: string } = {}): RenameKeyStep {
+function directoryStep(name: string, parent: (home: string) => string): RenameKeyStep {
   const paths = (ctx: RenameKeyContext) => ({ from: join(parent(ctx.overdeckHome), ctx.oldKey), to: join(parent(ctx.overdeckHome), ctx.newKey) });
   return {
     name,
     async preflight(ctx): Promise<RenameKeyStepPreflight> {
       const { from, to } = paths(ctx);
       if (!isDirectory(from)) return { step: name, count: 0 };
-      if (opts.mustBeEmpty && (await readdir(from)).length > 0) return { step: name, count: 1, refusal: `${from} is not empty: ${opts.mustBeEmpty}` };
       if (existsSync(to)) return { step: name, count: 1, refusal: `${to} already exists` };
       return { step: name, count: 1 };
     },
     async apply(ctx) {
       const { from, to } = paths(ctx);
       if (!isDirectory(from)) return;
-      if (opts.mustBeEmpty && (await readdir(from)).length > 0) throw new Error(`${from} is not empty: ${opts.mustBeEmpty}`);
       if (existsSync(to)) throw new Error(`${to} already exists`);
+      await rename(from, to);
+    },
+  };
+}
+
+const LIVE_LOCK_REFUSAL = 'a pipeline write is in progress; wait for it to finish';
+
+interface LockScan { live: string[]; stale: Array<{ path: string; note: string }> }
+
+function dateOf(value: string | undefined): string {
+  return value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : 'unknown';
+}
+
+/** Classify every `<ISSUE>.lock` entry in the old key's record-lock directory (D3, D4, D8). */
+async function scanRecordLocks(dir: string): Promise<LockScan> {
+  const scan: LockScan = { live: [], stale: [] };
+  for (const entry of (await readdir(dir)).filter((name) => name.endsWith('.lock')).sort()) {
+    const path = join(dir, entry);
+    const lock = await inspectRecordLock(path);
+    const issue = entry.slice(0, -'.lock'.length);
+    if (lock.reason === 'gone') continue;
+    if (lock.live) {
+      scan.live.push(lock.pid !== undefined ? `${issue} held by pid ${lock.pid}` : `${issue} held by a writer that has not written owner.json yet`);
+    } else if (lock.reason === 'pid-dead') {
+      scan.stale.push({ path, note: `stale lock: ${entry} (pid ${lock.pid} not running, acquired ${dateOf(lock.acquiredAt)})` });
+    } else {
+      scan.stale.push({ path, note: `stale lock: ${entry} (no readable owner.json, last changed ${dateOf(new Date(lock.mtimeMs ?? 0).toISOString())})` });
+    }
+  }
+  return scan;
+}
+
+/**
+ * The old key's record-lock directory moves like the others, but a live lock
+ * refuses (a pipeline write is in progress) and a stale one (dead writer, or no
+ * owner.json past the acquire retry budget) is listed by preflight and removed
+ * by apply just before the move (PAN-6290).
+ */
+function recordLockDirectoryStep(): RenameKeyStep {
+  const name = 'record-lock directory';
+  const paths = (ctx: RenameKeyContext) => {
+    const parent = join(ctx.overdeckHome, 'locks', 'records');
+    return { from: join(parent, ctx.oldKey), to: join(parent, ctx.newKey) };
+  };
+  const liveRefusal = (from: string, live: string[]) => `${from} is not empty: ${LIVE_LOCK_REFUSAL} (${live.join(', ')})`;
+  return {
+    name,
+    async preflight(ctx): Promise<RenameKeyStepPreflight> {
+      const { from, to } = paths(ctx);
+      if (!isDirectory(from)) return { step: name, count: 0 };
+      const scan = await scanRecordLocks(from);
+      const notes = scan.stale.map((lock) => lock.note);
+      const row: RenameKeyStepPreflight = { step: name, count: 1, ...(notes.length > 0 ? { notes } : {}) };
+      if (scan.live.length > 0) return { ...row, refusal: liveRefusal(from, scan.live) };
+      if (existsSync(to)) return { ...row, refusal: `${to} already exists` };
+      return row;
+    },
+    async apply(ctx) {
+      const { from, to } = paths(ctx);
+      if (!isDirectory(from)) return;
+      const scan = await scanRecordLocks(from);
+      if (scan.live.length > 0) throw new Error(liveRefusal(from, scan.live));
+      if (existsSync(to)) throw new Error(`${to} already exists`);
+      for (const lock of scan.stale) await rm(lock.path, { recursive: true, force: true });
       await rename(from, to);
     },
   };
@@ -171,7 +235,7 @@ export function overdeckFileSteps(): RenameKeyStep[] {
     jsonStep(specialistsRegistry),
     directoryStep('specialists/<key>', (home) => join(home, 'specialists')),
     directoryStep('packs/sageox/bindings/<key>', (home) => join(home, 'packs', 'sageox', 'bindings')),
-    directoryStep('record-lock directory', (home) => join(home, 'locks', 'records'), { mustBeEmpty: 'a pipeline write is in progress; wait for it to finish' }),
+    recordLockDirectoryStep(),
     directoryStep('state/<key>', (home) => join(home, 'state')),
   ];
 }
