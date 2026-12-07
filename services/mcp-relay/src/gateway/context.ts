@@ -204,6 +204,15 @@ export function sendJson(
   });
 }
 
+export function sendText(
+  r: GatewayRequest,
+  status: number,
+  text: string,
+  headers: Readonly<Record<string, string | string[]>> = {},
+): void {
+  send(r, status, text, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...headers });
+}
+
 export function htmlCsp(nonce: string): string {
   return `default-src 'none'; style-src 'nonce-${nonce}'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'`;
 }
@@ -275,6 +284,34 @@ export function readBody(req: http.IncomingMessage, maxBytes: number): Promise<B
     req.on('end', onEnd);
     req.on('error', onError);
     req.resume();
+  });
+}
+
+/** A machine response body, or 'too_large' past `maxBytes`, or null when the stream fails. */
+export function readCapped(stream: Readable, maxBytes: number): Promise<Buffer | 'too_large' | null> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    let done = false;
+    const finish = (value: Buffer | 'too_large' | null) => {
+      if (done) return;
+      done = true;
+      stream.off('data', onData);
+      resolve(value);
+    };
+    const onData = (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        stream.destroy();
+        finish('too_large');
+        return;
+      }
+      chunks.push(chunk);
+    };
+    stream.on('data', onData);
+    stream.once('end', () => finish(Buffer.concat(chunks, size)));
+    stream.once('error', () => finish(null));
+    stream.once('close', () => finish(null));
   });
 }
 
