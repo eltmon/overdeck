@@ -1,6 +1,6 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T12:15:01Z · model: claude-opus-5-5 · open: 781_
+_Last sequenced: 2026-12-07T13:28:37Z · model: claude-opus-5-5 · open: 780_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
@@ -369,7 +369,6 @@ _Last sequenced: 2026-12-07T12:15:01Z · model: claude-opus-5-5 · open: 781_
 | 323 | PAN-2350 | L | high | needs-refinement | ✓ |  | Epic rebaselined 2026-09-28; account service and share-service slice 1 built 2026-10-02. Children carry the order. |
 | 324 | PAN-1217 | XS | high | ok |  |  | Requirements reviewer: classify each AC as in_pr_scope vs whole_feature_scope, only !-block in-PR-scope items |
 | 325 | PAN-2079 | M | high | needs-refinement |  |  | Inbox spine: boot reconciliation (producer #1) is gone; may still be worth pursuing for pending AUQ, cost alerts and other producers |
-| 325 | PAN-6046 | L | low | ok |  |  | Password manager and passkeys/security keys in browser profiles; needs P8. |
 | 326 | PAN-4204 | S | medium | ok |  | PAN-4203 | Sync-main conflict error dumps every file path; show the count, a Replan button, and Open workspace only for few conflicts. |
 | 327 | PAN-1219 | M | high | needs-refinement |  |  | Promote across-cycle review state to first-class data (cycle SHA, prior findings) instead of prompt-derived |
 | 328 | PAN-1451 | M | high | needs-refinement |  |  | PAN-1124 follow-up: complete planning-on-main pivot (dropped ACs from scope drift) |
@@ -380,7 +379,7 @@ _Last sequenced: 2026-12-07T12:15:01Z · model: claude-opus-5-5 · open: 781_
 | 335 | PAN-6050 | XL | low | ok |  |  | Desktop app native webview with CDP relay, native PiP, tunnel, OS passkey bridges; needs P2 (P6 merged). |
 | 335 | PAN-6051 | L | low | ok |  |  | Mobile app browser: streamed tabs, touch, PiP, open-on-device tunnelled webview; needs P2. |
 | 336 | PAN-2720 | M | high | ok |  |  | File-size ratchet counts lines, so it rewards line-packing on the god files it means to improve |
-| 336 | PAN-6280 | XS | low | ok |  | PAN-6046 | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. Waits on P10. |
+| 336 | PAN-6280 | XS | low | ok |  |  | Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged. |
 | 338 | PAN-2358 | M | high | ok |  |  | PAN-2145 follow-up: restore PAN-1535 hardening in transformMessageForHarness (rewritten during conversations.ts decomposition) |
 | 339 | PAN-5495 | S | medium | ok |  |  | MCP relay S-F: Google Trust Services fallback CA via EAB when Let's Encrypt rate-limits. S-D (PAN-5493) closed; unblocked. |
 | 340 | PAN-2193 | S | high | ok |  |  | Held issues (objection/parked/vetoed/needs-handoff) are invisible in the Command Deck tree |
@@ -1116,10 +1115,10 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T12:15:01Z",
+  "generatedAt": "2026-12-07T13:28:37Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 781,
+  "openCount": 780,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -5813,19 +5812,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "planning": "interactive"
     },
     {
-      "issue": "PAN-6046",
-      "rank": 325,
-      "size": "L",
-      "importance": "low",
-      "score": 40,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Password manager and passkeys/security keys in browser profiles; needs P8.",
-      "rationale": "Rank unchanged; dropped PAN-6044 from dependsOn because it merged and closed.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
       "issue": "PAN-4204",
       "rank": 326,
       "size": "S",
@@ -5960,11 +5946,9 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "importance": "low",
       "score": 30,
       "condition": "ok",
-      "dependsOn": [
-        "PAN-6046"
-      ],
-      "why": "Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. Waits on P10.",
-      "rationale": "New issue filed from PAN-6046 checkpoint CP-10.1; ranked just after the browser P10-P16 band because it only verifies P10 and needs a physical key an agent cannot supply.",
+      "dependsOn": [],
+      "why": "Verify a physical USB FIDO key completes passkey flows in server Chromium; needs real hardware, so operator-run. P10 merged.",
+      "rationale": "Rank unchanged; dropped PAN-6046 (Browser P10) from dependsOn because it merged and closed, so this check can run now.",
       "gate": "auto",
       "planning": "auto"
     },
@@ -12011,13 +11995,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
     },
     {
       "from": "PAN-6035",
-      "to": "PAN-6046",
-      "type": "contains",
-      "source": "github-ref",
-      "confidence": 1
-    },
-    {
-      "from": "PAN-6035",
       "to": "PAN-6048",
       "type": "contains",
       "source": "github-ref",
@@ -12057,13 +12034,6 @@ New substrate issue split out of PAN-5812: the first conversation-list request a
       "type": "contains",
       "source": "github-ref",
       "confidence": 1
-    },
-    {
-      "from": "PAN-6046",
-      "to": "PAN-6280",
-      "type": "unblocks",
-      "source": "github-ref",
-      "confidence": 0.9
     },
     {
       "from": "PAN-6089",
