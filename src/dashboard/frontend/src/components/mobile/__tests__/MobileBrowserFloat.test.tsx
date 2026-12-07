@@ -54,6 +54,8 @@ describe('MobileBrowserFloat', () => {
     expect(screen.queryByTestId('stream-t1')).toBeNull();
     act(() => useMobileBrowserFloat.getState().float('t1'));
     expect(screen.getByTestId('stream-t1')).toBeInTheDocument();
+    // A preview only: the float never resizes the page to its own box.
+    expect(stream.props.at(-1)?.sendsResize).toBe(false);
     rerender(<MobileBrowserFloat openTabId="t1" onOpen={openTab} />);
     expect(screen.queryByTestId('stream-t1')).toBeNull();
   });

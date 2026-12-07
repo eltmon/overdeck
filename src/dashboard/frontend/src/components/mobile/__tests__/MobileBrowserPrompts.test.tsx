@@ -101,4 +101,18 @@ describe('MobileBrowserPrompts', () => {
     expect(JSON.parse(String(init.body))).toEqual({ requestId: 'req-1', decision: 'allow', remember: true });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /wants to use the camera/ })).toBeNull());
   });
+
+  it('shows the page context menu after a long press and opens a link from it', () => {
+    const { sent, done } = renderPrompts({
+      state: {
+        ...NONE,
+        contextMenu: { id: 'menu-1', x: 10, y: 10, linkUrl: 'https://example.com/next', imageUrl: null, selectionText: '', editable: false },
+      },
+    });
+    expect(screen.getByRole('menu', { name: 'Page actions' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy link address' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open link' }));
+    expect(sent).toEqual([{ type: 'navigate', url: 'https://example.com/next' }]);
+    expect(done).toHaveBeenCalledWith('contextMenu');
+  });
 });

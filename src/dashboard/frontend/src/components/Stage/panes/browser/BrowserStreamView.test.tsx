@@ -182,4 +182,10 @@ describe('BrowserStreamView', () => {
     fireEvent.pointerUp(canvas, finger)
     expect(stream.sent).toEqual([])
   })
+
+  it('never resizes the page with sendsResize false, even on taking control (PAN-6051 mini player)', async () => {
+    await mount('another-viewer', { sendsResize: false })
+    act(() => stream.events!.onOutput(control('you')))
+    expect(stream.sent.filter((input) => input.type === 'resize')).toEqual([])
+  })
 })

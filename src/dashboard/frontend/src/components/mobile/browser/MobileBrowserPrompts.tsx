@@ -7,6 +7,7 @@
  *   hidden `<input type="file">`) and external-app links reuse the desktop's `BrowserPagePrompt`
  *   over the stream; an external-app link asks "Open this <scheme> link on this device?";
  * - a `<select>` popup opens as a bottom sheet of its options;
+ * - the page's context menu (after a long press) opens as a bottom sheet (`MobileBrowserContextSheet`);
  * - a site permission request (camera, microphone, …) asks Allow or Block and answers through
  *   `POST /api/browser/tabs/:tabId/permission`, remembered for the site. The page uses the
  *   machine's devices, never the phone's (PRD §7);
@@ -24,6 +25,7 @@ import {
   type BrowserFileChooserOffer,
   type BrowserPagePromptProps,
 } from '../../Stage/panes/browser/BrowserPagePrompt';
+import { MobileBrowserContextSheet, type ContextMenuOffer } from './MobileBrowserContextSheet';
 import { MobileSheet, SheetItem } from './MobileSheet';
 
 type SelectMenuOffer = Omit<Extract<BrowserViewerOutput, { type: 'selectMenu' }>, 'type'>;
@@ -33,9 +35,11 @@ export interface PhonePromptState {
   readonly externalApp: BrowserExternalAppOffer | null;
   readonly dashboardHandoff: BrowserDashboardHandoffOffer | null;
   readonly selectMenu: SelectMenuOffer | null;
+  /** The page's context menu, after a long press (D-5). */
+  readonly contextMenu?: ContextMenuOffer | null;
 }
 
-const EMPTY: PhonePromptState = { fileChooser: null, externalApp: null, dashboardHandoff: null, selectMenu: null };
+const EMPTY: PhonePromptState = { fileChooser: null, externalApp: null, dashboardHandoff: null, selectMenu: null, contextMenu: null };
 
 /** The offers the stream makes, kept until they are answered or withdrawn. */
 export function usePhonePrompts() {
@@ -52,7 +56,10 @@ export function usePhonePrompts() {
       const { type: _type, ...menu } = output;
       setState((s) => ({ ...s, selectMenu: menu }));
     } else if (output.type === 'selectMenuClosed') setState((s) => (s.selectMenu?.id === output.id ? { ...s, selectMenu: null } : s));
-    else if (output.type === 'control' && output.controller !== 'you') setState((s) => ({ ...s, selectMenu: null }));
+    else if (output.type === 'contextMenu') {
+      const { type: _type, ...menu } = output;
+      setState((s) => ({ ...s, contextMenu: menu }));
+    } else if (output.type === 'control' && output.controller !== 'you') setState((s) => ({ ...s, selectMenu: null, contextMenu: null }));
   };
   const done = (key: keyof PhonePromptState) => setState((s) => ({ ...s, [key]: null }));
   return { state, onOutput, done };
@@ -103,6 +110,14 @@ export function MobileBrowserPrompts({ tabId, control, snapshot, state, done, se
             ))}
           </div>
         </MobileSheet>
+      )}
+      {control?.controller === 'you' && state.contextMenu && (
+        <MobileBrowserContextSheet
+          menu={state.contextMenu}
+          pageUrl={snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.url : ''}
+          send={send}
+          onClose={() => done('contextMenu')}
+        />
       )}
       {snapshot?.permissionRequest && <PermissionSheet key={snapshot.permissionRequest.requestId} tabId={tabId} request={snapshot.permissionRequest} />}
       {snapshot?.certificateError && (

@@ -42,6 +42,7 @@ export function MobileBrowserFloat({ openTabId, onOpen }: MobileBrowserFloatProp
           quality={PHONE_STREAM_QUALITY}
           maxFrameSize={{ width: FLOAT_WIDTH * 2, height: height * 2 }}
           isLinkLive={phoneLinkLive}
+          sendsResize={false}
           onOutput={(output) => {
             if (output.type === 'viewport' && output.width > 0) setAspect(Math.min(2, Math.max(0.5, output.height / output.width)));
           }}

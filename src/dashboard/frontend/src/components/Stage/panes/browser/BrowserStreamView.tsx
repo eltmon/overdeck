@@ -19,7 +19,8 @@
  *
  * PAN-6051 (P15) phone seams, each a no-op when absent: `quality` (JPEG quality), `maxFrameSize`
  * (the frame cap never grows past it), `isLinkLive` (an unreachable machine is not a refusal) and
- * `resizeFor` (maps every `resize` this view sends, for the phone's Desktop site).
+ * `resizeFor` (maps every `resize` this view sends, for the phone's Desktop site) and `sendsResize`
+ * (false for the phone's mini player, which must never shrink the page to its box).
  */
 import type { BrowserStreamInput, BrowserViewerOutput } from '@overdeck/contracts'
 import {
@@ -125,6 +126,8 @@ export interface BrowserStreamViewProps {
   readonly resizeFor?: (size: { readonly width: number; readonly height: number }) => { readonly width: number; readonly height: number }
   /** The keyboard sentinel gained (true) or lost (false) focus: the phone shows its keys row. */
   readonly onKeyboardChange?: (focused: boolean) => void
+  /** False: never resizes the page, even as controller (the phone's mini player is only a preview). */
+  readonly sendsResize?: boolean
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -155,6 +158,7 @@ export function BrowserStreamView({
   isLinkLive,
   resizeFor,
   onKeyboardChange,
+  sendsResize,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
@@ -188,6 +192,7 @@ export function BrowserStreamView({
     height: maxFrameHeight === undefined ? size.height : Math.min(size.height, maxFrameHeight),
   }))
   const linkLive = useEffectEvent(() => isLinkLive?.() ?? true)
+  const resizes = useEffectEvent(() => sendsResize !== false)
 
   const clearInput = () => {
     if (inputFrameRef.current !== null) cancelAnimationFrame(inputFrameRef.current)
@@ -326,7 +331,7 @@ export function BrowserStreamView({
       const previous = sizeRef.current
       if (previous?.width === size.width && previous.height === size.height) return
       sizeRef.current = size
-      if (controlRef.current?.controller === 'you') clientRef.current?.send(resizeInput(size))
+      if (controlRef.current?.controller === 'you' && resizes()) clientRef.current?.send(resizeInput(size))
       // Growing the cap reconnects the stream; wait until resizing settles.
       if (capTimer !== null) clearTimeout(capTimer)
       capTimer = setTimeout(growCap, previous === null ? 0 : RESIZE_THROTTLE_MS * 2)
@@ -370,7 +375,7 @@ export function BrowserStreamView({
         clearInput()
         touchRef.current?.reset()
       }
-      else if (previous?.controller !== 'you' && sizeRef.current) client.send(resizeInput(sizeRef.current))
+      else if (previous?.controller !== 'you' && sizeRef.current && resizes()) client.send(resizeInput(sizeRef.current))
     }
     const painter = createBrowserFramePainter(canvas, () => {
       if (hasFrameRef.current) return
