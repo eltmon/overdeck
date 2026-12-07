@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T10:32:26.040Z",
+  "updated": "2026-12-07T10:32:32.700Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -396,6 +396,11 @@
     "pane-fill.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T10:32:26.040Z"
+    },
+    "passkey-watch": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T10:32:32.700Z"
     }
   }
 }
