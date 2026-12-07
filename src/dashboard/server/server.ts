@@ -137,6 +137,7 @@ import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
 import { browserPasswordsRouteLayer } from './routes/browser-passwords.js'
+import { browserPasswordImportRouteLayer } from './routes/browser-password-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
 import { browserHistoryRouteLayer } from './routes/browser-history.js'
 import { browserDownloadsRouteLayer } from './routes/browser-downloads.js'
@@ -507,6 +508,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
   browserPasswordsRouteLayer, // PAN-6046
+  browserPasswordImportRouteLayer, // PAN-6046
   browserSitesRouteLayer, // PAN-6044
   browserHistoryRouteLayer, // PAN-6039
   browserDownloadsRouteLayer, // PAN-6039

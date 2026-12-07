@@ -49,13 +49,13 @@ const PERSON_ONLY = () =>
   );
 
 /** D-8: the person's credential key, or the 403 answer. */
-const person = Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
+export const person = Effect.map(HttpServerRequest.HttpServerRequest, (request) => {
   const credential = resolveRequestCredential(request);
   const key = isPersonCredential(credential) ? credentialKey(credential) : null;
   return key === null ? { key: null, rejection: PERSON_ONLY() } : { key, rejection: null };
 });
 
-const answer = <A>(effect: Effect.Effect<A, BrowserPasswordsError, BrowserPasswords>, status = 200) =>
+export const answer = <A>(effect: Effect.Effect<A, BrowserPasswordsError, BrowserPasswords>, status = 200) =>
   effect.pipe(
     Effect.map((value) =>
       noStore(status === 204 ? HttpServerResponse.empty({ status }) : jsonResponse(value, { status })),

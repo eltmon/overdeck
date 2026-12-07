@@ -9,17 +9,30 @@
  */
 import { hostname } from 'node:os';
 import {
+  browserCookieImportFailureCopy,
   browserPasswordReauthUnavailableCopy,
   browserPasswordsUnavailableCopy,
   INCOGNITO_BROWSER_PROFILE_ID,
   type BrowserPasswordEntrySummary,
+  type BrowserPasswordImportSummary,
   type BrowserPasswordsPlatform,
   type BrowserPasswordsStatus,
   type BrowserPasswordUnavailableReason,
 } from '@overdeck/contracts';
 import { Context, Effect, Layer, Schema } from 'effect';
 
+import { layer as NodeServicesLayer } from '@effect/platform-node/NodeServices';
+
+import { BROWSER_COOKIE_IMPORT_SOURCES, findCookieImportSource, sourcePathContext } from '../cookie-import/sources.js';
 import { profileExists } from '../profile-resolution.js';
+import {
+  ChromiumPasswordImportError,
+  listChromiumPasswordSources,
+  readChromiumPasswords,
+  type ChromiumPasswordImportFailure,
+  type ChromiumPasswordImportResult,
+} from './chromium-import.js';
+import { parseBrowserPasswordCsv, type BrowserPasswordCsvParseError } from './csv-import.js';
 import { defaultBrowserPasswordReauth, type Reauth, type ReauthPurpose } from './reauth.js';
 import type { BrowserPasswordStoreFailure, BrowserPasswordStoreResult } from './vault-file.js';
 import { siteToBrowserPasswordOrigin } from './vault-store.js';
@@ -77,6 +90,35 @@ export interface BrowserPasswordsService {
     entryId: string,
     credentialKey: string,
   ) => Effect.Effect<{ password: string; note: string }, BrowserPasswordsError>;
+  /** WI-15: Chromium-family browsers on this machine with a profile that has saved logins. */
+  readonly importSources: Effect.Effect<
+    { machine: string; sources: BrowserPasswordImportSource[] },
+    BrowserPasswordsError
+  >;
+  readonly importBrowser: (
+    profileId: string,
+    input: { readonly sourceId: string; readonly profileDirectory: string },
+  ) => Effect.Effect<{ ok: true; summary: BrowserPasswordImportSummary }, BrowserPasswordsError>;
+  readonly importCsv: (
+    profileId: string,
+    input: { readonly fileName: string; readonly text: string },
+  ) => Effect.Effect<{ ok: true; summary: BrowserPasswordImportSummary }, BrowserPasswordsError>;
+}
+
+export interface BrowserPasswordImportSource {
+  readonly sourceId: string;
+  readonly name: string;
+  readonly profiles: ReadonlyArray<{ readonly directory: string; readonly name: string }>;
+}
+
+/** The import readers (WI-13): injected by tests, the real Chromium reader otherwise. */
+export interface BrowserPasswordImportReaders {
+  readonly listSources: () => Promise<BrowserPasswordImportSource[]>;
+  /** Rejects with `ChromiumPasswordImportError` (its `reason` picks the copy). */
+  readonly readBrowser: (input: {
+    readonly sourceId: string;
+    readonly profileDirectory: string;
+  }) => Promise<ChromiumPasswordImportResult>;
 }
 
 export class BrowserPasswords extends Context.Service<BrowserPasswords, BrowserPasswordsService>()(
@@ -89,7 +131,58 @@ export interface BrowserPasswordsDeps {
   readonly platform: NodeJS.Platform;
   readonly machine: string;
   readonly profileExists: (profileId: string) => Promise<boolean>;
+  readonly importReaders?: BrowserPasswordImportReaders;
 }
+
+const withNode = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.runPromise(effect.pipe(Effect.provide(NodeServicesLayer)) as Effect.Effect<A, E, never>);
+
+/** The real readers: P9's Chromium-family sources and paths on this machine. */
+export const defaultImportReaders = (): BrowserPasswordImportReaders => ({
+  listSources: () =>
+    withNode(
+      Effect.flatMap(sourcePathContext, (context) =>
+        listChromiumPasswordSources(BROWSER_COOKIE_IMPORT_SOURCES, context),
+      ),
+    ),
+  readBrowser: ({ sourceId, profileDirectory }) => {
+    const definition = findCookieImportSource(sourceId);
+    if (!definition) return Promise.reject(new ChromiumPasswordImportError({ reason: 'unknownSource' }));
+    return withNode(
+      Effect.flatMap(sourcePathContext, (context) => readChromiumPasswords({ definition, context, profileDirectory })),
+    );
+  },
+});
+
+/** §5.11: the copy of an import failure. */
+export function passwordImportFailureMessage(
+  reason: ChromiumPasswordImportFailure,
+  vars: {
+    readonly browser: string;
+    readonly profile: string;
+    readonly machine: string;
+    readonly platform: NodeJS.Platform;
+  },
+): string {
+  switch (reason) {
+    case 'browserRunning':
+      return `Close ${vars.browser} and try again.`;
+    case 'noLogins':
+      return `No saved passwords were found in ${vars.browser} (${vars.profile}).`;
+    case 'unknownSource':
+    case 'unknownProfile':
+      return `${vars.browser} (${vars.profile}) was not found on ${vars.machine}.`;
+    default:
+      return browserCookieImportFailureCopy(reason, vars).body;
+  }
+}
+
+const CSV_ERRORS: Record<BrowserPasswordCsvParseError, { code: string; message: string }> = {
+  'too-large': { code: 'too_large', message: 'The file is larger than 1 MB.' },
+  'too-many-rows': { code: 'too_many_rows', message: 'The file has more than 3000 rows.' },
+  'missing-columns': { code: 'missing_columns', message: 'The file has no URL and password columns.' },
+  'malformed-csv': { code: 'malformed_csv', message: 'The file is not valid CSV.' },
+};
 
 const fail = (status: number, code: string, detail: string, extra?: Record<string, unknown>) =>
   new BrowserPasswordsError({ status, code, detail, ...(extra ? { extra } : {}) });
@@ -122,6 +215,7 @@ const unavailableError = (reason: BrowserPasswordUnavailableReason, machine: str
 
 export function make(deps: BrowserPasswordsDeps): BrowserPasswordsService {
   const { vaults, reauth, machine } = deps;
+  const readers = deps.importReaders ?? defaultImportReaders();
 
   /** The profile's vault once passwords are available; 400 for Incognito or an unknown profile. */
   const vaultOf = (profileId: string) =>
@@ -217,6 +311,55 @@ export function make(deps: BrowserPasswordsDeps): BrowserPasswordsService {
         const password = yield* store(() => vault.getPassword(entryId));
         const note = yield* store(() => vault.getNote(entryId));
         return { password, note };
+      }),
+    importSources: Effect.tryPromise({
+      try: () => readers.listSources(),
+      catch: () => fail(500, 'import_failed', 'Overdeck could not list the browsers on this machine.'),
+    }).pipe(Effect.map((sources) => ({ machine, sources }))),
+    importBrowser: (profileId, input) =>
+      Effect.gen(function* () {
+        const vault = yield* vaultOf(profileId);
+        const sources = yield* Effect.promise(() =>
+          readers.listSources().catch(() => [] as BrowserPasswordImportSource[]),
+        );
+        const source = sources.find((candidate) => candidate.sourceId === input.sourceId);
+        const vars = {
+          browser: source?.name ?? findCookieImportSource(input.sourceId)?.name ?? input.sourceId,
+          profile:
+            source?.profiles.find((profile) => profile.directory === input.profileDirectory)?.name ??
+            input.profileDirectory,
+          machine,
+          platform: deps.platform,
+        };
+        const read = yield* Effect.tryPromise({
+          try: () => readers.readBrowser(input),
+          catch: (error) => {
+            const reason = error instanceof ChromiumPasswordImportError ? error.reason : 'readFailed';
+            return fail(409, 'import_failed', passwordImportFailureMessage(reason, vars), { reason });
+          },
+        });
+        const summary = yield* store(() => vault.importRows(read.rows));
+        return {
+          ok: true as const,
+          summary: { ...summary, undecryptable: summary.undecryptable + read.undecryptable },
+        };
+      }),
+    importCsv: (profileId, input) =>
+      Effect.gen(function* () {
+        const vault = yield* vaultOf(profileId);
+        const parsed = parseBrowserPasswordCsv(input.text);
+        if (parsed.error) {
+          const { code, message } = CSV_ERRORS[parsed.error];
+          return yield* fail(400, code, message);
+        }
+        const rows = parsed.rows.map((row) => ({
+          origin: row.url,
+          username: row.username,
+          password: row.password,
+          note: row.note,
+        }));
+        const summary = yield* store(() => vault.importRows(rows));
+        return { ok: true as const, summary: { ...summary, invalid: summary.invalid + parsed.invalid } };
       }),
   };
 }

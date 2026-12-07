@@ -376,6 +376,9 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'DELETE', path: '/api/browser/passwords/:profileId/never', scope: 'admin' },
   { method: 'POST', path: '/api/browser/passwords/reauth', scope: 'admin' },
   { method: 'POST', path: '/api/browser/passwords/:profileId/entries/:entryId/reveal', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/passwords/import/sources', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/browser', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/passwords/:profileId/import/csv', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },
