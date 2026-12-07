@@ -171,7 +171,7 @@ export function overdeckFileSteps(): RenameKeyStep[] {
     jsonStep(specialistsRegistry),
     directoryStep('specialists/<key>', (home) => join(home, 'specialists')),
     directoryStep('packs/sageox/bindings/<key>', (home) => join(home, 'packs', 'sageox', 'bindings')),
-    directoryStep('locks/records/<key>', (home) => join(home, 'locks', 'records'), { mustBeEmpty: 'a pipeline write is in progress; wait for it to finish' }),
+    directoryStep('record-lock directory', (home) => join(home, 'locks', 'records'), { mustBeEmpty: 'a pipeline write is in progress; wait for it to finish' }),
     directoryStep('state/<key>', (home) => join(home, 'state')),
   ];
 }

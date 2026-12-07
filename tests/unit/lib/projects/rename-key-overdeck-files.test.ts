@@ -102,7 +102,7 @@ describe('overdeckFileSteps (PAN-6230 W20)', () => {
     seedStores();
     writeFileSync(join(home, 'locks', 'records', OLD, 'PAN-1.lock'), '', 'utf-8');
     const rows = await Promise.all(overdeckFileSteps().map((step) => step.preflight(ctx())));
-    expect(rows.find((row) => row.step === 'locks/records/<key>')?.refusal).toContain('a pipeline write is in progress');
+    expect(rows.find((row) => row.step === 'record-lock directory')?.refusal).toContain('a pipeline write is in progress');
   });
 
   it('refuses when state/<new> already exists, naming the directory', async () => {
