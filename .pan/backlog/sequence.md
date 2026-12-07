@@ -1,11 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T21:03:46Z · model: claude-opus-5-5 · open: 792_
+_Last sequenced: 2026-12-07T22:34:29Z · model: claude-opus-5-5 · open: 793_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
+| 1 | PAN-6315 | M | medium | ok |  |  | Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -804,6 +805,10 @@ _Last sequenced: 2026-12-07T21:03:46Z · model: claude-opus-5-5 · open: 792_
 
 New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.
 
+### PAN-6315 (rank 1)
+
+New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.
+
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1116,10 +1121,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 
 New substrate issue: small change that removes an admission wait from about 17% of verifications.
 
-### PAN-6116 (rank 19)
-
-New substrate issue: typecheck lanes are the largest local CPU and memory consumer, and reruns are common, so a small change has broad effect.
-
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1127,10 +1128,10 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T21:03:46Z",
+  "generatedAt": "2026-12-07T22:34:29Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 792,
+  "openCount": 793,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1142,6 +1143,19 @@ New substrate issue: typecheck lanes are the largest local CPU and memory consum
       "dependsOn": [],
       "why": "Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design.",
       "rationale": "New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). It ties existing Anywhere capabilities into one /bots flow that the operator named the point of the bot work, and PAN-6219 depends on its route.",
+      "gate": "auto",
+      "planning": "auto"
+    },
+    {
+      "issue": "PAN-6315",
+      "rank": 1,
+      "size": "M",
+      "importance": "medium",
+      "score": 56,
+      "condition": "ok",
+      "dependsOn": [],
+      "why": "Planning flow defects: finalize says promoted to main, Tasks tab misses v0.8 criteria, PRD case lookup, closed-issue progress, doc drift.",
+      "rationale": "New in-pipeline issue pinned at rank 1 per the in-pipeline rule; it fixes user-visible planning and task display bugs found by the Overdeck 101 video research, with confirmed causes and clear acceptance criteria.",
       "gate": "auto",
       "planning": "auto"
     },
