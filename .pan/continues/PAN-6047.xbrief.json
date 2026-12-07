@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:40:58.843Z",
+  "updated": "2026-12-07T05:41:23.553Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -282,9 +282,30 @@
       "doneAt": "2026-12-07T05:32:53.541Z"
     },
     "linked-socks": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6047",
-      "claimedAt": "2026-12-07T05:40:58.843Z"
+      "claimedAt": "2026-12-07T05:40:58.843Z",
+      "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "linked-socks.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "linked-socks.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "linked-socks.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "linked-socks.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:41:23.553Z"
+    },
+    "linked-socks.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:41:23.553Z"
     }
   }
 }
