@@ -10,6 +10,7 @@
  * Never log the access token, the assertion, the private key or the HMAC key; failures carry a short
  * `detail` code only.
  */
+import { fetchWithTimeout } from './http.ts';
 
 /** Fixed; the service account's own `token_uri` is ignored (D-12). */
 export const GTS_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -117,25 +118,6 @@ export function normalizeMacKey(b64MacKey: string): string | null {
   return usableKeyText(value);
 }
 
-/** Resolves with the response, or rejects on a network error or after `ms` without one (never AbortSignal.timeout). */
-async function fetchWithTimeout(fetchFn: typeof fetch, url: string, init: RequestInit, ms = GTS_REQUEST_TIMEOUT_MS): Promise<Response> {
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error('timeout'));
-    }, ms);
-  });
-  const work = fetchFn(url, { ...init, signal: controller.signal });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-    work.catch(() => undefined);
-  }
-}
-
 async function signAssertion(config: GtsConfig, nowMs: number): Promise<string> {
   const key = await crypto.subtle.importKey('pkcs8', pemToDer(config.privateKey), { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const iat = Math.floor(nowMs / 1000);
@@ -169,7 +151,7 @@ export class GtsTokenCache {
         headers: { 'content-type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
         redirect: 'error',
-      });
+      }, GTS_REQUEST_TIMEOUT_MS);
     } catch {
       return { ok: false, detail: 'oauth_network' };
     }
@@ -205,7 +187,7 @@ export async function mintExternalAccountKey(config: GtsConfig, fetchFn: typeof 
       headers: { authorization: `Bearer ${access.token}`, 'content-type': 'application/json' },
       body: '{}',
       redirect: 'error',
-    });
+    }, GTS_REQUEST_TIMEOUT_MS);
   } catch {
     return { ok: false, detail: 'publicca_network' };
   }
