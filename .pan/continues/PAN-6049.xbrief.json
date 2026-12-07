@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:45:14.077Z",
+  "updated": "2026-12-07T05:47:44.092Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -72,9 +72,22 @@
       "doneAt": "2026-12-07T05:45:13.098Z"
     },
     "wi-4-reader-seam": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6049",
-      "claimedAt": "2026-12-07T05:45:14.077Z"
+      "claimedAt": "2026-12-07T05:45:14.077Z",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-4-reader-seam.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T05:47:44.092Z"
     }
   }
 }
