@@ -34821,7 +34821,15 @@ function mergePushConfig(result, config) {
 * `public.enabled` is read by W-FUN1; this item only adds and normalizes it.
 * `public.relay` (PAN-5492 W-1) is the overdeck.ai relay switch and this machine's relay
 * hostname. A hostname that is not `<label>.mcp.overdeck.ai` (after lowercasing) is ignored.
+* `public.relay.shared` (PAN-6240) opts this machine in to the shared address mcp.overdeck.ai
+* (default off). `public.relay.shared_auto_approve` approves sign-ins through that address at
+* `read`, `message` or `operate` without a person; any other value, `approve` included, is null.
 */
+const SHARED_AUTO_APPROVE_LEVELS = new Set([
+	"read",
+	"message",
+	"operate"
+]);
 function defaultMcpConfig() {
 	return {
 		agents: true,
@@ -34829,7 +34837,9 @@ function defaultMcpConfig() {
 			enabled: false,
 			relay: {
 				enabled: false,
-				hostname: null
+				hostname: null,
+				shared: false,
+				sharedAutoApprove: null
 			}
 		}
 	};
@@ -34853,6 +34863,11 @@ function mergeMcpConfig(result, config) {
 	else if (typeof hostname === "string") {
 		const lower = hostname.toLowerCase();
 		if (RELAY_HOSTNAME_RE.test(lower)) result.public.relay.hostname = lower;
+	}
+	if (typeof relay["shared"] === "boolean") result.public.relay.shared = relay["shared"];
+	if ("shared_auto_approve" in relay) {
+		const level = relay["shared_auto_approve"];
+		result.public.relay.sharedAutoApprove = SHARED_AUTO_APPROVE_LEVELS.has(level) ? level : null;
 	}
 }
 //#endregion
