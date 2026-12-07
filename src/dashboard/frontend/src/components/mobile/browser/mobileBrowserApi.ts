@@ -3,9 +3,9 @@
  * which the phone shares with the desktop. In the phone app every call rides the secure channel
  * (the shim routes `/api/`); the server admits a paired phone to these routes by kind (D-1).
  */
-import type { BrowserDevServer, BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
+import type { BrowserTabOwner, BrowserTabSnapshot } from '@overdeck/contracts';
 
-import { loadBrowserDevServerListing } from '../../../lib/browserDevServers';
+import { loadBrowserDevServerListing, type BrowserDevServer } from '../../../lib/browserDevServers';
 import { BrowserTabsApiError, listOwnerTabs } from '../../../lib/browserTabsApi';
 
 export { BrowserTabsApiError, closeBrowserTab, getBrowserTab, openBrowserTab } from '../../../lib/browserTabsApi';
