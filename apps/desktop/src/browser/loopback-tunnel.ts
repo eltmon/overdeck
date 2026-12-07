@@ -119,9 +119,11 @@ function openDoor(remote: TunnelRemote, factory: WebSocketFactory): Promise<WebS
         let code = `http_${response.statusCode ?? 0}`;
         let message = `The remote machine refused the preview tunnel (${response.statusCode ?? "no status"}).`;
         try {
-          const parsed = JSON.parse(body) as { error?: unknown; message?: unknown };
-          if (typeof parsed.error === "string") code = parsed.error;
-          if (typeof parsed.message === "string") message = parsed.message;
+          // The door answers `{ error: <sentence>, code: <code> }` (ws-forward.ts rejectUpgradeJson).
+          const parsed = JSON.parse(body) as { error?: unknown; code?: unknown; message?: unknown };
+          if (typeof parsed.code === "string") code = parsed.code;
+          if (typeof parsed.error === "string") message = parsed.error;
+          else if (typeof parsed.message === "string") message = parsed.message;
         } catch {
           // Not JSON: keep the status.
         }
