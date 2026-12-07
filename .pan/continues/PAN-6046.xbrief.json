@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:33:09.375Z",
+  "updated": "2026-12-07T09:33:14.970Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -228,6 +228,11 @@
     "profile-delete.ac2": {
       "status": "completed",
       "doneAt": "2026-12-07T09:33:09.375Z"
+    },
+    "detector": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T09:33:14.969Z"
     }
   }
 }
