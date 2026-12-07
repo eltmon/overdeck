@@ -46,6 +46,7 @@ import { MobilePairScreen } from './MobilePairScreen';
 import { MobilePipeline } from './MobilePipeline';
 import { MobileUsage } from './MobileUsage';
 import { MobileBrowserScreen } from './browser/MobileBrowserScreen';
+import { MobileBrowserLinkProvider } from './browser/mobileLinkActions';
 import { mobileBrowserPath, navigateMobilePath } from './mobileNavigation';
 import { type PhoneCapabilities, PhoneCapabilitiesContext } from './phoneCapabilities';
 
@@ -191,6 +192,7 @@ export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: R
     // shell never makes the document overflow and the iOS keyboard never
     // pushes the header off-screen.
     <PhoneCapabilitiesContext.Provider value={capabilities ?? null}>
+    <MobileBrowserLinkProvider>
     <div data-component="mobile-app" className="app-viewport-shell flex flex-col bg-background text-foreground">
       <EventRouter />
       {sessionAuthFailed && !native ? (
@@ -275,6 +277,7 @@ export default function MobileApp({ headerSlot, capabilities }: { headerSlot?: R
       {/* PAN-5208 D-9: an overlay over the mounted app, never a gate. The phone app plays its own from ShellApp. */}
       {!native && <LogoSting ready={sessionAuthFailed || hasSnapshot} skip={initialDeepLink} />}
     </div>
+    </MobileBrowserLinkProvider>
     </PhoneCapabilitiesContext.Provider>
   );
 }
