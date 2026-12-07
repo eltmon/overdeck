@@ -49,6 +49,7 @@ describe('viewport presets against real Chromium (PAN-6039, WI-8)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

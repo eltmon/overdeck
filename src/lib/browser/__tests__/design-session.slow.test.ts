@@ -56,6 +56,7 @@ describe('Design Mode against real Chromium (PAN-6040 CP-D)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

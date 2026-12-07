@@ -349,6 +349,9 @@ export function hostHarness(
         if (profileId === 'default') context.closed = false;
         return true;
       },
+      scratchPage: async () => {
+        throw new Error('scratchPage is not faked');
+      },
       close: async () => {
         for (const page of context.pagesOpened) await page.close();
         for (const other of contexts.values()) {

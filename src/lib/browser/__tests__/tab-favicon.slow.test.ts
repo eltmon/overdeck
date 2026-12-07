@@ -60,6 +60,7 @@ describe('favicon capture against real Chromium (PAN-6039, WI-13)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },
