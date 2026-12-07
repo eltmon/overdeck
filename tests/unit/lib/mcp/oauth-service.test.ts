@@ -426,6 +426,14 @@ describe('gateway sign-ins (PAN-6240 D-8)', () => {
     const data = await store.readMcpOAuthData(Date.now());
     expect(data.clients.find((c) => c.clientId === clientId)).toMatchObject({ ingress: 'gateway' });
     expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { oauthClientId: clientId, publicIngress: 'gateway' } });
+    // The binding survives a reload from disk, so it cannot fail open after a restart.
+    await registry._settleAccessTokenWritesForTests();
+    registry._resetAccessTokensForTests();
+    await registry.refreshAccessTokens();
+    expect(registry.verifyAccessToken(body.access_token)).toMatchObject({ ok: true, record: { publicIngress: 'gateway' } });
+    expect(JSON.parse(await readFile(join(home, 'mcp-oauth.json'), 'utf8')).clients).toEqual(
+      expect.arrayContaining([expect.objectContaining({ clientId, ingress: 'gateway' })]),
+    );
 
     const refreshed = await service.refresh(new URLSearchParams({ grant_type: 'refresh_token', refresh_token: body.refresh_token, client_id: clientId }));
     expect(refreshed.ok).toBe(true);

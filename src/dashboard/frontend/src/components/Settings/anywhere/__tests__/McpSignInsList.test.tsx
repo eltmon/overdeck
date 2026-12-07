@@ -100,6 +100,19 @@ describe('McpSignInsList (PAN-4946)', () => {
     expect(within(screen.getByText('CI bot').closest('li') as HTMLElement).queryByText('via mcp.overdeck.ai')).toBeNull();
   });
 
+  it('revokes a sign-in through the shared address like any other (PAN-6240)', async () => {
+    const user = userEvent.setup();
+    renderList();
+
+    const row = (await screen.findByText('ChatGPT')).closest('li') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'Revoke' }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }));
+
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    expect(deleteCalls()[0]?.[0]).toBe('/api/mcp-oauth/sign-ins/fam-3');
+  });
+
   it('ac1: renders both client names, the level label and a headless chip only on the headless row', async () => {
     renderList();
     const operate = (await screen.findByText('Claude Desktop')).closest('li') as HTMLElement;
