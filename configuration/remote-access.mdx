@@ -173,7 +173,9 @@ pan up
 
 The dashboard also trusts `https://<OVERDECK_TRAEFIK_DOMAIN>` when
 `OVERDECK_TRAEFIK_ENABLED=1` (or the `config.yaml` Traefik domain when no origin
-environment variable is set), and `localhost:3010`, by default.
+environment variable is set), by default. A dashboard started with `pan dev` also
+trusts the dev UI on `localhost:<dashboard.port>` (`3010` unless you changed it); a
+dashboard started with `pan up` and the desktop app do not.
 
 Machines advertise their LAN and Tailscale addresses to linked machines on their own (see
 [Linked machines](/configuration/linked-machines)), but browser addresses are still added
@@ -352,7 +354,12 @@ With the relay add-on, [Public MCP through overdeck.ai](/configuration/mcp#publi
 
 A local reverse proxy (Tailscale Serve, cloudflared, a Traefik route) connects
 to the dashboard from `127.0.0.1`, so every visitor looks like a local caller.
-Turn on `require_token_mint` whenever such a proxy forwards outside traffic.
+A request such a proxy forwarded for a client on another machine always needs a
+credential: when the last `X-Forwarded-For` entry of a request from `127.0.0.1`
+is not a loopback address, the dashboard treats it as remote, with
+`require_token_mint` on or off. The setting covers forwarded requests that do
+not name a remote client that way: turn on `require_token_mint` whenever such a
+proxy forwards outside traffic.
 Idle dashboard terminals stay connected behind proxies with idle timeouts of 30s
 or more because the terminal WebSocket exchanges a ping/pong control frame every
 20s; programmatic clients opt in with `?heartbeat=1` ([PAN-4434](https://github.com/eltmon/overdeck/issues/4434)).
@@ -365,11 +372,15 @@ dashboard:
 
 With it on:
 
-- A request the proxy forwarded (one that reaches the dashboard from
+- Every request the proxy forwarded (one that reaches the dashboard from
   `127.0.0.1` carrying `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded`)
-  counts as remote, so it needs a credential.
+  counts as remote, so it needs a credential, even when the header names no
+  client or names `127.0.0.1`.
 - A browser on this machine still signs in by itself, on `localhost:3011` and on
   `overdeck.localhost`. The setting never locks you out of your own dashboard.
+  The `pan dev` UI on `localhost:3010` forwards its requests to the dashboard,
+  so with the setting on, open the link `pan dev` prints: it carries the
+  one-time token.
 
 A browser that already holds a session keeps working. A new browser behind the
 proxy needs pairing or the one-time `#overdeck_token=<token>` URL fragment, where

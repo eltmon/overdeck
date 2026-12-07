@@ -5,13 +5,14 @@
  * H-4). Telemetry boots from the phone-readable client config instead (PAN-5100).
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ImageLightboxHost } from '../../../../src/dashboard/frontend/src/components/chat/ImageLightbox';
 import { DialogProvider } from '../../../../src/dashboard/frontend/src/components/DialogProvider';
 import MobileApp from '../../../../src/dashboard/frontend/src/components/mobile/MobileApp';
 import { installQueryRecovery } from '../../../../src/dashboard/frontend/src/lib/queryRecovery';
 import { captureException } from '../../../../src/dashboard/frontend/src/lib/telemetry';
+import { createPhoneCapabilities } from './phoneCapabilities';
 import { currentMachineId } from './store';
 import { bootPhoneTelemetry } from './telemetry';
 import { UpdatingBanner } from './UpdatingBanner';
@@ -85,6 +86,8 @@ interface MachineViewProps {
 
 export function MachineView({ label, onMachines }: MachineViewProps) {
   const [queryClient] = useState(createQueryClient);
+  // PAN-6051 D-13: the machine's label and the native functions the shared /m screens use.
+  const capabilities = useMemo(() => createPhoneCapabilities(label), [label]);
   useEffect(() => installQueryRecovery(queryClient), [queryClient]);
   useEffect(() => {
     const id = currentMachineId();
@@ -101,6 +104,7 @@ export function MachineView({ label, onMachines }: MachineViewProps) {
       <DialogProvider>
         <PhoneErrorBoundary>
           <MobileApp
+            capabilities={capabilities}
             headerSlot={
               <button type="button" onClick={onMachines} className="min-h-11 px-2 text-sm font-medium text-foreground">
                 {label} ▾

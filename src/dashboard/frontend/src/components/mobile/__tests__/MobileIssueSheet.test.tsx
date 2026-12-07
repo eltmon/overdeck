@@ -6,6 +6,12 @@ import { useDashboardStore } from '../../../lib/store';
 import type { DerivedIssueState, Issue } from '../../../types';
 import { MobileIssueSheet } from '../MobileIssueSheet';
 
+// PAN-6051: Open one is a dashboard mutation; its CSRF header comes from the session helper.
+vi.mock('../../../lib/wsTransport', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../lib/wsTransport')>()),
+  dashboardMutationJsonHeaders: vi.fn().mockResolvedValue({ 'Content-Type': 'application/json' }),
+}));
+
 function issue(overrides: Partial<Issue>): Issue {
   return {
     id: overrides.identifier ?? 'PAN-0',
@@ -488,5 +494,35 @@ describe('MobileIssueSheet', () => {
       const method = (init as RequestInit | undefined)?.method;
       expect(method === undefined || method === 'GET').toBe(true);
     }
+  });
+
+  it('PAN-6051: shows the issue tab count, which opens its browser tab list', async () => {
+    stubFetch({
+      '/api/agent-directory': () => Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] }),
+      '/api/browser/tabs?issue=PAN-8': () => Response.json({ tabs: [{ tabId: 'a' }, { tabId: 'b' }, { tabId: 'c' }], serverEpoch: 'e', revision: 1 }),
+    });
+    renderSheet('PAN-8');
+    fireEvent.click(await screen.findByRole('button', { name: '3 tabs' }));
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?issue=PAN-8');
+  });
+
+  it('PAN-6051: with no tabs, Open one opens an issue tab and shows it', async () => {
+    const fetchMock = stubFetch({
+      '/api/agent-directory': () => Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] }),
+      '/api/browser/tabs': () => Response.json({ tabs: [], serverEpoch: 'e', revision: 1 }),
+    });
+    fetchMock.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/browser/tabs' && init?.method === 'POST') return Response.json({ tabId: 'tab-new' }, { status: 201 });
+      if (url.startsWith('/api/browser/tabs')) return Response.json({ tabs: [], serverEpoch: 'e', revision: 1 });
+      if (url.includes('/api/agent-directory')) return Response.json({ generatedAt: '2026-01-01T00:00:00.000Z', windowHours: 0, scope: 'live', entries: [] });
+      return new Response(null, { status: 404 });
+    });
+    renderSheet('PAN-9');
+    expect(await screen.findByText(/No tabs\./)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open one' }));
+    await waitFor(() => expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?tab=tab-new'));
+    const post = fetchMock.mock.calls.find(([, init]) => (init as RequestInit | undefined)?.method === 'POST');
+    expect(JSON.parse(String((post![1] as RequestInit).body))).toEqual({ owner: { kind: 'issue', issueId: 'PAN-9' } });
   });
 });

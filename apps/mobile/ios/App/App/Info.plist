@@ -85,5 +85,18 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<!-- PAN-6051 D-12: Open on this device loads a machine's loopback dev server as http://ovdk.test:<port>
+	     through the app's SOCKS listener and the secure channel. Plain HTTP is allowed for that stand-in host only. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>ovdk.test</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -9,6 +9,17 @@ vi.mock('../../EventRouter', () => ({ EventRouter: () => null }));
 vi.mock('../MobileNeedsYou', () => ({ MobileNeedsYou: () => <h2>Needs you</h2> }));
 vi.mock('../MobileConversations', () => ({ MobileConversations: () => <h2>Conversations</h2> }));
 vi.mock('../MobileUsage', () => ({ MobileUsage: () => <h2>Usage screen</h2> }));
+vi.mock('../browser/MobileBrowserScreen', () => ({
+  MobileBrowserScreen: ({ tabId, onOpen, onBack }: { tabId: string | null; onOpen: (id: string) => void; onBack: () => void }) =>
+    tabId ? (
+      <div>
+        <h2>{`viewer ${tabId}`}</h2>
+        <button type="button" onClick={onBack}>Back to tabs</button>
+      </div>
+    ) : (
+      <button type="button" onClick={() => onOpen('tab-9')}>browser-row</button>
+    ),
+}));
 vi.mock('../MobilePipeline', () => ({
   MobilePipeline: ({ onOpen }: { onOpen: (id: string) => void }) => (
     <button type="button" onClick={() => onOpen('PAN-7')}>pipeline-row</button>
@@ -47,6 +58,17 @@ describe('readMobileRoute', () => {
     expect(readMobileRoute('?conversation=42')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '42', issueId: null });
     expect(readMobileRoute('?conversation=%40env-a%2Fconv-9')).toEqual({ tab: 'conversations', subjectId: null, conversationId: '@env-a/conv-9', issueId: null });
     expect(readMobileRoute('?tab=usage', '/m')).toEqual({ tab: 'usage', subjectId: null, conversationId: null, issueId: null });
+  });
+
+  it('reads the PAN-6051 browser path: a tab, an owner filter, or every owner', () => {
+    expect(readMobileRoute('?tab=t1', '/m/browser')).toEqual({
+      tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserTabId: 't1', browserOwner: null,
+    });
+    expect(readMobileRoute('?conversation=abc', '/m/browser')).toEqual({
+      tab: 'browser', subjectId: null, conversationId: null, issueId: null, browserTabId: null, browserOwner: { kind: 'conversation', name: 'abc' },
+    });
+    expect(readMobileRoute('?issue=pan-7', '/m/browser/')).toMatchObject({ browserOwner: { kind: 'issue', issueId: 'PAN-7' } });
+    expect(readMobileRoute('', '/m/browser')).toMatchObject({ tab: 'browser', browserTabId: null, browserOwner: null });
   });
 
   it('reads the D-4661-3 pipeline path, with the pipeline tab taking precedence over every other query parameter', () => {
@@ -173,7 +195,7 @@ describe('MobileApp', () => {
   it('puts an aria-hidden icon in every tab and keeps aria-current on the active one (PAN-5208)', () => {
     setSecureContext(false);
     render(<MobileApp />);
-    for (const name of ['Needs you', 'Conversations', 'Pipeline', 'Usage']) {
+    for (const name of ['Needs you', 'Conversations', 'Pipeline', 'Browser', 'Usage']) {
       const tab = screen.getByRole('button', { name, exact: true });
       expect(tab.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
     }
@@ -199,6 +221,33 @@ describe('MobileApp', () => {
     expect(window.location.search).toBe('?tab=usage');
     expect(screen.getByRole('heading', { name: 'Usage screen' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Usage', exact: true })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('shows the tabs in the order Needs you, Conversations, Pipeline, Browser, Usage (PAN-6051)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    const nav = screen.getByRole('navigation', { name: 'Phone sections' });
+    expect(within(nav).getAllByRole('button').map((button) => button.textContent)).toEqual(['Needs you', 'Conversations', 'Pipeline', 'Browser', 'Usage']);
+  });
+
+  it('opens a browser tab full screen from the list and Back returns to the list (PAN-6051)', () => {
+    setSecureContext(false);
+    render(<MobileApp />);
+    act(() => {
+      screen.getByRole('button', { name: 'Browser', exact: true }).click();
+    });
+    expect(window.location.pathname).toBe('/m/browser');
+    act(() => {
+      screen.getByRole('button', { name: 'browser-row' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser?tab=tab-9');
+    expect(screen.getByRole('heading', { name: 'viewer tab-9' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Phone sections' })).toBeNull();
+    act(() => {
+      screen.getByRole('button', { name: 'Back to tabs' }).click();
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/m/browser');
+    expect(screen.getByRole('navigation', { name: 'Phone sections' })).toBeInTheDocument();
   });
 
   it('tapping the Pipeline tab pushes /m/pipeline and marks it current', () => {

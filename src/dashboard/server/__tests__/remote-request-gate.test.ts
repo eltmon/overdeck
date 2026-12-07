@@ -222,7 +222,16 @@ describe('remote request gate (PAN-3762)', () => {
   it('passes a loopback peer without a credential (local behavior unchanged)', async () => {
     expect(await send('GET', '/api/conversations', { peer: '127.0.0.1' })).toBe(200);
     expect(await send('GET', '/api/conversations', { peer: '::ffff:127.0.0.1' })).toBe(200);
-    expect(await send('GET', '/api/conversations', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.9' } })).toBe(200);
+    expect(await send('GET', '/api/conversations', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '127.0.0.1' } })).toBe(200);
+  });
+
+  it('401s a loopback peer that forwards for a client off this machine, whatever require_token_mint says (PAN-6231)', async () => {
+    const forwarded = { 'x-forwarded-for': '203.0.113.9' };
+    await setRequireTokenMint(false);
+    expect(await send('GET', '/api/conversations', { peer: '127.0.0.1', headers: forwarded })).toBe(401);
+    expect(rejectUnauthorizedDashboardSessionMintRequest(makeRequest('POST', '/api/dashboard/session', { peer: '127.0.0.1', headers: forwarded }))?.status).toBe(401);
+    await setRequireTokenMint(true);
+    expect(await send('GET', '/api/conversations', { peer: '127.0.0.1', headers: forwarded })).toBe(401);
   });
 
   it('passes a non-loopback peer with a valid device cookie', async () => {
@@ -257,9 +266,10 @@ describe('remote request gate (PAN-3762)', () => {
   });
 
   it('applies require_token_mint after invalidation without a restart', async () => {
-    // A forwarded loopback mint is the shape the toggle changes; a plain local one always mints (PAN-5344).
+    // A loopback mint forwarded for a loopback client is the shape the toggle changes; a plain
+    // local one always mints (PAN-5344) and one forwarded for another machine never does (PAN-6231).
     const loopbackMint = () => rejectUnauthorizedDashboardSessionMintRequest(
-      makeRequest('POST', '/api/dashboard/session', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '203.0.113.9' } }),
+      makeRequest('POST', '/api/dashboard/session', { peer: '127.0.0.1', headers: { 'x-forwarded-for': '127.0.0.1' } }),
     );
 
     await setRequireTokenMint(false);

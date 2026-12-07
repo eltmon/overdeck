@@ -8,5 +8,6 @@ final class MainViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(OverdeckKeysPlugin())
         bridge?.registerPluginInstance(OverdeckLiveActivityPlugin())
         bridge?.registerPluginInstance(OverdeckAppearancePlugin())
+        bridge?.registerPluginInstance(OverdeckLocalPreviewPlugin()) // PAN-6051 Open on this device
     }
 }

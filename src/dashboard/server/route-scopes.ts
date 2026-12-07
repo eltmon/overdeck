@@ -5,7 +5,9 @@
  *
  * Read by the remote request gate (all HTTP under `/api/` and `/events/`), by
  * the per-route helpers in `routes/dashboard-auth.ts`, and by the WebSocket
- * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`).
+ * upgrade gate (`WS_TERMINAL_SCOPE`; every other `/ws/*` path needs `admin`, except the
+ * phone's: `/ws/browser` also admits a paired phone and `/ws/browser-device-tunnel` admits phones
+ * only, PAN-6051).
  * Root credentials (internal token, root session) are `admin` and always pass.
  *
  * A `:param` segment matches exactly one non-empty path segment. Matching is
@@ -466,7 +468,11 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   // agent token holds. Never add a row that gives it an agent scope.
 ];
 
-/** `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default. */
+/**
+ * `/ws/terminal` needs `operate`; every other WebSocket path keeps the `admin` default, except
+ * `/ws/browser` (admin, or a paired phone with `operate`) and `/ws/browser-device-tunnel` (phones
+ * only), which check their own credentials (PAN-6051).
+ */
 export const WS_TERMINAL_SCOPE: AccessTokenScope = 'operate';
 
 /**
@@ -585,6 +591,29 @@ function pathMatches(pattern: string, pathname: string): boolean {
   if (expected.length !== actual.length) return false;
   // PAN-5687: literal segments compare case-insensitively, as the router matches.
   return expected.every((segment, index) => (segment.startsWith(':') ? actual[index] !== '' : segment.toLowerCase() === actual[index]!.toLowerCase()));
+}
+
+/**
+ * PAN-6051 D-1: the `admin` browser routes a paired phone may also use (the browser viewer).
+ * The table above keeps them at `admin`; `phone-browser-access.ts` admits a `phone`
+ * credential with `operate` to exactly these rows. The `/ws/browser` upgrade is
+ * judged by `authorizeBrowserViewerUpgrade` (`ws-auth.ts`), not by this list.
+ */
+export const PHONE_BROWSER_ROUTES: ReadonlyArray<{ readonly method: string; readonly path: string }> = [
+  { method: 'GET', path: '/api/browser/tabs' },
+  { method: 'POST', path: '/api/browser/tabs' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId' },
+  { method: 'DELETE', path: '/api/browser/tabs/:tabId' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/permission' },
+  { method: 'POST', path: '/api/browser/tabs/:tabId/file-chooser/:chooserId' },
+  { method: 'GET', path: '/api/browser/tabs/:tabId/downloads/:downloadId' },
+  { method: 'GET', path: '/api/browser/profiles' },
+  { method: 'GET', path: '/api/browser/settings' },
+];
+
+/** True when `METHOD pathname` is a {@link PHONE_BROWSER_ROUTES} row. */
+export function isPhoneBrowserRoute(method: string, pathname: string): boolean {
+  return PHONE_BROWSER_ROUTES.some((row) => row.method === method && pathMatches(row.path, pathname));
 }
 
 const LINKED_CONVERSATION_PREFIX = '/api/conversations/@';
