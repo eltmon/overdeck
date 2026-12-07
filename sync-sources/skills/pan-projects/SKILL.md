@@ -72,7 +72,18 @@ Registered Projects:
 pan project rename myproject "My Project"
 ```
 
-The registration key (`myproject`) is immutable. The display name (`My Project`) is the human-facing label shown in Overdeck.
+This changes only the display name (`My Project`), the human-facing label shown in Overdeck.
+
+### Rename a Project's Registration Key
+
+```bash
+pan project rename-key myproject my-project --dry-run   # print what would move
+pan down                                                 # the dashboard must be stopped
+pan project rename-key myproject my-project
+pan up
+```
+
+`rename-key` moves every store keyed by the registration key (overdeck.db rows, `projects.yaml`, the memory home, triggers, machine records, specialist and lock directories) and records the old key in the entry's `former_keys`, so old dashboard URLs redirect. The new key is lower case (`a-z`, `0-9`, `-`, `_`) and may not match another project's key or display name. If a step fails partway, re-run the same command to finish.
 
 ### Remove a Project
 

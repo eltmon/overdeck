@@ -64,11 +64,13 @@ function countRows(db: SqliteDatabase, column: KeyColumn, key: string): number {
   return Number(row?.n ?? 0);
 }
 
+export const DB_RENAME_STEP_NAME = 'overdeck.db + projects.yaml';
+
 export function dbRenameStep(registry: RegistryRewrite): RenameKeyStep {
   return {
-    name: 'overdeck.db + projects.yaml',
+    name: DB_RENAME_STEP_NAME,
     async preflight(ctx): Promise<RenameKeyStepPreflight> {
-      const step = 'overdeck.db + projects.yaml';
+      const step = DB_RENAME_STEP_NAME;
       const path = dbPathOf(ctx);
       if (!existsSync(path)) return { step, count: 0, detail: 'no overdeck.db' };
       const db = openDatabase(path, { readOnly: true });
