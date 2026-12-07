@@ -40,14 +40,19 @@ const NO_CERT: RelayCertificateStatus = { state: 'none', expiresAt: null, nextAt
 let enabled = false;
 let hostname: string | null = null;
 let primary = true;
+let shared = false;
+let sharedAutoApprove: 'read' | 'message' | 'operate' | null = null;
 let tunnel: McpRelayTunnelStatus = { state: 'off', error: null, hostname: null, hasCertificate: false, gatewayAvailable: false };
 let cert: RelayCertificateStatus = NO_CERT;
 const readAccount = vi.fn(async (): Promise<AccountRecord | null> => ACCOUNT);
 const claim = vi.fn(async (_baseUrl: string, _token: string): Promise<McpHostnameResult> => ({ ok: true, hostname: HOST }));
-const save = vi.fn(async (patch: { enabled: boolean; hostname?: string }) => {
-  enabled = patch.enabled;
+type SavePatch = { enabled?: boolean; hostname?: string; shared?: boolean };
+function applyPatch(patch: SavePatch): void {
+  if (patch.enabled !== undefined) enabled = patch.enabled;
   if (patch.hostname !== undefined) hostname = patch.hostname;
-});
+  if (patch.shared !== undefined) shared = patch.shared;
+}
+const save = vi.fn(async (patch: SavePatch) => applyPatch(patch));
 const apply = vi.fn(async () => true);
 const ctAlert = vi.fn(async (_hostname: string): Promise<boolean | null> => null);
 
@@ -61,6 +66,8 @@ const app = Layer.mergeAll(
     hostsRelay: () => primary,
     isEnabled: () => enabled,
     hostname: () => hostname,
+    shared: () => shared,
+    sharedAutoApprove: () => sharedAutoApprove,
     tunnel: () => tunnel,
     certificate: () => cert,
     ctAlert: (host) => ctAlert(host),
@@ -96,16 +103,15 @@ beforeEach(() => {
   enabled = false;
   hostname = null;
   primary = true;
+  shared = false;
+  sharedAutoApprove = null;
   tunnel = { state: 'off', error: null, hostname: null, hasCertificate: false, gatewayAvailable: false };
   cert = NO_CERT;
   for (const fn of [readAccount, claim, save, apply, ctAlert]) fn.mockClear();
   ctAlert.mockImplementation(async () => null);
   readAccount.mockImplementation(async () => ACCOUNT);
   claim.mockImplementation(async () => ({ ok: true, hostname: HOST }));
-  save.mockImplementation(async (patch) => {
-    enabled = patch.enabled;
-    if (patch.hostname !== undefined) hostname = patch.hostname;
-  });
+  save.mockImplementation(async (patch) => applyPatch(patch));
   apply.mockImplementation(async () => true);
   process.env.OVERDECK_INTERNAL_TOKEN = INTERNAL_TOKEN;
   _resetInternalTokenCacheForTests();
@@ -231,8 +237,7 @@ describe('/api/mcp/relay (PAN-5494)', () => {
     const order: string[] = [];
     save.mockImplementationOnce(async (patch) => {
       order.push('save');
-      enabled = patch.enabled;
-      hostname = patch.hostname ?? hostname;
+      applyPatch(patch);
     });
     apply.mockImplementationOnce(async () => { order.push('apply'); return true; });
 
@@ -326,5 +331,82 @@ describe('/api/mcp/relay (PAN-5494)', () => {
     expect((await first).status).toBe(200);
     expect((await second).status).toBe(200);
     expect(events).toEqual(['save-start:true', 'save-end:true', 'save-start:false', 'save-end:false']);
+  });
+});
+
+describe('/api/mcp/relay shared address (PAN-6240)', () => {
+  const putBody = (body: unknown) => send('PUT', asInternal, JSON.stringify(body));
+
+  it('GET reports shared, sharedAvailable, sharedUrl and sharedAutoApprove, also while the relay is off', async () => {
+    shared = true;
+    sharedAutoApprove = 'read';
+    expect((await send('GET', asInternal)).json).toMatchObject({
+      state: 'off', shared: true, sharedAvailable: false, sharedUrl: 'https://mcp.overdeck.ai/mcp', sharedAutoApprove: 'read',
+    });
+    enabled = true;
+    hostname = HOST;
+    tunnel = { state: 'online', error: null, hostname: HOST, hasCertificate: true, gatewayAvailable: true };
+    expect((await send('GET', asInternal)).json).toMatchObject({ state: 'online', sharedAvailable: true, sharedUrl: 'https://mcp.overdeck.ai/mcp' });
+  });
+
+  it('refuses shared true while the relay is off with 409 relay_off and saves nothing', async () => {
+    const got = await putBody({ shared: true });
+    expect(got.status).toBe(409);
+    expect(got.json).toEqual({ error: 'relay_off', message: relayRoute.RELAY_OFF_MESSAGE });
+    expect(save).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('refuses shared true in a body that turns the relay off', async () => {
+    enabled = true;
+    hostname = HOST;
+    const got = await putBody({ enabled: false, shared: true });
+    expect(got.status).toBe(409);
+    expect(got.json).toMatchObject({ error: 'relay_off' });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('saves shared alone with the relay on and applies once, never claiming', async () => {
+    enabled = true;
+    hostname = HOST;
+    const got = await putBody({ shared: true });
+    expect(got.status).toBe(200);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ shared: true });
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(claim).not.toHaveBeenCalled();
+    expect(got.json).toMatchObject({ enabled: true, shared: true });
+  });
+
+  it('turns shared off while the relay is off', async () => {
+    shared = true;
+    const got = await putBody({ shared: false });
+    expect(got.status).toBe(200);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ shared: false });
+    expect(got.json).toMatchObject({ shared: false });
+  });
+
+  it('claims and saves enabled and shared in one save', async () => {
+    const got = await putBody({ enabled: true, shared: true });
+    expect(got.status).toBe(200);
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledExactlyOnceWith({ enabled: true, hostname: HOST, shared: true });
+    expect(apply).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the not_primary refusal for a shared-only body', async () => {
+    enabled = true;
+    hostname = HOST;
+    primary = false;
+    const got = await putBody({ shared: true });
+    expect(got.status).toBe(409);
+    expect(got.json).toMatchObject({ error: 'not_primary' });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it.each(['{}', '{"shared":"yes"}', '{"enabled":true,"shared":1}'])('refuses the body %s with the new BAD_BODY', async (body) => {
+    const got = await send('PUT', asInternal, body);
+    expect(got.status).toBe(400);
+    expect(got.json).toEqual({ error: 'body must be { enabled?: boolean, shared?: boolean } with at least one' });
+    expect(save).not.toHaveBeenCalled();
   });
 });
