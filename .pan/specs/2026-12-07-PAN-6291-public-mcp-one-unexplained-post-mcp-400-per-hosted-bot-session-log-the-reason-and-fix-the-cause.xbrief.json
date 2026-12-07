@@ -4,17 +4,17 @@
     "created": "2026-12-07T14:33:47Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6291: Public MCP: one unexplained POST /mcp 400 per hosted-bot session; log the reason and fix the cause",
-    "updated": "2026-12-07T14:39:26.965Z"
+    "updated": "2026-12-07T14:41:22.123Z"
   },
   "plan": {
     "id": "pan-6291",
     "title": "Public MCP: one unexplained POST /mcp 400 per hosted-bot session; log the reason and fix the cause",
-    "status": "proposed",
+    "status": "running",
     "uid": "67d534a9-7b35-4d92-a786-bba6aefbeaae",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T14:33:47Z",
-    "updated": "2026-12-07T14:39:26.965Z",
+    "updated": "2026-12-07T14:41:22.123Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6291",
@@ -510,5 +510,5 @@
       "promotionIntent": "automatic"
     }
   },
-  "status": "proposed"
+  "status": "active"
 }
