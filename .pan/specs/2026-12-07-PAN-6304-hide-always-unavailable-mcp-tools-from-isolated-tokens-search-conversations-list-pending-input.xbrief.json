@@ -4,17 +4,17 @@
     "created": "2026-12-07T21:32:46Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6304: Hide always-unavailable MCP tools from isolated tokens (search_conversations, list_pending_input)",
-    "updated": "2026-12-07T21:41:25.859Z"
+    "updated": "2026-12-07T21:42:35.559Z"
   },
   "plan": {
     "id": "pan-6304",
     "title": "Hide always-unavailable MCP tools from isolated tokens (search_conversations, list_pending_input)",
-    "status": "proposed",
+    "status": "running",
     "uid": "318f43c5-115f-450d-8086-fd9f547ffe2d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-07T21:32:46Z",
-    "updated": "2026-12-07T21:41:25.859Z",
+    "updated": "2026-12-07T21:42:35.559Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6304",
@@ -491,5 +491,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
