@@ -2,7 +2,8 @@ import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 
 import { browserTestSnapshot, fakeBrowserChrome, renderWithBrowserChrome } from '../../../../test-utils/browserChrome'
-import { BrowserMenu, DEVTOOLS_NOTE } from './BrowserMenu'
+import { BrowserMenu } from './BrowserMenu'
+import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from './devtools/browserDevToolsDock'
 import { BrowserReloadMenu } from './BrowserReloadMenu'
 
 // PAN-6039 (WI-22, FR-10, FR-5): the ⋯ menu and the reload menu.
@@ -73,12 +74,23 @@ describe('BrowserMenu', () => {
     expect(chrome.actions.setAppearance).toHaveBeenCalledWith('light')
   })
 
-  it('shows Open DevTools disabled until P13', () => {
-    renderWithBrowserChrome(<BrowserMenu />, fakeBrowserChrome())
+  it('toggles DevTools for the shown tab and closes the menu (PAN-6049)', () => {
+    const chrome = fakeBrowserChrome()
+    renderWithBrowserChrome(<BrowserMenu />, chrome)
     openMenu()
-    const devtools = screen.getByRole('menuitem', { name: 'Open DevTools' }) as HTMLButtonElement
-    expect(devtools.disabled).toBe(true)
-    expect(devtools.title).toBe(DEVTOOLS_NOTE)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open DevTools' }))
+    expect(chrome.actions.toggleDevTools).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menuitem', { name: 'Open DevTools' })).toBeNull()
+  })
+
+  it("reads Close DevTools while the shown tab's DevTools are open (PAN-6049)", () => {
+    const chrome = fakeBrowserChrome({
+      ui: { devtools: { tabIds: new Set(['tab-1']), inspectTabId: null, nonce: 0, layout: DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } },
+    })
+    renderWithBrowserChrome(<BrowserMenu />, chrome)
+    openMenu()
+    expect(screen.getByRole('menuitem', { name: 'Close DevTools' })).toBeTruthy()
+    expect(screen.queryByRole('menuitem', { name: 'Open DevTools' })).toBeNull()
   })
 })
 
