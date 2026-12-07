@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6049",
   "created": "2026-12-07T05:34:19.706Z",
-  "updated": "2026-12-07T05:47:44.092Z",
+  "updated": "2026-12-07T05:47:45.438Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -88,6 +88,11 @@
     "wi-4-reader-seam.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T05:47:44.092Z"
+    },
+    "wi-5-frontend-files": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6049",
+      "claimedAt": "2026-12-07T05:47:45.438Z"
     }
   }
 }
