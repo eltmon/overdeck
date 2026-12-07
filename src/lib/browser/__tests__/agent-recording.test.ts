@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RECORDING_STOP_TIMEOUT_MS, endRecording, record } from '../agent-recording.js';
 import { recordingOf, recordingPointer } from '../agent-recording-state.js';
+import { beginRecording, discardRecording, recordingOf as coreRecordingOf } from '../captures/tab-recording.js';
 import { OBSERVE_NOW, agentCaller, observeHarness } from './agent-observe-fakes.js';
 
 // PAN-6043 WI-15 (D-14): browser_record runs t3code's encoder in a helper page and writes the video.
@@ -21,9 +22,9 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-/** The encoder page: answers the recorder calls the module makes. */
+/** The encoder page: answers the recorder calls the shared core makes (PAN-6052 moved them to `captures/tab-recording.ts`). */
 function fakeEncoder(options: { chunks?: string[]; stopHangs?: boolean } = {}) {
-  const chunks = options.chunks ?? [Buffer.from('webm-').toString('base64'), Buffer.from('bytes').toString('base64')];
+  let pending = options.chunks ?? [Buffer.from('webm-').toString('base64'), Buffer.from('bytes').toString('base64')];
   const scripts: string[] = [];
   const cursors: unknown[] = [];
   const evaluate = vi.fn(async (script: unknown, arg?: unknown) => {
@@ -36,10 +37,13 @@ function fakeEncoder(options: { chunks?: string[]; stopHangs?: boolean } = {}) {
     if (source.includes('.cursor(')) return void cursors.push(arg);
     if (source.includes('.stop()')) {
       if (options.stopHangs) return new Promise(() => undefined);
-      const bytes = chunks.reduce((sum, chunk) => sum + Buffer.from(chunk, 'base64').byteLength, 0);
-      return { mimeType: 'video/webm;codecs=vp9', count: chunks.length, bytes, truncated: false };
+      return { mimeType: 'video/webm;codecs=vp9', tooLarge: false };
     }
-    if (source.includes('.chunk(')) return chunks[arg as number];
+    if (source.includes('.drain()')) {
+      const chunks = pending;
+      pending = [];
+      return { chunks, mimeType: 'video/webm;codecs=vp9', tooLarge: false };
+    }
     return undefined;
   });
   return { evaluate, close: vi.fn(async () => undefined), scripts, cursors };
@@ -123,6 +127,29 @@ describe('record', () => {
     await endRecording(h.tab);
     expect(recordingOf(h.tab)).toBeNull();
     expect(h.encoder.close).toHaveBeenCalled();
-    await expect(readdir(path.join(home, 'tmp'))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readdir(path.join(home, 'tmp', 'browser-captures', 'agent-pan-1'))).toEqual([]);
+  });
+
+  it('shares one recording per tab with people: an agent cannot start over a user recording, and ending its claim leaves it running (PAN-6052)', async () => {
+    const h = harness();
+    await beginRecording(h.tab as never, {
+      by: 'user',
+      owner: 'operator',
+      frameRate: 30,
+      showInput: true,
+      keyStyle: 'mac',
+      partPath: path.join(home, '.recording-user.part'),
+      maxBytes: 1_000,
+      now: OBSERVE_NOW,
+    });
+    await expect(record(h.rt, agentCaller(), { action: 'start' })).rejects.toMatchObject({
+      code: 'browser_recording_active',
+      message: 'A person is recording this tab. Wait until they stop, or record another tab.',
+    });
+    await expect(record(h.rt, agentCaller(), { action: 'stop' })).rejects.toMatchObject({ code: 'browser_recording_not_active' });
+    await endRecording(h.tab);
+    expect(coreRecordingOf(h.tab)).toMatchObject({ by: 'user' });
+    expect(h.encoder.close).not.toHaveBeenCalled();
+    await discardRecording(h.tab);
   });
 });

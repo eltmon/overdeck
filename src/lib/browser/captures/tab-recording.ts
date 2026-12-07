@@ -21,7 +21,7 @@
 // capture lock are dropped (Overdeck's viewers own their screencast sessions).
 import { appendFile, unlink } from 'node:fs/promises';
 
-import type { BrowserStreamInput } from '@overdeck/contracts';
+import { BROWSER_USER_RECORDING_MAX_MS, type BrowserStreamInput, type BrowserViewerOutput } from '@overdeck/contracts';
 import type { CDPSession, Page } from 'playwright-core';
 
 import { captureViewport } from '../agent-snapshot.js';
@@ -449,7 +449,7 @@ export interface FinishedRecording extends RecordingDrain {
   readonly owner: string;
   readonly startedAt: string;
   readonly partPath: string;
-  readonly mimeType: string;
+  readonly mimeType: 'video/webm' | 'video/mp4';
   readonly extension: 'webm' | 'mp4';
 }
 
@@ -485,6 +485,27 @@ export function recordingOf(tab: object): {
   if (!recording) return null;
   const { by, owner, startedAt, frameRate, showInput, bytes, truncated } = recording;
   return { by, owner, startedAt, frameRate, showInput, bytes, truncated };
+}
+
+/** The tab's `recordingState` output; `ended` describes a recording that just ended. */
+export function recordingStateOf(
+  tab: object,
+  ended: Extract<BrowserViewerOutput, { type: 'recordingState' }>['ended'] = null,
+): Extract<BrowserViewerOutput, { type: 'recordingState' }> {
+  const recording = recordingOf(tab);
+  if (!recording) return { type: 'recordingState', recording: null, ended };
+  const startedAt = Date.parse(recording.startedAt);
+  return {
+    type: 'recordingState',
+    recording: {
+      startedAt: recording.startedAt,
+      endsAt: new Date(startedAt + BROWSER_USER_RECORDING_MAX_MS).toISOString(),
+      by: recording.by,
+      frameRate: recording.frameRate === 60 ? 60 : 30,
+      showInput: recording.showInput,
+    },
+    ended,
+  };
 }
 
 /**
@@ -621,7 +642,8 @@ async function finish(tab: Pick<ServerTab, 'page' | 'cdp' | 'closing' | 'dialog'
 /**
  * Ends the tab's recording and returns what its part file holds. The final frame, the encoder's
  * stop and the last drain get `deadlineMs`; at the deadline the drained prefix is returned with
- * `truncated: true`. Throws `recording_not_active`, or `capture_failed` when nothing was recorded.
+ * `truncated: true`. Throws `recording_not_active`, `capture_timeout` when the deadline passed with
+ * nothing drained, or `capture_failed` when nothing was recorded.
  * The caller renames or deletes the part file.
  */
 export async function finishRecording(
@@ -633,6 +655,7 @@ export async function finishRecording(
   // Retire first, so late input or a second stop cannot reach it.
   recordings.delete(tab);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   try {
     const finished = await Promise.race([
       // A failed finish keeps the drained prefix, like a deadline.
@@ -644,7 +667,10 @@ export async function finishRecording(
         timer = setTimeout(() => resolve(false), options.deadlineMs);
       }),
     ]);
-    if (!finished) recording.truncated = true;
+    if (!finished) {
+      recording.truncated = true;
+      timedOut = true;
+    }
   } finally {
     clearTimeout(timer);
     await release(recording);
@@ -653,6 +679,8 @@ export async function finishRecording(
   await recording.draining;
   if (!recording.mimeType || recording.bytes === 0) {
     await unlink(recording.partPath).catch(noop);
+    // Nothing was drained before the deadline: the recording is lost, not empty.
+    if (timedOut) throw new BrowserCaptureError({ code: 'capture_timeout', detail: 'The recording did not finish in time and was discarded.' });
     throw BrowserCaptureError.of('capture_failed', { reason: 'the recording captured no frames' });
   }
   return {
@@ -675,6 +703,36 @@ export async function discardRecording(tab: object): Promise<void> {
   await release(recording);
   await recording.draining;
   await unlink(recording.partPath).catch(noop);
+}
+
+/**
+ * Test seam: registers a running recording on `tab` with a fake encoder page (null removes it),
+ * for tests of modules that only read the recording or draw into it.
+ */
+export function setRecordingForTests(
+  tab: object,
+  recording: { readonly by: RecordingBy; readonly owner: string; readonly startedAt: string; readonly encoder: Pick<Page, 'evaluate'> } | null,
+): void {
+  if (recording === null) {
+    recordings.delete(tab);
+    return;
+  }
+  recordings.set(tab, {
+    ...recording,
+    encoder: recording.encoder as Page,
+    session: { send: async () => ({}), detach: async () => undefined } as unknown as CDPSession,
+    frameRate: 30,
+    showInput: false,
+    keyStyle: 'pc',
+    partPath: '',
+    maxBytes: 0,
+    framesInFlight: new Set(),
+    append: async () => undefined,
+    bytes: 0,
+    truncated: false,
+    mimeType: null,
+    draining: Promise.resolve(),
+  });
 }
 
 /** Draws an agent's pointer (and a click ring) into the tab's recording, if one runs. */

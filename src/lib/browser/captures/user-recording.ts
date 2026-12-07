@@ -19,14 +19,13 @@ import {
   type BrowserCapture,
   type BrowserRecordingEndReason,
   type BrowserRecordingFrameRate,
-  type BrowserViewerOutput,
 } from '@overdeck/contracts';
 
 import { pushChromeOutput } from '../chrome-output.js';
 import { documentAddressOf, isDocumentUrl } from '../documents/document-grants.js';
 import type { ServerTab, TabChromeFeature } from '../host-types.js';
 import { BrowserCaptureError, captureName, commitCapturePartFile, newCapturePartFile, pruneCaptures } from './capture-store.js';
-import { beginRecording, drainRecording, finishRecording, recordingOf } from './tab-recording.js';
+import { beginRecording, drainRecording, finishRecording, recordingOf, recordingStateOf } from './tab-recording.js';
 import { screenshotLabel } from './user-screenshot.js';
 
 /** How often the host drains the encoder (D-6). */
@@ -81,27 +80,6 @@ const END_MESSAGES: Record<BrowserRecordingEndReason, string> = {
   page_replaced: 'The page crashed, so the recording was saved.',
   failed: 'The recording could not be saved.',
 };
-
-/** The tab's `recordingState` output; `ended` describes a recording that just ended. */
-export function recordingStateOf(
-  tab: object,
-  ended: Extract<BrowserViewerOutput, { type: 'recordingState' }>['ended'] = null,
-): Extract<BrowserViewerOutput, { type: 'recordingState' }> {
-  const recording = recordingOf(tab);
-  if (!recording) return { type: 'recordingState', recording: null, ended };
-  const startedAt = Date.parse(recording.startedAt);
-  return {
-    type: 'recordingState',
-    recording: {
-      startedAt: recording.startedAt,
-      endsAt: new Date(startedAt + BROWSER_USER_RECORDING_MAX_MS).toISOString(),
-      by: recording.by,
-      frameRate: recording.frameRate === 60 ? 60 : 30,
-      showInput: recording.showInput,
-    },
-    ended,
-  };
-}
 
 async function tabTitle(tab: ServerTab): Promise<string> {
   const title = await tab.page.title().catch(() => '');
