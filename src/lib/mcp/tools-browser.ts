@@ -98,6 +98,7 @@ const browserTabs: OverdeckTool = {
 
 const browserAnnotations: OverdeckTool = {
   name: 'browser_annotations',
+  title: 'Read unsent browser notes',
   description:
     'Read the notes the operator wrote in Design Mode on a tab and has not sent yet: comment, intent, priority, targets, selector, source and screenshot path, plus the same notes as markdown.',
   scope: 'read:state',

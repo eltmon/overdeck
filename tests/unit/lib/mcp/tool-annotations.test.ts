@@ -209,6 +209,7 @@ const EXPECTED_TITLES: Record<string, string> = {
   lane_report: 'File lane report',
   browser_status: 'Browser status',
   browser_tabs: 'List browser tabs',
+  browser_annotations: 'Read unsent browser notes',
   browser_open: 'Open browser page',
   browser_close: 'Close browser tab',
   browser_release: 'Release browser tab',
