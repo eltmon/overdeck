@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6047",
   "created": "2026-12-07T04:08:32.700Z",
-  "updated": "2026-12-07T05:24:35.837Z",
+  "updated": "2026-12-07T05:32:26.523Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -254,6 +254,11 @@
     "linked-launch.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T05:24:35.837Z"
+    },
+    "tunnel-owner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6047",
+      "claimedAt": "2026-12-07T05:32:26.523Z"
     }
   }
 }
