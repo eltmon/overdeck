@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T09:54:48.415Z",
+  "updated": "2026-12-07T09:59:41.348Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -86,9 +86,22 @@
       "doneAt": "2026-12-07T09:54:42.298Z"
     },
     "wi-5-crx-archive": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6048",
-      "claimedAt": "2026-12-07T09:54:48.415Z"
+      "claimedAt": "2026-12-07T09:54:48.415Z",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
+    },
+    "wi-5-crx-archive.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T09:59:41.348Z"
     }
   }
 }
