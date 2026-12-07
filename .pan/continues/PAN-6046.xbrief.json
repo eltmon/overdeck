@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T09:30:26.786Z",
+  "updated": "2026-12-07T09:30:32.618Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -214,6 +214,11 @@
     "reauth.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T09:30:26.785Z"
+    },
+    "profile-delete": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6046",
+      "claimedAt": "2026-12-07T09:30:32.617Z"
     }
   }
 }
