@@ -14,6 +14,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDecisions, useDecisionsFreshness, type Decision } from '../../lib/useDecisions';
+import { MobileNotificationsPaused } from './MobileNotificationsPaused';
 import { AgentRequestAnswer } from '../AgentRequestCard';
 import { useAskUserQuestionUiStore } from '../../lib/askUserQuestionUiStore';
 import { PendingQuestionForm, type PendingQuestion } from '../needsYou/PendingQuestionForm';
@@ -166,6 +167,7 @@ export function MobileNeedsYou({ subjectId }: { subjectId: string | null }) {
   const now = new Date();
   return (
     <section aria-label="Needs you">
+      <MobileNotificationsPaused />
       {subjectGone ? (
         <p className="border-b border-border px-4 py-3 text-sm text-muted-foreground">This question was already answered.</p>
       ) : null}

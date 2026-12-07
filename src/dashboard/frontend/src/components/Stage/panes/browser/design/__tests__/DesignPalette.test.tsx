@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []), captureBrowserDesign: vi.fn(() => new Promise(() => {})) }))
+vi.mock('../../../../../../lib/browserNotes', () => ({ listBrowserNotes: vi.fn(async () => []), captureBrowserDesign: vi.fn(() => new Promise(() => {})), onBrowserNotesChanged: () => () => undefined }))
 vi.mock('sonner', () => ({ toast: vi.fn() }))
 
 import { DesignLayer } from '../DesignLayer'

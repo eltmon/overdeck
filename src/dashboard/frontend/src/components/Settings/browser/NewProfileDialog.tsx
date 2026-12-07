@@ -2,6 +2,9 @@
  * The New profile dialog (PAN-6044, PRD §5.15, approved design `profiles.new`): a name and what
  * the profile is used for. P8b passes `extraUseFor` to add "This tab only" and "New tabs in
  * <workspace>" when it opens the dialog from a pane's profile chip.
+ *
+ * PAN-6045 (P9): "Start from" chooses an empty profile or one that imports cookies; with the import
+ * the submit reads "Create and import…" and the cookie-import wizard opens for the new profile.
  */
 import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -9,6 +12,7 @@ import { BROWSER_PROFILE_NAME_MAX_LENGTH } from '@overdeck/contracts';
 import { Modal } from '../../shared/Modal';
 import formStyles from '../../shared/ModalForm.module.css';
 import { fetchRegisteredProjects } from '../../CommandDeck/UnknownProjectState';
+import { useCookieImportWizard } from '../../../lib/cookieImportWizardStore';
 import { useCreateBrowserProfile } from './browserSettingsApi';
 
 export interface NewProfileDialogProps {
@@ -22,6 +26,7 @@ export function NewProfileDialog({ open, onClose, extraUseFor }: NewProfileDialo
   const [name, setName] = useState('');
   const [useFor, setUseFor] = useState<'later' | 'project'>('later');
   const [projectKey, setProjectKey] = useState('');
+  const [startFrom, setStartFrom] = useState<'empty' | 'import'>('empty');
   const create = useCreateBrowserProfile();
   const { data: projects = [] } = useQuery({
     queryKey: ['registered-projects'],
@@ -36,6 +41,7 @@ export function NewProfileDialog({ open, onClose, extraUseFor }: NewProfileDialo
     setName('');
     setUseFor('later');
     setProjectKey('');
+    setStartFrom('empty');
     create.reset();
     onClose();
   };
@@ -47,7 +53,13 @@ export function NewProfileDialog({ open, onClose, extraUseFor }: NewProfileDialo
     if (!canCreate) return;
     create.mutate(
       { name: name.trim(), ...(useFor === 'project' ? { bindTo: { kind: 'project', projectKey: chosenProject } } : {}) },
-      { onSuccess: close },
+      {
+        onSuccess: (created) => {
+          const importCookies = startFrom === 'import';
+          close();
+          if (importCookies) useCookieImportWizard.getState().open({ targetProfileId: created.id });
+        },
+      },
     );
   };
 
@@ -66,7 +78,7 @@ export function NewProfileDialog({ open, onClose, extraUseFor }: NewProfileDialo
             Cancel
           </button>
           <button type="submit" disabled={!canCreate} className={formStyles.primaryButton}>
-            Create
+            {startFrom === 'import' ? 'Create and import…' : 'Create'}
           </button>
         </>
       }
@@ -122,6 +134,17 @@ export function NewProfileDialog({ open, onClose, extraUseFor }: NewProfileDialo
             </select>
           )}
           {extraUseFor}
+        </fieldset>
+        <fieldset className={formStyles.field}>
+          <legend className={formStyles.label}>Start from</legend>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="radio" name="new-profile-start" checked={startFrom === 'empty'} onChange={() => setStartFrom('empty')} />
+            Empty
+          </label>
+          <label className="flex items-center gap-2 text-sm text-foreground">
+            <input type="radio" name="new-profile-start" checked={startFrom === 'import'} onChange={() => setStartFrom('import')} />
+            Import cookies from a browser
+          </label>
         </fieldset>
       </div>
     </Modal>

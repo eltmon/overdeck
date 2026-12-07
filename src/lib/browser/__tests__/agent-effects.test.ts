@@ -117,6 +117,20 @@ describe('runWithActionEffects', () => {
     expect(effects.page).toBeUndefined();
   });
 
+  it('reports the window.print() calls refused during the action (PAN-6043 D-12)', async () => {
+    const fake = fakePage();
+    let refused = 3;
+    const { value } = host(fake, { blockedPrints: () => refused });
+    const running = runWithActionEffects(value, async () => {
+      refused += 2;
+    });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await running).effects.blockedPrints).toBe(2);
+    const without = runWithActionEffects(host(fakePage()).value, async () => undefined);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect((await without).effects.blockedPrints).toBe(0);
+  });
+
   it('refuses before the first step when the tab is not at expectUrl', async () => {
     const fake = fakePage();
     const action = vi.fn(async () => undefined);

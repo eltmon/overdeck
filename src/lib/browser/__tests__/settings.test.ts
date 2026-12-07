@@ -24,6 +24,7 @@ const GENERAL_DEFAULTS = {
   defaultViewport: DEFAULT_NORMALIZED_BROWSER.defaultViewport,
   downloadsDir: DEFAULT_NORMALIZED_BROWSER.downloadsDir,
   executable: null,
+  keepSessionCookies: true,
 };
 
 describe('browser profile settings door (PAN-6044)', () => {
@@ -207,5 +208,36 @@ describe('browser General settings door (PAN-6039, §6.5)', () => {
       searchEngine: 'bing',
       defaultViewport: { _tag: 'Fill' },
     });
+  });
+});
+
+describe('browser keep_session_cookies setting (PAN-6045)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6045-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads true when config.yaml does not set it', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect((await readBrowserProfileSettings({ configPath })).keepSessionCookies).toBe(true);
+  });
+
+  it('saves false as browser.keep_session_cookies and reads it back', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    const saved = await saveBrowserProfileSettings({ keepSessionCookies: false }, { configPath });
+    expect(saved.keepSessionCookies).toBe(false);
+    expect(await readFile(configPath, 'utf8')).toBe('browser:\n  engine: auto\n  keep_session_cookies: false\n');
+    expect((await readBrowserProfileSettings({ configPath })).keepSessionCookies).toBe(false);
+  });
+
+  it('rejects a value that is not a boolean, naming the field', async () => {
+    expect(() => saveBrowserProfileSettings({ keepSessionCookies: 'no' }, { configPath })).toThrow(/^keepSessionCookies /);
   });
 });

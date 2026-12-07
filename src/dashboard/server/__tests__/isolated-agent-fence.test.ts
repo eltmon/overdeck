@@ -266,6 +266,17 @@ const ISOLATED_ROUTE_CLASS: Record<string, 'fenced' | 'target' | 'handler'> = {
   'POST /api/browser/agent/dialog': 'handler',
   'POST /api/browser/agent/resize': 'handler',
   'POST /api/browser/agent/appearance': 'handler',
+  // PAN-6043: the observe and environment writes follow the same caller and scope rule.
+  'POST /api/browser/agent/capture': 'handler',
+  'POST /api/browser/agent/intercept': 'handler',
+  'POST /api/browser/agent/emulate': 'handler',
+  'POST /api/browser/agent/cookies': 'handler',
+  'POST /api/browser/agent/storage': 'handler',
+  'POST /api/browser/agent/clipboard': 'handler',
+  'POST /api/browser/agent/download': 'handler',
+  'POST /api/browser/agent/recording': 'handler',
+  // PAN-6264: a machine-wide pause is operator-wide state, fenced the same as /api/ui/open.
+  'POST /api/notifications/pause': 'fenced',
 };
 
 describe('every write an agent token can reach is classified for isolated tokens (PAN-5754)', () => {
