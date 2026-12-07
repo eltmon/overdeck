@@ -105,7 +105,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES: readonly string[] = [
  * Secrets inside `<OVERDECK_HOME>` that a feature creates on first use, read-denied when present
  * (PAN-6231). They are checked at launch like `HOME_SECRET_ENTRIES`, so no deny names a missing
  * path: the relay certificate and ACME account keys, the web-push private key, the Overdeck
- * browser's profiles, the channel bridge tokens, share host tokens, the Sprites token, trigger
+ * browser's profiles and its saved passwords (PAN-6046), the channel bridge tokens, share host tokens, the Sprites token, trigger
  * signing secrets, the speech API key, the userspace Tailscale node key and the transcript
  * archive password.
  */
@@ -113,6 +113,7 @@ export const OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT: readonly string[] = [
   'mcp-relay',
   join('push', 'vapid.json'),
   join('browser', 'profiles'),
+  join('browser', 'passwords'),
   'bridge-tokens',
   'shared-sessions.json',
   'sprite-token.json',
