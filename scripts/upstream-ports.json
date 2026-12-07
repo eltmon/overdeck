@@ -1638,7 +1638,7 @@
     "commit": "e11a9dfb860"
   },
   {
-    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDock.ts",
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/devtools/browserDevToolsDockLayout.ts",
     "upstream": "orca",
     "path": "src/shared/browser/devtools/browser-devtools-dock.ts",
     "commit": "3a8da6b4e4c"

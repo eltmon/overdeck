@@ -14,7 +14,7 @@ import {
   type BrowserChromeContextValue,
   type BrowserChromeUi,
 } from '../components/Stage/panes/browser/browserChromeContext'
-import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../components/Stage/panes/browser/devtools/browserDevToolsDock'
+import { DEFAULT_BROWSER_DEVTOOLS_DOCK_LAYOUT } from '../components/Stage/panes/browser/devtools/browserDevToolsDockLayout'
 
 export const browserTestSnapshot = (over: Partial<BrowserTabSnapshot> = {}): BrowserTabSnapshot => ({
   tabId: 'tab-1',
