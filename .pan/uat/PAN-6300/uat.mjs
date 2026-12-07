@@ -45,8 +45,11 @@ const skillsOn = [
   nativeSkill('hyperframes'),
   nativeSkill('pan', { core: true, source: 'core', invocation: null }),
 ];
+// The POST answer is 'needs-restart' and no restart happens before the
+// refetch, so the real server would still read this skill as loaded until
+// that restart, not plain 'off'.
 const skillsAfterOff = skillsOn.map((s) =>
-  s.id === 'code-review' ? { ...s, on: false, live: 'off' } : s,
+  s.id === 'code-review' ? { ...s, on: false, live: 'unloads-on-restart' } : s,
 );
 
 function effectiveSet(skills) {

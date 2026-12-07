@@ -16,8 +16,9 @@ and the POST were intercepted with `page.route`, so this screenshot does not exe
 server's `resolveEffectiveSkills` sort — that is covered by
 `src/lib/skill-overrides/__tests__/effective-skills.test.ts` (item `server-id-sort`). What it
 does exercise live is the frontend: `SkillsPanel.tsx`'s `rowOff` class and the
-`skillOutcomeSentence`/`agentSkillSavedSentence` wiring, against the real built-dev bundle, not
-the component tests' jsdom stand-ins.
+`skillOutcomeSentence` wiring for this conversation target (`agentSkillSavedSentence` only
+runs for an issue target, which this script does not exercise), against the real built-dev
+bundle, not the component tests' jsdom stand-ins.
 
 ## Routes tried, in the plan's order
 
