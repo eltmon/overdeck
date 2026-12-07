@@ -1394,7 +1394,7 @@ workers stay per engine.
 | --- | --- |
 | Agent actions, snapshot, waits, evaluate, upload, screenshots (P6) | unchanged, over the relay |
 | Screencast to other viewers (P2) | unchanged |
-| Dialogs, HTTP auth, select menus, file pickers (P2) | HTTP auth goes through the host; Electron answers JS dialogs itself, so the host holds none; select menus and file pickers are native UI |
+| Dialogs, HTTP auth, select menus, file pickers (P2) | HTTP auth goes through the host. JavaScript dialogs are a known regression: Electron cancels them in the guest at once (`confirm` returns `false` in about 5 ms, `alert` returns, `prompt` throws because Electron has no `prompt`), whether a person or an agent triggers them, before CDP can hold them; the host therefore holds none. Select menus and file pickers produced no host output; that they show as native UI was not observed (the test runs under Xvfb). |
 | DevTools (P13) | unchanged (CP-14.3 passed) |
 | PDF (P7) | `browser_native_unsupported` (CP-14.5 failed) |
 | Recording encoder, helper pages (P7, P16) | the engine's scratch context; without the engine, `browser_native_unsupported` and Stream this tab |
@@ -1421,3 +1421,4 @@ same OS user (`/proc/net/tcp*` on Linux, `lsof` on macOS; Windows has no check).
 | CP-14.5 PDF over the relay | Failed: a guest has no `Page.printToPDF`. Fallback: `browser_pdf` answers `browser_native_unsupported`. |
 | CP-14.6 agent address blocks without the PAC | Not shown (the test has no agent credential). Fallback: agent-opened tabs render streamed. |
 | Window reload | The tab returns natively at its last URL in about 3 s. |
+| JavaScript dialogs (§4 rule) | Not native UI: Electron cancels them in the guest (see the table above). Open: how to restore them. |

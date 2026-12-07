@@ -26,8 +26,8 @@ const DIALOG_TYPES: ReadonlySet<string> = new Set(['alert', 'confirm', 'prompt',
 /** Holds every dialog the tab's page opens until the controller answers it. */
 export const installPageDialogs = (tab: ServerTab) => {
   tab.page.on('dialog', (dialog: Dialog) => {
-    // PAN-6050 WI-28 (§4 rule): Electron answers a native tab's dialog itself, so there is
-    // nothing left to hold; holding it would leave a pending dialog no one can answer.
+    // PAN-6050 WI-28: Electron cancels a native guest's JS dialog at once (confirm false, alert
+    // returns), before CDP can hold it; holding it would leave a pending dialog no one can answer.
     if (tab.render === 'desktop') return;
     // Closing is already decided, so an unsaved-changes guard must not keep the page open.
     if (tab.closing && dialog.type() === 'beforeunload') {

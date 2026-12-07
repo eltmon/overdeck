@@ -657,7 +657,8 @@ so agents, Design Mode, captures, other viewers and the phone app keep working o
 - Native tabs work only in the desktop app on your own machine; in remote mode tabs stay streamed.
 - Agent-opened tabs render streamed in the desktop app.
 - Saving a native tab as PDF is not available; use **Stream this tab** first.
-- On a native tab, the desktop answers a page's JavaScript `confirm` at once as cancelled, and
-  select menus and file pickers stay in the desktop app: viewers on other devices do not get them.
+- On a native tab, a page's JavaScript dialogs do not appear: `confirm` returns as cancelled,
+  `alert` closes at once and `prompt` fails. Use **Stream this tab** for a page that needs them.
+  Select menus and file pickers stay in the desktop app: viewers on other devices do not get them.
 - Touch ID passkeys need a signed macOS build of the desktop app.
 - Setting Overdeck as the default browser is available on macOS only.

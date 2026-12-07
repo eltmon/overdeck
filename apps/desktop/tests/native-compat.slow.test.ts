@@ -19,9 +19,10 @@
  *   `browser_native_unsupported`.
  * - CP-14.6 agent address blocks: not shown (no agent credential here); fallback: agent-opened
  *   tabs render streamed (`AGENT_TABS_RENDER_NATIVELY = false`), covered by the server tests.
- * - Prompts: HTTP auth goes through P2's host path; Electron answers JS dialogs itself
- *   (`confirm` returns false), and select menus and file pickers produce no host output, so the
- *   host does not hold them on native tabs.
+ * - Prompts: HTTP auth goes through P2's host path. Electron cancels JS dialogs in the guest at
+ *   once (`confirm` returns false, `alert` returns, `prompt` throws), for people and agents
+ *   alike, so the host holds none (a known regression, not native UI). Select menus and file
+ *   pickers produce no host output.
  */
 import { createConnection } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
