@@ -17,7 +17,8 @@
 // `externalApp(Closed)` and `dashboardHandoff(Closed)` outputs, the
 // `externalApp` and `dashboardHandoff` inputs, `back`/`forward` mouse buttons,
 // the agent identity on `control` and the dialog `origin`. P16 (PAN-6052) adds the
-// `recordingState`, `documentPage` and `documentNotice` outputs.
+// `recordingState`, `documentPage` and `documentNotice` outputs. P12 (PAN-6048) adds the
+// `extension*` inputs and outputs and the context menu's `extensionItems`.
 import { Schema } from "effect"
 import {
   BROWSER_URL_MAX_LENGTH,
@@ -40,6 +41,12 @@ import { BrowserAppearance } from "./browser-profile"
 import { BOT_PLATFORM_IDS, DASHBOARD_HANDOFF_ROUTES } from "./dashboard-handoff"
 import { BROWSER_DESIGN_STREAM_INPUTS, BROWSER_DESIGN_VIEWER_OUTPUTS } from "./browser-design"
 import { BROWSER_RECORDING_FRAME_RATES, BrowserCapture, BrowserRecordingEndReason } from "./browser-capture"
+import {
+  BrowserExtensionId,
+  BrowserExtensionMenuItem,
+  BrowserExtensionPartitionState,
+  BrowserExtensionToolbarItem,
+} from "./browser-extension"
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -242,6 +249,67 @@ const PasteInput = Schema.Struct({
   html: Schema.optional(Schema.String.check(Schema.isMaxLength(BROWSER_CLIPBOARD_MAX_TEXT))),
 })
 
+// ── PAN-6048 (P12) extension inputs ───────────────────────────────────────
+
+/** Longest id or name an extension input carries (menu ids, item ids, commands, requests). */
+const BROWSER_EXTENSION_INPUT_TOKEN_MAX = 256
+const ExtensionToken = Schema.String.check(
+  Schema.isMinLength(1),
+  Schema.isMaxLength(BROWSER_EXTENSION_INPUT_TOKEN_MAX),
+)
+
+/** A toolbar click: opens the popup or fires `action.onClicked` (D-13). */
+const ExtensionActionInput = Schema.Struct({
+  type: Schema.Literal("extensionAction"),
+  extensionId: BrowserExtensionId,
+})
+
+const ExtensionSidePanelInput = Schema.Struct({
+  type: Schema.Literal("extensionSidePanel"),
+  extensionId: BrowserExtensionId,
+  open: Schema.Boolean,
+})
+
+const ExtensionOptionsInput = Schema.Struct({
+  type: Schema.Literal("extensionOptions"),
+  extensionId: BrowserExtensionId,
+})
+
+const ExtensionPinInput = Schema.Struct({
+  type: Schema.Literal("extensionPin"),
+  extensionId: BrowserExtensionId,
+  pinned: Schema.Boolean,
+})
+
+/** An extension item of the context menu `menuId` was chosen. */
+const ExtensionMenuActionInput = Schema.Struct({
+  type: Schema.Literal("extensionMenuAction"),
+  menuId: ExtensionToken,
+  extensionId: BrowserExtensionId,
+  itemId: ExtensionToken,
+})
+
+/** A `chrome.commands` shortcut the pane matched (D-23). */
+const ExtensionCommandInput = Schema.Struct({
+  type: Schema.Literal("extensionCommand"),
+  extensionId: BrowserExtensionId,
+  command: ExtensionToken,
+})
+
+/** The answer to a `permissions` prompt (D-10). */
+const ExtensionPromptAnswerInput = Schema.Struct({
+  type: Schema.Literal("extensionPromptAnswer"),
+  requestId: ExtensionToken,
+  allow: Schema.Boolean,
+})
+
+/** A click on an extension notification toast (D-22). */
+const ExtensionNotificationClickInput = Schema.Struct({
+  type: Schema.Literal("extensionNotificationClick"),
+  extensionId: BrowserExtensionId,
+  notificationId: ExtensionToken,
+})
+
 export const BrowserStreamInput = Schema.Union([
   AckInput,
   TakeControlInput,
@@ -266,6 +334,14 @@ export const BrowserStreamInput = Schema.Union([
   EditCommandInput,
   ContextActionInput,
   PasteInput,
+  ExtensionActionInput,
+  ExtensionSidePanelInput,
+  ExtensionOptionsInput,
+  ExtensionPinInput,
+  ExtensionMenuActionInput,
+  ExtensionCommandInput,
+  ExtensionPromptAnswerInput,
+  ExtensionNotificationClickInput,
   // PAN-6040: Design Mode commands (browser-design.ts).
   ...BROWSER_DESIGN_STREAM_INPUTS,
 ])
@@ -443,6 +519,8 @@ const ContextMenuOutput = Schema.Struct({
   imageUrl: Schema.NullOr(Schema.String.check(Schema.isMaxLength(BROWSER_URL_MAX_LENGTH))),
   selectionText: Schema.String.check(Schema.isMaxLength(BROWSER_CONTEXT_MENU_SELECTION_MAX)),
   editable: Schema.Boolean,
+  /** Items extensions added through `chrome.contextMenus`, grouped by extension (PAN-6048). */
+  extensionItems: Schema.optional(Schema.Array(BrowserExtensionMenuItem)),
 })
 
 /** Text or an image the page copied, for the controller's clipboard. */
@@ -522,6 +600,86 @@ const DocumentNoticeOutput = Schema.Struct({
   message: Schema.String,
 })
 
+// ── PAN-6048 (P12) extension outputs ──────────────────────────────────────
+// All controller only, except `extensionToolbar`, which every viewer gets.
+
+/** The shown tab's extension toolbar and its partition's extension state. */
+const ExtensionToolbarOutput = Schema.Struct({
+  type: Schema.Literal("extensionToolbar"),
+  items: Schema.Array(BrowserExtensionToolbarItem),
+  state: BrowserExtensionPartitionState,
+  message: Schema.NullOr(Schema.String),
+})
+
+/** A popup or side panel opened; stream it from `/ws/browser-extension?tabId=&surfaceId=`. */
+const ExtensionSurfaceOpenOutput = Schema.Struct({
+  type: Schema.Literal("extensionSurface"),
+  surfaceId: NonEmptyString,
+  kind: Schema.Literals(["popup", "sidePanel"]),
+  extensionId: BrowserExtensionId,
+  name: Schema.String,
+  /** The toolbar icon a popup floats under; null for side panels. */
+  anchorExtensionId: Schema.NullOr(BrowserExtensionId),
+  width: NonNegativeInt,
+  height: NonNegativeInt,
+})
+
+/** A popup or side panel closed. */
+const ExtensionSurfaceClosedOutput = Schema.Struct({
+  type: Schema.Literal("extensionSurface"),
+  surfaceId: NonEmptyString,
+  closed: Schema.Literal(true),
+  reason: Schema.String,
+})
+
+/** A prompt a person must answer: an optional-permission request or an install from the store page. */
+const ExtensionPromptOutput = Schema.Struct({
+  type: Schema.Literal("extensionPrompt"),
+  requestId: NonEmptyString,
+  kind: Schema.Literals(["permissions", "install"]),
+  extensionId: BrowserExtensionId,
+  name: Schema.String,
+  warnings: Schema.Array(Schema.String),
+  hostAccess: Schema.Array(Schema.String),
+})
+
+/** Another viewer answered the prompt, or it timed out. */
+const ExtensionPromptClosedOutput = Schema.Struct({
+  type: Schema.Literal("extensionPromptClosed"),
+  requestId: NonEmptyString,
+})
+
+/** The shown tab is a Web Store detail page: show the **Add to Overdeck** bar. */
+const ExtensionStoreOfferOutput = Schema.Struct({
+  type: Schema.Literal("extensionStoreOffer"),
+  extensionId: BrowserExtensionId,
+  installed: Schema.Boolean,
+})
+
+/** The shown tab left the Web Store detail page: hide the bar. */
+const ExtensionStoreOfferClearedOutput = Schema.Struct({
+  type: Schema.Literal("extensionStoreOffer"),
+  extensionId: Schema.Null,
+})
+
+/** Something an extension tried that Overdeck cannot do (for example `chrome.identity`, D-21). */
+const ExtensionNoticeOutput = Schema.Struct({
+  type: Schema.Literal("extensionNotice"),
+  extensionId: BrowserExtensionId,
+  name: Schema.String,
+  text: Schema.String,
+})
+
+/** A `chrome.notifications` create or update, shown as a dashboard toast (D-22). */
+const ExtensionNotificationOutput = Schema.Struct({
+  type: Schema.Literal("extensionNotification"),
+  extensionId: BrowserExtensionId,
+  name: Schema.String,
+  notificationId: Schema.String,
+  title: Schema.String,
+  message: Schema.String,
+})
+
 /** The JSON text messages the server sends a viewer. Frames travel as binary messages. */
 export const BrowserViewerOutput = Schema.Union([
   TabOutput,
@@ -550,6 +708,15 @@ export const BrowserViewerOutput = Schema.Union([
   RecordingStateOutput,
   DocumentPageOutput,
   DocumentNoticeOutput,
+  ExtensionToolbarOutput,
+  ExtensionSurfaceOpenOutput,
+  ExtensionSurfaceClosedOutput,
+  ExtensionPromptOutput,
+  ExtensionPromptClosedOutput,
+  ExtensionStoreOfferOutput,
+  ExtensionStoreOfferClearedOutput,
+  ExtensionNoticeOutput,
+  ExtensionNotificationOutput,
   // PAN-6040: Design Mode state, grab text and Grab clicks (browser-design.ts), controller only.
   ...BROWSER_DESIGN_VIEWER_OUTPUTS,
 ])

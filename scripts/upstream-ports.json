@@ -1648,5 +1648,11 @@
     "upstream": "orca",
     "path": "src/renderer/src/components/browser-pane/devtools-dock/BrowserDevToolsDock.tsx",
     "commit": "3a8da6b4e4c"
+  },
+  {
+    "local": "packages/contracts/src/browser-extension.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-webstore.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
   }
 ]
