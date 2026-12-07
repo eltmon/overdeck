@@ -77,6 +77,12 @@ There is no second path to any operation.
 No tool pairs devices, creates or revokes tokens, reads or writes settings, or
 touches the session vault.
 
+Results that describe a project carry its display name as `projectName` beside
+its registration key, which is `projectKey` (or `project` in the order-book and
+`set_skill_pack` results). Show the name to people; pass the key back to tools.
+A conversation row from a linked machine carries that machine's name for its
+project when the machine sends one, and `null` otherwise.
+
 `tools/list` shows only the tools whose scope the token holds, so a
 `read:state` token sees only `list_machines`, `get_plan_usage`, the four
 order-book read tools and `list_skill_packs`. Calling a tool the token cannot see answers `Unknown tool <name>`.
