@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6291",
   "created": "2026-12-07T14:41:41.650Z",
-  "updated": "2026-12-07T14:43:08.188Z",
+  "updated": "2026-12-07T14:43:16.807Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -30,6 +30,11 @@
     "wi1-refusal-helpers.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T14:43:08.187Z"
+    },
+    "wi2-refusal-note": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6291",
+      "claimedAt": "2026-12-07T14:43:16.807Z"
     }
   }
 }
