@@ -366,6 +366,18 @@ export const ROUTE_SCOPES: ReadonlyArray<RouteScope> = [
   { method: 'POST', path: '/api/browser/cookie-import/open-full-disk-access', scope: 'admin' },
   { method: 'POST', path: '/api/browser/cookie-import/:checkId/run', scope: 'admin' },
   { method: 'GET', path: '/api/browser/cookie-import/:checkId', scope: 'admin' },
+  // PAN-6048: browser extensions (P12). People install, turn on and approve; agents never do (D-11).
+  { method: 'GET', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/settings', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/preview', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/check-updates', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions', scope: 'admin' },
+  { method: 'DELETE', path: '/api/browser/extensions/:extensionId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/reload', scope: 'admin' },
+  { method: 'PUT', path: '/api/browser/extensions/:extensionId/profiles/:profileId', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/update', scope: 'admin' },
+  { method: 'POST', path: '/api/browser/extensions/:extensionId/options', scope: 'admin' },
+  { method: 'GET', path: '/api/browser/extensions/:extensionId/icon', scope: 'admin' },
   // PAN-6196: agents.isolation is the operator's switch; never an agent's.
   { method: 'GET', path: '/api/agent-isolation/settings', scope: 'admin' },
   { method: 'PUT', path: '/api/agent-isolation/settings', scope: 'admin' },

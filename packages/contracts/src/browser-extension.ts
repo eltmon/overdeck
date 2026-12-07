@@ -164,8 +164,9 @@ export const BrowserExtensionList = Schema.Struct({
 })
 export type BrowserExtensionList = typeof BrowserExtensionList.Type
 
-/** The content of the install prompt. */
+/** The content of the install prompt; `previewId` names the staged copy `POST /api/browser/extensions` installs. */
 export const BrowserExtensionInstallPreview = Schema.Struct({
+  previewId: NonEmptyString,
   id: BrowserExtensionId,
   name: NonEmptyString,
   version: NonEmptyString,
