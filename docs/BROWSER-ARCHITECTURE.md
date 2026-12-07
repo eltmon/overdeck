@@ -656,7 +656,7 @@ New error codes: `browser_profile_data_denied`, `browser_write_path_denied`,
 | --- | --- |
 | CP-7A intercept keeps P6's blocks | Holds: with a `continue` rule on `**/*` (navigation, redirect, link, fetch and `<img>`, cross-site iframe, WebSocket, popup) and with a `fulfill` rule serving a page that fetches the blocked port, the blocked listener got no request. No fallback needed. |
 | CP-7B `Host` header refused | Holds in `browser_emulate` and in an intercept rule. |
-| CP-7C clipboard read | Holds on Linux: a helper page's paste reads the browser's own clipboard (the agent's write and the page's copy). macOS and Windows answer only the tab's clipboard record until checked there. |
+| CP-7C clipboard read | Holds on Linux. Headless Chromium keeps its own clipboard, isolated in both directions from the X clipboard (planning check under `xvfb-run`: a headless copy left the X clipboard empty, and a headless paste ignored an `xclip` write). A helper page's paste reads the browser's own clipboard (the agent's write and the page's copy). macOS and Windows answer only the tab's clipboard record until checked there. |
 | CP-7D recording | Holds: `MediaRecorder` runs in the helper page; a 2 s recording writes a non-empty video. |
 
 The table is kept in `src/lib/browser/__tests__/agent-observe.slow.test.ts`. Also observed: the
