@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6048",
   "created": "2026-12-07T09:23:57.531Z",
-  "updated": "2026-12-07T11:28:48.519Z",
+  "updated": "2026-12-07T11:28:54.304Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -292,6 +292,11 @@
     "wi-13-updater.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T11:28:48.519Z"
+    },
+    "wi-14-toolbar-feature": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6048",
+      "claimedAt": "2026-12-07T11:28:54.304Z"
     }
   }
 }
