@@ -40,7 +40,10 @@ describe('desktop package policy', () => {
   it('keeps the pre-existing skips', () => {
     expect(SERVER_SKIP_PACKAGES.has('@effect/platform-bun')).toBe(true);
     expect(SERVER_SKIP_PACKAGES.has('playwright')).toBe(true);
-    expect(SERVER_SKIP_PACKAGES.has('playwright-core')).toBe(true);
+  });
+
+  it('ships playwright-core: native desktop tabs drive their guests with it (PAN-6050 D-19)', () => {
+    expect(SERVER_SKIP_PACKAGES.has('playwright-core')).toBe(false);
   });
 });
 
