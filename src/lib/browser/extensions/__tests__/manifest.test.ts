@@ -34,6 +34,11 @@ describe('readBrowserExtensionManifest', () => {
 
   const writeManifest = (manifest: unknown) => writeFile(join(dir, 'manifest.json'), JSON.stringify(manifest));
 
+  it('refuses a version Chromium would refuse, before it can name a folder (NFR-3)', async () => {
+    await writeManifest({ manifest_version: 3, name: 'Bad', version: '../../..' });
+    await expect(readBrowserExtensionManifest(dir)).rejects.toMatchObject({ code: 'manifest_invalid' });
+  });
+
   it('reads an MV3 manifest with its pages, worker, permissions and key', async () => {
     await writeManifest({
       manifest_version: 3,

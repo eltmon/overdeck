@@ -9,7 +9,9 @@ import {
   browserExtensionsDir,
   createSqliteExtensionInstallStore,
   ensureBrowserExtensionsDir,
+  isValidExtensionVersion,
   preparedProfileDirectory,
+  pristineExtensionDirectory,
   type StoredExtension,
 } from '../install-store.js';
 
@@ -147,5 +149,16 @@ describe('browser extension install store (PAN-6048, §5.3)', () => {
     expect(preparedProfileDirectory('/x/extensions', '..')).toBe('/x/extensions/prepared/%2E%2E');
     const root = await ensureBrowserExtensionsDir();
     expect(statSync(root).mode & 0o777).toBe(0o700);
+  });
+});
+
+describe('extension versions (PAN-6048 review, NFR-3)', () => {
+  it('accepts Chromium versions and refuses anything else', () => {
+    for (const version of ['1', '1.0', '2026.1204.2038', '65535.0.0.1']) expect(isValidExtensionVersion(version)).toBe(true);
+    for (const version of ['', '1.2.3.4.5', '65536', '1.-2', '1.a', '../../..', '1..2', ' 1']) expect(isValidExtensionVersion(version)).toBe(false);
+  });
+
+  it('never joins an invalid store version into a folder path', () => {
+    expect(() => pristineExtensionDirectory('/root', { extensionId: 'cjpalhdlnbpafiamejdnhcphjbkeiagm', source: 'webstore', sourcePath: null, version: '../../..' })).toThrow(/not valid/);
   });
 });

@@ -12,6 +12,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { BROWSER_EXTENSION_LIMITS } from '@overdeck/contracts';
 import { BrowserExtensionError } from './errors.js';
+import { isValidExtensionVersion } from './install-store.js';
 import { isHostPattern } from './permission-warnings.js';
 
 /** What Overdeck reads from one manifest.json. */
@@ -155,6 +156,9 @@ export async function readBrowserExtensionManifest(directory: string): Promise<B
   const manifest = asRecord(parsed);
   if (!manifest || typeof manifest.name !== 'string' || typeof manifest.version !== 'string') {
     throw new BrowserExtensionError('manifest_invalid', 'manifest.json needs a name and a version.');
+  }
+  if (!isValidExtensionVersion(manifest.version)) {
+    throw new BrowserExtensionError('manifest_invalid', 'version must be one to four dot-separated numbers from 0 to 65535.');
   }
   if (manifest.manifest_version !== 3) {
     if (manifest.manifest_version === 2) throw new BrowserExtensionError('mv2_unsupported');

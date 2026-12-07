@@ -18,6 +18,11 @@ import { BrowserExtensionError } from './errors.js';
 
 export type WebStoreFetcher = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** A CRX download (up to the size cap) gives up after this long, so a stalled request never hangs a preview. */
+export const WEB_STORE_DOWNLOAD_TIMEOUT_MS = 5 * 60 * 1000;
+/** An update check gives up after this long, so one stalled check never blocks the later ones. */
+export const WEB_STORE_UPDATE_CHECK_TIMEOUT_MS = 30 * 1000;
+
 const MAX_REDIRECTS = 20;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const CRX_HOST_SUFFIXES = ['google.com', 'googleusercontent.com', 'googleapis.com', 'gvt1.com'];
@@ -130,6 +135,8 @@ export async function fetchWebStoreCrxBytes(extensionId: string, options: Downlo
   }
   const fetcher = options.fetcher ?? fetch;
   const controller = new AbortController();
+  // AbortController + setTimeout rather than AbortSignal.timeout, which fake timers cannot drive.
+  const timer = setTimeout(() => controller.abort(new Error('The download timed out.')), WEB_STORE_DOWNLOAD_TIMEOUT_MS);
   try {
     const response = await fetchStoreResource(url, fetcher, controller.signal);
     if (!response.ok) {
@@ -146,6 +153,7 @@ export async function fetchWebStoreCrxBytes(extensionId: string, options: Downlo
     }
     return bytes;
   } finally {
+    clearTimeout(timer);
     controller.abort();
   }
 }
@@ -216,21 +224,32 @@ export async function checkWebStoreUpdate(
   options: { readonly engineVersion: string; readonly fetcher?: WebStoreFetcher },
 ): Promise<WebStoreUpdate | null> {
   const fetcher = options.fetcher ?? fetch;
-  let response: Response;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('The update check timed out.')), WEB_STORE_UPDATE_CHECK_TIMEOUT_MS);
   try {
-    response = await fetcher(chromeWebStoreUpdateCheckUrl(extensionId, installedVersion, options.engineVersion), {
-      credentials: 'omit',
-    });
+    let response: Response;
+    try {
+      response = await fetcher(chromeWebStoreUpdateCheckUrl(extensionId, installedVersion, options.engineVersion), {
+        credentials: 'omit',
+        signal: controller.signal,
+      });
+    } catch (error) {
+      throw new BrowserExtensionError('store_unavailable', error instanceof Error ? error.message : String(error));
+    }
+    if (!response.ok) {
+      await cancelBody(response);
+      throw new BrowserExtensionError('store_unavailable', `The update check answered ${response.status}.`);
+    }
+    const update = parseUpdateCheckXml((await readCappedBody(response, 1024 * 1024)).toString('utf8'), extensionId);
+    if (update === null || !isAllowedCrxDownloadUrl(update.codebase) || compareExtensionVersions(update.version, installedVersion) <= 0) {
+      return null;
+    }
+    return update;
   } catch (error) {
+    // A body that stalls until the timer aborts it is the store being unavailable too.
+    if (error instanceof BrowserExtensionError) throw error;
     throw new BrowserExtensionError('store_unavailable', error instanceof Error ? error.message : String(error));
+  } finally {
+    clearTimeout(timer);
   }
-  if (!response.ok) {
-    await cancelBody(response);
-    throw new BrowserExtensionError('store_unavailable', `The update check answered ${response.status}.`);
-  }
-  const update = parseUpdateCheckXml((await readCappedBody(response, 1024 * 1024)).toString('utf8'), extensionId);
-  if (update === null || !isAllowedCrxDownloadUrl(update.codebase) || compareExtensionVersions(update.version, installedVersion) <= 0) {
-    return null;
-  }
-  return update;
 }

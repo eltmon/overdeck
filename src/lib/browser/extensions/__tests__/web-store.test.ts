@@ -13,6 +13,7 @@ import {
   isAllowedCrxDownloadUrl,
   parseUpdateCheckXml,
   type WebStoreFetcher,
+  WEB_STORE_UPDATE_CHECK_TIMEOUT_MS,
 } from '../web-store.js';
 
 // PAN-6048 WI-6: the Chrome Web Store client, with a fake fetch.
@@ -141,5 +142,21 @@ describe('update check', () => {
     expect(compareExtensionVersions('1.10', '1.9')).toBe(1);
     expect(compareExtensionVersions('1.0', '1')).toBe(0);
     expect(compareExtensionVersions('1.0.0.1', '1.0.1')).toBe(-1);
+  });
+});
+
+describe('stalled store requests (PAN-6048 review)', () => {
+  it('gives up on an update check that never answers, so later checks are not blocked', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher: WebStoreFetcher = (_url, init) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)));
+      const check = checkWebStoreUpdate(ID, '1.0', { engineVersion: '153.0.0.0', fetcher });
+      const settled = expect(check).rejects.toMatchObject({ code: 'store_unavailable' });
+      await vi.advanceTimersByTimeAsync(WEB_STORE_UPDATE_CHECK_TIMEOUT_MS);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

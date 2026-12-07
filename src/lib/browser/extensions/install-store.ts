@@ -23,6 +23,7 @@ import {
 import { getOverdeckDatabase, runSchemaTopUp } from '../../overdeck/infra.js';
 import { browserHomeDir } from '../host-lock.js';
 import { LOCAL_EXECUTION_HOST, partitionDirectory } from '../partitions.js';
+import { BrowserExtensionError } from './errors.js';
 
 const CREATE_BROWSER_EXTENSIONS =
   'CREATE TABLE IF NOT EXISTS `browser_extensions` (`extension_id` text PRIMARY KEY NOT NULL, `source` text NOT NULL, `source_path` text, `version` text NOT NULL, `manifest_json` text NOT NULL, `installed_at` integer NOT NULL, `updated_at` integer NOT NULL)';
@@ -58,10 +59,20 @@ export function preparedProfileDirectory(root: string, profileId: string): strin
  * The pristine folder of an install: `store/<id>/<version>` for a Web Store install,
  * `unpacked/<first 32 hex of sha256(sourcePath)>` for an unpacked one (PRD glossary).
  */
+/**
+ * Chromium's extension version rule: one to four dot-separated integers, each 0 to 65535. A Web
+ * Store install's version becomes a folder name, so nothing else may reach a path (NFR-3).
+ */
+export function isValidExtensionVersion(version: string): boolean {
+  const parts = version.split('.');
+  return parts.length >= 1 && parts.length <= 4 && parts.every((part) => /^\d{1,5}$/.test(part) && Number(part) <= 65535);
+}
+
 export function pristineExtensionDirectory(root: string, install: Pick<StoredExtension, 'extensionId' | 'source' | 'sourcePath' | 'version'>): string {
   if (install.source === 'unpacked') {
     return join(root, 'unpacked', createHash('sha256').update(install.sourcePath ?? install.extensionId).digest('hex').slice(0, 32));
   }
+  if (!isValidExtensionVersion(install.version)) throw new BrowserExtensionError('manifest_invalid', `The version ${JSON.stringify(install.version)} is not valid.`);
   return join(root, 'store', install.extensionId, install.version);
 }
 

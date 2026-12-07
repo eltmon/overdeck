@@ -299,7 +299,10 @@ export const make = (deps: ServerBrowserDeps) =>
             await installDocumentRoute(context, tabs, internals);
           },
           onContextOpen: (context, profileId, isolationKey) =>
-            sessionCookies.attach(context, profileId, isolationKey).catch(() => undefined).then(() => extensionSeams.onContextOpen(context, profileId, isolationKey)),
+            sessionCookies
+              .attach(context, profileId, isolationKey)
+              .catch((error: unknown) => deps.warn('[browser] could not restore session cookies:', error))
+              .then(() => extensionSeams.onContextOpen(context, profileId, isolationKey)),
           onContextClosing: async (context, profileId) => {
             await Promise.all([sessionCookies.detach(context, profileId), extensionSeams.onContextClosing(context, profileId)]);
           },
