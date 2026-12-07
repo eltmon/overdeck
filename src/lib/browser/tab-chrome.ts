@@ -24,6 +24,7 @@ import { feature as tabDrop } from './tab-drop.js';
 import { feature as tabFavicon } from './tab-favicon.js';
 import { feature as tabFind } from './tab-find.js';
 import { feature as tabHistory } from './tab-history.js';
+import { feature as tabPasskeys } from './tab-passkeys.js';
 import { feature as tabPasswords } from './tab-passwords.js';
 import { feature as tabPdf } from './tab-pdf.js';
 import { feature as tabPrint } from './tab-print.js';
@@ -49,6 +50,8 @@ export const TAB_CHROME_FEATURES: readonly TabChromeFeature[] = [
   tabClipboard,
   // PAN-6046 (P10): saved passwords (detector, save prompt, fill).
   tabPasswords,
+  // PAN-6046 (P10): passkey requests (watch, banner state, hold while an agent leads).
+  tabPasskeys,
   // PAN-6052 (P16): which local document the tab shows and what it was refused; the tab's recording.
   tabDocument,
   recordingState,
