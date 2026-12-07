@@ -40,6 +40,7 @@ import {
   type BrowserStreamUnavailable,
 } from '../../../../lib/browserStream'
 import { hasExplorerMove, readExplorerMove } from '../../../../lib/explorer-drag-paths'
+import { NativeBrowserSlot } from './native/NativeBrowserSlot'
 import { AgentBrowserCursor, type AgentPointer } from './AgentBrowserCursor'
 import { cursorController } from './agentBrowserCursorLogic'
 import styles from './BrowserPane.module.css'
@@ -106,6 +107,11 @@ export interface BrowserStreamViewProps {
   readonly onDropExplorer?: (payload: { readonly rootId: string; readonly paths: readonly string[] }, point: { readonly x: number; readonly y: number }) => void
   /** PAN-6046: a keydown the pane takes first (the fill dropdown's ↑ ↓ Enter Escape); true keeps it, and its keyup, from the page. */
   readonly onKeyIntercept?: (event: { readonly key: string }) => boolean
+  /**
+   * PAN-6050 (WI-10): a native desktop tab. The stream sends outputs but no frames (`frames=0`),
+   * and the desktop guest is drawn over a slot instead of a canvas; the person types into it directly.
+   */
+  readonly native?: boolean
 }
 
 const buttonOf = (button: number): MouseButton =>
@@ -132,8 +138,10 @@ export function BrowserStreamView({
   onDragState,
   onKeyIntercept,
   onDropExplorer,
+  native = false,
 }: BrowserStreamViewProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const stageRef = useRef<HTMLDivElement | null>(null)
   /** PAN-6046: the key whose keydown the pane intercepted; its keyup is not sent either. */
   const interceptedKeyRef = useRef<string | null>(null)
   /** The key whose keydown went out as an edit command; its keyup is not sent either. */
@@ -220,6 +228,8 @@ export function BrowserStreamView({
 
   // Port of t3code's `selectMenuAnchor`: a page CSS-px box in stream-local px (the canvas fills the stream element).
   const pageBoxToLocal = (pageBox: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }) => {
+    // A native guest fills the stage at page CSS px.
+    if (native) return { left: pageBox.x, top: pageBox.y, width: pageBox.width, height: pageBox.height }
     const box = imageBox()
     const rect = canvasRef.current?.getBoundingClientRect()
     if (!box || !rect) return null
@@ -237,7 +247,7 @@ export function BrowserStreamView({
 
   // Measures the stage: Fill sends the controller's size to the page; the frame cap only grows.
   useEffect(() => {
-    const element = canvasRef.current?.parentElement
+    const element = stageRef.current
     if (!element) return
     let timer: ReturnType<typeof setTimeout> | null = null
     let capTimer: ReturnType<typeof setTimeout> | null = null
@@ -291,7 +301,7 @@ export function BrowserStreamView({
   // Opens the stream for this tab at the current frame cap and paints its frames.
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!cap || !canvas) return
+    if (!cap || (!canvas && !native)) return
     let noFrameTimer: ReturnType<typeof setTimeout> | null = null
     const clearNoFrameTimer = () => {
       if (noFrameTimer !== null) clearTimeout(noFrameTimer)
@@ -305,16 +315,18 @@ export function BrowserStreamView({
       if (next?.controller !== 'you') clearInput()
       else if (previous?.controller !== 'you' && sizeRef.current) client.send({ type: 'resize', ...sizeRef.current })
     }
-    const painter = createBrowserFramePainter(canvas, () => {
-      if (hasFrameRef.current) return
-      hasFrameRef.current = true
-      clearNoFrameTimer()
-      setStalled(false)
-    })
+    const painter = canvas
+      ? createBrowserFramePainter(canvas, () => {
+          if (hasFrameRef.current) return
+          hasFrameRef.current = true
+          clearNoFrameTimer()
+          setStalled(false)
+        })
+      : null
     const client = createBrowserStreamClient(
-      { tabId, maxWidth: cap.width, maxHeight: cap.height },
+      { tabId, maxWidth: cap.width, maxHeight: cap.height, ...(native ? { frames: false } : {}) },
       {
-        onFrame: (jpeg) => painter.paint(jpeg),
+        onFrame: (jpeg) => painter?.paint(jpeg),
         onOutput: (output) => {
           if (output.type === 'viewport') viewportRef.current = { width: output.width, height: output.height }
           if (output.type === 'control') setControlState(output)
@@ -329,7 +341,7 @@ export function BrowserStreamView({
           clearNoFrameTimer()
           connectedEvent(connected)
           if (connected) {
-            if (!hasFrameRef.current) noFrameTimer = setTimeout(() => setStalled(true), NO_FRAME_TIMEOUT_MS)
+            if (!hasFrameRef.current && !native) noFrameTimer = setTimeout(() => setStalled(true), NO_FRAME_TIMEOUT_MS)
             return
           }
           setControlState(null)
@@ -341,7 +353,7 @@ export function BrowserStreamView({
     )
     clientRef.current = client
     return () => {
-      painter.stop()
+      painter?.stop()
       clearNoFrameTimer()
       client.stop()
       if (clientRef.current === client) clientRef.current = null
@@ -349,7 +361,7 @@ export function BrowserStreamView({
       setControl(null)
       clearInput()
     }
-  }, [cap, tabId])
+  }, [cap, tabId, native])
 
   // Registered natively: React's wheel listener is passive and cannot stop the pane scrolling.
   useEffect(() => {
@@ -526,6 +538,7 @@ export function BrowserStreamView({
 
   return (
     <div
+      ref={stageRef}
       className={styles.stream}
       data-browser-stream={tabId}
       onMouseUp={handleMouseUp}
@@ -550,6 +563,10 @@ export function BrowserStreamView({
         if (point && explorer && onDropExplorer) onDropExplorer(explorer, point)
       }}
     >
+      {native ? (
+        <NativeBrowserSlot tabId={tabId} />
+      ) : (
+      <>
       <canvas
         ref={canvasRef}
         className={styles.canvas}
@@ -588,6 +605,8 @@ export function BrowserStreamView({
           if (text) send({ type: 'text', text: text.slice(0, 10_000) })
         }}
       />
+      </>
+      )}
       {stalled ? (
         <div className={styles.stalled} role="status">
           <span>No picture from the page yet.</span>

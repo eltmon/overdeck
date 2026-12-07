@@ -51,7 +51,6 @@ import { BrowserPaneMessage, type BrowserPaneMessageState } from './browser/Brow
 import { BrowserPdfView } from './browser/BrowserPdfView'
 import { BrowserSelectMenu, type BrowserSelectMenuOffer } from './browser/BrowserSelectMenu'
 import { BrowserStreamView, type BrowserStreamHandle, type StreamBox } from './browser/BrowserStreamView'
-import { NativeBrowserSlot } from './browser/native/NativeBrowserSlot'
 import { isNativeBrowserHost } from '../../../lib/desktopBrowserBridge'
 import { BrowserTabStrip } from './browser/BrowserTabStrip'
 import { BrowserToolbar } from './browser/BrowserToolbar'
@@ -281,11 +280,9 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                   {cover === 'pdf' ? <BrowserPdfView /> : <BrowserNewTabPage />}
                 </div>
               ) : null}
-              {native ? (
-                <NativeBrowserSlot tabId={shownTabId} />
-              ) : (
               <BrowserStreamView
                 key={`${shownTabId}:${streamGeneration}`}
+                native={native}
                 ref={streamRef}
                 tabId={shownTabId}
                 onOutput={onOutput}
@@ -375,7 +372,6 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 }
                 onGone={onShownTabGone}
               />
-              )}
             </>
           ) : (
             <div className={styles.placeholder} role="status">

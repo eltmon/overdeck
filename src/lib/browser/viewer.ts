@@ -45,6 +45,8 @@ export interface BrowserViewerInput {
   readonly quality: number;
   /** PAN-6046 (D-8): a person's dashboard session; only these get password outputs. Default false. */
   readonly person?: boolean;
+  /** PAN-6050 (WI-10): false sends every output but no frames, for a native desktop tab's pane. Default true. */
+  readonly frames?: boolean;
 }
 
 export interface BrowserViewer {
@@ -212,6 +214,7 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
       id: randomUUID(),
       canOperate: input.canOperate,
       person: input.person ?? false,
+      framesOff: input.frames === false,
       session,
       scrolledAt: 0,
       activatedAt: 0,
@@ -351,10 +354,13 @@ export const createViewer = (tab: ServerTab, input: BrowserViewerInput, deps: Vi
         ),
       });
     });
-    yield* Effect.promise(() => startScreencast(1));
-    // An idle page does not repaint for a new screencast, so the viewer starts from a still
-    // unless a live frame beat it.
-    if (!screencastStarted) yield* Effect.forkScoped(Effect.promise(pushStill));
+    // PAN-6050: an outputs-only viewer (a native tab's own pane) starts no screencast and gets no stills.
+    if (input.frames !== false) {
+      yield* Effect.promise(() => startScreencast(1));
+      // An idle page does not repaint for a new screencast, so the viewer starts from a still
+      // unless a live frame beat it.
+      if (!screencastStarted) yield* Effect.forkScoped(Effect.promise(pushStill));
+    }
 
     return {
       output,

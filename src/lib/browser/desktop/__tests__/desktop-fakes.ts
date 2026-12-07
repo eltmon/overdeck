@@ -2,7 +2,7 @@
  * PAN-6050 test fakes: a desktop channel whose guests attach on `createTab` (or never), and the
  * guests' pages as Playwright sees them over the relay.
  */
-import type { DesktopBrowserCommand, DesktopBrowserDetachReason } from '@overdeck/contracts';
+import type { DesktopBrowserCommand, DesktopBrowserDetachReason, DesktopBrowserEvent } from '@overdeck/contracts';
 import { Effect, PubSub, Stream } from 'effect';
 import { vi } from 'vitest';
 
@@ -16,6 +16,7 @@ export function fakeDesktop(options: { autoAttach?: boolean; hostReady?: boolean
   const attachWaiters = new Map<string, Array<(attached: boolean) => void>>();
   const readyWaiters: Array<(ready: boolean) => void> = [];
   const detached = Effect.runSync(PubSub.unbounded<DesktopTabDetached>());
+  const events = Effect.runSync(PubSub.unbounded<DesktopBrowserEvent>());
   const attach = (tabId: string) => {
     attached.add(tabId);
     for (const resolve of attachWaiters.get(tabId) ?? []) resolve(true);
@@ -56,7 +57,7 @@ export function fakeDesktop(options: { autoAttach?: boolean; hostReady?: boolean
         if (command.type === 'closeTab') attached.delete(command.tabId);
       }),
     request: () => Effect.succeed([]),
-    events: Stream.empty,
+    events: Stream.fromPubSub(events),
   };
   return {
     channel,
@@ -66,6 +67,8 @@ export function fakeDesktop(options: { autoAttach?: boolean; hostReady?: boolean
       attached.delete(tabId);
       Effect.runSync(PubSub.publish(detached, { tabId, reason }));
     },
+    /** Publishes a desktop event (humanInput, audible, ...) to the host. */
+    emit: (event: DesktopBrowserEvent) => void Effect.runSync(PubSub.publish(events, event)),
     setHostReady: (ready: boolean) => {
       state.hostReady = ready;
       if (ready) for (const resolve of readyWaiters.splice(0)) resolve(true);

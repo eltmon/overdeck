@@ -77,6 +77,8 @@ export interface ViewerHandle {
   readonly canOperate: boolean;
   /** PAN-6046 (D-8): a person's dashboard session (root session, device, phone), never an agent or CLI token. */
   readonly person: boolean;
+  /** PAN-6050: an outputs-only viewer (`frames=0`), as the desktop app's own pane of a native tab opens. */
+  readonly framesOff?: boolean;
   /** Queues an output; a full queue drops frames and compacts to the latest state. */
   readonly push: (output: ViewerOutput) => void;
   /** The `<select>` menu this viewer was last offered, if still open. */

@@ -18,6 +18,9 @@
  *   URL, else reopens it streamed there. Dropping the page interrupts an agent call in flight
  *   (`browser_interrupted`).
  * - `renderTab` reopens a tab in the other mode (`POST /api/browser/tabs/:tabId/render`).
+ * - D-9 control: while an agent leads a native tab the desktop drops the person's input
+ *   (`controlLock`); a person's input in the guest (`humanInput`) makes the desktop's own
+ *   outputs-only viewer (`frames=0`) the controller when no agent leads.
  *
  * `render` lives in the live snapshot only (D7 of the epic: derivable, never persisted).
  */
@@ -36,6 +39,7 @@ import type { BrowserHostInternals, ServerTab } from '../host-types.js';
 import type { ServerBrowserDeps } from '../server-browser-deps.js';
 import type { LinkedPolicyClass } from '../network/linked-socks.js';
 import { connectDesktopPage, INCOGNITO_BROWSER_PROFILE_ID } from '../server-browser-contexts.js';
+import { agentLeads, onAgentLeadChanged, takeControl } from '../tab-control.js';
 import { unavailableDesktopBrowserChannel, type DesktopBrowserChannelShape } from './desktop-channel.js';
 
 /** How long a new native tab waits for its guest to attach (§5). */
@@ -291,6 +295,25 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     ? Effect.runFork(Stream.runForEach(channel.detached, ({ tabId, reason }) => Effect.promise(() => onDetached(tabId, reason))))
     : null;
 
+  /** D-9: the person typed or clicked in the guest; the desktop viewer takes an unled tab. */
+  const onHumanInput = (tabId: string) => {
+    const tab = internals.tabs.get(tabId);
+    if (!tab || tab.render !== 'desktop' || agentLeads(tab)) return;
+    const viewer = [...tab.viewerSet].find((candidate) => candidate.framesOff === true && candidate.canOperate);
+    if (!viewer || tab.control.controller === viewer.id) return;
+    void takeControl(tab, viewer).catch(() => undefined);
+  };
+  const humanInputs = channel.available
+    ? Effect.runFork(
+        Stream.runForEach(channel.events, (event) => Effect.sync(() => (event.type === 'humanInput' ? onHumanInput(event.tabId) : undefined))),
+      )
+    : null;
+  // D-9: an agent's lead on a native tab locks the person's input out of the guest.
+  const stopLeadWatch = onAgentLeadChanged((tab, lead) => {
+    if (tab.render !== 'desktop' || internals.tabs.get(tab.tabId) !== tab) return;
+    void run(channel.send({ type: 'controlLock', tabId: tab.tabId, agentHolds: lead }));
+  });
+
   const renderTab: ServerBrowserDesktopSeams['renderTab'] = (tabId, render) =>
     Effect.tryPromise({
       try: async () => {
@@ -324,6 +347,8 @@ export function createDesktopTabs(internals: BrowserHostInternals, deps: Desktop
     seams: { renderTab },
     dispose: () => {
       if (watching) Effect.runFork(Fiber.interrupt(watching));
+      if (humanInputs) Effect.runFork(Fiber.interrupt(humanInputs));
+      stopLeadWatch();
       openers.clear();
     },
   };

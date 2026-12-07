@@ -41,6 +41,8 @@ export interface BrowserStreamTarget {
   /** Viewer backing-store size in device px. The server never sends larger frames. */
   readonly maxWidth: number
   readonly maxHeight: number
+  /** PAN-6050: false asks for every output but no frames (a native desktop tab's own pane). */
+  readonly frames?: boolean
 }
 
 export interface BrowserStreamEvents {
@@ -69,6 +71,7 @@ export const browserStreamUrl = (target: BrowserStreamTarget, location: Pick<Loc
     tabId: target.tabId,
     maxWidth: String(Math.max(1, Math.round(target.maxWidth))),
     maxHeight: String(Math.max(1, Math.round(target.maxHeight))),
+    ...(target.frames === false ? { frames: '0' } : {}),
   })
   return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${BROWSER_STREAM_PATH}?${query.toString()}`
 }

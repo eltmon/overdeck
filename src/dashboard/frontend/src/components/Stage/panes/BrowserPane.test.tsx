@@ -419,6 +419,8 @@ describe('native desktop tabs (PAN-6050 WI-9)', () => {
     const { container } = await showNative()
     await waitFor(() => expect(container.querySelector('[data-native-slot="tab-7"]')).not.toBeNull())
     expect(container.querySelector('canvas')).toBeNull()
+    // WI-10: the pane keeps its outputs through an outputs-only viewer.
+    await waitFor(() => expect(FakeWebSocket.urls.some((url) => url.includes('tabId=tab-7') && url.includes('frames=0'))).toBe(true))
   })
 
   it('keeps streaming a native tab outside the desktop app (ac3)', async () => {
