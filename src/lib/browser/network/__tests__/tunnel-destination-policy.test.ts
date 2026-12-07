@@ -34,6 +34,11 @@ const check = (host: string, port = 3000, privateNetwork: 'all' | 'loopback' | '
 beforeEach(() => _resetOwnAddressesForTests());
 
 describe('resolveTunnelDestination', () => {
+  it('answers the first allowed address and the rest of the lookup as fallbacks', async () => {
+    const lookup = async () => [{ address: '::1', family: 6 }, { address: '169.254.1.1', family: 4 }, { address: '127.0.0.1', family: 4 }];
+    expect(await check('localhost', 5173, 'loopback', { lookup })).toEqual({ ok: true, address: '::1', family: 6, fallbacks: [{ address: '127.0.0.1', family: 4 }] });
+  });
+
   it.each(['169.254.169.254', 'metadata.google.internal', '2852039166', '[fd00:ec2::254]', 'METADATA.GOOGLE.INTERNAL.'])(
     'blocks the metadata or link-local destination %s',
     async (host) => {

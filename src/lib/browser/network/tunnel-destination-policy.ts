@@ -30,7 +30,17 @@ export const ownListenerMessage = (port: number) => `Port ${port} is one of Over
 export const dnsFailedMessage = (host: string) => `${host} does not resolve on this machine.`;
 
 export type TunnelDestinationResult =
-  | { readonly ok: true; readonly address: string; readonly family: 4 | 6 }
+  | {
+      readonly ok: true;
+      readonly address: string;
+      readonly family: 4 | 6;
+      /**
+       * The other allowed addresses of the same lookup, in its order. The tunnel tries the next one
+       * when a connection fails (`localhost` → `::1` first, a server bound to 127.0.0.1), as
+       * Chromium falls back. Every one passed the same checks.
+       */
+      readonly fallbacks?: ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }>;
+    }
   | { readonly ok: false; readonly code: 'destination_blocked' | 'dns_failed'; readonly message: string };
 
 type BlockReason = 'link_local' | 'own_listener' | 'private_network';
@@ -202,11 +212,16 @@ export async function resolveTunnelDestination(
     return { ok: false, code: 'dns_failed', message: dnsFailedMessage(destination.host) };
   }
   let firstReason: BlockReason | null = null;
+  const allowed: Array<{ readonly address: string; readonly family: 4 | 6 }> = [];
   for (const entry of addresses) {
     const reason = addressBlockReason(entry.address, port, refused, privateNetwork, deps);
-    if (reason === null) return { ok: true, address: stripIpv6Zone(entry.address), family: isIP(stripIpv6Zone(entry.address)) === 6 ? 6 : 4 };
-    firstReason ??= reason;
+    if (reason === null) {
+      const address = stripIpv6Zone(entry.address);
+      if (!allowed.some((candidate) => candidate.address === address)) allowed.push({ address, family: isIP(address) === 6 ? 6 : 4 });
+    } else firstReason ??= reason;
   }
+  const [first, ...fallbacks] = allowed;
+  if (first) return { ok: true, address: first.address, family: first.family, ...(fallbacks.length > 0 ? { fallbacks } : {}) };
   return firstReason ? blocked(firstReason, port) : { ok: false, code: 'dns_failed', message: dnsFailedMessage(destination.host) };
 }
 

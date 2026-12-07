@@ -128,6 +128,19 @@ describe('/ws/browser-tunnel destinations', () => {
     expect((await ask(port, 'localhost', targetPort, 'loopback')).reply).toEqual({ ok: true });
   });
 
+  it('falls back to the next allowed address when the first fails (localhost resolving to ::1 first)', async () => {
+    const target = createTcpServer((socket) => socket.end());
+    const targetPort = await listen(target);
+    const port = await owner({
+      resolve: (destination) =>
+        resolveTunnelDestination(destination, {
+          refusedPorts: async () => new Set([DASHBOARD]),
+          lookup: async () => [{ address: '::1', family: 6 }, { address: '127.0.0.1', family: 4 }],
+        }),
+    });
+    expect((await ask(port, 'localhost', targetPort, 'loopback')).reply).toEqual({ ok: true });
+  });
+
   it('answers connect_refused when nothing listens', async () => {
     const free = createTcpServer();
     const freePort = await listen(free);

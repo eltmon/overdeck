@@ -8,7 +8,7 @@
  * Home then sends one text frame within 60 s (else close 4408):
  * `{"v":1,"host","port","privateNetwork"}`. This machine resolves the host itself, runs the
  * destination policy (tunnel-destination-policy.ts), dials the first allowed address with a 10 s
- * timeout and answers one text frame, `{"ok":true}` or `{"ok":false,"code","message"}` (then close
+ * timeout (trying the lookup's next allowed address when one fails, as Chromium does) and answers one text frame, `{"ok":true}` or `{"ok":false,"code","message"}` (then close
  * 1000). After `ok`, binary frames carry the bytes both ways; either end closing closes both.
  *
  * WI-11 (ORCA-30): when this machine's upstream proxy applies to the destination
@@ -106,9 +106,22 @@ function pipe(ws: WebSocket, tcp: Socket): void {
   tcp.pipe(stream);
 }
 
-/** Dials `address:port` with a 10 s timeout; answers `ok` and pipes, or answers the failure. */
-function dialAndPipe(ws: WebSocket, destination: TunnelDestination, address: string, family: 4 | 6, deps: BrowserTunnelDeps): void {
-  const tcp = deps.dial(address, destination.port, family);
+/**
+ * Dials `address:port` with a 10 s timeout; answers `ok` and pipes, or answers the failure. A
+ * connection that fails (refused, or an address family this machine cannot reach) moves to the
+ * next allowed address of the same lookup (`fallbacks`), within the same 10 s; the last failure is
+ * the answer.
+ */
+function dialAndPipe(
+  ws: WebSocket,
+  destination: TunnelDestination,
+  address: string,
+  family: 4 | 6,
+  deps: BrowserTunnelDeps,
+  fallbacks: ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }> = [],
+): void {
+  let tcp = deps.dial(address, destination.port, family);
+  const remaining = [...fallbacks];
   let settled = false;
   const timer = setTimeout(() => {
     if (settled) return;
@@ -116,27 +129,36 @@ function dialAndPipe(ws: WebSocket, destination: TunnelDestination, address: str
     tcp.destroy();
     fail(ws, 'connect_failed', `${destination.host}:${destination.port} did not answer within ${TUNNEL_CONNECT_TIMEOUT_MS / 1000} s.`);
   }, TUNNEL_CONNECT_TIMEOUT_MS);
-  tcp.once('connect', () => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    if (ws.readyState !== ws.OPEN) {
-      tcp.destroy();
-      return;
-    }
-    answer(ws, { ok: true });
-    pipe(ws, tcp);
-  });
-  tcp.once('error', (error: NodeJS.ErrnoException) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    if (error.code === 'ECONNREFUSED') {
-      fail(ws, 'connect_refused', `Nothing is listening on ${destination.host}:${destination.port}.`);
-    } else {
-      fail(ws, 'connect_failed', `Connecting to ${destination.host}:${destination.port} failed: ${error.message}`);
-    }
-  });
+  const attach = (socket: Socket): void => {
+    socket.once('connect', () => {
+      if (settled || socket !== tcp) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ws.readyState !== ws.OPEN) {
+        socket.destroy();
+        return;
+      }
+      answer(ws, { ok: true });
+      pipe(ws, socket);
+    });
+    socket.once('error', (error: NodeJS.ErrnoException) => {
+      if (settled || socket !== tcp) return;
+      const next = remaining.shift();
+      if (next) {
+        tcp = deps.dial(next.address, destination.port, next.family);
+        attach(tcp);
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      if (error.code === 'ECONNREFUSED') {
+        fail(ws, 'connect_refused', `Nothing is listening on ${destination.host}:${destination.port}.`);
+      } else {
+        fail(ws, 'connect_failed', `Connecting to ${destination.host}:${destination.port} failed: ${error.message}`);
+      }
+    });
+  };
+  attach(tcp);
   ws.once('close', () => {
     if (!settled) {
       settled = true;
@@ -209,7 +231,7 @@ export function serveTunnel(ws: WebSocket, deps: BrowserTunnelDeps): void {
       (resolved) => {
         if (ws.readyState !== ws.OPEN) return;
         if (!resolved.ok) fail(ws, resolved.code, resolved.message);
-        else dialAndPipe(ws, destination, resolved.address, resolved.family, deps);
+        else dialAndPipe(ws, destination, resolved.address, resolved.family, deps, resolved.fallbacks);
       },
       (error: unknown) => fail(ws, 'connect_failed', `The tunnel could not check ${destination.host}: ${String(error)}`),
     );
