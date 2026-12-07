@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -12,10 +13,15 @@ vi.mock('../../../../lib/wsTransport', () => ({
 
 let calls: Array<{ method: string; url: string }>
 let engineOk = false
+// PAN-6047: GET /api/workspaces/PAN-1 and the stack start answer.
+let workspaceBody: unknown = {}
+let releaseStart: (() => void) | null = null
 
 beforeEach(() => {
   calls = []
   engineOk = false
+  workspaceBody = {}
+  releaseStart = null
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -34,6 +40,13 @@ beforeEach(() => {
           { status: 200 },
         )
       }
+      if (url === '/api/workspaces/PAN-1/stack/start') {
+        await new Promise<void>((resolve) => {
+          releaseStart = resolve
+        })
+        return new Response(JSON.stringify({ ok: true }), { status: 200 })
+      }
+      if (url === '/api/workspaces/PAN-1') return new Response(JSON.stringify(workspaceBody), { status: 200 })
       if (init.method === 'DELETE') return new Response(null, { status: 204 })
       return new Response(JSON.stringify({}), { status: 200 })
     }),
@@ -112,5 +125,62 @@ describe('BrowserPaneMessage', () => {
     unmount()
     renderMessage({ kind: 'unauthorized' })
     expect(screen.getByText('Your dashboard session ended. Reload the dashboard to sign in again.')).toBeTruthy()
+  })
+})
+
+// PAN-6047 (WI-6, SPEC state 18): Start the workspace stack on a failed load.
+describe('BrowserPaneMessage load-failed workspace stack (PAN-6047)', () => {
+  const failed: BrowserPaneMessageState = { kind: 'load-failed', url: 'http://localhost:5173/app', description: 'Connection refused.' }
+  const renderWithQueries = (state: BrowserPaneMessageState, props: Partial<BrowserPaneMessageProps>) => {
+    const handlers = { onRetry: vi.fn(), onReloadPage: vi.fn(), onTabClosed: vi.fn() }
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BrowserPaneMessage state={state} tabId="tab-1" {...handlers} {...props} />
+      </QueryClientProvider>,
+    )
+    return handlers
+  }
+  const dockerWorkspace = { hasDocker: true, services: [{ name: 'web', url: 'http://localhost:5173' }], frontendUrl: 'https://feature-pan-1.overdeck.localhost' }
+
+  it('offers Start the workspace stack only for a Docker workspace host of the issue owner', async () => {
+    workspaceBody = dockerWorkspace
+    renderWithQueries(failed, { owner: { kind: 'issue', issueId: 'PAN-1' } })
+    expect(await screen.findByRole('button', { name: 'Start the workspace stack' })).toBeTruthy()
+  })
+
+  it('offers nothing for another host, a workspace without Docker, or a conversation owner', async () => {
+    for (const [body, state, owner] of [
+      [dockerWorkspace, { ...failed, url: 'http://localhost:9999/' }, { kind: 'issue', issueId: 'PAN-1' }],
+      [{ ...dockerWorkspace, hasDocker: false }, failed, { kind: 'issue', issueId: 'PAN-1' }],
+      [dockerWorkspace, failed, { kind: 'conversation', name: 'c' }],
+    ] as const) {
+      workspaceBody = body
+      calls = []
+      const view = render(
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <BrowserPaneMessage state={state} tabId="tab-1" onRetry={vi.fn()} onReloadPage={vi.fn()} onTabClosed={vi.fn()} owner={owner} />
+        </QueryClientProvider>,
+      )
+      if (owner.kind === 'issue') await waitFor(() => expect(calls.map((call) => call.url)).toContain('/api/workspaces/PAN-1'))
+      await Promise.resolve()
+      expect(screen.queryByRole('button', { name: 'Start the workspace stack' })).toBeNull()
+      view.unmount()
+    }
+  })
+
+  it('posts the stack start, says it is starting, then reloads the page', async () => {
+    workspaceBody = dockerWorkspace
+    const handlers = renderWithQueries(failed, { owner: { kind: 'issue', issueId: 'PAN-1' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Start the workspace stack' }))
+    expect(await screen.findByRole('button', { name: 'Starting the workspace stack…' })).toBeTruthy()
+    expect(calls).toContainEqual({ method: 'POST', url: '/api/workspaces/PAN-1/stack/start' })
+    expect(handlers.onReloadPage).not.toHaveBeenCalled()
+    releaseStart?.()
+    await waitFor(() => expect(handlers.onReloadPage).toHaveBeenCalledTimes(1))
+  })
+
+  it("names a linked tab's machine in the failure", () => {
+    renderMessage(failed, { executionHost: { kind: 'linked', environmentId: 'env-lap', label: 'laptop' } })
+    expect(screen.getByText("Can't reach localhost:5173 on laptop")).toBeTruthy()
   })
 })

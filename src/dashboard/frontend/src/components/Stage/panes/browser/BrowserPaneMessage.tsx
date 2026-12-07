@@ -2,10 +2,18 @@
  * What the browser pane says when it cannot show a page (PAN-6038, FR-12, NFR-4; PRD §6.6
  * Messages, whose copy is fixed there). Every state offers an action; none is a blank stream.
  * Failures mark one line with `--destructive` (SPEC "Conformance deltas").
+ *
+ * PAN-6047 (§5.10, SPEC state 18): a failed load of a linked tab names its machine. When the owner
+ * is an issue whose workspace has Docker and the failed URL's host is one of its service, frontend
+ * or API hosts, **Start the workspace stack** posts `/api/workspaces/:issueId/stack/start`, says
+ * "Starting the workspace stack…" while it runs, then reloads the page.
  */
+import type { BrowserExecutionHost, BrowserTabOwner } from '@overdeck/contracts'
+import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab } from '../../../../lib/browserTabsApi'
+import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import styles from './BrowserPane.module.css'
 
 const ENGINE_MISSING = new Set(['engine_not_installed', 'driver_missing', 'executable_not_found'])
@@ -37,9 +45,69 @@ export interface BrowserPaneMessageProps {
   readonly onReloadPage: () => void
   /** The tab was closed from the message. */
   readonly onTabClosed: () => void
+  /** PAN-6047: the tab's owner, for Start the workspace stack. */
+  readonly owner?: BrowserTabOwner
+  /** PAN-6047: where the tab browses from; a linked tab's failure names the machine. */
+  readonly executionHost?: BrowserExecutionHost
 }
 
 const hostOf = (url: string) => URL.parse(url)?.host || url
+
+interface WorkspaceHosts {
+  readonly hasDocker?: unknown
+  readonly frontendUrl?: unknown
+  readonly apiUrl?: unknown
+  readonly services?: unknown
+}
+
+/** The hosts of a Docker workspace's service, frontend and API URLs; none without Docker. */
+export function dockerWorkspaceHosts(body: WorkspaceHosts | null): ReadonlySet<string> {
+  if (body === null || body.hasDocker !== true) return new Set()
+  const services = Array.isArray(body.services) ? (body.services as ReadonlyArray<{ url?: unknown }>) : []
+  const urls = [body.frontendUrl, body.apiUrl, ...services.map((service) => service.url)]
+  return new Set(urls.flatMap((value) => (typeof value === 'string' && URL.parse(value) ? [URL.parse(value)!.host] : [])))
+}
+
+async function fetchWorkspace(issueId: string): Promise<WorkspaceHosts | null> {
+  const response = await fetch(`/api/workspaces/${encodeURIComponent(issueId)}`, { credentials: 'include' })
+  return response.ok ? ((await response.json().catch(() => null)) as WorkspaceHosts | null) : null
+}
+
+function StartStackButton({ issueId, url, onStarted }: { readonly issueId: string; readonly url: string; readonly onStarted: () => void }) {
+  const workspace = useQuery({ queryKey: ['workspace', issueId, 'browser-stack-hosts'], queryFn: () => fetchWorkspace(issueId), staleTime: 15_000 })
+  const [state, setState] = useState<{ readonly kind: 'idle' } | { readonly kind: 'starting' } | { readonly kind: 'failed'; readonly message: string }>({
+    kind: 'idle',
+  })
+  if (!dockerWorkspaceHosts(workspace.data ?? null).has(hostOf(url))) return null
+  const start = async () => {
+    setState({ kind: 'starting' })
+    try {
+      const response = await fetch(`/api/workspaces/${encodeURIComponent(issueId)}/stack/start`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: await dashboardMutationJsonHeaders(),
+      })
+      const body = (await response.json().catch(() => ({}))) as { error?: unknown; message?: unknown }
+      if (!response.ok) {
+        const message = typeof body.message === 'string' ? body.message : typeof body.error === 'string' ? body.error : `The server answered ${response.status}.`
+        setState({ kind: 'failed', message })
+        return
+      }
+      setState({ kind: 'idle' })
+      onStarted()
+    } catch (error) {
+      setState({ kind: 'failed', message: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return (
+    <>
+      <button type="button" className={styles.textButton} disabled={state.kind === 'starting'} onClick={() => void start()}>
+        {state.kind === 'starting' ? 'Starting the workspace stack…' : 'Start the workspace stack'}
+      </button>
+      {state.kind === 'failed' ? <p className={styles.messageText}>{state.message}</p> : null}
+    </>
+  )
+}
 
 function FixCommand({ command }: { readonly command: string }) {
   const [copied, setCopied] = useState(false)
@@ -59,7 +127,7 @@ function FixCommand({ command }: { readonly command: string }) {
   )
 }
 
-export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabClosed }: BrowserPaneMessageProps) {
+export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabClosed, owner, executionHost }: BrowserPaneMessageProps) {
   const [checking, setChecking] = useState(false)
   const [stillMissing, setStillMissing] = useState<string | null>(null)
 
@@ -104,12 +172,16 @@ export function BrowserPaneMessage({ state, tabId, onRetry, onReloadPage, onTabC
     case 'load-failed':
       return (
         <div className={styles.message} role="alert">
-          <p className={styles.messageFailure}>Can't reach {hostOf(state.url)}</p>
+          <p className={styles.messageFailure}>
+            Can't reach {hostOf(state.url)}
+            {executionHost?.kind === 'linked' ? ` on ${executionHost.label}` : ''}
+          </p>
           <p className={styles.messageText}>{state.description}</p>
           <div className={styles.messageActions}>
             <button type="button" className={styles.textButton} onClick={onReloadPage}>
               Retry
             </button>
+            {owner?.kind === 'issue' ? <StartStackButton issueId={owner.issueId} url={state.url} onStarted={onReloadPage} /> : null}
           </div>
         </div>
       )

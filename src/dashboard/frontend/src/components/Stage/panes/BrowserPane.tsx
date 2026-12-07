@@ -250,6 +250,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               onRetry={retryFull}
               onReloadPage={() => send({ type: 'reload' })}
               onTabClosed={closeThisPane}
+              owner={owner}
+              {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
             />
           ) : shownTabId ? (
             <>
@@ -300,6 +302,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                         onRetry={() => setStreamGeneration((value) => value + 1)}
                         onReloadPage={() => send({ type: 'reload' })}
                         onTabClosed={closeThisPane}
+                        owner={owner}
+                        {...(snapshot ? { executionHost: snapshot.executionHost } : {})}
                       />
                     ) : null}
                     {selectMenu ? (

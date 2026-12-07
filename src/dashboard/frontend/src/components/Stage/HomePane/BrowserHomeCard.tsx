@@ -1,12 +1,14 @@
 /**
  * Project Home's browser entry points (PAN-6039, FR-19, CP-H). Project features already carry
  * `resourceDetails.hasWorkspace`, so only the first five running workspaces are queried.
+ * PAN-6047 (§5.10): rows include linked machines' servers (named by machine); a stopped row says
+ * "stopped · opens an error page". A row opens on its own machine through `openDevServer` (D-24).
  */
 import type { BrowserHistoryEntry } from '@overdeck/contracts'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { ExternalLink, Globe, Server } from 'lucide-react'
 
-import { loadBrowserDevServers } from '../../../lib/browserDevServers'
+import { browserDevServersQueryKey, loadBrowserDevServers, openDevServer, type BrowserDevServer } from '../../../lib/browserDevServers'
 import { listBrowserHistory } from '../../../lib/browserHistoryApi'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { useStageDeck } from '../StageDeckContext'
@@ -37,7 +39,8 @@ export function BrowserHomeCard({ projectKey, features, onOpenBrowser }: Browser
   const workspaceIssues = features.filter((feature) => feature.resourceDetails?.hasWorkspace).slice(0, PROJECT_BROWSER_WORKSPACES_SHOWN)
   const serverQueries = useQueries({
     queries: workspaceIssues.map((feature) => ({
-      queryKey: ['browser-dev-servers', `issue:${feature.issueId}`],
+      // The rows alone; the hook under the same prefix caches the whole listing.
+      queryKey: [...browserDevServersQueryKey({ kind: 'issue', issueId: feature.issueId }), 'rows'],
       queryFn: () => loadBrowserDevServers({ kind: 'issue', issueId: feature.issueId }),
       staleTime: 30_000,
     })),
@@ -51,6 +54,20 @@ export function BrowserHomeCard({ projectKey, features, onOpenBrowser }: Browser
     (serverQueries[index]?.data ?? []).map((server) => ({ feature, server })),
   )
   const recentPages = recent.data?.entries ?? []
+  const openServer = (issueId: string, server: BrowserDevServer) => {
+    const owner = { kind: 'issue', issueId } as const
+    const url = server.labelUrl ?? server.url
+    if (!deck?.openBrowserBeside) {
+      onOpenBrowser(url)
+      return
+    }
+    void openDevServer(server, {
+      owner,
+      snapshot: null,
+      navigate: (target) => deck.openBrowserBeside?.({ owner, url: target }),
+      activateTab: (tabId) => deck.openBrowserBeside?.({ owner, tabId }),
+    }).catch(() => onOpenBrowser(url))
+  }
 
   return (
     <section aria-label="Browser" className="flex flex-col gap-2.5">
@@ -73,19 +90,22 @@ export function BrowserHomeCard({ projectKey, features, onOpenBrowser }: Browser
           ) : (
             devServers.map(({ feature, server }) => (
               <button
-                key={`${feature.issueId}:${server.url}`}
+                key={`${feature.issueId}:${server.machine?.environmentId ?? 'local'}:${server.url}`}
                 type="button"
-                onClick={() => {
-                  if (deck?.openBrowserBeside) deck.openBrowserBeside({ owner: { kind: 'issue', issueId: feature.issueId }, url: server.url })
-                  else onOpenBrowser(server.url)
-                }}
+                onClick={() => openServer(feature.issueId, server)}
                 className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent"
-                title={server.url}
+                title={server.labelUrl ?? server.url}
+                data-dev-server-status={server.status}
               >
                 <Server size={14} aria-hidden className="shrink-0 text-muted-foreground" />
                 <span className="shrink-0 font-mono text-[11.5px] text-muted-foreground">{feature.issueId}</span>
-                <span className="min-w-0 flex-1 truncate text-[13px] text-foreground">{server.label}</span>
-                <span className="truncate text-[11.5px] text-muted-foreground">{server.port === null ? hostOf(server.url) : `:${server.port}`}</span>
+                <span className={`min-w-0 flex-1 truncate text-[13px] ${server.status === 'stopped' ? 'text-muted-foreground' : 'text-foreground'}`}>
+                  {server.machine ? `${server.machine.label} ` : ''}
+                  {server.label}
+                </span>
+                <span className="truncate text-[11.5px] text-muted-foreground">
+                  {server.status === 'stopped' ? 'stopped · opens an error page' : server.port === null ? hostOf(server.url) : `:${server.port}`}
+                </span>
               </button>
             ))
           )}

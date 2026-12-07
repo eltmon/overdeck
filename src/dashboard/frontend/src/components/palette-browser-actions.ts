@@ -1,9 +1,13 @@
-/** Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…). */
+/**
+ * Browser rows for the app command palette (PAN-6039, FR-19; PAN-6045 adds Import cookies…).
+ * PAN-6047 (§5.10): running dev servers only, "Open <machine?> <label> (:<port>)", each opened on
+ * its own machine through `openDevServer` (D-24).
+ */
 import type { ElementType } from 'react'
 import { Cookie, Globe, Server } from 'lucide-react'
 import type { BrowserTabOwner } from '@overdeck/contracts'
 
-import { useBrowserDevServers } from '../lib/browserDevServers'
+import { openDevServer, useBrowserDevServers, type BrowserDevServer } from '../lib/browserDevServers'
 import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
 import { useCommandDeckSelection } from '../lib/commandDeckSelection'
 import { useDeckLayoutStore } from '../lib/deckLayoutStore'
@@ -21,14 +25,14 @@ export interface BrowserPaletteAction {
   readonly onSelect: () => void
 }
 
-/** Opens a browser pane for `owner` beside the active pane of the active deck (PAN-6045 reuses it). */
-export function openInActiveDeck(dock: ActiveDock | null, owner: BrowserTabOwner, url?: string): void {
+/** Opens a browser pane for `owner` beside the active pane of the active deck (PAN-6045 reuses it); `tabId` shows that tab. */
+export function openInActiveDeck(dock: ActiveDock | null, owner: BrowserTabOwner, url?: string, tabId?: string): void {
   if (!dock) return
   const panesStore = usePanesStore.getState()
   const panes = panesStore.panesByWorkspace[dock.deckKey] ?? []
   const panesById = new Map(panes.map((pane) => [pane.paneId, pane] as const))
   const layoutStore = useDeckLayoutStore.getState()
-  const id = openBrowserPane(dock.deckKey, owner, url)
+  const id = openBrowserPane(dock.deckKey, owner, url, tabId)
   const next = layoutBeside({
     layout: layoutStore.getLayout(dock.deckKey),
     beside: dock.activePaneId,
@@ -55,6 +59,15 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
     onNavigate('command-deck')
     openInActiveDeck(dock, owner, url)
   }
+  const openServer = (server: BrowserDevServer) => {
+    onNavigate('command-deck')
+    void openDevServer(server, {
+      owner: selectedOwner,
+      snapshot: null,
+      navigate: (url) => openInActiveDeck(dock, selectedOwner, url),
+      activateTab: (tabId) => openInActiveDeck(dock, selectedOwner, undefined, tabId),
+    }).catch(() => undefined)
+  }
   const browserOwner: BrowserTabOwner = selectedConversation ? { kind: 'conversation', name: selectedConversation } : { kind: 'floating' }
   return [
     {
@@ -66,15 +79,17 @@ export function useBrowserPaletteActions(onNavigate: (tab: string) => void): Bro
       keywords: ['browser', 'web', 'open'],
       onSelect: () => open(browserOwner),
     },
-    ...servers.map((server) => ({
-      id: `open-browser-server-${selectedOwner.kind}-${server.url}`,
-      label: `Open ${server.label} (${server.port === null ? new URL(server.url).host : `:${server.port}`})`,
-      description: server.url,
-      icon: Server,
-      group: 'Navigation' as const,
-      keywords: ['browser', 'dev server', server.label, server.url],
-      onSelect: () => open(selectedOwner, server.url),
-    })),
+    ...servers
+      .filter((server) => server.status === 'running')
+      .map((server) => ({
+        id: `open-browser-server-${selectedOwner.kind}-${server.machine?.environmentId ?? 'local'}-${server.url}`,
+        label: `Open ${server.machine ? `${server.machine.label} ` : ''}${server.label} (${server.port === null ? new URL(server.url).host : `:${server.port}`})`,
+        description: server.labelUrl ?? server.url,
+        icon: Server,
+        group: 'Navigation' as const,
+        keywords: ['browser', 'dev server', server.label, server.url, ...(server.machine ? [server.machine.label] : [])],
+        onSelect: () => openServer(server),
+      })),
     {
       id: 'browser-import-cookies',
       label: 'Import cookies…',

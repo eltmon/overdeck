@@ -16,7 +16,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, Clock, Search, Server, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
-import { useBrowserDevServers } from '../../../../lib/browserDevServers'
+import { openDevServer, useBrowserDevServers } from '../../../../lib/browserDevServers'
 import { listBrowserHistory, removeBrowserHistoryEntry } from '../../../../lib/browserHistoryApi'
 import { useBrowserChromeContext } from './browserChromeContext'
 import styles from './BrowserOmnibox.module.css'
@@ -95,6 +95,8 @@ export function BrowserOmnibox() {
 
   const choose = (row: OmniboxRow) => {
     if (row.kind === 'switch') actions.activateTab(row.tabId)
+    // PAN-6047 D-24: a server opens on its own machine.
+    else if (row.kind === 'server') void openDevServer(row.server, { owner, snapshot, navigate: actions.navigate, activateTab: actions.activateTab }).catch(() => undefined)
     else actions.navigate(row.url)
     leave()
   }
@@ -171,7 +173,9 @@ export function BrowserOmnibox() {
               <span className={styles.rowTitle}>
                 {row.kind === 'switch' ? `Switch to tab: ${row.title || hostOf(row.url)}` : row.kind === 'search' || row.kind === 'server' ? row.title : row.title || hostOf(row.url)}
               </span>
-              {row.kind !== 'search' ? <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.url}</span> : null}
+              {row.kind !== 'search' ? (
+                <span className={styles.rowUrl}>{row.kind === 'inline' ? row.completion : row.kind === 'server' ? row.hint : row.url}</span>
+              ) : null}
               {row.kind === 'history' || row.kind === 'inline' ? (
                 <button
                   type="button"
