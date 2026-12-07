@@ -1,13 +1,12 @@
 # Backlog Sequence
 
-_Last sequenced: 2026-12-07T18:47:47Z · model: claude-opus-5-5 · open: 795_
+_Last sequenced: 2026-12-07T19:30:47Z · model: claude-opus-5-5 · open: 794_
 
 
 | rank | issue | size | importance | condition | epic | depends-on | why |
 |------|-------|------|------------|-----------|------|------------|-----|
 | 1 | PAN-6218 | L | high | ok |  |  | Bots page: connect any bot from a sidebar icon or a link in few clicks, and show what can reach this machine. Mockup in docs/design. |
 | 2 | PAN-6299 | M | critical | ok |  |  | Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths. |
-| 3 | PAN-6300 | S | medium | ok |  |  | Skills dialog re-sorts on toggle, so an off row jumps ~200 rows down and looks unchanged; keep order stable and mute off rows. |
 | 6 | PAN-6236 | L | high | ok |  |  | Connect a bot fixes from the 2026-12-06 live runs: Add to Claude link, corrected Claude/ChatGPT steps, client names, sign-ins, 400s. |
 | 7 | PAN-5566 | M | high | ok |  |  | UI/help text says Auto blocks destructive calls but the hook approves all; repo .pan.yaml can set bypass mode. |
 | 7 | PAN-6235 | L | medium | ok |  |  | Overdeck plugins for local assistants (Claude Code, Codex, Grok Build, Gemini CLI) using the stdio connector; no relay needed. |
@@ -811,10 +810,6 @@ New in-pipeline feature, pinned at rank 1 (the slot PAN-6212 vacated on close). 
 
 New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.
 
-### PAN-6300 (rank 3)
-
-New in-pipeline UI bug, placed in free rank 3. The root cause and fix are verified in the body (sort by id only, mute off rows, name the skill in the outcome line), so it is a self-contained S fix.
-
 ### PAN-6236 (rank 6)
 
 New in-pipeline issue that takes the unowned fixes from friction log PAN-6227; it is the next step of the bot-connection work the operator is driving, so it sits with the other new in-pipeline items near the top.
@@ -1123,6 +1118,10 @@ Rank kept; its dependency PAN-6073 merged in PR #6081, so the prerequisites prob
 
 New substrate bug from the PAN-6086 transcript scan: a missing price silently drops the whole usage row from events.jsonl and cost_events, so usage is lost, not just unpriced. Recording a null-cost row and re-pricing in pan cost backfill closes the data-loss path; it ranks with the other cost-path fixes (PAN-4544) behind the in-pipeline PAN-6090 archive loader.
 
+### PAN-6115 (rank 19)
+
+New substrate issue: small change that removes an admission wait from about 17% of verifications.
+
 
 <!-- machine-readable; do not hand-edit below this line -->
 
@@ -1130,10 +1129,10 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
 {
   "version": 1,
   "project": "overdeck",
-  "generatedAt": "2026-12-07T18:47:47Z",
+  "generatedAt": "2026-12-07T19:30:47Z",
   "model": "claude-opus-5-5",
   "pass": "incremental",
-  "openCount": 795,
+  "openCount": 794,
   "nodes": [
     {
       "issue": "PAN-6218",
@@ -1158,19 +1157,6 @@ New substrate bug from the PAN-6086 transcript scan: a missing price silently dr
       "dependsOn": [],
       "why": "Run repo-wide contract tests (telemetry docs, React Compiler baseline, slash-command manifest) locally when a diff touches their paths.",
       "rationale": "New in-pipeline substrate issue, placed in free rank 2. Five recent PRs failed CI on contract tests that agents never run locally, and two agents paused at 3/3 verification, so a path-mapped local gate saves verification cycles across all work.",
-      "gate": "auto",
-      "planning": "auto"
-    },
-    {
-      "issue": "PAN-6300",
-      "rank": 3,
-      "size": "S",
-      "importance": "medium",
-      "score": 56,
-      "condition": "ok",
-      "dependsOn": [],
-      "why": "Skills dialog re-sorts on toggle, so an off row jumps ~200 rows down and looks unchanged; keep order stable and mute off rows.",
-      "rationale": "New in-pipeline UI bug, placed in free rank 3. The root cause and fix are verified in the body (sort by id only, mute off rows, name the skill in the outcome line), so it is a self-contained S fix.",
       "gate": "auto",
       "planning": "auto"
     },
