@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6240",
   "created": "2026-12-06T23:56:35.892Z",
-  "updated": "2026-12-07T00:51:03.686Z",
+  "updated": "2026-12-07T00:53:27.064Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -226,9 +226,18 @@
       "doneAt": "2026-12-07T00:50:56.876Z"
     },
     "wi11-ct-test": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6240",
-      "claimedAt": "2026-12-07T00:51:03.686Z"
+      "claimedAt": "2026-12-07T00:51:03.686Z",
+      "doneAt": "2026-12-07T00:53:27.064Z"
+    },
+    "wi11-ct-test.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:27.064Z"
+    },
+    "wi11-ct-test.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T00:53:27.064Z"
     }
   }
 }
