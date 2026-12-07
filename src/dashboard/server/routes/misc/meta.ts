@@ -165,11 +165,8 @@ const postConfirmationRespondRoute = HttpRouter.add(
   'POST',
   '/api/confirmations/:id/respond',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    // /api/confirmations/:id/respond → parts[3] = id
-    const parts = url.pathname.split('/');
-    const id = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const id = (yield* HttpRouter.params)['id'] ?? '';
 
     const body = yield* readJsonBody;
     const { confirmed } = body as { confirmed?: boolean };

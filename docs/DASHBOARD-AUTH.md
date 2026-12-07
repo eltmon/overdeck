@@ -836,6 +836,9 @@ Machines and `pan machines`. Rules:
   `read:costs`, `read:settings`, `tell`, `operate`, plus `forward` at operator
   level. An agent-fenced link stamps `x-overdeck-link-actor: agent:<id>` and
   `x-overdeck-link-ceiling` on forwarded requests (`src/lib/anywhere/link-actor.ts`).
+  An agent actor's request that is not `GET` or `HEAD` gets `403 agent-fenced` before
+  the scope check, unless it is one of the open doors in `link-fence.ts` (PAN-6231;
+  see "The agent fence" in `docs/ANYWHERE-ARCHITECTURE.md`).
 - **Fleet updates (PAN-4654).** `GET /api/versions/self` needs `read:state`.
   `POST` and `DELETE /api/versions/self/update` carry the `operate` row, and the
   handler narrows it further (D-10): through a channel only a machine credential

@@ -741,6 +741,22 @@ title is on screen (today: "Make auto mode your default permission mode?"); if t
 still there at the 30 s deadline, the conversation start fails with a spawn error naming the
 dialog instead of sending the first message into it (PAN-4738).
 
+**Resume surface wait (PAN-6224).** Resuming a conversation no longer types its resume notice
+into whatever the host backend reads immediately after spawn: `waitForClaudeResumeSurface`
+(`src/lib/overdeck/claude-readiness.ts`) polls the pane every 250 ms, for up to 20 s, through
+the same host-aware read, for a settled composer (two consecutive reads) or a blocking choice
+menu (returned at once, in guard mode, so every menu shape — the resume-summary gate, folder
+trust, the account dialog — counts). A blocking menu makes resume delivery return
+`skipped-gated`; a surface that never settles in 20 s returns `skipped-unsettled`; either way
+nothing is typed and a held kickoff stays held. Harness liveness is probed every 4th read, or
+after a failed read; two consecutive `session-gone`/`harness-gone` probes throw
+`ClaudeResumeExitError`, which `handleConversationResume` reports as a 500 instead of marking
+the row active. After a settled delivery, `confirmClaudeSurvivedResume` polls the same probe
+every 500 ms for 2 s and throws the same error if the harness exits right after. On Herdr,
+`pasteAndSubmitHerdrPane` also refuses to paste at all when a menu is already on screen before
+the write (`menu-before-paste`, mapped to `{ refused: true, reason: 'agent_blocked' }`), so a
+steer or supervisor delivery never types into a dialog's focused row either.
+
 The poller's census verdict ("session gone" or "keep-alive corpse") is a candidate, not the
 decision (PAN-4739). Before it ends a row it asks `conversationHarnessAlive`, the door the
 conversation list's repair uses. When the door reports the harness alive, the row stays
@@ -982,6 +998,13 @@ lives in `src/lib/terminal-backends/herdr-submit.ts` (`pasteAndSubmitHerdrPane`)
 held-for-menu cases log a single `console.warn` line prefixed `[herdr-submit]`. Every other
 Herdr-detected harness, and any Claude Code prompt that carries `options.wait`, still goes through
 `agent.prompt` unchanged.
+
+Message text is sanitized before it reaches a pane on either backend (`sanitizePanePasteText` in
+`src/lib/terminal-backends/pane-paste-text.ts`, PAN-6231): `\r\n` and a lone `\r` become `\n`, and
+every other control character except tab and newline becomes U+FFFD. The tmux paste (`sendKeys`,
+`sendKeysDedup`), `pasteAndSubmitHerdrPane`, `agent.prompt`, the PTY supervisor, the remote tmux
+paste and the Pi ask modal's free-text answer all apply it; the Codex notify hook applies the same
+rule to queued mail. Single keys (Enter, Escape, the steer chord) use their own key sends.
 
 ### Steer submit (`PromptOptions.submit`, PAN-4292)
 

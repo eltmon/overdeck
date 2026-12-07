@@ -42831,11 +42831,14 @@ function stripProjectTtsEndpoint(config) {
 * PAN-4947 D-2: the same holds for `mcp.public` (public MCP through Tailscale Funnel).
 * PAN-5108 D13: and for `harnesses` (harness CLI auto-update is machine-wide).
 * PAN-5452: and for computer_use (desktop control is the operator's call), PAN-6037: and browser.
+* PAN-6231: and for the keys that choose the program a launch runs or its permission mode:
+* `kimiCode.binaryPath`, `acp.kimi.binaryPath`, `ui.open_in_editor_command`,
+* `models.providers.<provider>.harness` and `claude`/`codex`/`acp` `permissionMode`.
 */
 function stripProjectSecurity(config) {
 	if (!config) return config;
 	const { security: _security, harnesses: _harnesses, computer_use: _computerUse, browser: _browser, ...stripped } = config;
-	const rest = stripAgentIsolation(stripped);
+	const rest = stripLaunchKeys(stripAgentIsolation(stripped));
 	if (rest.mcp?.public === void 0) return rest;
 	const { public: _public, ...mcp } = rest.mcp;
 	return {
@@ -42850,6 +42853,43 @@ function stripAgentIsolation(config) {
 		...config,
 		agents
 	};
+}
+function isYamlMap(value) {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/** A copy of `block` without `key`. A value that is not a map, or has no such key, is returned as is. */
+function withoutKey(block, key) {
+	if (!isYamlMap(block) || !(key in block)) return block;
+	const copy = { ...block };
+	delete copy[key];
+	return copy;
+}
+/**
+* PAN-6231: removes the keys that name a program to run, pick a provider's harness or set a
+* permission mode. Sibling keys stay, so the global value and then the default apply.
+*/
+function stripLaunchKeys(config) {
+	const next = { ...config };
+	if (config.claude !== void 0) next.claude = withoutKey(config.claude, "permissionMode");
+	if (config.codex !== void 0) next.codex = withoutKey(config.codex, "permissionMode");
+	if (config.acp !== void 0) {
+		const acp = withoutKey(config.acp, "permissionMode");
+		next.acp = isYamlMap(acp) && acp.kimi !== void 0 ? {
+			...acp,
+			kimi: withoutKey(acp.kimi, "binaryPath")
+		} : acp;
+	}
+	if (config.kimiCode !== void 0) next.kimiCode = withoutKey(config.kimiCode, "binaryPath");
+	if (config.ui !== void 0) next.ui = withoutKey(config.ui, "open_in_editor_command");
+	const providers = config.models?.providers;
+	if (isYamlMap(providers)) {
+		const stripped = Object.fromEntries(Object.entries(providers).map(([provider, value]) => [provider, withoutKey(value, "harness")]));
+		next.models = {
+			...config.models,
+			providers: stripped
+		};
+	}
+	return next;
 }
 /**
 * Load per-project config (.pan.yaml in project root, with fallback to .overdeck.yaml)

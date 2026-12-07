@@ -1,0 +1,113 @@
+{
+  "id": "2026-12-06-browser-parity-epic-remainder-pan-6035",
+  "name": "Browser parity epic remainder (PAN-6035)",
+  "status": "draft",
+  "settings": {
+    "laneAConcurrency": 3,
+    "posture": "open"
+  },
+  "items": [
+    {
+      "issue": "PAN-6041",
+      "lane": "A",
+      "order": 1,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6045",
+      "lane": "A",
+      "order": 2,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6043",
+      "lane": "A",
+      "order": 3,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6047",
+      "lane": "A",
+      "order": 4,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6052",
+      "lane": "A",
+      "order": 5,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6049",
+      "lane": "A",
+      "order": 6,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6046",
+      "lane": "A",
+      "order": 7,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6048",
+      "lane": "A",
+      "order": 8,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6051",
+      "lane": "A",
+      "order": 9,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    },
+    {
+      "issue": "PAN-6050",
+      "lane": "A",
+      "order": 10,
+      "prereqs": [],
+      "reVerify": false,
+      "planAtPickup": true,
+      "addedAt": "2026-12-06T21:48:43.115Z",
+      "addedBy": "dashboard"
+    }
+  ],
+  "createdAt": "2026-12-06T21:48:38.817Z",
+  "updatedAt": "2026-12-06T21:48:43.585Z"
+}

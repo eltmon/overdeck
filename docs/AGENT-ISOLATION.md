@@ -32,8 +32,12 @@ absent — it never changes a present value and never throws.
   `<home>/agent-tokens/<kind>/<id>/mcp-token` (0700/0600). `ensureIsolationToken` mints it whatever the MCP switch
   says and throws, so an isolated launch fails closed.
 - **Policy.** `buildIsolationPolicy` (`agent-isolation/policy.ts`) is pure: `denyRead` (the operator secret set,
-  Overdeck's databases, the home credentials found at launch (`HOME_SECRET_ENTRIES`) and the masked socket
-  dirs), `allowRead` (own token dir, `~/.ssh/known_hosts` and `config`), `allowWrite` (workspace, `/tmp`, only
+  Overdeck's databases, the Overdeck home secrets found at launch (`OVERDECK_HOME_SECRET_ENTRIES_WHEN_PRESENT`:
+  `mcp-relay/`, `push/vapid.json`, `browser/profiles/`, `bridge-tokens/`, `shared-sessions.json`,
+  `sprite-token.json`, `triggers.json`, `voice-settings.json`, `tailscale/state/`,
+  `transcript-preservation/password`), the home credentials and browser profiles found at launch
+  (`HOME_SECRET_ENTRIES`) and the masked socket dirs), `allowRead` (own token dir, `~/.ssh/known_hosts` and
+  `config`), `allowWrite` (workspace, `/tmp`, only
   `GIT_COMMON_WRITABLE_ENTRIES` of each shared git dir plus the agent's own worktree git dir, the
   `OVERDECK_HOME_WRITABLE_ENTRIES` allowlist, the private cache, `allow_write`), `denyWrite` (adds, by name, every
   top-level entry of the common dir present at launch except the data dirs, every other worktree's dir, the own
@@ -57,7 +61,13 @@ absent — it never changes a present value and never throws.
   `GIT_CONFIG_*` entries, overriding an entry for the same key (`SANDBOX_GIT_CONFIG`); a hand-made `rr-cache` is
   like any new top-level file (R-13).
   `resolveIsolationPolicyInput` gathers the real paths (async only), including `--git-dir` and `--git-common-dir`
-  per repo root.
+  per repo root. It checks both when-present lists at launch (PAN-6231), so no deny names a missing path; an
+  entry created later is denied from the agent's next launch. `HOME_SECRET_ENTRIES` names every known browser
+  profile location (native, snap, flatpak, macOS, the desktop app's `userData`) and the desktop keyrings,
+  because a browser profile is a credential store. A `*` is supported only at the end of an entry, so flatpak
+  ids are listed one by one. The list names known credential stores; a credential
+  anywhere else stays readable. `~/.git-credentials` is left out because a git `store` helper reads it to push
+  (`push-credential.ts`).
 - **Private caches.** `agentCacheEnv` (`agent-isolation/cache-env.ts`) points package managers at
   `<home>/agent-caches/<kind>/<id>/` for a Claude Code launch, through `bash-env.sh` in the isolation dir, which the
   launcher names in `CLAUDE_ENV_FILE`: sandboxed Bash sources it, hooks and MCP servers never see it.
@@ -222,9 +232,12 @@ browser must not become a way around isolation:
   blocks are request-level (PAC, context request routing, per-tab CDP blocks and the document
   check), so redirects, scripts, workers, service workers, frames, popups and WebSockets are
   covered. See `docs/BROWSER-ARCHITECTURE.md` "Navigation policy".
-- **Upload roots.** `browser_act upload` reads files as the dashboard user, so its paths must
-  resolve (`realpath`) inside the caller's roots: an issue agent's workspace, a conversation's
-  working directory, or `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`.
+- **Upload roots.** `browser_act upload` reads files as the dashboard user, so each file must lie
+  inside the caller's roots: an issue agent's workspace, a conversation's working directory, or
+  `~/.overdeck/tmp`. Anything else is `browser_upload_path_denied`. The dashboard opens each path
+  once, checks where the open file is (not what the path resolved to earlier), reads the bytes
+  from that handle and gives the page the bytes, never a path (`agent-upload.ts`). Only regular
+  files are read, and one upload takes less than 50 MiB.
 - **Scope and cookies.** An agent reaches only its own issue's or conversation's tabs, opens tabs
   in the Agents profile (not the operator's cookie jar), and cannot run scripts in another
   profile's tab. The fence classifies the `/api/browser/agent/*` writes as `handler`: the route

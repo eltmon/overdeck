@@ -13,7 +13,9 @@
  * `failed` to NULL before this runs.
  */
 import type { deliverAgentMessage } from '../agents.js';
+import { getHarnessBehavior } from '../runtimes/behavior.js';
 import { claimHeldKickoff, forkRequestedHold, restoreHeldKickoff } from './conversation-kickoff-store.js';
+import { confirmClaudeSurvivedResume, waitForClaudeResumeSurface } from './claude-readiness.js';
 import { getConversationByName, updateForkStatus, type LegacyConversation as Conversation } from './conversations.js';
 import { deliverResumeContractUnlessGated, type ResumeContractDeliveryResult } from './resume-contract-delivery.js';
 
@@ -27,7 +29,17 @@ export interface ResumeNotice {
   send: boolean;
 }
 
-export async function deliverResumeNoticeOrKickoff(
+export interface ResumeSettleDeps {
+  waitForSurface: typeof waitForClaudeResumeSurface;
+  confirmSurvived: typeof confirmClaudeSurvivedResume;
+}
+
+const DEFAULT_SETTLE_DEPS: ResumeSettleDeps = {
+  waitForSurface: waitForClaudeResumeSurface,
+  confirmSurvived: confirmClaudeSurvivedResume,
+};
+
+async function deliverNoticeOrKickoff(
   conv: Conversation,
   notice: ResumeNotice,
   deliverKickoff?: KickoffDeliverer,
@@ -50,4 +62,32 @@ export async function deliverResumeNoticeOrKickoff(
     }
   }
   return deliverResumeContractUnlessGated(conv.tmuxSession, notice.text, notice.caller, notice.method, notice.send);
+}
+
+/**
+ * PAN-6224: for a Claude harness, wait for the resume surface to settle
+ * before claiming the kickoff or typing the notice. A blocking menu or an
+ * unsettled surface skips delivery entirely — the kickoff stays held and
+ * nothing is typed into a dialog. A confirmed harness exit propagates as a
+ * rejection, so the caller never marks the row active.
+ */
+export async function deliverResumeNoticeOrKickoff(
+  conv: Conversation,
+  notice: ResumeNotice,
+  deliverKickoff?: KickoffDeliverer,
+  deps: ResumeSettleDeps = DEFAULT_SETTLE_DEPS,
+): Promise<ResumeContractDeliveryResult> {
+  const claude = getHarnessBehavior(conv.harness ?? 'claude-code').readinessKind === 'claude-session-signal';
+  const surface = claude ? await deps.waitForSurface(conv.tmuxSession) : null;
+  if (surface && surface.kind !== 'composer') {
+    const result = surface.kind === 'blocking-menu' ? 'skipped-gated' : 'skipped-unsettled';
+    console.log(surface.kind === 'blocking-menu'
+      ? `[conversations] resume notice skipped-gated for ${conv.tmuxSession}: Claude Code is showing "${surface.title}"; the operator answers it`
+      : `[conversations] resume notice skipped-unsettled for ${conv.tmuxSession}: neither the composer nor a known dialog appeared within 20 s, so nothing was typed`);
+    return result;
+  }
+  const result = await deliverNoticeOrKickoff(conv, notice, deliverKickoff);
+  console.log(`[conversations] resume notice ${result} for ${conv.tmuxSession}`);
+  if (claude) await deps.confirmSurvived(conv.tmuxSession);
+  return result;
 }

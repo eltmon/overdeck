@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { Effect, Layer } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/unstable/http';
+import { HttpRouter } from 'effect/unstable/http';
 
 import { ensureAutoApproveHookReady } from '../../../../lib/agents/hook-readiness.js';
 import { ensureSessionContextBriefingFile } from '../../../../lib/briefing-freshness.js';
@@ -83,11 +83,8 @@ const getPlanningStatusRoute = HttpRouter.add(
   'GET',
   '/api/planning/:issueId/status',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId/status → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
     const issueLower = issueId.toLowerCase();
     const issuePrefix = extractPrefix(issueId) ?? issueId.split('-')[0];
@@ -171,11 +168,8 @@ const postPlanningMessageRoute = HttpRouter.add(
   'POST',
   '/api/planning/:issueId/message',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId/message → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
     const issueLower = issueId.toLowerCase();
 
@@ -447,11 +441,8 @@ const deletePlanningSessionRoute = HttpRouter.add(
   'DELETE',
   '/api/planning/:issueId',
   Effect.gen(function* () {
-    const request = yield* HttpServerRequest.HttpServerRequest;
-    const url = new URL(request.url, 'http://localhost');
-    const parts = url.pathname.split('/');
-    // /api/planning/:issueId → parts[3] = issueId
-    const issueId = parts[3] || '';
+    // PAN-6231: the id is the router's matched param, never re-parsed from the raw path.
+    const issueId = (yield* HttpRouter.params)['issueId'] ?? '';
     const sessionName = `planning-${issueId.toLowerCase()}`;
 
     return yield* Effect.promise(async () => {

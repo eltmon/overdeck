@@ -45,6 +45,8 @@ Conversation and agent message endpoints validate the target and message first, 
 
 The parser rejects shell control syntax and returns typed errors for unknown commands, missing arguments, and unknown flags. An unknown command's error tells the operator to type `/pan` for the list. The policy overlay then selects captured, detached, UI, or terminal-only execution and applies single-use confirmation requirements before any executor starts.
 
+Composer commands run only for the operator at the dashboard or the phone app, never for an access token without `admin`, an agent token, an OAuth client, a connector or an agent on a linked machine. The two message routes decide this from the request's credential and the scope the command needs (`src/dashboard/server/composer-command-authorization.ts`); a refused command, and any composer command from a caller that passes no decision, such as scheduled or queued delivery, answers HTTP 403 with code `composer-command-refused` and is neither run nor delivered as text (PAN-6231).
+
 ## Listing commands
 
 `/pan`, `/pan help`, `/pan --help` and `/pan -h` return the command list as a captured result. The parser maps them to `COMPOSER_HELP_ENTRY` (`src/lib/composer-commands/parser.ts`), and the router answers it from `src/lib/composer-commands/help.ts` before any policy, confirmation or executor runs. The list shows the composer-runnable commands first, then every other top-level command under its manifest category, written as `pan <command>` because it runs in a terminal. It is built from the manifest and the policy overlay, so it never drifts from them and never spawns `pan --help`. `/pan help <verb>` is rejected; use `pan <verb> --help` in a terminal.

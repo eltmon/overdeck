@@ -37,6 +37,8 @@ claude:
   permissionMode: auto # or bypass
 ```
 
+The key lives in `~/.overdeck/config.yaml` only. A project's `.pan.yaml` cannot set it.
+
 **What Auto actually does.** Under Auto, Claude Code keeps its normal permission gating, and a `PreToolUse` hook
 (the auto-approve hook, installed by `pan sync`) approves tool calls for the sessions Overdeck launches: issue agents
 such as work, review, test and worker agents, planning agents, conversations, the Flywheel, strike and inspect
@@ -105,7 +107,8 @@ Settings > **Permissions** > **Codex** has four options, saved as `codex.permiss
 | **Auto-review (recommended)** | `auto-review` | A sub-agent reviews and answers approval requests instead of prompting you; Codex still runs inside the workspace sandbox, and the reviewer decides whether to allow an escape. |
 | **Full access (yolo)** | `full-access` | No approval prompts; Codex has full filesystem and network access. |
 
-The default is **Auto-review**. The mode applies to Codex conversations and to Codex work, planning and recovery
+The default is **Auto-review**. The key lives in `~/.overdeck/config.yaml` only; a project's `.pan.yaml` cannot set
+it. The mode applies to Codex conversations and to Codex work, planning and recovery
 agents, and it takes effect on the next new or resumed session. `--yolo` and `PAN_YOLO` have no effect on Codex: they
 only feed Claude Code's `resolvePermissionMode`, and no Codex launch path reads them.
 
