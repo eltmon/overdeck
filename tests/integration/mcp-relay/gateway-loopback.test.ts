@@ -360,10 +360,13 @@ async function browserSignIn(authorizationUrl: URL): Promise<URL> {
   const approvalCode = /class="code">([A-Z]{4}-[A-Z]{4})</.exec(page.body)?.[1];
   expect(approvalCode).toBeDefined();
 
-  const { approvals } = await (await fetch(machine('/api/mcp-oauth/approvals'), { headers: asInternal })).json() as { approvals: Array<{ id: string; approvalCode: string }> };
-  const approval = approvals.find((row) => row.approvalCode === approvalCode)!;
+  // PAN-6231: the list does not show the code; the operator types the code read off the page.
+  const { approvals } = await (await fetch(machine('/api/mcp-oauth/approvals'), { headers: asInternal })).json() as { approvals: Array<{ id: string; sharedAddress: boolean }> };
+  expect(approvals).toHaveLength(1);
+  const approval = approvals[0]!;
+  expect(approval.sharedAddress).toBe(true);
   const decided = await fetch(machine(`/api/mcp-oauth/approvals/${approval.id}`), {
-    method: 'POST', headers: asInternal, body: JSON.stringify({ decision: 'approve', level: 'read' }),
+    method: 'POST', headers: asInternal, body: JSON.stringify({ decision: 'approve', level: 'read', code: approvalCode }),
   });
   expect(decided.status).toBe(200);
 
