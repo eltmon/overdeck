@@ -31,6 +31,8 @@ import {
 import { useConfirm } from '../../DialogProvider'
 import { SystemPasswordDialog } from '../../Stage/panes/browser/passwords/SystemPasswordDialog'
 import { Toggle } from '../Shared/Toggle'
+import { PasswordEntryDialog } from './PasswordEntryDialog'
+import { PasswordNeverList } from './PasswordNeverList'
 import { useBrowserProfiles, useBrowserSettings, useWriteBrowserSettings } from './browserSettingsApi'
 
 const BUTTON = 'rounded-md border border-border px-2 py-1 text-xs text-foreground hover:bg-muted disabled:opacity-50'
@@ -118,6 +120,8 @@ export function PasswordsPanel() {
   const [search, setSearch] = useState('')
   const [revealed, setRevealed] = useState<Readonly<Record<string, string>>>({})
   const [reauthFor, setReauthFor] = useState<PendingAction | null>(null)
+  // PAN-6046 WI-20: the Add (null entry) or Edit dialog.
+  const [editing, setEditing] = useState<{ readonly entry: BrowserPasswordEntrySummary | null } | null>(null)
   const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
   const available = status.data?.availability?.available === true
   const entries = useBrowserPasswordEntries(profileId, available)
@@ -224,6 +228,9 @@ export function PasswordsPanel() {
           onChange={(event) => setSearch(event.target.value)}
           className="h-7 min-w-0 flex-1 rounded border border-border bg-background px-2 text-xs text-foreground"
         />
+        <button type="button" className={BUTTON} onClick={() => setEditing({ entry: null })}>
+          Add
+        </button>
         <button type="button" className={BUTTON} disabled={all.length === 0 || removeAll.isPending} onClick={() => void askDeleteAll()}>
           Delete all…
         </button>
@@ -271,6 +278,9 @@ export function PasswordsPanel() {
                     <button type="button" className={GHOST} disabled={reauthMethod === 'unavailable'} onClick={() => run({ entryId: entry.id, kind: 'copy' })}>
                       Copy
                     </button>
+                    <button type="button" className={GHOST} onClick={() => setEditing({ entry })}>
+                      Edit
+                    </button>
                     <button type="button" className={GHOST} onClick={() => void askDelete(entry)}>
                       Delete
                     </button>
@@ -281,12 +291,21 @@ export function PasswordsPanel() {
           </tbody>
         </table>
       )}
+      <PasswordNeverList profileId={profileId} origins={entries.data?.neverOrigins ?? []} />
       <p className="text-xs text-muted-foreground">
         {reauthMethod === 'system-password' ? 'Reveal and Copy ask for your system password.' : browserPasswordReauthUnavailableCopy({ machine })}
       </p>
       <SettingRow title="Passkeys" help={settingsPasskeyLine(platform)}>
         {null}
       </SettingRow>
+      {editing ? (
+        <PasswordEntryDialog
+          key={editing.entry?.id ?? 'new'}
+          profileId={profileId}
+          {...(editing.entry ? { entry: editing.entry } : {})}
+          onClose={() => setEditing(null)}
+        />
+      ) : null}
       {reauthFor ? (
         <SystemPasswordDialog
           purpose="reveal"
