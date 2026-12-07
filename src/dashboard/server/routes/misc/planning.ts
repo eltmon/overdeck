@@ -77,6 +77,23 @@ async function plannerIsLive(sessionName: string): Promise<boolean> {
   return !isConfirmedDead(verdict) || plannerIsLaunching(sessionName);
 }
 
+/**
+ * Evidence-gated existence check for the status route (PAN-6316): an
+ * indeterminate probe is not, by itself, a session. It counts only when the
+ * planner's own agent record says it is starting or running — unlike
+ * `plannerIsLive`, which the message route's relaunch guard needs to keep
+ * reading an indeterminate probe as live so it never double-launches.
+ */
+async function plannerSessionExists(sessionName: string): Promise<boolean> {
+  const verdict = await isAlive(sessionName).catch(
+    () => ({ alive: false, reason: 'runtime-indeterminate' }) as const,
+  );
+  if (verdict.alive || plannerIsLaunching(sessionName)) return true;
+  if (isConfirmedDead(verdict)) return false;
+  const status = getAgentState(sessionName)?.status;
+  return status === 'starting' || status === 'running';
+}
+
 // ─── Route: GET /api/planning/:issueId/status ────────────────────────────────
 
 const getPlanningStatusRoute = HttpRouter.add(
@@ -96,14 +113,16 @@ const getPlanningStatusRoute = HttpRouter.add(
         const remoteState = loadRemoteAgentState(sessionName);
         const isRemote = !!remoteState;
         const vmName = remoteState?.vmName ?? '';
-        // Review of #3992 (M1): the liveness oracle, on this host's backend — not
-        // "a pane exists". A finished planner leaves its Herdr pane behind (and
-        // may leave an `exited` agent record), and that residue is not an active
-        // session. The same predicate gates the message route, so the dialog and
-        // the relaunch decision agree. A probe that could not answer is treated
-        // as live, never as a finished planner. A starting planner already runs
-        // its launcher in the pane, so the oracle reports it too.
-        const plannerLive = isRemote ? false : await plannerIsLive(sessionName);
+        // Review of #3992 (M1), revised for PAN-6316: the liveness oracle, on
+        // this host's backend — not "a pane exists". A finished planner leaves
+        // its Herdr pane behind (and may leave an `exited` agent record), and
+        // that residue is not an active session. A probe that could not answer
+        // is evidence-gated here: it counts as a session only when the
+        // planner's own agent record says starting or running, so a transient
+        // probe outage on an issue with no planner never shows a fake live
+        // session. A starting planner already runs its launcher in the pane,
+        // so the oracle reports it too.
+        const plannerLive = isRemote ? false : await plannerSessionExists(sessionName);
 
         const panDir = join(workspacePath, PAN_DIRNAME);
         const panContinueFile = join(panDir, PAN_CONTINUE_FILENAME);
