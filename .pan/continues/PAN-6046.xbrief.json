@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6046",
   "created": "2026-12-07T08:44:33.866Z",
-  "updated": "2026-12-07T11:10:23.277Z",
+  "updated": "2026-12-07T11:14:16.675Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -530,9 +530,26 @@
       "doneAt": "2026-12-07T11:10:15.899Z"
     },
     "passwords-slow-check": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6046",
-      "claimedAt": "2026-12-07T11:10:23.277Z"
+      "claimedAt": "2026-12-07T11:10:23.277Z",
+      "doneAt": "2026-12-07T11:14:16.674Z"
+    },
+    "passwords-slow-check.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:14:16.674Z"
+    },
+    "passwords-slow-check.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:14:16.674Z"
+    },
+    "passwords-slow-check.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:14:16.674Z"
+    },
+    "passwords-slow-check.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T11:14:16.674Z"
     }
   }
 }
