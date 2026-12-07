@@ -164,6 +164,7 @@ export const dispatchViewerInput = async (
       }
       if (message.button !== 'none') {
         if (message.action === 'down') viewer.pressedButtons.set(message.button, { x: message.x, y: message.y });
+        if (message.action === 'down' && message.button === 'right') viewer.contextPoint = { x: message.x, y: message.y };
         else if (message.action === 'up') viewer.pressedButtons.delete(message.button);
       }
       const press = left && message.action === 'up' ? viewer.selectPress : null;

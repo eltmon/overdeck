@@ -21654,7 +21654,11 @@ Union([
 	Struct({
 		type: Literal("contextAction"),
 		menuId: String$1,
-		action: Literals(["copyImage", "saveImage"])
+		action: Literals([
+			"copyImage",
+			"saveImage",
+			"inspect"
+		])
 	}),
 	Struct({
 		type: Literal("paste"),
@@ -21834,6 +21838,21 @@ Union([
 		expiresAt: String$1
 	}),
 	...BROWSER_DESIGN_VIEWER_OUTPUTS
+]);
+Struct({
+	/** Hex engine revision; keys the frontend cache and the asset URL. */
+	revision: String$1,
+	/** `/api/browser/devtools/<revision>/devtools_app.html` */
+	frontendPath: String$1,
+	/** `/ws/browser-devtools?tabId=<url-encoded id>` */
+	socketPath: String$1
+});
+Literals([
+	"tab_not_found",
+	"tab_not_live",
+	"devtools_limit",
+	"devtools_unsupported",
+	"devtools_frontend_unavailable"
 ]);
 //#endregion
 //#region ../../packages/contracts/src/browser-automation.ts

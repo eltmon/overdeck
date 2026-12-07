@@ -13,6 +13,9 @@
  * strip changes it. A popup the shown tab opens becomes the shown tab (it is in the strip, beside
  * its opener); a shown tab that goes away hands over to its opener or another of the owner's tabs.
  *
+ * PAN-6049: the body sits in a split with the docked DevTools (BrowserDevToolsDock), below or to
+ * the right of the page; the body's flex comes from the dock layout while DevTools are open.
+ *
  * Design Mode (PAN-6040, §5.6) is held by useDesignMode. The pane root catches its keys before
  * the stream, and DesignLayer draws over the page. Switching tabs stops the current session.
  */
@@ -28,6 +31,8 @@ import { BrowserSendContext, useBrowserSendContextValue } from './browser/browse
 import { BrowserContextMenu } from './browser/BrowserContextMenu'
 import { BrowserAgentStrip, BrowserControlStrip } from './browser/BrowserControlStrip'
 import { BrowserDeviceToolbar } from './browser/BrowserDeviceToolbar'
+import { BrowserDevToolsDock } from './browser/devtools/BrowserDevToolsDock'
+import { browserDevToolsDockFraction } from './browser/devtools/browserDevToolsDock'
 import { BrowserDictation } from './browser/BrowserDictation'
 import { BrowserDownloadsShelf } from './browser/BrowserDownloadsShelf'
 import { BrowserDropOverlay } from './browser/BrowserDropOverlay'
@@ -143,6 +148,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
   const drop = useBrowserDrop(chrome.value)
   useBrowserShortcuts(chrome.value)
   const { actions, ui } = chrome.value
+  // PAN-6049: the shown tab's docked DevTools share the body with the page.
+  const devtoolsOpen = shownTabId !== null && ui.devtools.tabIds.has(shownTabId)
   const send = chrome.value.send
   const design = useDesignMode({ tabId: shownTabId, send, canOperate: chrome.value.canOperate, rootRef })
   // PAN-6041: where this pane's notes can be sent or attached (D-10).
@@ -242,7 +249,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         <BrowserToolbar designMode={{ on: design.on, canOperate: chrome.value.canOperate, onStart: design.start, onStop: design.stop }} />
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
-        <div className={styles.body}>
+        <div className={styles.bodySplit} data-devtools-side={ui.devtools.layout.side}>
+        <div className={styles.body} style={devtoolsOpen ? { flex: `${1 - browserDevToolsDockFraction(ui.devtools.layout)} 1 0%` } : undefined}>
           {fullMessage ? (
             <BrowserPaneMessage
               state={fullMessage}
@@ -349,6 +357,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
               Opening the browser…
             </div>
           )}
+        </div>
+        <BrowserDevToolsDock />
         </div>
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}

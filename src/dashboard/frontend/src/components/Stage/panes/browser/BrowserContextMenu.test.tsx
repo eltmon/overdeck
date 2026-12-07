@@ -33,7 +33,14 @@ describe('BrowserContextMenu', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Open link in new tab' }))
     expect(chrome.actions.newTab).toHaveBeenCalledWith('https://a.test/next', { background: true })
     expect(chrome.actions.closeContextMenu).toHaveBeenCalled()
-    expect((screen.getByRole('menuitem', { name: 'Inspect' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it("inspects the right-clicked element and closes the menu (PAN-6049)", () => {
+    const chrome = fakeBrowserChrome({ ui: { contextMenu: offer({ id: 'm1' }) } })
+    renderWithBrowserChrome(<BrowserContextMenu />, chrome)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Inspect' }))
+    expect(chrome.actions.inspect).toHaveBeenCalledWith('m1')
+    expect(chrome.actions.closeContextMenu).toHaveBeenCalled()
   })
 
   it("pastes this viewer's clipboard into an editable target", async () => {

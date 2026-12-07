@@ -35,7 +35,7 @@ describe('applyViewportSize', () => {
       },
     };
     const outputs: ViewerOutput[] = [];
-    const viewer: ViewerHandle = { id: 'v', canOperate: true, selectMenu: null, push: (output) => void outputs.push(output) };
+    const viewer: ViewerHandle = { id: 'v', canOperate: true, selectMenu: null, contextPoint: null, push: (output) => void outputs.push(output) };
     const tab = {
       page,
       cdp,

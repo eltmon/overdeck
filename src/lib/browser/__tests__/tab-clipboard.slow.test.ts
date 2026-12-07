@@ -57,6 +57,7 @@ describe('clipboard against real Chromium (PAN-6039, WI-18)', () => {
             return context;
           },
           closeContext: (profileId) => pool.closeContext(profileId),
+          scratchPage: (options) => pool.scratchPage(options),
           close: () => pool.close(),
         };
       },

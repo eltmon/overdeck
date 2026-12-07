@@ -763,6 +763,92 @@ note, see it under the line) is part of the PAN-6041 UAT (AC-16). If that check 
 fallback from the PRD: `enableLineSelection` with `onLineSelectionEnd(range)` opening the draft
 editor in a panel above the file list.
 
+## DevTools (P13)
+
+PAN-6049 (ORCA-38). Chromium's DevTools frontend docks inside the browser pane, below or to the
+right of the page. Opened from **⋯ → Open DevTools** or the page context menu's **Inspect**.
+
+### Modules
+
+| Module | Role |
+| --- | --- |
+| `src/lib/browser/devtools-relay.ts` | `openDevToolsRelay`: CDP JSON between one frontend socket and a `newCDPSession` page session; child sessions; the blocked and inert method lists; the readiness signal and Inspect delivery; `resolveRawSession` |
+| `src/lib/browser/devtools-tabs.ts` | Per-tab registry: 4 sockets per tab, the Memory Saver hold, the 10 s pending Inspect, closing a closed tab's sockets; `inspectSink` for the context menu |
+| `src/lib/browser/devtools-frontend.ts` | The reader page, the frontend cache per revision, path and content-type checks, `frontendHeaders`, the storage shim |
+| `src/lib/browser/host-devtools-seams.ts` | `ServerBrowser.devToolsReaderPage`: a JavaScript-disabled scratch page of the shared browser, after the launch headroom check |
+| `src/dashboard/server/routes/browser-devtools.ts` | The open, asset and socket routes |
+| `src/dashboard/frontend/src/components/Stage/panes/browser/devtools/` | The dock (Orca port): layout, divider, header actions, the frame |
+
+`tab-context-menu.ts` resolves Inspect: `DOM.getNodeForLocation` at the controller's last
+right-button press (`ViewerHandle.contextPoint`, top-frame CSS px, so same-process iframes
+resolve), else the menu's probe point, then `inspectSink(tabId, backendNodeId)`.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `POST /api/browser/tabs/:tabId/devtools` | `admin` | `BrowserDevToolsOpenResult` (`revision`, `frontendPath`, `socketPath`); 404 `tab_not_found`; 409 `tab_not_live` (a crashed tab is never relaunched) or `devtools_limit`; 503 `devtools_unsupported` or `devtools_frontend_unavailable`; engine failures as the tab routes answer them |
+| `GET /api/browser/devtools/:revision/*` | `admin` (the route-scope table's default; a `:param` matches one segment, so the wildcard path has no row) | A frontend file. The path comes from the raw URL, case kept; `devtools_app.html` is served `no-cache` with the storage shim, every other file `immutable` |
+| `GET /ws/browser-devtools?tabId=<id>` | `admin` (upgrade gate, as `/ws/browser`) | The relay |
+
+Close codes (`BROWSER_DEVTOOLS_CLOSE`): 4401 the credential was revoked, 4404 the tab closed, 4409
+the tab already has 4 DevTools sockets, 4410 the page closed or was replaced (Reconnect attaches to
+the new page), 4501 the relay cannot attach. 1009 closes a socket whose inbound message is over
+16 MiB or whose unsent output passes 64 MiB.
+
+### Same-origin frame and storage
+
+The frontend runs in `<iframe sandbox="allow-scripts allow-same-origin allow-popups allow-modals
+allow-downloads">` served by the dashboard. An opaque origin (`sandbox="allow-scripts"` alone) was
+rejected: there DevTools' module workers (the formatter for pretty-print, the heap-snapshot worker
+for Memory) and its `sessionStorage` and `indexedDB` throw `SecurityError` (probe P-12).
+
+Hosted DevTools reads every `localStorage` key as its preference and runs `localStorage.clear()`
+for "Restore defaults". The storage shim, injected at the top of `devtools_app.html`, replaces
+`localStorage` and `sessionStorage` with views over keys prefixed `overdeck-devtools:`, so DevTools
+never reads or clears the dashboard's keys.
+
+Accepted risk: the frontend runs with the dashboard's origin, so a bug in it that executes
+page-supplied script could call dashboard APIs. It is Chromium's own code; only `admin` dashboard
+credentials can open it; the sandbox attribute only guards against accidental navigation, because
+`allow-scripts` with `allow-same-origin` is not a security boundary. A later issue may move DevTools
+to its own origin.
+
+### Relay rules
+
+The relay reaches Playwright's in-process session (`CRSession`) through
+`context._connection.toImpl(cdpSession)._session` and registers the flattened child sessions
+(out-of-process iframes, workers) the frontend attaches to with `createChildSession`. It never
+sends on Playwright's root session: `Target.attachToTarget` there crashed the Node process with
+`Duplicate target` (probe P-3a). When the shape check fails, the open route answers
+`devtools_unsupported`. `devtools.slow.test.ts` pins the shape to the installed playwright-core.
+
+Frontend calls to these methods are refused with `-32000` (`BLOCKED_METHODS`): `Browser.close`,
+`Browser.crash`, `Browser.crashGpuProcess`, `Browser.setDownloadBehavior`,
+`Browser.grantPermissions`, `Browser.resetPermissions`, `Browser.setPermission`,
+`Target.attachToBrowserTarget`, `Target.closeTarget`, `Target.createTarget`,
+`Target.createBrowserContext`, `Target.disposeBrowserContext`, `Target.exposeDevToolsProtocol`.
+These answer `{}` without reaching Chromium (`INERT_METHODS`): `Page.startScreencast`,
+`Page.stopScreencast`, `Page.screencastFrameAck`.
+
+The readiness signal is the first successful page-level `DOM.getDocument` result the relay
+forwards. An Inspect requested before it is delivered right after it as a synthetic
+`Overlay.inspectNodeRequested { backendNodeId }`; a socket past it gets the event at once. An
+Inspect waits at most 10 s for a socket of its tab. When DevTools closes, the relay detaches its
+session (Playwright sends `Runtime.runIfWaitingForDebugger`, then `Target.detachFromTarget`), so a
+page paused at a breakpoint resumes.
+
+### CP-7 result
+
+DevTools runs in the dashboard through a CDP relay over Playwright's pipe, with the frontend read
+from the engine's `devtools://devtools/bundled/` files. No Chromium debugging port is opened.
+`src/lib/browser/__tests__/devtools.slow.test.ts` checks it against real Chromium: the frontend
+renders the target's Elements tree in the dock's sandboxed frame, a dashboard key survives
+DevTools' `localStorage.clear()`, a module worker constructs, a late cross-site iframe runs, a page
+paused at `debugger;` resumes when the frontend closes, and an Inspect requested before readiness at
+150 % zoom selects the right element. The readiness signal above held; the planned fallback (after
+the frontend's first `Overlay.setShowViewportSizeOnResize`) was not needed.
+
 ## Agent observe and environment (P7)
 
 PAN-6043. Agents read what a tab does and change how it behaves, on top of P6's caller, scope,
