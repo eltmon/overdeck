@@ -113,6 +113,8 @@ describe('agent fence (PAN-4650 D-4650-7)', () => {
     const agent = machine({ agentId: 'agent-pan-1' });
     expect(linkActorFence(agent, 'GET', '/ws/terminal')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'GET', '/ws/forward')).toBe('agent-fenced');
+    expect(linkActorFence(agent, 'GET', '/ws/browser-tunnel')).toBe('agent-fenced');
+    expect(linkActorFence(machine('operator'), 'GET', '/ws/browser-tunnel')).toBeNull();
     expect(linkActorFence(agent, 'POST', '/api/conversations')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'DELETE', '/api/conversations/x/scheduled-messages/1')).toBe('agent-fenced');
     expect(linkActorFence(agent, 'HEAD', '/api/conversations/x')).toBeNull();

@@ -44,7 +44,7 @@ export interface LinkActorFenceDeps {
 
 const DEFAULT_DEPS: LinkActorFenceDeps = { conversationStartedBy };
 
-const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward']);
+const FENCED_SOCKETS: ReadonlySet<string> = new Set(['/ws/terminal', '/ws/forward', '/ws/browser-tunnel']);
 
 /** `METHOD path` pairs open to an agent actor: each handler judges the caller itself (see the module header). */
 const OPEN_ROUTES: ReadonlySet<string> = new Set([
