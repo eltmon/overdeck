@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "issueId": "PAN-6051",
+  "created": "2026-12-07T10:49:16.723Z",
+  "updated": "2026-12-07T10:49:16.723Z",
+  "gitState": {},
+  "decisions": [],
+  "hazards": [],
+  "resumePoint": null,
+  "sessionHistory": [],
+  "items": {
+    "phone-admission": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "phone-admission.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "phone-admission.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "phone-admission.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "phone-admission.ac4": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    },
+    "phone-admission.ac5": {
+      "status": "completed",
+      "doneAt": "2026-12-07T10:49:16.723Z"
+    }
+  }
+}
