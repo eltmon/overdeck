@@ -21,14 +21,16 @@ import { _resetDashboardSessionTokenForTests, rejectUnauthorizedDashboardSession
 const originalHome = process.env.OVERDECK_HOME;
 let home: string;
 
-function forwardedMint() {
+// A loopback client behind a local proxy: the shape the toggle decides. A forwarded client
+// off this machine is refused whatever the toggle says (PAN-6231).
+function forwardedMint(client = '127.0.0.1') {
   return HttpServerRequest.fromWeb(new Request('http://dashboard.test/api/dashboard/session', {
-    method: 'POST', headers: { 'x-forwarded-for': '203.0.113.9', 'content-type': 'application/json' },
+    method: 'POST', headers: { 'x-forwarded-for': client, 'content-type': 'application/json' },
   })).modify({ remoteAddress: Option.some('127.0.0.1') });
 }
 
-function forwardedLocalRead() {
-  return HttpServerRequest.fromWeb(new Request('http://dashboard.test/api/issues', { headers: { 'x-forwarded-for': '203.0.113.9' } }))
+function forwardedLocalRead(client = '127.0.0.1') {
+  return HttpServerRequest.fromWeb(new Request('http://dashboard.test/api/issues', { headers: { 'x-forwarded-for': client } }))
     .modify({ remoteAddress: Option.some('127.0.0.1') });
 }
 
@@ -62,6 +64,12 @@ describe('forwarded loopback mint with automatic require_token_mint (PAN-4645 WI
     expect(readRemoteAccessConfig().requireTokenMint).toBe(false);
     expect(rejectUnauthorizedDashboardSessionMintRequest(forwardedMint())).toBeNull();
     expect(remoteGateRejection(forwardedLocalRead())).toBeNull();
+  });
+
+  it('PAN-6231: with nothing remote, a loopback mint and read forwarded for another machine are still refused', () => {
+    expect(readRemoteAccessConfig().requireTokenMint).toBe(false);
+    expect(rejectUnauthorizedDashboardSessionMintRequest(forwardedMint('203.0.113.9'))?.status).toBe(401);
+    expect(remoteGateRejection(forwardedLocalRead('203.0.113.9'))).toEqual({ status: 401 });
   });
 
   it('ac1: one active machine link and the YAML key unset => the forwarded loopback mint returns 401 and the gate treats the peer as remote', async () => {

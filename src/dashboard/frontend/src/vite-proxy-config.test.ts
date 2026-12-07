@@ -37,6 +37,21 @@ describe('vite dev proxy target (PAN-1153)', () => {
     expect(r.behindTraefik).toBe(false);
   });
 
+  it('binds the dev UI to loopback on a plain host (PAN-6231)', () => {
+    expect(resolveProxy({}, noDocker).uiHost).toBe('127.0.0.1');
+  });
+
+  it('binds the dev UI to all interfaces only where Traefik has to reach it (PAN-6231)', () => {
+    expect(resolveProxy({ TRAEFIK_ENABLED: 'true' }, noDocker).uiHost).toBe('0.0.0.0');
+    expect(resolveProxy({ CONTAINER_MODE: 'true' }, noDocker).uiHost).toBe('0.0.0.0');
+    expect(resolveProxy({}, hasDocker).uiHost).toBe('0.0.0.0');
+  });
+
+  it('OVERDECK_DEV_UI_HOST overrides the dev UI bind address (PAN-6231)', () => {
+    expect(resolveProxy({ OVERDECK_DEV_UI_HOST: '192.168.1.20' }, noDocker).uiHost).toBe('192.168.1.20');
+    expect(resolveProxy({ OVERDECK_DEV_UI_HOST: '127.0.0.1', TRAEFIK_ENABLED: 'true' }, hasDocker).uiHost).toBe('127.0.0.1');
+  });
+
   it('VITE_PROXY_TARGET overrides everything', () => {
     const r = resolveProxy({ VITE_PROXY_TARGET: 'http://localhost:3012', TRAEFIK_ENABLED: 'true' }, noDocker);
     expect(r.apiTarget).toBe('http://localhost:3012');
