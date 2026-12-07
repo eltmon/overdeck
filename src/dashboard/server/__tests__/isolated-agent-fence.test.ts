@@ -66,19 +66,42 @@ describe('isolatedAgentFence (PAN-5754)', () => {
     expect(isolatedAgentFence(work, 'GET', '/api/usage-limit-hold', deps())).toBeNull();
   });
 
-  it('fences a read of another conversation, but allows the list, sub-collections and its own (PAN-6231)', () => {
-    const worker7 = token('agent-pan-1-worker-7', 'agent', 'worker'); // parent is the `lead` conversation
-    // Another conversation's content is refused, by metadata or by any sub-path.
-    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel', deps())).toBe(ISOLATED_FENCED);
-    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel/messages', deps())).toBe(ISOLATED_FENCED);
-    expect(isolatedAgentFence(work, 'HEAD', '/api/conversations/pan-1-chat/messages', deps())).toBe(ISOLATED_FENCED);
-    expect(isolatedAgentFence(work, 'GET', '/api/conversations/flywheel/about', deps())).toBe(ISOLATED_FENCED);
-    // The caller's own target (its parent conversation) stays readable.
-    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/lead/messages', deps())).toBeNull();
-    // The list, the named sub-collections and an unknown name (a 404) are not fenced.
-    for (const path of ['/api/conversations', '/api/conversations/archived', '/api/conversations/pending-input', '/api/conversations/no-such/messages']) {
-      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBeNull();
+  it('fences a read of another conversation by any spelling the handlers resolve (PAN-6231)', () => {
+    const uuid = '0a1b2c3d-4e5f-6071-8293-a4b5c6d7e8f9'; // a Claude session id the messages route would resolve
+    for (const path of [
+      '/api/conversations/flywheel',               // stored name, metadata
+      '/api/conversations/flywheel/messages',      // stored name, transcript
+      '/api/conversations/flywheel/about',
+      '/api/conversations/flywheel/tool-body/t1',
+      '/api/conversations/pan-1-chat/messages',    // an operator conversation on the same issue
+      '/api/conversations/conv-flywheel/messages', // the pane name
+      '/api/conversations/42/messages',            // a numeric row id
+      `/api/conversations/${uuid}/messages`,       // a Claude session id (resolves even when unregistered)
+      '/api/conversations/no-such/messages',       // an unknown name
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
     }
+    expect(isolatedAgentFence(work, 'HEAD', '/api/conversations/flywheel/messages', deps())).toBe(ISOLATED_FENCED);
+  });
+
+  it('fences the cross-conversation read feeds and a foreign agent transcript (PAN-6231)', () => {
+    for (const path of [
+      '/api/conversations/pending-input', '/api/palette/search', '/api/fleet/search',
+      '/api/machines/conversations', '/api/machines/needs-you', '/api/fleet/needs-you',
+      '/api/needs-you', '/api/push/history', '/api/agent-requests',
+      '/api/agents/agent-pan-2/conversation', '/api/agents/agent-pan-2/conversation/tool-body/t1',
+    ]) {
+      expect(isolatedAgentFence(work, 'GET', path, deps()), path).toBe(ISOLATED_FENCED);
+    }
+  });
+
+  it('still allows the conversation list and the caller\'s own targets (PAN-6231)', () => {
+    const worker7 = token('agent-pan-1-worker-7', 'agent', 'worker'); // parent is the `lead` conversation
+    expect(isolatedAgentFence(work, 'GET', '/api/conversations', deps())).toBeNull();           // the list
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/lead/messages', deps())).toBeNull();
+    expect(isolatedAgentFence(worker7, 'GET', '/api/conversations/conv-lead/messages', deps())).toBeNull();
+    // An agent may read its own issue's agent transcripts.
+    expect(isolatedAgentFence(work, 'GET', '/api/agents/agent-pan-1-review/conversation', deps())).toBeNull();
   });
 
   it('refuses a message to, or a write on, a conversation that is not an allowed target', () => {

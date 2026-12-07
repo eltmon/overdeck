@@ -11,9 +11,13 @@
  *   the machine-wide notification pause;
  * - on a write to a conversation, a message to an agent, or a worker or lane stop, that is not an
  *   allowed target;
- * - on a read of a specific conversation's content that is not an allowed target (PAN-6231): the
- *   list, the named sub-collections (`archived`, `pending-input`) and the caller's own and its
- *   targets' conversations stay readable, but another conversation's messages do not.
+ * - on a read of a conversation that is not an allowed target (PAN-6231), by any spelling the read
+ *   handlers resolve (a stored name, a `conv-` pane name, a numeric row id, or a Claude session
+ *   id); the conversation list stays readable, but another conversation's messages, tool bodies,
+ *   `about`, diffs or changes do not;
+ * - on the cross-conversation read feeds (pending-input, palette and fleet search, the needs-you
+ *   feeds, push history, agent requests), which draw content from every conversation;
+ * - on `/api/agents/<id>/conversation[/…]` for an agent that is not an allowed target.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -240,8 +244,26 @@ const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/',
 const CONVERSATION_PREFIX = '/api/conversations/';
 /** `/api/agents/<id>/…` messages and `/api/workers/<id>/stop`: the third segment names an agent. */
 const AGENT_TARGET_PATH = /^\/api\/(?:agents\/[^/]+\/(?:message|tell|send-now)|workers\/[^/]+\/stop)$/;
+/** `/api/agents/<id>/conversation[/…]`: a read of that agent's conversation and its tool bodies (PAN-6231). */
+const AGENT_CONVERSATION_READ_PATH = /^\/api\/agents\/[^/]+\/conversation(?:\/.*)?$/;
 /** `/api/lanes/<name>/stop`: the third segment names a lane conversation. */
 const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
+/**
+ * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
+ * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
+ * read across conversations, so these are fenced for it outright, on any method.
+ */
+const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
+  '/api/conversations/pending-input',
+  '/api/palette/search',
+  '/api/fleet/search',
+  '/api/machines/conversations',
+  '/api/machines/needs-you',
+  '/api/fleet/needs-you',
+  '/api/needs-you',
+  '/api/push/history',
+  '/api/agent-requests',
+]);
 
 /**
  * `'isolated-fenced'` when this request must be refused, else null. `pathname` is the gate's path
@@ -258,21 +280,29 @@ export function isolatedAgentFence(
   const lower = pathname.toLowerCase();
   if (FENCED_SOCKETS.has(lower)) return ISOLATED_FENCED;
   if (FENCED_ROUTES.has(`${method} ${lower}`)) return ISOLATED_FENCED;
+  // PAN-6231: the cross-conversation read feeds, whatever the method.
+  if (FENCED_READ_FEEDS.has(lower)) return ISOLATED_FENCED;
 
-  // PAN-6231: a read of a specific conversation's content is fenced to the caller's own targets,
-  // like a write is. For GET/HEAD it is fenced only when the first segment names a real
-  // conversation the caller may not reach, so `GET /api/conversations` (the list), the
-  // `archived`/`pending-input` sub-collections, a read of the caller's own or same-issue
-  // conversation, and a 404 for an unknown name all stay open. A write keeps its stricter rule:
-  // a name that resolves to nothing is still refused.
+  // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
+  // is, so it cannot read another conversation by any spelling the handlers resolve (a stored
+  // name, a `conv-` pane name, a numeric row id, or a Claude session id). The segment is judged by
+  // `isolatedTargetAllowed`, which is true only for the caller's own target conversation and false
+  // for every other value, so an id or pane name that the handler would resolve to someone else's
+  // transcript is refused here. A missing segment is the list (`GET /api/conversations`) and stays
+  // open; the `archived`/`auto-settle-on-merge` metadata lists resolve to no target and are fenced
+  // (an isolated agent does not need them). A write keeps its stricter rule below.
   if (lower.startsWith(CONVERSATION_PREFIX)) {
     const name = decodeSegment(pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '');
     if (method === 'GET' || method === 'HEAD') {
-      return name !== null && deps.conversation(name) !== null && !isolatedTargetAllowed(caller, name, deps)
-        ? ISOLATED_FENCED
-        : null;
+      return name === null || isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
     }
     return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
+  }
+
+  // PAN-6231: `/api/agents/<id>/conversation[/tool-body/…]` returns that agent's transcript.
+  if (AGENT_CONVERSATION_READ_PATH.test(lower)) {
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
   }
 
   if (method === 'GET' || method === 'HEAD') return null;
