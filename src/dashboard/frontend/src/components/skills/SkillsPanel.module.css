@@ -1,6 +1,7 @@
 /*
  * PAN-6239: the Skills panel (docs/design/skills-panel-mockup.html, approved).
  * Status text stays muted; no pill badges and no color for "Loaded".
+ * PAN-6300: an off row keeps its sorted place and mutes its name/description.
  */
 .body {
   display: flex;
@@ -84,6 +85,12 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--body-foreground, var(--foreground));
+}
+
+/* PAN-6300: an off row's name and description go muted, same place in the list. */
+.rowOff .rowName,
+.rowOff .rowDescription {
+  color: var(--muted-foreground);
 }
 
 .rowMeta,

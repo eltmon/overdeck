@@ -235,6 +235,59 @@ export function agentSavedSentence(issueId: string, label: string): string {
   return `Saved for every agent on ${issueId}. The ${label} loads it at its next launch.`;
 }
 
+/**
+ * PAN-6300: the sentence for one skill's switch on a conversation, naming the skill so the
+ * operator sees which row changed. Pack switches and Apply now keep `outcomeSentence`.
+ */
+export function skillOutcomeSentence(
+  outcome: SkillApplyOutcome,
+  skill: string,
+  label: string,
+  change: 'add' | 'off',
+): string {
+  if (change === 'off') {
+    switch (outcome) {
+      case 'hot':
+        return `Turned off ${skill} in ${label}. It is unloaded now.`;
+      case 'sent':
+        return `Turned off ${skill} in ${label} and sent /reload-plugins; the reload was not confirmed. Check the conversation.`;
+      case 'queued':
+        return `Turned off ${skill} in ${label}. The reload runs when its current turn ends.`;
+      case 'needs-restart':
+        return `Saved ${skill} as off on ${label}. This conversation must restart to unload it; Restart and load resumes it with its history.`;
+      case 'restarted':
+        return `Turned off ${skill} in ${label} and resumed it.`;
+      case 'next-launch':
+        return `Saved ${skill} as off on ${label}. It stays off when the conversation resumes.`;
+      case 'unchanged':
+        return `${label} already has ${skill} off.`;
+    }
+  }
+  switch (outcome) {
+    case 'hot':
+      return `Added ${skill} to ${label}. It is available now.`;
+    case 'sent':
+      return `Added ${skill} to ${label} and sent /reload-plugins; the reload was not confirmed. Check the conversation.`;
+    case 'queued':
+      return `Added ${skill} to ${label}. The reload runs when its current turn ends.`;
+    case 'needs-restart':
+      return `Saved ${skill} on ${label}. This conversation must restart to load it; Restart and load resumes it with its history.`;
+    case 'restarted':
+      return `Added ${skill} to ${label} and resumed it.`;
+    case 'next-launch':
+      return `Saved ${skill} on ${label}. It loads when the conversation resumes.`;
+    case 'unchanged':
+      return `${label} already has ${skill}.`;
+  }
+}
+
+/** PAN-6300: one skill's switch for an issue agent, naming the skill and its new value. */
+export function agentSkillSavedSentence(skill: string, on: boolean, issueId: string, label: string): string {
+  return on
+    ? `Saved ${skill} as on for every agent on ${issueId}. The ${label} loads it at its next launch.`
+    : `Saved ${skill} as off for every agent on ${issueId}. The ${label} starts without it at its next launch.`;
+}
+
 export function originLabel(skill: Pick<EffectiveSkill, 'origin' | 'packName'>): string {
   switch (skill.origin) {
     case 'overdeck':

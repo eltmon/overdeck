@@ -11,6 +11,7 @@ vi.mock('../../lib/wsTransport', () => ({
 
 import { NO_RECORD_BANNER, SkillsPanel } from './SkillsPanel';
 import type { EffectiveSkill, EffectiveSkillSet, SkillsTarget } from './sessionSkills';
+import styles from './SkillsPanel.module.css';
 
 function skill(id: string, overrides: Partial<EffectiveSkill> = {}): EffectiveSkill {
   const pack = id.includes('/') ? id.split('/')[0]! : null;
@@ -156,6 +157,16 @@ describe('SkillsPanel read view', () => {
     expect(await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.')).toBeTruthy();
     expect(screen.queryByText(NO_RECORD_BANNER)).toBeNull();
   });
+
+  it('mutes the name and description of an off row only', async () => {
+    effective = effectiveSet({
+      skills: [skill('pan', { core: true, source: 'core' }), skill('code-review', { on: false, live: 'off' })],
+    });
+    renderPanel();
+    const rows = await screen.findAllByTestId('skills-panel-row');
+    expect(rows[0]?.className).not.toContain(styles.rowOff);
+    expect(rows[1]?.className).toContain(styles.rowOff);
+  });
 });
 
 describe('SkillsPanel changes', () => {
@@ -177,6 +188,17 @@ describe('SkillsPanel changes', () => {
     expect(await screen.findByText('Native skills load at launch.')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'pstack/unslop' }));
     await waitFor(() => expect(writes[1]?.body).toEqual({ off: ['pstack/unslop'] }));
+    expect(await screen.findByText('Turned off pstack/unslop in lead. It is unloaded now.')).toBeTruthy();
+  });
+
+  it('names the skill when one switch turns off and the conversation needs a restart', async () => {
+    renderPanel();
+    answers = [{ status: 200, body: { outcome: 'needs-restart', added: [], warnings: [] } }];
+    fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[0]?.body).toEqual({ off: ['code-review'] }));
+    expect(
+      await screen.findByText('Saved code-review as off on lead. This conversation must restart to unload it; Restart and load resumes it with its history.'),
+    ).toBeTruthy();
   });
 
   it('offers Restart and load after needs-restart and re-posts the same body with restart: true', async () => {
@@ -189,7 +211,7 @@ describe('SkillsPanel changes', () => {
     fireEvent.click(await screen.findByRole('switch', { name: 'code-review' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Restart and load' }));
     await waitFor(() => expect(writes[1]?.body).toEqual({ skills: ['code-review'], restart: true }));
-    expect(await screen.findByText('Added 1 skill to lead and resumed it.')).toBeTruthy();
+    expect(await screen.findByText('Added code-review to lead and resumed it.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Restart and load' })).toBeNull();
   });
 
@@ -216,7 +238,7 @@ describe('SkillsPanel changes', () => {
     await waitFor(() => expect(writes[0]).toEqual({
       url: '/api/skills/overrides', method: 'PUT', body: { level: 'issue', issueId: 'PAN-1', skill: 'code-review', enabled: null },
     }));
-    expect(await screen.findByText('Saved for every agent on PAN-1. The work agent loads it at its next launch.')).toBeTruthy();
+    expect(await screen.findByText('Saved code-review as on for every agent on PAN-1. The work agent loads it at its next launch.')).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'pstack/unslop' }));
     await waitFor(() => expect(writes[1]?.body).toEqual({ level: 'issue', issueId: 'PAN-1', skill: 'pstack/unslop', enabled: false }));
     fireEvent.click(screen.getByRole('switch', { name: 'pstack pack' }));
@@ -264,5 +286,36 @@ describe('SkillsPanel changes', () => {
     renderPanel();
     await screen.findByText('opencode does not take Overdeck skill settings, so changes here do nothing.');
     for (const toggle of screen.getAllByRole('switch')) expect(toggle).toHaveProperty('disabled', true);
+  });
+
+  it('keeps a row in place and mutes it after its switch turns off', async () => {
+    renderPanel();
+    const rowIds = (): Array<string | null> =>
+      screen.getAllByTestId('skills-panel-row').map((row) => row.querySelector(`.${styles.rowName}`)?.textContent ?? null);
+    await screen.findByText('Native skills');
+    expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+
+    effective = effectiveSet({
+      skills: [
+        skill('pan', { core: true, source: 'core' }),
+        skill('code-review', { on: false, live: 'off' }),
+        skill('pstack/unslop', { userInvoked: true }),
+        skill('pstack/grill-me'),
+      ],
+    });
+    fireEvent.click(screen.getByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[0]?.body).toEqual({ off: ['code-review'] }));
+    await waitFor(() => {
+      expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+      expect(screen.getAllByTestId('skills-panel-row')[1]?.className).toContain(styles.rowOff);
+    });
+
+    effective = effectiveSet();
+    fireEvent.click(screen.getByRole('switch', { name: 'code-review' }));
+    await waitFor(() => expect(writes[1]?.body).toEqual({ skills: ['code-review'] }));
+    await waitFor(() => {
+      expect(rowIds()).toEqual(['pan', 'code-review', 'pstack/unslop', 'pstack/grill-me']);
+      expect(screen.getAllByTestId('skills-panel-row')[1]?.className).not.toContain(styles.rowOff);
+    });
   });
 });

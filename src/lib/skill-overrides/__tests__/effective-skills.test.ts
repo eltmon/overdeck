@@ -237,13 +237,16 @@ describe('resolveEffectiveSkills fields', () => {
     expect(set.changeTarget).toEqual({ kind: 'issue', issueId: 'TST-1' });
   });
 
-  it('sorts on skills first, names conversations as the change target, and has none for a harness without skill settings', () => {
+  it('sorts skills by id whatever their value, names conversations as the change target, and has none for a harness without skill settings', () => {
     const fixture = { list: list([native('b'), native('a', { enabled: false }), native('c')]) };
     const set = resolveEffectiveSkills(parts(fixture));
-    expect(set.skills.map((skill) => skill.id)).toEqual(['b', 'c', 'a']);
+    expect(set.skills.map((skill) => skill.id)).toEqual(['a', 'b', 'c']);
     expect(set.changeTarget).toEqual({ kind: 'conversation', name: 'conv-a' });
     expect(set.skills[0]?.inheritedOn).toBeNull();
     expect(resolveEffectiveSkills(parts({ ...fixture, harness: 'opencode' })).changeTarget).toBeNull();
+
+    const flipped = { list: list([native('b', { enabled: false }), native('a'), native('c', { enabled: false })]) };
+    expect(resolveEffectiveSkills(parts(flipped)).skills.map((skill) => skill.id)).toEqual(['a', 'b', 'c']);
   });
 });
 
