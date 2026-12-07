@@ -28,6 +28,7 @@ const GENERAL_DEFAULTS = {
   captureRetentionDays: 30,
   recordingFrameRate: 30,
   recordingShowInput: true,
+  extensions: true,
 };
 
 describe('browser profile settings door (PAN-6044)', () => {
@@ -280,5 +281,31 @@ describe('browser Captures settings (PAN-6052)', () => {
     expect(() => saveBrowserProfileSettings({ recordingFrameRate: 45 }, { configPath })).toThrow(/^recordingFrameRate /);
     expect(() => saveBrowserProfileSettings({ captureRetentionDays: 0 }, { configPath })).toThrow(/^captureRetentionDays /);
     expect(() => saveBrowserProfileSettings({ captureRetentionDays: 366 }, { configPath })).toThrow(BrowserSettingsValidationError);
+  });
+});
+
+describe('browser settings door: extensions (PAN-6048)', () => {
+  let dir: string;
+  let configPath: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'pan-6048-settings-'));
+    configPath = join(dir, 'config.yaml');
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads on by default and saves extensions false as browser.extensions', async () => {
+    await writeFile(configPath, 'browser:\n  engine: auto\n');
+    expect((await readBrowserProfileSettings({ configPath })).extensions).toBe(true);
+    const saved = await saveBrowserProfileSettings({ extensions: false }, { configPath });
+    expect(saved.extensions).toBe(false);
+    expect(await readFile(configPath, 'utf8')).toBe('browser:\n  engine: auto\n  extensions: false\n');
+  });
+
+  it('rejects a non-boolean, naming the field', () => {
+    expect(() => saveBrowserProfileSettings({ extensions: 'yes' }, { configPath })).toThrow(/^extensions must be true or false/);
   });
 });

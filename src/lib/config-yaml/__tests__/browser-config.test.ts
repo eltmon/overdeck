@@ -37,6 +37,8 @@ describe('config-yaml browser block (PAN-6037)', () => {
       agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
       cookieImport: true,
       cookieImportSet: false,
+      extensions: true,
+      extensionsSet: false,
       keepSessionCookies: true,
       captureRetentionDays: 30,
       recordingFrameRate: 30,
@@ -239,6 +241,25 @@ describe('config-yaml browser Captures keys (PAN-6052, D-3, D-5, D-7)', () => {
     expect(() => normalize({ recording_frame_rate: 45 })).toThrow('config.yaml: browser.recording_frame_rate must be 30 or 60 (got: 45)');
     expect(() => normalize({ recording_show_input: 'yes' as unknown as boolean })).toThrow(
       'config.yaml: browser.recording_show_input must be true or false (got: yes)',
+    );
+  });
+});
+
+describe('config-yaml browser.extensions (PAN-6048, D-6)', () => {
+  const normalize = (block: YamlBrowserConfig) => normalizeBrowserConfig(block, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults to on and not set', () => {
+    expect(normalize({})).toMatchObject({ extensions: true, extensionsSet: false });
+  });
+
+  it('reads true and false and marks the key set', () => {
+    expect(normalize({ extensions: false })).toMatchObject({ extensions: false, extensionsSet: true });
+    expect(normalize({ extensions: true })).toMatchObject({ extensions: true, extensionsSet: true });
+  });
+
+  it('rejects a non-boolean with the exact message', () => {
+    expect(() => normalize({ extensions: 'yes' as unknown as boolean })).toThrow(
+      'config.yaml: browser.extensions must be true or false (got: yes)',
     );
   });
 });
