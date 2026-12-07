@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6264",
   "created": "2026-12-07T02:31:42.512Z",
-  "updated": "2026-12-07T03:43:23.656Z",
+  "updated": "2026-12-07T03:43:34.783Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -166,6 +166,11 @@
     "home-pause-icon.ac5": {
       "status": "completed",
       "doneAt": "2026-12-07T03:43:23.656Z"
+    },
+    "phone-paused-banner": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6264",
+      "claimedAt": "2026-12-07T03:43:34.783Z"
     }
   }
 }
