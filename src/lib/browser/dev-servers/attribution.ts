@@ -166,12 +166,15 @@ const environOwners = (
   const session = env['OVERDECK_CONVERSATION']?.trim();
   // The variable holds the conversation's terminal session, `conv-<name>`.
   const name = session?.startsWith('conv-') ? session.slice('conv-'.length) : session;
-  if (name) return conversationOwners(name, inputs);
+  // A name the conversation list does not know (an agent session, an archived one) falls through
+  // to the agent and issue variables, and is the owner only when they name nothing.
+  if (name && inputs.conversations.some((conversation) => conversation.name === name)) return conversationOwners(name, inputs);
   const agentId = env['OVERDECK_AGENT_ID']?.trim();
   const agentIssue = agentId ? inputs.agentIssue(agentId) : null;
   if (agentIssue) return [{ kind: 'issue', issueId: agentIssue.toUpperCase() }];
   const issueId = env['OVERDECK_ISSUE_ID']?.trim();
   if (issueId) return [{ kind: 'issue', issueId: issueId.toUpperCase() }];
+  if (name) return conversationOwners(name, inputs);
   return null;
 };
 

@@ -45,7 +45,9 @@ export function BrowserOmnibox() {
   const [query, setQuery] = useState('')
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set())
   const queryClient = useQueryClient()
-  const { servers } = useBrowserDevServers(owner)
+
+  // PAN-6047 D-13: polled only while the suggestions are open.
+  const { servers } = useBrowserDevServers(owner, { poll: draft !== null })
 
   const url = !snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url
   const loading = snapshot?.navStatus._tag === 'Loading'

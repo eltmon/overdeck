@@ -163,10 +163,17 @@ const ownerKey = (owner: BrowserTabOwner): string =>
 
 export const browserDevServersQueryKey = (owner: BrowserTabOwner) => ['browser-dev-servers', ownerKey(owner)] as const
 
-/** D-13: refetched every 10 s while a surface that lists servers is mounted, and on window focus. */
+/**
+ * D-13: a surface that shows the list refetches every 10 s and on window focus. Polling is opt-in
+ * (`poll`), because each refetch is a listener scan: the new-tab page polls while mounted, the
+ * omnibox only while its suggestions are open, the palette never.
+ */
 export const DEV_SERVERS_REFETCH_MS = 10_000
 
-export function useBrowserDevServers(owner: BrowserTabOwner): {
+export function useBrowserDevServers(
+  owner: BrowserTabOwner,
+  options: { readonly poll?: boolean } = {},
+): {
   readonly servers: readonly BrowserDevServer[]
   readonly loading: boolean
   readonly discovery: BrowserDevServerListing['discovery']
@@ -179,8 +186,8 @@ export function useBrowserDevServers(owner: BrowserTabOwner): {
     queryFn: () => loadBrowserDevServerListing(owner),
     enabled,
     staleTime: 5_000,
-    refetchInterval: DEV_SERVERS_REFETCH_MS,
-    refetchOnWindowFocus: true,
+    refetchInterval: options.poll === true ? DEV_SERVERS_REFETCH_MS : false,
+    refetchOnWindowFocus: options.poll === true,
   })
   const listing = query.data ?? EMPTY_LISTING
   return {

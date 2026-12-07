@@ -17730,7 +17730,7 @@ function isEffortLevel(value) {
 }
 //#endregion
 //#region ../../packages/contracts/src/browser-profile.ts
-const NonEmptyString$5 = String$1.check(isMinLength(1));
+const NonEmptyString$6 = String$1.check(isMinLength(1));
 const trim = (value) => {
 	const trimmed = value.trim();
 	return trimmed.length === value.length ? value : trimmed;
@@ -17762,15 +17762,15 @@ const BrowserIdentityMode = Literals(["standard", "chrome"]);
 const BrowserProfileBindingScope = Union([
 	Struct({
 		kind: Literal("project"),
-		projectKey: NonEmptyString$5
+		projectKey: NonEmptyString$6
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$5
+		issueId: NonEmptyString$6
 	}),
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$5
+		name: NonEmptyString$6
 	})
 ]);
 Struct({
@@ -17896,13 +17896,13 @@ const BrowserPermissionRequest = Struct({
 });
 //#endregion
 //#region ../../packages/contracts/src/browser.ts
-const NonEmptyString$4 = String$1.check(isMinLength(1));
+const NonEmptyString$5 = String$1.check(isMinLength(1));
 const NonNegativeInt$3 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
+const PositiveInt$4 = Int.check(isGreaterThanOrEqualTo(1));
 const BROWSER_URL_MAX_LENGTH = 2048;
-const Url$1 = NonEmptyString$4.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const Url$2 = NonEmptyString$5.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const Title = String$1.check(isMaxLength(512));
-const BrowserTabId = NonEmptyString$4.check(isMaxLength(128));
+const BrowserTabId = NonEmptyString$5.check(isMaxLength(128));
 const BROWSER_VIEWPORT_MAX_DIMENSION = 3840;
 const BROWSER_VIEWPORT_MAX_AREA = 3840 * 2160;
 const BrowserViewportDimension = Int.check(isBetween({
@@ -17959,21 +17959,21 @@ const BrowserViewportSetting = Union([
 const FaviconDataUrl = String$1.check(isMaxLength(8192), isStartsWith("data:image/png;base64,"));
 /** The PDF a tab shows (CP-P): the document URL and the file name to save it under. */
 const BrowserTabPdf = Struct({
-	url: Url$1,
-	fileName: NonEmptyString$4.check(isMaxLength(255))
+	url: Url$2,
+	fileName: NonEmptyString$5.check(isMaxLength(255))
 });
 const BrowserNavStatus = Union([
 	TaggedStruct("Idle", {}),
 	TaggedStruct("Loading", {
-		url: Url$1,
+		url: Url$2,
 		title: Title
 	}),
 	TaggedStruct("Success", {
-		url: Url$1,
+		url: Url$2,
 		title: Title
 	}),
 	TaggedStruct("LoadFailed", {
-		url: Url$1,
+		url: Url$2,
 		title: Title,
 		code: Int,
 		description: String$1
@@ -18003,28 +18003,28 @@ const BrowserEngineFailureReason = Literals([
 const BrowserTabOwner = Union([
 	Struct({
 		kind: Literal("conversation"),
-		name: NonEmptyString$4
+		name: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("issue"),
-		issueId: NonEmptyString$4
+		issueId: NonEmptyString$5
 	}),
 	Struct({
 		kind: Literal("floating"),
-		group: optional(NonEmptyString$4.check(isMaxLength(128)))
+		group: optional(NonEmptyString$5.check(isMaxLength(128)))
 	})
 ]);
 /** The agent assigned to drive a tab (PAN-6042 D-17); `label` is "<ISSUE-ID> · <role>" or a conversation title. */
 const BrowserTabAgent = Struct({
-	id: NonEmptyString$4,
+	id: NonEmptyString$5,
 	label: String$1
 });
 const BrowserTabLifecycle = Union([
 	TaggedStruct("Live", {}),
 	TaggedStruct("Unloaded", { reason: Literals(["restored", "freed"]) }),
 	TaggedStruct("Crashed", {
-		url: Url$1,
-		crashCount: PositiveInt$3
+		url: Url$2,
+		crashCount: PositiveInt$4
 	}),
 	TaggedStruct("Unavailable", {
 		reason: BrowserEngineFailureReason,
@@ -18036,7 +18036,13 @@ const BrowserTabSnapshot = Struct({
 	tabId: BrowserTabId,
 	owner: BrowserTabOwner,
 	/** Fixed at open. */
-	profileId: NonEmptyString$4,
+	profileId: NonEmptyString$5,
+	/** PAN-6047: where the tab's traffic leaves from. Rows written before PAN-6047 decode to local. */
+	executionHost: Union([Struct({ kind: Literal("local") }), Struct({
+		kind: Literal("linked"),
+		environmentId: NonEmptyString$5,
+		label: String$1
+	})]).pipe(withDecodingDefaultKey(succeed({ kind: "local" }))),
 	navStatus: BrowserNavStatus,
 	lifecycle: BrowserTabLifecycle,
 	canGoBack: Boolean$1,
@@ -18075,15 +18081,15 @@ const BrowserTabSnapshot = Struct({
 Struct({
 	tabs: ArraySchema(BrowserTabSnapshot),
 	/** Identifies the current server process so revision resets are safe. */
-	serverEpoch: NonEmptyString$4,
+	serverEpoch: NonEmptyString$5,
 	revision: NonNegativeInt$3
 });
 const BrowserTabEventBaseSchema = Struct({
 	tabId: BrowserTabId,
 	createdAt: String$1,
-	serverEpoch: NonEmptyString$4,
+	serverEpoch: NonEmptyString$5,
 	/** Monotonic server state revision shared with BrowserTabListResult. */
-	revision: PositiveInt$3
+	revision: PositiveInt$4
 });
 const BrowserTabOpenedEvent = Struct({
 	...BrowserTabEventBaseSchema.fields,
@@ -18098,7 +18104,7 @@ const BrowserTabNavigatedEvent = Struct({
 const BrowserTabFailedEvent = Struct({
 	...BrowserTabEventBaseSchema.fields,
 	type: Literal("failed"),
-	url: Url$1,
+	url: Url$2,
 	title: Title,
 	code: Int,
 	description: String$1
@@ -18143,7 +18149,7 @@ Union([
 	})
 ]);
 Struct({
-	serverEpoch: NonEmptyString$4,
+	serverEpoch: NonEmptyString$5,
 	engine: Union([Struct({
 		ok: Literal(true),
 		provider: Literals(["bundled", "external"]),
@@ -18162,11 +18168,11 @@ Struct({
 	tabs: Struct({
 		total: NonNegativeInt$3,
 		live: NonNegativeInt$3,
-		maxTabs: PositiveInt$3
+		maxTabs: PositiveInt$4
 	}),
 	memorySaver: Struct({
 		enabled: Boolean$1,
-		idleHours: PositiveInt$3
+		idleHours: PositiveInt$4
 	})
 });
 //#endregion
@@ -20765,10 +20771,10 @@ Struct({
 "•".repeat(8);
 //#endregion
 //#region ../../packages/contracts/src/browser-chrome.ts
-const NonEmptyString$3 = String$1.check(isMinLength(1));
+const NonEmptyString$4 = String$1.check(isMinLength(1));
 const NonNegativeInt$2 = Int.check(isGreaterThanOrEqualTo(0));
-const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
-const Url = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+const PositiveInt$3 = Int.check(isGreaterThanOrEqualTo(1));
+const Url$1 = NonEmptyString$4.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
 const BROWSER_FIND_MAX_MATCHES = 1e3;
 /** Longest find query. */
 const BROWSER_FIND_MAX_TEXT = 1e3;
@@ -20952,13 +20958,13 @@ function isValidSearchUrlTemplate(template) {
 }
 Struct({
 	entries: ArraySchema(Struct({
-		entryId: NonEmptyString$3,
-		url: Url,
+		entryId: NonEmptyString$4,
+		url: Url$1,
 		title: String$1,
 		/** null: a floating tab's visit, or a visit no project claimed. */
 		projectKey: NullOr(String$1),
-		profileId: NonEmptyString$3,
-		visitCount: PositiveInt$2,
+		profileId: NonEmptyString$4,
+		visitCount: PositiveInt$3,
 		/** ISO timestamp. */
 		lastVisitedAt: String$1,
 		favicon: NullOr(String$1)
@@ -20966,9 +20972,9 @@ Struct({
 	nextCursor: NullOr(String$1)
 });
 const BrowserDownloadItem = Struct({
-	id: NonEmptyString$3,
-	fileName: NonEmptyString$3,
-	url: Url,
+	id: NonEmptyString$4,
+	fileName: NonEmptyString$4,
+	url: Url$1,
 	state: Literals([
 		"inProgress",
 		"completed",
@@ -21002,14 +21008,103 @@ Struct({
 	customSearchUrl: String$1.check(isMaxLength(BROWSER_URL_MAX_LENGTH)),
 	openLinksIn: BrowserOpenLinksIn,
 	/** null: the new-tab page. */
-	homePage: NullOr(Url),
+	homePage: NullOr(Url$1),
 	defaultZoom: BrowserZoomPercent,
 	defaultAppearance: BrowserAppearance,
 	defaultViewport: BrowserViewportSetting,
 	/** Absolute path on the server. */
-	downloadsDir: NonEmptyString$3,
+	downloadsDir: NonEmptyString$4,
 	/** Keep session cookies across engine restarts (PAN-6045 ORCA-12). */
 	keepSessionCookies: Boolean$1
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-network.ts
+/**
+* Browser network settings on the wire (PAN-6047 WI-18, PRD §5.11): the `network` member of
+* `GET/PUT /api/browser/settings`, read from config.yaml's `browser.network` block.
+*/
+const BROWSER_LINKED_ROUTINGS = ["linked", "local"];
+const BrowserLinkedRouting = Literals(BROWSER_LINKED_ROUTINGS);
+/** URL schemes `upstream_proxy.url` accepts; an empty URL means "use the environment". */
+const BROWSER_UPSTREAM_PROXY_SCHEMES = [
+	"http:",
+	"https:",
+	"socks:",
+	"socks5:"
+];
+const BrowserUpstreamProxy = Struct({
+	/** http(s):// or socks5:// proxy URL; empty uses the environment. */
+	url: String$1,
+	/** Chromium bypass-list syntax. */
+	bypass: String$1
+});
+Struct({
+	/** List the dev servers listening on this machine (T3-4). */
+	portDiscovery: Boolean$1,
+	/** Serve dev servers under readable `*.localhost` names (ORCA-26). */
+	localhostLabels: Boolean$1,
+	/** Browse a linked workspace's pages through that machine (ORCA-27). */
+	linkedRouting: BrowserLinkedRouting,
+	/** Environment ids that always browse from this machine. */
+	linkedRoutingExceptions: ArraySchema(String$1),
+	/** Give agents on linked machines this machine's browser (ORCA-24). */
+	remoteAgents: Boolean$1,
+	/** Environment ids that never get a bridge. */
+	remoteAgentsExceptions: ArraySchema(String$1),
+	/** Proxy the machine that dials uses (ORCA-30). */
+	upstreamProxy: BrowserUpstreamProxy
+});
+//#endregion
+//#region ../../packages/contracts/src/browser-dev-servers.ts
+/**
+* Dev-server discovery on the wire (PAN-6047, PRD §5.1): the answer of
+* `GET /api/browser/dev-servers` and the input of `POST /api/browser/dev-servers/stop`.
+*/
+const NonEmptyString$3 = String$1.check(isMinLength(1));
+const PositiveInt$2 = Int.check(isGreaterThanOrEqualTo(1));
+const Url = NonEmptyString$3.check(isMaxLength(BROWSER_URL_MAX_LENGTH));
+/** A linked machine a dev server runs on. */
+const BrowserDevServerMachine = Struct({
+	environmentId: NonEmptyString$3,
+	label: String$1
+});
+Struct({
+	servers: ArraySchema(Struct({
+		/** Service or process name, e.g. "vite". */
+		label: String$1,
+		/** `http://localhost:<port>/` on its machine. */
+		url: Url,
+		port: Int,
+		status: Literals(["running", "stopped"]),
+		source: Literals([
+			"discovered",
+			"configured",
+			"workspace"
+		]),
+		owner: NullOr(BrowserTabOwner),
+		/** null: this machine. */
+		machine: NullOr(BrowserDevServerMachine),
+		pid: NullOr(Int),
+		processName: NullOr(String$1),
+		/** Discovered, has a pid, and its port was not refused at list time. */
+		stoppable: Boolean$1,
+		/** The readable `*.localhost` name of the server (WI-7). */
+		labelUrl: optional(Url)
+	})),
+	discovery: Literals([
+		"on",
+		"off",
+		"unsupported"
+	]),
+	/** Why discovery is off or unsupported. */
+	message: optional(String$1),
+	/** Linked machines that did not answer (WI-17). */
+	unreachable: ArraySchema(BrowserDevServerMachine)
+});
+Struct({
+	pid: PositiveInt$2,
+	port: Int,
+	environmentId: optional(NonEmptyString$3)
 });
 //#endregion
 //#region ../../packages/contracts/src/browser-cookie-import.ts
@@ -35299,6 +35394,110 @@ const DEFAULT_CONFIG = {
 */
 const GLOBAL_CONFIG_PATH = join(OVERDECK_HOME, "config.yaml");
 //#endregion
+//#region ../../src/lib/config-yaml/browser-network.ts
+/**
+* `browser.network` in ~/.overdeck/config.yaml (PAN-6047 WI-18, PRD §5.11).
+*
+* ```yaml
+* browser:
+*   network:
+*     port_discovery: true          # T3-4
+*     localhost_labels: false       # ORCA-26
+*     linked_routing: linked        # linked | local (ORCA-27)
+*     linked_routing_exceptions: [] # environment ids that always browse from this machine
+*     remote_agents: true           # ORCA-24 bridge
+*     remote_agents_exceptions: []  # environment ids that never get a bridge
+*     upstream_proxy:               # ORCA-30, read on the machine that dials
+*       url: ""                     # http(s):// or socks5://; empty = environment
+*       bypass: ""                  # Chromium bypass-list syntax
+* ```
+*
+* Unlike the rest of `browser:`, an invalid value here does not fail the load: it falls back to
+* the current value with one warning per key. The settings door validates strictly instead
+* ({@link validateBrowserNetworkInput}), so a bad value is a 400 there.
+*/
+const DEFAULT_BROWSER_NETWORK = {
+	portDiscovery: true,
+	localhostLabels: false,
+	linkedRouting: "linked",
+	linkedRoutingExceptions: [],
+	remoteAgents: true,
+	remoteAgentsExceptions: [],
+	upstreamProxy: {
+		url: "",
+		bypass: ""
+	}
+};
+/** The YAML key under `browser.network` of each settings field. */
+const BROWSER_NETWORK_YAML_KEYS = {
+	portDiscovery: "port_discovery",
+	localhostLabels: "localhost_labels",
+	linkedRouting: "linked_routing",
+	linkedRoutingExceptions: "linked_routing_exceptions",
+	remoteAgents: "remote_agents",
+	remoteAgentsExceptions: "remote_agents_exceptions",
+	upstreamProxy: "upstream_proxy"
+};
+const isMapping$1 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+const isEnvironmentIdList = (value) => Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.trim() !== "");
+/** Empty, or an absolute URL whose scheme is http, https, socks or socks5. */
+function isUpstreamProxyUrl(value) {
+	if (value.trim() === "") return true;
+	const url = URL.parse(value.trim());
+	return url !== null && BROWSER_UPSTREAM_PROXY_SCHEMES.includes(url.protocol) && url.hostname !== "";
+}
+const describe = (value) => {
+	try {
+		return typeof value === "string" ? value : JSON.stringify(value);
+	} catch {
+		return String(value);
+	}
+};
+/** Folds one layer's `browser.network` block onto `current`, warning once per invalid key. */
+function normalizeBrowserNetwork(raw, current, warn = (message) => console.warn(message)) {
+	if (raw === void 0 || raw === null) return current;
+	if (!isMapping$1(raw)) {
+		warn(`config.yaml: browser.network must be a mapping (got: ${describe(raw)}); using the defaults`);
+		return current;
+	}
+	const next = {
+		...current,
+		upstreamProxy: { ...current.upstreamProxy }
+	};
+	const invalid = (key, expected, value, fallback) => warn(`config.yaml: browser.network.${key} must be ${expected} (got: ${describe(value)}); using ${describe(fallback)}`);
+	const bool = (key) => {
+		const yamlKey = BROWSER_NETWORK_YAML_KEYS[key];
+		const value = raw[yamlKey];
+		if (value === void 0) return;
+		if (typeof value === "boolean") next[key] = value;
+		else invalid(yamlKey, "true or false", value, next[key]);
+	};
+	const list = (key) => {
+		const yamlKey = BROWSER_NETWORK_YAML_KEYS[key];
+		const value = raw[yamlKey];
+		if (value === void 0) return;
+		if (isEnvironmentIdList(value)) next[key] = value.map((entry) => entry.trim());
+		else invalid(yamlKey, "a list of environment ids", value, next[key]);
+	};
+	bool("portDiscovery");
+	bool("localhostLabels");
+	bool("remoteAgents");
+	list("linkedRoutingExceptions");
+	list("remoteAgentsExceptions");
+	const routing = raw.linked_routing;
+	if (routing !== void 0) if (BROWSER_LINKED_ROUTINGS.includes(routing)) next.linkedRouting = routing;
+	else invalid("linked_routing", `one of ${BROWSER_LINKED_ROUTINGS.join(", ")}`, routing, next.linkedRouting);
+	const proxy = raw.upstream_proxy;
+	if (proxy !== void 0 && proxy !== null) if (!isMapping$1(proxy)) invalid("upstream_proxy", "a mapping", proxy, next.upstreamProxy);
+	else {
+		if (proxy.url !== void 0 && proxy.url !== null) if (typeof proxy.url === "string" && isUpstreamProxyUrl(proxy.url)) next.upstreamProxy.url = proxy.url.trim();
+		else invalid("upstream_proxy.url", "empty or an http, https, socks or socks5 URL", proxy.url, next.upstreamProxy.url);
+		if (proxy.bypass !== void 0 && proxy.bypass !== null) if (typeof proxy.bypass === "string") next.upstreamProxy.bypass = proxy.bypass.trim();
+		else invalid("upstream_proxy.bypass", "a string", proxy.bypass, next.upstreamProxy.bypass);
+	}
+	return next;
+}
+//#endregion
 //#region ../../src/lib/config-yaml/browser.ts
 const BROWSER_ENGINE_SETTINGS = [
 	"auto",
@@ -35393,7 +35592,8 @@ const DEFAULT_NORMALIZED_BROWSER = {
 	},
 	cookieImport: true,
 	cookieImportSet: false,
-	keepSessionCookies: true
+	keepSessionCookies: true,
+	network: DEFAULT_BROWSER_NETWORK
 };
 function isMapping(value) {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -35479,6 +35679,7 @@ function normalizeBrowserConfig(raw, current) {
 		next.cookieImport = cookieImport;
 		next.cookieImportSet = true;
 	}
+	next.network = normalizeBrowserNetwork(block.network, current.network);
 	return normalizeGeneralSettings(block, next);
 }
 function normalizeAgentAccess(access, next) {

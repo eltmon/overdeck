@@ -50,6 +50,8 @@ export interface DevServersDeps {
     readonly replaceRoutes: (routes: ReadonlyArray<LabelRoute>) => Promise<ReadonlyMap<string, string>>;
   };
   readonly now?: () => number;
+  /** The dashboard's own pid: its listeners (label proxy, SOCKS servers) are never dev servers. */
+  readonly selfPid?: number;
 }
 
 /** One port's listener as a scan found it. */
@@ -120,7 +122,8 @@ export class DevServers {
     const result = await this.deps.collect();
     if (!result.supported) return result;
     const refused = await this.deps.refusedPorts();
-    const ports = [...byPort(result.sockets)].filter(([port]) => !refused.has(port));
+    const selfPid = this.deps.selfPid ?? process.pid;
+    const ports = [...byPort(result.sockets.filter((socket) => socket.pid !== selfPid))].filter(([port]) => !refused.has(port));
     const inputs = await this.deps.attributionInputs();
     const servers = await Promise.all(
       ports.map(async ([port, sockets]): Promise<ScannedServer | null> => {

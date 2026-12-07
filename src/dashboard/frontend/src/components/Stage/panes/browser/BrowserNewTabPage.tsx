@@ -122,7 +122,7 @@ function DevServerRow({ server }: { readonly server: BrowserDevServer }) {
 }
 
 function DevServerSection({ owner }: { readonly owner: BrowserTabOwner }) {
-  const { servers, discovery, message, unreachable } = useBrowserDevServers(owner)
+  const { servers, discovery, message, unreachable } = useBrowserDevServers(owner, { poll: true })
   return (
     <section className={styles.section}>
       <h2 className={styles.eyebrow}>{owner.kind === 'issue' ? 'This workspace' : 'This conversation'}</h2>

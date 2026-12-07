@@ -103,6 +103,11 @@ describe('DevServers.list', () => {
     });
   });
 
+  it("never lists the dashboard's own listeners", async () => {
+    const { service } = devServers({ sockets: [socket(41234, process.pid, 'node'), socket(5173, 200, 'vite')], owners: { 200: [PAN_1] } });
+    expect((await service.list({ all: true })).servers.map((server) => server.port)).toEqual([5173]);
+  });
+
   it('answers discovery off with the Settings message and no rows', async () => {
     const { service, collect } = devServers({ sockets: [socket(3000, 1, 'node')], discovery: false });
     expect(await service.list({ all: true })).toEqual({

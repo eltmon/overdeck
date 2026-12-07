@@ -57,6 +57,14 @@ describe('attributeProcess', () => {
     ]);
   });
 
+  it('falls through an unknown conversation name to the agent and issue variables', async () => {
+    const env = { OVERDECK_CONVERSATION: 'agent-pan-9', OVERDECK_AGENT_ID: 'agent-pan-9', OVERDECK_ISSUE_ID: 'PAN-9' };
+    expect(await attributeProcess(100, 'node', INPUTS, procDeps({ 100: { env } }))).toEqual([{ kind: 'issue', issueId: 'PAN-9' }]);
+    expect(await attributeProcess(100, 'node', INPUTS, procDeps({ 100: { env: { OVERDECK_CONVERSATION: 'conv-gone' } } }))).toEqual([
+      { kind: 'conversation', name: 'gone' },
+    ]);
+  });
+
   it('reads the conversation name out of its conv-<name> terminal session', async () => {
     const owners = await attributeProcess(100, 'node', INPUTS, procDeps({ 100: { env: { OVERDECK_CONVERSATION: 'conv-bar' } } }));
     expect(owners).toEqual([{ kind: 'conversation', name: 'bar' }]);

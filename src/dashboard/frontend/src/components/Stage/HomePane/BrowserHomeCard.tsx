@@ -8,7 +8,13 @@ import type { BrowserHistoryEntry } from '@overdeck/contracts'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { ExternalLink, Globe, Server } from 'lucide-react'
 
-import { browserDevServersQueryKey, loadBrowserDevServers, openDevServer, type BrowserDevServer } from '../../../lib/browserDevServers'
+import {
+  browserDevServersQueryKey,
+  DEV_SERVERS_REFETCH_MS,
+  loadBrowserDevServers,
+  openDevServer,
+  type BrowserDevServer,
+} from '../../../lib/browserDevServers'
 import { listBrowserHistory } from '../../../lib/browserHistoryApi'
 import type { ProjectFeature } from '../../CommandDeck/ProjectTree/ProjectNode'
 import { useStageDeck } from '../StageDeckContext'
@@ -42,7 +48,10 @@ export function BrowserHomeCard({ projectKey, features, onOpenBrowser }: Browser
       // The rows alone; the hook under the same prefix caches the whole listing.
       queryKey: [...browserDevServersQueryKey({ kind: 'issue', issueId: feature.issueId }), 'rows'],
       queryFn: () => loadBrowserDevServers({ kind: 'issue', issueId: feature.issueId }),
-      staleTime: 30_000,
+      staleTime: 5_000,
+      // D-13: refetched while the card is mounted.
+      refetchInterval: DEV_SERVERS_REFETCH_MS,
+      refetchOnWindowFocus: true,
     })),
   })
   const recent = useQuery({
