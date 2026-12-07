@@ -107,14 +107,24 @@ export async function deleteDirectoryAccount(env: Env, userId: string): Promise<
  */
 export async function pushDeviceRevocation(env: Env, userId: string, deviceId: string | null): Promise<boolean> {
   if (!env.DIRECTORY) return false;
-  try {
-    const res = await stubFor(env.DIRECTORY, userId).fetch(`https://directory${PATHS.revokeDevice}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId }),
-    });
-    return res.status === 200;
-  } catch {
-    return false;
+  // PAN-6231: retry a transient failure a few times instead of dropping it silently. A push that
+  // never lands used to leave the directory socket open until its next frame; the connect service's
+  // timer re-check is the backstop, but a delivered push closes the socket at once, so it is worth
+  // retrying. Bounded and best-effort: the re-check still covers a push that never succeeds.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await stubFor(env.DIRECTORY, userId).fetch(`https://directory${PATHS.revokeDevice}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId }),
+      });
+      if (res.status === 200) return true;
+      // A 4xx is a permanent rejection (e.g. a malformed request); retrying it only wastes attempts.
+      if (res.status >= 400 && res.status < 500) return false;
+    } catch {
+      // A transient error (network/Durable Object): fall through to the next attempt.
+    }
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 50));
   }
+  return false;
 }

@@ -143,6 +143,11 @@ function setup(options: { linear?: boolean } = {}) {
   const env = {
     PUBLIC_BASE_URL: 'https://connect.test',
     INSTALLS,
+    // PAN-6231: these tests assert the held-integration-event alarm times, not device re-check
+    // timing. '0' is the frame-driven re-check seam, so a connected socket adds no re-check term to
+    // the alarm and the held-event times stay the thing under test. Re-check timing is covered by
+    // device-recheck.test.ts and the device-recheck-alarm integration test.
+    DEVICE_RECHECK_MS: '0',
     ...(options.linear === false ? {} : LINEAR_SECRETS),
   } as unknown as Env;
   const deps: Deps = { now: () => clock.now, fetch: async () => new Response(null, { status: 500 }), randomBytes: (n) => crypto.getRandomValues(new Uint8Array(n)) };

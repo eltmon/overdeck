@@ -8,8 +8,10 @@ import {
   DEVICE_RECHECK_RETRY_MS,
   DEVICE_UNVERIFIED_LIMIT_MS,
   nextCheckDue,
+  nextRecheckAlarmAt,
   recheckDevice,
   recheckIntervalMs,
+  type RecheckSocket,
 } from '../../../../services/connect/src/device-recheck.ts';
 
 const NOW = 100 * DEVICE_UNVERIFIED_LIMIT_MS;
@@ -49,5 +51,32 @@ describe('recheckDevice (connect)', () => {
     expect(recheckIntervalMs('nope')).toBe(DEVICE_RECHECK_MS);
     expect(nextCheckDue({ verifiedAt: 10 }, NOW, 5)).toBe(15);
     expect(nextCheckDue({ nextCheckAt: 7 }, NOW)).toBe(7);
+  });
+});
+
+describe('nextRecheckAlarmAt (connect, PAN-6231)', () => {
+  const socket = (over: Partial<RecheckSocket>): RecheckSocket => ({ open: true, deviceId: 'd-1', state: { verifiedAt: NOW }, ...over });
+
+  it('arms no timer for the frame-driven test seam (interval 0)', () => {
+    expect(nextRecheckAlarmAt([socket({})], NOW, 0)).toBeNull();
+  });
+
+  it('arms the earliest due check, at least a second ahead', () => {
+    // Due far in the future: armed at that time.
+    expect(nextRecheckAlarmAt([socket({ state: { verifiedAt: NOW } })], NOW, 10_000)).toBe(NOW + 10_000);
+    // Already past-due: floored to a second ahead so it cannot spin.
+    expect(nextRecheckAlarmAt([socket({ state: { nextCheckAt: NOW - 5_000 } })], NOW, 10_000)).toBe(NOW + 1_000);
+  });
+
+  it('skips a closing (non-OPEN) socket, so a revoked client that ignores the close cannot pin the alarm', () => {
+    // The only socket is closing and past-due: it is not counted, so no timer is armed.
+    expect(nextRecheckAlarmAt([socket({ open: false, state: { nextCheckAt: NOW - 5_000 } })], NOW, 10_000)).toBeNull();
+    // A closing past-due socket beside an open one: the alarm follows the open one, not the past time.
+    const sockets = [socket({ open: false, deviceId: 'd-closing', state: { nextCheckAt: NOW - 5_000 } }), socket({ deviceId: 'd-open', state: { verifiedAt: NOW } })];
+    expect(nextRecheckAlarmAt(sockets, NOW, 10_000)).toBe(NOW + 10_000);
+  });
+
+  it('skips a socket with no device id', () => {
+    expect(nextRecheckAlarmAt([socket({ deviceId: undefined, state: { nextCheckAt: NOW - 5_000 } })], NOW, 10_000)).toBeNull();
   });
 });
