@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6300",
   "created": "2026-12-07T16:56:37.882Z",
-  "updated": "2026-12-07T17:05:42.844Z",
+  "updated": "2026-12-07T17:05:50.758Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -48,6 +48,11 @@
     "panel-muted-off-row.ac4": {
       "status": "completed",
       "doneAt": "2026-12-07T17:05:42.844Z"
+    },
+    "named-outcome-helpers": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6300",
+      "claimedAt": "2026-12-07T17:05:50.758Z"
     }
   }
 }
