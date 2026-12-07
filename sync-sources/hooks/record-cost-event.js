@@ -23632,7 +23632,9 @@ const DesktopBrowserEvent = Union([
 	Struct({
 		type: Literal("cookieList"),
 		requestId: NonEmptyString$1,
-		cookies: ArraySchema(DesktopBrowserCookie)
+		cookies: ArraySchema(DesktopBrowserCookie),
+		/** The jar could not be read; `cookies` is then empty and must not be read as "no cookies". */
+		error: optional(String$1)
 	})
 ]);
 /** Server → desktop main (fd 4). */
