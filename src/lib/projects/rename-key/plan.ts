@@ -37,8 +37,12 @@ export interface PlanProjectKeyRenameOptions {
   dryRun: boolean;
   steps: readonly RenameKeyStep[];
   overdeckHome: string;
-  /** True when a dashboard answers on this machine. Defaults to probing `GET /api/health`. */
-  dashboardAnswers?: () => Promise<boolean>;
+  /**
+   * True when a dashboard answers on this machine; consulted only for a non-dry
+   * run. The CLI passes a `GET /api/health` probe (src/cli/commands/project-rename-key.ts)
+   * that may also throw when it cannot tell.
+   */
+  dashboardAnswers: () => Promise<boolean>;
 }
 
 /** The `projects` map of `<overdeckHome>/projects.yaml`, read raw (no cache, no normalization). */
@@ -53,18 +57,6 @@ export async function readRegistryProjects(overdeckHome: string): Promise<Record
   const parsed = parseYaml(content) as { projects?: unknown } | null;
   const projects = parsed?.projects;
   return projects && typeof projects === 'object' && !Array.isArray(projects) ? (projects as Record<string, unknown>) : {};
-}
-
-/** Any HTTP answer from the dashboard counts; a request that never connects means it is stopped. */
-async function probeDashboard(): Promise<boolean> {
-  const { AgentCredentialError, dashboardFetch } = await import('../../dashboard-client/agent-credential.js');
-  try {
-    await dashboardFetch('/api/health', { method: 'GET', signal: AbortSignal.timeout(3_000) });
-    return true;
-  } catch (error) {
-    if (error instanceof AgentCredentialError) throw error;
-    return false;
-  }
 }
 
 function displayNameOf(entry: unknown): string | null {
@@ -105,7 +97,7 @@ export async function planProjectKeyRename(
     if (!(oldKey in projects)) throw new ProjectKeyRenameError('not-found', `no project is registered as "${oldKey}"`);
     validateKeys(oldKey, newKey, projects);
   }
-  if (!opts.dryRun && (await (opts.dashboardAnswers ?? probeDashboard)())) {
+  if (!opts.dryRun && (await opts.dashboardAnswers())) {
     throw new ProjectKeyRenameError(
       'dashboard-running',
       'the dashboard is running: stop it with `pan down`, run the rename, then start it with `pan up`',

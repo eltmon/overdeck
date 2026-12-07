@@ -21,7 +21,8 @@ export type { RenameKeyPlan } from './plan.js';
 export interface RenameProjectKeyOptions {
   dryRun: boolean;
   overdeckHome?: string;
-  dashboardAnswers?: () => Promise<boolean>;
+  /** True when a dashboard answers on this machine (see PlanProjectKeyRenameOptions). */
+  dashboardAnswers: () => Promise<boolean>;
   /** Test seam: the steps to run instead of the real stores. */
   steps?: readonly RenameKeyStep[];
 }

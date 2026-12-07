@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { projectRenameKeyCommand } from '../../../src/cli/commands/project-rename-key.js';
+import { dashboardAnswersHealth, projectRenameKeyCommand } from '../../../src/cli/commands/project-rename-key.js';
 import { renameProjectKey, type RenameProjectKeyResult } from '../../../src/lib/projects/rename-key/index.js';
 import { registryRewrite } from '../../../src/lib/projects/rename-key/registry.js';
 import type { RenameKeyStep } from '../../../src/lib/projects/rename-key/types.js';
@@ -47,7 +47,7 @@ describe('pan project rename-key (PAN-6230 W21)', () => {
   it('--dry-run prints one would-move line per step with its count and passes dryRun through', async () => {
     const rename = vi.fn(async () => ({ plan: plan(), applied: false, completed: [] }));
     await projectRenameKeyCommand('old-key', 'new-key', { dryRun: true }, rename);
-    expect(rename).toHaveBeenCalledWith('old-key', 'new-key', { dryRun: true });
+    expect(rename).toHaveBeenCalledWith('old-key', 'new-key', expect.objectContaining({ dryRun: true }));
     expect(plain(out)).toEqual([
       'would move overdeck.db + projects.yaml: 3',
       'would move memory home: 2 (merge)',
@@ -87,7 +87,7 @@ describe('pan project rename-key (PAN-6230 W21)', () => {
       { name: 'files', preflight: async () => ({ step: 'files', count: 1 }), apply: async () => { applied.push('files'); } },
     ];
     const run = (_old: string, _new: string, opts: { dryRun: boolean }) =>
-      renameProjectKey('old-key', 'new-key', { ...opts, overdeckHome: home, steps, dashboardAnswers: async () => false });
+      renameProjectKey('old-key', 'new-key', { dryRun: opts.dryRun, overdeckHome: home, steps, dashboardAnswers: async () => false });
 
     await projectRenameKeyCommand('old-key', 'new-key', {}, run);
     expect(process.exitCode).toBe(1);
@@ -103,5 +103,26 @@ describe('pan project rename-key (PAN-6230 W21)', () => {
     expect(applied).toEqual(['registry', 'memory', 'files']);
     expect(plain(out)).toContain('✓ Renamed project key: old-key → new-key');
     expect(plain(out)).toContain('Resumed an earlier run.');
+  });
+});
+
+describe('dashboardAnswersHealth (PAN-6230 NFR-3)', () => {
+  const refused = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+
+  it('counts any health answer as running, except a gateway reporting its upstream down', async () => {
+    await expect(dashboardAnswersHealth(async () => new Response('{}', { status: 200 }))).resolves.toBe(true);
+    await expect(dashboardAnswersHealth(async () => new Response('', { status: 401 }))).resolves.toBe(true);
+    await expect(dashboardAnswersHealth(async () => new Response('', { status: 502 }))).resolves.toBe(false);
+    await expect(dashboardAnswersHealth(async () => new Response('', { status: 504 }))).resolves.toBe(false);
+  });
+
+  it('treats a connection that was never made as stopped', async () => {
+    await expect(dashboardAnswersHealth(async () => { throw refused(); })).resolves.toBe(false);
+  });
+
+  it('refuses when it cannot tell (a timeout), naming pan down', async () => {
+    const timeout = Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' });
+    await expect(dashboardAnswersHealth(async () => { throw timeout; })).rejects.toMatchObject({ reason: 'dashboard-running' });
+    await expect(dashboardAnswersHealth(async () => { throw timeout; })).rejects.toThrow('pan down');
   });
 });

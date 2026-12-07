@@ -65,18 +65,18 @@ describe('former_keys helpers', () => {
 
 describe('planProjectKeyRename', () => {
   it('rejects an invalid new key', async () => {
-    expect(await reason(planProjectKeyRename('old-key', 'Bad.Key', { dryRun: true, steps: [], overdeckHome: home }))).toBe('invalid');
+    expect(await reason(planProjectKeyRename('old-key', 'Bad.Key', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard }))).toBe('invalid');
   });
 
   it('rejects an unknown old key', async () => {
-    expect(await reason(planProjectKeyRename('nope', 'new-key', { dryRun: true, steps: [], overdeckHome: home }))).toBe('not-found');
+    expect(await reason(planProjectKeyRename('nope', 'new-key', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard }))).toBe('not-found');
   });
 
   it('rejects a new key equal to another project\'s key or display name ignoring case, but accepts its own name', async () => {
-    expect(await reason(planProjectKeyRename('old-key', 'krux', { dryRun: true, steps: [], overdeckHome: home }))).toBe('conflict');
+    expect(await reason(planProjectKeyRename('old-key', 'krux', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard }))).toBe('conflict');
     writeRegistry(`${REGISTRY}  third:\n    name: Shiny\n    path: /p/shiny\n`);
-    expect(await reason(planProjectKeyRename('old-key', 'shiny', { dryRun: true, steps: [], overdeckHome: home }))).toBe('conflict');
-    const own = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps: [], overdeckHome: home });
+    expect(await reason(planProjectKeyRename('old-key', 'shiny', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard }))).toBe('conflict');
+    const own = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard });
     expect(own.ctx).toEqual({ oldKey: 'old-key', newKey: 'overdeck', overdeckHome: home, resume: false });
   });
 
@@ -98,7 +98,7 @@ describe('planProjectKeyRename', () => {
 
   it('detects resume mode when the old key is gone and the new key lists it in former_keys', async () => {
     writeRegistry('projects:\n  overdeck:\n    name: overdeck\n    path: /p/overdeck\n    former_keys: [old-key]\n');
-    const plan = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps: [], overdeckHome: home });
+    const plan = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps: [], overdeckHome: home, dashboardAnswers: noDashboard });
     expect(plan.ctx.resume).toBe(true);
   });
 
@@ -108,7 +108,7 @@ describe('planProjectKeyRename', () => {
       { name: 'a', preflight: async () => ({ step: 'a', count: 2 }), apply: async () => { throw new Error('apply must not run'); } },
       { name: 'b', preflight: async () => ({ step: 'b', count: 0, refusal: 'target exists' }), apply: async () => { throw new Error('apply must not run'); } },
     ];
-    const plan = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps, overdeckHome: home });
+    const plan = await planProjectKeyRename('old-key', 'overdeck', { dryRun: true, steps, overdeckHome: home, dashboardAnswers: noDashboard });
     expect(plan.rows).toEqual([{ step: 'a', count: 2 }, { step: 'b', count: 0, refusal: 'target exists' }]);
     expect(plan.refusals).toEqual(['b: target exists']);
     expect(readFileSync(join(home, 'projects.yaml'), 'utf-8')).toBe(before);
