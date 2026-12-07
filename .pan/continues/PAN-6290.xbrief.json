@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6290",
   "created": "2026-12-07T14:27:04.343Z",
-  "updated": "2026-12-07T14:27:04.343Z",
+  "updated": "2026-12-07T14:28:26.254Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -10,9 +10,22 @@
   "sessionHistory": [],
   "items": {
     "inspect-record-lock": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6290",
-      "claimedAt": "2026-12-07T14:27:04.343Z"
+      "claimedAt": "2026-12-07T14:27:04.343Z",
+      "doneAt": "2026-12-07T14:28:26.254Z"
+    },
+    "inspect-record-lock.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:28:26.254Z"
+    },
+    "inspect-record-lock.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:28:26.254Z"
+    },
+    "inspect-record-lock.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T14:28:26.254Z"
     }
   }
 }
