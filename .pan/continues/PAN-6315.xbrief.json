@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6315",
   "created": "2026-12-07T23:09:04.131Z",
-  "updated": "2026-12-07T23:11:31.521Z",
+  "updated": "2026-12-07T23:11:40.355Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -26,6 +26,11 @@
     "finalize-message.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T23:11:31.521Z"
+    },
+    "prd-case-finalize": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6315",
+      "claimedAt": "2026-12-07T23:11:40.354Z"
     }
   }
 }
