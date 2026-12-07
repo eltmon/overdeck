@@ -166,6 +166,27 @@ const defaultClientDeps: BrowserBridgeClientDeps = {
   warn: (message) => console.warn(message),
 };
 
+/** An upgrade that does not answer within this long fails, so the next heartbeat tries again. */
+export const BRIDGE_OPEN_TIMEOUT_MS = 15_000;
+
+/** `open`, failing after BRIDGE_OPEN_TIMEOUT_MS; a socket that opens after that is closed. */
+async function openWithin(open: Promise<WebSocket>): Promise<WebSocket> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      timedOut = true;
+      reject(new Error('the browser bridge upgrade did not answer'));
+    }, BRIDGE_OPEN_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([open, timeout]);
+  } finally {
+    clearTimeout(timer);
+    if (timedOut) void open.then((late) => late.terminate(), () => undefined);
+  }
+}
+
 const frameBytes = (data: unknown): number =>
   Buffer.isBuffer(data) ? data.length : Array.isArray(data) ? data.reduce((sum: number, chunk: Buffer) => sum + chunk.length, 0) : Buffer.byteLength(String(data));
 
@@ -191,7 +212,7 @@ export class BrowserBridgeClient {
     if (this.bridges.has(environmentId) || this.opening.has(environmentId) || this.unsupported.has(environmentId)) return;
     this.opening.add(environmentId);
     try {
-      const ws = await this.deps.open(link);
+      const ws = await openWithin(this.deps.open(link));
       this.bridges.set(environmentId, ws);
       ws.on('message', (data, isBinary) => {
         if (!isBinary) void this.answer(ws, link, data);

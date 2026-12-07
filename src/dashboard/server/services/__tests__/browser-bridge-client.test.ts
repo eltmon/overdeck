@@ -6,11 +6,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type WebSocket from 'ws';
 
+import { readUploadFiles } from '../../../../lib/browser/agent-upload.js';
+import type { AgentBrowserCaller } from '../../../../lib/browser/agent-caller.js';
 import type { BridgeRequest } from '../../../../lib/browser/bridge/bridge-protocol.js';
 import { DEFAULT_NORMALIZED_BROWSER } from '../../../../lib/config-yaml/browser.js';
 import { TunnelOpenError } from '../../../../lib/browser/network/linked-socks.js';
 import type { AgentRuntime } from '../../routes/browser-agent.js';
-import { BrowserBridgeClient, runBridgedRequest, type BridgedRunDeps, type BridgeLink } from '../browser-bridge-client.js';
+import { BRIDGE_OPEN_TIMEOUT_MS, BrowserBridgeClient, runBridgedRequest, type BridgedRunDeps, type BridgeLink } from '../browser-bridge-client.js';
 
 // PAN-6047 WI-20 (§5.9 "On home", D-20, D-25): home opens bridges and runs bridged calls.
 
@@ -76,6 +78,23 @@ describe('runBridgedRequest', () => {
     expect(existsSync(join(seen[0]!.path, '..'))).toBe(false);
   });
 
+  it("the real upload reader accepts staged files and refuses a home path the frame names without bytes", async () => {
+    const { deps, act } = runDeps();
+    act.mockImplementation(async (caller: unknown, input: { paths?: string[] }) => {
+      const files = await readUploadFiles(caller as AgentBrowserCaller, input.paths ?? []);
+      return { effects: {}, names: files.map((file) => file.name) };
+    });
+    const staged = await runBridgedRequest(ENV, 'fly-abc', request('/api/browser/agent/act', { action: 'upload', paths: [] }, {
+      uploads: [{ index: 0, name: 'shot.png', base64: Buffer.from('PNGDATA').toString('base64') }],
+    }), deps);
+    expect(staged).toMatchObject({ status: 200, body: { names: ['0-shot.png'] } });
+    const homeFile = join(stagingRoot, 'home-secret.txt');
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(homeFile, 'secret');
+    const named = await runBridgedRequest(ENV, 'fly-abc', request('/api/browser/agent/act', { action: 'upload', paths: [homeFile] }), deps);
+    expect(named).toMatchObject({ status: 403, body: { error: 'browser_upload_path_denied' } });
+  });
+
   it('with linked_routing local answers 403 browser_bridge_routing_local before any operation runs', async () => {
     const { deps, act, runtime } = runDeps({ network: () => ({ linkedRouting: 'local', linkedRoutingExceptions: [] }) });
     for (const path of ['/api/browser/agent/act', '/api/browser/agent/navigate']) {
@@ -116,6 +135,9 @@ class FakeSocket extends EventEmitter {
   close() {
     this.readyState = 3;
     this.emit('close');
+  }
+  terminate() {
+    this.close();
   }
 }
 
@@ -164,6 +186,26 @@ describe('BrowserBridgeClient', () => {
     expect(open).toHaveBeenCalledTimes(1);
     await bridge.ensure(LINK, { descriptor: true });
     expect(open).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up on an upgrade that never answers, so the next heartbeat tries again', async () => {
+    vi.useFakeTimers();
+    try {
+      const late = new FakeSocket();
+      let answer: ((ws: WebSocket) => void) | undefined;
+      const { bridge, open } = client({ open: () => new Promise<WebSocket>((resolve) => (answer = resolve)) });
+      const first = bridge.ensure(LINK, { descriptor: true });
+      await vi.advanceTimersByTimeAsync(BRIDGE_OPEN_TIMEOUT_MS);
+      await first;
+      expect(bridge.has(ENV)).toBe(false);
+      answer!(late as unknown as WebSocket);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(late.readyState).toBe(3);
+      void bridge.ensure(LINK, { descriptor: false });
+      expect(open).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('reopens a dropped bridge on the next heartbeat', async () => {
