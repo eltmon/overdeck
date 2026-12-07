@@ -60,7 +60,7 @@ export function submitReasonText(reason: SharedSubmitReason | undefined): string
     case 'grant_revoked':
       return 'You can no longer send prompts directly.';
     case 'queue_full': return 'The queue is full. Try again later.';
-    case 'invalid_prompt': return 'Prompts cannot be empty or start with /, ! or #.';
+    case 'invalid_prompt': return 'Prompts cannot be empty, start with /, ! or #, or contain control characters.';
     case 'too_long': return 'Prompts can be at most 8,000 characters.';
     case 'delivery_refused': return 'The host could not deliver your prompt.';
     case 'delivery_unknown': return 'The host may not have delivered your prompt.';
@@ -195,7 +195,7 @@ function SharedComposer(props: SharedJoin) {
         )}
         {status ? <p role="status" className="text-xs text-muted-foreground">{status}</p> : null}
       </div>
-      {(controller || contributor) && refusal === 'invalid_prompt' ? <p className="text-xs text-muted-foreground">Prompts cannot start with /, ! or #.</p> : null}
+      {(controller || contributor) && refusal === 'invalid_prompt' ? <p className="text-xs text-muted-foreground">Prompts cannot start with /, ! or #, or contain control characters.</p> : null}
       {props.draftSentNotice ? <p role="status" className="text-xs text-muted-foreground">The host sent your suggestion.</p> : null}
     </div>
   );

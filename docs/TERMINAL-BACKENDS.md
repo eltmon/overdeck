@@ -999,6 +999,13 @@ held-for-menu cases log a single `console.warn` line prefixed `[herdr-submit]`. 
 Herdr-detected harness, and any Claude Code prompt that carries `options.wait`, still goes through
 `agent.prompt` unchanged.
 
+Message text is sanitized before it reaches a pane on either backend (`sanitizePanePasteText` in
+`src/lib/terminal-backends/pane-paste-text.ts`, PAN-6231): `\r\n` and a lone `\r` become `\n`, and
+every other control character except tab and newline becomes U+FFFD. The tmux paste (`sendKeys`,
+`sendKeysDedup`), `pasteAndSubmitHerdrPane`, `agent.prompt`, the PTY supervisor, the remote tmux
+paste and the Pi ask modal's free-text answer all apply it; the Codex notify hook applies the same
+rule to queued mail. Single keys (Enter, Escape, the steer chord) use their own key sends.
+
 ### Steer submit (`PromptOptions.submit`, PAN-4292)
 
 `prompt()` takes `submit: 'enter' | 'steer'` (default `enter`). `steer` finishes the prompt with

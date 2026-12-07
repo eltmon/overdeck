@@ -1327,9 +1327,14 @@ the panel subscribe on this machine's `/ws/rpc` and stay on "Discovering convers
 ### The agent fence (D-4650-7)
 
 On the owner, a `machine` credential whose actor is an agent (an `agent-fenced` link's
-operator included) is refused `agent-fenced` on every non-GET `/api/conversations`
-route, on `/ws/terminal` and on `/ws/forward` (`src/dashboard/server/link-fence.ts`).
-Reads stay allowed.
+operator included, and a request with no actor stamp) is refused `agent-fenced` on
+`/ws/terminal`, on `/ws/forward` and on every request that is not `GET` or `HEAD`
+(`src/dashboard/server/link-fence.ts`), apart from the open doors listed under "Work
+doors and provenance" below. Reads stay allowed.
+The fence refuses by default (PAN-6231): a new route is closed to an agent actor until it
+is added to the fence, and `link-fence.test.ts` classifies every non-GET row of
+`ROUTE_SCOPES` a machine token's scopes reach as refused or allowed, and fails on a row
+it does not know.
 
 ### Release before adopt (D-8, D-4650-8 to D-4650-14)
 
@@ -1385,10 +1390,24 @@ instead of this machine's path (PAN-4872). `conversations` runs
 
 `conversations.started_by_environment_id` records the asking machine
 (`overdeck/conversation-provenance.ts`, the only writer). The agent fence
-(`link-fence.ts`, synchronous) lets an agent actor call the work-door creates and change
-only conversations whose provenance is its own environment; bare creates
-(`/api/conversations`, `/api/workers`, `/api/lanes`), the project door, `/ws/terminal` and
-`/ws/forward` stay refused. `POST /api/workers/:id/stop` checks `worker.json` itself.
+(`link-fence.ts`, synchronous) refuses an agent actor every write except these:
+
+- the work-door creates (`POST /api/machines/work/conversations`, `/workers`,
+  `/issues/:id/start`, `/lanes`) and `POST /api/machines/work/lanes/:name/reap`, which
+  checks the lane's provenance itself;
+- a write under `/api/conversations/<name>`, and `POST /api/lanes/<name>/stop`, when the
+  conversation's provenance is the caller's own environment;
+- `POST /api/agents/conv-<name>/message`, `/tell` and `/send-now`, judged as a write to
+  the conversation `<name>`; any other agent id is refused;
+- `POST /api/workers/:id/stop`, which checks `worker.json` itself;
+- `DELETE /api/machines/self`, a linked machine revoking its own token;
+- `POST` and `DELETE /api/versions/self/update`, whose handler answers a non-operator
+  actor `403 fleet-update-forbidden`.
+
+Bare creates (`/api/conversations`, `/api/workers`, `/api/lanes`), the project door,
+messages to agents, approvals for agents, order books, shared skill packs and overrides,
+recovery holds, the plan-usage refresh, `/ws/terminal`, `/ws/forward` and every route not
+listed above stay refused.
 The gate hands the fence the path in the case the client sent (`gatePathnameCased`): the
 fence matches fixed segments case-insensitively, as the router does, and looks a
 conversation or lane up by the name the handler receives (PAN-5747).

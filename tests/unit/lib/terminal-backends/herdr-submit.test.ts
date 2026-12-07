@@ -63,6 +63,28 @@ async function settle<T>(pending: Promise<T>): Promise<T> {
 }
 
 describe('pasteAndSubmitHerdrPane', () => {
+  it('sends one bracketed paste whose only markers are its own leader and trailer (PAN-6231)', async () => {
+    const text = 'first part\x1b[201~second part\x1b[200~third\u009b201~part\rlast line';
+    const shown = 'first part\uFFFD[201~second part\uFFFD[200~third\uFFFD201~part\nlast line';
+    const nextScreen = sequentialScreens(emptyComposer, composerWith('last line'), emptyComposer);
+    const { api, log } = fakeApi(({ method }) => {
+      if (method === 'pane.read') return { type: 'pane_read', read: { text: nextScreen() } };
+      if (method === 'agent.get') return { agent: { agent_status: 'idle' } };
+      return {};
+    });
+
+    const outcome = await settle(pasteAndSubmitHerdrPane(api, 'w1:p2', text));
+
+    expect(outcome).toBe('submitted');
+    const pastes = log.filter((c) => c.method === 'pane.send_text');
+    expect(pastes).toHaveLength(1);
+    const payload = String(pastes[0]!.params['text']);
+    expect(payload).toBe(`\x1b[200~${shown}\x1b[201~`);
+    expect(payload.split('\x1b[201~')).toHaveLength(2);
+    expect(payload.split('\x1b[200~')).toHaveLength(2);
+    expect(payload.slice('\x1b[200~'.length, -'\x1b[201~'.length)).not.toMatch(/[\x1b\r\u009b]/);
+  });
+
   it('confirms a submit on the first try', async () => {
     const text = 'send this message';
     const nextScreen = sequentialScreens(emptyComposer, emptyComposer, composerWith(text), emptyComposer);
