@@ -4,17 +4,17 @@
     "created": "2026-12-06T22:44:33Z",
     "author": "overdeck/0.0.0",
     "description": "Plan for PAN-6239: Skills button on every conversation and issue agent: see which skills are active, who can run them, and add or remove them",
-    "updated": "2026-12-06T22:47:41.860Z"
+    "updated": "2026-12-06T23:21:48.734Z"
   },
   "plan": {
     "id": "pan-6239",
     "title": "Skills button on every conversation and issue agent: see which skills are active, who can run them, and add or remove them",
-    "status": "proposed",
+    "status": "running",
     "uid": "e80b4d0b-f15a-42f8-aef9-66daf23ba51d",
     "author": "agent:claude-opus-5-5",
-    "sequence": 2,
+    "sequence": 5,
     "created": "2026-12-06T22:44:33Z",
-    "updated": "2026-12-06T22:47:41.860Z",
+    "updated": "2026-12-06T23:21:48.734Z",
     "references": [
       {
         "uri": "https://github.com/eltmon/overdeck/issues/6239",
@@ -1230,5 +1230,5 @@
       }
     ]
   },
-  "status": "proposed"
+  "status": "active"
 }
