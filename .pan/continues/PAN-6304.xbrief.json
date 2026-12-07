@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6304",
   "created": "2026-12-07T21:43:24.351Z",
-  "updated": "2026-12-07T22:01:10.189Z",
+  "updated": "2026-12-07T22:06:49.113Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -50,9 +50,22 @@
       "doneAt": "2026-12-07T22:01:03.116Z"
     },
     "transports-isolated-flag": {
-      "status": "in_progress",
+      "status": "completed",
       "claimedBy": "agent-pan-6304",
-      "claimedAt": "2026-12-07T22:01:10.189Z"
+      "claimedAt": "2026-12-07T22:01:10.189Z",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac1": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac2": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
+    },
+    "transports-isolated-flag.ac3": {
+      "status": "completed",
+      "doneAt": "2026-12-07T22:06:49.113Z"
     }
   }
 }
