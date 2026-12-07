@@ -2,7 +2,7 @@
   "version": "1",
   "issueId": "PAN-6051",
   "created": "2026-12-07T10:49:16.723Z",
-  "updated": "2026-12-07T12:13:43.551Z",
+  "updated": "2026-12-07T13:00:33.845Z",
   "gitState": {},
   "decisions": [],
   "hazards": [],
@@ -406,6 +406,11 @@
     "android-plugin.ac3": {
       "status": "completed",
       "doneAt": "2026-12-07T12:13:43.551Z"
+    },
+    "docs": {
+      "status": "in_progress",
+      "claimedBy": "agent-pan-6051",
+      "claimedAt": "2026-12-07T13:00:33.844Z"
     }
   }
 }
