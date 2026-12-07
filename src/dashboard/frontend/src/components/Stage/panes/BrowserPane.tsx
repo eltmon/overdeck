@@ -306,6 +306,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                 onDropFiles={drop.onDropFiles}
                 onDropExplorer={drop.onDropExplorer}
                 onDragState={drop.onDragState}
+                onKeyIntercept={credentials.onKeyIntercept}
                 overlay={
                   <>
                     {overlayMessage ? (
@@ -348,7 +349,7 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
                       onDashboardHandoffDone={() => setDashboardHandoff(null)}
                       onError={setPromptError}
                     />
-                    <BrowserCredentialLayer credentials={credentials} />
+                    <BrowserCredentialLayer credentials={credentials} toLocal={(box) => streamRef.current?.pageBoxToLocal(box) ?? null} />
                     <BrowserNavStatus />
                     <BrowserZoomIndicator />
                     <BrowserDropOverlay />

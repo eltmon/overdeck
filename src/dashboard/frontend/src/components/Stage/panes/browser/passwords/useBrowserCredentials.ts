@@ -30,6 +30,10 @@ export interface BrowserCredentialsSnapshot {
   /** The one-line reason the last fill did not happen, for the field it was meant for. */
   readonly fillError: { readonly fieldToken: string; readonly reason: string } | null
   readonly passkey: BrowserPasskeyRequest | null
+  /** The highlighted fill-dropdown row. */
+  readonly highlight: number
+  /** A fill that needs the system password first (D-9); the dialog asks, then resends it with the ticket. */
+  readonly reauthFill: { readonly fieldToken: string; readonly entryId: string } | null
 }
 
 export interface BrowserCredentials extends BrowserCredentialsSnapshot {
@@ -39,7 +43,36 @@ export interface BrowserCredentials extends BrowserCredentialsSnapshot {
   readonly onOutput: (output: BrowserViewerOutput) => void
   readonly answerSave: (action: BrowserPasswordSavePromptAction, username?: string) => void
   readonly reopenSavePrompt: () => void
+  /** Fills a saved login into the focused field; `fillTicket` comes from a fill re-auth. */
+  readonly fill: (entryId: string, fillTicket?: string) => void
+  /** Escape in the dropdown, or a click away. */
+  readonly dismissField: () => void
+  readonly setHighlight: (index: number) => void
+  /** Ends the system-password step: resend the fill with a ticket, or drop it (null). */
+  readonly finishReauth: (fillTicket: string | null) => void
+  /** BrowserStreamView's key hook: true when the dropdown took the key, so it does not reach the page. */
+  readonly onKeyIntercept: (event: { readonly key: string }) => boolean
 }
+
+/** §5.10: the one line under the field when a fill did not happen. */
+export function fillFailureMessage(reason: string): string {
+  switch (reason) {
+    case 'field-gone':
+    case 'not-visible':
+      return 'That field is no longer on the page.'
+    case 'not-editable':
+      return 'That field cannot be edited.'
+    case 'username-mismatch':
+      return 'This form is for another account.'
+    case 'origin-changed':
+      return 'The page changed. Try again.'
+    default:
+      return 'Saved passwords are not available on this machine.'
+  }
+}
+
+let fillSequence = 0
+const nextRequestId = () => `fill-${Date.now().toString(36)}-${(fillSequence += 1)}`
 
 const EMPTY = (tabId: string | null): BrowserCredentialsSnapshot => ({
   tabId,
@@ -48,6 +81,8 @@ const EMPTY = (tabId: string | null): BrowserCredentialsSnapshot => ({
   field: null,
   fillError: null,
   passkey: null,
+  highlight: 0,
+  reauthFill: null,
 })
 
 export const BrowserCredentialsContext = createContext<BrowserCredentials | null>(null)
@@ -64,6 +99,8 @@ export function useBrowserCredentials({
   readonly tabId: string | null
 }): BrowserCredentials {
   const [stored, setStored] = useState<BrowserCredentialsSnapshot>(() => EMPTY(tabId))
+  // The fills sent and not yet answered, so a `reauth-required` answer knows what to resend.
+  const [pendingFill] = useState(() => new Map<string, { readonly fieldToken: string; readonly entryId: string }>())
   // A tab change starts empty; the server re-sends a pending prompt to the new stream on attach.
   const snapshot = stored.tabId === tabId ? stored : EMPTY(tabId)
   const isController = control?.controller === 'you'
@@ -79,19 +116,65 @@ export function useBrowserCredentials({
         promptOpen: output.prompt !== null && (current.savePrompt?.promptId !== output.prompt.promptId || current.promptOpen),
       }))
     } else if (output.type === 'passwordField') {
-      update((current) => ({ ...current, field: output.field, fillError: null }))
+      update((current) => ({ ...current, field: output.field, fillError: null, highlight: 0 }))
     } else if (output.type === 'passwordFillResult') {
-      update((current) => ({
-        ...current,
-        fillError: output.ok || !current.field ? null : { fieldToken: current.field.fieldToken, reason: output.reason ?? 'field-gone' },
-        field: output.ok ? null : current.field,
-      }))
+      const pending = pendingFill.get(output.requestId)
+      pendingFill.delete(output.requestId)
+      update((current) => {
+        if (output.ok) return { ...current, field: null, fillError: null }
+        if (output.reason === 'reauth-required' && pending) return { ...current, reauthFill: pending }
+        const fieldToken = current.field?.fieldToken ?? pending?.fieldToken
+        return { ...current, fillError: fieldToken ? { fieldToken, reason: output.reason ?? 'field-gone' } : null }
+      })
     } else if (output.type === 'passkeyRequest') {
       update((current) => ({ ...current, passkey: output.request }))
     } else if (output.type === 'control' && output.controller !== 'you') {
       // Only the controller sees the dropdown.
-      update((current) => ({ ...current, field: null, fillError: null }))
+      update((current) => ({ ...current, field: null, fillError: null, reauthFill: null }))
     }
+  }
+
+  const fill = (entryId: string, fillTicket?: string) => {
+    const field = snapshot.field ?? (snapshot.reauthFill ? { fieldToken: snapshot.reauthFill.fieldToken } : null)
+    if (!field || !isController) return
+    const requestId = nextRequestId()
+    pendingFill.set(requestId, { fieldToken: field.fieldToken, entryId })
+    send({ type: 'passwordFill', requestId, fieldToken: field.fieldToken, entryId, ...(fillTicket ? { fillTicket } : {}) })
+  }
+
+  const dismissField = () => {
+    const field = snapshot.field
+    if (!field) return
+    send({ type: 'passwordFieldDismiss', fieldToken: field.fieldToken })
+    update((current) => ({ ...current, field: null, fillError: null }))
+  }
+
+  const finishReauth = (fillTicket: string | null) => {
+    const pending = snapshot.reauthFill
+    update((current) => ({ ...current, reauthFill: null }))
+    if (pending && fillTicket) fill(pending.entryId, fillTicket)
+  }
+
+  const setHighlight = (index: number) => update((current) => ({ ...current, highlight: index }))
+
+  const onKeyIntercept = (event: { readonly key: string }) => {
+    const suggestions = snapshot.field?.suggestions ?? []
+    if (!isController || suggestions.length === 0 || snapshot.reauthFill) return false
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setHighlight((snapshot.highlight + step + suggestions.length) % suggestions.length)
+      return true
+    }
+    if (event.key === 'Enter') {
+      const entry = suggestions[snapshot.highlight] ?? suggestions[0]
+      if (entry) fill(entry.entryId)
+      return true
+    }
+    if (event.key === 'Escape') {
+      dismissField()
+      return true
+    }
+    return false
   }
 
   const answerSave = (action: BrowserPasswordSavePromptAction, username?: string) => {
@@ -104,5 +187,17 @@ export function useBrowserCredentials({
 
   const reopenSavePrompt = () => update((current) => ({ ...current, promptOpen: current.savePrompt !== null }))
 
-  return { ...snapshot, isController, send, onOutput, answerSave, reopenSavePrompt }
+  return {
+    ...snapshot,
+    isController,
+    send,
+    onOutput,
+    answerSave,
+    reopenSavePrompt,
+    fill,
+    dismissField,
+    setHighlight,
+    finishReauth,
+    onKeyIntercept,
+  }
 }
