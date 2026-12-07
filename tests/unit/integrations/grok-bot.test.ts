@@ -34,6 +34,14 @@ describe('integrations/grok-bot manifest', () => {
     expect(plugin.description.length).toBeGreaterThan(0);
   });
 
+  // PAN-6235 WI-7 (FR-3): plugin.json names the logo. PAN-6237 keeps Grok Bot's own plated copy.
+  it('plugin.json names the Overdeck logo and the file exists', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+
+    expect(plugin.logo).toBe('assets/logo.svg');
+    expect(existsSync(new URL(`../../../integrations/grok-bot/${plugin.logo}`, import.meta.url))).toBe(true);
+  });
+
   it('the shared skill copy exists', () => {
     expect(existsSync(skillPath)).toBe(true);
   });

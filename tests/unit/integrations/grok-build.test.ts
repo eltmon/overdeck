@@ -29,6 +29,14 @@ describe('integrations/grok-build manifest', () => {
     expect(plugin.description.length).toBeGreaterThan(0);
   });
 
+  // PAN-6235 WI-7 (FR-3): the logo is the shared copy written by sync-skill.mjs.
+  it('plugin.json names the Overdeck logo and the file exists', () => {
+    const plugin = JSON.parse(readFileSync(pluginJsonPath, 'utf-8'));
+
+    expect(plugin.logo).toBe('assets/logo.svg');
+    expect(existsSync(new URL(`../../../integrations/grok-build/${plugin.logo}`, import.meta.url))).toBe(true);
+  });
+
   it('.mcp.json matches grokBuildMcpJson with exactly one server named overdeck', () => {
     const text = readFileSync(mcpJsonPath, 'utf-8');
 
