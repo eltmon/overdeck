@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "overdeck": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@overdeck/core@0.94.1", "mcp", "connector", "serve", "--stdio"]
+    }
+  }
+}

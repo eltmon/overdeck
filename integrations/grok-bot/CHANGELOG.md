@@ -6,3 +6,4 @@
 - The shared `overdeck` skill.
 - xAI Responses API examples in TypeScript and Python.
 - README leads with "Connect in one paste".
+- The Overdeck logo (`assets/logo.svg`), copied from `integrations/shared/logo.svg`.

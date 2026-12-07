@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // PAN-4927 W-INT0 (FR-15): one Overdeck skill for every integration.
-// Copies integrations/shared/SKILL.md to integrations/<platform>/skills/overdeck/SKILL.md.
+// PAN-6235 (FR-3): one Overdeck logo for every plugin that shows one.
+// Copies integrations/shared/SKILL.md to integrations/<platform>/skills/overdeck/SKILL.md
+// and integrations/shared/logo.svg to integrations/<platform>/assets/logo.svg.
 // --check writes nothing and exits 1 when a copy differs or is missing.
 // --root <dir> runs against another repository root (tests).
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -8,9 +10,14 @@ import { dirname, join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 
-const PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot'];
-const SOURCE = 'integrations/shared/SKILL.md';
-const copyPath = (platform) => `integrations/${platform}/skills/overdeck/SKILL.md`;
+const SKILL_SOURCE = 'integrations/shared/SKILL.md';
+const LOGO_SOURCE = 'integrations/shared/logo.svg';
+const SKILL_PLATFORMS = ['hermes', 'openclaw', 'grok-build', 'grok-bot', 'claude-code', 'codex'];
+const LOGO_PLATFORMS = ['claude-code', 'codex', 'grok-build', 'grok-bot'];
+const COPIES = [
+  ...SKILL_PLATFORMS.map((p) => ({ source: SKILL_SOURCE, path: `integrations/${p}/skills/overdeck/SKILL.md` })),
+  ...LOGO_PLATFORMS.map((p) => ({ source: LOGO_SOURCE, path: `integrations/${p}/assets/logo.svg` })),
+];
 
 function parseArgs(argv) {
   let check = false;
@@ -37,23 +44,24 @@ if (!parsed) {
 } else {
   const root = parsed.root ?? fileURLToPath(new URL('../..', import.meta.url));
 
-  let source;
-  try {
-    source = await readFile(join(root, SOURCE));
-  } catch {
-    console.error(`✗ missing ${SOURCE}`);
-    process.exitCode = 1;
+  const sources = new Map();
+  for (const source of new Set(COPIES.map((c) => c.source))) {
+    try {
+      sources.set(source, await readFile(join(root, source)));
+    } catch {
+      console.error(`✗ missing ${source}`);
+      process.exitCode = 1;
+    }
   }
 
-  if (source !== undefined) {
+  if (process.exitCode !== 1) {
     const copies = await Promise.all(
-      PLATFORMS.map(async (platform) => {
-        const path = copyPath(platform);
+      COPIES.map(async ({ source, path }) => {
         try {
           const copy = await readFile(join(root, path));
-          return { platform, path, copy };
+          return { source, path, copy };
         } catch (err) {
-          if (err.code === 'ENOENT') return { platform, path, copy: null };
+          if (err.code === 'ENOENT') return { source, path, copy: null };
           throw err;
         }
       })
@@ -61,12 +69,12 @@ if (!parsed) {
 
     if (parsed.check) {
       let drift = false;
-      for (const { path, copy } of copies) {
+      for (const { source, path, copy } of copies) {
         if (copy === null) {
           console.error(`✗ ${path} is missing`);
           drift = true;
-        } else if (!copy.equals(source)) {
-          console.error(`✗ ${path} differs from ${SOURCE}`);
+        } else if (!copy.equals(sources.get(source))) {
+          console.error(`✗ ${path} differs from ${source}`);
           drift = true;
         }
       }
@@ -74,20 +82,21 @@ if (!parsed) {
         console.error('run: node integrations/shared/sync-skill.mjs');
         process.exitCode = 1;
       } else {
-        console.log(`✓ 4 skill copies match ${SOURCE}`);
+        console.log(`✓ ${COPIES.length} shared copies match integrations/shared/`);
       }
     } else {
       let updated = 0;
-      for (const { path, copy } of copies) {
-        if (copy === null || !copy.equals(source)) {
+      for (const { source, path, copy } of copies) {
+        const content = sources.get(source);
+        if (copy === null || !copy.equals(content)) {
           const fullPath = join(root, path);
           await mkdir(dirname(fullPath), { recursive: true });
-          await writeFile(fullPath, source);
+          await writeFile(fullPath, content);
           console.log(`updated ${path}`);
           updated += 1;
         }
       }
-      console.log(`skill copies: ${updated} updated, ${4 - updated} unchanged`);
+      console.log(`shared copies: ${updated} updated, ${COPIES.length - updated} unchanged`);
     }
   }
 }
