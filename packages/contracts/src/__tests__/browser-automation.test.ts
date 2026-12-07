@@ -186,9 +186,12 @@ describe("other inputs", () => {
   })
 
   it("lists every error code with its status", () => {
-    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(34)
+    expect(BROWSER_AGENT_ERROR_CODES).toHaveLength(36)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_native_unsupported).toBe(409)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_timeout).toBe(408)
+    // PAN-6048 (WI-18): agents are refused on extension pages and told when an extension is missing.
+    expect(BROWSER_AGENT_ERROR_STATUS.extension_page).toBe(403)
+    expect(BROWSER_AGENT_ERROR_STATUS.extension_not_found).toBe(404)
     expect(BROWSER_AGENT_ERROR_STATUS.browser_result_too_large).toBe(413)
     expect(decodes(BrowserAgentErrorCode, "browser_stale_ref")).toBe(true)
     expect(decodes(BrowserAgentErrorCode, "nope")).toBe(false)

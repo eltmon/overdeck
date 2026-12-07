@@ -7,6 +7,7 @@ import { useCookieImportWizard } from '../lib/cookieImportWizardStore'
 import { collectLeafIds } from '../lib/paneLayout'
 import { usePanesStore } from '../lib/panesStore'
 import { useActiveDock } from './dock/activeDock'
+import { useExtensionDialogs } from './Stage/panes/browser/extensions/extensionDialogStore'
 import { useBrowserPaletteActions } from './palette-browser-actions'
 
 const row = (over: Record<string, unknown> = {}) => ({
@@ -59,7 +60,22 @@ afterEach(() => {
 describe('useBrowserPaletteActions', () => {
   it('lists Open browser and the active conversation dev server', () => {
     const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
-    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open web (:5173)', 'Import cookies…', 'Browser captures'])
+    expect(result.current.map((action) => action.label)).toEqual([
+      'Open browser',
+      'Open web (:5173)',
+      'Import cookies…',
+      'Browser captures',
+      'Browser extensions',
+      'Add browser extension…',
+    ])
+  })
+
+  it('opens the Web Store add dialog from Add browser extension… (PAN-6048)', () => {
+    useExtensionDialogs.getState().close()
+    const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
+    act(() => result.current.find((candidate) => candidate.id === 'browser-add-extension')!.onSelect())
+    expect(useExtensionDialogs.getState().addProfileId).toBe('default')
+    useExtensionDialogs.getState().close()
   })
 
   it('opens the cookie-import wizard with no target (PAN-6045)', () => {
@@ -106,6 +122,13 @@ describe('useBrowserPaletteActions', () => {
       row({ label: 'docs', port: 3000, url: 'http://localhost:3000', machine: { environmentId: 'env-lap', label: 'laptop' } }),
     ]
     const { result } = renderHook(() => useBrowserPaletteActions(vi.fn()))
-    expect(result.current.map((action) => action.label)).toEqual(['Open browser', 'Open laptop docs (:3000)', 'Import cookies…', 'Browser captures'])
+    expect(result.current.map((action) => action.label)).toEqual([
+      'Open browser',
+      'Open laptop docs (:3000)',
+      'Import cookies…',
+      'Browser captures',
+      'Browser extensions',
+      'Add browser extension…',
+    ])
   })
 })

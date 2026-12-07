@@ -53,6 +53,8 @@ export interface PartitionContexts {
     readonly onTabLive: (tab: HostOf) => void;
     readonly onTabGone: (tab: HostOf, closedTab: boolean) => void;
     readonly creating: (profileId: string, host: BrowserExecutionHost) => () => void;
+    /** PAN-6048 (D-16): resolves once the local partition's in-flight tab pages are registered. */
+    readonly settled: (profileId: string) => Promise<void>;
     readonly dispose: () => void;
   };
   readonly openContext: (contexts: BrowserContextsPool, profileId: string, host?: BrowserExecutionHost) => Promise<BrowserContext>;
@@ -181,6 +183,7 @@ export function createPartitionContexts(deps: PartitionContextsDeps): PartitionC
       onTabLive: (tab) => lifecycle.onTabLive({ profileId: idOf(tab) }),
       onTabGone: (tab, closedTab) => lifecycle.onTabGone({ profileId: idOf(tab) }, closedTab),
       creating: (profileId, host) => lifecycle.creating(partitionId(profileId, host)),
+      settled: (profileId) => lifecycle.settled(partitionId(profileId)),
       dispose: () => lifecycle.dispose(),
     },
     openContext,

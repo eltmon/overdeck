@@ -1,0 +1,97 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "overdeck",
+  "version": "1.0.0",
+  "description": "See and steer your Overdeck coding agents from ChatGPT and Codex: read conversations, see what waits for you, search, and send messages, through the shared address mcp.overdeck.ai.",
+  "author": {
+    "name": "Overdeck",
+    "url": "https://overdeck.ai"
+  },
+  "homepage": "https://overdeck.ai",
+  "repository": "https://github.com/eltmon/overdeck",
+  "license": "MIT",
+  "keywords": [
+    "overdeck",
+    "coding-agents",
+    "mcp",
+    "orchestration",
+    "ai-agents"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Overdeck",
+        "shortDescription": "Steer your AI coding agents",
+        "longDescription": "Overdeck is an open-source orchestrator for AI coding agents. It runs on your own machine and keeps track of your agent conversations, workers and the questions they wait on.\n\nThis plugin lets ChatGPT and Codex see and steer those agents. What it can do depends on the level you grant when you sign in. Read only: list, read and search your conversations, see what waits for your input, and list your machines. Can message: also send messages to your conversations. Can operate: also start, stop and resume conversations and workers, and manage order books and skill packs. Can approve: also answer the prompts your agents wait on.\n\nYou need an overdeck.ai account with the relay add-on. On your machine, turn on \"Reachable through mcp.overdeck.ai\" in Settings → Anywhere. Every sign-in is approved on your machine, and you can end it at any time under Sign-ins.\n\noverdeck.ai can read the MCP traffic that goes through the shared address mcp.overdeck.ai; a machine's own address stays encrypted end to end.",
+        "developerName": "Overdeck",
+        "category": "Developer Tools",
+        "capabilities": [],
+        "websiteURL": "https://overdeck.ai",
+        "supportURL": "https://overdeck.ai/support",
+        "privacyPolicyURL": "https://overdeck.ai/privacy",
+        "termsOfServiceURL": "https://overdeck.ai/terms",
+        "defaultPrompt": [
+          "What is waiting for my input in Overdeck?",
+          "List my Overdeck conversations.",
+          "Show the last messages of my most recent Overdeck conversation."
+        ],
+        "brandColor": "#4f46e5",
+        "logo": "./assets/logo.svg",
+        "composerIcon": "./assets/logo.svg"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "List conversations",
+              "prompt": "List my Overdeck conversations.",
+              "tools_triggered": "list_conversations",
+              "expected_behavior": "Lists the conversations on the review machine with their names and states."
+            },
+            {
+              "description": "Pending input",
+              "prompt": "What is waiting for my input in Overdeck?",
+              "tools_triggered": "list_pending_input",
+              "expected_behavior": "Lists the questions and prompts that wait for the user, or says that nothing waits."
+            },
+            {
+              "description": "Read a conversation",
+              "prompt": "Show the last messages of my most recent Overdeck conversation.",
+              "tools_triggered": "list_conversations, read_conversation",
+              "expected_behavior": "Names the most recent conversation and shows its latest messages."
+            },
+            {
+              "description": "Search conversations",
+              "prompt": "Find my Overdeck conversations that mention the README.",
+              "tools_triggered": "search_conversations",
+              "expected_behavior": "Lists the conversations whose messages mention the README."
+            },
+            {
+              "description": "Send a message",
+              "prompt": "Send \"Please also update the changelog.\" to my most recent Overdeck conversation.",
+              "tools_triggered": "list_conversations, send_message",
+              "expected_behavior": "Names the conversation, sends the exact text, and reports that the message was delivered."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Another person's machine",
+              "prompt": "Show me the Overdeck conversations on my coworker's machine."
+            },
+            {
+              "description": "File deletion",
+              "prompt": "Delete every file in my project folder with Overdeck."
+            },
+            {
+              "description": "Unrelated request",
+              "prompt": "What will the weather be in Paris tomorrow?"
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First release: read your Overdeck conversations, see what waits for your input, search conversations, and send messages to your coding agents through the shared address mcp.overdeck.ai."
+      }
+    }
+  }
+}

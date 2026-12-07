@@ -1650,6 +1650,120 @@
     "commit": "3a8da6b4e4c"
   },
   {
+    "local": "packages/contracts/src/browser-extension.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-webstore.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/manifest.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-manifest.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-permission-warnings.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/permissions/browser-extension-permission-summary.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-unsupported-features.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/permission-warnings.ts",
+    "upstream": "orca",
+    "path": "src/renderer/src/components/browser-pane/assemble-chrome/extensions/browser-extension-permission-messages.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/match-pattern.ts",
+    "upstream": "orca",
+    "path": "src/shared/browser/extensions/browser-extension-match-pattern.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/crx.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/archive.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-archive.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/__tests__/crx-fixture.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-crx-fixture.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-download.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/web-store.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-load-directory.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-worker-shim-injection.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/prepare.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/installation/browser-extension-web-accessible-resources.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-locations.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/native-hosts.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/native-messaging/browser-extension-native-host-lookup.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-webstore-updater.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
+    "local": "src/lib/browser/extensions/updater.ts",
+    "upstream": "orca",
+    "path": "src/main/browser/extensions/web-store/browser-extension-held-updates.ts",
+    "commit": "de3f42867ac412d2f819a023a62149933c69a937"
+  },
+  {
     "local": "src/lib/browser/dev-servers/label-proxy.ts",
     "upstream": "orca",
     "path": "src/main/ports/workspace-labels/localhost-worktree-label-proxy.ts",
@@ -1996,6 +2110,54 @@
     "upstream": "orca",
     "path": "src/main/browser-passwords/browser-password-save-prompts.ts",
     "commit": "4fca6c96e54d443511c4e71eb85c4fb7f1fe2ff7"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewSocksListener.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/SocksListener.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/LocalPreviewView.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3TunnelWebView.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/android/app/src/main/java/ai/overdeck/app/OverdeckLocalPreviewPlugin.java",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/android/src/main/java/expo/modules/t3previewtunnel/T3PreviewTunnelModule.kt",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewSocksListener.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3SocksListener.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/LocalPreviewViewController.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3TunnelWebView.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "apps/mobile/ios/App/App/OverdeckLocalPreviewPlugin.swift",
+    "upstream": "t3code",
+    "path": "apps/mobile/modules/t3-preview-tunnel/ios/T3PreviewTunnelModule.swift",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/dashboard/frontend/src/components/Stage/panes/browser/browserTouchInput.ts",
+    "upstream": "t3code",
+    "path": "apps/mobile/src/features/browser/preview-stream.browser.ts",
+    "commit": "a86e3007ef"
+  },
+  {
+    "local": "src/lib/browser/editable-probe.ts",
+    "upstream": "t3code",
+    "path": "apps/server/src/preview/ServerBrowser.ts",
+    "commit": "a86e3007ef"
   },
   {
     "local": "apps/desktop/src/browser/browser-sessions.ts",

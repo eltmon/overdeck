@@ -63,14 +63,19 @@ function authorizeParams(clientId: string, extra: Record<string, string> = {}): 
 }
 
 async function startSignIn(clientId: string, extra: Record<string, string> = {}): Promise<string> {
+  return (await startSignInFull(clientId, extra)).requestId;
+}
+
+/** PAN-6231: the request id and the code the client's page shows (needed to approve). */
+async function startSignInFull(clientId: string, extra: Record<string, string> = {}): Promise<{ requestId: string; code: string }> {
   const outcome = await service.authorize(authorizeParams(clientId, extra));
   if (outcome.kind !== 'page') throw new Error(`authorize gave ${outcome.kind}`);
-  return outcome.requestId;
+  return { requestId: outcome.requestId, code: outcome.approvalCode };
 }
 
 async function approvedCode(clientId: string, level = 'operate'): Promise<string> {
-  const requestId = await startSignIn(clientId, { state: 'st-1' });
-  expect(service.decideApproval(requestId, 'approve', level)).toEqual({ ok: true, status: 'approved' });
+  const { requestId, code } = await startSignInFull(clientId, { state: 'st-1' });
+  expect(service.decideApproval(requestId, 'approve', level, { code })).toEqual({ ok: true, status: 'approved' });
   const status = service.approvalStatus(requestId);
   if (status.status !== 'approved') throw new Error(`status ${status.status}`);
   return new URL(status.redirect).searchParams.get('code')!;
@@ -111,10 +116,10 @@ describe('registration (D-4)', () => {
 describe('authorize and approvals (D-5, D-6)', () => {
   it('approves at operate and exchanges the code for tokens with the operate scopes', async () => {
     const clientId = await register();
-    const requestId = await startSignIn(clientId, { state: 'st-1', scope: 'read message operate approve' });
+    const { requestId, code: approvalCode } = await startSignInFull(clientId, { state: 'st-1', scope: 'read message operate approve' });
     expect(service.listApprovals()).toMatchObject([{ id: requestId, clientId, clientName: 'Claude Desktop', redirectHost: '127.0.0.1:8123', requestedLevel: 'read' }]);
     expect(service.approvalStatus(requestId)).toEqual({ status: 'pending' });
-    expect(service.decideApproval(requestId, 'approve', 'operate')).toEqual({ ok: true, status: 'approved' });
+    expect(service.decideApproval(requestId, 'approve', 'operate', { code: approvalCode })).toEqual({ ok: true, status: 'approved' });
 
     const status = service.approvalStatus(requestId);
     expect(status.status).toBe('approved');
@@ -226,7 +231,7 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
     expect(expired).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(TTL);
     expect(expired).toHaveBeenCalledTimes(1);
-    expect(expired).toHaveBeenCalledWith(expect.objectContaining({ id: outcome.requestId, clientName: 'Cursor', approvalCode: outcome.approvalCode }));
+    expect(expired).toHaveBeenCalledWith(expect.objectContaining({ id: outcome.requestId, clientName: 'Cursor', ingress: null }));
   });
 
   it('counts the expiry from the stored expiresAt, not from when the timer was set (CodeRabbit)', async () => {
@@ -242,9 +247,9 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
 
   it('reports nothing for an approval approved or denied before it expires', async () => {
     const clientId = await expiringService();
-    const approved = await startSignIn(clientId);
+    const approved = await startSignInFull(clientId);
     const denied = await startSignIn(clientId);
-    expect(service.decideApproval(approved, 'approve', 'read')).toEqual({ ok: true, status: 'approved' });
+    expect(service.decideApproval(approved.requestId, 'approve', 'read', { code: approved.code })).toEqual({ ok: true, status: 'approved' });
     expect(service.decideApproval(denied, 'deny', undefined)).toEqual({ ok: true, status: 'denied' });
     await vi.advanceTimersByTimeAsync(TTL * 2);
     expect(expired).not.toHaveBeenCalled();
@@ -291,8 +296,9 @@ describe('an approval that expires unapproved (PAN-6236 FR-7)', () => {
     expect(emitActivityEntry).toHaveBeenCalledTimes(1);
     const entry = emitActivityEntry.mock.calls[0]![0] as { level: string; message: string; details: string };
     expect(entry.level).toBe('warn');
-    expect(entry.message).toBe(`MCP sign-in from Cursor (Grok Bot registers as Cursor) expired unapproved (code ${outcome.approvalCode})`);
-    expect(JSON.parse(entry.details)).toEqual({ clientId, redirectHost: '127.0.0.1:8123', approvalCode: outcome.approvalCode });
+    expect(entry.message).toBe('MCP sign-in from Cursor (Grok Bot registers as Cursor) expired unapproved');
+    expect(entry.message).not.toContain(outcome.approvalCode);
+    expect(JSON.parse(entry.details)).toEqual({ clientId, redirectHost: '127.0.0.1:8123' });
     vi.doUnmock('../../../../src/lib/activity-logger.js');
   });
 });

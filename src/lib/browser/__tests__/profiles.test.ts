@@ -11,6 +11,7 @@ import { LOCAL_EXECUTION_HOST, partitionDirectory } from '../partitions.js';
 import { createSqliteProfileStore, type ProfileStore } from '../profile-store.js';
 import { SESSION_COOKIE_FILE } from '../session-cookies.js';
 import { createSqliteSiteStore } from '../site-store.js';
+import { createSqliteExtensionInstallStore } from '../extensions/install-store.js';
 import { createOsSeal } from '../passwords/os-seal.js';
 import { createPasswordVaults, vaultFilePath } from '../passwords/vaults.js';
 import {
@@ -64,6 +65,8 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
       return settings;
     }),
     profilesDir: () => '/test/browser/profiles',
+    extensions: createSqliteExtensionInstallStore(),
+    extensionsDir: () => '/test/browser/extensions',
     linkedEnvironmentIds: async () => [],
     readdir: async () => entries,
     rm: async (path) => void removed.push(path),
@@ -199,12 +202,32 @@ describe('BrowserProfiles (PAN-6044, §5.6)', () => {
 
     expect(await runP(profilesService.remove('p-00000001'))).toEqual({ closedTabs: 2 });
     await settle();
-    expect(removed).toEqual(['/test/browser/profiles/p-00000001', '/test/browser/profiles/p-00000001@0123456789abcdef']);
+    expect(removed).toEqual([
+      '/test/browser/profiles/p-00000001',
+      '/test/browser/profiles/p-00000001@0123456789abcdef',
+      '/test/browser/extensions/prepared/p-00000001',
+    ]);
     expect(save).toHaveBeenCalledWith({ defaultProfile: 'default' });
     expect(settings.defaultProfile).toBe('default');
     expect(await profiles.getProfile('p-00000001')).toBeNull();
     expect(await profiles.listBindings()).toEqual([]);
     expect((await runP(host.listTabs({ includeHidden: true }))).tabs).toEqual([]);
+  });
+
+  it('deleting a profile removes its extension rows and prepared folder and keeps other profiles (PAN-6048)', async () => {
+    const extensions = createSqliteExtensionInstallStore({ warn: () => undefined });
+    const profilesService = await service({ extensions });
+    await runP(profilesService.create({ name: 'Work' }));
+    await extensions.setProfileState('p-00000001', 'cjpalhdlnbpafiamejdnhcphjbkeiagm', { enabled: true });
+    await extensions.setProfileState('p-00000001', 'nngceckbapebfimnlniiiahkandclblb', { pinned: true });
+    await extensions.setProfileState('default', 'cjpalhdlnbpafiamejdnhcphjbkeiagm', { enabled: true });
+
+    await runP(profilesService.remove('p-00000001'));
+    await settle();
+
+    expect(await extensions.listProfileStates('p-00000001')).toEqual([]);
+    expect((await extensions.listProfileStates()).map((row) => row.profileId)).toEqual(['default']);
+    expect(removed).toContain('/test/browser/extensions/prepared/p-00000001');
   });
 
   it('deletes the profile\'s saved-password vault with it (PAN-6046 D-20)', async () => {

@@ -66,6 +66,8 @@ const profilesService = async () => {
       return settings;
     },
     profilesDir: () => '/test/browser/profiles',
+    extensions: { deleteProfileRows: async () => undefined },
+    extensionsDir: () => '/test/browser/extensions',
     // PAN-6050: a fixed tunnel decision keeps the machine's managed policy out of the test.
     previewTunnel: async () => tunnelDecision,
     linkedEnvironmentIds: async () => [],
@@ -133,6 +135,7 @@ beforeEach(() => {
     captureRetentionDays: 30,
     recordingFrameRate: 30,
     recordingShowInput: true,
+    extensions: true,
     network: DEFAULT_BROWSER_NETWORK,
   };
   harness = hostHarness({

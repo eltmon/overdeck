@@ -62,6 +62,10 @@ import { DesignLayer } from './browser/design/DesignLayer'
 import { useDesignMode } from './browser/design/useDesignMode'
 import { BrowserViewportResizeHandles } from './browser/BrowserViewportResizeHandles'
 import { BrowserZoomIndicator } from './browser/BrowserZoomIndicator'
+import { BrowserExtensionPrompts } from './browser/extensions/BrowserExtensionPrompts'
+import extensionStyles from './browser/extensions/BrowserExtensions.module.css'
+import { BrowserExtensionSidePanel } from './browser/extensions/BrowserExtensionSidePanel'
+import { BrowserExtensionStoreBar } from './browser/extensions/BrowserExtensionStoreBar'
 import { useBrowserChrome } from './browser/useBrowserChrome'
 import { useBrowserClipboard } from './browser/useBrowserClipboard'
 import { useBrowserDrop } from './browser/useBrowserDrop'
@@ -261,6 +265,11 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
         <BrowserAgentStrip control={control} onTake={() => send({ type: 'takeControl' })} />
         <BrowserPasskeyBanner credentials={credentials} pageUrl={!snapshot || snapshot.navStatus._tag === 'Idle' ? '' : snapshot.navStatus.url} />
         {ui.panel === 'find' ? <BrowserFindBar /> : ui.panel === 'device' ? <BrowserDeviceToolbar /> : null}
+        {/* PAN-6048: the Web Store bar and the extension prompts. */}
+        <BrowserExtensionStoreBar />
+        <BrowserExtensionPrompts />
+        {/* PAN-6048 (D-15): an extension side panel docks on the right of the page and DevTools. */}
+        <div className={extensionStyles.dockRow}>
         <div className={styles.bodySplit} data-devtools-side={ui.devtools.layout.side}>
         <div className={styles.body} style={devtoolsOpen ? { flex: `${1 - browserDevToolsDockFraction(ui.devtools.layout)} 1 0%` } : undefined}>
           {fullMessage ? (
@@ -382,6 +391,8 @@ export function BrowserPane({ pane, ctx }: PaneWrapperProps) {
           )}
         </div>
         <BrowserDevToolsDock />
+        </div>
+        <BrowserExtensionSidePanel />
         </div>
         {ui.panel === 'history' ? <BrowserHistoryDialog /> : null}
         {ui.downloadsOpen ? <BrowserDownloadsShelf /> : null}

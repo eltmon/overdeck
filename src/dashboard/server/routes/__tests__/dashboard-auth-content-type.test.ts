@@ -69,7 +69,7 @@ describe('content-type option with the internal-token credential', () => {
 describe('content-type option with the browser cookie session', () => {
   const browser = {
     cookie: `${DASHBOARD_SESSION_COOKIE}=${SESSION}`,
-    origin: 'http://localhost:3010',
+    origin: 'http://localhost:3011',
     'content-type': 'application/octet-stream',
   };
 

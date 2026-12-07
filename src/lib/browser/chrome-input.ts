@@ -17,6 +17,15 @@ const CHROME_INPUT_TYPES: ReadonlySet<string> = new Set<ChromeInputType>([
   'editCommand',
   'contextAction',
   'paste',
+  // PAN-6048: extension inputs, handled by tab-extensions.ts.
+  'extensionAction',
+  'extensionSidePanel',
+  'extensionOptions',
+  'extensionPin',
+  'extensionMenuAction',
+  'extensionCommand',
+  'extensionPromptAnswer',
+  'extensionNotificationClick',
   // PAN-6046: saved passwords and passkeys (tab-passwords.ts, tab-passkeys.ts).
   'passwordSaveAnswer',
   'passwordFill',

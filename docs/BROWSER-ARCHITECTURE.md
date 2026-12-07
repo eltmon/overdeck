@@ -80,6 +80,9 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/lib/browser/select-menu.ts`, `page-dialogs.ts`, `document-fetch.ts`, `file-chooser.ts`, `external-app.ts` | Page prompts: `<select>` menus, JS dialogs, HTTP auth, file choosers, external-app links. |
 | `src/lib/browser/dashboard-handoff.ts`, `dashboard-handoff-match.ts`, `dashboard-handoff-script.ts` | Dashboard hand-off (PAN-6219): a viewer's click on an allow-listed dashboard link becomes a prompt; Open loads the route in the viewer's dashboard. |
 | `src/dashboard/server/routes/browser-stream.ts` | `GET /ws/browser` and the file-chooser upload route. Port of t3code `ServerBrowserStream.ts`. |
+| `src/dashboard/server/phone-browser-access.ts` | P15: which browser routes a paired phone may use (`phoneMayUseBrowserRoute`) and who may view a tab (`isBrowserViewerCredential`). |
+| `src/dashboard/server/ws-browser-device-tunnel.ts`, `src/lib/browser/network/device-tunnel-policy.ts` | P15: `GET /ws/browser-device-tunnel` and its loopback-only destination policy. |
+| `src/lib/browser/editable-probe.ts` | P15: the `probe` input's answer (`EDITABLE_AT_POINT_SCRIPT`, ported from t3code). |
 | `src/dashboard/server/routes/browser-history.ts`, `browser-downloads.ts`, `browser-drop.ts` | P3 history CRUD, indexed download access/actions and ticketed file-drop uploads. CP-P passed, so the planned `browser-document.ts` fallback was not created. |
 | `src/dashboard/frontend/src/lib/browserStream.ts` | The dashboard stream client and frame painter. |
 | `src/dashboard/frontend/src/components/Stage/panes/BrowserPane.tsx`, `panes/browser/*` | The pane: tab binding (`useBrowserTab`), stream view and input mapping, toolbar, control strip, prompts, select menu, messages. |
@@ -152,6 +155,15 @@ User docs: [configuration/browser.mdx](../configuration/browser.mdx), [features/
 | `src/dashboard/server/services/linked-browser-sync.ts` | Linked tabs follow their links: reload tunnel failures on reconnect, close partitions on unlink, keep the bridge. |
 | `src/dashboard/server/routes/browser-dev-servers.ts`, `machines-dev-servers.ts`, `src/cli/commands/browser-dev-servers.ts` | The dev-server routes (local and machine doors), `pan browser ports` and `open-url`. |
 | `src/dashboard/frontend/src/lib/browserDevServers.ts`, `Stage/panes/browser/BrowserEgressChip.tsx`, `Settings/browser/NetworkPanel.tsx` | Dev-server rows and `openDevServer` (D-24), the egress chip, Settings → Browser → Network. |
+| `packages/contracts/src/browser-extension.ts` | P12 extension schemas (PAN-6048): ids, installs, per-profile state, views, status, previews, toolbar and menu items, failure codes and copy, limits, surface close codes, the Web Store link parser (Orca port). |
+| `src/lib/browser/extensions/install-store.ts`, `policy.ts`, `errors.ts` | The `browser_extensions` and `browser_profile_extensions` tables and folders; the `browser.extensions` switch (config and managed policy); `BrowserExtensionError`. |
+| `src/lib/browser/extensions/manifest.ts`, `permission-warnings.ts`, `match-pattern.ts`, `crx.ts`, `archive.ts`, `web-store.ts` | MV3 manifest reading, Chrome's permission wording, URL match patterns, CRX3 verification, archive extraction, Web Store download and update checks (Orca ports). |
+| `src/lib/browser/extensions/prepare.ts`, `worker-shim-source.ts`, `page-shim-source.ts`, `manager-extension.ts` | Prepared folders (hard links plus the two shims), promoted grants, and the manager extension (`chrome.management.setEnabled`). |
+| `src/lib/browser/extensions/partition-runtime.ts`, `browser-session.ts`, `extension-workers.ts`, `tab-identity.ts`, `page-adoption.ts`, `native-hosts.ts`, `runtime-registry.ts` | One partition's runtime: load, enable, disable, remove, reload under the partition lock; the limited browser session; worker change notices; `chrome.tabs` ids; extension-opened tabs; native host manifests. |
+| `src/lib/browser/extensions/tab-extensions.ts`, `surfaces.ts`, `surface-input.ts`, `context-menu-items.ts`, `grants.ts`, `extension-pages.ts` | The extensions chrome feature: toolbar, actions, popups and side panels through the page session, context-menu items, permission prompts, the store bridge, extension pages in restore and history. |
+| `src/lib/browser/extensions/service.ts`, `updater.ts`, `src/lib/browser/host-extension-seams.ts` | The `BrowserExtensions` service, the 5-hour updater with held updates, and the host seams (`extensionRuntime`, `openExtensionPage`). |
+| `src/dashboard/server/routes/browser-extensions.ts`, `browser-agent-extensions.ts`, `browser-extension-surface.ts`, `src/lib/mcp/tools-browser-extensions.ts`, `src/cli/commands/browser-extensions.ts` | The admin routes, the agent routes, `/ws/browser-extension`, `browser_extensions`, `pan browser extensions` and `pan browser extension`. |
+| `src/dashboard/frontend/src/components/Settings/browser/ExtensionsPanel.tsx`, `ExtensionDialogs.tsx`, `extensionsApi.ts`, `components/Stage/panes/browser/extensions/*` | Settings → Browser → Extensions, the install and update dialogs, and the pane's Extensions button, pinned icons, prompts, store bar, popup panel, side-panel dock and command shortcuts. |
 
 ## Engine order and start
 
@@ -204,7 +216,7 @@ Chromium cannot inject history entries over CDP, so a reloaded tab has one real 
 | `POST /api/browser/tabs/:tabId/reload` | `admin` | snapshot; 404, 503 |
 | `POST /api/browser/tabs/:tabId/history` | `admin` | snapshot; 400, 404, 409 `no_history` |
 | `POST /api/browser/tabs/:tabId/load` | `admin` | snapshot; 404, 503 |
-| `GET /ws/browser?tabId=` | `admin` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET |
+| `GET /ws/browser?tabId=` | `admin`, or a paired phone with `operate` | WebSocket stream (see [Stream protocol](#stream-protocol)); 400 without `tabId`, 404 to a plain GET; `authorizeBrowserViewerUpgrade` ([Phone (P15)](#phone-p15)) |
 | `POST /api/browser/tabs/:tabId/file-chooser/:chooserId` | `admin` | multipart upload answering the page's file chooser: 204 (an empty form cancels), 404 `tab_not_found`, 409 `chooser_gone`, 413 `upload_too_large` (over 20 files or 100 MiB) |
 | `GET /api/browser/history` | `admin` | `?project=&q=&order=recent\|frequent&limit=&cursor=` → `BrowserHistoryPage` |
 | `POST /api/browser/history` | `admin` | restore one removed `BrowserHistoryEntry` for Undo → 201 `{ entry }` |
@@ -267,6 +279,7 @@ P11 (PAN-6047) routes:
 | `GET /api/machines/dev-servers` | `read:state` | Machine credential only (403 `machine-only`): this machine's rows with `machine: null` |
 | `POST /api/machines/dev-servers/stop` | `operate` | Machine credential with operator access only (403 `machine-access-insufficient`); same answers as the local stop |
 | `GET /ws/browser-tunnel`, `GET /ws/browser-bridge` | (upgrade) | See [Tunnel protocol](#tunnel-protocol) and [Bridge protocol](#bridge-protocol) |
+| `GET /ws/browser-device-tunnel` | (upgrade) | A paired phone's tunnel to this machine's loopback; see [Phone (P15)](#phone-p15) |
 
 `POST /api/browser/tabs` and `POST /api/browser/tabs/:tabId/reopen` take `executionHost` (operator only, D-12): 404 `machine_not_found`, 409 `machine_access_insufficient`, 400 `execution_host_unsupported` (incognito), 400 `same_partition` (reopen to the tab's own partition). `GET /api/browser/tabs` with an owner filter adds `defaultExecutionHost`. Loading a tab whose machine was unlinked answers 409 `execution_host_gone`.
 
@@ -420,6 +433,7 @@ fallback route or main-world script was added.
 | `editCommand` | `undo`, `redo`, `cut`, `copy`, `paste` or `selectAll`; controller only |
 | `contextAction` | `menuId` and `copyImage` or `saveImage`; controller only |
 | `paste` | text and optional HTML; controller only |
+| `probe` | `x`, `y` (page CSS px): is the point editable? Controller only; answered at once, outside the `human` lane (P15) |
 | `designStart`, `designTool`, `designTheme` | `tool` and `theme`; `tool`; `theme` (Design Mode, PAN-6040) |
 | `designStop`, `designClear`, `designStyleReset` | — |
 | `designNav`, `designDeselect` | `direction` parent/child/previous/next; `id` |
@@ -438,6 +452,7 @@ fallback route or main-world script was added.
 | `tabs{tabs}` | owner tabs on attach and after owner-tab changes; latest-only under backpressure |
 | `linkHover{url}` | link under the pointer, or null; every viewer; latest-only |
 | `shortcut{action}` | an unhandled page-first find or zoom shortcut; controller only |
+| `probe{x, y, editable}` | the answer to this viewer's `probe` only; `editable: false` when the evaluation fails (P15) |
 | `contextMenu{id,x,y,linkUrl,imageUrl,selectionText,editable}` | an unhandled page context-menu request; controller only |
 | `clipboard{text?,image?}` | copied page data; controller only |
 | `findResult{text,activeIndex,total,capped}` | current find result; controller only |
@@ -1320,6 +1335,183 @@ Local `.html`, `.htm`, `.pdf` and `.svg` files open in a tab (PAN-6052).
 | --- | --- |
 | CP-16A in the real host | The document and its CSS load (no fallback b). A script `location.href` reached nothing, but the tab stayed `Loading`; fallback (c) re-reports the committed page. `window.open` returns null; a viewer click on a link leaves. Recorded: preconnect and STUN to a loopback fixture sent nothing. Kept in `document-route.slow.test.ts`. |
 
+## Phone (P15)
+
+PAN-6051 puts the browser on the phone: the Overdeck app (`apps/mobile`) and the `/m` screens in a
+phone's own browser share `src/dashboard/frontend/src/components/mobile/browser/`. The phone uses the
+same tab routes and `/ws/browser` stream as the desktop; in the app every request rides the secure
+channel (`packages/anywhere-channel` shims).
+
+### Phone admission (D-1)
+
+Phone tokens never carry `admin` or `forward` (PAN-4823 NFR-4), and every browser route stays `admin`
+in `ROUTE_SCOPES`. `route-scopes.ts` names the routes a phone may also use in `PHONE_BROWSER_ROUTES`:
+list, open, read and close tabs, answer a permission request or a file chooser, fetch a download, and
+read profiles and settings. `phone-browser-access.ts` admits a credential to them only when its kind is
+`phone` and its scopes satisfy `operate`; both scope gates (`remote-request-gate.ts`,
+`rejectUnauthorizedDashboardRequest`) call `phoneMayUseBrowserRoute` after their scope check fails.
+The `/ws/browser` upgrade goes through `authorizeBrowserViewerUpgrade` (`ws-auth.ts`): an admin
+credential, or a phone with `operate`. Connectors, machine links and agent tokens hold `operate`
+too and stay refused. A phone that names an `executionHost` when it opens a tab gets 403
+`phone_execution_host` (the desktop operator chooses that); `GET /api/browser/dev-servers` answers a
+phone like the operator. Phones still cannot reach history, captures, Design Mode, notes, profile
+writes, site settings, cookie import or agent routes.
+
+### Stream seams and touch
+
+`createBrowserStreamClient` takes `isLinkLive`: a close with 1006 before open counts as a refusal
+only while the dashboard connection is live, so an unreachable machine keeps reconnecting instead of
+ending as a sign-in failure. `BrowserStreamView` takes `quality` (the phone sends 50), `maxFrameSize`
+(1280×1280), `isLinkLive`, `resizeFor` (Desktop site sizes the page 1280 CSS px wide with the
+screen's aspect, never through `adjust`) and `sendsResize` (false for the mini player, which must
+not shrink the page). Touch pointers go to `browserTouchInput.ts` (ported from t3code's mobile
+preview stream): tap and double tap as left clicks, a 500 ms hold as a right click (the tab's
+`contextMenu` output, shown as a sheet), a drag as wheel events scaled to page px, and a `probe` on
+every touch start. When the answer, or one cached within 24 px and 1 s, says the point is editable,
+the touch end focuses the keyboard sentinel inside the gesture, which iOS needs to raise the
+keyboard.
+
+### Open on this device (D-11, D-12)
+
+`GET /ws/browser-device-tunnel` speaks the [Tunnel protocol](#tunnel-protocol) (`serveTunnel`) with
+its own admission and destination: a secure channel and a `phone` credential with `operate` (any
+other kind is 403 `phone_only`), `browser.network.phone_tunnel` on (else 403 `phone_tunnel_off`), and
+`resolveDeviceTunnelDestination`, which runs the tunnel policy with `privateNetwork: 'all'` whatever
+the frame says (so link-local, metadata and Overdeck's own listeners stay refused) and then keeps only
+loopback addresses (`127.0.0.0/8`, `::1`, `::ffff:127.0.0.0/104`). The dial is always direct. The
+phone reaches only this machine's loopback, never a third machine.
+
+On the phone, the `OverdeckLocalPreview` plugin (Android Java, iOS Swift; ported from t3code's
+`t3-preview-tunnel`) shows a full-screen native screen with a native WebView whose proxy is a SOCKS
+listener on the phone's `127.0.0.1`. The page loads the stand-in host `ovdk.test` (as long as
+`localhost`), which is the only host the proxy carries: Android sets a reverse-bypass proxy override
+for it, iOS 17+ a `WKWebsiteDataStore.proxyConfigurations` entry with `matchDomains`. The listener
+swaps `ovdk.test` and `localhost` in plain-HTTP streams both ways, within each chunk, so the machine's
+server sees `localhost` and links come back under the stand-in. Overdeck's secure channel lives only
+in the WebView's JavaScript, so the native side cannot open the tunnel itself: each SOCKS CONNECT
+reaches JavaScript, and the byte pump (`apps/mobile/src/shell/localPreviewTunnel.ts`) opens the
+device tunnel through the channel shim, answers `connectResult`, and relays base64 chunks (at most
+64 KiB, one outstanding native `write` per connection, resolved once the bytes reach the page's
+socket).
+
+Checkpoints (`apps/mobile/ACCEPTANCE.md`):
+
+- **CP-15A** (Android emulator): the bridge carried 5.97 MiB/s in the pump's shape (10.36 MiB/s with
+  four chunks in flight), and a WebView covered by a native view kept its timers, WebSocket and
+  WebRTC channel running for 60 s. Decision: proceed.
+- **CP-15B** (Android): t3code's override (`*` bypass plus `removeImplicitRules`) would send the
+  stand-in direct too, so the plugin uses `setReverseBypassEnabled(true)` with the single rule
+  `ovdk.test`; the Capacitor WebView's own traffic stayed direct while the preview was open.
+- **CP-15C** (iOS Simulator, iOS 26.5): presented `.overFullScreen`, the native screen covered the
+  Capacitor WebView for 60 s while its timer (59 of 59 ticks) and a WebRTC data channel (59 of 59
+  messages) kept running, and the byte pump in it carried the page. No fallback was needed.
+
+## Extensions (P12)
+
+PAN-6048 (ORCA-31). Manifest V3 extensions run in the bundled Chromium, in every partition except
+Incognito and the Agents profile. Chromium implements the `chrome.*` APIs itself; Overdeck adds
+installing, per-profile loading, the toolbar, popups, side panels, prompts and Settings.
+
+### Routes
+
+| Method and path | Scope | Answer |
+| --- | --- | --- |
+| `GET /api/browser/extensions` | `admin` | `BrowserExtensionList` (status and every install with its profiles) |
+| `PUT /api/browser/extensions/settings` | `admin` | The switch; 409 `policy_denied` when a policy locks it |
+| `POST /api/browser/extensions/preview` | `admin` | `{ webstore }` or `{ folder }` → `BrowserExtensionInstallPreview` with a 10-minute `previewId` |
+| `POST /api/browser/extensions` | `admin` | `{ previewId, profileId }` → 201 view; 409 `already_installed`, `limit_reached`, `profile_ineligible` |
+| `DELETE /api/browser/extensions/:extensionId` | `admin` | 204; uninstalls it in every open partition and deletes its folders |
+| `POST /api/browser/extensions/:extensionId/reload` | `admin` | `{ fromFolder }`; from the folder only for unpacked installs |
+| `PUT /api/browser/extensions/:extensionId/profiles/:profileId` | `admin` | `{ enabled?, pinned? }` |
+| `POST /api/browser/extensions/:extensionId/update` | `admin` | Applies a held update |
+| `POST /api/browser/extensions/check-updates` | `admin` | Checks the Web Store now |
+| `POST /api/browser/extensions/:extensionId/options` | `admin` | Opens the options page in a new tab of the same owner and profile |
+| `GET /api/browser/extensions/:extensionId/icon` | `admin` | A raster icon inside the install; refuses SVG and paths outside it |
+| `GET /api/browser/agent/extensions` | `read:state` | The extensions on in the agent's tab's profile |
+| `POST /api/browser/agent/extensions/:extensionId/reload` | `tell` | Restarts it from its prepared folder; never copies the source again |
+| `GET /ws/browser-extension?tabId=&surfaceId=` | `admin` (upgrade gate) | One popup or side panel: JPEG frames (acked), `size`, `closed`; input, `resize`, `close` |
+
+The install, enable, switch, update and reload-from-folder routes answer 403 `agent_refused` to a
+request that carries `x-overdeck-browser-agent` or an agent token. Agent page actions refuse a tab
+whose main frame is `chrome-extension://` with `extension_page`.
+
+### Open sequence
+
+1. An eligible partition launches with `--enable-unsafe-extension-debugging` and without
+   `--disable-extensions` (`server-browser-contexts.ts`).
+2. After the cookie keeper attaches, `openPartitionRuntime` opens a browser CDP session
+   (`context.browser().newBrowserCDPSession()`), limited to `Extensions.*`, `Target.getTargets` and
+   `Target.closeTarget`.
+3. It links native host manifests into `<user-data-dir>/NativeMessagingHosts`, loads the manager
+   extension with `Extensions.loadUnpacked`, then prepares and loads every extension on in the
+   profile. A manager that does not load makes the partition `unsupported` (D-25); one extension
+   that fails never fails the others.
+4. Chromium forgets runtime-loaded extensions on relaunch, so every open loads the set again.
+   Off and on go through the manager's `chrome.management.setEnabled`, which keeps data; Remove is
+   `Extensions.uninstall`, which deletes it. Live operations run one at a time under the partition
+   lock.
+
+### Shim protocol
+
+`prepare.ts` hard-links the pristine install into `prepared/<profile>/<id>/` and adds two files. The
+worker shim wraps the service worker: it records context-menu items and action state, normalizes
+`onInstalled` (D-9: the last loaded version in the origin's IndexedDB `overdeck-extension-state`
+decides install, update or startup), turns `notifications` into toasts, captures `commands.onCommand`,
+and relays permission requests from the page shim (over the `overdeck-extension-bridge`
+BroadcastChannel), posting the person's answer back. Each change is a `console.debug("__overdeck_extension_event__" +
+JSON)` notice; the host then reads `self.__overdeckExtension.snapshot()` with `worker.evaluate`.
+Nothing uses `eval`, which extension pages forbid. The page shim intercepts
+`chrome.permissions.request`, which never settles in headless Chromium; a request nobody answers
+resolves `false` after 120 s.
+
+### Root-session rule
+
+Nothing sends on Playwright's root session: `Target.attachToTarget` there crashed Node in probe P3.
+A popup or side panel is attached through the tab's page session (`newCDPSession(page)`, then
+`resolveRawSession`, `Target.attachToTarget { flatten: true }` and `createChildSession`). Its
+screencast acks are spaced at least 33 ms apart. DevTools cannot reach `Extensions.*`:
+`devtools-relay.ts` blocks the seven methods that install, uninstall, trigger or touch storage.
+
+### CP-6 result
+
+The probes run during planning (Linux x64, Chromium 153.0.8010.12, `chromium-1243`,
+`playwright-core` 1.63.0, new headless, persistent contexts):
+
+| Probe | Question | Result |
+| --- | --- | --- |
+| P1 | `--load-extension` loads an unpacked MV3 extension; content scripts run | Pass. |
+| P1/P5 | `Extensions.loadUnpacked` at runtime | Pass with `--enable-unsafe-extension-debugging`; returns `{ id }`. |
+| P2 | `chrome.action.openPopup()` from the worker | Resolves, but the popup is not a Playwright page. |
+| P3 | `Extensions.triggerAction` | Needs a `type: "tab"` target. `Target.attachToTarget` on the root session crashed Node. |
+| P4 | Attach a popup through a page session | Pass: content, frames, input, `Target.closeTarget`; native messaging through `<user-data-dir>/NativeMessagingHosts` echoed. |
+| P5 | CRX3 + key; active tab; side panel | The key hash matched the store id; `bringToFront` then `triggerAction` gave the right active tab; `sidePanel.open` from an extension page with a gesture opened the panel. Runtime-loaded extensions are gone after relaunch. |
+| P6 | Worker evaluate; tab visibility | `self.chrome` is undefined before resume; after `bringToFront` background tabs still stream. |
+| P7 | File-injected worker shim | Menus recorded, console events received, `onClicked` dispatched with the right tab. |
+| P8 | Storage across relaunch | Kept; `onInstalled` fires `install` on every launch (hence D-9). |
+| P9 | Web Store page in headless | Clicking **Add to Chrome** installs nothing (hence the store bridge). |
+| P10 | `chrome.permissions.request` | Never settles (hence the page shim). |
+| P11 | Advisor set | Browser CDP sessions send `Extensions.*`; reload keeps data; promoted optional permissions work; two tabs on one URL map to two ids; popup click and typing work. |
+| P12 | Manager extension | `management.setEnabled` stops and restarts the worker; storage kept. |
+| P13 | PDFs with extension flags | Unchanged: inline viewer, nothing downloads. |
+
+The implementation checkpoints, in the real host:
+
+| Check | Result |
+| --- | --- |
+| CP-12A popup surface | Pass: `extensions.slow.test.ts` opens the popup with `extensionAction`, receives frames, and a click and typing change its DOM. Every client `Target.attachToTarget` went through a page session. The tab fallback was not needed. |
+| CP-12B native messaging on Windows | Not run; the fallback ships: no host linking on Windows, and Details say `Native messaging is not available on Windows in this release.` |
+| CP-12C native messaging on macOS | Not run; the fallback ships: manifests are also copied into `~/Library/Application Support/Chromium/NativeMessagingHosts`, never over a file Overdeck did not write. |
+| CP-12D install normalization | Pass: a second host start fired `onStartup`, not `onInstalled`. |
+| CP-12E store click intercept | Pass (2026-12-07, browser UAT in the real host, Overdeck's default identity, English): clicking the detail page's **Add to Chrome** through the stream opened Overdeck's `Add "<name>"?` prompt and installed nothing by itself. The probe's exact match leaves the page's "Install Chrome" promo alone. The fallback bar text was not needed. |
+| CP-12F options page | Pass: an options page opened through the real host reaches `Success` with its `chrome-extension://` URL. |
+
+`src/lib/browser/__tests__/extensions.slow.test.ts` keeps these pins, plus manager off/on keeping
+`chrome.storage.local`, the side-panel helper, the Linux native-messaging echo and
+`newBrowserCDPSession` availability. The browser UAT (`.pan/uat/PAN-6048/`) also installed a real
+Web Store extension (uBlock Origin Lite): download, CRX3 verification, install, its icon on the
+toolbar and its popup streaming. The `server-browser-contexts`, `server-browser`,
+`site-guards`, `agent-browser`, `devtools` and `tab-pdf` slow suites pass with the extension launch
+flags.
 
 ## Desktop native render (P14)
 

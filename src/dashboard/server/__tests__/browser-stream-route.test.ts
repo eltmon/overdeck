@@ -320,7 +320,8 @@ describe('GET /ws/browser streaming', () => {
   it('drops malformed and unknown input without closing, and passes valid input on', async () => {
     const client = await connect(await adminToken());
     client.ws.send('not json');
-    client.ws.send(JSON.stringify({ type: 'probe', x: 1, y: 1 }));
+    // `probe` became a real input in P15 (PAN-6051); an unknown type stands in.
+    client.ws.send(JSON.stringify({ type: 'teleport', x: 1, y: 1 }));
     client.ws.send(JSON.stringify({ type: 'text', text: '' }));
     client.ws.send(JSON.stringify({ type: 'takeControl' }));
     await quiet();

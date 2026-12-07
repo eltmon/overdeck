@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "overdeck": {
+      "command": "npx",
+      "args": ["-y", "@overdeck/core@0.94.2", "mcp", "connector", "serve", "--stdio"]
+    }
+  }
+}

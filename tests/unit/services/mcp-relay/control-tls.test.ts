@@ -68,6 +68,20 @@ describe('ControlTls (PAN-5491 W-7)', () => {
     control.stop();
   });
 
+  it('stores a gateway-host certificate in its own subdirectory (PAN-6243 WI-3)', async () => {
+    const { log, next } = waitableLog();
+    const issuer = countingIssuer(() => ca.issue(['mcp.overdeck.ai']));
+    const gateway = new ControlTls({ dataDir: dir, hostname: 'mcp.overdeck.ai', subdir: 'gateway-host', issuer, scheduler: systemScheduler, log });
+    const issued = next('cert_issued');
+    await gateway.start();
+    await issued;
+    expect(gateway.serving()).not.toBeNull();
+    expect((await stat(join(dir, 'gateway-host', 'key.pem'))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(dir, 'gateway-host', 'cert.pem'))).mode & 0o777).toBe(0o600);
+    await expect(stat(join(dir, 'control'))).rejects.toMatchObject({ code: 'ENOENT' });
+    gateway.stop();
+  });
+
   it('keeps a stored certificate with 31 days left and renews one with 29 days left', async () => {
     const fresh = await ca.issueExpiring([CONTROL_HOST], new Date(Date.now() + 31 * DAY));
     await writeSecretFile(join(dir, 'control', 'key.pem'), fresh.keyPem);

@@ -91,11 +91,13 @@ export interface PendingApprovalView {
   clientName: string;
   redirectHost: string;
   requestedLevel: OAuthLevel;
-  approvalCode: string;
   createdAt: string;
   expiresAt: string;
   /** PAN-6240 D-8: the client registered through the shared address mcp.overdeck.ai. */
   sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: PublicIngress | null;
+  clientIp: string;
 }
 export interface SignInView {
   familyId: string;
@@ -114,16 +116,24 @@ export interface SignInView {
 export type IssueResult =
   | { ok: true; body: { clientId: string; familyId: string; level: OAuthLevel; access_token: string; refresh_token: string; expires_in: number } }
   | { ok: false; status: 400 | 500; error: string };
-export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 404 | 409; error: string };
+export type DecideResult = { ok: true; status: 'approved' | 'denied' } | { ok: false; status: 400 | 403 | 404 | 409; error: string };
 
 export interface McpOAuthService {
   /** PAN-6240 D-8: `ingress: 'gateway'` binds the client and its tokens to gateway ingress. */
   registerClient(body: unknown, opts?: { ingress?: 'gateway' }): Promise<RegisterResult>;
-  /** `ingress`: how the authorize request reached the dashboard (`publicIngressOf`), null for a local request. */
-  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null }): Promise<AuthorizeOutcome>;
+  /**
+   * `ingress`: how the authorize request reached the dashboard (`publicIngressOf`), null for a
+   * local request. `clientIp`: the caller's IP (`publicClientIp`), shown on the approval card.
+   */
+  authorize(params: URLSearchParams, opts?: { ingress?: PublicIngress | null; clientIp?: string }): Promise<AuthorizeOutcome>;
   approvalStatus(requestId: string): ApprovalStatus;
   listApprovals(): PendingApprovalView[];
-  decideApproval(id: string, decision: unknown, level: unknown): DecideResult;
+  /**
+   * Decide a pending sign-in. PAN-6231: `opts.code` is the code the operator read off the client's
+   * page and typed on the card; an operator approval mints a token only when it matches the code
+   * issued to the client. `opts.auto` is the internal gateway auto-approval, which carries no code.
+   */
+  decideApproval(id: string, decision: unknown, level: unknown, opts?: { code?: unknown; auto?: boolean }): DecideResult;
   exchangeCode(form: URLSearchParams): Promise<TokenResult>;
   /** D-8: rotate both tokens; a retired refresh token ends the sign-in. */
   refresh(form: URLSearchParams): Promise<TokenResult>;
@@ -156,6 +166,9 @@ interface Approval {
   state?: string;
   requestedLevel: OAuthLevel;
   sharedAddress: boolean;
+  /** PAN-6231: how the sign-in reached the dashboard (`null` = a local request), and the caller's IP. */
+  ingress: PublicIngress | null;
+  clientIp: string;
   createdAt: number;
   expiresAt: number;
   status: 'pending' | 'approved' | 'denied';
@@ -190,6 +203,20 @@ function sha256Hex(value: string): string {
 function hashEquals(storedHex: string, presented: Buffer): boolean {
   const stored = Buffer.from(storedHex, 'hex');
   return stored.length === presented.length && timingSafeEqual(stored, presented);
+}
+
+/**
+ * PAN-6231: whether the operator-typed code matches the approval code shown on the client's page.
+ * Both are reduced to their letters and digits (so spaces, dashes and case do not matter), then
+ * compared constant-time over their SHA-256 digests. A non-string or empty input never matches.
+ */
+function approvalCodeMatches(expected: string, provided: unknown): boolean {
+  if (typeof provided !== 'string') return false;
+  const normalize = (value: string) => value.replace(/[^a-z0-9]/gi, '').toUpperCase();
+  const want = normalize(expected);
+  const got = normalize(provided);
+  if (want.length === 0 || got.length === 0) return false;
+  return timingSafeEqual(Buffer.from(sha256Hex(want), 'hex'), Buffer.from(sha256Hex(got), 'hex'));
 }
 
 function failure(status: 400 | 401 | 500, error: string, description?: string): { ok: false; status: 400 | 401 | 500; body: ErrorBody } {
@@ -344,7 +371,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     };
   }
 
-  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null } = {}): Promise<AuthorizeOutcome> {
+  async function authorize(params: URLSearchParams, opts: { ingress?: PublicIngress | null; clientIp?: string } = {}): Promise<AuthorizeOutcome> {
     const at = now();
     cleanup(at);
     const clientId = params.get('client_id');
@@ -381,6 +408,8 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       ...(checked.state !== undefined ? { state: checked.state } : {}),
       requestedLevel: checked.requestedLevel,
       sharedAddress: client.ingress === 'gateway',
+      ingress: opts.ingress ?? null,
+      clientIp: opts.clientIp && opts.clientIp.length > 0 ? opts.clientIp : 'unknown',
       createdAt: at,
       expiresAt: at + APPROVAL_TTL_MS,
       status: 'pending',
@@ -396,7 +425,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     // when this request came through the gateway: a gateway client's sign-in started at the
     // machine's own address, over Funnel or locally always waits for the operator.
     const autoLevel = client.ingress === 'gateway' && opts.ingress === 'gateway' ? sharedAutoApprove() : null;
-    if (autoLevel !== null && decideApproval(approval.id, 'approve', autoLevel).ok) {
+    if (autoLevel !== null && decideApproval(approval.id, 'approve', autoLevel, { auto: true }).ok) {
       emitActivityEntry({
         source: 'dashboard',
         level: 'warn',
@@ -434,10 +463,11 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       clientName: approval.clientName,
       redirectHost: new URL(approval.redirectUri).host,
       requestedLevel: approval.requestedLevel,
-      approvalCode: approval.approvalCode,
       createdAt: iso(approval.createdAt),
       expiresAt: iso(approval.expiresAt),
       sharedAddress: approval.sharedAddress,
+      ingress: approval.ingress,
+      clientIp: approval.clientIp,
     };
   }
 
@@ -450,7 +480,7 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
       .map(viewOf);
   }
 
-  function decideApproval(id: string, decision: unknown, level: unknown): DecideResult {
+  function decideApproval(id: string, decision: unknown, level: unknown, opts: { code?: unknown; auto?: boolean } = {}): DecideResult {
     const at = now();
     cleanup(at);
     const approval = approvals.get(id);
@@ -463,6 +493,11 @@ export function createMcpOAuthService(deps: Partial<McpOAuthServiceDeps> = {}): 
     }
     if (decision !== 'approve') return { ok: false, status: 400, error: 'decision must be approve or deny' };
     if (!isOAuthLevel(level)) return { ok: false, status: 400, error: 'approve needs a level: read, message, operate or approve' };
+    // PAN-6231: an operator approval proves they saw the client's own page by echoing the code it
+    // shows. The internal gateway auto-approval (`opts.auto`) carries no code and skips this.
+    if (!opts.auto && !approvalCodeMatches(approval.approvalCode, opts.code)) {
+      return { ok: false, status: 403, error: 'the code does not match the one shown on the sign-in page' };
+    }
     const value = randomBytes(32).toString('base64url');
     codes.set(value, {
       value,
@@ -658,8 +693,9 @@ export function emitApprovalExpiredEntry(approval: PendingApprovalView): void {
   emitActivityEntry({
     source: 'dashboard',
     level: 'warn',
-    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved (code ${approval.approvalCode})`,
-    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost, approvalCode: approval.approvalCode }),
+    // PAN-6231: the activity log never carries the code; the operator only sees it on the client's page.
+    message: `MCP sign-in from ${mcpClientLabel(approval.clientName)} expired unapproved`,
+    details: JSON.stringify({ clientId: approval.clientId, redirectHost: approval.redirectHost }),
   });
 }
 

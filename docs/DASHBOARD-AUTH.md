@@ -298,15 +298,18 @@ from the fixed list `error`, `id`, `jsonrpc`, `method`, `params`, `result`;
 `otherKeys`, a count of any other keys; `methods`, the JSON-RPC method names
 that match `^[A-Za-z][A-Za-z0-9_./-]{0,63}$`, else `other`; `idType`; and
 `protocolVersion`, the `MCP-Protocol-Version` header when it is a date, `other`
-when it is not, null when absent), the `ingress` (`local`, `funnel` or `relay`)
-and the OAuth `clientId`. The SDK's message never goes into the entry, because
+when it is not, null when absent), the `ingress` (`local`, `funnel`, `relay` or
+`gateway`) and the OAuth `clientId`. Since PAN-6291 the details also carry
+`hasSessionId` and `hasAccept` (whether the request had an `Mcp-Session-Id` or
+an `Accept` header; the values are never read) and `rpcErrorCode`, the integer
+JSON-RPC `error.code` of the transport's answer, else null. The SDK's message never goes into the entry, because
 it can echo a header value, and no value from the body does either.
 
 | Reason | What the request did | Status | Why that answer is specified |
 | --- | --- | --- | --- |
 | `invalid-json` | The body is empty or not JSON. | 400 | JSON-RPC 2.0: a body that does not parse is a parse error (-32700); Streamable HTTP answers it with 400. |
 | `invalid-jsonrpc` | The body is JSON but not a JSON-RPC message, for example `{}` or a request with `"id": null`. | 400 | JSON-RPC 2.0 requires `jsonrpc: "2.0"` and a method or result; MCP forbids a null request id. |
-| `unsupported-protocol-version` | The `MCP-Protocol-Version` header names a version the SDK does not support, such as `2026-06-18`. | 400 | MCP Streamable HTTP: a server that receives an unsupported `MCP-Protocol-Version` header must answer 400 Bad Request. An `initialize` with an unknown newer version in its body still gets 200: the server answers with its own version. |
+| `unsupported-protocol-version` | The `MCP-Protocol-Version` header names a version the SDK does not support, such as `2026-06-18`. | 400 | MCP Streamable HTTP: a server that receives an unsupported `MCP-Protocol-Version` header must answer 400 Bad Request. An `initialize` with an unknown newer version in its body still gets 200: the server answers with its own version. A `server/discover` probe from a 2026-07-28 client (Claude) lands here; see below. |
 | `multiple-initialize` | A batch holds `initialize` and another message. | 400 | MCP allows only one `initialize` per request (invalid request, -32600). |
 | `batch-too-large` | A batch is larger than the SDK's maximum. | 400 | Invalid request (-32600). |
 | `not-acceptable` | `Accept` does not list both `application/json` and `text/event-stream`. | 406 | Streamable HTTP requires the client to accept both. |
@@ -315,7 +318,7 @@ it can echo a header value, and no value from the body does either.
 | `handler-error` | The transport failed while handling the message and reported a parse error. | 400 | The SDK answers any handling failure as a JSON-RPC parse error. |
 | `other` | Any other refusal, or one the transport did not report. | 4xx | None: read the status and the request shape. |
 
-A stock MCP SDK client session draws no 400. The test
+A stock MCP SDK 1.x client session draws no 400. The test
 `src/dashboard/server/__tests__/mcp-sdk-client-session.test.ts` connects the
 SDK's own `Client` and `StreamableHTTPClientTransport` through the real remote
 request gate and the real `/mcp` route (initialize, `notifications/initialized`,
@@ -323,9 +326,41 @@ request gate and the real `/mcp` route (initialize, `notifications/initialized`,
 the client may only get 405 (the route offers no standalone SSE stream, and the
 SDK treats 405 as "no stream"), and no refusal entry is written. So `/mcp` is correct for the
 stock request shape, and each 400 above is the specified answer to a malformed
-or unsupported request. The three `Public MCP POST /mcp 400` entries of the
-2026-12-06 live runs (Grok Bot, ChatGPT, Claude) predate the refusal entry, so
-their cause is not recorded; the next live run's refusal entries name it.
+or unsupported request. A 2026-07-28 client is not a stock 1.x client: Claude's
+400 is its version probe, explained in the next paragraph. ChatGPT's 400 of
+2026-12-06 predates the refusal entry and its cause is not recorded; #6293
+reads its entry on the next live connect.
+
+**The 2026-07-28 version probe (PAN-6291).** On 2026-12-07 the live log showed
+claude.ai, over the relay, send `server/discover` with the header
+`MCP-Protocol-Version: 2026-07-28` and draw 400, then send `initialize`,
+`notifications/initialized` and `tools/list` in the same second and get
+200/202/200. A client of the 2026-07-28 MCP revision (SDK v2) sends this probe
+first to learn which revision the server speaks. SDK 1.30.1 refuses the header
+with 400 and JSON-RPC code -32000, and the SDK v2 client classifies any such
+non-auth, non-5xx JSON-RPC error as `legacy`, so it falls back to the 2025
+`initialize` handshake. The 400 is correct: the newest revision `/mcp`
+implements (2025-11-25) requires 400 for an unsupported `MCP-Protocol-Version`,
+and an SDK v2 server answers a revision it does not serve the same way. So the
+route logs that one shape as expected. A refusal is an expected version probe
+when the status is 400, the reason is `unsupported-protocol-version`, the body
+is a single object whose only method is `server/discover`, and its dated
+`protocolVersion` sorts after the SDK's `LATEST_PROTOCOL_VERSION`. Its entry is
+`info`, reads `MCP POST /mcp 400 expected version probe: server/discover
+2026-07-28` and carries `expected: 'version-probe'`; on a public ingress the
+funnel entry reads `Public MCP POST /mcp 400 (version probe)`. Every other
+refusal stays `warn`, including a `tools/list` sent with a `2026-07-28` header,
+and its funnel entry reads `Public MCP POST /mcp <status> (refused: <reason>)`.
+The route passes the reason to the funnel middleware through a note keyed by
+the request (`src/dashboard/server/mcp-refusal-note.ts`), so the middleware
+still never reads the body. Claude does not send the probe on every connect:
+most of its connects draw no 400. The ChatGPT 400 of 2026-12-06 predates the
+refusal entry, so its cause is unrecorded. Moving `/mcp` to SDK v2 (PAN-5082)
+would serve the probe and end the 400; because the rule compares with the SDK's
+`LATEST_PROTOCOL_VERSION`, the probe then stops counting as expected on its
+own. The test `src/dashboard/server/__tests__/mcp-version-probe.test.ts`
+replays the claude.ai sequence through the gate, the funnel middleware and the
+route.
 
 ### The agent socket (PAN-5754)
 
@@ -625,10 +660,12 @@ attached-network subnets (`peerIsLocalContainerNetwork`). That peer check does
 not read `X-Forwarded-For`, but `isTrustedLocalCaller` still applies
 `dashboard.require_token_mint`: with the toggle on, a container peer whose
 request carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` is
-refused, and that includes every request Traefik forwards. With the toggle off
+refused, and that includes every request Traefik or the stack's Vite proxy
+forwards. With the toggle off
 (the default), two peers mint there — Traefik, and the stack's own Vite
 frontend, whose `/api` proxy carries the page-host session mint ("Two-host
-mint" below) and adds no forwarding header. Any container that can reach that Vite server can use
+mint" below) and appends the client it accepted to `X-Forwarded-For`
+(PAN-6231). Any container that can reach that Vite server can use
 the proxy, so narrowing to Traefik would not protect that dashboard. Other
 containers on the stack's networks are therefore still trusted by that stack's
 dashboard; this is a known gap tracked in PAN-5810, and it does not affect the
@@ -643,18 +680,35 @@ it. A local browser shows up there as the bridge gateway (for example
 `172.23.0.1`, the host's own address on that bridge), because it reaches
 Traefik through docker-proxy. A container that calls Traefik directly shows up
 as its own bridge IP, which is no gateway, so it is refused. A Traefik request
-without the header is refused. Literal-loopback and in-container peers are not
+without the header is refused. In-container peers are not
 judged by the forwarded client; with `require_token_mint` on, they are refused
 whenever they carry a forwarding header.
+
+A literal-loopback peer is judged by the client it forwards for (PAN-6231).
+When its request carries `X-Forwarded-For` and the last entry is not a loopback
+address (`127.0.0.0/8`, `::1`, or an IPv4-mapped form of the first), a
+host-local proxy forwarded a client from another machine, so the request is not
+a trusted local caller, whatever `require_token_mint` says. A last entry that
+is empty or not an IP address counts as not loopback. The `pan dev` UI server
+sets the header on its `/api` and `/ws` proxy (`xfwd` in
+`src/dashboard/frontend/vite.config.ts`), so a client that reaches the dev UI
+from another machine needs a credential. That server listens on `127.0.0.1`
+unless Traefik has to reach it (Traefik enabled, or a stack in a container) or
+`OVERDECK_DEV_UI_HOST` names another address (`src/lib/dev-ui-host.ts`).
+
 With
 `dashboard.require_token_mint: true` (see "Remote request gate"), a
-literal-loopback peer that carries `X-Forwarded-For`, `X-Forwarded-Host` or
-`Forwarded` is no longer trusted: that is a host-local reverse proxy (Tailscale
+literal-loopback peer that carries `X-Forwarded-For` (whatever its last entry),
+`X-Forwarded-Host` or `Forwarded` is no longer trusted: that is a host-local
+reverse proxy (Tailscale
 Serve and cloudflared target `http://127.0.0.1:<port>`) forwarding a remote
 visitor. A local caller still mints whatever the toggle says (PAN-5344): a
 loopback peer with no forwarding header (a browser on `localhost:3011`) and a
 managed-Traefik peer whose forwarded client is local (a browser on
-`overdeck.localhost`). `isTrustedLocalCaller` (`dashboard-auth.ts`) is the one
+`overdeck.localhost`). The `pan dev` UI on `http://localhost:<dashboard.port>`
+forwards every request, so with the toggle on it signs in through the
+`#overdeck_token` link `pan dev` prints. `isTrustedLocalCaller`
+(`dashboard-auth.ts`) is the one
 rule; the mint, the remote request gate and the account routes all call it.
 
 **Two-host mint** — when `VITE_API_URL` puts the API on a different host than
@@ -1108,7 +1162,9 @@ reach any route at all:
    /events/stream` also accepts its own `OVERDECK_EVENTS_TOKEN` bearer when that
    variable is set, so remote SSE consumers keep working.
 4. The request is a trusted local caller (`isTrustedLocalCaller`, the same rule
-   as the mint): pass. With `require_token_mint`, a literal-loopback peer that
+   as the mint): pass. A literal-loopback peer whose last `X-Forwarded-For`
+   entry is not a loopback address counts as remote, whatever the toggle says
+   (PAN-6231). With `require_token_mint`, a literal-loopback peer that
    carries `X-Forwarded-For`, `X-Forwarded-Host` or `Forwarded` counts as
    remote; a managed-Traefik peer whose forwarded client is local stays local.
    Agent isolation (PAN-5754) narrows this rule twice:
@@ -1277,14 +1333,29 @@ D-8 in [MCP-RELAY.md](MCP-RELAY.md)).
   `pan restart --traefik` recreates it; `pan doctor` reports that as
   **Traefik port binding**.
 
+- Other machines reaching the `pan dev` UI server (PAN-6231). It listens on
+  `127.0.0.1` unless Traefik has to reach it. Where it listens on every
+  interface, its `/api` and `/ws` proxy appends the client's address to
+  `X-Forwarded-For`, and a loopback request whose last entry is not loopback
+  gets **401** from the session mint and from the remote request gate without a
+  credential. The same rule covers any host-local reverse proxy that appends
+  its client's address, with `require_token_mint` on or off.
+- A page served from the dev UI port when no `pan dev` is running (PAN-6231).
+  `http://localhost:<dashboard.port>` and its `127.0.0.1` twin are trusted
+  origins only for an API started in development mode
+  (`OVERDECK_MODE=development`, as `pan dev` starts it).
+
 **Does NOT defend:**
 - Any process running on this machine. It can mint a session as a loopback
   peer with zero credentials, then use that cookie on every upgrade — this
   gate closes the LAN hole, not the local-machine trust boundary.
-- Exposure through a local reverse proxy or tunnel while
-  `dashboard.require_token_mint` is `false` (the default): the proxy connects
-  from loopback, so every visitor is a trusted local caller. Turn the switch on
-  whenever a proxy forwards outside traffic.
+- Exposure through a local reverse proxy or tunnel that does not name its
+  client, while `dashboard.require_token_mint` is `false` (the default): the
+  proxy connects from loopback, so a request with no `X-Forwarded-For`, or one
+  whose last entry is loopback, is a trusted local caller. Two host-local
+  proxies in a row give that shape (a tunnel pointed at the `pan dev` UI port,
+  for example): the last entry is the first proxy's loopback address. Turn the
+  switch on whenever a proxy forwards outside traffic.
 - A local TCP forwarder that adds no forwarding header (`socat`, `ssh -L`):
   its requests are indistinguishable from a local browser, so they mint even
   with `require_token_mint` on. A browser on this machine is never locked out

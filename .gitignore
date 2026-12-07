@@ -53,6 +53,8 @@ workspaces/
 src/lib/**/*.js
 # Vendored caveman hook files (JS, not compiled output)
 !src/lib/caveman/*.js
+# PAN-6048: the browser extension test fixtures' hand-written JS (not compiled output)
+!src/lib/browser/__tests__/fixtures/extensions/**/*.js
 src/dashboard/frontend/test-results/
 src/dashboard/frontend/playwright-report/
 test-results/

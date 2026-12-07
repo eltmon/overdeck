@@ -15,6 +15,7 @@ import { useState } from 'react'
 import { closeBrowserTab, getBrowserHostStatus, loadBrowserTab, reopenBrowserTabOn } from '../../../../lib/browserTabsApi'
 import { dashboardMutationJsonHeaders } from '../../../../lib/wsTransport'
 import styles from './BrowserPane.module.css'
+import { parseUrl } from '../../../../lib/parseUrl'
 
 const ENGINE_MISSING = new Set(['engine_not_installed', 'driver_missing', 'executable_not_found'])
 
@@ -53,7 +54,7 @@ export interface BrowserPaneMessageProps {
   readonly onShowTab?: (tabId: string) => void
 }
 
-const hostOf = (url: string) => URL.parse(url)?.host || url
+const hostOf = (url: string) => parseUrl(url)?.host || url
 
 interface WorkspaceHosts {
   readonly hasDocker?: unknown
@@ -67,7 +68,7 @@ export function dockerWorkspaceHosts(body: WorkspaceHosts | null): ReadonlySet<s
   if (body === null || body.hasDocker !== true) return new Set()
   const services = Array.isArray(body.services) ? (body.services as ReadonlyArray<{ url?: unknown }>) : []
   const urls = [body.frontendUrl, body.apiUrl, ...services.map((service) => service.url)]
-  return new Set(urls.flatMap((value) => (typeof value === 'string' && URL.parse(value) ? [URL.parse(value)!.host] : [])))
+  return new Set(urls.flatMap((value) => (typeof value === 'string' && parseUrl(value) ? [parseUrl(value)!.host] : [])))
 }
 
 async function fetchWorkspace(issueId: string): Promise<WorkspaceHosts | null> {

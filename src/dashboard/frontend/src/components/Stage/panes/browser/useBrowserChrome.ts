@@ -34,6 +34,10 @@ import type {
   BrowserChromeUi,
   BrowserContextMenuOffer,
   BrowserDocumentPage,
+  BrowserExtensionPrompt,
+  BrowserExtensionStoreOffer,
+  BrowserExtensionSurfaces,
+  BrowserExtensionToolbar,
   BrowserTabRecording,
 } from './browserChromeContext'
 import { showCaptureToast } from './BrowserCaptureToast'
@@ -141,6 +145,8 @@ function uiReducer(ui: BrowserChromeUi, action: UiAction): BrowserChromeUi {
 const urlOf = (snapshot: BrowserTabSnapshot | undefined | null): string | null =>
   snapshot && snapshot.navStatus._tag !== 'Idle' ? snapshot.navStatus.url : null
 
+const NO_EXTENSION_SURFACES: BrowserExtensionSurfaces = { popup: null, sidePanel: null }
+
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const DEFAULT_SEARCH = { searchEngine: 'duckduckgo', customSearchUrl: '' } as const
@@ -154,6 +160,10 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
   const [findResult, setFindResult] = useState<BrowserFindResult | null>(null)
   const [recording, setRecording] = useState<BrowserTabRecording | null>(null)
   const [documentPage, setDocumentPage] = useState<BrowserDocumentPage | null>(null)
+  const [extensionToolbar, setExtensionToolbar] = useState<BrowserExtensionToolbar | null>(null)
+  const [extensionPrompt, setExtensionPrompt] = useState<BrowserExtensionPrompt | null>(null)
+  const [extensionStoreOffer, setExtensionStoreOffer] = useState<BrowserExtensionStoreOffer | null>(null)
+  const [extensionSurfaces, setExtensionSurfaces] = useState<BrowserExtensionSurfaces>(NO_EXTENSION_SURFACES)
   const [closedTabs, setClosedTabs] = useState<readonly { readonly url: string | null; readonly owner: BrowserTabOwner }[]>([])
   const [ui, dispatch] = useReducer(uiReducer, undefined, initialUi)
   // A mute asked for a tab that is not shown: it applies once that tab's stream can take input.
@@ -170,6 +180,10 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
     setFindResult(null)
     setRecording(null)
     setDocumentPage(null)
+    setExtensionToolbar(null)
+    setExtensionPrompt(null)
+    setExtensionStoreOffer(null)
+    setExtensionSurfaces(NO_EXTENSION_SURFACES)
     dispatch({ type: 'contextMenu', menu: null })
   }
 
@@ -356,6 +370,48 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       case 'documentNotice':
         toast(output.message)
         return
+      // PAN-6048: the extensions toolbar of the shown tab.
+      case 'extensionToolbar': {
+        const { type: _type, ...toolbar } = output
+        setExtensionToolbar(toolbar)
+        return
+      }
+      case 'extensionPrompt': {
+        const { type: _type, ...prompt } = output
+        setExtensionPrompt(prompt)
+        return
+      }
+      case 'extensionPromptClosed':
+        setExtensionPrompt((current) => (current?.requestId === output.requestId ? null : current))
+        return
+      case 'extensionStoreOffer':
+        setExtensionStoreOffer(output.extensionId === null ? null : { extensionId: output.extensionId, installed: output.installed })
+        return
+      case 'extensionSurface':
+        if ('closed' in output) {
+          setExtensionSurfaces((current) => ({
+            popup: current.popup?.surfaceId === output.surfaceId ? null : current.popup,
+            sidePanel: current.sidePanel?.surfaceId === output.surfaceId ? null : current.sidePanel,
+          }))
+        } else {
+          const { type: _type, ...surface } = output
+          setExtensionSurfaces((current) => (surface.kind === 'popup' ? { ...current, popup: surface } : { ...current, sidePanel: surface }))
+        }
+        return
+      case 'extensionNotice':
+        toast(`${output.name}: ${output.text}`)
+        return
+      case 'extensionNotification':
+        // One toast per notification id; clicking Open reaches the extension's notifications.onClicked.
+        toast(`${output.name}: ${output.title}`, {
+          id: `extension-${output.extensionId}-${output.notificationId}`,
+          description: output.message,
+          action: {
+            label: 'Open',
+            onClick: () => void send({ type: 'extensionNotificationClick', extensionId: output.extensionId, notificationId: output.notificationId }),
+          },
+        })
+        return
       case 'shortcut':
         if (output.action === 'find') dispatch({ type: 'panel', panel: 'find' })
         else actions.zoom(output.action === 'zoomIn' ? 'in' : output.action === 'zoomOut' ? 'out' : 'reset')
@@ -381,6 +437,11 @@ export function useBrowserChrome(input: UseBrowserChromeInput): BrowserChrome {
       settings,
       recording,
       documentPage,
+      extensionToolbar,
+      extensionPrompt,
+      extensionStoreOffer,
+      extensionSurfaces,
+      dismissExtensionPrompt: () => setExtensionPrompt(null),
       send,
       stream: () => streamRef.current,
       ui,

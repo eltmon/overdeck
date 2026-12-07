@@ -10,7 +10,17 @@
  *   writes: order books, shared skill packs and overrides, recovery holds, self-update, UI open,
  *   the machine-wide notification pause;
  * - on a write to a conversation, a message to an agent, or a worker or lane stop, that is not an
- *   allowed target.
+ *   allowed target;
+ * - on a read of a conversation that is not an allowed target (PAN-6231), by any spelling the read
+ *   handlers resolve (a stored name, a `conv-` pane name, a numeric row id, or a Claude session
+ *   id); so another conversation's messages, tool bodies, `about`, diffs or changes stay closed;
+ * - on `/api/agents/<id>/conversation[/…]` for an agent that is not an allowed target;
+ * - on every other GET by default (PAN-6231): an isolated agent may read only the routes its own
+ *   tooling calls (`ISOLATED_GET_ALLOWLIST`: the conversation list — with other conversations'
+ *   pending-question text stripped in the route — plan usage, the machine list, its own browser and
+ *   its self namespace). A read route added later is closed to an isolated token until it is listed
+ *   there on purpose, so a new leak cannot open silently. This supersedes the per-route read denials
+ *   (the feeds, the agent/worker listings), which a GET would now be refused by default anyway.
  *
  * Allowed targets (`isolatedTargetAllowed`) are the caller itself, its parent (the agent or
  * conversation that started a worker, or the conversation that launched a lane), the agents and
@@ -86,6 +96,25 @@ export function isolatedCallerOf(credential: DashboardCredential | null, deps: P
   if (credential.role !== undefined && !isIsolatedTokenRole(credential.role as AgentTokenRole)) return null;
   if (!deps.isolationEnabled()) return null;
   return { agentId: credential.agentId, agentKind: credential.agentKind };
+}
+
+/**
+ * PAN-6231: drop each row's pending-question content when the caller is an isolated agent. The
+ * conversation and agent lists stay readable (names, status, ids) but an isolated agent never reads
+ * another conversation's pending-question text — the same content the pending-input and needs-you
+ * feeds are fenced from. Three fields carry that text across the two list shapes: the AskUserQuestion
+ * snapshot, the joined prompt string, and its reason. A row missing any of them is left as is.
+ * Returns the rows unchanged when the caller is not isolated.
+ */
+export function stripPendingQuestionForIsolated<T>(rows: readonly T[], isolated: boolean): T[] {
+  if (!isolated) return rows as T[];
+  return rows.map((row) => {
+    if (row === null || typeof row !== 'object') return row;
+    const {
+      pendingAskUserQuestion: _q, pendingQuestionPrompt: _p, pendingQuestionReason: _r, ...rest
+    } = row as { pendingAskUserQuestion?: unknown; pendingQuestionPrompt?: unknown; pendingQuestionReason?: unknown };
+    return rest as T;
+  });
 }
 
 /** The names a target may be addressed by, resolved like `pan tell`: an agent id or issue id, or a conversation name or `conv-` session. */
@@ -237,8 +266,67 @@ const FENCED_WRITE_PREFIXES: readonly string[] = ['/api/orders', '/api/skills/',
 const CONVERSATION_PREFIX = '/api/conversations/';
 /** `/api/agents/<id>/…` messages and `/api/workers/<id>/stop`: the third segment names an agent. */
 const AGENT_TARGET_PATH = /^\/api\/(?:agents\/[^/]+\/(?:message|tell|send-now)|workers\/[^/]+\/stop)$/;
+/** `/api/agents/<id>/conversation[/…]`: a read of that agent's conversation and its tool bodies (PAN-6231). */
+const AGENT_CONVERSATION_READ_PATH = /^\/api\/agents\/[^/]+\/conversation(?:\/.*)?$/;
 /** `/api/lanes/<name>/stop`: the third segment names a lane conversation. */
 const LANE_STOP_PATH = /^\/api\/lanes\/[^/]+\/stop$/;
+/** `GET /api/lanes/<name>` (lane_status): a read of one lane, held to the caller's own lanes. */
+const LANE_READ_PATH = /^\/api\/lanes\/[^/]+$/;
+/**
+ * Cross-conversation read feeds (PAN-6231): each returns content or needs-you text drawn from
+ * every conversation, so it cannot be scoped by a path segment. An isolated agent has no need to
+ * read across conversations, so these are fenced for it outright, on any method.
+ */
+const FENCED_READ_FEEDS: ReadonlySet<string> = new Set([
+  '/api/conversations/pending-input',
+  '/api/palette/search',
+  '/api/fleet/search',
+  '/api/machines/conversations',
+  '/api/machines/needs-you',
+  '/api/fleet/needs-you',
+  '/api/needs-you',
+  '/api/push/history',
+  '/api/agent-requests',
+  // PAN-6231: the domain-event SSE stream. It needs only read:events (every agent token has it) and
+  // its catalog includes agent.output_received, so opening it would capture and stream every agent's
+  // pane output. It is the SSE twin of the subscribeDomainEvents RPC method, fenced the same way.
+  '/events/stream',
+]);
+
+/**
+ * PAN-6231: the GET routes an isolated agent may read, by exact path (query stripped) or prefix.
+ * Read is deny-by-default (see the GET branch below): a GET not here, and not its own conversation
+ * or agent transcript, is refused — so a read route added later is closed to an isolated token until
+ * it is listed here on purpose. The set is what an isolated agent's own tooling calls — its MCP
+ * tools (the per-agent token is the MCP server's; every `request('GET', …)` in `src/lib/mcp` maps to
+ * an entry here, a target-checked conversation/agent/lane route, or an intentionally-denied feed)
+ * and its self namespace. `/api/self/` is owned by the self handler (`self-caller.ts` rejects any
+ * other caller); `/api/browser/agent/` is the agent's own browser session; the rest return
+ * non-conversation metadata (the conversation list, with other conversations' pending-question text
+ * stripped in the route; plan usage; the machine list; the browser host and dev servers; the
+ * skill-pack catalog; the order books). Lane reads are target-checked above, not listed here.
+ */
+const ISOLATED_GET_ALLOWLIST_EXACT: ReadonlySet<string> = new Set([
+  '/api/conversations',
+  '/api/plan-usage',
+  '/api/plan-usage/tightest',
+  '/api/fleet/machines',
+  '/api/browser/dev-servers',
+  '/api/browser/status', // the browser host status (pan browser status); no cross-agent content
+  '/api/skills/packs/available', // the skill-pack catalog (list_skill_packs); not conversation content
+]);
+// `/api/self/` is the agent's own namespace; `/api/browser/agent/` is its own browser session.
+const ISOLATED_GET_ALLOWLIST_PREFIXES: readonly string[] = ['/api/self/', '/api/browser/agent/'];
+// The exact order-book reads its order tools make (list, one book, backlog candidates, a book's
+// preview brief): issue-sequencing planning data, not another conversation's messages. Spelled out
+// rather than a prefix so a future GET under /api/orders/ is not auto-opened (PAN-6231).
+const ORDER_GET_PATH = /^\/api\/orders(\/[^/]+(\/preview-brief)?)?$/;
+
+function isolatedGetAllowed(lower: string, lowerNoSlash: string): boolean {
+  if (ISOLATED_GET_ALLOWLIST_EXACT.has(lower) || ISOLATED_GET_ALLOWLIST_EXACT.has(lowerNoSlash)) return true;
+  if (ORDER_GET_PATH.test(lower)) return true;
+  return ISOLATED_GET_ALLOWLIST_PREFIXES.some((prefix) => lower === prefix.slice(0, -1) || lower.startsWith(prefix));
+}
 
 /**
  * `'isolated-fenced'` when this request must be refused, else null. `pathname` is the gate's path
@@ -253,15 +341,58 @@ export function isolatedAgentFence(
   const caller = isolatedCallerOf(credential, deps);
   if (caller === null) return null;
   const lower = pathname.toLowerCase();
+  // A trailing slash routes to the same handler, so an exact-match feed is fenced either spelling.
+  const lowerNoSlash = lower.length > 1 && lower.endsWith('/') ? lower.slice(0, -1) : lower;
   if (FENCED_SOCKETS.has(lower)) return ISOLATED_FENCED;
-  if (FENCED_ROUTES.has(`${method} ${lower}`)) return ISOLATED_FENCED;
-  if (method === 'GET' || method === 'HEAD') return null;
-  if (FENCED_WRITE_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))) return ISOLATED_FENCED;
+  if (FENCED_ROUTES.has(`${method} ${lower}`) || FENCED_ROUTES.has(`${method} ${lowerNoSlash}`)) return ISOLATED_FENCED;
+  // PAN-6231: the cross-conversation read feeds, whatever the method.
+  if (FENCED_READ_FEEDS.has(lower) || FENCED_READ_FEEDS.has(lowerNoSlash)) return ISOLATED_FENCED;
 
+  // PAN-6231: a read of a specific conversation is held to the caller's own targets, like a write
+  // is, so it cannot read another conversation by any spelling the handlers resolve (a stored
+  // name, a `conv-` pane name, a numeric row id, or a Claude session id). The segment is judged by
+  // `isolatedTargetAllowed`, which is true only for the caller's own target conversation and false
+  // for every other value, so an id or pane name that the handler would resolve to someone else's
+  // transcript is refused here. A missing segment is the list (`GET /api/conversations`) and stays
+  // open; the `archived`/`auto-settle-on-merge` metadata lists resolve to no target and are fenced
+  // (an isolated agent does not need them). A write keeps its stricter rule below.
   if (lower.startsWith(CONVERSATION_PREFIX)) {
-    const name = decodeSegment(pathname.slice(CONVERSATION_PREFIX.length).split('/', 1)[0] ?? '');
+    const remainder = pathname.slice(CONVERSATION_PREFIX.length);
+    const rawSegment = remainder.split('/', 1)[0] ?? '';
+    const name = decodeSegment(rawSegment);
+    if (method === 'GET' || method === 'HEAD') {
+      // Nothing after the prefix is the list (`GET /api/conversations/`) and stays open. Anything
+      // else must name a target the caller owns: a leading slash (`//name`, empty first segment) or
+      // an undecodable segment (`name === null`) is refused, not waved through, so no malformed
+      // spelling slips past the target check.
+      if (remainder === '') return null;
+      return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
+    }
     return name !== null && isolatedTargetAllowed(caller, name, deps) ? null : ISOLATED_FENCED;
   }
+
+  // PAN-6231: `/api/agents/<id>/conversation[/tool-body/…]` returns that agent's transcript.
+  if (AGENT_CONVERSATION_READ_PATH.test(lower)) {
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
+  }
+
+  // PAN-6231: `GET /api/lanes/<name>` (lane_status) is held to the caller's own lanes, the same as
+  // the lane stop below, so an agent reads a lane it started but not another conversation's lane.
+  if (LANE_READ_PATH.test(lower)) {
+    const target = decodeSegment(pathname.split('/')[3] ?? '');
+    return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;
+  }
+
+  // PAN-6231: every other read is denied by default. An isolated agent may GET only the routes its
+  // own tooling calls — listed in ISOLATED_GET_ALLOWLIST — so a read route added later is closed to
+  // an isolated token until it is listed there on purpose, instead of leaking until someone notices.
+  // Its own conversation and its own agent transcript are already allowed above by target.
+  if (method === 'GET' || method === 'HEAD') {
+    return isolatedGetAllowed(lower, lowerNoSlash) ? null : ISOLATED_FENCED;
+  }
+  if (FENCED_WRITE_PREFIXES.some((prefix) => lower === prefix || lower.startsWith(prefix.endsWith('/') ? prefix : `${prefix}/`))) return ISOLATED_FENCED;
+
   if (AGENT_TARGET_PATH.test(lower) || LANE_STOP_PATH.test(lower)) {
     const target = decodeSegment(pathname.split('/')[3] ?? '');
     return target !== null && isolatedTargetAllowed(caller, target, deps) ? null : ISOLATED_FENCED;

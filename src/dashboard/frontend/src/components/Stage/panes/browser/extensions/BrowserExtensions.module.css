@@ -1,0 +1,193 @@
+/* PAN-6048 §6: the pane's extension toolbar, menu, hint and store bar (Broadsheet: ink and
+   surface, no colour beyond the extension's own badge colour). */
+
+.root {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: 30px;
+  right: 0;
+  min-width: 280px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.rowName {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.submenu {
+  padding-left: 24px;
+}
+
+.message {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  max-width: 280px;
+}
+
+.icon {
+  position: relative;
+}
+
+.icon img {
+  width: 16px;
+  height: 16px;
+}
+
+.dimmed {
+  opacity: 0.45;
+}
+
+.badge {
+  position: absolute;
+  right: 0;
+  bottom: 1px;
+  padding: 0 2px;
+  border-radius: 2px;
+  font-size: 8.5px;
+  line-height: 1.2;
+  color: #fff;
+  background: var(--foreground);
+}
+
+.hint {
+  position: absolute;
+  z-index: 31;
+  top: 30px;
+  right: 0;
+  width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--popover);
+  font-size: 12px;
+  color: var(--foreground);
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}
+
+.storeBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.button {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--foreground);
+  background: transparent;
+  cursor: pointer;
+}
+
+/* Popups float under their anchor; side panels dock on the pane's right (D-14, D-15). */
+.popup {
+  position: absolute;
+  z-index: 32;
+  top: 30px;
+  right: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  box-shadow: var(--shadow-floating, 0 8px 24px rgb(0 0 0 / 18%));
+}
+
+.surfaceCanvas {
+  display: block;
+  outline: none;
+}
+
+.dockRow {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.sidePanel {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--background);
+}
+
+.sidePanelHandle {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.sidePanelHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--foreground);
+}
+
+.sidePanelBody {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.sidePanelTitle {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An extension without a loadable icon: its initial in a box the size of an icon. */
+.initial {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--muted-foreground);
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--foreground);
+}

@@ -55,9 +55,10 @@ const approval: McpSignInApproval = {
   clientName: 'ChatGPT',
   redirectHost: 'chatgpt.com',
   requestedLevel: 'read',
-  approvalCode: 'QK7M-2P9X',
   createdAt: new Date().toISOString(),
   expiresAt: SOON,
+  ingress: null,
+  clientIp: '127.0.0.1',
 };
 
 const connector: ConnectorRow = { id: 'conn-1', name: 'Hermes bot', scopes: ['read:state', 'read:conversations', 'tell'], createdAt: '2026-12-01T00:00:00Z', lastUsedAt: null };
@@ -187,12 +188,15 @@ describe('BotRow', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('approving an MCP sign-in without changing the radio sends read', async () => {
+  it('an MCP sign-in needs the typed code, not a shown one, and sends it with read (PAN-6231)', async () => {
     api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
     renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });
-    expect(screen.getByTestId('bot-row-approval-code')).toHaveTextContent('QK7M-2P9X');
+    // The MCP sign-in shows no code and cannot be approved until the operator types one.
+    expect(screen.queryByTestId('bot-row-approval-code')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    await userEvent.type(screen.getByTestId('bot-row-code-input'), 'qk7m-2p9x');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
-    expect(api.decideMcpSignIn).toHaveBeenCalledWith('approval-1', 'approve', 'read');
+    expect(api.decideMcpSignIn).toHaveBeenCalledWith('approval-1', 'approve', 'read', 'qk7m-2p9x');
     expect(useBotsFlowStore.getState().flows.chatgpt).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'ChatGPT' } });
   });
 
@@ -200,6 +204,7 @@ describe('BotRow', () => {
     api.decideMcpSignIn.mockResolvedValue({ status: 200, body: { status: 'approved' } });
     renderRow('grok-bot', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: { ...approval, clientName: 'Cursor' } }] } });
     expect(screen.getByText('Cursor (Grok Bot registers as Cursor) wants to connect')).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId('bot-row-code-input'), 'qk7m-2p9x');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(useBotsFlowStore.getState().flows['grok-bot']).toMatchObject({ phase: 'approved', expect: { kind: 'sign-in', name: 'Cursor' } });
   });
@@ -217,6 +222,7 @@ describe('BotRow', () => {
   it('a refused decision shows an alert and leaves the flow alone', async () => {
     api.decideMcpSignIn.mockResolvedValue({ status: 409, body: { error: 'already decided' } });
     renderRow('chatgpt', { group: { connections: [], pending: [{ kind: 'mcp-approval', row: approval }] } });
+    await userEvent.type(screen.getByTestId('bot-row-code-input'), 'qk7m-2p9x');
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 409: already decided');
     expect(useBotsFlowStore.getState().flows.chatgpt).toBeUndefined();

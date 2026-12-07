@@ -29,6 +29,12 @@
 // linked host. The session-cookie hooks run for local partitions only. `clearProfile` removes
 // every partition directory of the profile.
 // PAN-6049: scratchPage takes context options (the DevTools reader page sets javaScriptEnabled: false).
+//
+// PAN-6048 adaptations: an extension-eligible persistent partition (any profile but `incognito` and
+// `agents`) launches with `--enable-unsafe-extension-debugging` and without Playwright's default
+// `--disable-extensions`, so extensions load at runtime through `Extensions.loadUnpacked` (D-2). The
+// shared browser (Incognito, isolated contexts, scratch pages) keeps today's options.
+//
 // PAN-6050 (P14 D-1): `connectDesktopPage` is ported as a module function, not a pool method, so a
 // native desktop tab needs no installed engine.
 import { constVoid } from "effect/Function";
@@ -52,6 +58,10 @@ import { chromeToken, identityFor, type IdentityKind } from "./site-identity.js"
 
 /** t3code contracts browserProfile.ts: the profile that never persists storage. */
 export const INCOGNITO_BROWSER_PROFILE_ID = "incognito";
+
+/** PAN-6048 D-5: extensions run in every local persistent profile but Incognito and Agents. */
+export const isExtensionEligibleProfile = (profileId: string): boolean =>
+  profileId !== INCOGNITO_BROWSER_PROFILE_ID && profileId !== AGENT_BROWSER_PROFILE_ID;
 
 // Playwright needs its files on disk. createRequire also resolves it from a Node SEA executable.
 const requirePlaywright = NodeModule.createRequire(import.meta.url);
@@ -253,6 +263,8 @@ export class ServerBrowserContexts {
       );
       throw (await this.options.diagnose?.(executable, error)) ?? error;
     }
+    // PAN-6048 D-2: only a persistent partition passes a profile id here; the shared browser passes none.
+    const extensions = profileId !== undefined && isExtensionEligibleProfile(profileId);
     return {
       executable,
       env,
@@ -262,8 +274,9 @@ export class ServerBrowserContexts {
         "--disable-blink-features=AutomationControlled",
         ...(userAgent ? [`--user-agent=${userAgent}`] : []),
         ...policyArgs,
+        ...(extensions ? ["--enable-unsafe-extension-debugging"] : []),
       ],
-      ignoreDefaultArgs: ["--enable-automation"],
+      ignoreDefaultArgs: extensions ? ["--enable-automation", "--disable-extensions"] : ["--enable-automation"],
       headless: true,
       // Full Chromium in new headless mode, not chrome-headless-shell (D-4).
       channel: "chromium",

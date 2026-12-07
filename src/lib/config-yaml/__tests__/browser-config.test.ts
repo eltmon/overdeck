@@ -19,7 +19,7 @@ import {
   type YamlBrowserConfig,
 } from '../browser.js';
 import { readBrowserConfig } from '../../browser/config.js';
-import { DEFAULT_BROWSER_NETWORK, isUpstreamProxyUrl, normalizeBrowserNetwork } from '../browser-network.js';
+import { DEFAULT_BROWSER_NETWORK, isUpstreamProxyUrl, normalizeBrowserNetwork, validateBrowserNetworkInput } from '../browser-network.js';
 
 describe('config-yaml browser block (PAN-6037)', () => {
   it('readBrowserConfig returns the defaults when no browser: block is set', () => {
@@ -44,6 +44,8 @@ describe('config-yaml browser block (PAN-6037)', () => {
       agentAccess: { enabled: true, enabledSet: false, projects: {}, privateNetwork: 'loopback' },
       cookieImport: true,
       cookieImportSet: false,
+      extensions: true,
+      extensionsSet: false,
       keepSessionCookies: true,
       offerToSavePasswords: true,
       passwordFillReauth: false,
@@ -59,6 +61,7 @@ describe('config-yaml browser block (PAN-6037)', () => {
         remoteAgents: true,
         remoteAgentsExceptions: [],
         upstreamProxy: { url: '', bypass: '' },
+        phoneTunnel: true,
       },
     });
     expect(readBrowserConfig()).toEqual(DEFAULT_NORMALIZED_BROWSER);
@@ -288,6 +291,21 @@ describe('config-yaml browser.network block (PAN-6047)', () => {
     });
   });
 
+  it('reads phone_tunnel: true when absent and false when set off (PAN-6051)', () => {
+    expect(DEFAULT_BROWSER_NETWORK.phoneTunnel).toBe(true);
+    expect(network({}).phoneTunnel).toBe(true);
+    expect(network({ phone_tunnel: false }).phoneTunnel).toBe(false);
+  });
+
+  it('warns once and keeps the current value for phone_tunnel: maybe, and the settings door refuses it (PAN-6051)', () => {
+    const warn = vi.fn();
+    expect(network({ phone_tunnel: 'maybe' }, warn).phoneTunnel).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('browser.network.phone_tunnel must be true or false');
+    expect(() => validateBrowserNetworkInput({ phoneTunnel: 'maybe' })).toThrow('network.phoneTunnel must be true or false');
+    expect(validateBrowserNetworkInput({ phoneTunnel: false })).toEqual([{ path: ['phone_tunnel'], value: false }]);
+  });
+
   it('never prints proxy credentials in a warning', () => {
     const warn = vi.fn();
     const proxyUrl = ['ftp://', 'alice', ':', 's3cret', '@proxy:21'].join('');
@@ -325,6 +343,25 @@ describe('config-yaml browser.network block (PAN-6047)', () => {
     expect(isUpstreamProxyUrl('socks5://127.0.0.1:1080')).toBe(true);
     expect(isUpstreamProxyUrl('ftp://x')).toBe(false);
     expect(isUpstreamProxyUrl('proxy:3128')).toBe(false);
+  });
+});
+
+describe('config-yaml browser.extensions (PAN-6048, D-6)', () => {
+  const normalize = (block: YamlBrowserConfig) => normalizeBrowserConfig(block, DEFAULT_NORMALIZED_BROWSER);
+
+  it('defaults to on and not set', () => {
+    expect(normalize({})).toMatchObject({ extensions: true, extensionsSet: false });
+  });
+
+  it('reads true and false and marks the key set', () => {
+    expect(normalize({ extensions: false })).toMatchObject({ extensions: false, extensionsSet: true });
+    expect(normalize({ extensions: true })).toMatchObject({ extensions: true, extensionsSet: true });
+  });
+
+  it('rejects a non-boolean with the exact message', () => {
+    expect(() => normalize({ extensions: 'yes' as unknown as boolean })).toThrow(
+      'config.yaml: browser.extensions must be true or false (got: yes)',
+    );
   });
 });
 

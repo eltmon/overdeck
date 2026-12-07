@@ -45,7 +45,7 @@ import { resolveProfileForOwner } from '../../../lib/browser/profile-resolution.
 import { executionHostDeps } from '../../../lib/browser/server-browser-deps.js';
 import { jsonResponse } from '../http-helpers.js';
 import { resolveDocumentInput } from './browser-documents.js';
-import { rejectUnsafeDashboardMutationRequest } from './dashboard-auth.js';
+import { rejectUnsafeDashboardMutationRequest, resolveRequestCredential } from './dashboard-auth.js';
 import { httpHandler } from './http-handler.js';
 
 export type Body = Record<string, unknown>;
@@ -225,6 +225,10 @@ const openTabRoute = HttpRouter.add(
   httpHandler(Effect.gen(function* () {
     const { rejection, body } = yield* guardedBody;
     if (rejection) return rejection;
+    // PAN-6051 D-1: which machine a tab browses through stays the desktop operator's choice (PAN-6047 D-12).
+    if (body.executionHost !== undefined && resolveRequestCredential(yield* HttpServerRequest.HttpServerRequest)?.kind === 'phone') {
+      return jsonResponse({ error: 'phone_execution_host', message: 'Choose the machine a tab browses through from the desktop.' }, { status: 403 });
+    }
     const owner = parseOwner(body.owner);
     if (!owner) {
       return badRequest("owner must be { kind: 'conversation', name }, { kind: 'issue', issueId } or { kind: 'floating', group? }.");

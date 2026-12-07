@@ -198,6 +198,30 @@ describe("ServerBrowserContexts", () => {
     }
   });
 
+  // PAN-6048 D-2, D-5: extension launch flags only for eligible persistent partitions.
+  it("launches eligible partitions extension-capable and Incognito, Agents and the shared browser without it", async () => {
+    launches.persistent.mockImplementation(async () => makeContext() as unknown as BrowserContext);
+    launches.launch.mockImplementation(async () => makeBrowser() as unknown as Browser);
+    const pool = new ServerBrowserContexts(options());
+    await pool.contextFor("default");
+    await pool.contextFor("p-0a1b2c3d");
+    await pool.contextFor("agents");
+    await pool.contextFor(INCOGNITO_BROWSER_PROFILE_ID);
+    await pool.contextFor("default", "isolated-agent");
+    const persistent = launches.persistent.mock.calls.map(([, launchOptions]) => launchOptions ?? {});
+    for (const eligible of [persistent[0], persistent[1]]) {
+      expect(eligible?.args).toContain("--enable-unsafe-extension-debugging");
+      expect(eligible?.ignoreDefaultArgs).toEqual(["--enable-automation", "--disable-extensions"]);
+    }
+    expect(persistent[2]?.args).not.toContain("--enable-unsafe-extension-debugging");
+    expect(persistent[2]?.ignoreDefaultArgs).toEqual(["--enable-automation"]);
+    expect(launches.launch).toHaveBeenCalledTimes(1);
+    const shared = launches.launch.mock.calls[0]?.[0] ?? {};
+    expect(shared.args).not.toContain("--enable-unsafe-extension-debugging");
+    expect(shared.ignoreDefaultArgs).toEqual(["--enable-automation"]);
+    await pool.close();
+  });
+
   it("lazily shares one browser across concurrent isolated sessions and reuses each context", async () => {
     const browser = makeBrowser();
     const launch = Promise.withResolvers<Browser>();

@@ -897,6 +897,9 @@ export const BROWSER_AGENT_ERROR_STATUS = {
   browser_recording_active: 409,
   browser_recording_not_active: 409,
   browser_intercept_limit: 409,
+  // PAN-6048 (P12, D-11)
+  extension_page: 403,
+  extension_not_found: 404,
   // PAN-6050 (P14 D-8): the feature needs a streamed tab.
   browser_native_unsupported: 409,
 } as const

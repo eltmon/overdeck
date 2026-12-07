@@ -36,11 +36,13 @@ import { PanOpenLive } from './services/open.js';
 import { layer as ServerBrowserLive } from '../../lib/browser/server-browser.js';
 import { layer as BrowserProfilesBaseLive } from '../../lib/browser/profiles.js';
 import { layer as BrowserCookieImportBaseLive } from '../../lib/browser/cookie-import/service.js';
+import { layer as BrowserExtensionsBaseLive } from '../../lib/browser/extensions/service.js';
 import { layer as BrowserPasswordsLive } from '../../lib/browser/passwords/service.js';
 import { setupTerminalWebSocket } from './ws-terminal.js';
 import { setupLinkedWebSocket } from './ws-linked.js';
 import { setupForwardWebSocket } from './ws-forward.js';
 import { setupBrowserTunnelWebSocket } from './ws-browser-tunnel.js';
+import { setupBrowserDeviceTunnelWebSocket } from './ws-browser-device-tunnel.js';
 import { setupBrowserDesktopTunnelWebSocket } from './ws-browser-desktop-tunnel.js';
 import { setupBrowserBridgeWebSocket } from './ws-browser-bridge.js';
 import { knowledgeViewerRouteLayer, setupKnowledgeViewerProxy } from './routes/knowledge-viewer.js';
@@ -139,8 +141,10 @@ import { browserAgentRouteLayer } from './routes/browser-agent.js'
 import { browserDevServersRouteLayer } from './routes/browser-dev-servers.js'
 import { machinesDevServersRouteLayer } from './routes/machines-dev-servers.js'
 import { browserAgentObserveRouteLayer } from './routes/browser-agent-observe.js'
+import { browserAgentExtensionsRouteLayer } from './routes/browser-agent-extensions.js'
 import { browserProfilesRouteLayer } from './routes/browser-profiles.js'
 import { browserCookieImportRouteLayer } from './routes/browser-cookie-import.js'
+import { browserExtensionsRouteLayer } from './routes/browser-extensions.js'
 import { browserPasswordsRouteLayer } from './routes/browser-passwords.js'
 import { browserPasswordImportRouteLayer } from './routes/browser-password-import.js'
 import { browserSitesRouteLayer } from './routes/browser-sites.js'
@@ -151,6 +155,7 @@ import { browserCapturesRouteLayer } from './routes/browser-captures.js'
 import { browserDocumentsRouteLayer } from './routes/browser-documents.js'
 import { browserStreamRouteLayer } from './routes/browser-stream.js'
 import { browserDevToolsRouteLayer } from './routes/browser-devtools.js'
+import { browserExtensionSurfaceRouteLayer } from './routes/browser-extension-surface.js'
 import { browserDesignRouteLayer } from './routes/browser-design.js'
 import { colorThemesRouteLayer } from './routes/color-themes.js'
 import { vaultRouteLayer } from './routes/vault.js'
@@ -251,6 +256,7 @@ export function installRawNodeHandlers(nodeServer: NodeServer): void {
   setupLinkedWebSocket(nodeServer);
   setupForwardWebSocket(nodeServer);
   setupBrowserTunnelWebSocket(nodeServer); // PAN-6047
+  setupBrowserDeviceTunnelWebSocket(nodeServer); // PAN-6051
   setupBrowserDesktopTunnelWebSocket(nodeServer); // PAN-6050
   setupBrowserBridgeWebSocket(nodeServer); // PAN-6047
   setupKnowledgeViewerProxy(nodeServer);
@@ -515,8 +521,10 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDevServersRouteLayer, // PAN-6047
   machinesDevServersRouteLayer, // PAN-6047
   browserAgentObserveRouteLayer, // PAN-6043
+  browserAgentExtensionsRouteLayer, // PAN-6048
   browserProfilesRouteLayer, // PAN-6044
   browserCookieImportRouteLayer, // PAN-6045
+  browserExtensionsRouteLayer, // PAN-6048
   browserPasswordsRouteLayer, // PAN-6046
   browserPasswordImportRouteLayer, // PAN-6046
   browserSitesRouteLayer, // PAN-6044
@@ -527,6 +535,7 @@ export const makeRoutesLayer = Layer.mergeAll(
   browserDocumentsRouteLayer, // PAN-6052
   browserStreamRouteLayer,
   browserDevToolsRouteLayer, // PAN-6049
+  browserExtensionSurfaceRouteLayer, // PAN-6048
   browserDesignRouteLayer,
   colorThemesRouteLayer,
   vaultRouteLayer,
@@ -691,6 +700,8 @@ const BrowserProfilesLive = BrowserProfilesBaseLive.pipe(Layer.provide(ServerBro
 const BrowserCookieImportLive = BrowserCookieImportBaseLive.pipe(
   Layer.provide(Layer.mergeAll(ServerBrowserLive, BrowserProfilesLive)),
 );
+// PAN-6048: browser extensions over the same host and profiles.
+const BrowserExtensionsLive = BrowserExtensionsBaseLive.pipe(Layer.provide(Layer.mergeAll(ServerBrowserLive, BrowserProfilesLive)));
 
 const DomainServicesLive = Layer.mergeAll(
   ReadModelWithOverdeckLive,
@@ -707,6 +718,7 @@ const DomainServicesLive = Layer.mergeAll(
   ServerBrowserLive, // PAN-6037: browser host; construction never launches Chromium
   BrowserProfilesLive, // PAN-6044: browser profiles over the host
   BrowserCookieImportLive, // PAN-6045: cookie import from installed browsers and JSON files
+  BrowserExtensionsLive, // PAN-6048: Manifest V3 extensions in browser profiles
   BrowserPasswordsLive, // PAN-6046: saved passwords; construction touches no key store
 );
 

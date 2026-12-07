@@ -379,6 +379,59 @@ normally end when the browser engine restarts. With this setting on (the default
 Browser → Session & cookies**), Overdeck keeps them for every profile except Incognito. See
 [Cookie import](/configuration/browser#cookie-import).
 
+## Extensions
+
+Overdeck's browser runs Chrome extensions built for Manifest V3, in every profile except Incognito
+and the Agents profile. Each profile has its own on/off state, pins and data. Turn extensions on or
+off for the whole machine with **Browser extensions** in **Settings → Browser → Extensions** (see
+[Extensions](/configuration/browser#extensions)).
+
+**Add an extension.** Choose one of these:
+
+- **From the Chrome Web Store.** Open a store page in an Overdeck tab and press **Add to Overdeck**
+  in the bar above the page. The store's own **Add to Chrome** button opens the same prompt. You can
+  also use **Add from Chrome Web Store…** in the pane's **Extensions** menu or in Settings, or the
+  command palette's **Add browser extension…**, and paste a store link or the 32-letter extension
+  ID.
+- **From a folder.** In **Settings → Browser → Extensions**, press **Load unpacked…** and give the
+  absolute path of an unpacked extension folder on the machine that runs the dashboard. Overdeck
+  loads a copy; **Reload from folder** copies it again after you change it.
+
+The prompt, `Add "<name>"?`, lists what the extension can do and which sites it can read and change.
+Choose the profile to turn it on in, then press **Add extension**. Manifest V2 extensions are
+refused with "Overdeck supports Manifest V3 extensions only".
+
+**The toolbar.** The pane's **Extensions** button (the puzzle piece) lists the extensions on in the
+tab's profile. **Pin** puts an extension's icon on the toolbar, with its badge. Each row's **⋯**
+menu has **Options**, **Open side panel**, **Keyboard shortcuts** and **Manage extensions**. After
+your first install, a hint points at the button once.
+
+- **Popups** open under the extension's icon, or under the Extensions button when it is not
+  pinned. Escape or a click outside closes them.
+- **Side panels** dock on the right of the pane. Drag the edge to make one 280 to 640 pixels wide;
+  **Close side panel** closes it.
+- **Options pages** open in a new tab with the same profile.
+- **Context menus.** An extension's items appear in the page's right-click menu after a separator.
+  An extension with more than one item gets its own submenu.
+- **Notifications** appear as dashboard toasts; **Open** passes the click to the extension.
+- **Keyboard shortcuts** an extension declares work while the pane has focus. A key Chrome keeps
+  for itself shows "Not available in a browser tab".
+
+**Permission prompts.** When an extension asks for more access while it runs, the pane shows
+`"<name>" wants more access` with **Allow** and **Deny**. Allow restarts the extension with the new
+access; its data stays. A prompt nobody answers in 2 minutes counts as Deny.
+
+**Updates.** Store extensions update by themselves. An update that asks for new access waits: its
+row in Settings says `Update to <version> needs new access`, and **Review access** shows what it
+adds before you press **Update**.
+
+**What agents can do.** Agents can list the extensions on in their tab's profile and restart one
+(`pan browser extension list|reload`, or the `browser_extensions` tool). Only a person can install,
+turn on, approve access or update an extension. Agents cannot act on an extension's own pages.
+
+From a terminal, manage extensions with `pan browser extensions` (see
+[pan browser](/cli/core-commands#pan-browser)).
+
 ## Passwords and passkeys
 
 The browser can save the logins you type and fill them back in. Saved logins stay on the
@@ -586,6 +639,63 @@ Agents can also read the notes you have not sent yet, on tabs they can reach, wi
 | DevTools is already open 4 times for this tab. | Close one of them first. |
 | DevTools shows that it is disconnected. | The page was replaced (crash recovery) or your session ended. Click **Reconnect** in the dock, or reload the dashboard. |
 
+## On your phone
+
+The Overdeck phone app and the `/m` screens in a phone's own browser show the machine's browser
+tabs too. The page runs on the machine; the phone shows a live picture of it and sends your
+touches, so a dev server on the machine's `localhost` works from the phone.
+
+**Where to find it.**
+
+- The **Browser** tab in the bottom bar lists every tab, grouped by conversation, issue and floating
+  tab. Tap a tab to show it full screen. Press and hold a row to close it. **New tab** opens an
+  address field, a profile picker and the owner's dev servers.
+- In a conversation, the **Browser** button (a globe, with the number of the conversation's tabs)
+  opens that conversation's tabs.
+- In an issue's sheet, the **Browser** row shows "N tabs", or "No tabs. Open one", which opens a tab
+  for the issue.
+- In a conversation, a tap on a `localhost` link opens it in the Overdeck browser (the phone's own
+  browser cannot reach the machine's `localhost`). Other links open in the phone's browser as before.
+  Press and hold any link for **Open in Overdeck browser**, **Open on this device**, **Open in system
+  browser** and **Copy link**.
+
+**The tab viewer.** The top line says "Showing on <machine>". When the phone cannot reach the
+machine it says "<machine> is offline. The page comes back when it reconnects." and reconnects by
+itself. Back, Forward, Reload and the address field are at the bottom; type a URL or words to search
+with the engine set in **Settings → Browser**. **Take control** appears when someone else controls the
+tab.
+
+**Touch.** A tap clicks, a double tap double-clicks, a press and hold opens the page's context menu
+(copy, paste, links, images, Back, Forward, Reload), and a one-finger drag scrolls. Pinch zoom is not
+mapped. A tap on a text field raises the phone's keyboard. **Type on page** (the keyboard button)
+raises it anywhere; while it is up, a row of keys adds Esc, Tab, the arrows, Enter, Backspace,
+**Paste** and sticky Ctrl, Alt, Shift and ⌘; **Hide** lowers it.
+
+**More (⋯).** **Desktop site** sizes the page 1280 px wide and fits it to the screen, while your phone
+controls the tab; the choice is stored on the phone. Also: **Copy link**, **Open in system browser**,
+**Open on this device**, **Picture in picture** (where the phone's WebView supports it; Android's does
+not, and it says so), **Float** (a small player over the other phone screens; tap it to come back),
+**Take/Release control** and **Close tab**.
+
+**Page prompts.** JavaScript dialogs ("<site> says"), sign-in boxes, `<select>` lists, file choosing
+(through the phone's picker), links to other apps ("Open this mailto link on this device?") and site
+permission requests (**Allow** or **Block**) appear on the phone. The page uses the machine's camera
+and microphone, never the phone's. A finished download shows above the bar with **Share**, which
+hands the file to the phone's share sheet. Files over 100 MB are not shared from the phone.
+
+**Open on this device.** In the Overdeck app, this loads a dev server that runs on the machine's own
+`localhost` in the phone's own browser, with native scrolling, through the phone's secure link to the
+machine. It needs iOS 17 or later, or an Android System WebView that supports proxy overrides and
+profiles (the app says "Update Android System WebView to open dev servers on this device." when not).
+It reaches only the machine's own loopback: never its other networks, Overdeck's own ports or
+another machine. It opens `localhost:<port>` addresses; a `*.localhost` name (such as a
+`*.preview.localhost` label) opens in the Overdeck browser instead. The `/m` screens in a phone browser cannot do it ("Open on this device needs the
+Overdeck app."). The machine's owner can turn it off in **Settings → Browser → Network → Let paired
+phones open dev servers natively**.
+
+**Data use.** The phone streams at JPEG quality 50, at most 1280×1280 pixels. Over the overdeck.ai
+relay this counts toward the relay add-on like any other phone traffic.
+
 ## In the desktop app
 
 In the [desktop app](/features/desktop-app) on your own machine, a browser tab renders natively: the
@@ -654,6 +764,14 @@ so agents, Design Mode, captures, other viewers and the phone app keep working o
 - Local files on a linked machine open on that machine once linked-machine browsing arrives.
 - Agents cannot open local files (`browser_navigate` refuses `file:` addresses).
 - A page that prints while it first loads, before the tab is fully set up, is not caught.
+- Extensions never run in Incognito or the Agents profile.
+- Extensions that use Google sign-in (`chrome.identity`) are installed with a note, but that part of
+  them does not work.
+- Only Manifest V3 extensions install. Per-site access controls ("On click", "On specific sites")
+  are not offered: an extension gets the site access it asks for at install.
+- An external browser engine that refuses to load extensions shows "This browser engine cannot load
+  extensions"; set `browser.engine: bundled` to use them.
+- Native messaging is not available on Windows.
 - Native tabs work only in the desktop app on your own machine; in remote mode tabs stay streamed.
 - Agent-opened tabs render streamed in the desktop app.
 - Saving a native tab as PDF is not available; use **Stream this tab** first.

@@ -35,6 +35,14 @@ export const BLOCKED_METHODS: ReadonlySet<string> = new Set([
   'Target.createBrowserContext',
   'Target.disposeBrowserContext',
   'Target.exposeDevToolsProtocol',
+  // PAN-6048 D-24: DevTools never loads, removes or drives extensions, nor reads or writes their storage.
+  'Extensions.loadUnpacked',
+  'Extensions.uninstall',
+  'Extensions.triggerAction',
+  'Extensions.getStorageItems',
+  'Extensions.setStorageItems',
+  'Extensions.removeStorageItems',
+  'Extensions.clearStorageItems',
 ]);
 
 /** Frontend calls answered `{}` without reaching Chromium (the pane already streams the page). */

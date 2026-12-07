@@ -13,6 +13,7 @@
  *     upstream_proxy:               # ORCA-30, read on the machine that dials
  *       url: ""                     # http(s):// or socks5://; empty = environment
  *       bypass: ""                  # Chromium bypass-list syntax
+ *     phone_tunnel: true            # PAN-6051 T3-41: paired phones open loopback dev servers natively
  * ```
  *
  * Unlike the rest of `browser:`, an invalid value here does not fail the load: it falls back to
@@ -34,6 +35,7 @@ export interface YamlBrowserNetworkConfig {
   remote_agents?: boolean;
   remote_agents_exceptions?: string[];
   upstream_proxy?: { url?: string; bypass?: string };
+  phone_tunnel?: boolean;
 }
 
 export type NormalizedBrowserNetwork = BrowserNetworkSettings;
@@ -46,6 +48,7 @@ export const DEFAULT_BROWSER_NETWORK: NormalizedBrowserNetwork = {
   remoteAgents: true,
   remoteAgentsExceptions: [],
   upstreamProxy: { url: '', bypass: '' },
+  phoneTunnel: true,
 };
 
 /** The YAML key under `browser.network` of each settings field. */
@@ -57,6 +60,7 @@ export const BROWSER_NETWORK_YAML_KEYS = {
   remoteAgents: 'remote_agents',
   remoteAgentsExceptions: 'remote_agents_exceptions',
   upstreamProxy: 'upstream_proxy',
+  phoneTunnel: 'phone_tunnel',
 } as const satisfies Record<keyof NormalizedBrowserNetwork, keyof YamlBrowserNetworkConfig>;
 
 const isMapping = (value: unknown): value is Record<string, unknown> =>
@@ -97,7 +101,7 @@ export function normalizeBrowserNetwork(
   const next = { ...current, upstreamProxy: { ...current.upstreamProxy } };
   const invalid = (key: string, expected: string, value: unknown, fallback: unknown): void =>
     warn(`config.yaml: browser.network.${key} must be ${expected} (got: ${describe(value)}); using ${describe(fallback)}`);
-  const bool = (key: 'portDiscovery' | 'localhostLabels' | 'remoteAgents'): void => {
+  const bool = (key: 'portDiscovery' | 'localhostLabels' | 'remoteAgents' | 'phoneTunnel'): void => {
     const yamlKey = BROWSER_NETWORK_YAML_KEYS[key];
     const value = raw[yamlKey];
     if (value === undefined) return;
@@ -114,6 +118,7 @@ export function normalizeBrowserNetwork(
   bool('portDiscovery');
   bool('localhostLabels');
   bool('remoteAgents');
+  bool('phoneTunnel');
   list('linkedRoutingExceptions');
   list('remoteAgentsExceptions');
   const routing = raw.linked_routing;
@@ -160,7 +165,7 @@ export function validateBrowserNetworkInput(input: unknown): BrowserNetworkWrite
   const unknownKey = Object.keys(input).find((key) => !fields.includes(key));
   if (unknownKey !== undefined) throw new Error(`network.${unknownKey} is not a setting; expected one of ${fields.join(', ')}`);
   const writes: BrowserNetworkWrite[] = [];
-  for (const key of ['portDiscovery', 'localhostLabels', 'remoteAgents'] as const) {
+  for (const key of ['portDiscovery', 'localhostLabels', 'remoteAgents', 'phoneTunnel'] as const) {
     const value = input[key];
     if (value === undefined) continue;
     if (typeof value !== 'boolean') throw new Error(`network.${key} must be true or false`);

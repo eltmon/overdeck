@@ -9,7 +9,10 @@
  * - `{k:'shortcut',action}` for Ctrl/⌘+F, =, +, − or 0 the page did not handle;
  * - `{k:'copy',text}` for a copy or cut: the data the page set, else the selection, else the
  *   focused field's selected text;
- * - `{k:'media',audible}` when unmuted media starts or stops playing.
+ * - `{k:'media',audible}` when unmuted media starts or stops playing;
+ * - PAN-6048 §5.13: on `https://chromewebstore.google.com` only, `{k:'storeInstall',extensionId}`
+ *   for a trusted click on a detail page's `Add to Chrome`/`Install` button, which is cancelled
+ *   (it installs nothing in headless Chromium, probe P9); Overdeck shows its own install prompt.
  *
  * `defaultPrevented` is read one task after the event, so page listeners added after this
  * script still win. Context-menu, shortcut and clipboard events must be trusted browser input;
@@ -126,4 +129,22 @@ export const CHROME_PROBE_SCRIPT = `(() => {
     send({ k: "media", audible });
   };
   for (const type of ["play", "pause", "volumechange", "ended", "emptied"]) document.addEventListener(type, media, true);
+
+  if (location.origin === ${JSON.stringify('https://chromewebstore.google.com')}) {
+    const detailId = () => {
+      const segments = location.pathname.split("/").filter(Boolean);
+      const at = segments.indexOf("detail");
+      return at < 0 ? null : segments.slice(at + 1, at + 3).find((segment) => /^[a-p]{32}$/.test(segment)) ?? null;
+    };
+    window.addEventListener("click", (event) => {
+      if (!event.isTrusted) return;
+      const button = event.target instanceof Element ? event.target.closest("button") : null;
+      if (!button || !/^(add to chrome|install)$/i.test((button.textContent || "").trim())) return;
+      const extensionId = detailId();
+      if (extensionId === null) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      send({ k: "storeInstall", extensionId });
+    }, true);
+  }
 })()`;

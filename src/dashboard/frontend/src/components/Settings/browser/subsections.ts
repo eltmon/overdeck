@@ -8,6 +8,7 @@ import { AgentsPanel } from './AgentsPanel';
 import { CookiesPanel } from './CookiesPanel';
 import { DesktopPanel } from './DesktopPanel';
 import { EnginePanel } from './EnginePanel';
+import { ExtensionsPanel } from './ExtensionsPanel';
 import { GeneralPanel } from './GeneralPanel';
 import { IdentityPanel } from './IdentityPanel';
 import { PasswordsPanel } from './PasswordsPanel';
@@ -34,6 +35,8 @@ export const BROWSER_SETTINGS_SUBSECTIONS: readonly BrowserSettingsSubsection[] 
   { id: 'browser-passwords', label: 'Passwords & passkeys', Component: PasswordsPanel },
   // PAN-6042 (design state 48): agent browser use.
   { id: 'browser-agents', label: 'Agents & memory', Component: AgentsPanel },
+  // PAN-6048 (P12): Manifest V3 extensions.
+  { id: 'browser-extensions', label: 'Extensions', Component: ExtensionsPanel },
   // PAN-6050 (D-20): native tabs, the preview tunnel, forwarded ports and the default browser.
   { id: 'browser-desktop', label: 'Desktop app', Component: DesktopPanel },
 ];

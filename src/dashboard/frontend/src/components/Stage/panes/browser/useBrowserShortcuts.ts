@@ -1,5 +1,7 @@
 /**
- * The browser pane's keyboard shortcuts (PAN-6039, FR-21, D-12).
+ * The browser pane's keyboard shortcuts (PAN-6039, FR-21, D-12). PAN-6048 (D-23) adds each
+ * enabled extension's declared command shortcuts, which send `extensionCommand` (hidden from the
+ * ? sheet; the Extensions menu lists them).
  *
  * PAN-6050 (P14 D-14, T3-13): in the desktop app the pane also binds the original browser
  * shortcuts (Cmd/Ctrl-T, -W, -Shift-T, -L, -R, -Shift-R), which a browser tab of the dashboard
@@ -13,6 +15,7 @@ import { useEffect } from 'react'
 import { desktopBrowserBridge } from '../../../../lib/desktopBrowserBridge'
 import { registerShortcut, type ShortcutDef } from '../../../../lib/shortcuts/registry'
 import type { BrowserChromeContextValue } from './browserChromeContext'
+import { chromeShortcutToSpec } from './extensions/extensionShortcuts'
 
 /** A shortcut as a desktop guest matches it; `mod` is Cmd on macOS and Ctrl elsewhere. */
 export interface ForwardedBrowserShortcut {
@@ -93,6 +96,7 @@ function browserShortcuts(ctx: BrowserChromeContextValue): readonly ShortcutDef[
     shortcut('browser.hard-reload', { mac: 'Ctrl+Alt+Shift+R', other: 'Ctrl+Alt+Shift+R' }, 'Hard reload browser page', 'Navigation', () => ctx.actions.reload(true)),
     shortcut('browser.back', { mac: 'Meta+[', other: 'Alt+ArrowLeft' }, 'Browser back', 'Navigation', () => ctx.actions.back()),
     shortcut('browser.forward', { mac: 'Meta+]', other: 'Alt+ArrowRight' }, 'Browser forward', 'Navigation', () => ctx.actions.forward()),
+    ...extensionShortcuts(ctx, shortcut),
   ]
   // Chrome never delivers these to a page, so a dashboard in a browser tab cannot bind them.
   if (!isDesktopApp()) return shortcuts
@@ -109,6 +113,21 @@ function browserShortcuts(ctx: BrowserChromeContextValue): readonly ShortcutDef[
 
 /** The tab whose native guest has keyboard focus: the dashboard's focused element is its `<webview>`. */
 const focusedNativeTab = () => (typeof document === 'undefined' ? null : document.activeElement?.getAttribute('data-native-tab') ?? null)
+
+function extensionShortcuts(
+  ctx: BrowserChromeContextValue,
+  shortcut: (id: string, keys: ShortcutDef['keys'], label: string, group: ShortcutDef['group'], run: ShortcutDef['run']) => ShortcutDef,
+): readonly ShortcutDef[] {
+  if (ctx.extensionToolbar?.state !== 'loaded') return []
+  return ctx.extensionToolbar.items.flatMap((item) =>
+    item.commands.flatMap((command) => {
+      const spec = command.shortcut === null ? null : chromeShortcutToSpec(command.shortcut)
+      if (spec === null) return []
+      const run = () => void ctx.send({ type: 'extensionCommand', extensionId: item.extensionId, command: command.name })
+      return [{ ...shortcut(`browser.extension.${item.extensionId}.${command.name}`, { mac: spec, other: spec }, `${item.name}: ${command.description || command.name}`, 'General', run), hidden: true }]
+    }),
+  )
+}
 
 export function useBrowserShortcuts(ctx: BrowserChromeContextValue): void {
   useEffect(() => {

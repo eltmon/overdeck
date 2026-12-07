@@ -1,0 +1,690 @@
+{
+  "xBRIEFInfo": {
+    "version": "0.8",
+    "created": "2026-12-07T18:30:00Z",
+    "author": "overdeck/0.0.0",
+    "description": "Plan for PAN-6244: Shared MCP address S-C: the Overdeck plugin for the ChatGPT and Codex directory, submission kit, openWorldHint on every tool",
+    "updated": "2026-12-07T17:29:34.130Z"
+  },
+  "plan": {
+    "id": "pan-6244",
+    "title": "Shared MCP address S-C: the Overdeck plugin for the ChatGPT and Codex directory, submission kit, openWorldHint on every tool",
+    "status": "running",
+    "uid": "64d954e7-fe64-44bf-bc18-309c0d809f75",
+    "author": "agent:claude-opus-5-5",
+    "sequence": 5,
+    "created": "2026-12-07T18:30:00Z",
+    "updated": "2026-12-07T17:29:34.130Z",
+    "references": [
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6244",
+        "label": "PAN-6244",
+        "type": "issue"
+      },
+      {
+        "uri": "https://github.com/eltmon/overdeck/issues/6240",
+        "label": "PAN-6240 (parent PRD)",
+        "type": "issue"
+      }
+    ],
+    "tags": [
+      "mcp",
+      "integrations",
+      "chatgpt",
+      "openai-directory",
+      "shared-address"
+    ],
+    "metadata": {
+      "sizeJustification": "This issue is already the S-C slice split from PAN-6240 (siblings #6242 and #6243). The lint's two-segment subsystem rule counts each top-level doc file (configuration/bots.mdx, configuration/mcp.mdx, integrations/README.md, changelog.d/pan-6244.md) as its own subsystem; the code surface is one MCP annotation change plus one new self-contained package directory. Splitting openWorldHint into its own issue would leave the submission kit describing a hint the server does not emit.",
+      "canonicalFilename": "2026-12-07-PAN-6244-shared-mcp-address-s-c-the-overdeck-plugin-for-the-chatgpt-and-codex-directory-submission-kit-openworldhint-on-every-tool.xbrief.json",
+      "promotionIntent": "automatic"
+    },
+    "narratives": {
+      "Problem": "The shared address https://mcp.overdeck.ai/mcp exists (PAN-6240, #6243), but nothing is packaged or prepared for OpenAI's plugin directory (ChatGPT and Codex), and Overdeck's MCP tools emit readOnlyHint and destructiveHint but no openWorldHint, which OpenAI's review requires as an explicit boolean on every tool.",
+      "Proposal": "Emit openWorldHint on every tool (true for browser_* tools). Add integrations/chatgpt/: an Agent Plugins plugin.json with the OpenAI extension (listing, five positive and three negative review test cases, release notes), mcp.json for the shared address with OAuth DCR, the synced shared skill, an own 48x48 logo, a dependency-free deterministic ZIP builder with --check run in CI, SUBMISSION.md with every portal value, reviewer access, tool-scan procedure, domain challenge and paste-ready privacy text, plus the package README and docs. PRD: .pan/drafts/PAN-6244.md.",
+      "NonGoals": "- Submitting to OpenAI, recording the video, publishing the privacy and terms pages, creating the review account or machine, or setting relay env values (operator steps in SUBMISSION.md).\n- Any change to services/mcp-relay/, services/account/ or the machine-side OAuth code.\n- Any change to the Connect a bot dialog or the Bots page.\n- Any change to integrations/codex/ or integrations/claude/SUBMISSION.md.\n- Editing integrations/shared/SKILL.md or integrations/shared/logo.svg.\n- Stamping the ChatGPT package version from the root package version.\n- Per-tool readOnlyHint or destructiveHint overrides; those stay scope-derived.\n- Editing configuration/harnesses.mdx or integrations/chatgpt/PLUGIN-TEMPLATE-REQUEST.md.\n- Any credential, password, password hash, email address or demo_recording_url in the repository or the ZIP."
+    },
+    "autoDecisions": [
+      {
+        "summary": "Browser tools only are open world (D-C1).",
+        "rationale": "OpenAI: true for arbitrary destinations, false allowed for a bounded private workspace; parent D-17 names the browser_* tools."
+      },
+      {
+        "summary": "openWorld is a per-tool field set in the browser post() helper and literals; a test pins it to the browser_ prefix (D-C2).",
+        "rationale": "Explicit per parent D-17 while still failing a new browser tool that forgets it."
+      },
+      {
+        "summary": "mcp.json auth goes under the server's extensions['com.openai'].auth (D-C3), not the parent's mcpServers.overdeck.auth.",
+        "rationale": "OpenAI's auth page names that location; OpenAI's portal consumes the file, so its placement wins over the closed Agent Plugins schema."
+      },
+      {
+        "summary": "plugin.json has no skills or mcpServers keys.",
+        "rationale": "The Agent Plugins schema is closed and the spec discovers skills/ and mcp.json; the parent's keys were the Codex layout."
+      },
+      {
+        "summary": "The package version starts at 1.0.0 and is bumped by hand, not by sync-core-pins (D-C4).",
+        "rationale": "No @overdeck/core pin; tool changes reach the listing through OpenAI's rescan."
+      },
+      {
+        "summary": "demo_recording_url is omitted from the package and refused by build-zip (D-C5).",
+        "rationale": "The video does not exist yet, and a scalar in the ZIP overrides the dashboard value on submit."
+      },
+      {
+        "summary": "Review machine standing approval is `message` (D-C6) and the portal tool scan connects at Can approve by hand (D-C7).",
+        "rationale": "message covers all five positive cases; the scan must list every tool users can grant."
+      },
+      {
+        "summary": "The package keeps its own 48x48 logo; chatgpt joins the skill platforms only (D-C8).",
+        "rationale": "The shared logo's viewBox is 32x32, below OpenAI's 48x48 minimum."
+      },
+      {
+        "summary": "Test prompts avoid conversation names; plan usage is replaced by search (D-C9, D-C10).",
+        "rationale": "Reviewer results must not depend on sample names or provider subscriptions."
+      },
+      {
+        "summary": "No change to the Connect a bot dialog (D-C12).",
+        "rationale": "The parent's S-C scope names only configuration/bots.mdx, and the listing URL exists only after approval."
+      },
+      {
+        "summary": "Category 'Developer Tools' (D-C13).",
+        "rationale": "Closest of OpenAI's example titles; SUBMISSION.md tells the operator to pick the closest portal title."
+      },
+      {
+        "summary": "PLUGIN-TEMPLATE-REQUEST.md stays unedited; the README calls it superseded (D-C15).",
+        "rationale": "Whether it was sent is the operator's record; surgical change."
+      },
+      {
+        "summary": "Only configuration/mcp.mdx's present-tense 'no readOnlyHint' sentence is corrected; harnesses.mdx's historical CP-2 record stays (D-C16).",
+        "rationale": "Docs that describe the hints this issue extends must not contradict them; historical records are left alone."
+      }
+    ],
+    "items": [
+      {
+        "id": "openworld-hint",
+        "title": "Every MCP tool emits an explicit openWorldHint (true for browser_* tools)",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "backend",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "src/lib/mcp/tool.ts",
+            "src/lib/mcp/server.ts",
+            "src/lib/mcp/tools-browser.ts",
+            "src/lib/mcp/tools-browser-observe.ts",
+            "src/lib/mcp/tools-browser-extensions.ts",
+            "tests/unit/lib/mcp/tool-annotations.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/lib/mcp/tool-annotations.test.ts tests/unit/lib/mcp/visibility.test.ts",
+            "npm run typecheck"
+          ],
+          "expected_outputs": [
+            "tool-annotations.test.ts and visibility.test.ts pass",
+            "typecheck completes without errors"
+          ],
+          "traces": [
+            "FR-1",
+            "FR-2"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-1. In src/lib/mcp/tool.ts add `openWorld?: true` to OverdeckTool after `audience`. In src/lib/mcp/server.ts the ListToolsRequestSchema handler destructures `openWorld` and emits `annotations: { ...(title ? { title } : {}), ...toolHints(scope), openWorldHint: openWorld === true }`; extend the header comment with the PAN-6244 sentence. Set `openWorld: true` (line after `audience: 'agent',`) in the post() helper of tools-browser.ts (builds 13 tools there and all 11 in tools-browser-observe.ts), in the four literals browserStatus, browserTabs, browserAnnotations, browserDevServers, and in browserExtensions (tools-browser-extensions.ts). toolHints(scope) keeps its signature. Add describe('openWorldHint (PAN-6244)') to tests/unit/lib/mcp/tool-annotations.test.ts and extend the existing 'boolean hints' test to openWorldHint."
+        },
+        "items": [
+          {
+            "id": "openworld-hint.ac1",
+            "title": "Given a client connected with all scopes and an agent token, when it calls tools/list, then browser_navigate returns annotations.openWorldHint true and list_conversations returns openWorldHint false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openworld-hint.ac2",
+            "title": "Given every tool tools/list returns with all scopes and an agent token, when the test reads each one, then each has a non-empty title and readOnlyHint, destructiveHint and openWorldHint that are all booleans, and the listed count equals ALL_TOOLS.length",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "openworld-hint.ac3",
+            "title": "Given ALL_TOOLS, when the test reads each tool's openWorld field, then it is true exactly for the tools whose name starts with browser_ (browser_extensions included) and undefined for every other tool",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "skill-sync-chatgpt",
+        "title": "sync-skill.mjs copies the shared skill into integrations/chatgpt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "infra",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "integrations/shared/sync-skill.mjs",
+            "integrations/chatgpt/skills/overdeck/SKILL.md",
+            "tests/unit/integrations/sync-skill.test.ts"
+          ],
+          "verify_commands": [
+            "node integrations/shared/sync-skill.mjs --check",
+            "npx vitest run tests/unit/integrations/sync-skill.test.ts"
+          ],
+          "expected_outputs": [
+            "prints ✓ 12 shared copies match integrations/shared/ and exits 0",
+            "sync-skill.test.ts passes"
+          ],
+          "traces": [
+            "FR-5"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-2. Add 'chatgpt' to SKILL_PLATFORMS in integrations/shared/sync-skill.mjs (not to LOGO_PLATFORMS, D-C8), add the PAN-6244 header line and the logo comment. Run `node integrations/shared/sync-skill.mjs` and commit integrations/chatgpt/skills/overdeck/SKILL.md. In tests/unit/integrations/sync-skill.test.ts add 'chatgpt' to PLATFORMS and change every expected count 11 to 12."
+        },
+        "items": [
+          {
+            "id": "skill-sync-chatgpt.ac1",
+            "title": "When `node integrations/shared/sync-skill.mjs --check` runs on the repository, then it exits 0 and prints `✓ 12 shared copies match integrations/shared/`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-sync-chatgpt.ac2",
+            "title": "Given the committed tree, when integrations/chatgpt/skills/overdeck/SKILL.md is compared with integrations/shared/SKILL.md, then the bytes are identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "skill-sync-chatgpt.ac3",
+            "title": "Given a fixture root with only the shared sources, when the script runs without --check, then it reports `shared copies: 12 updated, 0 unchanged` and creates no integrations/chatgpt/assets/logo.svg",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chatgpt-manifest",
+        "title": "integrations/chatgpt plugin.json, mcp.json and 48x48 logo",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6244",
+          "requiresInspection": true,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "foundationFor": [
+            "build-zip",
+            "submission-md"
+          ],
+          "files_scope": [
+            "integrations/chatgpt/plugin.json",
+            "integrations/chatgpt/mcp.json",
+            "integrations/chatgpt/assets/logo.svg",
+            "tests/unit/integrations/chatgpt.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/chatgpt.test.ts"
+          ],
+          "expected_outputs": [
+            "chatgpt.test.ts passes"
+          ],
+          "traces": [
+            "FR-3",
+            "FR-4",
+            "FR-5",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-3 and the CP-M result. Create integrations/chatgpt/mcp.json exactly as the PRD shows (one streamable-http server `overdeck` at https://mcp.overdeck.ai/mcp, auth {type:'oauth',client:{mode:'dcr'}} under extensions['com.openai'], no headers). Create integrations/chatgpt/plugin.json with the PRD's structure: Agent Plugins $schema, name overdeck, version 1.0.0, no top-level skills or mcpServers, extensions['com.openai'].interface (limits in the PRD; brandColor #4f46e5; logo and composerIcon ./assets/logo.svg), review.test_cases with the five positive cases (D-C10 table) and three negative cases (D-C11 table), publication.release_notes; no demo_recording_url. Create integrations/chatgpt/assets/logo.svg: the shared mark inside <g transform=\"scale(1.5)\"> with width/height 48 and viewBox 0 0 48 48. Write tests/unit/integrations/chatgpt.test.ts per the PRD (manifest limits, SHARED_MCP_URL, tools_triggered resolve to audience 'any' tools in LEVEL_SCOPES.message, WCAG contrast >= 2, square viewBox >= 48, no forbidden keys or emails)."
+        },
+        "items": [
+          {
+            "id": "chatgpt-manifest.ac1",
+            "title": "Given integrations/chatgpt/mcp.json, when the test parses it, then its only server has type streamable-http, url equal to SHARED_MCP_URL, no headers key, and extensions['com.openai'].auth equal to {type:'oauth',client:{mode:'dcr'}}",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-manifest.ac2",
+            "title": "Given integrations/chatgpt/plugin.json, when the test reads the OpenAI interface, then displayName and shortDescription are 1-30 characters, longDescription is at most 4000 and contains `overdeck.ai can read the MCP traffic`, the four URLs start with https://, and there is no top-level skills or mcpServers key",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-manifest.ac3",
+            "title": "Given review.test_cases, when the test reads them, then there are exactly 5 positive and 3 negative entries, and every tools_triggered name resolves to an ALL_TOOLS tool with audience any and a scope in LEVEL_SCOPES.message",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-manifest.ac4",
+            "title": "Given brandColor and assets/logo.svg, when the test checks them, then the WCAG contrast of brandColor against #ffffff is at least 2 and the logo viewBox is square with a side of at least 48",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-manifest.ac5",
+            "title": "Given plugin.json and mcp.json, when the test walks every key, then neither file contains test_credentials, reviewer_instructions, clientSecret, demo_recording_url or an email address",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "build-zip",
+        "title": "build-zip.mjs validates the package and writes a deterministic upload ZIP",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "infra",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "integrations/chatgpt/scripts/build-zip.mjs",
+            "tests/unit/integrations/chatgpt-build-zip.test.ts"
+          ],
+          "verify_commands": [
+            "node integrations/chatgpt/scripts/build-zip.mjs --check",
+            "npx vitest run tests/unit/integrations/chatgpt-build-zip.test.ts"
+          ],
+          "expected_outputs": [
+            "prints ✓ integrations/chatgpt is valid (4 files) and exits 0",
+            "chatgpt-build-zip.test.ts passes"
+          ],
+          "traces": [
+            "FR-6",
+            "NFR-1",
+            "NFR-2",
+            "NFR-3"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-4. Create integrations/chatgpt/scripts/build-zip.mjs using Node built-ins only (fs, path, url, zlib.crc32). Flags: --check (validate only), --root <repoRoot>, --out <dir>; bad argument prints the usage line and exits 2. Run the seven validation rules of the PRD, printing every problem as `✗ <problem>` and exiting 1. Entries: plugin.json, mcp.json, skills/overdeck/SKILL.md and the distinct icon paths without ./, sorted; never SUBMISSION.md, README.md, CHANGELOG.md, LICENSE, scripts/ or dist/. --check prints `✓ integrations/chatgpt is valid (<n> files)`. Default mode writes <out>/overdeck-chatgpt-<version>.zip (default out integrations/chatgpt/dist) as stored entries with the exact header layout in the PRD (date 0x0021, time 0, flags 0x0800). Write tests/unit/integrations/chatgpt-build-zip.test.ts per the PRD, with an in-test ZIP central-directory reader."
+        },
+        "items": [
+          {
+            "id": "build-zip.ac1",
+            "title": "When `node integrations/chatgpt/scripts/build-zip.mjs --check` runs on the repository, then it exits 0, prints `✓ integrations/chatgpt is valid (4 files)` and writes no file",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-zip.ac2",
+            "title": "When the script builds into a temp --out directory, then it writes overdeck-chatgpt-1.0.0.zip whose central directory lists exactly assets/logo.svg, mcp.json, plugin.json and skills/overdeck/SKILL.md, each with bytes and CRC equal to the source file, and no SUBMISSION.md",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-zip.ac3",
+            "title": "When the script builds the same files twice into two temp directories, then the two ZIP files are byte-identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-zip.ac4",
+            "title": "Given a fixture without assets/logo.svg, or with a demo_recording_url key in plugin.json, or with a headers key on the mcp.json server, when the script runs, then it exits 1, stderr names the problem, and no ZIP is written",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "build-zip.ac5",
+            "title": "When the script receives an unknown argument, then it exits 2 and prints the usage line",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "ci-zip-check",
+        "title": "The integrations CI job runs the ChatGPT package check",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "trivial",
+          "kind": "infra",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            ".github/workflows/ci.yml"
+          ],
+          "verify_commands": [
+            "node -e \"const y=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); if(!y.includes('node integrations/chatgpt/scripts/build-zip.mjs --check')) process.exit(1)\"",
+            "node integrations/chatgpt/scripts/build-zip.mjs --check"
+          ],
+          "expected_outputs": [
+            "the node -e probe exits 0",
+            "the package check exits 0"
+          ],
+          "traces": [
+            "FR-7"
+          ],
+          "acJustification": "One added CI step; two criteria cover its presence and its order in the job."
+        },
+        "narrative": {
+          "Action": "PRD WI-5. In .github/workflows/ci.yml, job integrations, after the step `Core pins match the package version`, add the step `ChatGPT directory package is valid` running `node integrations/chatgpt/scripts/build-zip.mjs --check`, and add the PAN-6244 sentence to the comment block above the job. If git push is refused for missing workflow scope, stop and raise it with pan ask (hazard H1); never drop the step."
+        },
+        "items": [
+          {
+            "id": "ci-zip-check.ac1",
+            "title": "Given .github/workflows/ci.yml, when the integrations job is read, then it contains a step named `ChatGPT directory package is valid` that runs `node integrations/chatgpt/scripts/build-zip.mjs --check`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "ci-zip-check.ac2",
+            "title": "Given the integrations job, when its steps are read in order, then the new step comes after `Core pins match the package version` and before the Python setup step, and the job still needs no npm install",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "submission-md",
+        "title": "SUBMISSION.md: portal values, test cases, video script, reviewer access, domain challenge, privacy text",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "integrations/chatgpt/SUBMISSION.md",
+            "tests/unit/integrations/chatgpt-submission.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/chatgpt-submission.test.ts"
+          ],
+          "expected_outputs": [
+            "chatgpt-submission.test.ts passes"
+          ],
+          "traces": [
+            "FR-8",
+            "NFR-1"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-6. Create integrations/chatgpt/SUBMISSION.md with the thirteen sections in the PRD's order and integrations/claude/SUBMISSION.md's convention (each portal field is a `### <Field>` heading followed by one fenced text block). Copy listing values, release notes and test prompts from plugin.json exactly. Write the tool-scan procedure (D-C7), the review-machine and review-login prerequisites (D-C6), CP-R, domain verification with MCP_GATEWAY_OPENAI_CHALLENGE, and the paste-ready privacy policy text, checking every fact against docs/ACCOUNT-SERVICE.md line 11, docs/MCP-RELAY.md 'Logs' and docs/TELEMETRY.md. No email address, password, hash or token anywhere. Write tests/unit/integrations/chatgpt-submission.test.ts per the PRD."
+        },
+        "items": [
+          {
+            "id": "submission-md.ac1",
+            "title": "Given SUBMISSION.md and plugin.json, when the test reads the Display name, Subtitle, Description, Developer name, Category, the four URL fields and Release notes, then each field block equals the matching plugin.json value, and the MCP Server URL field equals SHARED_MCP_URL",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "submission-md.ac2",
+            "title": "Given SUBMISSION.md, when the test reads its Test cases section, then every positive and negative prompt from plugin.json appears in it verbatim",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "submission-md.ac3",
+            "title": "Given the Privacy policy text section, when the test reads it, then it contains mcp.overdeck.ai, `can read`, `cannot read` and https://overdeck.ai/support",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "submission-md.ac4",
+            "title": "Given the Prerequisites, Demo video and Domain verification sections, when the test reads them, then the first prerequisite names https://overdeck.ai/privacy, Demo video names the portal's demo recording URL field, and Domain verification names MCP_GATEWAY_OPENAI_CHALLENGE and /.well-known/openai-apps-challenge",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "submission-md.ac5",
+            "title": "Given the whole file, when the test scans it, then it contains no email address and no 64-character hex string",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "chatgpt-package-readme",
+        "title": "Package README, LICENSE and CHANGELOG for integrations/chatgpt",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "simple",
+          "kind": "docs",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "high",
+          "readiness": "ready",
+          "files_scope": [
+            "integrations/chatgpt/README.md",
+            "integrations/chatgpt/LICENSE*",
+            "integrations/chatgpt/CHANGELOG.md",
+            "tests/unit/integrations/chatgpt-readme.test.ts"
+          ],
+          "verify_commands": [
+            "npx vitest run tests/unit/integrations/chatgpt-readme.test.ts"
+          ],
+          "expected_outputs": [
+            "chatgpt-readme.test.ts passes"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-7. Create integrations/chatgpt/LICENSE as a byte copy of integrations/LICENSE, integrations/chatgpt/README.md with the content the PRD lists (shared address, what a user needs, the privacy sentence, files, build and --check commands, hand-bumped version, SUBMISSION.md never in the ZIP, the custom MCP server fallback link), and integrations/chatgpt/CHANGELOG.md with `## 1.0.0`. Write tests/unit/integrations/chatgpt-readme.test.ts per the PRD."
+        },
+        "items": [
+          {
+            "id": "chatgpt-package-readme.ac1",
+            "title": "Given integrations/chatgpt/LICENSE, when the test compares it with integrations/LICENSE, then the bytes are identical",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-package-readme.ac2",
+            "title": "Given integrations/chatgpt/README.md, when the test reads it, then it contains `node integrations/chatgpt/scripts/build-zip.mjs`, `--check`, https://mcp.overdeck.ai/mcp and `overdeck.ai can read`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "chatgpt-package-readme.ac3",
+            "title": "Given integrations/chatgpt/CHANGELOG.md, when the test reads its first `## ` heading, then the heading text equals plugin.json's version",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      },
+      {
+        "id": "docs-shared-address-plugin",
+        "title": "Docs: bots.mdx ChatGPT shared-address path, mcp.mdx hints, integrations README, codebase map, changelog",
+        "status": "pending",
+        "priority": "medium",
+        "created": "2026-12-07T18:30:00Z",
+        "metadata": {
+          "difficulty": "medium",
+          "kind": "docs",
+          "issueLabel": "pan-6244",
+          "requiresInspection": false,
+          "inspectionDepth": "fast",
+          "files_scope_confidence": "medium",
+          "readiness": "ready",
+          "files_scope": [
+            "configuration/bots.mdx",
+            "configuration/mcp.mdx",
+            "integrations/README.md",
+            ".overdeck/context/codebase/architecture.md",
+            "changelog.d/pan-6244.md"
+          ],
+          "verify_commands": [
+            "npm run lint:docs",
+            "grep -n 'build-zip.mjs --check' integrations/README.md",
+            "grep -n 'Through the shared address mcp.overdeck.ai' configuration/bots.mdx"
+          ],
+          "expected_outputs": [
+            "lint:docs exits 0",
+            "README names the check command",
+            "bots.mdx has the new heading"
+          ],
+          "traces": [
+            "FR-9"
+          ]
+        },
+        "narrative": {
+          "Action": "PRD WI-8. configuration/bots.mdx '### ChatGPT': add `#### Through the shared address mcp.overdeck.ai` with the PRD's content and rewrite the RFC 9207 sentence. configuration/mcp.mdx line ~726: rewrite the 'carry no readOnlyHint' sentence (D-C16) and add the openWorldHint sentence. integrations/README.md: intro, table row for chatgpt/, eight packages with chatgpt, the logo note, the CI step and local command, the Publishing note. .overdeck/context/codebase/architecture.md integrations/ row as the PRD says (keep the last-verified line). Create changelog.d/pan-6244.md exactly as the PRD shows. Do not edit configuration/harnesses.mdx."
+        },
+        "items": [
+          {
+            "id": "docs-shared-address-plugin.ac1",
+            "title": "Given configuration/bots.mdx, when the ChatGPT section is read, then it has the heading `#### Through the shared address mcp.overdeck.ai` naming https://mcp.overdeck.ai/mcp, the Reachable through mcp.overdeck.ai switch and that overdeck.ai can read that traffic, and the RFC 9207 sentence says the shared address advertises it",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-shared-address-plugin.ac2",
+            "title": "Given configuration/mcp.mdx, when it is read, then it no longer says Overdeck's tools carry no readOnlyHint and it states that browser_* tools carry openWorldHint true and the rest false",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-shared-address-plugin.ac3",
+            "title": "Given integrations/README.md, when it is read, then the chatgpt/ table row describes the Agent Plugins package for the shared address, the sync paragraph lists eight packages including chatgpt, and the CI section names `node integrations/chatgpt/scripts/build-zip.mjs --check`",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          },
+          {
+            "id": "docs-shared-address-plugin.ac4",
+            "title": "When `npm run lint:docs` runs, then it exits 0 with changelog.d/pan-6244.md holding a `#### New` and a `#### Improved` heading",
+            "status": "pending",
+            "metadata": {
+              "kind": "acceptance_criterion"
+            }
+          }
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": "skill-sync-chatgpt",
+        "to": "build-zip",
+        "type": "blocks"
+      },
+      {
+        "from": "chatgpt-manifest",
+        "to": "build-zip",
+        "type": "blocks"
+      },
+      {
+        "from": "build-zip",
+        "to": "ci-zip-check",
+        "type": "blocks"
+      },
+      {
+        "from": "chatgpt-manifest",
+        "to": "submission-md",
+        "type": "blocks"
+      },
+      {
+        "from": "build-zip",
+        "to": "chatgpt-package-readme",
+        "type": "blocks"
+      },
+      {
+        "from": "skill-sync-chatgpt",
+        "to": "docs-shared-address-plugin",
+        "type": "blocks"
+      },
+      {
+        "from": "build-zip",
+        "to": "docs-shared-address-plugin",
+        "type": "blocks"
+      }
+    ]
+  },
+  "status": "active"
+}

@@ -15,13 +15,15 @@
  *     "settings": {
  *       "browser.agentAccess":   { "value": false, "locked": true },
  *       "browser.cookieImport":  { "value": false, "locked": false },
+ *       "browser.extensions":    { "value": false, "locked": true },
  *       "browser.previewTunnel": { "value": true,  "locked": false }
  *     }
  *   }
  *
  * `locked: false` sets a default the operator's config overrides; `locked:
  * true` wins over config. P6 enforces `browser.agentAccess`; P9 and P14 read
- * `browser.cookieImport` and `browser.previewTunnel` from here.
+ * `browser.cookieImport` and `browser.previewTunnel` from here; P12 reads
+ * `browser.extensions`.
  *
  * No file means no policy (`null`). A file that cannot be read or does not
  * match the schema exactly — unknown keys included — is `{ invalid }`, and
@@ -34,6 +36,7 @@ import path from 'node:path';
 export const MANAGED_POLICY_SETTING_KEYS = [
   'browser.agentAccess',
   'browser.cookieImport',
+  'browser.extensions',
   'browser.previewTunnel',
 ] as const;
 export type ManagedPolicySettingKey = (typeof MANAGED_POLICY_SETTING_KEYS)[number];

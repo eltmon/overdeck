@@ -225,7 +225,8 @@ export function resolveEffectiveSkills(parts: EffectiveSkillParts): EffectiveSki
     });
   }
 
-  skills.sort((a, b) => Number(b.on) - Number(a.on) || a.id.localeCompare(b.id));
+  // PAN-6300: sort by id only, so toggling a skill doesn't jump its row.
+  skills.sort((a, b) => a.id.localeCompare(b.id));
   packs.sort((a, b) => a.id.localeCompare(b.id));
 
   let changeTarget: EffectiveSkillSet['changeTarget'] = null;

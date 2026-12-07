@@ -184,6 +184,34 @@ describe('createBrowserStreamClient', () => {
     expect(FakeWebSocket.instances).toHaveLength(3)
   })
 
+  it('keeps reconnecting through 1006-before-open closes while the link is down (PAN-6051 D-15)', async () => {
+    let live = false
+    client = createBrowserStreamClient({ tabId: 'tab-1', maxWidth: 1280, maxHeight: 800 }, handlers(), {
+      ensureSession: async () => {},
+      isLinkLive: () => live,
+    })
+    await flush()
+    for (let dial = 0; dial < 5; dial++) {
+      latest().serverClose(1006)
+      await vi.advanceTimersByTimeAsync(10_000)
+    }
+    expect(events.unauthorized).toBe(0)
+    expect(FakeWebSocket.instances).toHaveLength(6)
+    // Back online, refusals count again.
+    live = true
+    for (let refusal = 0; refusal < 3; refusal++) {
+      latest().serverClose(1006)
+      await vi.advanceTimersByTimeAsync(10_000)
+    }
+    expect(events.unauthorized).toBe(1)
+  })
+
+  it('adds the JPEG quality to the URL only when given (PAN-6051 D-17)', () => {
+    const location = { protocol: 'https:', host: 'dash.test' }
+    expect(browserStreamUrl({ tabId: 't', maxWidth: 10, maxHeight: 10, quality: 50 }, location)).toContain('quality=50')
+    expect(browserStreamUrl({ tabId: 't', maxWidth: 10, maxHeight: 10 }, location)).not.toContain('quality')
+  })
+
   it('drops input while another controls the tab but always sends takeControl', async () => {
     await start()
     latest().open()

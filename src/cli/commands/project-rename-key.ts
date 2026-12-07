@@ -47,6 +47,7 @@ function printPlan(result: RenameProjectKeyResult, dryRun: boolean): void {
   for (const row of result.plan.rows) {
     const detail = row.detail ? chalk.dim(` (${row.detail})`) : '';
     console.log(`${prefix}${row.step}: ${row.count}${detail}`);
+    for (const note of row.notes ?? []) console.log(`  ${note}`);
   }
 }
 

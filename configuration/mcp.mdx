@@ -349,14 +349,16 @@ names it.
    If the app registered under another product's name, the page says so: Grok
    Bot registers as Cursor, so its page reads "Cursor (Grok Bot registers as
    Cursor) wants access to this Overdeck."
-2. The dashboard's Needs you panel shows a card with the app's name, the
-   redirect host, and the same approval code, or run `pan mcp oauth pending`
-   from a terminal on this machine. Only this machine's own session can see
-   it: on its desktop layout that's the full card below; on its mobile
-   layout, which has no room for the card, it's "Approve on the desktop"
-   instead. A paired device never receives the pending sign-in at all: there
-   is nothing to approve from someone else's phone. The card, the Bots page
-   and `pan mcp oauth pending` name the app the same way as the sign-in page.
+2. The dashboard's Needs you panel shows a card with the app's name, where the
+   sign-in came from and a box to type the approval code. The card never shows
+   the code: you read it off the app's own sign-in page and type it, so
+   approving proves you saw that page (PAN-6231). Approve only a sign-in you
+   started. Only this machine's own session can see the card: on its desktop
+   layout that's the full card below; on its mobile layout, which has no room
+   for the card, it's "Approve on the desktop" instead. A paired device never
+   receives the pending sign-in at all: there is nothing to approve from
+   someone else's phone. The card, the Bots page and `pan mcp oauth pending`
+   name the app the same way as the sign-in page.
    A waiting sign-in also raises a notification (a toast, and a desktop
    notification when the browser allows them); clicking it opens the Bots
    page, where the sign-in has an Approve button.
@@ -392,10 +394,10 @@ expiry entry; start the sign-in again from the app.
 Manage sign-ins from the terminal:
 
 ```bash
-pan mcp oauth pending                            # sign-ins waiting for you
-pan mcp oauth approve KQZT-MWRB --level operate  # approve the one showing that code
-pan mcp oauth deny KQZT-MWRB                     # refuse it
-pan mcp oauth list                               # active sign-ins
+pan mcp oauth pending                                  # sign-ins waiting for you (shows each id)
+pan mcp oauth approve <id> --code KQZT-MWRB --level operate  # approve one, with the code off its page
+pan mcp oauth deny <id>                                # refuse it
+pan mcp oauth list                                     # active sign-ins
 pan mcp oauth revoke <sign-in id>                # end one
 pan mcp oauth issue --name xAI --level message   # tokens for a client that cannot open a browser
 ```
@@ -526,7 +528,17 @@ the MCP transport refuses a `POST /mcp` (a 4xx answer such as 400), Overdeck
 writes a second entry, `MCP POST /mcp <status> refused: <reason>`, whose
 details give the reason code and the request's shape: the JSON-RPC method
 names, the top-level key names, the id type and the `MCP-Protocol-Version`
-header when it is a date. No entry carries a token, a code or a request body.
+header when it is a date. The details also say whether the request carried an
+`Mcp-Session-Id` and an `Accept` header (never their values) and give the
+JSON-RPC error code of the answer. When the transport refuses a `POST /mcp`,
+the `Public MCP POST /mcp` entry names the reason too, for example
+`Public MCP POST /mcp 400 (refused: invalid-json)`. A client that speaks the
+newer 2026-07-28 MCP revision, such as Claude, may first send a
+`server/discover` probe; Overdeck answers it 400, as the revision it implements
+requires, and the client continues with the older handshake. That entry reads
+`MCP POST /mcp 400 expected version probe: server/discover 2026-07-28` at info
+level, and the public entry reads `Public MCP POST /mcp 400 (version probe)`;
+it is not an error. No entry carries a token, a code or a request body.
 The refusal entry keeps only the JSON-RPC method names that match a safe pattern
 from the body; parameter values, ids and every other body value are left out.
 See
@@ -639,6 +651,23 @@ credentials only). The setting is `mcp.public.relay.shared` in
 "Turn on Public MCP through overdeck.ai first. The shared address reaches this
 machine through it."
 
+**Connecting an assistant.** In the assistant, add the MCP server
+`https://mcp.overdeck.ai/mcp`. The assistant opens a sign-in page in your
+browser:
+
+1. Sign in to overdeck.ai with GitHub, with the account this machine is signed
+   in to.
+2. Choose the machine. The list shows only your machines that are online with
+   "Reachable through mcp.overdeck.ai" on. If this machine is missing, turn the
+   switch on (or start the machine), then press Check again.
+3. Approve the sign-in in the dashboard. The sign-in page shows a code; type
+   that code into the approval card in this machine's dashboard and approve.
+
+The browser then returns to the assistant, which can call this machine's tools.
+When this machine is offline, tool calls fail with "The Overdeck machine for
+this sign-in is offline. Try again when it is online." The assistant stays
+signed in and works again once the machine is back online.
+
 **You approve every sign-in**, unless a standing approval is set (see below). A
 sign-in through the shared address waits for your approval in the dashboard,
 like any other. The approval card and the
@@ -693,10 +722,13 @@ MCP allow-list, so instead of a launcher flag it gets an
 `~/.overdeck/agents/conv-<name>/codex-home-v2/config.toml` for a
 conversation), alongside any MCP servers the role itself declares. The table
 names only the token file in its `env`, never the token. It also carries
-`default_tools_approval_mode = "approve"`, because Overdeck's MCP tools carry
-no `readOnlyHint` annotations: without that key, Codex refuses every
-model-initiated call with "MCP tool call requires approval, but approval
-policy is never" under `approval_policy = "never"`.
+`default_tools_approval_mode = "approve"`, because Overdeck's write tools carry
+`readOnlyHint: false` (PAN-6237), so Codex asks for approval on them: without
+that key, Codex refuses every such model-initiated call with "MCP tool call
+requires approval, but approval policy is never" under
+`approval_policy = "never"`. Every tool also carries `openWorldHint`: `true`
+for the `browser_*` tools, which reach arbitrary web pages, and `false` for the
+rest (PAN-6244).
 
 The token's scopes follow the agent's role:
 

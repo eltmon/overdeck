@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { GitPullRequest, Unlink } from 'lucide-react';
@@ -14,6 +14,7 @@ import { TranscriptIssueLink } from './TranscriptIssueLink';
 import { isNativeShell } from '../../lib/nativeShell';
 import { useStageDeck } from '../Stage/StageDeckContext';
 import { routeBrowserLink } from '../../lib/browserLinkRouting';
+import { isLoopbackUrl, LINK_LONG_PRESS_MS, MobileBrowserLinkContext } from '../mobile/browser/mobileLinkContext';
 
 /**
  * PAN-3822 WI-7 / PAN-4714: inside a conversation transcript, PR/MR URLs get a
@@ -50,6 +51,13 @@ export function useTranscriptConversation(): { conversationName: string } | null
 
 export function TranscriptLink({ href, className, children, ownerConversation }: { href: string | undefined; className?: string; children: ReactNode; ownerConversation?: string }) {
   const context = useContext(ConversationPullRequestContext);
+  // PAN-6051 D-10: on the phone, MobileApp provides this; on the desktop it is null.
+  const phone = useContext(MobileBrowserLinkContext);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressed = useRef(false);
+  useEffect(() => () => {
+    if (pressTimer.current !== null) clearTimeout(pressTimer.current);
+  }, []);
   const deck = useStageDeck();
   const browserDeck = deck?.openBrowserBeside
     ? { deckKey: deck.deckKey, openBrowserBeside: deck.openBrowserBeside, revealPane: deck.revealPane }
@@ -60,6 +68,54 @@ export function TranscriptLink({ href, className, children, ownerConversation }:
     return <TranscriptIssueLink href={href} issueRef={issueRef} className={className}>{children}</TranscriptIssueLink>;
   }
   const conversationName = context?.conversationName ?? ownerConversation;
+  if (phone && href && /^https?:\/\//i.test(href)) {
+    const endPress = () => {
+      if (pressTimer.current !== null) clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    };
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={className}
+        style={{ WebkitTouchCallout: 'none' }}
+        onPointerDown={() => {
+          longPressed.current = false;
+          endPress();
+          pressTimer.current = setTimeout(() => {
+            pressTimer.current = null;
+            longPressed.current = true;
+            phone.showActions(href, conversationName ?? null);
+          }, LINK_LONG_PRESS_MS);
+        }}
+        onPointerUp={endPress}
+        onPointerLeave={endPress}
+        onPointerCancel={endPress}
+        onContextMenu={(event) => event.preventDefault()}
+        onClick={(event) => {
+          // The click that ends a long press only opened the sheet.
+          if (longPressed.current) {
+            longPressed.current = false;
+            event.preventDefault();
+            return;
+          }
+          // The phone's own browser cannot reach the machine's localhost.
+          if (isLoopbackUrl(href)) {
+            event.preventDefault();
+            phone.openInBrowser(href, conversationName ?? null);
+            return;
+          }
+          // Any other link opens as it always has: with no Stage deck, in the system browser.
+          if (!conversationName) return;
+          event.preventDefault();
+          void routeBrowserLink({ url: href, owner: { kind: 'conversation', name: conversationName }, modifiers: { shift: false, mod: false }, deck: null });
+        }}
+      >
+        {children}
+      </a>
+    );
+  }
   const routeLink = href && conversationName && /^https?:\/\//i.test(href)
     ? (event: React.MouseEvent<HTMLAnchorElement>) => {
         event.preventDefault();

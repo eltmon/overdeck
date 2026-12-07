@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Overdeck Probe",
+  "version": "1.0.0",
+  "description": "The PAN-6048 slow-test fixture: a popup, a side panel, an options page, a context menu, storage and native messaging.",
+  "background": { "service_worker": "worker.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Overdeck Probe" },
+  "side_panel": { "default_path": "side.html" },
+  "options_page": "options.html",
+  "permissions": ["contextMenus", "storage", "nativeMessaging", "sidePanel"],
+  "content_scripts": [{ "matches": ["http://127.0.0.1/*"], "js": ["content.js"], "run_at": "document_idle" }]
+}
