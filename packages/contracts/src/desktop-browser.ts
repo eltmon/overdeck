@@ -15,6 +15,14 @@ import { Option, Schema } from "effect"
 import { BrowserTabId } from "./browser"
 import { BrowserAppearance } from "./browser-profile"
 
+/**
+ * The door a desktop app in remote mode opens a remote machine's `localhost` through (PAN-6050
+ * D-13); frames are P11's browser tunnel protocol, with `privateNetwork: "loopback"`.
+ */
+export const BROWSER_DESKTOP_TUNNEL_PATH = "/ws/browser-desktop-tunnel"
+/** Close code when the preview tunnel is turned off while a connection is open. */
+export const BROWSER_DESKTOP_TUNNEL_DISABLED_CLOSE_CODE = 4403
+
 /** Version of the line protocol; the desktop sends it in `hello` first. */
 export const DESKTOP_BROWSER_CHANNEL_VERSION = 1
 /** Longest URL a `loadFailed` event carries; {@link desktopLoadFailedEvent} truncates. */

@@ -78,6 +78,7 @@ export const RAW_NODE_HANDLERS: ReadonlyArray<RawNodeHandlerPolicy> = [
   { name: 'setupForwardWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/forward: authorizeDashboardUpgrade with the forward scope, secure channel only' },
   { name: 'setupBrowserBridgeWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-bridge: authorizeDashboardUpgrade with the forward scope, secure channel only, machine credentials only, agent actors fenced (PAN-6047)' },
   { name: 'setupBrowserTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-tunnel: authorizeDashboardUpgrade with the forward scope, secure channel only, agent actors fenced; destinations pass the tunnel destination policy (PAN-6047)' },
+  { name: 'setupBrowserDesktopTunnelWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/browser-desktop-tunnel: authorizeDashboardUpgrade with the forward scope, plain sockets only, person credentials only, gated by decidePreviewTunnel; loopback destinations only (PAN-6050)' },
   { name: 'setupKnowledgeViewerProxy', listeners: { upgrade: 1 }, wrapsOn: true, guard: 'knowledge viewer HTTP and WebSocket proxy: the per-project viewer access token, then an Origin check' },
   { name: 'setupVoiceWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/voice: authorizeDashboardUpgrade, admin scope' },
   { name: 'setupAutoPresoWebSocket', listeners: { upgrade: 1 }, wrapsOn: true, guard: '/ws/autopreso: authorizeDashboardUpgrade, admin scope' },

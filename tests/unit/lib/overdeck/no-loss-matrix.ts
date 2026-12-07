@@ -891,6 +891,7 @@ export const NO_LOSS_MATRIX: MatrixEntry[] = [
   { surface: 'POST /api/browser/tabs/:tabId/certificate/trust',   kind: 'http', disposition: 'WRITE',      door: 'BrowserProfiles (PAN-6044)' },
   { surface: 'POST /api/browser/tabs/:tabId/file-chooser/:chooserId', kind: 'http', disposition: 'WRITE',    door: 'ServerBrowser file chooser (PAN-6038)' },
   { surface: 'GET /ws/browser-tunnel', kind: 'http', disposition: 'READ', door: 'browser tunnel owner door (PAN-6047)' },
+  { surface: 'GET /ws/browser-desktop-tunnel', kind: 'http', disposition: 'READ', door: 'desktop preview tunnel door (PAN-6050)' },
   { surface: 'GET /ws/browser-bridge', kind: 'http', disposition: 'READ', door: 'browser bridge (PAN-6047)' },
   { surface: 'GET /api/browser/dev-servers', kind: 'http', disposition: 'READ', door: 'DevServers (PAN-6047)' },
   { surface: 'POST /api/browser/dev-servers/stop', kind: 'http', disposition: 'WRITE', door: 'DevServers stop (PAN-6047)' },

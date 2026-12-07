@@ -87,7 +87,7 @@ const defaultDeps: BrowserTunnelDeps = {
 
 const answer = (ws: WebSocket, frame: TunnelAnswer) => ws.send(JSON.stringify(frame));
 
-const fail = (ws: WebSocket, code: TunnelFailureCode, message: string) => {
+export const fail = (ws: WebSocket, code: TunnelFailureCode, message: string) => {
   answer(ws, { ok: false, code, message });
   ws.close(1000);
 };
@@ -112,12 +112,12 @@ function pipe(ws: WebSocket, tcp: Socket): void {
  * next allowed address of the same lookup (`fallbacks`), within the same 10 s; the last failure is
  * the answer.
  */
-function dialAndPipe(
+export function dialAndPipe(
   ws: WebSocket,
   destination: TunnelDestination,
   address: string,
   family: 4 | 6,
-  deps: BrowserTunnelDeps,
+  deps: Pick<BrowserTunnelDeps, 'dial'>,
   fallbacks: ReadonlyArray<{ readonly address: string; readonly family: 4 | 6 }> = [],
 ): void {
   let tcp = deps.dial(address, destination.port, family);
