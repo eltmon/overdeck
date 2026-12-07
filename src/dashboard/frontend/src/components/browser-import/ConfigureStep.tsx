@@ -79,8 +79,10 @@ export function ConfigureStep({ check, machine, profiles, targetProfileId, pendi
       </fieldset>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Monitor className="h-3 w-3 shrink-0" aria-hidden="true" />
-        {isFile ? 'The file was read on this machine' : `${check.sourceName} is on this machine`} (<span className="font-mono">{machine}</span>). Tabs
-        on a linked machine keep their own cookies.
+        <span>
+          {isFile ? 'The file was read on this machine' : `${check.sourceName} is on this machine`} (<span className="font-mono">{machine}</span>).
+          Tabs on a linked machine keep their own cookies.
+        </span>
       </p>
       <div className={formStyles.field}>
         <span className={formStyles.label}>Sites in this import</span>
